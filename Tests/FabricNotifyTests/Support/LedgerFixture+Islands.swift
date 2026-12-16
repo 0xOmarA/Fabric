@@ -83,7 +83,6 @@ private let testEventInsert: some StoreStatement<Parameters<EventNid, RoomNid, U
 
 /// Main timeline events and items in the island fixture.
 enum TestIslandSQL {
-    /// Reads a room's main events.
     static let mainEvents: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         """
         SELECT ti.event_nid FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
@@ -91,7 +90,6 @@ enum TestIslandSQL {
         """
     )
 
-    /// Reads a room's main items.
     static let mainItems: some StoreQuery<RoomNid, TestMainItem> = SyncModule.query(
         """
         SELECT ti.event_nid, ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id

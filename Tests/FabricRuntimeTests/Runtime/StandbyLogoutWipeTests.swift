@@ -81,18 +81,14 @@ struct StandbyLogoutWipeTests {
 private final class StandbyPair: Sendable {
     /// The app's role lock.
     private let appLock: HeldRoleLock
-    /// The app's process runtime.
     private let app: ProcessRuntime
     /// The app's run.
     private let appRunning: Task<Void, Never>
-    /// The agent's process runtime.
     private let agent: ProcessRuntime
     /// The agent's run.
     private let agentRunning: Task<Void, Never>
-    /// The agent's ownership states of the account.
     let agentStates: OwnershipRecorder
 
-    /// The pair of its parts.
     private init(
         appLock: HeldRoleLock, app: ProcessRuntime, appRunning: Task<Void, Never>, agent: ProcessRuntime, agentRunning: Task<Void, Never>,
         agentStates: OwnershipRecorder
@@ -157,7 +153,6 @@ private final class StandbyPair: Sendable {
         }
     }
 
-    /// The agent quits.
     func quitAgent() async {
         await agent.quit(.terminating)
         await agentRunning.value

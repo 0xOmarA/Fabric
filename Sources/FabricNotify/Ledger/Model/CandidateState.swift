@@ -100,7 +100,6 @@ package enum WithdrawalReason: Int64, PersistedCode, CaseIterable, Sendable {
     case readMarker = 2
     /// The user sent a later event in the same thread (implicit receipt).
     case ownLaterEvent = 3
-    /// Redacted.
     case redacted = 4
     /// The user left, was kicked or banned, or the invite ended.
     case membershipEnded = 5
@@ -115,7 +114,6 @@ package enum WithdrawalReason: Int64, PersistedCode, CaseIterable, Sendable {
 
 /// The stored columns of a candidate state and their decoding.
 extension CandidateState {
-    /// The `state` code.
     var code: Int64 {
         switch self {
         case .awaitingDecryption: 1

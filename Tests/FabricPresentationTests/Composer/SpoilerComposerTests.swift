@@ -10,7 +10,6 @@ import Testing
 @MainActor
 @Suite
 struct SpoilerComposerTests {
-    /// The room.
     static let room = try! RoomId("!spoilers:example.org")
     /// The account's user.
     static let me = try! UserId("@me:example.org")

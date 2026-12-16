@@ -250,7 +250,6 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
     /// Every dot: each list dot on each row, then the rail and tab dots.
     package static let allCases: [DotKind] = ListDot.allCases.flatMap { dot in MarkRow.allCases.map { DotKind.list(dot, on: $0) } } + [.rail, .tab]
 
-    /// The diameter.
     package var diameter: CGFloat {
         switch self {
         case .list(.unread, _), .list(.hollow, _), .tab: 6
@@ -267,7 +266,6 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
         return false
     }
 
-    /// The role.
     package var role: PaintRole {
         switch self {
         case .list(.unread, .unselected): .theme(.listTextUnread)
@@ -285,11 +283,9 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
 package final class UnreadDotView: DotBadgeView {
     /// The list palette supplied by the mark's host.
     package let sidebarPalette: SidebarPalette
-    /// The dot's kind.
     package let kind: DotKind
     /// The display options (Increase Contrast thickens the hollow ring).
     package let contrast: ContrastSetting
-    /// A dot of `kind`.
     package init(kind: DotKind, contrast: ContrastSetting = .standard, sidebarPalette: SidebarPalette = .workspace) {
         self.kind = kind
         self.contrast = sidebarPalette.contrast(over: contrast)
@@ -310,9 +306,7 @@ package final class UnreadDotView: DotBadgeView {
 package final class TypingDotsView: TypingIndicatorView {
     /// The role of all three dots.
     package let role: PaintRole
-    /// The display's motion setting.
     package let motion: MotionSetting
-    /// The display's contrast setting.
     package let contrast: ContrastSetting
 
     /// The shared motion values used by the list and transcript.

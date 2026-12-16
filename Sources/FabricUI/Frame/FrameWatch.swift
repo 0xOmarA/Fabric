@@ -78,7 +78,6 @@ package final class FrameWatch: NSObject {
     /// Seconds of display time each log line covers.
     static let span = 2.0
 
-    /// The watch's link.
     private var link: CADisplayLink?
     /// The previous refresh's display time.
     private var previous: CFTimeInterval?

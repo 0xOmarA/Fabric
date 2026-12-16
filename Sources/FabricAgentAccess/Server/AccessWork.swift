@@ -11,9 +11,7 @@ internal import Synchronization
 /// let read = service.work.reading - before   // AccessWorkReading(catalogReads: 1, grantSetReads: 1)
 /// ```
 package final class AccessWork: Sendable {
-    /// The catalog reads.
     private let catalogReads = Atomic<Int64>(0)
-    /// The grant-set reads.
     private let grantSetReads = Atomic<Int64>(0)
 
     /// Nothing read yet.
@@ -37,9 +35,7 @@ package final class AccessWork: Sendable {
 
 /// One reading of `AccessWork`, or the difference of two.
 package struct AccessWorkReading: Sendable, Hashable {
-    /// Catalog reads.
     package let catalogReads: Int64
-    /// Grant-set reads.
     package let grantSetReads: Int64
 
     /// Nothing read.

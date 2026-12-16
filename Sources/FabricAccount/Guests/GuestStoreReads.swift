@@ -11,7 +11,6 @@ package import FabricStore
 package struct GuestStoreReads: Sendable {
     /// The data root.
     private let paths: FabricPaths
-    /// The connection profile of the reads.
     private let profile: ConnectionProfile
 
     /// Reads under `paths` with `profile`.

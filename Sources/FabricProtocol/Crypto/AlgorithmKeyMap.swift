@@ -6,7 +6,6 @@ package struct AlgorithmKeyMap: JSONCodable, Sendable, Hashable {
     /// The entries in order.
     package var entries: [AlgorithmKeyEntry]
 
-    /// A map of entries.
     package init(entries: [AlgorithmKeyEntry]) {
         self.entries = entries
     }
@@ -39,12 +38,10 @@ package struct AlgorithmKeyMap: JSONCodable, Sendable, Hashable {
 
 /// One entry of an `AlgorithmKeyMap`.
 package struct AlgorithmKeyEntry: Sendable, Hashable {
-    /// The key's algorithm.
     package let algorithm: KeyAlgorithm
     /// The key as Base64.
     package let key: String
 
-    /// An entry.
     package init(algorithm: KeyAlgorithm, key: String) {
         self.algorithm = algorithm
         self.key = key

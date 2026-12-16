@@ -46,7 +46,6 @@ open class CentredLineLabel: NSTextField {
         set {}
     }
 
-    /// A label showing `string`.
     public convenience init(centring string: String) {
         self.init(frame: .zero)
         stringValue = string

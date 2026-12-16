@@ -17,9 +17,7 @@ enum RepositoryJob: Sendable {
 
 /// One fetch the loop runs.
 struct FetchOrder: Sendable {
-    /// The resource.
     let key: MediaResourceKey
-    /// The fetch's token.
     let token: FetchToken
     /// Trips when nobody wants the bytes any more.
     let cancellation: CancellationSwitch

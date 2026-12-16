@@ -67,11 +67,8 @@ nonisolated package enum FormsCopy {
 
     /// The close ×'s label.
     package static let close = "Close"
-    /// Cancel.
     package static let cancel = "Cancel"
-    /// Next.
     package static let next = "Next"
-    /// Back.
     package static let back = "Back"
     /// Create.
     package static let create = "Create"
@@ -79,11 +76,8 @@ nonisolated package enum FormsCopy {
     package static let creatingLabel = "Creating…"
     /// The submitted room has an empty invitee list.
     package static let noInviteesSubmitted = "No one will be invited."
-    /// Done.
     package static let done = "Done"
-    /// Add.
     package static let add = "Add"
-    /// Save Changes.
     package static let saveChanges = "Save Changes"
     /// Save, Slack's word on its topic dialog.
     package static let save = "Save"
@@ -109,19 +103,14 @@ nonisolated package enum FormsCopy {
 
     /// Shown while the selected room setting is written.
     package static let savingSettings = "Saving changes…"
-    /// Try Again.
     package static let tryAgain = "Try Again"
     /// The button that opens an account limit's page (DESIGN 3.21.3), the words the transcript's fixes use.
     package static var learnMore: String { L10n.timelineFixLearnMore() }
-    /// Edit.
     package static let edit = "Edit"
     /// The Permissions card's action, its last row, as every administration card puts its actions in its rows (N28L-28).
     package static let editPermissions = "Edit Permissions…"
-    /// Join.
     package static let join = "Join"
-    /// Ask to Join.
     package static let askToJoin = "Ask to Join"
-    /// View.
     package static let view = "View"
 
     /// A sheet's step, "Step 2 of 3".
@@ -135,9 +124,7 @@ nonisolated package enum FormsCopy {
     package static let newGroupTitle = "New Group or Room"
     /// The create sheet's title in space mode.
     package static let createSpaceTitle = "Create Space"
-    /// The name field's label.
     package static let nameLabel = "Name"
-    /// The name field's placeholder.
     package static let namePlaceholder = "e.g. Design Review"
     /// The name field's placeholder in space mode.
     package static let spaceNamePlaceholder = "e.g. Fabric Design"
@@ -145,9 +132,7 @@ nonisolated package enum FormsCopy {
     package static let nameHelp = "Groups and rooms are where conversations happen around a topic. Use a name that is easy to find and understand."
     /// The help line under the name field in space mode.
     package static let spaceNameHelp = "Spaces gather groups and rooms around a team or a subject. Use a name that is easy to find and understand."
-    /// The topic field's label.
     package static let topicLabel = "Topic"
-    /// The topic field's placeholder.
     package static let topicPlaceholder = "What it's about (optional)"
     /// The join-rule list's label.
     package static let whoCanJoin = "Who can join"
@@ -157,14 +142,12 @@ nonisolated package enum FormsCopy {
     package static let encryptionTitle = "End-to-end encryption"
     /// The encryption row's line.
     package static let encryptionLine = "Can't be turned off later."
-    /// The people field's label.
     package static let peopleLabel = "People"
     /// The people field's placeholder: names and Matrix IDs, the input New Group or Room and Add People act on (an email
     /// address joins it with the identity server's lookups, 3.17.4).
     package static let peoplePlaceholder = "Name or Matrix ID"
     /// The address field's label, shown with Anyone.
     package static let addressLabel = "Address"
-    /// The address field's placeholder.
     package static let addressFieldPlaceholder = "e.g. design-review"
     /// The weather line's button that returns to the address field after the server refused the address.
     package static let changeAddress = "Change Address"
@@ -257,13 +240,11 @@ nonisolated package enum FormsCopy {
 
     /// The Add People title before the room's glyph and name.
     package static let addPeopleTo = "Add people to"
-    /// Invited.
     package static let invited = "Invited"
     /// The active person's result while its invitation is submitted.
     package static let invitingPerson = "Inviting…"
     /// The remaining people wait behind the active invitation.
     package static let invitationQueued = "Queued"
-    /// Already a member.
     package static let alreadyMember = "Already a member"
     /// The guest's hint for a person on another server.
     package static let guestInviteHint = "Invitations from a guest account may not reach people on other servers. A full account can invite them reliably."
@@ -287,19 +268,14 @@ nonisolated package enum FormsCopy {
     package static let browseTitle = "Browse Public Rooms"
     /// The address band's label.
     package static let haveAnAddress = "Have an address?"
-    /// The address field's placeholder.
     package static let addressPlaceholder = "#room:example.org or a link"
-    /// Open.
     package static let open = "Open"
-    /// Load More.
     package static let loadMore = "Load More"
-    /// Joined.
     package static let joined = "Joined"
     /// The empty search's title.
     package static let noResults = "No Results"
     /// The empty search's body.
     package static let noResultsBody = "Check the spelling or try a new search."
-    /// Request sent.
     package static let requestSent = "Request sent"
     /// A row whose join is queued behind the server's limit and not answered yet (C-153), as Join All's report says it.
     package static let joinQueued = "Will be joined shortly"
@@ -353,7 +329,6 @@ nonisolated package enum FormsCopy {
 
     // MARK: Space browser (3.16.3)
 
-    /// Join All.
     package static let joinAll = "Join All"
     /// New Group or Room's step 3 once the server has not answered the creation in time: it is still on its way.
     package static let creationStillOnItsWay =
@@ -406,7 +381,6 @@ nonisolated package enum FormsCopy {
 
     /// The encrypted intro line.
     package static let encryptedLine = "Messages here are end-to-end encrypted."
-    /// The request field's placeholder.
     package static let requestPlaceholder = "Add a message (optional)"
     /// Ask to Join's popover button, which sends the request.
     package static let sendRequest = "Send Request"
@@ -419,11 +393,8 @@ nonisolated package enum FormsCopy {
     package static let onlyAdmins = "Only admins can change this."
     /// The topic's empty value.
     package static let addATopic = "Add a topic"
-    /// Allow guests.
     package static let allowGuests = "Allow guests"
-    /// The Allow Guests line.
     package static let allowGuestsLine = "People using guest accounts can join this conversation."
-    /// New members can read.
     package static let newMembersCanRead = "New members can read"
     /// Encryption.
     package static let encryption = "Encryption"
@@ -433,11 +404,8 @@ nonisolated package enum FormsCopy {
     package static let notEncrypted = "Not encrypted"
     /// Turn on encryption….
     package static let turnOnEncryption = "Turn on encryption…"
-    /// Internal ID.
     package static let internalID = "Internal ID"
-    /// Copy.
     package static let copy = "Copy"
-    /// Name and Photo.
     package static let nameAndPhoto = "Name and photo"
     /// A chosen file that is not a picture (3.18.2).
     package static func notAPicture(_ file: String) -> String {
@@ -465,7 +433,6 @@ nonisolated package enum FormJoinRule: Sendable, Hashable, CaseIterable {
         self == .knock || self == .knockRestricted
     }
 
-    /// Whether the rule names a space.
     package var namesSpace: Bool {
         self == .restricted || self == .knockRestricted
     }

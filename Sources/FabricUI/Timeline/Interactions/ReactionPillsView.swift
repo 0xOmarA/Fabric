@@ -35,7 +35,6 @@ package final class ReactionPillsView: FlippedProgrammaticView {
         addSubview(view)
         return view
     }()
-    /// The Add Reaction pill.
     private lazy var addPill: AddReactionPill = {
         let button = AddReactionPill()
         button.isHidden = true
@@ -44,9 +43,7 @@ package final class ReactionPillsView: FlippedProgrammaticView {
         strip.addSubview(button)
         return button
     }()
-    /// The reactions shown.
     private var reactions: [ReactionItem] = []
-    /// The gating shown.
     private var gating = ReactionGating(adding: .unknown, takingBack: .unknown)
     /// The locale the tooltips join their names in.
     private var locale = Locale.autoupdatingCurrent
@@ -86,7 +83,6 @@ package final class ReactionPillsView: FlippedProgrammaticView {
         return pills.contains { !$0.isHidden && $0.frame.contains(location) }
     }
 
-    /// Whether the Add Reaction pill shows.
     package var showsAddPill: Bool {
         !pills.isEmpty && !addPill.isHidden
     }
@@ -200,7 +196,6 @@ package final class ReactionPillsView: FlippedProgrammaticView {
 /// (`HoverCard`). AppKit never registers a second tooltip. Its getter supplies the spoken version of the card.
 /// A hover never sends, marks or opens anything.
 final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, OwnsHoverCard {
-    /// The reaction.
     private(set) var reaction: ReactionItem
     /// What the hover card says over it.
     private(set) var card: HoverCardContent

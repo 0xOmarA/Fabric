@@ -67,15 +67,10 @@ struct EncryptionTurnedOnRigTests {
 
 /// One kind sent at once after Turn On, built with the app's own builders.
 enum RigTurnedOnKind: String, CaseIterable, Sendable {
-    /// A text message.
     case text
-    /// A reply.
     case reply
-    /// A reaction.
     case reaction
-    /// A sticker.
     case sticker
-    /// A location.
     case location
     /// An answer to a poll.
     case pollResponse

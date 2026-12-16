@@ -344,7 +344,6 @@ package struct ContactParts {
     package let homeserver: HomeserverURL
     /// Its access now: a guest has no addresses, and a guest's upgrade gives the account its addresses without a relaunch.
     package let access: () -> AccountAccess
-    /// Its operations in the owner.
     package let operations: OwnerOperations
     /// What its server allows.
     package let permissions: ServerAccountPermissions
@@ -423,7 +422,6 @@ nonisolated package enum ContactList: Sendable, Equatable {
     case notLoaded
     /// The server's list, in its order.
     case loaded([AccountContact])
-    /// The read failed.
     case failed(ContactRefusal)
 }
 

@@ -2,7 +2,6 @@ public import AppKit
 
 /// The profile card, as Slack's member hover card (`p-member_profile_hover_card`) lays it out.
 nonisolated package enum ProfilePopoverMetrics {
-    /// The card's width.
     package static let width: CGFloat = 340
     /// The frame around the portrait and under the actions.
     package static let padding: CGFloat = 16
@@ -30,11 +29,9 @@ nonisolated package enum ProfilePopoverMetrics {
     package static let lineGap: CGFloat = 4
     /// The action row's top after the last detail line.
     package static let actionTop: CGFloat = 12
-    /// Side insets of the actions.
     package static let actionInset: CGFloat = 18
     /// Gap between the two available actions.
     package static let actionGap = PillActionMetrics.gap
-    /// Height of the actions.
     package static let actionHeight = PillActionMetrics.compactHeight
     /// Where the detail's words start.
     package static let detailText: CGFloat = 44

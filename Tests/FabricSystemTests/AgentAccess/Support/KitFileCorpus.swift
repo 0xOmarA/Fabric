@@ -4,7 +4,6 @@ import ImageIO
 /// The kit's file corpus (agent access 17.3, 17.4's `.file` role): each file made with ImageIO from a generated bitmap
 /// when a case first names it, so no binary fixture is checked in.
 enum KitFileCorpus {
-    /// The bytes of `file`.
     static func bytes(of file: WorldFile) throws -> Data {
         switch file {
         case .jpeg:

@@ -67,7 +67,6 @@ package final class AccessChangeFeeds: Sendable {
         }
     }
 
-    /// Yields `change` to feed `id`.
     package func yield(_ change: ServerChange, to id: FeedID) {
         let continuation = table.withLock { $0.feeds[id.number]?.continuation }
         _ = continuation?.yield(change)
@@ -233,7 +232,6 @@ package final class AccessChangeFeeds: Sendable {
 
 /// One feed's identity in the registry.
 package struct FeedID: Sendable, Hashable {
-    /// Its number.
     let number: UInt64
 }
 
@@ -241,7 +239,6 @@ package struct FeedID: Sendable, Hashable {
 package struct OpenedFeed: Sendable {
     /// Its identity.
     package let id: FeedID
-    /// Its stream.
     package let stream: TrackedStream<ServerChange>
 }
 
@@ -249,7 +246,6 @@ package struct OpenedFeed: Sendable {
 package struct FeedView: Sendable {
     /// Its identity.
     package let id: FeedID
-    /// Its connection.
     package let connection: Int
     /// The measured peer.
     package let principal: PeerMeasurement
@@ -310,7 +306,6 @@ struct ChannelThrottle: Sendable {
 /// What a feed's client was last listed (agent access 4.4 step 6, 8.6): its standing and the accounts and scopes of its
 /// grants, so a change of any of them sends the list changes once.
 package struct ListingKey: Sendable, Hashable {
-    /// Whether the client is approved.
     package let approved: Bool
     /// Each granted account's scope and consented classes, as text.
     package let grants: [String]
@@ -318,7 +313,6 @@ package struct ListingKey: Sendable, Hashable {
 
 /// The registry's table.
 private struct FeedTable: Sendable {
-    /// The feeds by number.
     var feeds: [UInt64: FeedEntry] = [:]
     /// The last number given.
     var last: UInt64 = 0
@@ -326,7 +320,6 @@ private struct FeedTable: Sendable {
 
 /// One feed.
 private struct FeedEntry: Sendable {
-    /// Its connection.
     let connection: Int
     /// The measured peer.
     let principal: PeerMeasurement

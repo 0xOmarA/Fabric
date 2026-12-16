@@ -13,7 +13,6 @@ internal import FabricProtocol
 /// - De-duplication: an event repeated within the timeline keeps its first position.
 /// - Receipts are coalesced and typing is kept apart (`RoomEphemeral`).
 struct RoomMaterial {
-    /// The room.
     let room: RoomId
     /// The winning section's group.
     let group: MembershipGroup
@@ -27,7 +26,6 @@ struct RoomMaterial {
     let timeline: TimelineBatch
     /// Receipts and typing.
     let ephemeral: RoomEphemeral
-    /// Room account data.
     let accountData: [Decoded<AccountDataEvent>]
     /// Server hints.
     let hints: ServerRoomHints
@@ -182,7 +180,6 @@ enum StateSemantics {
 
 /// A room's chosen state field.
 private struct StateChoice {
-    /// Its semantics.
     let semantics: StateSemantics
     /// Its events.
     let array: StateArray

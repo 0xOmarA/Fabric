@@ -28,7 +28,6 @@ enum NewMessageBody {
 /// what it shows under its header.
 @MainActor
 package struct NewMessagePresence {
-    /// The pane.
     package let pane: NewMessagePaneController
     /// Its suggestions' and chips' pictures.
     let photos: SuggestionPhotoSource
@@ -706,9 +705,7 @@ struct NewConversationFailure: Error {
 /// New Message's starter: the window starts the conversation with the chosen people when the composer first sends.
 @MainActor
 final class NewConversationStarter: ConversationStarting {
-    /// The window.
     private weak var window: MainWindowController?
-    /// The account.
     private weak var session: AccountSession?
     /// The people chosen.
     private let people: [UserId]
@@ -717,7 +714,6 @@ final class NewConversationStarter: ConversationStarting {
     /// The first send's confirmation, owned by this recipient selection.
     private var confirmation: ShownPrompt?
 
-    /// A starter of `window` for `people` of `session`'s account.
     init(window: MainWindowController, session: AccountSession, people: [UserId], draft: ComposerController) {
         self.window = window
         self.session = session
@@ -760,10 +756,8 @@ final class NewConversationStarter: ConversationStarting {
 /// room for a command, so it only moves focus, lays the card out again and explains what a guest may not do.
 @MainActor
 final class NewConversationHost: ComposerHost {
-    /// The window.
     private weak var window: MainWindowController?
 
-    /// A host in `window`.
     init(window: MainWindowController) {
         self.window = window
     }

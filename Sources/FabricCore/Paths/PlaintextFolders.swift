@@ -107,7 +107,6 @@ package struct DirectoryListing: Sendable {
         self.names = names
     }
 
-    /// The file system's listing.
     package static let system = DirectoryListing { folder in
         (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
     }

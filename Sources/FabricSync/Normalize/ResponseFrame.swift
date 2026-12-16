@@ -23,7 +23,6 @@ package struct ResponseFrame: Sendable, Equatable {
     /// The transaction bounds.
     package let budget: SegmentBudget
 
-    /// A frame from its parts.
     package init(
         continuity: SyncContinuity, scope: ResponseScope, timelineLimit: TimelineLimit, account: UserId, ordering: RoomOrdering,
         budget: SegmentBudget

@@ -15,12 +15,10 @@ final class BackupJobDouble: BackupVersionRecording {
     /// The versions whose restore was asked for, as they are asked for (the writer is serial, so a test's write
     /// after the signal runs after the asking transaction committed).
     let restores: AsyncStream<BackupVersionID>
-    /// The continuation of `restores`.
     private let restoreContinuation: AsyncStream<BackupVersionID>.Continuation
     /// The versions adopted, as they are adopted (buffered from the double's creation, so a setup's own adoption
     /// comes first), so a test can play the upload job once a new version is current (same ordering as `restores`).
     let adoptions: AsyncStream<BackupVersionID>
-    /// The continuation of `adoptions`.
     private let adoptionContinuation: AsyncStream<BackupVersionID>.Continuation
 
     /// A double with nothing recorded.
@@ -119,7 +117,6 @@ enum BackupRowStatement: E2EEStatement {
     /// The bindings: version and auth data, a version, a count and a room, or none.
     typealias Bindings = BackupRowBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .known:

@@ -10,10 +10,6 @@ package import FabricWork
 ///
 /// The `PUT` replaces one key with the same content however often it is repeated, so a lost response is simply
 /// resent (backbone 4.5).
-///
-/// ```swift
-/// try kinds.register(SetStateKind(device: own, sender: coordinator))
-/// ```
 package struct SetStateKind: IntentKind {
     /// `sync.setState`.
     package static let id = IntentKindID("sync.setState")
@@ -151,7 +147,6 @@ package struct SetStateKind: IntentKind {
 
 /// The steps of `sync.setState`.
 package enum SetStateStep: String, IntentStep {
-    /// The `PUT`.
     case put
 }
 
@@ -164,7 +159,6 @@ package struct SetStatePayload: IntentPayload {
     /// The event the server returned.
     package let sent: SentState
 
-    /// A payload from its parts.
     package init(command: SetStateCommand, sent: SentState) {
         self.command = command
         self.sent = sent
@@ -191,13 +185,11 @@ package struct SetStatePayload: IntentPayload {
 package enum SentState: Sendable, Hashable {
     /// Not yet.
     case notYet
-    /// With this event.
     case event(EventId)
 }
 
 /// Imports `SetStateCommand`: one intent on the room's lane.
 struct SetStateHandler: CommandHandler {
-    /// The payload.
     typealias Payload = SetStateCommand
     /// Creates the intent; its registry holds `SetStateKind`.
     let creator: IntentCreator

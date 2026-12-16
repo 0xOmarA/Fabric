@@ -171,9 +171,7 @@ private enum SubmissionPhase: Sendable {
 
 /// One client's sends in one conversation of one account: the unit the notices coalesce over.
 private struct SentConversation: Sendable, Hashable {
-    /// The account.
     let account: AccountKey
-    /// The client.
     let client: ClientKey
     /// The conversation, by its nid in the account's store.
     let room: RoomNid
@@ -194,12 +192,9 @@ package enum SendReading: Sendable, Equatable {
 /// The conversation of a sent message as its notice names it: the store's nid (no Matrix identifier reaches the
 /// notification database) and the name the interface shows.
 package struct SentRoom: Sendable, Equatable {
-    /// The room's nid.
     package let nid: RoomNid
-    /// The room's display name as user text.
     package let name: UserText
 
-    /// A room from its parts.
     package init(nid: RoomNid, name: UserText) {
         self.nid = nid
         self.name = name
@@ -234,7 +229,6 @@ package struct GrantSendNoticeChoices: SendNoticeChoices {
     /// The verified grants.
     private let grants: AgentAccessGrants
 
-    /// Choices from `grants`.
     package init(grants: AgentAccessGrants) {
         self.grants = grants
     }
@@ -258,7 +252,6 @@ package struct GrantSendNoticeChoices: SendNoticeChoices {
 package struct SendNoticingOperations: OperationsSource {
     /// The production command side.
     private let base: any OperationsSource
-    /// The send notices.
     private let sends: SentNotices
 
     /// `base`, registering sends with `sends`.
@@ -277,9 +270,7 @@ package struct SendNoticingOperations: OperationsSource {
 private struct SendNoticingAccount: AccountOperations {
     /// The account's production command side.
     let base: any AccountOperations
-    /// The account.
     let account: AccountKey
-    /// The send notices.
     let sends: SentNotices
 
     /// The message event types whose sends are noticed.
@@ -308,7 +299,6 @@ private struct SendNoticingAccount: AccountOperations {
         try await base.operation(id)
     }
 
-    /// The sender of `event`.
     func sender(of event: EventId, in room: RoomId) async throws(StoreFailure) -> EventSender {
         try await base.sender(of: event, in: room)
     }

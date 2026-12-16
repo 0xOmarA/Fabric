@@ -40,7 +40,6 @@ nonisolated package struct ComposerSpellingChoices: Sendable, Equatable {
 /// ```
 @MainActor
 package final class ComposerSpellingPreference {
-    /// The choices.
     package var choices: ComposerSpellingChoices {
         didSet {
             guard choices != oldValue else {

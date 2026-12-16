@@ -306,7 +306,6 @@ package enum CheckpointPolicy: Sendable, Hashable {
 
 /// The number of WAL frames that schedules a background pass; always positive.
 package struct CheckpointThreshold: Sendable, Hashable {
-    /// The frames.
     package let frames: Int64
 
     /// A threshold of `frames`; zero or fewer is refused.
@@ -397,7 +396,6 @@ package struct SearchCheckpointAttachment: Sendable {
     /// nil when it has none.
     let sealedWrites: @Sendable () -> UInt64?
 
-    /// An attachment from its parts.
     package init(
         attach: @escaping @Sendable (SQLiteConnection) throws(SQLiteFailure) -> Void,
         sealedWrites: @escaping @Sendable () -> UInt64?
@@ -433,7 +431,6 @@ package enum PassiveCheckpointOutcome: Sendable, Equatable {
 
 /// The frame counts `PRAGMA wal_checkpoint(PASSIVE)` reports.
 package struct PassiveCheckpointPass: Sendable, Equatable {
-    /// Frames in the log.
     package let logFrames: Int64
     /// Frames copied into the database file, by this pass or earlier ones.
     package let copiedFrames: Int64
@@ -502,7 +499,6 @@ private enum SearchMetaQuery: StoreQuery, SearchFileStatement {
     /// The value.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .appliedCommit: "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'"
@@ -521,7 +517,6 @@ private enum SearchMetaStatement: SearchFileStatement {
     /// The commit.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .checkpointedCommit:
@@ -551,7 +546,6 @@ private let sealedWritesStatement: some StoreStatement<Int64> = SearchFileModule
 
 /// The row `PRAGMA wal_checkpoint` returns.
 private struct PassiveCheckpointRow: SQLRowDecodable, Sendable {
-    /// Frames in the log.
     let logFrames: Int64
     /// Frames copied into the database file.
     let copiedFrames: Int64
@@ -575,7 +569,6 @@ private enum PassiveCheckpointQuery: StoreQuery {
     /// The result row.
     typealias Row = PassiveCheckpointRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .passive: "PRAGMA wal_checkpoint(PASSIVE)"

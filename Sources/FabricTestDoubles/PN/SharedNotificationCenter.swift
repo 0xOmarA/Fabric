@@ -177,7 +177,6 @@ package struct CenterState: Sendable, Equatable {
         adds.filter { $0.request.identifier == identifier }
     }
 
-    /// Whether `identifier` is delivered.
     package func isDelivered(_ identifier: NotificationIdentifier) -> Bool {
         delivered.contains { $0.request.identifier == identifier }
     }
@@ -193,7 +192,6 @@ package struct CenterNotification: Sendable, Equatable {
 
 /// One add of the journal.
 package struct CenterAdd: Sendable, Equatable {
-    /// The request.
     package let request: PresenterRequest
     /// The adding build.
     package let build: BuildStamp
@@ -213,7 +211,6 @@ private enum CenterStorage: Sendable {
 private struct ListingCache: Sendable {
     /// The entries (in memory) or bytes (in a file) of the journal already folded.
     var consumed = 0
-    /// Their fold.
     var fold = ListingFold()
 }
 

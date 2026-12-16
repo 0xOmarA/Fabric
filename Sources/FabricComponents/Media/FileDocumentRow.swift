@@ -159,7 +159,6 @@ package struct DocumentCardColours {
     let name: NSColor
     /// Metadata and glyph ink.
     let metadata: NSColor
-    /// A PDF's tile.
     let pdfTile: NSColor
     /// The mark on a PDF's tile.
     let pdfMark: NSColor

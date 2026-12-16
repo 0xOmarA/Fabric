@@ -176,7 +176,6 @@ enum SetupText {
 /// The notice slot's rows (DESIGN 3.22.2): the status line, the refusal of input in `inputError`, the weather line in
 /// `metaText` (3.21.1) and the compact warning callout.
 enum SetupNoticeRow {
-    /// The row of `notice`.
     @MainActor
     static func row(_ notice: SetupNotice, centred: Bool, spins: Bool = true, host: SetupPageView) -> SetupRow {
         switch notice {
@@ -258,7 +257,6 @@ enum SetupNoticeRow {
 package final class SetupMethodButton: SetupPointerButton {
     /// The button's height when its title takes one line.
     static let height = SetupButtonMetrics.height
-    /// The corner radius.
     static let radius = SetupButtonMetrics.corner
     /// The outlined form's edge.
     static let edgeWidth = SetupButtonMetrics.methodEdge
@@ -717,7 +715,6 @@ final class SetupSelectCell: NSPopUpButtonCell {
     /// the title's ink starts where a field's text does.
     static let titleInset = SetupEditorMetrics.popupTitleInset
 
-    /// Draws the title in `nameText`.
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
         let ink = FabricColor.resolved(.nameText, in: DesignAppearance(controlView.effectiveAppearance)).color
             .withAlphaComponent(isEnabled ? 1 : SetupEditorMetrics.disabledAlpha)

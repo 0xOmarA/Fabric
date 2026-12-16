@@ -443,7 +443,6 @@ nonisolated package struct MenuDelivery: Sendable, Equatable {
 
 /// A person of the Seen by list, boxed for `representedObject`.
 package final class SeenByPerson: NSObject {
-    /// The person.
     package let user: UserId
     /// What their row's avatar shows: their picture once decoded, else their default avatar.
     package var face: AvatarContent

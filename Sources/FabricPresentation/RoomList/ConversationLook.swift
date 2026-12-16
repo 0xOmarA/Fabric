@@ -9,7 +9,6 @@ package import Foundation
 /// person's member photo, `RoomSummaryRead.memberAvatar`, else the room's own). The space's conversation list reads it
 /// so a conversation there looks as it does in the sidebar (the owner's report of 2026-11-24).
 nonisolated package struct ConversationLook: Sendable, Equatable {
-    /// The conversation's title.
     package let title: RoomTitle
     /// Who the conversation is drawn as.
     package let face: ConversationFace

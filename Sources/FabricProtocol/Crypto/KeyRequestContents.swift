@@ -51,16 +51,13 @@ package struct RoomKeyRequestContent: JSONCodable, Sendable, Hashable {
 package struct RequestedSession: JSONCodable, Sendable, Hashable {
     /// The encryption algorithm of the session.
     package var algorithm: EncryptionAlgorithm
-    /// The room the session is for.
     package var roomId: RoomId
     /// The Curve25519 key of the session's creator, when given.
     package var senderKey: String?
-    /// The session ID.
     package var sessionId: MegolmSessionId
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A requested session.
     package init(
         algorithm: EncryptionAlgorithm, roomId: RoomId, senderKey: String? = nil, sessionId: MegolmSessionId,
         extensions: JSONObject = JSONObject()
@@ -102,10 +99,8 @@ package enum KeyRequestAction: OpenStringEnum {
     /// An action a later spec adds.
     case unknown(String)
 
-    /// The known actions.
     package static var knownCases: [KeyRequestAction] { [.request, .requestCancellation] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .request: "request"
@@ -196,7 +191,6 @@ package struct SecretSendContent: JSONCodable, Sendable, Hashable {
 
 /// The content of an `m.room_key_bundle` to-device event: where to fetch a bundle of room keys.
 package struct RoomKeyBundleContent: JSONCodable, Sendable, Hashable {
-    /// The room the bundle is for.
     package var roomId: RoomId
     /// The encrypted bundle file.
     package var file: EncryptedFile
@@ -229,14 +223,12 @@ package struct RoomKeyBundleContent: JSONCodable, Sendable, Hashable {
 
 /// The decrypted contents of a room-key bundle file (spec `room_key_bundle.yaml`).
 package struct RoomKeyBundle: JSONCodable, Sendable, Hashable {
-    /// The sessions in the bundle.
     package var roomKeys: [BundledSession]
     /// Notices about sessions the sender withheld.
     package var withheld: [RoomKeyWithheldContent]?
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A bundle.
     package init(
         roomKeys: [BundledSession], withheld: [RoomKeyWithheldContent]? = nil, extensions: JSONObject = JSONObject()
     ) {
@@ -266,11 +258,9 @@ package struct RoomKeyBundle: JSONCodable, Sendable, Hashable {
 package struct BundledSession: JSONCodable, Sendable, Hashable {
     /// The encryption algorithm of the session.
     package var algorithm: EncryptionAlgorithm
-    /// The room the session is for.
     package var roomId: RoomId
     /// The Curve25519 key of the session's creator.
     package var senderKey: String
-    /// The session ID.
     package var sessionId: MegolmSessionId
     /// The session key as unpadded Base64.
     package var sessionKey: String
@@ -279,7 +269,6 @@ package struct BundledSession: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A bundled session.
     package init(
         algorithm: EncryptionAlgorithm, roomId: RoomId, senderKey: String, sessionId: MegolmSessionId,
         sessionKey: String, senderClaimedKeys: AlgorithmKeyMap? = nil, extensions: JSONObject = JSONObject()

@@ -8,10 +8,6 @@ internal import Foundation
 /// session-level one, or the default `sendrecv`, is `sendrecv` or `sendonly` (RFC 8866 6.7). The remote
 /// description's count is what `CallMediaEvent.remoteStreams` reports; the local one decides whether the power
 /// activity also keeps the display awake.
-///
-/// ```swift
-/// let remote = SendingMedia(sdp: peerConnection.remoteDescription?.sdp ?? "")
-/// ```
 struct SendingMedia: Sendable, Equatable {
     /// Sending audio sections.
     let audio: Int

@@ -94,7 +94,6 @@ final class EncryptingSink {
     /// The first write failure; every later write is refused.
     private(set) var failure: StagingFailure?
 
-    /// A sink into `stream`.
     init(_ stream: StagingStream) {
         self.stream = stream
     }

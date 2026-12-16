@@ -13,7 +13,6 @@ package protocol ExternalLinkOpening: AnyObject {
     /// Opens a new email in the person's mail app with `file` attached and no recipient; the person writes and sends it
     /// (Report a Problem's Email Report…, C-137).
     func composeEmail(attaching file: URL)
-    /// Opens `url`.
     func open(_ url: URL)
     /// Opens the local `file` in the app whose bundle identifier is `application`, returning once the system answered.
     func open(_ file: URL, inApplication application: String) async
@@ -52,7 +51,6 @@ nonisolated package enum AppLinkOpening: Sendable, Equatable {
 
 /// The system's opener: the default browser for a web link, the Maps app for a `maps:` link.
 package final class SystemLinkOpener: ExternalLinkOpening {
-    /// The system's opener.
     package init() {}
 
     /// Selects a saved diagnostic file in Finder.

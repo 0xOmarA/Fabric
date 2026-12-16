@@ -6,7 +6,6 @@ internal import FabricStore
 
 /// One main-sequence event.
 struct TimelineRow: SQLRowDecodable, Sendable {
-    /// The event ID.
     let event: String
     /// The envelope type.
     let type: String
@@ -37,7 +36,6 @@ enum ProbeSQL {
         """
     )
 
-    /// The ownership row's query.
     static let ownership: some StoreQuery<NoBindings, OwnershipRow> = CoreModule.query(
         "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1"
     )
@@ -55,7 +53,6 @@ enum ProbeSQL {
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     )
 
-    /// The bootstrap plan.
     static let allPlans: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")
 
     /// The main-sequence items holding one event.
@@ -74,9 +71,7 @@ enum ProbeSQL {
     static let carriedKeys: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 }
 
-/// The ownership row.
 struct OwnershipRow: SQLRowDecodable, Sendable {
-    /// The generation.
     let generation: Int64
     /// The holder's role.
     let role: String
@@ -93,13 +88,9 @@ struct OwnershipRow: SQLRowDecodable, Sendable {
 
 /// One intent.
 struct IntentRow: SQLRowDecodable, Sendable {
-    /// The kind.
     let kind: String
-    /// The state code.
     let state: Int64
-    /// The attempts.
     let attempts: Int64
-    /// The step.
     let step: String
     /// The class name of the current step's last failure, if any.
     let lastFailure: String?
@@ -127,7 +118,6 @@ enum IntentProbe: StoreQuery {
     /// One intent.
     typealias Row = IntentRow
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT intent.kind, intent.state, intent.attempts, intent.step, intent.last_failure, intent_transmission.state
@@ -141,9 +131,7 @@ enum IntentProbe: StoreQuery {
 
 /// One queued send.
 struct OutgoingRow: SQLRowDecodable, Sendable {
-    /// The transaction ID.
     let transaction: String
-    /// The phase code.
     let phase: Int64
 
     /// Decodes `txn_id, phase`.
@@ -163,7 +151,6 @@ enum ImportedProbe: StoreQuery {
     /// One command ID.
     typealias Row = [UInt8]
 
-    /// The SQL.
     var sql: StaticString { "SELECT command_id FROM imported_command ORDER BY imported_commit, command_id" }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
@@ -171,7 +158,6 @@ enum ImportedProbe: StoreQuery {
 
 /// One inbound Megolm session.
 struct InboundSessionRow: SQLRowDecodable, Sendable {
-    /// The session ID.
     let session: String
     /// The first index EI can decrypt.
     let firstIndex: Int64
@@ -199,7 +185,6 @@ enum InboundSessionProbe: StoreQuery {
     /// One session.
     typealias Row = InboundSessionRow
 
-    /// The SQL.
     var sql: StaticString {
         "SELECT session_id, first_index, provenance_ref, backed_up_gen IS NOT NULL FROM inbound_megolm ORDER BY session_nid"
     }
@@ -217,7 +202,6 @@ enum KeyShareProbe: StoreQuery {
     /// One state code.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString { "SELECT state FROM key_share ORDER BY session_id, user_nid, device_id" }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
@@ -245,7 +229,6 @@ enum RoomCountProbe: StoreQuery, SyncStatement {
     /// A count or a code.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .members: "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
@@ -291,7 +274,6 @@ enum SalvageProbe: StoreQuery {
     /// One row.
     typealias Row = SalvageProbeRow
 
-    /// The SQL.
     var sql: StaticString { "SELECT source_key, after_session, state, merged FROM retired_salvage ORDER BY source_key" }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
@@ -324,7 +306,6 @@ enum PinProbe: StoreQuery {
     /// One pin.
     typealias Row = PinProbeRow
 
-    /// The SQL.
     var sql: StaticString {
         "SELECT u.user_id, p.state, p.master_key FROM identity_pin AS p JOIN user_ref AS u ON u.user_nid = p.user_nid ORDER BY u.user_id"
     }
@@ -334,7 +315,6 @@ enum PinProbe: StoreQuery {
 
 /// The held-signature refusals.
 enum RefusalProbe: StoreQuery {
-    /// Their count.
     case count
 
     /// No parameters.
@@ -342,7 +322,6 @@ enum RefusalProbe: StoreQuery {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM held_signature_refusal" }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
@@ -378,7 +357,6 @@ enum SecretRequestProbe: StoreQuery {
     /// One request.
     typealias Row = SecretRequestProbeRow
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT r.requester, r.state,
@@ -416,7 +394,6 @@ enum OwnSecretRequestProbe: StoreQuery {
     /// One request.
     typealias Row = OwnSecretRequestRow
 
-    /// The SQL.
     var sql: StaticString { "SELECT secret_name, state FROM secret_request ORDER BY secret_name" }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
@@ -432,7 +409,6 @@ enum HeldKeyProbe: StoreQuery {
     /// One usage code (`PrivateKeyUsage`).
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString { "SELECT usage FROM private_key ORDER BY usage" }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
@@ -440,9 +416,7 @@ enum HeldKeyProbe: StoreQuery {
 
 /// One stored device with its user.
 struct DeviceProbeRow: SQLRowDecodable, Sendable {
-    /// The user.
     let user: String
-    /// The device.
     let device: String
 
     /// Decodes `user_id, device_id`.
@@ -462,7 +436,6 @@ enum DeviceProbe: StoreQuery {
     /// One device.
     typealias Row = DeviceProbeRow
 
-    /// The SQL.
     var sql: StaticString {
         "SELECT u.user_id, d.device_id FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid ORDER BY u.user_id, d.device_id"
     }
@@ -486,7 +459,6 @@ enum GuestProbe: StoreQuery {
     /// The code or count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .access: "SELECT access FROM credentials WHERE id = 1"

@@ -9,7 +9,6 @@ internal import FabricStrings
 nonisolated package struct ReplyQuoteText: Sendable, Equatable {
     /// The original's sender as the context names them, or nil when the context names no one ("replied to a message").
     package let name: UserText?
-    /// The quote's line.
     package let line: String
     /// How the line is set.
     package let style: ReplyQuoteStyle

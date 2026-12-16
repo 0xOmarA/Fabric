@@ -27,7 +27,6 @@ nonisolated package enum BannerKind: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The glyph's role.
     package var glyph: ColourRole {
         switch self {
         case .warning: .bannerWarningGlyph
@@ -50,7 +49,6 @@ package struct BannerText {
     /// The number of other active notices, when present.
     package let additionalNotices: String?
 
-    /// A banner's text.
     package init(title: String, body: String, quote: String? = nil, administrator: String? = nil, additionalNotices: String? = nil) {
         self.title = title
         self.body = body

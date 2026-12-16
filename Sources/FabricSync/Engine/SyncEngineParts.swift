@@ -30,7 +30,6 @@ package struct SyncEngineParts: Sendable {
     package let verification: VerificationService
     /// The intent kinds: repairs, refreshes, sender lookups and EI's kinds are created through them.
     package let kinds: IntentKindRegistry
-    /// The account's user.
     package let user: UserId
     /// The role: its live filter and `set_presence`.
     package let role: SyncRole

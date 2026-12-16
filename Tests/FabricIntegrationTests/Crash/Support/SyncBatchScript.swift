@@ -54,17 +54,13 @@ struct SyncBatchScript: Sendable {
 
     /// The bodies of bob's encrypted messages, one Megolm session each.
     static let encryptedBodies = ["batch-secret-1", "batch-secret-2", "batch-secret-3"]
-    /// The members room.
     static let membersRoom = "!members:example.org"
-    /// The joined room.
     static let joinedRoom = "!joined:example.org"
     /// The encrypted room's topic event of the batch.
     static let topicEvent = "$topic_after"
-    /// The new topic.
     static let newTopic = "after the batch"
     /// The members the batch adds to the members room.
     static let newMembers = (1...3).map { "@new\($0):example.org" }
-    /// The join events of the new members.
     static let newMemberJoins = (1...3).map { "$new_join\($0)" }
     /// The joined room's member besides bob and the account.
     static let joinedOthers = ["@member1:example.org"]
@@ -267,7 +263,6 @@ struct SyncBatchScript: Sendable {
         String(room.dropFirst().prefix { $0 != ":" })
     }
 
-    /// The account's join with ID `id`.
     private static func ownJoin(_ id: String) -> String {
         stateEvent(id, type: "m.room.member", key: PipelineOwner.me.rawValue, content: #"{"membership":"join","displayname":"Me"}"#, sender: PipelineOwner.me.rawValue)
     }
@@ -300,7 +295,6 @@ struct SyncBatchScript: Sendable {
 
 /// One event the model holds, as the script serves it.
 struct ScriptedEvent: Sendable, Equatable {
-    /// The event ID.
     let eventId: String
     /// The content as JSON text.
     let content: String
@@ -314,7 +308,6 @@ final class SyncBatchScriptSlot: Sendable {
     /// An empty slot.
     init() {}
 
-    /// Keeps `script`.
     func keep(_ script: SyncBatchScript) {
         self.script.withLock { $0 = script }
     }

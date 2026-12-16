@@ -20,7 +20,6 @@ struct MergeRun {
     private(set) var gapsCoalesced: [GapCoalescence] = []
     /// Gaps closed or replaced by a boundary.
     private(set) var gapsClosed: [GapID] = []
-    /// Boundaries placed.
     private(set) var boundariesPlaced: [TimelineBoundary] = []
     /// The live end after a live-end merge.
     var liveEnd: LiveEndChange = .unchanged
@@ -30,7 +29,6 @@ struct MergeRun {
     /// The majors a gap keeps free on a side that has room (DC 7.1: "gaps reserve 2^32").
     static let gapReserve: Int64 = 1 << 32
 
-    /// A run over `slots`.
     init(slots: TimelineSlots, meta: RoomTimelineMeta, arrival: Arrival) {
         self.slots = slots
         self.meta = meta
@@ -238,7 +236,6 @@ struct MergeRun {
         return touchedGaps
     }
 
-    /// Reports a created gap.
     mutating func reportCreated(_ gap: GapID, order: OrderKey, role: SequenceRole) {
         gapsPlaced.append(PlacedGap(gap: gap, order: order, role: role, route: .created))
     }

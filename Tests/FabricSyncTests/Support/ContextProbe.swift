@@ -68,6 +68,5 @@ final class ContextProbe: Projection {
 private struct ProbedBeginning: Sendable {
     /// Why it ran.
     let origin: CommitOrigin
-    /// Its `now`.
     let now: ContinuousClock.Instant
 }

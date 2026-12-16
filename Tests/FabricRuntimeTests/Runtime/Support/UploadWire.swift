@@ -16,7 +16,6 @@ import Foundation
 /// let transfers = wire.coordinator(time: time.timeSource)
 /// ```
 final class UploadWire: HTTPTransport {
-    /// The server.
     private let server: MemoryHomeserver
 
     /// A wire to `server`.
@@ -46,7 +45,6 @@ final class UploadWire: HTTPTransport {
     /// Nothing is pooled.
     func flushConnections() async {}
 
-    /// The request as the server reads it.
     private static func serverRequest(_ request: TransportRequest) -> ServerRequest {
         let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let body: ServerRequestBody =
@@ -101,7 +99,6 @@ final class UploadWire: HTTPTransport {
 
 /// Withdraws one exchange's request from the server; harmless once it was answered.
 private struct WireHandle: TransportHandle {
-    /// Withdraws the request.
     let withdraw: @Sendable () -> Void
 
     /// Withdraws the request.
@@ -112,7 +109,6 @@ private struct WireHandle: TransportHandle {
 
 /// Every account at one homeserver.
 private struct AnyAccountAt: AccountEndpoints {
-    /// The homeserver.
     let homeserver: HomeserverURL
 
     /// The homeserver, whichever account asks.

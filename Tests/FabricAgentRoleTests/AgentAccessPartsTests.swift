@@ -72,7 +72,6 @@ struct AgentAccessPartsTests {
 
 /// A Keychain in memory, one value per item name, which the test also writes directly as another process would.
 final class OneItemKeychain: KeychainBackend {
-    /// The items.
     private let items = Mutex<[KeychainItemName: [UInt8]]>([:])
 
     /// An empty Keychain.
@@ -115,7 +114,6 @@ final class OneItemKeychain: KeychainBackend {
         }
     }
 
-    /// Deletes the item.
     func delete(_ item: KeychainItemName) -> KeychainStatus {
         items.withLock { $0.removeValue(forKey: item) == nil ? .itemNotFound : .success }
     }

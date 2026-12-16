@@ -40,7 +40,6 @@ package struct PeerMessage: Sendable, Equatable {
     /// recognised by it).
     package let canonicalContent: [UInt8]
 
-    /// A message from its parts.
     package init(sender: UserId, device: DeviceId?, body: VerificationBody, canonicalContent: [UInt8]) {
         self.sender = sender
         self.device = device
@@ -82,7 +81,6 @@ package struct VerificationTransition: Sendable, Equatable {
     /// Whether the input counts as progress, which moves the deadline.
     package let progress: FlowProgress
 
-    /// A transition from its parts.
     package init(
         phase: VerificationPhase, effects: [VerificationEffect], fixedPeer: FixedPeer?, disposition: TransitionDisposition,
         progress: FlowProgress
@@ -97,7 +95,6 @@ package struct VerificationTransition: Sendable, Equatable {
 
 /// The peer device and keys an input fixed.
 package struct FixedPeer: Sendable, Equatable {
-    /// The peer device.
     package let device: DeviceId
     /// The keys fixed with it, when the input started a method.
     package let keys: PinnedKeys?

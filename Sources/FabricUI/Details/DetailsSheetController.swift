@@ -14,9 +14,7 @@ internal import FabricStrings
 /// window.beginSheet(sheet.makeWindow(windowHeight: window.frame.height))
 /// ```
 package final class DetailsSheetController: ProgrammaticViewController, NSMenuItemValidation {
-    /// What the sheet shows.
     package private(set) var content: DetailsSheetContent
-    /// The selected tab.
     package private(set) var selectedTab: DetailsTab
     /// The pages pushed, innermost last: each its title and its body.
     package private(set) var pages: [DetailsPage] = []
@@ -36,7 +34,6 @@ package final class DetailsSheetController: ProgrammaticViewController, NSMenuIt
     private let footnote = FlippedContainerView()
     /// The footnote's words.
     private let footnoteLabel = detailsLabel("", font: DetailsType.meta, selectable: true)
-    /// Copies the room's ID.
     package let copyRoomID = ContentButton(glyph: IconOutline.detailsCopy.image(side: DetailsHeaderTokens.copyGlyph), label: L10n.detailsCopyRoomID(), ink: .detailsFootnote)
     /// Hands the header's and the Members tab's commands to the sheet.
     private let relay: DetailsSheetRelay
@@ -106,7 +103,6 @@ package final class DetailsSheetController: ProgrammaticViewController, NSMenuIt
         command(.copyRoomID)
     }
 
-    /// Whether `content` is a space's.
     private static func isSpace(_ content: DetailsSheetContent) -> Bool {
         if case .space = content.kind {
             return true
@@ -331,7 +327,6 @@ package final class DetailsSheetController: ProgrammaticViewController, NSMenuIt
 
 /// Hands commands from the sheet's parts to the sheet, which the parts are built before.
 final class DetailsSheetRelay {
-    /// The sheet.
     weak var sheet: DetailsSheetController?
 
     /// Hands `command` to the sheet.
@@ -339,7 +334,6 @@ final class DetailsSheetRelay {
         sheet?.handle(command)
     }
 
-    /// Chooses `tab` in the sheet.
     func choose(_ tab: DetailsTab) {
         sheet?.select(tab)
     }
@@ -347,9 +341,7 @@ final class DetailsSheetRelay {
 
 /// A page pushed inside the details sheet or the profile panel: its title and its body.
 package struct DetailsPage {
-    /// The title the title row shows.
     package let title: String
-    /// The page's body.
     package let body: NSView
     /// The person page's profile, which the window updates as the person's photo arrives; nil for other pages.
     package let profile: ProfileBodyView?
@@ -384,13 +376,10 @@ package struct DetailsPage {
 
 /// A page of cards stacked as the About tab stacks them, scrolling under the title row.
 package final class DetailsCardsPageView: DetailsScrollView {
-    /// The cards shown.
     package private(set) var cards: [DetailsCard]
-    /// Their views.
     package private(set) var cardViews: [DetailsCardView] = []
     /// The skeleton that follows the rows during a longer wait.
     package private(set) var loadingRow: SkeletonView?
-    /// The side insets.
     private let inset: CGFloat
     /// What the cards' controls ask.
     private let command: @MainActor (DetailsCommand) -> Void

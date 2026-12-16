@@ -24,7 +24,6 @@ struct LedgerStateRow: Sendable, Equatable, SQLRowDecodable {
         privacy = try row.code(NotificationPrivacy.self, 3)
     }
 
-    /// A row from its parts.
     private init(nextDecisionSeq: Int64, storeTag: StoreTag, delivery: DeviceDelivery, privacy: NotificationPrivacy) {
         self.nextDecisionSeq = nextDecisionSeq
         self.storeTag = storeTag
@@ -100,7 +99,6 @@ enum PrefsWrite: NotifyStatement {
     /// The code.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .delivery: "UPDATE notify_prefs SET device_delivery = ?1 WHERE id = 1"
@@ -126,7 +124,6 @@ struct HorizonRow: Sendable, Equatable, SQLRowDecodable {
         membershipEpoch = try row.int64(2)
     }
 
-    /// A row from its parts.
     init(key: [UInt8], cause: HorizonCause, membershipEpoch: Int64) {
         self.key = key
         self.cause = cause

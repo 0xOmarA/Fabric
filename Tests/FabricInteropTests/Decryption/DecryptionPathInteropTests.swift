@@ -127,7 +127,6 @@ import Testing
         }
     }
 
-    /// A payload of `room` with `content`.
     static func payload(_ content: JSONValue, room: RoomId) -> JSONValue {
         ["type": "m.room.message", "content": content, "room_id": room.jsonValue()]
     }

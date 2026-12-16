@@ -122,13 +122,11 @@ struct OrderPropertyTests {
 
 /// One list entry with its key.
 private struct SortEntry {
-    /// The section.
     let section: ListSection
     /// The order of the tag that chose the section.
     let order: TagSortOrder
     /// The activity key.
     let activity: ActivityKey
-    /// The room.
     let room: RoomNid
     /// The key under test, built once so the sorts compare stored bytes.
     let key: RoomSortKey

@@ -24,7 +24,6 @@ package protocol DestinationResolving: Sendable {
     func receiptKind(of account: AccountKey) async -> OwnReceiptKind?
     /// The call a ring's invite started.
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall>
-    /// The verification flow of an alert digest.
     func verificationFlow(_ digest: AlertKeyDigest, of account: AccountKey) async -> Resolved<FlowID>
 }
 
@@ -50,7 +49,6 @@ package enum NotifiedMessage: Sendable, Equatable {
 
 /// A resolution.
 package enum Resolved<Value: Sendable & Equatable>: Sendable, Equatable {
-    /// Found.
     case found(Value)
     /// The store cannot answer (unreadable, not interned, gone): the response opens the UI instead.
     case unresolvable
@@ -58,7 +56,6 @@ package enum Resolved<Value: Sendable & Equatable>: Sendable, Equatable {
 
 /// The call a decline answers.
 package struct RingingCall: Sendable, Equatable {
-    /// The call's ID.
     package let call: CallID
     /// Whether the invite was version 0 (declined with a hangup) or later (declined with `m.call.reject`).
     package let level: CallLevel
@@ -80,7 +77,6 @@ package protocol AccountReaders: Sendable {
 
 /// An account's readers, or why there are none.
 package enum ReaderLookup: Sendable {
-    /// The pool.
     case readers(ReaderPool)
     /// The store cannot be read now (no store, sealing key unavailable).
     case unavailable
@@ -88,15 +84,12 @@ package enum ReaderLookup: Sendable {
 
 /// The resolver over the account stores' readers.
 package struct StoreDestinationResolver: DestinationResolving {
-    /// The readers.
     private let readers: any AccountReaders
 
-    /// A resolver over `readers`.
     package init(readers: any AccountReaders) {
         self.readers = readers
     }
 
-    /// The room of `nid`.
     package func room(_ nid: RoomNid, of account: AccountKey) async -> Resolved<RoomId> {
         await read(account) { snapshot throws(StoreFailure) in
             guard case .interned(let room) = try snapshot.identifier(of: nid) else {
@@ -117,7 +110,6 @@ package struct StoreDestinationResolver: DestinationResolving {
         }
     }
 
-    /// The event of `nid`.
     package func event(_ nid: EventNid, of account: AccountKey) async -> Resolved<EventId> {
         await read(account) { snapshot throws(StoreFailure) in
             guard case .interned(let event) = try snapshot.identifier(of: nid) else {

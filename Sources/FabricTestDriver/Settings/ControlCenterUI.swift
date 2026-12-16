@@ -12,7 +12,6 @@ internal import Foundation
 /// while that Focus is active. Control Center is closed again on every path: its extra pressed a second time, then the
 /// cancel action of a window that stays open. No key is posted: a key would go to whichever app has the person's focus.
 enum ControlCenterUI {
-    /// Control Center's bundle identifier.
     static let bundleIdentifier = "com.apple.controlcenter"
 
     /// The identifier of Control Center's menu-bar extra.
@@ -109,7 +108,6 @@ struct FocusList {
 
 /// One toggle of the Focus list.
 struct FocusMode {
-    /// The toggle.
     let toggle: AXNode
     /// The Focus it names (its label).
     let name: String
@@ -128,7 +126,6 @@ struct FocusMode {
 
 /// A Focus's name with its toggle's state.
 struct FocusModeState {
-    /// The Focus.
     let name: String
     /// Whether it is on.
     let state: SwitchState

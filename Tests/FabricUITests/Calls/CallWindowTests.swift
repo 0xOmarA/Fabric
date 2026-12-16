@@ -569,11 +569,9 @@ struct ControlReading: Equatable {
     let identifier: String
     /// The accessibility label.
     let label: String
-    /// The accessibility role.
     let role: NSAccessibility.Role?
     /// Whether a press does anything.
     let enabled: Bool
-    /// The tooltip.
     let tooltip: String
 
     /// What `button` says about itself; a missing button reads as an empty, disabled one, which no expectation
@@ -587,7 +585,6 @@ struct ControlReading: Equatable {
         tooltip = button?.toolTip ?? ""
     }
 
-    /// A reading from its parts.
     init(identifier: String, label: String, role: NSAccessibility.Role?, enabled: Bool, tooltip: String) {
         self.identifier = identifier
         self.label = label

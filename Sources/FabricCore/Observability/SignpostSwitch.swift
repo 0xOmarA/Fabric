@@ -16,10 +16,6 @@ internal import Synchronization
 /// of the run get it through `LaunchForwarding.variables(from:)`, and an agent launchd starts from a signed bundle's
 /// registration takes it on from `fileName` in the folder the run leaves it in (`LaunchForwarding.adopting(_:into:)`,
 /// then `adoptForProcess(_:)`; the platform probe's results folder).
-///
-/// ```swift
-/// let signposter = SignpostSwitch.process.signposter(subsystem: BuildIdentity.bundleIdentifier, category: "store")
-/// ```
 nonisolated package enum SignpostSwitch: Sendable, Equatable {
     /// Signposts are emitted (the default).
     case on
@@ -50,7 +46,6 @@ nonisolated package enum SignpostSwitch: Sendable, Equatable {
         processReading.adopt(environment)
     }
 
-    /// The reading of this process's switch.
     private static let processReading = SignpostSwitchReading { ProcessInfo.processInfo.environment }
 
     /// The switch `environment` sets: `off` exactly when the variable is `off`.
@@ -95,13 +90,11 @@ nonisolated package final class SignpostSwitchReading: Sendable {
     private struct State {
         /// The environment given to `adopt(_:)` before the switch settled.
         var adopted: [String: String]?
-        /// The settled switch.
         var settled: SignpostSwitch?
     }
 
     /// The environment read when nothing was adopted.
     private let fallback: @Sendable () -> [String: String]
-    /// The reading's state.
     private let state = Mutex(State())
 
     /// A reading that falls back to `fallback`.

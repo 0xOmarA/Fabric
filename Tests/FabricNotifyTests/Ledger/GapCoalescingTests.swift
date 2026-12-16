@@ -11,7 +11,6 @@ import Testing
 struct GapCoalescingTests {
     /// The sender.
     static let alice = try! UserId("@alice:example.org")
-    /// The room.
     static let room = try! RoomId("!coalesce:example.org")
 
     /// A room whose limited sync left a gap with work, and the gap.

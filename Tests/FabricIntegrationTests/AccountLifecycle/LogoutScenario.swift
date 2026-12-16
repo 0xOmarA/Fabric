@@ -27,21 +27,17 @@ import Synchronization
 /// moves, so a custody deadline never parks a sleeper on `time`. The coordinator follows the network as tracked work of
 /// `time` over a `NetworkFeed`, so `observe(_:)` returns once the coordinator applied the observation.
 final class LogoutScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy Fabric's requests go through.
     let proxy: FaultProxy
-    /// The coordinator.
     let coordinator: RequestCoordinator
     /// The homeserver as Fabric knows it: the proxy.
     let homeserver: HomeserverURL
     /// The data root.
     let paths: FabricPaths
-    /// The keychain.
     let keychain: MemoryKeychain
     /// The keychain namespace of the run.
     let namespace: KeychainNamespace
-    /// The custodian.
     let custodian: KeyCustodian
     /// The registry, opened as the app.
     let registry: AccountRegistry
@@ -258,7 +254,6 @@ final class LogoutScenario: Sendable {
             time: time, network: network)
     }
 
-    /// A scenario of its parts.
     private init(
         server: ScenarioServer, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
         keychain: MemoryKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry,
@@ -288,7 +283,6 @@ struct SignedInDevice: Sendable {
     let user: TestAccount
     /// The Fabric account.
     let account: AccountKey
-    /// Its store.
     let store: StoreLocation
 }
 
@@ -304,7 +298,6 @@ struct LocalRemains: Sendable, Equatable {
     let sealingKey: Bool
     /// The pending-logout item.
     let pendingItem: Bool
-    /// The registry row.
     let registryRow: Bool
     /// The pending server logout row.
     let pendingRow: Bool
@@ -321,7 +314,6 @@ struct FileWipeLeases: WipeLeaseProvider {
     /// The data root.
     let paths: FabricPaths
 
-    /// Acquires the account's lease.
     func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
         let store = StoreLocation(root: paths, account: account)
         let modules: SchemaModuleSet
@@ -350,7 +342,6 @@ struct FileWipeLeases: WipeLeaseProvider {
 
 /// A lease held as a writer.
 struct HeldWipeLease: WipeLease {
-    /// The account.
     let account: AccountKey
     /// The writer holding the lock.
     let writer: FencedWriter
@@ -391,7 +382,6 @@ final class NotificationRemovals: NotificationWiping {
 
 /// Counts the signals posted.
 final class CountingSignals: ProcessSignals {
-    /// The posted signals.
     private let posted = Mutex<[FabricStore.ProcessSignal]>([])
 
     /// None yet.
@@ -415,10 +405,8 @@ final class CountingSignals: ProcessSignals {
 
 /// Every account lives at the proxy.
 struct AnyAccountAt: AccountEndpoints {
-    /// The homeserver.
     let homeserver: HomeserverURL
 
-    /// The homeserver of any account.
     func homeserver(of account: AccountKey) async -> HomeserverLookup {
         .found(homeserver)
     }

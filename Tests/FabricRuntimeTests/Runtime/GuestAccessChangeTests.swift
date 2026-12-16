@@ -63,7 +63,6 @@ struct GuestAccessChangeTests {
 
 /// An in-place upgrade of an owned guest, running as a tracked task, with the presenter's next listing held.
 struct AccessChange: Sendable {
-    /// The world.
     let world: GuestWorld
     /// The guest's runtime.
     let launch: GuestLaunch

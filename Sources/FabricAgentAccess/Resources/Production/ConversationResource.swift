@@ -5,9 +5,7 @@ internal import FabricMCP
 /// `fabric://account/{account}/conversation/{conversation}` (agent access 9): `get_conversation`'s output for one
 /// conversation, reached only through its template; every kind of event in that conversation changes it.
 enum ConversationResource: AccessResource {
-    /// The template.
     static let template: StaticString = "fabric://account/{account}/conversation/{conversation}"
-    /// The title.
     static let title: StaticString = "Conversation"
     /// `get_conversation`'s JSON.
     static let mimeType = ResourceMIMEType.json

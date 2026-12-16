@@ -137,7 +137,6 @@ package final class SetupCalloutPlate: FlippedProgrammaticView {
         CGRect(x: 0, y: Self.pointerHeight, width: bounds.width, height: max(0, bounds.height - Self.pointerHeight))
     }
 
-    /// The pointer's tip.
     package var pointerTip: CGPoint {
         CGPoint(x: Self.pointerCentre, y: 0)
     }

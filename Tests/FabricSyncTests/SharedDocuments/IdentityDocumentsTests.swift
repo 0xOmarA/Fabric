@@ -123,7 +123,6 @@ private struct IdentityDocumentsUnit {
     let schema: SchemaFixture
     /// Its writer.
     let writer: FencedWriter
-    /// Its readers.
     let readers: ReaderPool
     /// The edits' import.
     let documents: SharedDocumentImport

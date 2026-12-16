@@ -119,7 +119,6 @@ nonisolated package enum SetupReauthPages {
 package final class SetupReauthenticationController: ProgrammaticViewController {
     /// The re-authentication model.
     package let model: ReauthenticationModel
-    /// The page view.
     package let pageView: SetupPageView
     /// The server the page names: the homeserver's host.
     private let server: SetupServer

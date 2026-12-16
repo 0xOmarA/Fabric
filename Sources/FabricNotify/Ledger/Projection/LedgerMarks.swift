@@ -24,7 +24,6 @@ struct LedgerMarks {
     /// Whose trust inputs changed (a device list applied, a device stored, a recorded sender upgraded, EI 1.14, 1.16).
     let trust: TrustMarks
 
-    /// Reads `dirty`.
     init(_ dirty: DirtySet) {
         var rooms = Set<RoomId>()
         var events: [RoomId: Set<EventId>] = [:]

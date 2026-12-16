@@ -7,7 +7,6 @@ internal import os
 
 /// A resolved room and the timeline a quick reply goes into.
 struct ResolvedTimeline: Sendable {
-    /// The room.
     let room: RoomId
     /// The main timeline or the notified event's thread.
     let thread: ReplyThread
@@ -16,9 +15,7 @@ struct ResolvedTimeline: Sendable {
 /// The event that declines a ring: `m.call.reject` for version 1 and later, `m.call.hangup` for version 0, which
 /// has no reject (spec "Call Events", V5).
 struct CallDecline: Sendable {
-    /// The event type.
     let type: EventType
-    /// The content.
     let content: JSONObject
 
     /// The decline of `call`, absent only when the event type cannot be named (never for these constants).

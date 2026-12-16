@@ -185,7 +185,6 @@ private enum EstimateNotice {
         return .farOffBy(minutes: distance.components.seconds / 60, serverAhead: apart > .zero)
     }
 
-    /// Logs it.
     func log() {
         switch self {
         case .standInBegan:

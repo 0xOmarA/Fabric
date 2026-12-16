@@ -101,7 +101,6 @@ nonisolated package enum ActivityLinesOrigin: Sendable, Hashable {
 
 /// Reads the account's activity line choices from the store, pending edits included (DC 13.2's overlay).
 nonisolated package enum ActivityLineChoices {
-    /// Settings' choices.
     package static func settings<Store: SharedDocumentReading & RoomStateQuerying & ~Copyable>(in store: borrowing Store)
         throws(StoreFailure) -> ActivityLineSettings
     {

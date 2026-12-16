@@ -488,17 +488,11 @@ extension ServerModelTests {
 
 /// A server model with Alice and Bob in a room Alice created and Bob joined.
 struct ModelWorld {
-    /// The server.
     let server: MemoryHomeserver
-    /// Its model.
     let model: ServerModel
-    /// Alice.
     let alice: ModelClient
-    /// Bob.
     let bob: ModelClient
-    /// Bob's account.
     let bobAccount: ModelAccount
-    /// The room ID.
     let room: String
 
     /// The room ID as one path segment.
@@ -524,7 +518,6 @@ struct ModelWorld {
 
 /// Raw client-API requests to a memory homeserver as one account, or anonymous.
 struct ModelClient {
-    /// The server.
     let server: MemoryHomeserver
     /// The account; anonymous when absent.
     let account: ModelAccount?

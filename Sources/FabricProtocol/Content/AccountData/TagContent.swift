@@ -7,7 +7,6 @@ package struct TagContent: JSONCodable, Sendable, Hashable {
     /// Members of the event other than `tags`, kept verbatim.
     package var extensions: JSONObject
 
-    /// A tag set.
     package init(tags: [RoomTag]? = nil, extensions: JSONObject = JSONObject()) {
         self.tags = tags
         self.extensions = extensions
@@ -47,14 +46,12 @@ package struct TagContent: JSONCodable, Sendable, Hashable {
 
 /// One tag of a room.
 package struct RoomTag: Sendable, Hashable {
-    /// The tag name.
     package var name: TagName
     /// The position among the rooms with this tag, a number from 0 to 1, as written.
     package var order: JSONNumber?
     /// Members of the tag object other than `order`, kept verbatim.
     package var extensions: JSONObject
 
-    /// A tag.
     package init(name: TagName, order: JSONNumber? = nil, extensions: JSONObject = JSONObject()) {
         self.name = name
         self.order = order
@@ -99,10 +96,8 @@ package enum TagName: OpenStringEnum {
     /// A tag Fabric does not know, such as a user tag `u.work`.
     case unknown(String)
 
-    /// The known tags.
     package static var knownCases: [TagName] { [.favourite, .lowPriority, .serverNotice] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .favourite: "m.favourite"

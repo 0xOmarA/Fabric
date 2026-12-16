@@ -188,7 +188,6 @@ struct PasswordResetIntegrationTests {
         }
     }
 
-    /// The localpart of `account`.
     private static func localpart(of account: TestAccount) -> String {
         String(account.userID.rawValue.dropFirst().prefix { $0 != ":" })
     }
@@ -208,14 +207,12 @@ struct PasswordResetIntegrationTests {
 /// screen of the server the user typed, with its "Forgot Password?" model.
 @MainActor
 private final class ResetSheet {
-    /// The sign-in sheet.
     let signIn: SignInModel
     /// The account completion, which a reset must never reach.
     let completion: RecordingCompletion
     /// The reset sheet the methods screen offered.
     let reset: PasswordResetModel?
 
-    /// A sheet over `signIn`.
     private init(signIn: SignInModel, completion: RecordingCompletion, reset: PasswordResetModel?) {
         self.signIn = signIn
         self.completion = completion

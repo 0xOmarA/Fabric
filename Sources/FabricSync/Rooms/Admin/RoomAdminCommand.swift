@@ -10,10 +10,6 @@ package import FabricWork
 /// Each runs once as an intent that is independent of every lane, because none of them is part of the room's
 /// send order. The command carries everything the request needs, so a restart or a handover issues the same
 /// request.
-///
-/// ```swift
-/// let command = try Command(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent, origin: .ui)
-/// ```
 package struct RoomAdminCommand: CommandPayload {
     /// `sync.roomAdmin`.
     package static let kind = CommandKindID("sync.roomAdmin")
@@ -21,7 +17,6 @@ package struct RoomAdminCommand: CommandPayload {
     /// What to do.
     package let action: RoomAdminAction
 
-    /// A command for `action`.
     package init(_ action: RoomAdminAction) {
         self.action = action
     }
@@ -110,7 +105,6 @@ package enum RoomAdminAction: Sendable, Hashable, JSONCodable {
 
 /// Whether a room is listed in its server's public directory.
 package enum DirectoryVisibility: String, Sendable, Hashable, JSONCodable {
-    /// Listed.
     case listed = "public"
     /// Not listed.
     case unlisted = "private"
@@ -139,7 +133,6 @@ package enum DirectoryVisibility: String, Sendable, Hashable, JSONCodable {
 package struct ThirdPartyInvitee: Sendable, Hashable, JSONCodable {
     /// The identity server the address was looked up at.
     package let identityServer: IdentityServerURL
-    /// The address.
     package let address: ThreePidAddress
 
     /// An invitee at `address`, looked up at `identityServer`.

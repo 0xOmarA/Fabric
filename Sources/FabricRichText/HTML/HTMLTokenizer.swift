@@ -30,7 +30,6 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
     /// builder sets it after each token.
     var allowsCDATA = false
 
-    /// A tokenizer over `html`.
     init(_ html: String) {
         bytes = Array(html.utf8)
     }

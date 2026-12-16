@@ -19,7 +19,6 @@ internal import FabricTextLayout
 package final class MonthCalendarView: NSControl {
     /// The calendar the days are counted in.
     package let calendar: Calendar
-    /// The width the view takes.
     private let width: CGFloat
     /// The chosen day.
     package var dateValue: Date {
@@ -47,7 +46,6 @@ package final class MonthCalendarView: NSControl {
     private let title: NSTextField
     /// Previous month.
     private let previous: ContentButton
-    /// Next month.
     private let next: ContentButton
     /// The same month a year before.
     private let previousYear: ContentButton
@@ -365,7 +363,6 @@ package final class MonthDayButton: NSButton {
         let spoken: String
         /// Whether it is the chosen day.
         let chosen: Bool
-        /// Whether it is today.
         let today: Bool
         /// Whether it may be chosen.
         let offered: Bool

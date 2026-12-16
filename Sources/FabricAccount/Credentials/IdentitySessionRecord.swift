@@ -74,7 +74,6 @@ package enum IdentitySessionRecord {
 package enum StoredIdentityToken: Sendable, Equatable {
     /// No token: the next identity request registers first.
     case none
-    /// This token.
     case token(IdentityAccessToken)
 }
 
@@ -82,10 +81,8 @@ package enum StoredIdentityToken: Sendable, Equatable {
 package struct HeldIdentityToken: Sendable, Equatable {
     /// The stored server text.
     package let serverText: String
-    /// The token.
     package let token: IdentityAccessToken
 
-    /// The token of `serverText`.
     package init(serverText: String, token: IdentityAccessToken) {
         self.serverText = serverText
         self.token = token

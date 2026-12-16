@@ -12,10 +12,8 @@ package struct RoomOpenedCommand: CommandPayload, SingleRoomPayload {
     /// `sync.roomOpened`.
     package static let kind = CommandKindID("sync.roomOpened")
 
-    /// The room.
     package let room: RoomId
 
-    /// A command for `room`.
     package init(room: RoomId) {
         self.room = room
     }
@@ -27,10 +25,8 @@ package struct SetStorageSettingsCommand: CommandPayload {
     /// `sync.setStorageSettings`.
     package static let kind = CommandKindID("sync.setStorageSettings")
 
-    /// The settings.
     package let settings: StorageSettings
 
-    /// A command setting `settings`.
     package init(settings: StorageSettings) {
         self.settings = settings
     }
@@ -55,15 +51,10 @@ package struct SetStorageSettingsCommand: CommandPayload {
 }
 
 /// The handlers of the storage commands, registered by the runtime with the account's homeserver clock.
-///
-/// ```swift
-/// try StorageCommandImport(clock: homeserverClock).register(into: &handlers)
-/// ```
 package struct StorageCommandImport: Sendable {
     /// The homeserver's clock, which stamps openings.
     private let clock: any HomeserverClock
 
-    /// The import over `clock`.
     package init(clock: any HomeserverClock) {
         self.clock = clock
     }
@@ -78,9 +69,7 @@ package struct StorageCommandImport: Sendable {
 /// Imports `RoomOpenedCommand`: records the opening at the homeserver's time, never moving it back. Before the first
 /// response told the time, nothing is recorded (the room then counts as not opened, and it is opened again soon).
 struct RoomOpenedHandler: CommandHandler {
-    /// The payload.
     typealias Payload = RoomOpenedCommand
-    /// The clock.
     let clock: any HomeserverClock
 
     /// Records the opening.
@@ -96,7 +85,6 @@ struct RoomOpenedHandler: CommandHandler {
 
 /// Imports `SetStorageSettingsCommand` into the compaction record.
 struct StorageSettingsHandler: CommandHandler {
-    /// The payload.
     typealias Payload = SetStorageSettingsCommand
 
     /// Writes the settings.

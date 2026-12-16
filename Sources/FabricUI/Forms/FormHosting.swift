@@ -9,10 +9,6 @@ internal import FabricStrings
 ///
 /// The app role presents the controller as a sheet, a window's content or a Settings pane. Each function takes the
 /// model of its form, so the view is always a view over one model and nothing else.
-///
-/// ```swift
-/// window.contentViewController = FormHosting.signIn(model, options: window.options)
-/// ```
 @MainActor
 package enum FormHosting {
     /// The sign-in pages of the setup window (DESIGN 3.22), over `model`, drawn with the window's display settings

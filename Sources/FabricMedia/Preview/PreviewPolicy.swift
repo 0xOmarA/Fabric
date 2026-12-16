@@ -71,13 +71,11 @@ package enum PreviewRoomEncryption: Sendable, Hashable, CaseIterable {
     case unknown
     /// Confirmed unencrypted.
     case unencrypted
-    /// Encrypted.
     case encrypted
 }
 
 /// One of the two link preview settings.
 package enum LinkPreviewSetting: Sendable, Hashable, CaseIterable {
-    /// Previews are shown.
     case on
     /// Previews are never requested.
     case off
@@ -120,7 +118,6 @@ package struct MessageLink: Sendable, Hashable {
     /// Where it appeared.
     package let placement: LinkPlacement
 
-    /// A link.
     package init(text: String, placement: LinkPlacement) {
         self.text = text
         self.placement = placement
@@ -148,7 +145,6 @@ package struct PreviewPermit: Sendable, Hashable {
     /// The page to preview.
     package let url: PreviewURL
 
-    /// A permit for `url`.
     fileprivate init(url: PreviewURL) {
         self.url = url
     }
@@ -156,7 +152,6 @@ package struct PreviewPermit: Sendable, Hashable {
 
 /// The permits of one message: one to `PreviewPolicy.mostCards` distinct URLs, in the order the message shows them.
 package struct PreviewPermits: Sendable, Hashable {
-    /// The first.
     private let first: PreviewPermit
     /// The others.
     private let rest: [PreviewPermit]
@@ -183,7 +178,6 @@ package enum PreviewSkip: Sendable, Hashable {
     case roomEncryptionUnknown
     /// The global setting is off.
     case settingOff
-    /// The room turned previews off.
     case roomTurnedOff
     /// No link outside code.
     case noLink

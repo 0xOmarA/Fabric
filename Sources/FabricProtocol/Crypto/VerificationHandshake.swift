@@ -11,7 +11,6 @@ package struct VerificationRequest: Sendable, Hashable {
     /// the future is ignored.
     package var timestamp: Int64?
 
-    /// A request.
     package init(fromDevice: DeviceId, methods: [VerificationMethod], timestamp: Int64? = nil) {
         self.fromDevice = fromDevice
         self.methods = methods
@@ -36,7 +35,6 @@ package struct VerificationRequest: Sendable, Hashable {
 
 /// An `m.key.verification.ready`.
 package struct VerificationReady: Sendable, Hashable {
-    /// The device that is ready.
     package var fromDevice: DeviceId
     /// The methods both sides support, from the sender's side.
     package var methods: [VerificationMethod]
@@ -63,14 +61,12 @@ package struct VerificationReady: Sendable, Hashable {
 
 /// An `m.key.verification.start`.
 package struct VerificationStart: Sendable, Hashable {
-    /// The device that starts the method.
     package var fromDevice: DeviceId
     /// The method and its parameters.
     package var method: StartMethod
     /// The method to fall back to, when given.
     package var nextMethod: String?
 
-    /// A start.
     package init(fromDevice: DeviceId, method: StartMethod, nextMethod: String? = nil) {
         self.fromDevice = fromDevice
         self.method = method
@@ -149,10 +145,8 @@ package struct InRoomVerificationRequest: Sendable, Hashable {
     package var fromDevice: DeviceId
     /// The methods the requester supports.
     package var methods: [VerificationMethod]
-    /// The user the request is for.
     package var to: UserId
 
-    /// A request.
     package init(fromDevice: DeviceId, methods: [VerificationMethod], to: UserId) {
         self.fromDevice = fromDevice
         self.methods = methods
@@ -175,7 +169,6 @@ package struct InRoomVerificationRequest: Sendable, Hashable {
     }
 }
 
-/// A verification method.
 package enum VerificationMethod: OpenStringEnum {
     /// `m.sas.v1`: emoji or decimal comparison.
     case sasV1
@@ -188,10 +181,8 @@ package enum VerificationMethod: OpenStringEnum {
     /// A method Fabric does not know.
     case unknown(String)
 
-    /// The known methods.
     package static var knownCases: [VerificationMethod] { [.sasV1, .qrCodeShowV1, .qrCodeScanV1, .reciprocateV1] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .sasV1: "m.sas.v1"

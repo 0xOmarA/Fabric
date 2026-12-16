@@ -164,7 +164,6 @@ package final class BridgeTransferDirectory: Sendable {
         connections.withLock { $0.count }
     }
 
-    /// Lists `transfers` as connection `number`'s.
     func list(_ transfers: ConnectionTransfers, as number: Int) {
         connections.withLock { $0[number] = transfers }
     }
@@ -196,12 +195,10 @@ package final class BridgeTransferDirectory: Sendable {
 package struct BridgeTransferRecord: Sendable, Hashable {
     /// The connection the call came on.
     package let connection: Int
-    /// The path the call named.
     package let path: String
     /// A stat or a read, and how it ended.
     package let transfer: BridgeTransferKind
 
-    /// A record of its parts.
     package init(connection: Int, path: String, transfer: BridgeTransferKind) {
         self.connection = connection
         self.path = path
@@ -221,7 +218,6 @@ package enum BridgeTransferKind: Sendable, Hashable {
 package enum BridgeTransferEnd: Sendable, Hashable {
     /// It found or read this many bytes.
     case bytes(Int64)
-    /// The bridge refused it.
     case refused(TransferRefusal)
     /// The connection closed first.
     case gone
@@ -280,9 +276,7 @@ package enum TransferRefusal: Sendable, Hashable, CaseIterable {
 package struct BridgeFileStat: Sendable, Hashable {
     /// The path with its folders' symbolic links resolved.
     package let resolvedPath: String
-    /// The device.
     package let device: Int64
-    /// The inode.
     package let inode: UInt64
     /// The size in bytes.
     package let size: Int64
@@ -291,7 +285,6 @@ package struct BridgeFileStat: Sendable, Hashable {
     /// The nanoseconds within that second.
     package let modifiedNanoseconds: Int64
 
-    /// A stat from its parts.
     package init(resolvedPath: String, device: Int64, inode: UInt64, size: Int64, modifiedSeconds: Int64, modifiedNanoseconds: Int64) {
         self.resolvedPath = resolvedPath
         self.device = device
@@ -356,7 +349,6 @@ private struct OpenTransfer: Sendable {
 
 /// The transfers of one connection.
 private struct TransferTable: Sendable {
-    /// The open transfers by number.
     var open: [UInt64: OpenTransfer] = [:]
     /// The last number given.
     var last: UInt64 = 0

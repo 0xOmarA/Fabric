@@ -8,7 +8,6 @@ struct BoundReader<Store: SearchMatchStore, Authority: SearchAuthority> {
     let store: Store
     /// The account store asked.
     let authority: Authority
-    /// The reader.
     let reader: SearchFileReader
 
     /// A reader of `store` vouched for by `authority`.
@@ -26,12 +25,10 @@ struct BoundReader<Store: SearchMatchStore, Authority: SearchAuthority> {
         try reader.page(request, use: use, store: store, authority: authority)
     }
 
-    /// The counts of `query`.
     func counts(_ query: EngineQuery) throws(SearchReaderFailure) -> SearchCounts {
         try reader.counts(query, store: store)
     }
 
-    /// The total of `query` up to `cap`.
     func total(_ query: EngineQuery, upTo cap: Int) throws(SearchReaderFailure) -> SearchTotal {
         try reader.total(query, upTo: cap, store: store)
     }

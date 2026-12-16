@@ -16,7 +16,6 @@ package struct StoredOwnName: AgentReadable {
     /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
-    /// The name over `scope`.
     package init(scope: AccountReadScope) {
         self.scope = scope
     }

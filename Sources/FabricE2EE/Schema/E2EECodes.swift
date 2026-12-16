@@ -83,11 +83,8 @@ package enum SessionProvenanceKind: Int64, PersistedCode, CaseIterable, Sendable
 package enum PrivateKeyUsage: Int64, PersistedCode, CaseIterable, Sendable {
     /// The cross-signing master key.
     case master = 1
-    /// The self-signing key.
     case selfSigning = 2
-    /// The user-signing key.
     case userSigning = 3
-    /// The backup decryption key.
     case backupDecryption = 4
 }
 

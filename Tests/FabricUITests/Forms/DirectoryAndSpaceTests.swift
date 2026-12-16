@@ -18,7 +18,6 @@ import FabricTestViews
 /// The directory and the space explorer: paging, stale results, joining, and "Join all".
 @MainActor
 struct DirectoryAndSpaceTests {
-    /// A directory room.
     nonisolated private static func summary(_ id: Int) -> PublicRoomSummary {
         PublicRoomSummary(
             id: try! RoomId("!r\(id):example.org"), name: UserText("Room \(id)"), topic: nil, alias: nil, memberCount: id, worldReadable: false,
@@ -263,7 +262,6 @@ struct DirectoryAndSpaceTests {
         #expect(model.runningTasks == 0)
     }
 
-    /// A directory room of `rule`.
     nonisolated private static func room(_ name: String, rule: JoinRule?) -> PublicRoomSummary {
         PublicRoomSummary(
             id: try! RoomId("!\(name):example.org"), name: UserText(name), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: rule)

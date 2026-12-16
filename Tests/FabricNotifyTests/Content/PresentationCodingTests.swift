@@ -10,13 +10,9 @@ import Testing
 /// Notification identifiers and the sealed presentation payload (PN 1.7.10): every subject and every text case
 /// round-trips, and malformed input is rejected rather than read as a default.
 struct PresentationCodingTests {
-    /// The account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// The store tag.
     static let tag = try! StoreTag("a1b2c3d4")
-    /// A room.
     static let room = try! RoomNid(7)
-    /// An event.
     static let event = try! EventNid(42)
 
     /// One subject of each kind.

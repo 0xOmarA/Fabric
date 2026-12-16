@@ -21,13 +21,11 @@ internal import WebRTC
 final class MediaSession {
     /// The engine's handle.
     let id: MediaSessionID
-    /// The peer connection.
     let peerConnection: RTCPeerConnection
     /// The delegate bridge; the peer connection holds it weakly.
     let bridge: DelegateBridge
     /// The local tracks and their capture.
     let local: LocalMedia
-    /// The session's event stream.
     let continuation: TrackedStream<CallMediaEvent>.Continuation
     /// Delivers bridge-style events (renderers, sampler, capture failures) to the engine's domain.
     let deliver: @Sendable (BridgeEvent) -> Void
@@ -358,11 +356,9 @@ final class MediaSession {
 
 /// What one transceiver sent before the hold.
 private struct HeldSender {
-    /// The transceiver.
     let transceiver: RTCRtpTransceiver
     /// Its sender's track, if it had one.
     let track: RTCMediaStreamTrack?
-    /// Its direction.
     let direction: RTCRtpTransceiverDirection
 }
 

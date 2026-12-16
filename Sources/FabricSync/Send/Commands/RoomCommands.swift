@@ -14,16 +14,11 @@ package struct SetStateCommand: CommandPayload {
     /// `sync.setState`.
     package static let kind = CommandKindID("sync.setState")
 
-    /// The room.
     package let room: RoomId
-    /// The state event type.
     package let eventType: EventType
-    /// The state key.
     package let stateKey: StateKey
-    /// The content.
     package let content: JSONObject
 
-    /// A command from its parts.
     package init(room: RoomId, eventType: EventType, stateKey: StateKey, content: JSONObject) {
         self.room = room
         self.eventType = eventType
@@ -61,7 +56,6 @@ package struct MembershipCommand: CommandPayload {
     /// never joins without sending the message the join carries (backbone 4.2).
     package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
-    /// The room.
     package let room: RoomId
     /// The change.
     package let action: MembershipAction
@@ -140,11 +134,8 @@ package enum MembershipAction: Sendable, Hashable, JSONCodable {
     case join(via: [ServerName])
     /// Leave the room, or reject an invite.
     case leave
-    /// Invite a user.
     case invite(UserId)
-    /// Kick a user.
     case kick(UserId)
-    /// Ban a user.
     case ban(UserId)
     /// Lift a user's ban.
     case unban(UserId)

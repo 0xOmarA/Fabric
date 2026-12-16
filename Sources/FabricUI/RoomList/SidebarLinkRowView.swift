@@ -15,16 +15,13 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
     var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { restyle() } }
     }
-    /// The reuse identifier of link rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.link")
 
     /// The page's name.
     private let label = RowLabel()
     /// The Threads link's red unread highlight count.
     private var highlightPill: CountPillView?
-    /// The link shown.
     package private(set) var link: SidebarLink?
-    /// The list size.
     private var listSize = ListSize.medium
     /// Whether the pointer is over the row.
     package private(set) var hovered = false
@@ -128,7 +125,6 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         return (glyph, count)
     }
 
-    /// The badge's font.
     private static var badgeFont: NSFont {
         FabricFont.font(size: 13, weight: .regular, design: .standard)
     }
@@ -146,7 +142,6 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         hovered && !current
     }
 
-    /// Shows `link`.
     package func configure(_ link: SidebarLink, listSize: ListSize = .medium) {
         self.link = link
         self.listSize = listSize

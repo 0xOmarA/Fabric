@@ -4,10 +4,6 @@
 /// could not be read is neither: it proves nothing about this build, so the requirement is one no code meets and no
 /// connection is made, rather than an identifier-only requirement any same-user ad-hoc program named like the helper
 /// would meet.
-///
-/// ```swift
-/// let text = SigningRequirement.text(identifier: "app.fabric.mac.mcp", ownTeam: .team("ABCDE12345"))
-/// ```
 package enum SigningRequirement {
     /// The requirement language's constant that no code satisfies.
     package static let unsatisfiable = "never"

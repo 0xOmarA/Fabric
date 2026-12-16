@@ -91,9 +91,7 @@ struct CipherPositions: Sendable, Equatable {
 
 /// A Megolm position: a session and a message index.
 struct MegolmPosition: Sendable, Hashable {
-    /// The session.
     let session: String
-    /// The message index.
     let index: UInt64
 }
 
@@ -103,7 +101,6 @@ struct OlmPosition: Sendable, Hashable {
     let recipient: String
     /// The ratchet key of the chain, base64.
     let ratchetKey: String
-    /// The chain index.
     let chainIndex: UInt64
 }
 

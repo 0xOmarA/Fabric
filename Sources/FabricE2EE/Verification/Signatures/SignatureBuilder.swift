@@ -147,7 +147,6 @@ private struct SignedPiece: Sendable {
     let keyName: String
     /// The signing key ID.
     let signer: String
-    /// The signed object.
     let object: JSONValue
 }
 

@@ -43,7 +43,6 @@ extension CommandPayload {
 package struct Command: Sendable, Equatable {
     /// The command's identity; becomes the intent ID on import.
     package let id: CommandID
-    /// The kind.
     package let kind: CommandKindID
     /// The version of the payload encoding.
     package let payloadVersion: PayloadVersion
@@ -97,7 +96,6 @@ package struct CommandReceipt: Sendable, Equatable {
     /// Where the inbox put it, or that a row with this identity was already there.
     package let placement: InboxAppend
 
-    /// A receipt from its parts.
     package init(id: CommandID, placement: InboxAppend) {
         self.id = id
         self.placement = placement

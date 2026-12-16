@@ -13,7 +13,6 @@ import Testing
 /// step 5 run as one transaction here, the way the batch applier runs them.
 @Suite(.serialized, .scratchDirectory)
 struct SearchDecryptionInteropTests {
-    /// The room.
     static let room = (try? RoomId("!encrypted:fabric.test")) ?? SearchDecryptionInteropTests.unreachableRoom
     /// The sender.
     static let bob = (try? UserId("@bob:fabric.test")) ?? SearchDevice.alice

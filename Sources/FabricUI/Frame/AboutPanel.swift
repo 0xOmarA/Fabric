@@ -65,7 +65,6 @@ package enum AboutPanel {
 /// on later presses.
 @MainActor
 final class AboutAcknowledgementsOpener: NSObject {
-    /// Shows the window.
     private let present: @MainActor (SheetWindow) -> Void
     /// The window, once opened.
     private(set) var window: SheetWindow?

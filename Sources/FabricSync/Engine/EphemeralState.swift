@@ -22,7 +22,6 @@ internal import Synchronization
 /// for await _ in state.changes() { ... }
 /// ```
 package final class EphemeralState: EphemeralReading {
-    /// The maps.
     private let maps = Mutex(EphemeralMaps())
     /// The observers' wakeups.
     private let wakes: EphemeralWakes
@@ -197,7 +196,6 @@ package struct PresenceReport: Sendable, Equatable {
     /// When the report arrived (for a read, when it was asked).
     package let received: ContinuousClock.Instant
 
-    /// A report from its parts.
     package init(
         state: String?, currentlyActive: Bool?, lastActive: LastActivity, statusMessage: String?, displayName: String?, avatarURL: MxcUri?,
         received: ContinuousClock.Instant

@@ -26,18 +26,15 @@ import Synchronization
 struct SessionFixture: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
-    /// The account's device.
     static let device = try! DeviceId("SESSIONDEVICE")
 
     /// The data root.
     let paths: FabricPaths
-    /// The account.
     let account: AccountKey
     /// The in-memory Keychain.
     let keychain: TestKeychain
     /// The Keychain namespace of the run.
     let namespace: KeychainNamespace
-    /// The registry.
     let registry: AccountRegistry
     /// The process signals.
     let signals: TestSignals
@@ -145,13 +142,9 @@ struct SessionFixture: Sendable {
 
 /// A relaunched process's view of the account.
 struct RelaunchedProcess: Sendable {
-    /// The fixture.
     let fixture: SessionFixture
-    /// The process's custodian.
     let custodian: KeyCustodian
-    /// The process's credential store.
     let credentials: CredentialStore
-    /// The process's readers.
     let readers: ReaderPool
     /// The session facts over them.
     let facts: RegistrySessionFacts
@@ -187,12 +180,10 @@ struct NoRefreshRequests: RefreshRequesting {
 
 /// A Mac with fixed answers.
 struct FixedHost: HostIdentitySource {
-    /// A fixed host UUID.
     func hostUUID() throws(HostIdentityError) -> HostUUID {
         try HostUUID(bytes: Array(repeating: 0x35, count: 16))
     }
 
-    /// A fixed boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x53, count: 16))
     }
@@ -279,7 +270,6 @@ final class TestKeychain: KeychainBackend {
         }
     }
 
-    /// Deletes.
     func delete(_ item: KeychainItemName) -> KeychainStatus {
         state.withLock { state in
             guard state.answering else {
@@ -290,9 +280,7 @@ final class TestKeychain: KeychainBackend {
     }
 }
 
-/// The state of a `TestKeychain`.
 private struct TestKeychainState {
-    /// Item values.
     var items: [KeychainItemName: [UInt8]] = [:]
     /// Whether interaction is allowed.
     var answering = true
@@ -301,12 +289,9 @@ private struct TestKeychainState {
 /// A session removal that does what the logout journal's first step does, so a removal called by mistake changes
 /// the registry; it records every consent it receives.
 final class RegistryRemoval: SessionRemoval {
-    /// The registry.
     private let registry: AccountRegistry
-    /// The consents received.
     private let received = Mutex<[DestructiveConsent]>([])
 
-    /// A removal over `registry`.
     init(registry: AccountRegistry) {
         self.registry = registry
     }

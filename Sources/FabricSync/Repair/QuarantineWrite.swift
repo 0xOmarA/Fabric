@@ -164,10 +164,8 @@ package struct QuarantinedDelta: Sendable {
     package let raw: QuarantineRaw
     /// The tokens of the response.
     package let stream: QuarantineStreamEdges
-    /// The kind of batch the response is.
     package let batch: SyncBatchKind
 
-    /// A quarantined delta from its parts.
     package init(delta: RoomDelta, failure: StoreFailure, raw: QuarantineRaw, stream: QuarantineStreamEdges, batch: SyncBatchKind) {
         self.delta = delta
         self.failure = failure

@@ -26,7 +26,6 @@ internal import os
 /// do { ... } catch .rejected(.resourceLimitExceeded(let limit), _) { limits.refused(limit, kind: kind, began: order) }
 /// ```
 package final class ResourceLimitWatch: Sendable {
-    /// The account.
     package let account: AccountKey
     /// The limit last learned, the request count and the report last published.
     private let state = Mutex(LimitWatchState())
@@ -124,15 +123,10 @@ package enum RequestEffect: Sendable, Hashable {
 /// Publishes the account's `ResourceLimitWatch` to the process's `HealthBoard` as the `requests` source (CR-W6-16), one
 /// supervised loop of the owner: it publishes the watch's state at the lease's start when it differs from what the board
 /// was last told, then the latest state after every change, in order, so the board always ends at the watch's state.
-///
-/// ```swift
-/// ResourceLimitReporting(watch: context.limits, board: environment.board)
-/// ```
 package struct ResourceLimitReporting: SupervisedLoop {
     /// `resourceLimitReporting`.
     package static let name = LoopName("resourceLimitReporting")
 
-    /// The account's watch.
     private let watch: ResourceLimitWatch
     /// The process's health board.
     private let board: HealthBoard

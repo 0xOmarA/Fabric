@@ -59,7 +59,6 @@ nonisolated package struct PersonToken: Sendable, Equatable {
 /// A suggestion under the token field: a person with the user ID shown only when two suggestions share a name (or
 /// always, in New Message), and their picture when one is known.
 nonisolated package struct PersonSuggestion: Sendable, Equatable {
-    /// The person.
     package let user: UserId
     /// The display name, when known.
     package let name: String?
@@ -68,7 +67,6 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
     /// The person's picture as the search found it, nil when it named none.
     package let photo: MxcUri?
 
-    /// A suggestion of its parts.
     package init(user: UserId, name: String?, showsUserID: Bool, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
@@ -127,7 +125,6 @@ nonisolated package struct SuggestionPhotoToken: Sendable, Hashable {
     /// Its number.
     package let value: Int
 
-    /// A token of `value`.
     package init(_ value: Int) {
         self.value = value
     }
@@ -139,7 +136,6 @@ nonisolated package struct SuggestionPhotoToken: Sendable, Hashable {
 /// no avatar, its text in `metaText` and the help "No one with this ID". A click elsewhere opens the chip's menu
 /// (Co-creator, Copy User ID, Remove).
 package final class PersonChipView: RecipientTokenView {
-    /// The chip's person.
     package let token: PersonToken
     /// The chip's height, which its avatar's side matches.
     package static let height = PeopleTokenLayout.height
@@ -225,7 +221,6 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
     package weak var photos: (any SuggestionPhotos)?
     /// The chips' picture subscriptions.
     private var photoTokens: [SuggestionPhotoToken] = []
-    /// The chip views.
     package private(set) var chips: [PersonChipView] = []
     /// Whether the last chip is selected by a first Backspace.
     private var lastSelected = false
@@ -238,7 +233,6 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
     /// The height shared by the chip and the editor's line.
     private var rowHeight: CGFloat { compact ? PeopleTokenLayout.compactHeight : PeopleTokenLayout.height }
 
-    /// A field with `placeholder`.
     package init(placeholder: String, compact: Bool = false, additionalRecipientPrompt: String = "") {
         self.placeholder = placeholder
         self.compact = compact
@@ -360,7 +354,6 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         onTokensChange?(tokens)
     }
 
-    /// Rebuilds the chip views.
     private func rebuildChips() {
         chips.forEach { $0.removeFromSuperview() }
         releasePhotos()
@@ -575,7 +568,6 @@ package final class PeopleFieldBox: RecipientFieldChrome {
 /// the system accent. While the server's user directory is read, a 28 pt row ends the list: Slack's 16 pt arc spinner
 /// (`SlackSpinnerView`) and "Searching example.org…".
 package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
-    /// The suggestions shown.
     package private(set) var suggestions: [PersonSuggestion] = []
     /// Conversation rows are available in New Message only, and only before adding a person.
     private var rooms: [ForwardRecipient] = []
@@ -583,7 +575,6 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     private let newMessage: Bool
     private let hover = HoverTracker<Int>(container: .searchSuggestions, clock: TimeSourceInstantClock(.system))
     private let cursor = PointerCursor()
-    /// The highlighted row.
     package private(set) var highlighted = 0
     /// The default follows the first match. A deliberate choice follows the person.
     var userNavigated = false
@@ -599,11 +590,9 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     package var onChoose: ((PersonSuggestion) -> Void)?
     /// Where rows get pictures; none: every row shows the default avatar.
     package weak var photos: (any SuggestionPhotos)?
-    /// The rows shown.
     package private(set) var rows: [NSView] = []
     /// The rows' picture subscriptions.
     private var photoTokens: [SuggestionPhotoToken] = []
-    /// The row height.
     package static let rowHeight = CompactListRowVariant.recipient.height
     /// Notices wrap at the same measure as the results in this host.
     package var noticeWrapWidth = RecipientSuggestionsSurface.noticeWidth
@@ -730,7 +719,6 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
     }
 
-    /// Rebuilds the rows.
     private func rebuild() {
         // Reopening recents resets the selection to the first choice. The clip view can
         // still be scrolled to the last recipient from before the editor took focus.
@@ -800,7 +788,6 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
 /// One 32 pt suggestion row: a button VoiceOver reads as the person's name and user ID, chosen by a click or an
 /// Accessibility press.
 package final class SuggestionRowView: ProgrammaticView {
-    /// The avatar's side.
     static let avatarSide = CompactListRowVariant.pictureSide
     /// Called on a click or a press.
     var onClick: (() -> Void)?

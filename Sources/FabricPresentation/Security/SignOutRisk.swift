@@ -22,7 +22,6 @@ nonisolated package struct SignOutRisk: Sendable, Equatable {
     /// sign-out (no default key: verdict `noSecretStorage`).
     package let recoverySetUp: Bool
 
-    /// A risk from its parts.
     package init(keysAtRisk: Int64, trustedBackup: Bool, recoverySetUp: Bool = true) {
         self.keysAtRisk = keysAtRisk
         self.trustedBackup = trustedBackup

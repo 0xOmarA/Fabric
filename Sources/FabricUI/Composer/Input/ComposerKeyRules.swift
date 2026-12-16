@@ -163,11 +163,9 @@ nonisolated package enum ComposerKey: Equatable {
     case right
     /// Backspace.
     case deleteBackward
-    /// Tab.
     case tab
     /// Shift-Tab.
     case backtab
-    /// Escape.
     case escape
     /// An unmodified Page Up or Page Down.
     case page(ReadingDirection)
@@ -198,11 +196,9 @@ nonisolated package enum ComposerKey: Equatable {
 nonisolated package enum ReturnChord: Equatable {
     /// No modifier.
     case plain
-    /// Shift.
     case shift
     /// Option (also the text system's `insertNewlineIgnoringFieldEditor:`).
     case option
-    /// Command.
     case command
     /// An unrelated chord containing Return, such as Slack's Create Snippet.
     case unsupported
@@ -231,14 +227,12 @@ nonisolated package struct ComposerKeyContext: Equatable {
     package let popup: PopupVisibility
     /// What Return does.
     package let returnSetting: ReturnKeySetting
-    /// What the caret's line is.
     package let caretLine: CaretLine
     /// Whether the composer replies to or edits a message.
     package let reply: ReplyState
     /// Where in its line and block the caret stands.
     package let place: CaretPlace
 
-    /// A context from its parts.
     package init(
         composition: CompositionState, content: ComposerContentState, popup: PopupVisibility, returnSetting: ReturnKeySetting,
         caretLine: CaretLine, reply: ReplyState, place: CaretPlace = .middle
@@ -258,7 +252,6 @@ nonisolated package struct ComposerKeyContext: Equatable {
 nonisolated package struct CaretPlace: Equatable {
     /// Whether the caret's line holds nothing.
     package var lineIsEmpty: Bool
-    /// Whether the caret is at its line's start.
     package var atLineStart: Bool
     /// Whether the caret is at the end of everything in the box.
     package var atDocumentEnd: Bool
@@ -271,7 +264,6 @@ nonisolated package struct CaretPlace: Equatable {
     /// Whether a `>` explicitly marked this line as quoted.
     package var keepsEmptyQuoteLine: Bool
 
-    /// A place of its parts.
     package init(
         lineIsEmpty: Bool, atLineStart: Bool, atDocumentEnd: Bool, firstLineOfBlock: Bool, lastLineOfBlock: Bool, lineAboveIsEmpty: Bool = false,
         keepsEmptyQuoteLine: Bool = false
@@ -330,17 +322,13 @@ nonisolated package enum ReturnKeySetting: Sendable, Equatable {
     case returnInsertsNewline
 }
 
-/// What the line holding the caret is.
 nonisolated package enum CaretLine: Equatable {
-    /// An ordinary line.
     case ordinary
     /// A plain line of exactly three backticks and an optional language: Return opens a code block.
     case codeFence(CodeLanguage)
-    /// A line of a code block.
     case insideCodeBlock(CodeLineKind)
     /// A bulleted or numbered list item.
     case listItem(ListNesting)
-    /// A quote line.
     case quote
     /// A divider's line: Backspace takes the divider away.
     case divider
@@ -348,7 +336,6 @@ nonisolated package enum CaretLine: Equatable {
 
 /// A line inside a code block.
 nonisolated package enum CodeLineKind: Equatable {
-    /// Code.
     case code
     /// Exactly three backticks: Return ends the code block.
     case closingFence
@@ -362,15 +349,12 @@ nonisolated package enum ReplyState: Equatable {
     case replyingOrEditing
 }
 
-/// What the composer does with a key.
 nonisolated package enum ComposerKeyAction: Equatable {
     /// Let `NSTextView` handle the command.
     case passToTextSystem
     /// Make the marked text permanent and send nothing (Return during composition).
     case commitComposition
-    /// Send the message.
     case send
-    /// Insert a newline.
     case insertNewline
     /// Turn the fence line into an empty code block in `language`.
     case openCodeBlock(CodeLanguage)
@@ -378,7 +362,6 @@ nonisolated package enum ComposerKeyAction: Equatable {
     case closeCodeBlock
     /// Edit the last own message.
     case editLastMessage
-    /// Cancel the reply or edit.
     case cancelReplyOrEdit
     /// Give focus back to the previous owner.
     case returnFocus
@@ -386,7 +369,6 @@ nonisolated package enum ComposerKeyAction: Equatable {
     case scrollTranscript(ReadingDirection)
     /// Move focus along the key-view loop.
     case moveFocus(FocusDirection)
-    /// A command for the autocomplete popup.
     case popup(AutocompleteCommand)
     /// The caret's line leaves its block and becomes a plain line (an empty item, an empty last line of a quote or
     /// code block).

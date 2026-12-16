@@ -394,7 +394,6 @@ struct SignInCompositionTests {
         return found
     }
 
-    /// The query value `name` of `url`.
     static func query(_ name: String, of url: URL) -> String? {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
     }

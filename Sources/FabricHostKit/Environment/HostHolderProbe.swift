@@ -100,7 +100,6 @@ private struct ProcessTableRow: Sendable {
     /// The command line, split at spaces.
     let arguments: [String]
 
-    /// Whether the process is stopped.
     var isStopped: Bool {
         state.hasPrefix("T")
     }

@@ -25,7 +25,6 @@ package protocol StoredServerFactsSource: Sendable {
 /// if case .native = await permissions.policy(trace: .random()).passwordChange { showChangePassword() }
 /// ```
 package struct ServerAccountPermissions: Sendable {
-    /// The stored facts.
     private let stored: any StoredServerFactsSource
     /// Reads the facts the store does not hold.
     private let sender: any RequestSender

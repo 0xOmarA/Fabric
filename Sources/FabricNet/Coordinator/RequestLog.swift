@@ -60,7 +60,6 @@ extension ConnectivityFailure {
     }
 }
 
-/// Outcome-unknown cause names.
 extension OutcomeUnknownCause {
     /// The case name.
     fileprivate var logName: String {
@@ -72,7 +71,6 @@ extension OutcomeUnknownCause {
     }
 }
 
-/// Authentication failure names.
 extension AuthenticationFailure {
     /// The case name.
     fileprivate var logName: String {

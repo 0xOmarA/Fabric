@@ -34,9 +34,7 @@ package final class SearchSuggestionsSurface: FlippedProgrammaticView {
     private static let radius: CGFloat = 8
     /// The outline and editor-divider thickness.
     private static let line: CGFloat = 1
-    /// The opacity of the card's shadow.
     private static let shadowOpacity: Float = 1
-    /// The shadow's blur.
     private static let shadowBlur: CGFloat = 6
     /// The feather and lift of the cast shadow.
     private static let shadowOffset = CGSize(width: 0, height: -4)

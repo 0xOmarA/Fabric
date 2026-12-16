@@ -22,7 +22,6 @@ import Testing
 /// engine, waited for through the intent's handle, or one by one in the test's own transactions.
 @Suite(.scratchDirectory)
 struct LoadMembersTests {
-    /// The room.
     static let room = "!crowd:example.org"
     /// Bob, the one other member the skeleton carried.
     static let bob = "@bob:example.org"
@@ -257,7 +256,6 @@ struct SyncedRoom: Sendable {
         try await local.read { snapshot throws(StoreFailure) in try snapshot.query(liveLoadingsProbe, NoBindings()).first ?? 0 }
     }
 
-    /// Whether intent `id`'s spill file exists.
     func spillExists(of id: IntentID) -> Bool {
         FileManager.default.fileExists(atPath: local.fixture.store.paths.spillFile(.intent(idBytes: id.bytes)).path(percentEncoded: false))
     }
@@ -325,7 +323,6 @@ private enum LoadMembersProbe: StoreQuery, SyncStatement {
     /// The value.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .coverage: "SELECT m.member_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"

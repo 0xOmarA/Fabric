@@ -18,7 +18,6 @@ package import FabricStore
 /// let watermark = try OutboundMegolmStore.storeEncrypted(encryption.successor, room: room, in: &txn)
 /// ```
 package enum OutboundMegolmStore {
-    /// The room's outbound session.
     package static func session<Source: CryptoStateSource & ~Copyable>(
         for room: RoomNid, in source: borrowing Source
     ) throws(StoreFailure) -> OutboundSessionLookup {
@@ -111,7 +110,6 @@ package enum OutboundSessionLookup: Sendable {
 
 /// A room's outbound session as stored. Unloggable: it holds the ratchet and the session key.
 package struct StoredOutboundSession: Sendable, CustomReflectable {
-    /// The room.
     package let room: RoomNid
     /// The ratchet at the next index; its session ID is the row's.
     package let state: MegolmOutboundState
@@ -130,7 +128,6 @@ package struct StoredOutboundSession: Sendable, CustomReflectable {
     /// The row version, +1 on every state write.
     package let rowVersion: RowVersion
 
-    /// The session ID.
     package var sessionId: FabricCrypto.MegolmSessionId { state.sessionId }
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
@@ -139,7 +136,6 @@ package struct StoredOutboundSession: Sendable, CustomReflectable {
 
 /// A new outbound session to store. Unloggable: it holds the ratchet and the session key.
 package struct NewOutboundSession: Sendable, CustomReflectable {
-    /// The room.
     package let room: RoomNid
     /// The fresh ratchet.
     package let state: MegolmOutboundState
@@ -152,7 +148,6 @@ package struct NewOutboundSession: Sendable, CustomReflectable {
     /// Whether its keys may be shared with later joiners.
     package let sharedHistory: SharedHistory
 
-    /// A session from its parts.
     package init(
         room: RoomNid, state: MegolmOutboundState, initialKey: MegolmSessionKey, createdAt: ServerInstant,
         rotation: RotationSettings, sharedHistory: SharedHistory

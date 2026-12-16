@@ -55,7 +55,6 @@ package actor AgentLifecycle {
     /// The generation of the last linger timer armed, so a timer that fires after being replaced is ignored.
     private var timerGeneration = 0
 
-    /// A lifecycle over `parts`.
     package init(parts: AgentLifecycleParts) {
         self.parts = parts
         serving = ServingStanding(source: parts.standing, time: parts.time)
@@ -298,7 +297,6 @@ package actor AgentLifecycle {
 
 /// The startup steps of the runtime's `StartupMachine`, over the lifecycle's parts.
 struct AgentStartup: AgentStartupSteps {
-    /// The parts.
     let parts: AgentLifecycleParts
 
     /// Takes `agent.lock` without waiting.
@@ -352,7 +350,6 @@ private enum Episode: Sendable {
 private enum PlannedEpisode: Sendable {
     /// No plan yet.
     case none
-    /// This plan.
     case plan(ServingPlan)
 }
 

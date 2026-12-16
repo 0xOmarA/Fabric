@@ -7,10 +7,8 @@ import Synchronization
 
 /// `agent.lock` answering one outcome.
 struct FixedLock: AgentInstanceLock {
-    /// The outcome.
     let outcome: InstanceLockOutcome
 
-    /// The outcome.
     func take() async -> InstanceLockOutcome {
         outcome
     }
@@ -25,14 +23,12 @@ actor RecordingRecorder: AgentPhaseRecorder {
     /// The disk builds recorded.
     private(set) var diskBuilds: [BuildStamp] = []
 
-    /// Records the phase.
     func record(_ phase: AgentPhase) async -> StatusOutcome {
         phases.append(phase.name)
         recorded.increment()
         return .written
     }
 
-    /// Records the build.
     func recordDiskBuild(_ build: BuildStamp) async {
         diskBuilds.append(build)
     }
@@ -102,7 +98,6 @@ final class CountingRuntimes: AgentRuntimeFactory {
         case refuses
     }
 
-    /// The behaviour.
     private let behaviour: Behaviour
     /// The events, in order.
     private let log = EventLog()
@@ -149,12 +144,9 @@ final class CountingRuntimes: AgentRuntimeFactory {
 
 /// Events appended from any task, read in order, with a count a test can wait on.
 final class EventLog: Sendable {
-    /// The events.
     private let state = Mutex<[String]>([])
-    /// The count of events.
     let appended = CountWaiters()
 
-    /// Appends `event`.
     func append(_ event: String) {
         state.withLock { $0.append(event) }
         appended.increment()
@@ -168,12 +160,9 @@ final class EventLog: Sendable {
 
 /// Ownership plans appended from any task, read in order, with a count a test can wait on.
 final class PlanLog: Sendable {
-    /// The plans.
     private let state = Mutex<[OwnershipPlan]>([])
-    /// The count of plans applied.
     let applied = CountWaiters()
 
-    /// Appends `plan`.
     func append(_ plan: OwnershipPlan) {
         state.withLock { $0.append(plan) }
         applied.increment()
@@ -229,7 +218,6 @@ actor RecordedUpdateNotice: UpdateNoticing {
     /// The calls so far.
     private(set) var calls: [String] = []
 
-    /// Records the schedule.
     func schedule() async {
         calls.append("schedule")
     }
@@ -242,12 +230,9 @@ actor RecordedUpdateNotice: UpdateNoticing {
 
 /// A running build and a settable disk reading.
 struct FixedBuilds: AgentBuildSource {
-    /// The running build.
     let running: BuildStamp
-    /// The disk's reading.
     let disk: DiskBuildReading
 
-    /// The disk's reading.
     func onDisk() -> DiskBuildReading {
         disk
     }
@@ -255,17 +240,12 @@ struct FixedBuilds: AgentBuildSource {
 
 /// Lifecycle parts over fakes.
 struct LifecycleRig {
-    /// The recorder.
     let recorder = RecordingRecorder()
     /// The job.
     let registration = RecordingRegistration()
-    /// The runtimes.
     let runtimes: CountingRuntimes
-    /// The standing.
     let standing: ScriptedStanding
-    /// The update notice.
     let notice = RecordedUpdateNotice()
-    /// The parts.
     let parts: AgentLifecycleParts
     /// The manual clocks the startup bounds and the lifecycle's children run on; nothing advances them, so no bound
     /// expires.

@@ -79,7 +79,6 @@ struct KeyBackupStatusTests {
 
 /// A bound store with a known backup version and, optionally, the key that opens it.
 private struct StatusFixture {
-    /// The store.
     let bound: BoundStore
 
     /// The session asked about.

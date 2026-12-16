@@ -14,7 +14,6 @@ package enum KindStatus: Sendable, Hashable {
     case needsUser(NeedsUserReason)
     /// Done; the kind's own success value.
     case succeeded(RegisteredSuccess)
-    /// Failed.
     case failed(KindFailure)
     /// Withdrawn before import, or cancelled.
     case cancelled
@@ -54,7 +53,6 @@ package struct WaitReasonName: Sendable, Hashable {
     /// The wire name, `a-z` and `_`.
     package let rawValue: String
 
-    /// A reason of `rawValue`.
     package init(_ rawValue: String) {
         self.rawValue = rawValue
     }
@@ -72,7 +70,6 @@ package struct NeedsUserReason: Sendable, Hashable {
     /// How it is answered.
     package let answer: NeedsUserAnswer
 
-    /// A reason from its parts.
     package init(wait: WaitReasonName, sentence: String, destination: NeedsUserDestination, answer: NeedsUserAnswer) {
         self.wait = wait
         self.sentence = sentence
@@ -106,7 +103,6 @@ package struct RecordReference: Sendable, Hashable {
     /// The kind's own encoding.
     package let value: String
 
-    /// A reference.
     package init(_ value: String) {
         self.value = value
     }
@@ -168,7 +164,6 @@ package struct OwnParkNeedsUser: Sendable, Hashable {
     /// The park whose sheet's writer answers it (`answerParkedIntent`).
     package let answer: ParkReason
 
-    /// A declaration from its parts.
     package init(wait: WaitReasonName, sentence: String, answer: ParkReason) {
         self.wait = wait
         self.sentence = sentence
@@ -192,7 +187,6 @@ package struct RecordNeedsUser: Sendable, Hashable {
     /// The engine command kind the sheet's confirming control submits.
     package let answer: CommandKindID
 
-    /// A declaration from its parts.
     package init(wait: WaitReasonName, sentence: String, sheet: RecordSheetName, answer: CommandKindID) {
         self.wait = wait
         self.sentence = sentence
@@ -214,7 +208,6 @@ package struct RegisteredSuccess: Sendable, Hashable {
     /// The success value, encoded by the kind's `Success`.
     package let value: JSONValue
 
-    /// A success of `kind` from its value.
     package init<Success: KindSuccess>(kind: CommandKindID, success: Success) {
         self.kind = kind
         value = success.jsonValue()
@@ -237,7 +230,6 @@ package protocol KindSuccess: Sendable, Equatable, JSONCodable {}
 package enum KindFailure: Sendable, Hashable {
     /// A terminal reason every kind shares.
     case terminal(TerminalReason)
-    /// A reason the kind registered.
     case registered(KindFailureReason)
 }
 
@@ -251,7 +243,6 @@ package struct KindFailureReason: Sendable, Hashable {
     /// Fabric's sentence.
     package let sentence: String
 
-    /// A reason from its parts.
     package init(code: String, retry: RetryAdvice, sentence: String) {
         self.code = code
         self.retry = retry
@@ -261,7 +252,6 @@ package struct KindFailureReason: Sendable, Hashable {
 
 /// Whether retrying a failed operation may succeed.
 package enum RetryAdvice: Sendable, Hashable {
-    /// It may.
     case mayRetry
     /// It will fail the same way.
     case final

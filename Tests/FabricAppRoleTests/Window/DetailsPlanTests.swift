@@ -23,11 +23,9 @@ import Testing
 @MainActor
 @Suite
 struct DetailsPlanTests {
-    /// The user.
     nonisolated static let me = try! UserId("@me:fabric.test")
     /// The room's creator.
     nonisolated static let alice = try! UserId("@alice:fabric.test")
-    /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
 
     /// Shared Conversations says the list is empty only when the completed read can establish it.
@@ -110,7 +108,6 @@ struct DetailsPlanTests {
             favourite: favourite, notifications: notifications)
     }
 
-    /// The sheet of `facts` for `account`.
     static func sheet(_ facts: DetailsRoomFacts, account: AccountCapabilities = account()) -> DetailsSheetContent {
         DetailsPlan.sheet(name: "Design Review", room: room, facts: facts, access: .restricted, account: account, isGroup: false, members: nil)
     }

@@ -6,7 +6,6 @@ package import FabricJSON
 /// `membership` defines the event and is strict. The display name keeps `null` apart from absent in the
 /// extensions, so a content that said `"displayname": null` re-encodes as sent.
 package struct MemberContent: JSONCodable, Sendable, Hashable {
-    /// The membership state.
     package var membership: MembershipState
     /// The display name in this room.
     package var displayName: String?
@@ -23,7 +22,6 @@ package struct MemberContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A member content.
     package init(
         membership: MembershipState,
         displayName: String? = nil,
@@ -73,7 +71,6 @@ package struct MemberContent: JSONCodable, Sendable, Hashable {
 
 /// The `third_party_invite` object of a member content.
 package struct MemberThirdPartyInvite: JSONCodable, Sendable, Hashable {
-    /// The display name of the invite.
     package var displayName: String
     /// The signed invite from the identity server.
     package var signed: SignedThirdPartyInvite
@@ -110,12 +107,10 @@ package struct SignedThirdPartyInvite: JSONCodable, Sendable, Hashable {
     package var mxid: UserId
     /// The signatures, as received: identity server name to key ID to signature.
     package var signatures: JSONValue
-    /// The token of the invite.
     package var token: String
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A signed invite.
     package init(mxid: UserId, signatures: JSONValue, token: String, extensions: JSONObject = JSONObject()) {
         self.mxid = mxid
         self.signatures = signatures
@@ -142,7 +137,6 @@ package struct SignedThirdPartyInvite: JSONCodable, Sendable, Hashable {
     }
 }
 
-/// A `membership` value.
 package enum MembershipState: OpenStringEnum {
     /// `invite`.
     case invite
@@ -157,10 +151,8 @@ package enum MembershipState: OpenStringEnum {
     /// A membership a later spec adds.
     case unknown(String)
 
-    /// The known membership states.
     package static var knownCases: [MembershipState] { [.invite, .join, .knock, .leave, .ban] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .invite: "invite"

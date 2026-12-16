@@ -170,7 +170,6 @@ package struct IdentityOperationsKind: IntentKind {
 
 /// What `e2ee.identityOperation`'s steps send through and record into.
 package struct IdentityOperationContext: Sendable {
-    /// This device.
     package let device: OwnDevice
     /// The request coordinator.
     package let sender: any RequestSender
@@ -274,7 +273,6 @@ package enum IdentityOperationResponse: Sendable {
     case document(DocumentCopy)
     /// The frozen content was written.
     case written
-    /// The signature upload's outcome.
     case signature(SignatureUploadOutcome)
     /// The current backup version.
     case version(VersionRead)

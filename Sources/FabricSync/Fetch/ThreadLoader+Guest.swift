@@ -132,7 +132,6 @@ extension ThreadLoader {
 
 /// A guest gap and whether `main` holds its span.
 private struct GuestGapRead: Sendable {
-    /// The gap.
     let target: ThreadGapTarget
     /// The stored replies of the span, `nil` when `main` does not hold it.
     let span: [EventNid]?

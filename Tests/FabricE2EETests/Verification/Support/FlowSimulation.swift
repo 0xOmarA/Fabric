@@ -31,7 +31,6 @@ struct FlowSimulation {
     struct Delivery {
         /// Its recipient.
         let to: Side
-        /// The message.
         let message: PeerMessage
     }
 
@@ -57,7 +56,6 @@ struct FlowSimulation {
         let bobKeys: VerifiedSubjects
     }
 
-    /// Alice.
     private var alice: MachineParty
     /// Bob, once the request reached him.
     private var bob: MachineParty?
@@ -69,7 +67,6 @@ struct FlowSimulation {
     private var delivered: [Delivery] = []
     /// Bob's keys and standing, used when the request creates his flow.
     private let bobKeys: PartyKeys
-    /// Alice's keys.
     private let aliceKeys: PartyKeys
     /// Who presses start.
     private let starter: Starter
@@ -79,9 +76,7 @@ struct FlowSimulation {
     private var changedByDuplicate = 0
     /// Duplicates delivered.
     private var duplicates = 0
-    /// Alice's codes.
     private var aliceCodes: SasCodes?
-    /// Bob's codes.
     private var bobCodes: SasCodes?
     /// Actions already taken, by name.
     private var taken: Set<String> = []

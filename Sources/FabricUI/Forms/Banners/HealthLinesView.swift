@@ -457,15 +457,12 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
 /// The row a line's button belongs to, set once the row exists.
 @MainActor
 private final class RowAnchor {
-    /// The row.
     weak var row: HealthLineRowView?
 }
 
 /// The popover of every line (C36's "N more…"): each line with its glyph, sentence and button, in rank order.
 package final class HealthLinesPopoverController: ProgrammaticViewController {
-    /// The lines.
     package private(set) var lines: [HealthLine]
-    /// The rows.
     package private(set) var rows: [HealthLineRowView] = []
     /// What a row's button does.
     private let perform: (HealthLine.Action) -> Void

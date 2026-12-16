@@ -6,7 +6,6 @@ import Synchronization
 
 /// One call a scripted security gateway received.
 struct SecurityCall: Equatable {
-    /// The action.
     let action: SecurityAction
     /// The consent that came with it.
     let consent: DestructiveConsent?
@@ -17,7 +16,6 @@ final class ScriptedSecurityGateway: SecurityOperating, Sendable {
     /// How the gateway behaves for one call.
     typealias Behaviour = @Sendable (SecurityAction, any UIAResponder) async -> SecurityResult
 
-    /// The behaviour.
     private let behaviour: Behaviour
     /// The calls so far.
     private let log = Mutex<[SecurityCall]>([])

@@ -363,7 +363,6 @@ extension SasKeyAgreement {
         }
     }
 
-    /// The wire value.
     var wire: SasKeyAgreementProtocol {
         switch self {
         case .curve25519HkdfSha256: .curve25519HkdfSha256

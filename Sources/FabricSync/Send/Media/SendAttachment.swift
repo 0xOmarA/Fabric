@@ -17,7 +17,6 @@ package import Foundation
 package enum SendAttachment: Sendable, Equatable, JSONCodable {
     /// A message without files.
     case none
-    /// A media message.
     case media(MediaFiles)
 
     /// Decodes the JSON form.

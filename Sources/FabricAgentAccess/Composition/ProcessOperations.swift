@@ -26,7 +26,6 @@ internal import Synchronization
 package final class ProcessOperationsSource: OperationsSource, DemandOperationsSource {
     /// The process's accounts (the send notices read the sent room through it).
     let access: ProcessAccess
-    /// The registered kinds.
     private let kinds: RegisteredKinds
     /// The accounts' change wakeups.
     private let relays: AccountChangeRelays
@@ -195,7 +194,6 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
 
 /// One account's command side (agent access 6.3).
 private struct ProcessAccountOperations: AccountOperations {
-    /// The account.
     let account: AccountKey
     /// The process's command side.
     let source: ProcessOperationsSource
@@ -224,7 +222,6 @@ private struct ProcessAccountOperations: AccountOperations {
 
 /// Whether an inbox walk goes on.
 private enum InboxWalk {
-    /// The next row.
     case next
     /// No more rows.
     case stop
@@ -232,7 +229,6 @@ private enum InboxWalk {
 
 /// A command's kind, origin and payload as its inbox row or the account store shows them.
 struct NamedCommand: Sendable, Equatable {
-    /// The kind.
     let kind: CommandKindID
     /// The origin: the sealed envelope's, the intent's envelope's or the kept command's.
     let origin: CommandOrigin
@@ -277,7 +273,6 @@ package struct CommandNaming: Sendable {
 /// What the account store shows of a command once imported: its kind, its origin (the intent's envelope, else what
 /// `AgentCommands` kept) and the payload `AgentCommands` kept, each absent when the store no longer shows it.
 private struct StoredOperation: Sendable {
-    /// The command kind.
     let kind: CommandKindID?
     /// The origin from the intent's envelope or the kept command.
     let origin: CommandOrigin?
@@ -292,7 +287,6 @@ private struct StoredOperation: Sendable {
         return NamedCommand(kind: kind, origin: origin, payload: payload)
     }
 
-    /// Reads `id` in `snapshot`.
     static func read(_ id: CommandID, kinds: RegisteredKinds, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredOperation {
         var kind: CommandKindID?
         var payload: JSONValue?
@@ -388,7 +382,6 @@ package final class AccountChangeRelays: Sendable {
 
 /// The listeners of each account and which relays were asked for.
 private struct RelayState: Sendable {
-    /// The listeners by account.
     private var listeners: [AccountKey: [TrackedStream<Void>.Continuation]] = [:]
     /// The accounts whose relay was asked for.
     private var started: Set<AccountKey> = []

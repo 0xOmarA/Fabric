@@ -10,7 +10,6 @@ internal import FabricTextLayout
 /// for items nobody sees (MEDIA-03). An encrypted room's thumbnails come through the repository's own decryption, the
 /// path every thumbnail of the app takes.
 class FilesThumbnailItem: FileCardItem {
-    /// The entry shown.
     private(set) var entry: GalleryEntry?
     /// A fetch for an original variant is still preparing that same file.
     private(set) var preparingOriginal = false

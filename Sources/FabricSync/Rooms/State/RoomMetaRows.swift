@@ -36,9 +36,7 @@ struct RoomMetaRow: Sendable, SQLRowDecodable {
 
 /// The columns of `room_encryption`.
 struct EncryptionRow: Sendable, SQLRowDecodable {
-    /// The state code.
     let state: RoomEncryptionState
-    /// The evidence code.
     let evidence: EncryptionEvidence
     /// The commit that recorded it.
     let commit: CommitSeq
@@ -46,7 +44,6 @@ struct EncryptionRow: Sendable, SQLRowDecodable {
     let algorithm: String?
     /// The settings event, present iff encrypted.
     let settingsEvent: EventNid?
-    /// The downgrade code.
     let downgrade: DowngradeObservation
     /// The rotation limits captured when the room became encrypted; both `specDefault` for other states.
     let rotation: MegolmRotation

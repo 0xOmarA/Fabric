@@ -32,11 +32,9 @@ package enum RingMirrorAnchor {
 /// Decline and Accept. It is silent: the system ring is the only ringing sound (PN 1.9). Declining or answering from it
 /// is the same request as from the notification's actions. The card is Slack's blue in both appearances.
 package final class RingMirrorPanel {
-    /// The room that rings.
     package let room: RoomId
     /// The mirror inside the panel.
     package let row: RingMirrorView
-    /// The panel.
     package let panel: NSPanel
     /// The display the run asks windows to open on (`WindowScreenPlacement`), whose corner `.screen` takes.
     private let runScreen: WindowScreenPlacement

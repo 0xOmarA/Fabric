@@ -14,7 +14,6 @@ internal import ImageIO
 package actor AnimatedImage {
     /// The first frame, shown while the animation does not play.
     package nonisolated let first: DecodedImage
-    /// The number of frames.
     package nonisolated let frameCount: Int
     /// How long each frame stays on screen.
     package nonisolated let delays: [Duration]

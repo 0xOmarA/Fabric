@@ -57,16 +57,13 @@ struct UploadedSignature: Sendable, Equatable {
     let user: String
     /// The key's ID in the upload (a master key's Base64 public key).
     let keyID: String
-    /// The object with its signatures.
     let object: JSONValue
 }
 
 /// The signing model behind a lock, shared by the server and its routes.
 private final class SigningModelBox: Sendable {
-    /// The model.
     let state: Mutex<SigningModel>
 
-    /// A box holding `model`.
     init(_ model: SigningModel) {
         state = Mutex(model)
     }

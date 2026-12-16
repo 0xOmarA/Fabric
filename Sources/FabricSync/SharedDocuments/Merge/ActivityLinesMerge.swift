@@ -66,7 +66,6 @@ struct ActivityLinesRule: DocumentRule {
         }
     }
 
-    /// The `kinds` object.
     static func kinds(of object: JSONObject) -> MemberShape<JSONObject> {
         object.objectMember(ActivityLinesDocument.kindsKey)
     }

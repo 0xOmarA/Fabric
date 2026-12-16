@@ -14,7 +14,6 @@ struct TranscriptRowInkGalleryTests {
         let frame: CGRect
         /// Whether hover or selection reveals the line.
         let showsOnReveal: Bool
-        /// The sample font.
         var font: NSFont { .systemFont(ofSize: 13) }
         /// The sample foreground.
         var ink: NSColor { .labelColor }

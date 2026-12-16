@@ -46,7 +46,6 @@ package enum GapFillBatch: Int64, Sendable {
 
 /// Scheduling order of notification gap fills (FabricSync; PN persists it in `notify_gap_work.priority`).
 package enum GapPriority: Int64, PersistedCode, Comparable, CaseIterable, Sendable {
-    /// A gap in a two-member room.
     case twoMemberRoom = 1
     /// A gap whose batch held a highlight.
     case highlightInBatch = 2
@@ -67,12 +66,7 @@ package enum GapPriority: Int64, PersistedCode, Comparable, CaseIterable, Sendab
 /// The payload holds the room (and the intent's own ID, which the intent addresses its work by); the
 /// idempotency key, the room and the gap ID at creation, only deduplicates creation. The priority lives in
 /// PN's work row, which the intent reads before each page.
-///
-/// ```swift
-/// let intent = try NotificationGapFills(kinds: kinds).create(room: room, gap: gap, priority: .other, trace: trace, in: &txn)
-/// ```
 package struct NotificationGapFills: Sendable {
-    /// Creates the intents.
     private let creator: IntentCreator
 
     /// A creator over `kinds`, where `NotificationGapFillKind` is registered.

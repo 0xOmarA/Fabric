@@ -29,7 +29,6 @@ package final class EnterKeycapView: FlippedProgrammaticView {
     }
     /// The word's font.
     private let font: NSFont
-    /// The keycap's height.
     package let height: CGFloat
     /// The word's side padding.
     private let padding: CGFloat

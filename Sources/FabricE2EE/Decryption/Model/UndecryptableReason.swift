@@ -113,9 +113,7 @@ struct StoredReason: Sendable, Equatable {
     /// `reason_detail`.
     let detail: [UInt8]?
 
-    /// Code of `keyNotYetReceived`.
     static let keyNotYetReceivedCode: Int64 = 1
-    /// Code of `ratchetedPastIndex`.
     static let ratchetedPastIndexCode: Int64 = 7
 
     /// The stored form of `reason`.

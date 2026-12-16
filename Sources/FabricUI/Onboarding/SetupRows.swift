@@ -5,7 +5,6 @@ internal import FabricTextLayout
 
 /// Builds the column's rows for one page: a view per part, each at the size and in the colour its part says.
 struct SetupRowBuilder {
-    /// The page.
     let page: SetupPage
     /// The column's width: 400 pt, or less on a narrower page.
     let width: CGFloat

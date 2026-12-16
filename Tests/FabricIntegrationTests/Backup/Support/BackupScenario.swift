@@ -14,7 +14,6 @@ import Foundation
 /// the device run on one manual time source and the proxy on its virtual clock, so no deadline, backoff or proxy
 /// timer passes on real time.
 struct BackupScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy in front of it for Fabric's requests.
     let proxy: FaultProxy

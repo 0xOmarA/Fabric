@@ -21,12 +21,7 @@ package import FabricWork
 ///
 /// The redeclared version is seen only by the engine and the importer: `IntentRecords.payload(of:as:)` reads a kind's
 /// static declaration, so a `next` build does not show its own media sends to the staged-media sweep. BB-A30 sends text.
-///
-/// ```swift
-/// let kinds = try context.registrations.kinds(registered)
-/// ```
 package enum RegistrationRelease: Sendable, Equatable {
-    /// This build's registrations.
     case current
     /// The registrations of the simulated next release.
     case next
@@ -69,7 +64,6 @@ package struct RegistrationAdditions: Sendable, Equatable {
 /// What an added intent kind may use of one lease (`RegistrationAdditions`): the account, its clocks, its committed
 /// data and its change feed, and the store's staging folder.
 package struct AddedKindContext: Sendable {
-    /// The account.
     package let account: AccountKey
     /// The account's own user.
     package let user: UserId
@@ -92,7 +86,6 @@ extension RegistrationRelease {
         }
     }
 
-    /// The table of `accessKinds`.
     package func accessKindTable() throws(KindRegistrationError) -> RegisteredKinds {
         try RegisteredKinds(accessKinds)
     }

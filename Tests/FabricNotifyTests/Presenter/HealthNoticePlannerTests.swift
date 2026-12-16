@@ -6,19 +6,16 @@ import Testing
 /// problem is recorded without an add, a changed problem re-alerts, a problem the records already showed is never
 /// re-alerted after a rollback or a dismissal, and a healthy scope's notice is removed.
 struct HealthNoticePlannerTests {
-    /// An account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// Two problems.
     static let stalled = try! HealthProblemCode("syncStalled")
     /// Another problem.
     static let outdated = try! HealthProblemCode("agentOutdated")
 
-    /// A delivered notice of `scope` with `problem`.
     static func delivered(_ scope: HealthScope, _ problem: HealthProblemCode) throws -> DeliveredNotification {
         DeliveredNotification(identifier: try .health(scope), marker: .healthNotice(HealthNoticeTag(scope: scope, problem: problem)))
     }
 
-    /// A wanted notice of `scope` with `problem`.
     static func wanted(_ scope: HealthScope, _ problem: HealthProblemCode) -> HealthNotice {
         HealthNotice(scope: scope, problem: problem, text: .agentPaused)
     }

@@ -4,10 +4,6 @@ package import FabricProtocol
 internal import FabricJSON
 
 /// What the user asks a server's public room directory (`list_public_rooms.yaml`).
-///
-/// ```swift
-/// let query = PublicRoomsQuery(search: "swift", server: nil, limit: 30, since: nil)
-/// ```
 package struct PublicRoomsQuery: Sendable, Hashable {
     /// The words a room must match; absent lists every room.
     package let search: String?
@@ -18,7 +14,6 @@ package struct PublicRoomsQuery: Sendable, Hashable {
     /// The token of the page after the one that ended there; absent asks for the first page.
     package let since: String?
 
-    /// A query from its parts.
     package init(search: String?, server: ServerName?, limit: Int64, since: String?) {
         self.search = search
         self.server = server
@@ -47,7 +42,6 @@ package struct PublicRoomsPage: Sendable, Equatable {
 
 /// One room of a public directory.
 package struct PublicRoom: Sendable, Equatable {
-    /// The room.
     package let id: RoomId
     /// Its name, when it has one.
     package let name: UserText?
@@ -85,12 +79,10 @@ package struct PublicRoom: Sendable, Equatable {
 
 /// The room an alias points at and the servers that can take a join.
 package struct ResolvedAlias: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Servers that know the room; the first ones to try for a join.
     package let servers: [ServerName]
 
-    /// A resolution from its parts.
     package init(room: RoomId, servers: [ServerName]) {
         self.room = room
         self.servers = servers
@@ -99,7 +91,6 @@ package struct ResolvedAlias: Sendable, Equatable {
 
 /// What a room looks like before the user joins it (`room_summary.yaml`, room previews).
 package struct RoomPreviewSummary: Sendable, Equatable {
-    /// The room.
     package let id: RoomId
     /// Its name, when it has one.
     package let name: UserText?
@@ -126,7 +117,6 @@ package struct RoomPreviewSummary: Sendable, Equatable {
     /// The user's own membership, when the server told it (an authenticated request does).
     package let membership: RoomPreviewMembership?
 
-    /// A summary from its parts.
     package init(
         id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, joinedMembers: Int64, worldReadable: Bool, guestsCanJoin: Bool,
         avatar: MxcUri?, joinRule: JoinRule?, allowedRooms: [RoomId], roomType: String?, roomVersion: String?, membership: RoomPreviewMembership?
@@ -183,15 +173,10 @@ package struct RoomPreviewSummary: Sendable, Equatable {
 
 /// The user's own membership of a previewed room, as the server's summary states it.
 package enum RoomPreviewMembership: Sendable, Hashable {
-    /// Joined.
     case joined
-    /// Invited.
     case invited
-    /// Knocked.
     case knocked
-    /// Left.
     case left
-    /// Banned.
     case banned
 }
 
@@ -205,7 +190,6 @@ package struct RoomPeek: Sendable, Equatable {
     /// The token to continue the peek from, with `DirectoryReader.peekNext`.
     package let end: String?
 
-    /// A peek from its parts.
     package init(events: [ReceivedEvent], state: [ReceivedEvent], end: String?) {
         self.events = events
         self.state = state

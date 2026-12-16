@@ -83,7 +83,6 @@ private enum OpeningCutReading: Sendable, Hashable {
 
 /// One opening of a seeded account store, cut at every durable instant.
 private struct OpeningCutScenario: PowerCutScenario {
-    /// The opening cut.
     let kind: OpeningCutKind
 
     /// The account key every root uses.

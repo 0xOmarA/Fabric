@@ -141,7 +141,6 @@ package enum KeyViewLoop {
 
 /// A stop with the rectangle reading order places it by.
 private struct PlacedStop {
-    /// The stop.
     let view: NSView
     /// Its rectangle in window coordinates, whose y grows upwards.
     let rect: CGRect

@@ -64,9 +64,7 @@ struct CameraScanViewTests {
 /// What a scan reported, in order.
 @MainActor
 private final class ScanReports {
-    /// The codes found.
     var found: [[UInt8]] = []
-    /// The failures.
     var failures: [CameraScanFailure] = []
 }
 
@@ -76,7 +74,6 @@ private final class ScriptedCameras: QRCodeCameras {
     /// The scans started, in order.
     private(set) var scans: [ScriptedScan] = []
 
-    /// Records a scan.
     func scan(
         in view: NSView, found: @escaping @MainActor ([UInt8]) -> Void, failed: @escaping @MainActor (CameraScanFailure) -> Void
     ) -> any QRCodeScan {
@@ -89,7 +86,6 @@ private final class ScriptedCameras: QRCodeCameras {
 /// One scripted scan.
 @MainActor
 private final class ScriptedScan: QRCodeScan {
-    /// The view it shows in.
     let view: NSView
     /// Receives a code.
     let found: @MainActor ([UInt8]) -> Void

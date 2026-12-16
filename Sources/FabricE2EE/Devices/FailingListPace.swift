@@ -79,12 +79,10 @@ package struct FailingListPace: Sendable {
 package struct FailingList: Sendable, Equatable, SQLRowDecodable {
     /// The user's integer.
     package let nid: UserNid
-    /// The user.
     package let user: UserId
     /// Consecutive failures so far.
     package let failures: Int64
 
-    /// A list from its parts.
     package init(nid: UserNid, user: UserId, failures: Int64) {
         self.nid = nid
         self.user = user

@@ -43,7 +43,6 @@ enum TimelineReads {
 
 /// A room's own-membership facts (`room_meta`).
 struct LedgerRoomMeta: Sendable, Equatable, SQLRowDecodable {
-    /// The user's membership.
     let membership: OwnMembership
     /// The epoch every own transition into an active membership moves.
     let membershipEpoch: Int64
@@ -57,11 +56,9 @@ struct LedgerRoomMeta: Sendable, Equatable, SQLRowDecodable {
 
 /// Where one event is placed.
 struct EventPlacement: Sendable, Equatable, SQLRowDecodable {
-    /// The sequence.
     let sequence: SequenceID
     /// Main or island.
     let role: SequenceRole
-    /// The key.
     let key: [UInt8]
     /// The commit that inserted the item (a fold re-inserts it).
     let insertedCommit: Int64
@@ -77,7 +74,6 @@ struct EventPlacement: Sendable, Equatable, SQLRowDecodable {
 
 /// One sequence ID.
 struct SequenceRow: Sendable, Equatable, SQLRowDecodable {
-    /// The sequence.
     let sequence: SequenceID
 
     /// Decodes `sequence_id`.
@@ -88,13 +84,11 @@ struct SequenceRow: Sendable, Equatable, SQLRowDecodable {
 
 /// An item next to a key.
 struct NeighbourItem: Sendable, Equatable, SQLRowDecodable {
-    /// Its key.
     let key: [UInt8]
     /// Event, gap or boundary.
     let kind: ItemKind
     /// The gap, for gap items.
     let gap: GapID?
-    /// The commit that inserted it.
     let insertedCommit: Int64
 
     /// Decodes `order_key, kind, gap_id, inserted_commit`.
@@ -114,11 +108,8 @@ struct NeighbourItem: Sendable, Equatable, SQLRowDecodable {
 
 /// One gap of a main sequence.
 struct MainGap: Sendable, Equatable, SQLRowDecodable {
-    /// The gap.
     let gap: GapID
-    /// Its key.
     let key: [UInt8]
-    /// Its fill state.
     let fill: GapFill
     /// The commit that inserted its item (creation, or a fold of an island gap into main).
     let insertedCommit: Int64

@@ -11,7 +11,6 @@ import Testing
 /// no effect (`m.space.child.yaml`: "Has no effect in rooms which are not spaces").
 @Suite(.scratchDirectory)
 struct SpaceChildOrderSpecTests {
-    /// A room of the spec's example.
     static func room(_ letter: String) throws -> RoomId {
         try RoomId("!\(letter):example.org")
     }

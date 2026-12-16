@@ -55,7 +55,6 @@ package struct SuiteRowState: Sendable, Equatable {
     /// Whether the message jump's leading flash is drawn on this row.
     package let jumpFlash: Bool
 
-    /// A row's state from its parts.
     package init(
         view: String, configurations: Int, label: String, kind: String, textDrawn: Bool, lines: [SuiteDrawnPart] = [], marks: [SuiteDrawnPart] = [],
         parts: [SuiteDrawnPart] = [], room: String? = nil, thread: String? = nil, event: String? = nil, jumpFlash: Bool = false
@@ -416,7 +415,6 @@ package enum SuiteRows {
     private final class Recording {
         /// The reads, in tick order.
         private var ticks: [[String: Any]] = []
-        /// The timer.
         private var timer: Timer?
         /// The draw passes recorded by named views, cumulative for this recording.
         private var draws: [String: Int] = [:]
@@ -424,7 +422,6 @@ package enum SuiteRows {
         private var layouts: [String: Int] = [:]
         /// When it started (a diagnostic reading of real time: reported, never compared).
         private let started = Stopwatch.start()
-        /// The windows it reads.
         private let windows: @MainActor @Sendable () -> [NSWindow]
         /// Whether each tick reads the windows' pictures too.
         private let pictures: Bool

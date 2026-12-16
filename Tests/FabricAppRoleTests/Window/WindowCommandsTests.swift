@@ -839,18 +839,13 @@ struct WindowCommandsTests {
 /// A launched window over a signed-in account of seeded rooms, with the runtime started.
 @MainActor
 struct OpenWindow {
-    /// The scene.
     let scene: AppScene
-    /// The composition.
     let composition: AppComposition
-    /// Its run.
     let run: Task<AppRunEnd, Never>
-    /// The account.
     let account: RegisteredAccount
     /// The rooms, in seeding order.
     let rooms: [RoomId]
 
-    /// The window.
     var window: MainWindowController {
         composition.window!
     }
@@ -890,7 +885,6 @@ struct OpenWindow {
         return window.form?.kind
     }
 
-    /// The shown account's session.
     var session: AccountSession {
         composition.window!.session!
     }

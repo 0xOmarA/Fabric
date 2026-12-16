@@ -38,7 +38,6 @@ enum ResponseReceiver: String, Encodable {
 
 /// What one gesture on one probe notification showed.
 struct ResponseObservation: Encodable {
-    /// The gesture.
     let gesture: NotificationGesture
     /// The role that posted the notification.
     let postedBy: ProbeRole

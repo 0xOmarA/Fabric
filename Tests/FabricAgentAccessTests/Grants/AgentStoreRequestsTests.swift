@@ -170,10 +170,8 @@ private struct AccountBoundSealing: AccountSealingSource {
 
 /// The key of one account, from its key's bytes.
 private struct AccountBoundKey: SealingKeyProvider {
-    /// The account.
     let account: AccountKey
 
-    /// The account's key.
     func currentSealingKey() -> SealingKeyRead {
         .available(try! SealingKey(SecretBytes(Array(account.rawValue.utf8.prefix(32)))))
     }
@@ -183,15 +181,12 @@ private struct AccountBoundKey: SealingKeyProvider {
 private struct RequestsWorld {
     /// `agent.sqlite`.
     let store: AgentStatusStore
-    /// The sink.
     let sink: AgentStoreRequests
-    /// The registered accounts.
     let registered: RegisteredAccounts
 }
 
 /// The accounts the sink treats as registered, which a test changes to add one.
 private final class RegisteredAccounts: Sendable {
-    /// The accounts.
     private let current: Mutex<[AccountKey]>
 
     /// `accounts` registered.

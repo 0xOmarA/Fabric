@@ -13,7 +13,6 @@ enum SasEmojiGenerator {
     struct Entry {
         /// The six-bit number.
         let number: Int
-        /// The emoji.
         let emoji: String
         /// The English description.
         let description: String

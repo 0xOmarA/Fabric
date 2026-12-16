@@ -9,7 +9,6 @@ internal import FabricRuntime
 enum FixtureDevicePreference: QueryTool {
     /// No arguments.
     struct Input: ToolInput {
-        /// The shape.
         static let shape = ObjectShape(Input.init)
     }
 
@@ -17,7 +16,6 @@ enum FixtureDevicePreference: QueryTool {
     struct Output: ToolOutput {
         /// The value, or `unrecognized` for a code a newer build wrote.
         let backgroundDelivery: DeliveryValue
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(backgroundDelivery:),
             Field("background_delivery", \.backgroundDelivery, doc: "Whether Fabric keeps delivering in the background on this Mac."))
@@ -35,7 +33,6 @@ enum FixtureDevicePreference: QueryTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_device_preference"
-    /// The title.
     static let title: StaticString = "Fixture Device Preference"
     /// What the model reads.
     static let description: ToolDescription =

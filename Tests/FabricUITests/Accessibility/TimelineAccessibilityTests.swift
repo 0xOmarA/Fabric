@@ -12,13 +12,10 @@ import Testing
 
 /// One audited timeline row, its label without isolation marks.
 struct AuditedRow {
-    /// The label.
     let label: String
     /// The custom actions' names.
     let actions: [String]
-    /// The role.
     let role: NSAccessibility.Role?
-    /// The element.
     let element: any NSAccessibilityProtocol
 }
 
@@ -27,7 +24,6 @@ struct AuditedRow {
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TimelineAccessibilityTests {
-    /// The room.
     static let room = try! RoomId("!a11y:example.org")
 
     /// An event at `second` seconds past the base time.

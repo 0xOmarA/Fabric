@@ -59,7 +59,6 @@ final class StaleEncryptionFacts: RoomFactsSource {
     /// The pinned reading and the count.
     private let state = Mutex<(pinned: RoomEncryptionFact?, readings: Int)>((nil, 0))
 
-    /// Facts over `base`.
     init(_ base: DataCoreRoomFacts) {
         self.base = base
     }

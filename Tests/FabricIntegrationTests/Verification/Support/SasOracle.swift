@@ -206,7 +206,6 @@ private actor SharedSasOracle {
 
 /// A vodozemac SAS of the oracle.
 struct OracleSas: Sendable {
-    /// Its handle.
     let handle: Int64
     /// Its ephemeral public key.
     let publicKey: String
@@ -214,13 +213,11 @@ struct OracleSas: Sendable {
 
 /// An established SAS of the oracle.
 struct OracleEstablished: Sendable {
-    /// Its handle.
     let handle: Int64
 }
 
 /// A vodozemac Olm account of the oracle.
 struct OracleAccount: Sendable {
-    /// Its handle.
     let handle: Int64
     /// Its Curve25519 identity key.
     let identityKey: String
@@ -232,9 +229,7 @@ struct OracleAccount: Sendable {
 
 /// One side of a SAS as the code derivation names it: user, device and ephemeral key.
 struct SasParty: Sendable {
-    /// The user.
     let user: UserId
-    /// The device.
     let device: DeviceId
     /// The ephemeral public key.
     let key: String
@@ -247,9 +242,7 @@ struct SasParty: Sendable {
 
 /// One side of a MAC: user and device.
 struct MacParty: Sendable {
-    /// The user.
     let user: UserId
-    /// The device.
     let device: DeviceId
 }
 
@@ -269,7 +262,6 @@ struct SasCodes: Sendable, Equatable {
     let decimals: [Int]
 }
 
-/// An Olm message on the wire.
 struct OlmWireMessage: Sendable {
     /// 0 for a pre-key message, 1 for a normal one.
     let type: Int64

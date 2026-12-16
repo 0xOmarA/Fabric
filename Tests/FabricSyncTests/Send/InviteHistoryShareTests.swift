@@ -184,7 +184,6 @@ struct InviteHistoryShareTests {
         }
     }
 
-    /// The dependencies of `intent`.
     private static func dependencies(of intent: IntentID, in harness: SendHarness) async throws -> [InviteDependency] {
         try await harness.read { txn throws(StoreFailure) in try txn.query(inviteDependencyQuery, intent.bytes) }
     }
@@ -197,11 +196,8 @@ struct InviteHistoryShareTests {
 
 /// A created history share.
 private struct CreatedShare: Sendable, Equatable {
-    /// Its intent.
     let id: IntentID
-    /// The room it shares.
     let room: RoomId
-    /// The invitee.
     let invitee: UserId
 }
 
@@ -212,7 +208,6 @@ private struct InviteDependency: Sendable, Equatable, SQLRowDecodable {
     /// `intent_dependency.kind` (1 mustSucceedFirst, 2 mustAttemptFirst).
     let kind: Int64
 
-    /// A dependency from its parts.
     init(target: IntentID, kind: Int64) {
         self.target = target
         self.kind = kind

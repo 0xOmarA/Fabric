@@ -26,7 +26,6 @@ package protocol FrameClient: AnyObject {
 /// Presentation never reads a clock to decide anything (backbone 3.7); frames are counted, so "one application
 /// per frame" is a property of numbers a test can check.
 nonisolated package struct FrameTick: Sendable, Hashable {
-    /// The frame's number.
     package let number: UInt64
 
     /// A frame of a scheduler's sequence.

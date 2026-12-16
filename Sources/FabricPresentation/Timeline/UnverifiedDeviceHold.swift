@@ -8,10 +8,6 @@ package import FabricCore
 /// `fromUnverifiedDevice` row that names the sender and offers Show Message, unless the user showed that event. The
 /// authenticity is read at every read (EI 1.23), so a device its owner cross-signs later shows its messages on the
 /// next frame without being shown by hand. Showing is never remembered beyond the timeline that showed it.
-///
-/// ```swift
-/// let rows = UnverifiedDeviceHold.collapsed(model.rows, shown: model.shownFromUnverifiedDevices)
-/// ```
 nonisolated package enum UnverifiedDeviceHold {
     /// `rows` with every row from a device its sender has not cross-signed collapsed, except the events in `shown`.
     package static func collapsed(_ rows: [TimelineItem], shown: Set<EventId>) -> [TimelineItem] {

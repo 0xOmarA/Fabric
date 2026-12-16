@@ -18,7 +18,6 @@ nonisolated package struct VerificationRequestLine: Sendable, Hashable {
     /// How far the flow came, as this Mac knows it.
     package let outcome: VerificationLineOutcome
 
-    /// A line of these parts.
     package init(direction: VerificationDirection, peer: UserText, outcome: VerificationLineOutcome) {
         self.direction = direction
         self.peer = peer

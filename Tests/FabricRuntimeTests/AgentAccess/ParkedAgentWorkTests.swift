@@ -52,16 +52,12 @@ struct ParkedAgentWorkTests {
 
 /// An account store with the production modules, its writer and readers, and `sync.membership` registered.
 private struct ParkedStore {
-    /// The account.
     static let account = try! AccountKey("abcdefabcdefabcdefabcdefabcdefab")
-    /// This device.
     static let own = OwnDevice(user: try! UserId("@me:fabric.test"), device: try! DeviceId("PARKEDDEV"), account: account)
 
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// A fresh store.

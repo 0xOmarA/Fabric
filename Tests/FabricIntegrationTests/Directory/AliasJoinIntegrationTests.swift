@@ -141,7 +141,6 @@ private enum FirstJoinAttempt: Sendable, Equatable {
 
 /// What the alias-join test saw.
 private struct AliasJoinOutcome: Sendable {
-    /// What the alias resolved to.
     let resolved: ResolvedAlias
     /// The plan before the join.
     let plan: AliasJoinPlan

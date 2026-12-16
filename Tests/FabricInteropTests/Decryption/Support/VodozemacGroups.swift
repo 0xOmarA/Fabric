@@ -7,11 +7,8 @@ import FabricProtocol
 /// of every room event and every session key these tests hand to Fabric, so the bytes Fabric decrypts and
 /// imports are an independent implementation's.
 struct VodozemacGroup: Sendable {
-    /// The oracle.
     let oracle: Vodozemac
-    /// The group's handle.
     let handle: Int64
-    /// The session ID.
     let sessionId: FabricCore.MegolmSessionId
     /// The signed session key (version 2) at index 0, as `m.room_key` carries it.
     let sessionKey: String
@@ -50,9 +47,7 @@ struct VodozemacGroup: Sendable {
 
 /// One room event as a Megolm sender built it.
 struct MegolmRoomEvent: Sendable {
-    /// The event ID.
     let id: EventId
-    /// The sender.
     let sender: UserId
     /// The plaintext payload that was encrypted.
     let payload: JSONValue
@@ -66,16 +61,13 @@ enum MegolmEvents {
     struct Plan: Sendable {
         /// The group that encrypts.
         let group: VodozemacGroup
-        /// The event ID.
         let id: EventId
-        /// The sender.
         let sender: UserId
         /// The plaintext payload.
         let payload: JSONValue
         /// The cleartext `m.relates_to` copy, when the event relates.
         let relatesTo: RelatesToContent?
 
-        /// A plan from its parts.
         init(group: VodozemacGroup, id: EventId, sender: UserId, payload: JSONValue, relatesTo: RelatesToContent? = nil) {
             self.group = group
             self.id = id

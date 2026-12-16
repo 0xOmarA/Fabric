@@ -53,7 +53,6 @@ package enum ControlAction: Sendable, Hashable {
 
 /// One `access_control` row with its MACs, as read (agent access 4.3, 11).
 package struct ControlRequest: Sendable, Hashable {
-    /// The request.
     package let id: ControlRequestID
     /// What it asks.
     package let action: ControlAction
@@ -62,7 +61,6 @@ package struct ControlRequest: Sendable, Hashable {
     /// One MAC per account it covers.
     package let macs: [AccountKey: AccessMAC]
 
-    /// A request.
     package init(id: ControlRequestID, action: ControlAction, generation: Int64, macs: [AccountKey: AccessMAC]) {
         self.id = id
         self.action = action

@@ -87,7 +87,6 @@ nonisolated package enum TransparencySetting: Sendable, Hashable, CaseIterable {
 
 /// Increase Contrast: the high-contrast colour values and the received-bubble and card edges (DESIGN.md 2.6).
 nonisolated package enum ContrastSetting: Sendable, Hashable, CaseIterable {
-    /// Standard contrast.
     case standard
     /// Increased contrast: edges on received bubbles and cards.
     case increased

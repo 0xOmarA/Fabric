@@ -243,7 +243,6 @@ struct ShellRenders {
         }
     }
 
-    /// The design regions a render's views name.
     static func regions(of sidecar: RenderSidecar) -> Set<DesignRegion> {
         Set(sidecar.views.compactMap(\.region))
     }

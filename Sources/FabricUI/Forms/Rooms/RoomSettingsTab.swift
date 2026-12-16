@@ -58,7 +58,6 @@ struct SettingsPersonRow {
     /// The room that the row describes.
     let room: RoomId?
 
-    /// A row of its parts.
     init(
         user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?,
         avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil, progress: String? = nil, role: String? = nil
@@ -404,12 +403,7 @@ nonisolated package enum SettingsWords {
 /// trailing end of the label's line; Allow Guests is Slack's checkbox form and Turn On Encryption an action row. An
 /// Edit opens a stacked sheet with Cancel and Save Changes. An account not offered room settings sees every value with
 /// no Edit, and each card it cannot change ends "Only admins can change this.".
-///
-/// ```swift
-/// let tab = RoomSettingsTabController(model: model, roomName: "Design Review")
-/// ```
 package final class RoomSettingsTabController: ProgrammaticViewController {
-    /// The model.
     package let model: RoomSettingsModel
     /// The column of cards, Slack's 16 pt apart.
     private let column = FormKit.column([], spacing: DetailsMetrics.cardGap)
@@ -768,7 +762,6 @@ package final class RoomSettingsTabController: ProgrammaticViewController {
         }
     }
 
-    /// Edit on the Name row.
     @objc package func editName() {
         guard editable, !Self.refuses(roomRules, "m.room.name") || !Self.refuses(roomRules, "m.room.avatar") else { return }
         let sheet = SettingsEditSheet(model: model, kind: .name)
@@ -776,7 +769,6 @@ package final class RoomSettingsTabController: ProgrammaticViewController {
         open(sheet)
     }
 
-    /// Edit on the Topic row.
     @objc package func editTopic() {
         guard editable, !Self.refuses(roomRules, "m.room.topic") else { return }
         open(SettingsEditSheet(model: model, kind: .topic))
@@ -899,9 +891,7 @@ package final class SettingsEditSheet: FormSheetController {
         case history
     }
 
-    /// The model.
     package let model: RoomSettingsModel
-    /// What the sheet edits.
     package let kind: Kind
     /// The settings as the sheet opened, with its section as edited; only that section is saved (`edited`).
     package private(set) var draft: RoomSettings
@@ -966,7 +956,6 @@ package final class SettingsEditSheet: FormSheetController {
         super.init()
     }
 
-    /// Shows the sheet.
     override package func viewDidLoad() {
         super.viewDidLoad()
         build()
@@ -1353,22 +1342,18 @@ package final class SettingsEditSheet: FormSheetController {
 }
 
 extension RoomSettings {
-    /// These settings with `name`.
     package func with(name: String) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
-    /// These settings with `topic`.
     package func with(topic: String) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
-    /// These settings with `joinRule`.
     package func with(joinRule: RoomJoinRule) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
-    /// These settings with `history`.
     package func with(history: RoomHistory) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
@@ -1378,12 +1363,10 @@ extension RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
-    /// These settings with `encryptionChangeFailed`.
     package func with(encryptionChangeFailed: Bool) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
-    /// These settings with `guests`.
     package func with(guests: RoomGuests) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }

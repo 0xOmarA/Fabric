@@ -33,14 +33,12 @@ package struct ScopeRule<Input: ToolInput>: Sendable {
 package struct ScopeRaise<Input: ToolInput>: Sendable {
     /// The scope the call then needs.
     package let scope: AccessScope
-    /// The argument that raises it.
     package let argument: any KeyPath<Input, Bool> & Sendable
     /// What the call may then change.
     package let effect: CommandEffect
     /// The class the raised submission acts in.
     package let actionClass: ActionClass
 
-    /// Whether `input` raises the scope.
     package func applies(to input: Input) -> Bool {
         input[keyPath: argument]
     }

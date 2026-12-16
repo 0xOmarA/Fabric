@@ -56,7 +56,6 @@ package struct AccessMAC: Sendable, Hashable {
 /// the sealing codec of BB 3.1. Every use reads the provider at that moment, so a locked Keychain is
 /// `sealingKeyUnavailable`, never a MAC under a stale key.
 package struct AccessKeyring: Sendable {
-    /// The account.
     package let account: AccountKey
     /// Its sealing key.
     private let sealing: any SealingKeyProvider
@@ -67,12 +66,10 @@ package struct AccessKeyring: Sendable {
         self.sealing = sealing
     }
 
-    /// The keyring of `account` from `source`.
     package init(account: AccountKey, source: any AccountSealingSource) {
         self.init(account: account, sealing: source.sealing(for: account))
     }
 
-    /// The MAC of `message` for `purpose`.
     package func mac(_ purpose: AccessMACPurpose, over message: [UInt8]) throws(StoreFailure) -> AccessMAC {
         AccessMAC(computed: try sealing.derivedKey(purpose.derived).authenticationCode(for: message))
     }

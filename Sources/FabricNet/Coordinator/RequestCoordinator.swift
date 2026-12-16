@@ -19,7 +19,6 @@ package import FabricCore
 ///     options: ReadOptions(base: SendOptions(trace: .random()), retry: .retryRead(.maintenance)))
 /// ```
 package actor RequestCoordinator {
-    /// The configuration.
     let configuration: CoordinatorConfiguration
     /// The continuous clock, opened once; its races run as tracked children of the configuration's activity.
     let clock: OpenedClock
@@ -64,7 +63,6 @@ package actor RequestCoordinator {
     /// The generation of attempt resets: retry loops restart their count when it moves.
     var attemptResetGeneration = 0
 
-    /// A coordinator over `configuration`.
     package init(configuration: CoordinatorConfiguration) {
         self.configuration = configuration
         clock = OpenedClock.continuous(of: configuration.time).counted(in: configuration.census)

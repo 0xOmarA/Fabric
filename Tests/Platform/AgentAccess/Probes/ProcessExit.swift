@@ -33,7 +33,6 @@ private final class ExitResumption: Sendable {
     /// The continuation until it is resumed.
     private let continuation: Mutex<CheckedContinuation<Void, Never>?>
 
-    /// Holds `continuation`.
     init(_ continuation: CheckedContinuation<Void, Never>) {
         self.continuation = Mutex(continuation)
     }

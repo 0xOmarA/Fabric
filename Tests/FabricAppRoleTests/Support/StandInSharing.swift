@@ -6,7 +6,6 @@ import FabricUI
 /// as the service's end does (`end`). Nothing opens, and no system sharing service is reached.
 @MainActor
 final class StandInSharing: FileSharing {
-    /// The title of the Share item.
     static let title = "Share"
     /// The files offered, in order.
     private(set) var files: [SharedFile] = []

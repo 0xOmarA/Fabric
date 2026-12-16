@@ -7,10 +7,6 @@ internal import FabricProtocol
 ///
 /// The relations index opens outgoing reactions to read their key; the send pipeline seals the column with
 /// exactly this column and row key, so both sides authenticate the same associated data (DC 2.4).
-///
-/// ```swift
-/// let blob = try txn.seal(content, column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(txn))
-/// ```
 package enum OutgoingContentSealing {
     /// `sync.outgoing.content`.
     package static let column = SealedColumn(module: .sync, table: "outgoing", column: "content")
@@ -27,12 +23,9 @@ package enum OutgoingContentSealing {
 /// and `event_effective.pending_edit_txn`, and disappear in the transaction that deletes the outgoing row
 /// (reconciliation stores the real event in the same transaction, DC 12.6).
 enum OutgoingContribution: Sendable, Equatable {
-    /// An outgoing reaction.
     case reaction(OutgoingReaction)
-    /// An outgoing edit.
     case edit(OutgoingEdit)
 
-    /// The target event.
     var target: EventNid {
         switch self {
         case .reaction(let reaction): reaction.target
@@ -87,7 +80,6 @@ struct OutgoingReaction: Sendable, Equatable {
     let transaction: TransactionId
     /// The annotated event.
     let target: EventNid
-    /// The reaction key.
     let key: AnnotationKey
     /// The commit that recorded the item.
     let createdCommit: Int64

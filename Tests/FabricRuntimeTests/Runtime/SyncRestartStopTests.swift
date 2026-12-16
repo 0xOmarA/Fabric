@@ -85,7 +85,6 @@ enum LeaseEnd: String, CaseIterable, Sendable, CustomStringConvertible {
     /// the process yields it (`retired`).
     case retirement
 
-    /// Requests the end on `rig`.
     func request(on rig: SignedOutRig) async throws {
         switch self {
         case .quit:
@@ -119,13 +118,10 @@ struct SignedOutRig {
 
     /// Every clock of the process.
     let time: ManualTimeSource
-    /// The unit.
     let unit: RuntimeUnit
     /// The server its requests go to.
     let server: SignedOutSync
-    /// The account.
     let account: AccountKey
-    /// The runtime.
     let runtime: ProcessRuntime
     /// The runtime's run.
     let running: Task<Void, Never>
@@ -210,9 +206,7 @@ private struct StoppingLoop: SupervisedLoop {
     }
 }
 
-/// The runs of a loop.
 private final class LoopRuns: Sendable {
-    /// The count.
     private let count = Mutex(0)
 
     /// One more run.

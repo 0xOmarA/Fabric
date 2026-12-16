@@ -142,10 +142,8 @@ enum TrackedUserWrite: E2EEStatement {
     /// One user untracked.
     case untrack
 
-    /// The user.
     typealias Bindings = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:

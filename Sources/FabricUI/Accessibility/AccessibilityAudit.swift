@@ -93,7 +93,6 @@ package struct AccessibilityAuditReport {
 
 /// One interactive element as the audit saw it.
 package struct AuditedElement {
-    /// Its role.
     package let role: NSAccessibility.Role?
     /// Its label, title or value, whichever it carries.
     package let label: String
@@ -241,7 +240,6 @@ private struct AuditWalk {
         tableCells.contains(ObjectIdentifier(view))
     }
 
-    /// The walk over `controls`.
     init(controls: [ObjectIdentifier: NSControl]) {
         self.controls = controls
     }

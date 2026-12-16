@@ -81,7 +81,6 @@ package enum SearchTextColumns {
 package enum SearchTextColumnError: Error, Equatable {
     /// A position is missing: `expected` was next, `found` came.
     case positionsNotDense(expected: Int32, found: Int32)
-    /// A token is empty.
     case emptyToken
     /// A token holds U+001D or U+001F, which the analyser must never produce.
     case controlCharacter

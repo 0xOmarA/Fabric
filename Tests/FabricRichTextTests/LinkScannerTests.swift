@@ -11,7 +11,6 @@ struct LinkScannerTests {
     struct Case: Sendable, CustomTestStringConvertible {
         /// What the case shows.
         let rule: String
-        /// The text.
         let text: String
         /// The dump of the scanned inlines.
         let golden: String

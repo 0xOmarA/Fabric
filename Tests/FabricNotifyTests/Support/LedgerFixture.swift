@@ -32,11 +32,9 @@ struct LedgerFixture: Sendable {
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
-    /// The store.
     let store: StoreLocation
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The ledger as registered.
     let ledger: NotificationLedger
@@ -44,7 +42,6 @@ struct LedgerFixture: Sendable {
     let plaintext: ControlledPlaintext
     /// The authenticity of decrypted events, which the test controls.
     let authenticity: ControlledAuthenticity
-    /// The homeserver clock the test controls.
     let homeserver: ControlledHomeserverClock
     /// The instants transactions commit at, which the test controls.
     let instants: CommitInstants
@@ -184,9 +181,7 @@ struct OwnerParts: Sendable {
     let plaintext: ControlledPlaintext
     /// Authenticity of decrypted events.
     let authenticity: ControlledAuthenticity
-    /// The homeserver clock.
     let homeserver: ControlledHomeserverClock
-    /// The commit instants.
     let instants: CommitInstants
     /// The manual time.
     let time: ManualTimeSource
@@ -244,13 +239,11 @@ final class ControlledPlaintext: RelationPlaintextSource, CallPlaintextSource {
 
 /// One decrypted payload.
 private struct DecryptedPayload: Sendable {
-    /// Its type.
     let type: String
     /// Its content bytes.
     let content: RawJSON
 }
 
-/// A homeserver clock the test sets.
 final class ControlledHomeserverClock: HomeserverClock {
     /// The current time, unknown until set.
     private let current = Mutex<Knowledge<ServerInstant>>(.unknown(.notYetLoaded))
@@ -284,7 +277,6 @@ struct RefusingSender: RequestSender {
 
 /// A sealing key source holding one fixed key.
 final class FixtureKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey?
 
     /// SHA-256 of a constant.
@@ -292,7 +284,6 @@ final class FixtureKeys: SealingKeyProvider {
         key = try? SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric notify ledger tests".utf8)))))
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         guard let key else {
             return .unavailable(.locked)

@@ -27,11 +27,9 @@ struct IdentityResetUnit {
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// This device.
     let own: OwnDevice
     /// The engine's clocks and tracked activity.
     let time: ManualTimeSource
-    /// The server.
     let server: IdentityKeyServer
     /// The unit's sender to the server.
     let sender: any RequestSender
@@ -443,7 +441,6 @@ private enum ResetAccountDataMirror: E2EEStatement {
     /// Type and content, or none.
     typealias Bindings = ResetAccountDataBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .upsert:

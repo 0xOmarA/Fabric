@@ -355,7 +355,6 @@ struct LaggingStateAfterTests {
         }
     }
 
-    /// The member events of `events`.
     private static func members(of events: [Decoded<TimelineEvent>]) -> [Decoded<TimelineEvent>] {
         events.filter { decoded in
             guard case .valid(let event, _) = decoded else {

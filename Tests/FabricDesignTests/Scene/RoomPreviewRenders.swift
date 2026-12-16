@@ -163,7 +163,6 @@ struct RoomPreviewRenders {
 
 /// A preview source that answers one summary and one peek; a summary it has none for never comes (the loading state).
 private final class StatePreviews: RoomPreviewing {
-    /// The answers.
     private let answers: Mutex<(summary: Result<RoomPreviewSummary, NetworkFailure>?, peek: Result<RoomPeek, NetworkFailure>?)>
 
     /// A stream that never yields: a follow waits on it until the preview's task is cancelled.

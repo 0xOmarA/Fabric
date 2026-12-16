@@ -2,7 +2,6 @@
 /// 1,500 characters with the core tools, the event loop and the untrusted-text rule in the first 400, because Claude
 /// Code loads only names and instructions at session start (AA-T15).
 enum ServerInstructions {
-    /// The instructions.
     static let text = """
         Fabric is the user's Matrix chat app. Read with list_conversations and read_messages; send with send_message. \
         For new messages, call wait_for_events with timeout_seconds 0 to get a cursor, then again with that cursor; \

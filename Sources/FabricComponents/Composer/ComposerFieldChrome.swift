@@ -149,7 +149,6 @@ package final class ComposerFocusRingView: ProgrammaticView {
 
 /// The message box's frame: its content clipped to the corners, with Slack's shadow of 1 pt down and 2 pt blur.
 package final class ComposerFieldBox: FlippedProgrammaticView {
-    /// The box's contents.
     package var contentView: NSView? {
         didSet {
             oldValue?.removeFromSuperview()

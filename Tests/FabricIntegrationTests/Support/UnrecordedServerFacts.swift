@@ -14,7 +14,6 @@ struct UnrecordedServerFacts: StoredServerFactsSource {
 
 /// Stored server facts that say what the test needs, whatever the server would answer.
 struct FixedPolicyFacts: StoredServerFactsSource {
-    /// The policy.
     let policy: AccountManagementPolicy
 
     /// Facts giving `policy`.
@@ -22,7 +21,6 @@ struct FixedPolicyFacts: StoredServerFactsSource {
         self.policy = policy
     }
 
-    /// The fixed policy.
     func storedPolicy() async -> AccountManagementPolicy {
         policy
     }

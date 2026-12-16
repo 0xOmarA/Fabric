@@ -416,7 +416,6 @@ nonisolated package enum ShownVersion: Sendable, Equatable {
 nonisolated package enum LastApplication: Sendable, Equatable {
     /// Never.
     case never
-    /// At this frame.
     case frame(FrameTick)
 }
 
@@ -470,7 +469,6 @@ private enum FrameRequest {
 
 /// Names one job: its generation and its number.
 nonisolated private struct JobTicket: Sendable, Equatable {
-    /// The parameter generation it read for.
     let generation: UInt64
     /// Its number among all jobs of the query.
     let number: UInt64
@@ -488,6 +486,5 @@ nonisolated private struct QueryResult<Output: Sendable>: Sendable {
 nonisolated private enum QueryOutcome<Output: Sendable>: Sendable {
     /// An output read at a version.
     case built(Versioned<Output>)
-    /// The read failed.
     case failed(StoreFailure)
 }

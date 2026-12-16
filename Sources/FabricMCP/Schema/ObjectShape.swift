@@ -176,7 +176,6 @@ package struct ValueRule<Value: SchemaValue>: Sendable {
     /// The check.
     let accepts: @Sendable (Value) -> Bool
 
-    /// A rule.
     init(kind: SchemaRule, schemaMembers: JSONObject, accepts: @escaping @Sendable (Value) -> Bool) {
         self.kind = kind
         self.schemaMembers = schemaMembers

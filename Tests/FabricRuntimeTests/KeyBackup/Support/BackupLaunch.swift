@@ -35,7 +35,6 @@ struct BackupLaunch: Sendable {
     /// `PUT /room_keys/keys?version=...`, an upload chunk.
     static let upload = RequestPattern(.put, "/_matrix/client/v3/room_keys/keys")
 
-    /// The homeserver.
     let server: MemoryHomeserver
     /// The process runtime and the account's runtime.
     let launch: PolicyLaunch
@@ -71,7 +70,6 @@ struct BackupLaunch: Sendable {
         return try await BackupAccount(server: server, unit: unit, account: account).launch()
     }
 
-    /// The account's own device.
     var own: OwnDevice {
         get async { await launch.owner.context.own }
     }
@@ -228,7 +226,6 @@ struct BackupLaunch: Sendable {
 
 /// A signed-in account, its server and its app process's environment, before or between launches of its runtime.
 struct BackupAccount: Sendable {
-    /// The homeserver.
     let server: MemoryHomeserver
     /// The app process's environment.
     let unit: RuntimeUnit
@@ -255,7 +252,6 @@ struct BackupAccount: Sendable {
 struct BackupReading: Sendable, Equatable {
     /// `backup_state`.
     let state: BackupState
-    /// The `backupDecided` row's state.
     let decided: BootstrapState?
     /// The work the row records.
     let decidedWork: BootstrapWork

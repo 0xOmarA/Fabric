@@ -95,7 +95,6 @@ private struct ChunkTraces {
 /// sends the next request only after the last unit of the chunk before, and ends only once no chunk is pending, so
 /// exactly one of the two can happen while no throttled body flows, and no clock is read to tell them apart.
 struct ThrottledBootstrap {
-    /// The fixture.
     let fixture: EngineFixture
     /// The job's unit commits.
     let observer: RecordingSyncObserver

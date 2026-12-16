@@ -64,7 +64,6 @@ import Testing
         let twin: OlmTwin
         /// The vodozemac sender's session handle.
         let peer: Int64
-        /// Fabric's session.
         var fabric: OlmSessionState
 
         /// vodozemac creates a session to Fabric's identity and `oneTimeKey`, Fabric accepts its first

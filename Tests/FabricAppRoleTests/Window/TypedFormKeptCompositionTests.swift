@@ -111,7 +111,6 @@ private final class ChangeEnd: Sendable {
     /// Whether it ended.
     private let done = Mutex(false)
 
-    /// Whether it ended.
     var ended: Bool {
         done.withLock { $0 }
     }

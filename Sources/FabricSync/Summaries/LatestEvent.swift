@@ -266,16 +266,13 @@ package struct LatestEventInput: Sendable {
     package let previousMembership: MembershipState?
     /// Whether the account ignores the event's sender.
     package let sender: LatestSender
-    /// The account's user.
     package let ownUser: UserId
     /// Whether the room is the server-notices room, whose `m.server_notice` messages alone are what they claim.
     package let serverNotices: ServerNoticeRoom
     /// The activity lines the conversation hides (`PreviewActivityLines`).
     package let activity: ActivityLineVisibility
-    /// Whether the account sent the event.
     package let sentByAccount: Bool
 
-    /// An input from its parts.
     package init(
         redaction: LatestRedaction, timeline: LatestTimeline, stateKey: String?, payload: LatestPayload, relation: LatestRelation,
         effectiveContent: JSONView?, previousMembership: MembershipState?, sender: LatestSender, ownUser: UserId, serverNotices: ServerNoticeRoom,
@@ -321,13 +318,11 @@ struct LatestEventHead: Sendable {
     let previousMembership: MembershipState?
     /// Whether the account ignores the event's sender.
     let sender: LatestSender
-    /// The account's user.
     let ownUser: UserId
     /// Whether the room is the server-notices room (DC 9.9).
     let serverNotices: ServerNoticeRoom
     /// The activity lines the conversation hides (DESIGN 3.8.8.7).
     let activity: ActivityLineVisibility
-    /// Whether the account sent this state event.
     let sentByAccount: Bool
 }
 
@@ -343,7 +338,6 @@ package enum LatestSender: Sendable, Equatable {
 package enum LatestRedaction: Sendable, Equatable {
     /// Not redacted.
     case none
-    /// Redacted.
     case redacted
 }
 

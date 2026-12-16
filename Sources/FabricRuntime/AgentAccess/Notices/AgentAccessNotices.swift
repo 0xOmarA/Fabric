@@ -45,7 +45,6 @@ package struct AccessRequestNotice: Sendable, Hashable {
     /// The notice's 16 random activation bytes; the request row keeps only their SHA-256 (4.4 step 4).
     package let token: ActivationToken
 
-    /// A notice from its parts.
     package init(client: ClientKey, requester: NoticeRequester, code: RequestCode, token: ActivationToken) {
         self.client = client
         self.requester = requester
@@ -78,7 +77,6 @@ package enum NoticeRequester: Sendable, Hashable {
 
 /// A Fabric-side step only the user can answer (agent access 4.7).
 package struct AccessStepNotice: Sendable, Hashable {
-    /// The step.
     package let step: StepID
     /// The account it acts on, whose privacy level words the notice.
     package let account: AccountKey
@@ -87,7 +85,6 @@ package struct AccessStepNotice: Sendable, Hashable {
     /// The step's activation token (4.4, CR-W12-107).
     package let token: ActivationToken
 
-    /// A notice from its parts.
     package init(step: StepID, account: AccountKey, client: String, token: ActivationToken) {
         self.step = step
         self.account = account
@@ -101,14 +98,12 @@ package struct AccessStepNotice: Sendable, Hashable {
 package struct AccessAttentionNotice: Sendable, Hashable {
     /// The account the operation acts on.
     package let account: AccountKey
-    /// The operation's command.
     package let command: CommandID
     /// The needs-user reason's code, which makes the notice once per operation and reason.
     package let reason: String
     /// The client's display name, already escaped and capped.
     package let client: String
 
-    /// A notice from its parts.
     package init(account: AccountKey, command: CommandID, reason: String, client: String) {
         self.account = account
         self.command = command
@@ -120,9 +115,7 @@ package struct AccessAttentionNotice: Sendable, Hashable {
 /// An agent sent a message (agent access 4.2, "Notify me when it sends"): "Claude Code sent a message in Design",
 /// coalesced by the caller to one per client and conversation per 10 minutes.
 package struct AccessSentNotice: Sendable, Hashable {
-    /// The account it sent from.
     package let account: AccountKey
-    /// The client.
     package let client: ClientKey
     /// The client's display name, already escaped and capped.
     package let clientName: String
@@ -131,7 +124,6 @@ package struct AccessSentNotice: Sendable, Hashable {
     /// The conversation's name as the interface shows it.
     package let roomName: UserText
 
-    /// A notice from its parts.
     package init(account: AccountKey, client: ClientKey, clientName: String, room: RoomNid, roomName: UserText) {
         self.account = account
         self.client = client

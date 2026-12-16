@@ -10,7 +10,6 @@ internal import FabricStore
 /// counting classifies exactly the events after the position, by the same stopping rule the ledger reads
 /// (attack R1-B12).
 struct ScopeWalk: Sendable {
-    /// The room.
     let room: RoomNid
     /// The room's main sequence, when one exists.
     let main: SequenceID?

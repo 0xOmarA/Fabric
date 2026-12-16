@@ -28,7 +28,6 @@ internal import os
 /// try kinds.register(AccountOperationKind<DeleteDevicesOperation>(context: context))
 /// ```
 package struct AccountOperationKind<Operation: AccountOperation>: ReplayableIntentKind {
-    /// The operation's kind ID.
     package static var id: IntentKindID { Operation.kindID }
     /// The user is waiting (EI 1.34: `userVisible`).
     package static var profile: RetryProfile { .userVisible }
@@ -191,7 +190,6 @@ package struct AccountOperationPayload<Operation: AccountOperation>: IntentPaylo
         self.init(operation: operation, authentication: .notStarted)
     }
 
-    /// A payload of its parts.
     package init(operation: Operation, authentication: InteractiveAuthProgress) {
         self.operation = operation
         self.authentication = authentication
@@ -214,7 +212,6 @@ package struct AccountOperationPayload<Operation: AccountOperation>: IntentPaylo
     }
 }
 
-/// The steps of an account operation.
 package enum AccountOperationStep: String, IntentStep {
     /// The request (remote).
     case send

@@ -75,7 +75,6 @@ struct EphemeralSecretStoreTests {
         #expect(secret.count == 2)
     }
 
-    /// An empty item name is refused.
     @Test func emptyItemNameIsRefused() {
         let name = ""
 

@@ -2,13 +2,9 @@ package import AppKit
 
 /// A card's four corner radii, by reading direction.
 nonisolated package struct CornerRadii: Sendable, Hashable {
-    /// The top leading corner.
     package let topLeading: CGFloat
-    /// The top trailing corner.
     package let topTrailing: CGFloat
-    /// The bottom leading corner.
     package let bottomLeading: CGFloat
-    /// The bottom trailing corner.
     package let bottomTrailing: CGFloat
 
     /// Four radii.

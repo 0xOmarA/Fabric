@@ -23,13 +23,9 @@ final class TimelineUIHarness {
     let time = ManualTimeSource()
     /// The timeline's echo clock (a linked message's bound): only a test moves it, with `advance(by:)`.
     let echoes = HandEchoClock()
-    /// The scheduler over it.
     let scheduler: FrameScheduler
-    /// The window.
     let window: NSWindow
-    /// The timeline controller.
     let timeline: TimelineViewController
-    /// The model shown.
     let model: TimelineModel
     /// Every row the table configured a view for, by identity.
     private(set) var rendered: [TimelineRowID: RenderedRow] = [:]
@@ -231,7 +227,6 @@ final class TimelineUIHarness {
         }
     }
 
-    /// The gap rows shown.
     var shownGaps: Int {
         timeline.displayed.filter { if case .gap = $0.content { true } else { false } }.count
     }
@@ -244,7 +239,6 @@ final class TimelineUIHarness {
         return clip.documentVisibleRect.maxY >= timeline.table.bounds.height - 2
     }
 
-    /// Closes the window.
     func close() {
         timeline.hide()
         window.close()
@@ -271,12 +265,10 @@ final class TimelineUIHarness {
 struct RenderedRow {
     /// What it showed.
     let content: TimelineItemContent
-    /// Its height.
     let height: CGFloat
     /// What VoiceOver reads for it.
     let label: String
 
-    /// Whether it rendered as an unsupported row.
     var isUnsupported: Bool {
         if case .unsupported = content { true } else { false }
     }
@@ -348,10 +340,8 @@ final class TimelineUIFrames: FrameSource {
 /// Accessibility posts, kept.
 @MainActor
 final class TimelineUIPoster: AccessibilityPosting {
-    /// Announcements made.
     private(set) var announcements: [String] = []
 
-    /// A poster.
     init() {}
 
     /// Ignored.
@@ -378,7 +368,6 @@ final class TimelineUINoScreenReader: ScreenReaderStatus {
 /// Published attention, discarded.
 @MainActor
 final class TimelineUIAttentionSink: AttentionSink {
-    /// A sink.
     init() {}
 
     /// Discards.
@@ -484,6 +473,5 @@ private struct HandEchoState {
 struct EventRowPlace: Equatable {
     /// The offset of its top.
     let offset: CGFloat
-    /// Its height.
     let height: CGFloat
 }

@@ -23,7 +23,6 @@ open class AppKitToastView: ProgrammaticView {
     package let capsule: NSView
     /// The supplied symbol, painted with the current label ink.
     package let symbol = NSImageView()
-    /// The display text.
     package let label: NSTextField
     /// Opaque capsules resolve an edge and a fill in the effective appearance.
     private let material: Material

@@ -95,7 +95,6 @@ package struct LogExportRequest: Sendable, Equatable {
     /// The earliest entry to export.
     package let since: Date
 
-    /// A request from its parts.
     package init(id: LogExportRequestID, since: Date) {
         self.id = id
         self.since = since
@@ -121,7 +120,6 @@ package struct LogExportRequestID: Sendable, Hashable {
     /// The digits.
     package let text: String
 
-    /// A new random ID.
     package static func random() -> LogExportRequestID {
         var generator = SystemRandomNumberGenerator()
         let bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }

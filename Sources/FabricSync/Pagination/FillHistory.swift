@@ -20,7 +20,6 @@ package struct FillHistoryCommand: CommandPayload {
     /// `sync.fillHistory`.
     package static let kind = CommandKindID("sync.fillHistory")
 
-    /// The room.
     package let room: RoomId
     /// The stored gap the reader reached going older.
     package let before: GapID
@@ -62,7 +61,6 @@ package struct HistoryFillLimit: Sendable, Hashable {
     /// The largest fill.
     package static let maximum = 100
 
-    /// The count.
     package let count: Int
 
     /// Validates a count of 1 to 100.
@@ -89,10 +87,6 @@ package enum HistoryFillLimitError: Error, Sendable, Equatable {
 /// shows the reader). A failing request is retried under `userVisible`; a fill that gives up is handed back to its
 /// owner rather than kept failed, since no one in the interface retries an agent's read (its kept end reads failed).
 /// Independent of every lane; never parks.
-///
-/// ```swift
-/// try kinds.register(FillHistoryKind(controller: controller, readers: readers))
-/// ```
 package struct FillHistoryKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.fillHistory`.
     package static let id = IntentKindID("sync.fillHistory")
@@ -189,10 +183,8 @@ package enum FillHistoryResponse: Sendable, Hashable {
 
 /// The persisted state of one `sync.fillHistory`: the command. JSON form `{"command"}`.
 package struct FillHistoryPayload: IntentPayload {
-    /// The fill.
     package let command: FillHistoryCommand
 
-    /// A payload of `command`.
     package init(command: FillHistoryCommand) {
         self.command = command
     }
@@ -210,7 +202,6 @@ package struct FillHistoryPayload: IntentPayload {
 
 /// Imports `FillHistoryCommand`: one independent intent of the command's ID.
 struct FillHistoryHandler: CommandHandler {
-    /// The payload.
     typealias Payload = FillHistoryCommand
     /// Creates the intent; its registry holds `FillHistoryKind`.
     let creator: IntentCreator
@@ -235,7 +226,6 @@ package struct HistoryFills: Sendable {
         self.readers = readers
     }
 
-    /// Registers `FillHistoryKind`.
     package func register(into kinds: inout IntentKindRegistry) throws(IntentRegistrationError) {
         try kinds.register(FillHistoryKind(controller: controller, readers: readers))
     }

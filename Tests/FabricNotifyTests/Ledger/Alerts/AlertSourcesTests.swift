@@ -15,7 +15,6 @@ struct AlertSourcesTests {
     static let bob = try! UserId("@bob:example.org")
     /// The user's other device.
     static let otherDevice = try! DeviceId("OTHERDEV")
-    /// Bob's device.
     static let bobDevice = try! DeviceId("BOBDEV")
     /// The rooms, one per reply so no parked reply holds another's lane.
     static let rooms = (1...5).map { try! RoomId("!room\($0):example.org") }

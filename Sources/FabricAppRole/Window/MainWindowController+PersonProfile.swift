@@ -828,7 +828,6 @@ final class EphemeralWatch {
 
 /// The person whose page the profile panel shows, when it shows one rather than the one-to-one conversation's person.
 struct PanelPerson: Equatable {
-    /// The person.
     let user: UserId
     /// Their name as last looked up, the user ID until then.
     let name: String

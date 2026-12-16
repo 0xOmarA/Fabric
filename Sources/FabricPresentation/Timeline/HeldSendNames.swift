@@ -17,7 +17,6 @@ internal import os
 /// let people = try await HeldSendNames(room: room, account: me, reader: readers).people()
 /// ```
 nonisolated package struct HeldSendNames: Sendable {
-    /// The room.
     let room: RoomId
     /// The account, never one of the people named.
     let account: UserId

@@ -14,7 +14,6 @@ internal import os
 nonisolated package struct FirstUnreadSearch: Sendable {
     /// The account's own user.
     private let user: UserId
-    /// The account's reader pool.
     private let readers: ReaderPool
 
     /// The search of `user`'s account through `readers`.
@@ -44,7 +43,6 @@ nonisolated package struct FirstUnreadSearch: Sendable {
 
 /// Where Jump to First Unread goes.
 nonisolated package enum FirstUnread: Sendable, Equatable {
-    /// This event.
     case event(EventId)
     /// Nothing is unread, or the timeline cannot be read.
     case none

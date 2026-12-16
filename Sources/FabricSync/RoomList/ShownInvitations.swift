@@ -7,10 +7,6 @@ package import FabricStore
 /// `knock`), not dismissed on this Mac, and shown by `InviteVisibility` (not from an ignored user, not while
 /// `m.invite_permission_config` blocks invitations). Joined, left and banned rooms, requests to join and hidden
 /// invitations are never in it.
-///
-/// ```swift
-/// let rooms = try ShownInvitations.rooms(in: snapshot)
-/// ```
 package enum ShownInvitations {
     /// Whether the sidebar can show the invitation to this room.
     package static func contains(_ room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
@@ -61,7 +57,6 @@ private let pendingInvitationQuery: some StoreQuery<NoBindings, PendingInvitatio
 
 /// One pending invitation.
 private struct PendingInvitationRow: Sendable, SQLRowDecodable {
-    /// Its room.
     let room: RoomNid
     /// Its inviter, when the stripped state names one.
     let inviter: UserNid?

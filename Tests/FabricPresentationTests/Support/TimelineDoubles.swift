@@ -97,7 +97,6 @@ struct NoEchoes: EchoSource {
 
 /// An echo clock that always reads one instant.
 struct FixedEchoClock: EchoClock {
-    /// The instant.
     let instant: ServerInstant
 
     /// A clock reading `instant`.
@@ -105,7 +104,6 @@ struct FixedEchoClock: EchoClock {
         self.instant = instant
     }
 
-    /// The instant.
     nonisolated func now() -> ServerInstant {
         instant
     }
@@ -150,7 +148,6 @@ final class RecordingFetches: EventFetching {
         asked.withLock { $0 }
     }
 
-    /// Records the fetch.
     func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
         asked.withLock { $0.append(FetchRequest(event: event, room: room)) }
         return .unavailable(.ownershipLost)
@@ -159,9 +156,7 @@ final class RecordingFetches: EventFetching {
 
 /// One fetch a view asked for.
 struct FetchRequest: Sendable, Equatable {
-    /// The event.
     let event: EventId
-    /// Its room.
     let room: RoomId
 }
 

@@ -438,10 +438,8 @@ package enum WALSchema: Sendable, Hashable {
 
 /// The number of frames a write-ahead log holds, as `sqlite3_wal_hook` reports it after a commit.
 package struct WALFrameCount: Sendable, Hashable, Comparable {
-    /// The frames.
     package let frames: Int64
 
-    /// A count of `frames`.
     package init(frames: Int64) {
         self.frames = frames
     }
@@ -455,7 +453,6 @@ package struct WALFrameCount: Sendable, Hashable, Comparable {
 /// Not `Sendable`: SQLite calls the hook on the committing thread, inside the `sqlite3_step` of the commit, which
 /// is the connection's own serial executor, so the ledger it adds to is never shared across threads.
 private final class WALCommitObserver {
-    /// The observer.
     private let observer: @Sendable (WALSchema, WALFrameCount) -> Void
     /// The connection's work counters, which count each observed commit.
     private let ledger: SQLiteWorkLedger
@@ -544,7 +541,6 @@ package enum SQLiteConnectionOption: Sendable, Hashable, CaseIterable {
     /// database file (Fabric: on for every connection that must never write the file).
     case noCheckpointOnClose
 
-    /// The option code.
     var code: Int32 {
         switch self {
         case .doubleQuotedStringsInDML: SQLITE_DBCONFIG_DQS_DML

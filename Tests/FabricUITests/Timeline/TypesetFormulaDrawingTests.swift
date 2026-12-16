@@ -166,11 +166,8 @@ private struct Pixel {
     let column: Int
     /// The bitmap row, 0 at the top.
     let row: Int
-    /// The red component.
     let red: Double
-    /// The green component.
     let green: Double
-    /// The blue component.
     let blue: Double
     /// The coverage.
     let alpha: Double

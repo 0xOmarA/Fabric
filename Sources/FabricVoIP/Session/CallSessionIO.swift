@@ -7,7 +7,6 @@ package import FabricProtocol
 /// The registry turns each into one input; the machine answers with effects and never awaits anything itself,
 /// so every transition of ES 1.6.4's table is a synchronous, testable function of the phase.
 enum CallSessionInput: Sendable {
-    /// A user action.
     case user(CallUserAction)
     /// An invite for the room received while the session exists (glare, ES 1.6.4).
     case invite(ReceivedInvite)
@@ -147,11 +146,9 @@ struct SignalArrival: Sendable, Equatable {
 
 /// An invite as the registry hands it to sessions: the decoded signal and when its lifetime ends here.
 struct ReceivedInvite: Sendable, Equatable {
-    /// The call.
     let call: CallID
     /// The caller and party.
     let caller: CallParty
-    /// The invite's content.
     let invite: InviteSignal
     /// The protocol generation of its `version`.
     let level: CallProtocolLevel
@@ -182,7 +179,6 @@ enum EngineResult: Sendable, Equatable {
     case videoAdded(MediaSessionID, MediaStreamID)
     /// `addVideo` failed; nothing was added, so the call goes on as before.
     case videoRefused(MediaSessionID, CallMediaFailure)
-    /// An operation failed.
     case failed(CallMediaFailure)
 }
 
@@ -207,7 +203,6 @@ enum CallSessionEffect: Sendable, Equatable {
     case answer(MediaSessionID, SignallingPayload<SessionDescription>)
     /// Apply a remote answer.
     case accept(MediaSessionID, SignallingPayload<SessionDescription>)
-    /// Add remote candidates.
     case addRemote(MediaSessionID, SignallingPayload<[IceCandidate]>)
     /// Mute or unmute a local track.
     case setMute(MediaSessionID, LocalTrackKind, MuteState)
@@ -232,7 +227,6 @@ package struct SignalTicket: Sendable, Hashable, PublicLogValue {
     /// The session-local number.
     package let value: UInt64
 
-    /// A ticket.
     package init(_ value: UInt64) {
         self.value = value
     }

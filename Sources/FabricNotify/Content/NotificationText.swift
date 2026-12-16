@@ -24,15 +24,12 @@ package enum NotificationText: Sendable, Equatable {
     case newMessage(room: RoomLabel, sender: SenderLabel)
     /// An invite, built from stripped state.
     case invite(room: RoomLabel, inviter: SenderLabel)
-    /// An incoming call.
     case incomingCall(room: RoomLabel, caller: SenderLabel, media: CallMedia)
     /// An incoming call while another call is active.
     case callWaiting(room: RoomLabel, caller: SenderLabel, media: CallMedia)
-    /// A missed call.
     case missedCall(room: RoomLabel, caller: SenderLabel, media: CallMedia)
     /// A call type Fabric cannot answer (MatrixRTC).
     case unsupportedCall(room: RoomLabel, caller: SenderLabel)
-    /// A room summary.
     case summary(room: RoomLabel, count: SummaryCount)
     /// Content withheld by the privacy setting.
     case activity(AccountLabel)
@@ -137,7 +134,6 @@ package struct RoomLabel: Sendable, Equatable {
     /// The display name.
     package let name: RoomDisplayName
 
-    /// A label of `name`.
     package init(_ name: RoomDisplayName) {
         self.name = name
     }
@@ -154,10 +150,8 @@ package enum SenderLabel: Sendable, Equatable {
 
 /// The account a notification belongs to, for texts that name no room.
 package struct AccountLabel: Sendable, Equatable {
-    /// The account's user.
     package let user: UserId
 
-    /// A label of `user`.
     package init(user: UserId) {
         self.user = user
     }
@@ -172,7 +166,6 @@ package struct SummaryCount: Sendable, Equatable {
     /// Whether an unfilled gap may hold more ("More messages").
     package let more: MoreMessages
 
-    /// A count from its parts.
     package init(messages: Int, mentions: Int, more: MoreMessages) {
         self.messages = messages
         self.mentions = mentions
@@ -210,7 +203,6 @@ enum FabricNameLookAlike {
     /// The name Fabric's own notices are titled with.
     static let appName = "Fabric"
 
-    /// Whether `name` reads as Fabric's name.
     static func reads(_ name: String) -> Bool {
         DisplayNames.key(name.lowercased()) == DisplayNames.key(appName.lowercased())
     }

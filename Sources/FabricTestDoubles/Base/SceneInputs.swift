@@ -4,7 +4,6 @@ package import FabricNotify
 
 /// A presenter with permission that delivers nothing and counts its adds.
 package actor QuietPresenter: NotificationPresenter {
-    /// The number of adds.
     package private(set) var adds = 0
 
     /// No adds yet.
@@ -25,7 +24,6 @@ package actor QuietPresenter: NotificationPresenter {
         []
     }
 
-    /// Counts the add.
     package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
         adds += 1
     }

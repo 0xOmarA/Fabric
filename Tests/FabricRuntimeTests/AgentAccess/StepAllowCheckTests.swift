@@ -8,13 +8,10 @@ import Testing
 /// check passes only for an `allowed` step whose client still holds a current, anchored grant that admits the payload's
 /// class, with its room still visible.
 struct StepAllowCheckTests {
-    /// The client.
     private static let client = ClientKey(sha256Digest: Array(repeating: 7, count: 32))
     /// Alice's account.
     private static let account = try! AccountKey("11111111111111111111111111111111")
-    /// The room.
     private static let room = try! RoomId("!design:example.org")
-    /// A `converse` step in the room.
     private static let step = AllowCheckedStep(client: client, account: account, actionClass: .converse, room: room)
 
     /// A grant under Read and Send consenting to `classes`.
@@ -100,7 +97,6 @@ private final class FixedStepGrants: StepGrantReading {
         return lookup
     }
 
-    /// Whether the room is visible.
     func roomVisible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool {
         !hidden.contains(room)
     }

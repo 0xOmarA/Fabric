@@ -126,7 +126,6 @@ enum WaitPhase: Sendable, Hashable {
 enum SendClaims: Sendable, Equatable {
     /// No claim yet.
     case notIssued
-    /// These claim intents.
     case issued([IntentID])
 }
 
@@ -136,7 +135,6 @@ private struct SendWaits: Sendable {
     var starts: [WaitPhase: Duration] = [:]
     /// When each phase that counts only time online started, on the process's online time.
     var onlineStarts: [WaitPhase: Duration] = [:]
-    /// The claims the send issued.
     var claims = SendClaims.notIssued
 }
 

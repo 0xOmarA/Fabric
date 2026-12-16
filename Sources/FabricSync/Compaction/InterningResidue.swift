@@ -116,15 +116,12 @@ let interningResidueQuery: some StoreQuery<Parameters<String, [UInt8], Int64>, [
 enum ResidueEventQuery: StoreQuery, SyncStatement {
     /// The room the event was received in.
     case room
-    /// Whether the event's row is stored.
     case stored
 
-    /// The event.
     typealias Bindings = EventNid
     /// The room for `room`; a hit for `stored`.
     typealias Row = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .room: "SELECT room_nid FROM event_ref WHERE event_nid = ?1"

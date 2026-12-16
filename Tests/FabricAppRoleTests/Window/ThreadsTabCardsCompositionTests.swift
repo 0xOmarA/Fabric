@@ -20,13 +20,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabCardsCompositionTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// The older thread's root, with two replies.
     nonisolated static let older = try! EventId("$older:fabric.test")
     /// The newer thread's root, with one reply.
     nonisolated static let newer = try! EventId("$newer:fabric.test")
-    /// The sync path.
     static let syncPath = "/_matrix/client/v3/sync"
     /// The room's server thread list.
     static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"
@@ -273,7 +271,6 @@ struct ThreadsTabCardsCompositionTests {
 
     // MARK: Support
 
-    /// Whether `row` is a card's New line.
     static func isNewLine(_ row: ThreadsTabRow) -> Bool {
         row.item?.id == .readMarker
     }
@@ -288,7 +285,6 @@ struct ThreadsTabCardsCompositionTests {
 
     /// Where a row was and what showed it.
     struct Seen: Equatable {
-        /// The row view.
         let view: ObjectIdentifier
         /// Its top, from the visible top of the list.
         let top: CGFloat

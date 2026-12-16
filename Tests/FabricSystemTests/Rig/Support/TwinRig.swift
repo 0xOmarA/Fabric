@@ -121,7 +121,6 @@ enum TwinEnd: Sendable, Equatable {
 
 /// `HostRig` as a twin's rig.
 struct InProcessTwin: TwinRig {
-    /// The rig.
     let rig: HostRig
 
     /// `HostRig`.
@@ -249,7 +248,6 @@ struct InProcessTwin: TwinRig {
 
 /// `ProcessRig` as a twin's rig.
 struct ProcessTwin: TwinRig {
-    /// The rig.
     let rig: ProcessRig
 
     /// `ProcessRig`.
@@ -318,7 +316,6 @@ struct ProcessTwin: TwinRig {
         try await rig.settle()
     }
 
-    /// The process's pid.
     func pid(of host: ProcessRigHost) -> Int32 {
         host.pid
     }

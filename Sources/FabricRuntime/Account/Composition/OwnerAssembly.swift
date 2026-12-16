@@ -363,7 +363,6 @@ package struct OwnerAssembly: Sendable {
 package struct LeaseParts: Sendable {
     /// The fenced writer.
     package let writer: FencedWriter
-    /// The readers.
     package let readers: ReaderPool
     /// The writer's change feed.
     package let feed: ChangeFeed
@@ -435,7 +434,6 @@ package struct CryptoServices: Sendable {
     package let encryption: EncryptionService
     /// Reopens the sends a settled identity pin no longer blocks (EI 1.18).
     package let release: BlockedSendRelease
-    /// The identity gate.
     package let gate: IdentityGate
     /// Key maintenance.
     package let keys: KeyMaintenance

@@ -25,7 +25,6 @@ nonisolated final class PillAttachment: NSTextAttachment {
     /// Pills decode only their own classes.
     override static var supportsSecureCoding: Bool { true }
 
-    /// A pill for `target` showing `displayText`.
     init(target: MentionTarget, displayText: String) {
         self.target = target
         self.displayText = displayText

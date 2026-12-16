@@ -32,7 +32,6 @@ package struct MatchSpan: Sendable, Hashable {
     /// How the span matched.
     package let grade: MatchGrade
 
-    /// A span from its parts.
     package init(range: Range<Int>, grade: MatchGrade) {
         self.range = range
         self.grade = grade
@@ -43,7 +42,6 @@ package struct MatchSpan: Sendable, Hashable {
 /// options 4.3). Stored as `search_record.kinds`; each kind is also a field token, so a filter intersects inside the
 /// index.
 package enum SearchMessageKind: Int64, Sendable, Hashable, CaseIterable {
-    /// The text holds a link.
     case link = 0
     /// A file is attached.
     case file = 1
@@ -53,7 +51,6 @@ package enum SearchMessageKind: Int64, Sendable, Hashable, CaseIterable {
     case reaction = 3
     /// It is pinned in its conversation; changes after indexing.
     case pin = 4
-    /// It is in a thread.
     case thread = 5
     /// Its conversation is a direct conversation.
     case direct = 6
@@ -95,7 +92,6 @@ package struct SearchMessageKinds: OptionSet, Sendable, Hashable {
         rawValue = kinds.reduce(0) { $0 | (1 << $1.rawValue) }
     }
 
-    /// Whether `kind` is in the set.
     package func contains(_ kind: SearchMessageKind) -> Bool {
         rawValue & (1 << kind.rawValue) != 0
     }

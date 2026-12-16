@@ -20,11 +20,8 @@ enum TableConversion {
 
     /// The parts of one table found so far.
     private struct Collector {
-        /// The caption.
         var caption = TableCaption.absent
-        /// Header rows.
         var header: [RichTableRow] = []
-        /// Body rows.
         var body: [RichTableRow] = []
         /// Content moved in front of the table.
         var fostered: [FlowItem] = []

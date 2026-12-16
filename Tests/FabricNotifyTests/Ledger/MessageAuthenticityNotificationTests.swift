@@ -22,7 +22,6 @@ struct MessageAuthenticityNotificationTests {
     static let carol = try! UserId("@carol:example.org")
     /// The bridge whose device created the session.
     static let bridge = try! UserId("@bridge:example.org")
-    /// The room.
     static let room = try! RoomId("!bridged:example.org")
     /// The decrypted text.
     static let secret: JSONValue = ["msgtype": "m.text", "body": "secret plans"]

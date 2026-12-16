@@ -199,7 +199,6 @@ package struct ChannelAttribute: Sendable, Hashable {
     /// Its value.
     package let value: String
 
-    /// An attribute.
     package init(key: String, value: String) {
         self.key = key
         self.value = value
@@ -208,11 +207,9 @@ package struct ChannelAttribute: Sendable, Hashable {
 
 /// One derived event before the common fields are added: the payload as JSON, what it changes and how it folds.
 struct DerivedPayload: Sendable {
-    /// The payload.
     let payload: JSONValue
     /// The resources it changes.
     let touches: [ResourceURI]
-    /// Whether it changes the conversation list.
     let changesConversationList: Bool
     /// How it folds with events of the same key, or that it never folds.
     let fold: PayloadFold?
@@ -222,7 +219,6 @@ struct DerivedPayload: Sendable {
 
 /// A derived payload's fold (agent access 8.3): its key and its payload rebuilt for a count, encoded.
 struct PayloadFold: Sendable {
-    /// The key.
     let key: EventFoldKey
     /// The payload of `count` folded events.
     let counted: @Sendable (Int) -> JSONValue
@@ -232,11 +228,8 @@ struct PayloadFold: Sendable {
 package struct AnyEventKind: Sendable {
     /// The name.
     package let name: EventKindName
-    /// The summary.
     package let summary: String
-    /// The kind it refines.
     package let refines: EventKindName?
-    /// Its arrival filter.
     package let arrivals: ArrivalFilter
     /// The payload's schema.
     package let payloadSchema: JSONValue

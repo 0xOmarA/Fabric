@@ -48,7 +48,6 @@ struct MessageLinkRenders {
         }
     }
 
-    /// The link's address.
     static let address = "https://matrix.to/#/!big:example.org/$first:example.org"
 
     /// Each message renders in light and dark, drawing and reading the words and the pill, or the pill alone.

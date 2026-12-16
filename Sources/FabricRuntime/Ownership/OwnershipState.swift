@@ -115,7 +115,6 @@ extension YieldReason {
 package enum FinalPassRule: Sendable, Equatable {
     /// Run it, bounded at 1 s.
     case run
-    /// Skip it.
     case skip
 }
 

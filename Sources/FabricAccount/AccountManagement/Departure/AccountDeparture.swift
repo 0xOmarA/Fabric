@@ -13,7 +13,6 @@ package protocol SessionEndingOperation: AccountOperation {}
 /// each time it parks for user-interactive authentication. FabricAppRole's `OwnerOperations` is the production
 /// runner; tests run the engine over a store of their own.
 package protocol AccountOperationRunner: Sendable {
-    /// Runs `operation` to its end.
     func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd
 }
 
@@ -52,12 +51,10 @@ package protocol DepartureRunner: AccountOperationRunner {
 
 /// The identity a run's intent is written under: its ID, and the trace its requests carry (which keys its receipt).
 package struct OperationTicket: Sendable, Equatable {
-    /// The intent's ID.
     package let id: IntentID
     /// The intent's trace.
     package let trace: TraceID
 
-    /// A new ticket.
     package static func random() -> OperationTicket {
         OperationTicket(id: IntentID.random(), trace: TraceID.random())
     }
@@ -65,7 +62,6 @@ package struct OperationTicket: Sendable, Equatable {
 
 /// How a ticketed run ended.
 package struct TicketedRun: Sendable, Equatable {
-    /// The run's end.
     package let end: OwnerOperationEnd
     /// What the answer of a succeeded run left (`OperationReceipts`); none otherwise, or when it was not kept here.
     package let receipt: OperationReceipt?
@@ -496,7 +492,6 @@ private struct DepartureState: Sendable {
     var ticket: OperationTicket?
     /// Whether that run is going.
     var run: DepartureRunState
-    /// The user's cancel of it.
     var cancel: DepartureCancel
     /// Where its intent stands.
     var progress: OperationProgress
@@ -520,7 +515,6 @@ private enum DepartureRunState: Sendable {
 
 /// The user's cancel of a departure's run.
 private enum DepartureCancel: Sendable {
-    /// None.
     case none
     /// Asked: the withdrawal is being written, and this answers it once.
     case requested(TrackedStream<OperationWithdrawal>)

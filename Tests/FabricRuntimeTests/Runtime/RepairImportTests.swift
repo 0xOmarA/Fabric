@@ -82,18 +82,14 @@ struct RepairImportTests {
 /// An agent process owning one signed-in, initialised account of a `RuntimeUnit`, its run inside a crash scope over the
 /// unit's data root (so a test can pause one of its commits), settled before a test acts.
 private final class RepairOwner: Sendable {
-    /// The unit.
     let unit: RuntimeUnit
-    /// The account.
     let account: AccountKey
     /// The crash scope the agent's tasks reach their points in.
     let scope: CrashScope
-    /// The agent's process runtime.
     private let agent: ProcessRuntime
     /// The agent's run.
     private let running: Task<Void, Never>
 
-    /// The owner of its parts.
     private init(unit: RuntimeUnit, account: AccountKey, scope: CrashScope, agent: ProcessRuntime, running: Task<Void, Never>) {
         self.unit = unit
         self.account = account

@@ -60,7 +60,6 @@ struct UnreadsViewCompositionTests {
         #expect(ended)
     }
 
-    /// Whether `entry` is `room`'s header.
     static func isHeader(_ entry: UnreadsListViewController.Entry, of room: RoomId) -> Bool {
         if case .header(let group, _) = entry { group.id == room } else { false }
     }

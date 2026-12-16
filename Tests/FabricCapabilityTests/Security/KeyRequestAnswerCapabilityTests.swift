@@ -120,9 +120,7 @@ struct KeyRequestAnswerCapabilityTests {
 
 /// One Olm payload a device decrypted.
 struct ReceivedKey: Sendable, Equatable {
-    /// Its type.
     let type: String
-    /// The room it names.
     let room: String?
     /// The first message index of its key.
     let firstIndex: Int?

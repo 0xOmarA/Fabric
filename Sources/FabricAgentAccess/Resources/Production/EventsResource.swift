@@ -6,9 +6,7 @@ internal import FabricMCP
 /// none and a cursor from now without it, answered at once (`wait_for_events` with `timeout_seconds: 0`), so a re-read
 /// after a reconnect continues exactly where the client left off. Listed per granted account without `after`.
 enum EventsResource: AccessResource {
-    /// The template.
     static let template: StaticString = "fabric://account/{account}/events{?after}"
-    /// The title.
     static let title: StaticString = "Events"
     /// `wait_for_events`' JSON.
     static let mimeType = ResourceMIMEType.json

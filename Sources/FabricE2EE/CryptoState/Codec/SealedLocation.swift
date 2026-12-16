@@ -5,12 +5,7 @@ package import FabricStore
 /// Each repository derives the row key from the row's primary key (or, for `inbound_megolm`, from its
 /// unique `session_id`, which is known before SQLite assigns `session_nid`), so a sealed blob copied into
 /// another row or column fails authentication instead of decrypting to plausible state.
-///
-/// ```swift
-/// let location = OlmSessionStore.stateLocation(of: session.sessionId)
-/// ```
 package struct SealedLocation: Sendable, Hashable {
-    /// The sealed column.
     package let column: SealedColumn
     /// The row key bound into the associated data.
     package let rowKey: [UInt8]

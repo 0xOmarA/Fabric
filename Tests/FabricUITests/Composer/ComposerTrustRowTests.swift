@@ -19,7 +19,6 @@ struct ComposerTrustRowTests {
     static let alice = try! UserId("@alice:example.org")
     /// Bob, with devices he has not verified.
     static let bob = try! UserId("@bob:example.org")
-    /// Carol.
     static let carol = try! UserId("@carol:example.org")
 
     /// The sentence with the isolation marks names are wrapped in taken out.

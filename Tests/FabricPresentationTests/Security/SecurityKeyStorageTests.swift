@@ -46,11 +46,9 @@ struct SecurityKeyStorageTests {
 /// described default key `k1`, with the security overview over it.
 @MainActor
 struct KeyStorageScene {
-    /// The store.
     let store: PresentationStore
     /// The frames the model's query runs on.
     let frames: TestFrames
-    /// The model.
     let security: SecurityModel
 
     /// The scene before the account data is written.

@@ -59,7 +59,6 @@ nonisolated package struct IdentityTermsPolicyShown: Sendable, Hashable, Identif
     /// Its page.
     package let url: URL?
 
-    /// A policy named `name` at `url`.
     package init(id: IdentityTermsPolicyKey, name: String, url: URL?) {
         self.id = id
         self.name = name
@@ -72,25 +71,20 @@ nonisolated package struct IdentityTermsPolicyShown: Sendable, Hashable, Identif
 /// default browser (`PrefsQuietLink`: underlined while hovered, the pointing hand, the first click); Not Now and Agree, the default button, enabled once every box is ticked. Agree accepts every listed
 /// policy; Not Now ends the feature that asked.
 struct IdentityTermsSheet: View {
-    /// The terms.
     let terms: IdentityTermsShown
-    /// Agree.
     let agree: () -> Void
     /// Not Now and the close ×.
     let decline: () -> Void
-    /// The ticked policies.
     @State private var ticked: Set<IdentityTermsPolicyKey> = []
     /// Opens a policy's address, as SwiftUI's `Link` does.
     @Environment(\.openURL) private var openURL
 
-    /// A sheet for `terms`.
     init(terms: IdentityTermsShown, agree: @escaping () -> Void, decline: @escaping () -> Void) {
         self.terms = terms
         self.agree = agree
         self.decline = decline
     }
 
-    /// The sheet.
     var body: some View {
         let nameCounts = Dictionary(grouping: terms.policies, by: \.name).mapValues(\.count)
         let canAgree = AcknowledgementListLayout.allAgreed(terms.policies, selection: ticked)

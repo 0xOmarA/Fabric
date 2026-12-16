@@ -132,11 +132,9 @@ struct StoreFileFacts {
     let catalog: [String]
     /// `store_meta`'s lifecycle and commit counter.
     let meta: [String]
-    /// The `ownership` row.
     let ownership: [String]
     /// `table count` for every table.
     let rowCounts: [String]
-    /// The store ID.
     let storeID: [UInt8]
     /// The account directory's entries, relative and sorted.
     let directory: [String]
@@ -187,7 +185,6 @@ struct StoreFileFacts {
         return bytes
     }
 
-    /// A value as text.
     private static func text(_ value: SQLiteValue) -> String {
         switch value {
         case .integer(let number): "\(number)"

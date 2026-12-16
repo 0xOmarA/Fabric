@@ -28,7 +28,6 @@ nonisolated package enum ComposerShortcuts {
     package static let cancelPrompt = sheetCommand("cancelPrompt", .composerCancel)
     /// Remove the focused Manage Packs reference.
     package static let removeManagedPack = sheetCommand("removeManagedPack", .composerShortcutRemoveStickerPack)
-    /// Close the Manage Packs sheet.
     package static let finishManagePacks = sheetCommand("finishManagePacks", .composerShortcutCloseStickerPacks)
 
     /// A sheet-specific command, independent of the text editor.
@@ -116,7 +115,6 @@ nonisolated package enum ComposerShortcuts {
         return key.display
     }
 
-    /// The command for a format control.
     package static func command(for format: ComposerFormat) -> ShortcutCommand {
         switch format {
         case .bold:
@@ -268,7 +266,6 @@ nonisolated package enum ComposerPickerCommand: String, CaseIterable, Sendable {
     case chooseEmoji
     /// Show emoji skin tones.
     case emojiTones
-    /// Close the emoji picker.
     case closeEmoji
     /// Focus sticker search.
     case searchStickers
@@ -294,7 +291,6 @@ nonisolated package enum ComposerPickerCommand: String, CaseIterable, Sendable {
     case manageStickerPacks
     /// Toggle the sticker encryption details.
     case stickerEncryptionDetails
-    /// Close the sticker picker.
     case closeStickers
 
     /// The registered action with a stable identifier and no default keys.

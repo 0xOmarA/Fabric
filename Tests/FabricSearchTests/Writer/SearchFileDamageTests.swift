@@ -10,7 +10,6 @@ import Testing
 /// writer reads exactly that as "damaged: rebuild it", never as "try again", and never loops on it.
 @Suite(.scratchDirectory)
 struct SearchFileDamageTests {
-    /// The room.
     static let room = TestIDs.room("damage")
 
     /// Only `io(code: 8202)` is page damage; a write error, a full disk and a busy file are not. Fails if the writer

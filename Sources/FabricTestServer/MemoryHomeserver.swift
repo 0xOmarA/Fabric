@@ -557,7 +557,6 @@ private struct StimulusObserver: Sendable {
 
 /// A request's handle in the server, issued before it is received so its caller can withdraw it at any time.
 package struct ServerTicket: Sendable, Hashable {
-    /// The ticket's number.
     let number: Int
 }
 
@@ -623,19 +622,15 @@ private enum ServerPhase {
 private struct AnsweredOldest {
     /// What remains to do outside the critical section.
     let effects: ArrivalEffects
-    /// The exchange as answered.
     let exchange: ServerExchange
 }
 
 /// A queued or standing scripted answer.
 private struct ScriptedAnswer: Sendable {
-    /// The requests it answers.
     let match: RequestPattern
-    /// The answer.
     let outcome: ServerOutcome
 }
 
-/// A shaping rule.
 struct ShapingRule: Sendable {
     /// The requests whose answers it shapes.
     let match: RequestPattern
@@ -645,9 +640,7 @@ struct ShapingRule: Sendable {
 
 /// A request arriving, before the server decided what to do with it.
 private struct Arrival {
-    /// The request.
     let request: ServerRequest
-    /// Its ticket.
     let ticket: ServerTicket
     /// The caller's crash scope, when it runs in one.
     let caller: CrashScope?
@@ -659,17 +652,14 @@ private struct Arrival {
 
 /// A parked request.
 private struct ParkedEntry {
-    /// Its ticket.
     let ticket: ServerTicket
     /// Its exchange in the log.
     let exchange: ServerExchangeID
-    /// The request.
     let request: ServerRequest
     /// The caller's crash scope, when it runs in one: an answer after its death is not delivered.
     let caller: CrashScope?
     /// Where its reply goes.
     let reply: @Sendable (ServerReply) -> Void
-    /// The timer of a long poll.
     var timer: LongPollTimer?
     /// Whether its caller's crash world died while it was parked (`closeConnections(of:)`): the log already records
     /// its end, so whatever later ends the entry (an answer, a withdrawal, the shutdown) leaves the log as it is.
@@ -685,7 +675,6 @@ private struct HoldRule {
     /// Which of them it holds.
     let predicate: @Sendable (ServerRequest) -> Bool
 
-    /// Whether it holds `request`.
     func holds(_ request: ServerRequest) -> Bool {
         match.matches(request) && predicate(request)
     }
@@ -693,7 +682,6 @@ private struct HoldRule {
 
 /// One logged request.
 private struct ExchangeRecord {
-    /// The request.
     let request: ServerRequest
     /// The server clock at arrival.
     let arrivedAt: ManualClock.Instant
@@ -725,7 +713,6 @@ private struct Delivery {
 
 /// An `awaitRequest` to resume once the critical section ends.
 private struct WaiterResumption {
-    /// Its resumer.
     let resumer: TrackedResumer<RequestWait, Never>
     /// How it ends.
     let wait: RequestWait
@@ -849,13 +836,11 @@ private struct HomeserverState {
             id: id, request: record.request, arrivedAt: record.arrivedAt, disposition: record.disposition)
     }
 
-    /// A new request ticket.
     mutating func issueTicket() -> ServerTicket {
         lastTicket += 1
         return ServerTicket(number: lastTicket)
     }
 
-    /// A new waiter ticket.
     mutating func issueWaiterTicket() -> Int {
         lastWaiterTicket += 1
         return lastWaiterTicket

@@ -126,7 +126,6 @@ private struct LocationScan {
     /// More TIFF headers than this is not a picture's metadata.
     private static let maximumHeaders = 4_096
 
-    /// A scan of `source`.
     init(source: some JSONByteSource, depth: Int) {
         self.source = source
         self.depth = depth
@@ -463,11 +462,8 @@ private struct TIFFWalk {
 
     /// One IFD entry.
     struct Entry {
-        /// The tag.
         let tag: Int
-        /// The field type.
         let type: Int
-        /// The value count.
         let count: Int
         /// The value's offset from the base, or the inline value's position.
         let valueAt: Int

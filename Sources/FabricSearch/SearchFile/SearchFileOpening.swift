@@ -19,10 +19,6 @@ internal import os
 ///    writer's stage sets to the file's checkpointed commit (a file ahead of it is normal: its newer commits are in
 ///    its log, and a power cut that loses them is repaired from the outbox, not rebuilt). At most once per open: the
 ///    new file failing too is thrown.
-///
-/// ```swift
-/// let opened = try await SearchFileOpening.open(paths: paths, state: store, connect: writerConnection)
-/// ```
 package enum SearchFileOpening {
     /// What opening did.
     package enum Outcome: Sendable, Hashable {
@@ -47,11 +43,9 @@ package enum SearchFileOpening {
         case behindTheStore
     }
 
-    /// An opened search file.
     package struct Opened: Sendable {
         /// How connections attach it.
         package let attachment: SearchFileAttachment
-        /// Its identity.
         package let identity: SearchFileIdentity
         /// What opening did.
         package let outcome: Outcome
@@ -175,7 +169,6 @@ package protocol SearchFileStateWriting: Sendable {
 
 /// One file's identity with its page key.
 struct SearchFileKey: Sendable {
-    /// The identity.
     let identity: SearchFileIdentity
     /// The page key.
     let key: PageKey
@@ -239,6 +232,5 @@ extension SearchFileGenerations {
 
 /// Why a file was refused, as an error for `Result`.
 struct SearchFileRefusal: Error, Sendable {
-    /// The reason.
     let reason: SearchFileOpening.Reason
 }

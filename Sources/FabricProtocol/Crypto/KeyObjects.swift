@@ -11,13 +11,11 @@ package import FabricJSON
 package struct DeviceKeysObject: JSONCodable, Sendable, Hashable {
     /// The owner.
     package var userId: UserId
-    /// The device.
     package var deviceId: DeviceId
     /// The encryption algorithms the device supports.
     package var algorithms: [EncryptionAlgorithm]
     /// The device's public keys by `algorithm:device_id`.
     package var keys: KeyMap
-    /// The signatures over the object.
     package var signatures: Signatures
     /// Unsigned data such as the display name, when given and well formed.
     package var unsigned: DeviceKeysUnsigned?
@@ -82,14 +80,12 @@ package struct DeviceKeysObject: JSONCodable, Sendable, Hashable {
     }
 }
 
-/// The `unsigned` object of a device-keys object.
 package struct DeviceKeysUnsigned: JSONCodable, Sendable, Hashable {
     /// The name the user gave the device, when the server shares it.
     package var deviceDisplayName: String?
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// An unsigned object.
     package init(deviceDisplayName: String? = nil, extensions: JSONObject = JSONObject()) {
         self.deviceDisplayName = deviceDisplayName
         self.extensions = extensions
@@ -114,7 +110,6 @@ package struct DeviceKeysUnsigned: JSONCodable, Sendable, Hashable {
 package struct SignedKeyObject: JSONCodable, Sendable, Hashable {
     /// The Curve25519 public key as unpadded Base64.
     package var key: String
-    /// The signatures over the object.
     package var signatures: Signatures
     /// Whether this is a fallback key; `false` when absent.
     package var fallback: Bool?
@@ -167,7 +162,6 @@ package struct SignedKeyObject: JSONCodable, Sendable, Hashable {
 package enum ClaimedKey: JSONCodable, Sendable, Hashable {
     /// A bare Curve25519 key.
     case unsigned(String)
-    /// A signed key object.
     case signed(SignedKeyObject)
 
     /// Decodes a string or a signed key object.
@@ -257,10 +251,8 @@ package enum CrossSigningUsage: OpenStringEnum {
     /// A usage a later spec adds.
     case unknown(String)
 
-    /// The known usages.
     package static var knownCases: [CrossSigningUsage] { [.master, .selfSigning, .userSigning] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .master: "master"

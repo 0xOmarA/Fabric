@@ -107,7 +107,6 @@ struct PressGestureGalleryTests {
 
     /// A capsule that draws darker while its press shows the pressed look.
     private final class PressFace: ProgrammaticView {
-        /// The face's press.
         lazy var press = PressGesture(face: { [weak self] _ in self?.needsDisplay = true }) {}
         /// Whether the face draws for a dark background.
         private let dark: Bool

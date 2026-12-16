@@ -17,7 +17,6 @@ package struct ServerResponse: Sendable, Equatable {
     package let status: Int
     /// Headers besides `Content-Type` and `Date` (`Retry-After`, `ETag`).
     package let headers: [ResponseHeaders.Field]
-    /// The body.
     package let body: ServerResponseBody
 
     /// An answer.
@@ -43,7 +42,6 @@ package struct ServerResponse: Sendable, Equatable {
     }
 }
 
-/// A response body.
 package enum ServerResponseBody: Sendable, Equatable {
     /// JSON, which shaping rules can rewrite; delivered as `application/json`.
     case json(JSONValue)
@@ -64,7 +62,6 @@ package enum ServerFault: Sendable, Hashable {
 
 /// What the caller of one request gets back.
 package enum ServerReply: Sendable, Equatable {
-    /// The server answered.
     case answered(DeliveredAnswer)
     /// The connection failed.
     case failed(ServerFault)
@@ -92,7 +89,6 @@ package struct DeliveredAnswer: Sendable, Equatable {
     /// The `Date` header as a server instant; unknown when the shaping left it out.
     package let serverDate: Knowledge<ServerInstant>
 
-    /// An answer.
     package init(status: Int, headers: ResponseHeaders, body: [UInt8], serverDate: Knowledge<ServerInstant>) {
         self.status = status
         self.headers = headers

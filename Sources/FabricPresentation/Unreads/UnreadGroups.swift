@@ -22,11 +22,9 @@ package final class UnreadGroupsModel: Observable {
     /// The messages one group lists at most; the group's header says how many are unread in all.
     package static let messagesPerGroup = 50
 
-    /// The live query.
     private let query: LiveQuery<UnreadGroupsDefinition>
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The groups shown.
     private var storedContent: UnreadGroupsContent = .loading
     /// The conversations whose groups the person collapsed.
     private var storedCollapsed: Set<RoomId> = []
@@ -43,7 +41,6 @@ package final class UnreadGroupsModel: Observable {
         }
     }
 
-    /// The groups shown.
     package var content: UnreadGroupsContent {
         registrar.access(self, keyPath: \.content)
         return storedContent
@@ -177,13 +174,11 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
 
 /// What the Unreads view reads.
 nonisolated package struct UnreadGroupsParameters: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// The conversations read at most.
     package let groups: Int
     /// The messages of one conversation read at most.
     package let messages: Int
-    /// The formatter of times.
     package let formatter: TimeFormatter
 
     /// Parameters from their parts.
@@ -219,9 +214,7 @@ nonisolated package struct UnreadGroupRead: Sendable {
 
 /// One unread message as the snapshot holds it.
 nonisolated package struct UnreadMessageRead: Sendable {
-    /// The message.
     package let event: EventId
-    /// Its source.
     package let source: ReferencedSource
 }
 
@@ -241,7 +234,6 @@ nonisolated package struct UnreadGroup: Sendable, Identifiable, Equatable {
 
 /// One unread message's row.
 nonisolated package struct UnreadMessageRow: Sendable, Identifiable, Equatable {
-    /// The message.
     package let id: EventId
     /// Its conversation.
     package let room: RoomId
@@ -263,7 +255,6 @@ nonisolated package struct UnreadGroupsOutput: Sendable, Equatable {
 package enum UnreadGroupsContent {
     /// The first read has not finished.
     case loading
-    /// The groups.
     case loaded(UnreadGroupsOutput)
     /// The last read failed; the groups before stay shown.
     case failedKeeping(UnreadGroupsOutput, StoreFailure)

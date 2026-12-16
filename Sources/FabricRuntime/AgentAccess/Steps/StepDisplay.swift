@@ -18,7 +18,6 @@ package struct StepDisplay: Sendable, Hashable, JSONCodable {
     /// Fabric's line for a value whose class needs a step.
     package let stepLine: String?
 
-    /// A display from its parts.
     package init(clientName: String, step: FabricStep, preview: [StepDisplayRow], stepLine: String?) {
         self.clientName = clientName
         self.step = step
@@ -74,7 +73,6 @@ package struct StepDisplayRow: Sendable, Hashable, JSONCodable {
     /// The value.
     package let value: StepDisplayValue
 
-    /// A row from its parts.
     package init(label: String, value: StepDisplayValue) {
         self.label = label
         self.value = value

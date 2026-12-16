@@ -14,7 +14,6 @@ final class HoldingSender: SingleAttemptRequestSender {
     private let state = Mutex(HoldingState())
     /// Fires once when the held request was answered by the server.
     let held: AsyncStream<Void>
-    /// The continuation of `held`.
     private let heldContinuation: AsyncStream<Void>.Continuation
 
     /// A sender forwarding to `upstream`.
@@ -69,7 +68,6 @@ final class HoldingSender: SingleAttemptRequestSender {
 
 /// One recorded request.
 struct RecordedRequest: Sendable, Equatable {
-    /// The operation.
     let operation: OperationID
     /// The request target (path and query).
     let target: String

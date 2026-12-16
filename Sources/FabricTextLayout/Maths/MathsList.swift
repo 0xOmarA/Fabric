@@ -7,7 +7,6 @@ struct MathsList: Hashable, Sendable {
     /// The list's items in reading order.
     let nodes: [MathsNode]
 
-    /// A list of `nodes`.
     init(_ nodes: [MathsNode]) {
         self.nodes = nodes
     }
@@ -30,7 +29,6 @@ enum MathsNode: Hashable, Sendable {
 struct MathsAtom: Hashable, Sendable {
     /// The class that decides the inter-atom spacing.
     let kind: MathsAtomKind
-    /// What the atom shows.
     let nucleus: MathsNucleus
     /// Its superscript and subscript.
     var scripts: MathsScripts
@@ -122,7 +120,6 @@ enum MathsScripts: Hashable, Sendable {
     case superscript(MathsList)
     /// A subscript only.
     case `subscript`(MathsList)
-    /// Both.
     case both(superscript: MathsList, subscript: MathsList)
 }
 
@@ -158,7 +155,6 @@ enum MathsFractionBar: Hashable, Sendable {
     case none
 }
 
-/// The style a fraction is set in.
 enum MathsFractionStyle: Hashable, Sendable {
     /// The surrounding style (`\frac`).
     case inherited
@@ -170,7 +166,6 @@ enum MathsFractionStyle: Hashable, Sendable {
 
 /// The delimiters TeX puts around a generalised fraction.
 enum MathsFractionDelimiters: Hashable, Sendable {
-    /// None.
     case none
     /// Parentheses (`\binom`).
     case parentheses
@@ -184,7 +179,6 @@ struct MathsRadical: Hashable, Sendable {
     let radicand: MathsList
 }
 
-/// A radical's index.
 enum MathsRadicalIndex: Hashable, Sendable {
     /// A square root.
     case none
@@ -374,7 +368,6 @@ struct MathsArray: Hashable, Sendable {
     let rows: [[MathsList]]
     /// How each column aligns its cells; columns past the end align like the last.
     let alignments: [MathsColumnAlignment]
-    /// The style the cells are set in.
     let cellStyle: MathsArrayCellStyle
     /// The space between columns.
     let spacing: MathsColumnSpacing
@@ -402,7 +395,6 @@ enum MathsColumnSpacing: Hashable, Sendable {
     case pairs(gap: Double)
 }
 
-/// The style of an array's cells.
 enum MathsArrayCellStyle: Hashable, Sendable {
     /// Text style, as `matrix` and `cases` use.
     case text
@@ -412,7 +404,6 @@ enum MathsArrayCellStyle: Hashable, Sendable {
 
 /// Explicit space, in maths units (eighteenths of the current quad) or in ems.
 struct MathsSpace: Hashable, Sendable {
-    /// The amount.
     let amount: MathsSpaceAmount
 }
 
@@ -426,12 +417,8 @@ enum MathsSpaceAmount: Hashable, Sendable {
 
 /// `\displaystyle`, `\textstyle`, `\scriptstyle` and `\scriptscriptstyle`.
 enum MathsStyleSwitch: Hashable, Sendable {
-    /// Display style.
     case display
-    /// Text style.
     case text
-    /// Script style.
     case script
-    /// Script-script style.
     case scriptScript
 }

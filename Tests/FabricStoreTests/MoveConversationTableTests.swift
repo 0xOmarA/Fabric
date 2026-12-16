@@ -29,7 +29,6 @@ struct MoveConversationTableTests {
         return connection
     }
 
-    /// Whether `sql` runs.
     private static func runs(_ sql: String, on connection: SQLiteConnection) -> Bool {
         (try? connection.execute(sql)) != nil
     }

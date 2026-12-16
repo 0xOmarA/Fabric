@@ -587,7 +587,6 @@ package struct WindowProcessParts {
     /// The tasks Settings' writes run in.
     package let tasks = ModelTasks()
 
-    /// Parts of their values.
     package init(
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil,

@@ -8,10 +8,6 @@ package import FabricUI
 /// permission, on a server without speakers as on the Mac: its calls play and record through the silent audio device
 /// (whose microphone is a tone the suite's peer hears), its alert sounds are recorded, never played, and its capture
 /// parts are those of a Mac without cameras, which asks nothing.
-///
-/// ```swift
-/// let parts = InterfaceParts.production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths)
-/// ```
 nonisolated package enum AppDevices: Sendable, Equatable {
     /// The Mac's own devices: the shipping app.
     case system

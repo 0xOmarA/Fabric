@@ -308,7 +308,6 @@ struct GuestGateCase: Sendable, CustomTestStringConvertible {
     static let memberOnOne = GuestGateCase(
         access: .member, versions: ["v1.1"], encryptedMenu: [true, true, true], unencryptedMenu: [true, true, true], keptText: "", told: [])
 
-    /// The account's access.
     let access: TokenAccess
     /// The versions the server advertises.
     let versions: [String]

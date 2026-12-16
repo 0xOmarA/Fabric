@@ -7,11 +7,9 @@ package final class SlackScroller: NSScroller {
 
     /// The inks of the tracked style: the track, the line down its leading side, and the thumb on it.
     package struct TrackInks {
-        /// The track.
         package let track: NSColor
         /// The line down the track's leading side.
         package let edge: NSColor
-        /// The thumb.
         package let thumb: NSColor
         /// The line down the track's trailing side, where it has one.
         package let end: NSColor
@@ -48,7 +46,6 @@ package final class SlackScroller: NSScroller {
     package var knobInk: NSColor = SlackScroller.defaultKnobInk {
         didSet { placeThumb() }
     }
-    /// The thumb.
     private let thumb = ScrollerThumb()
     /// The tracked style's track, under the thumb.
     private let track = CALayer()
@@ -286,7 +283,6 @@ package final class SlackScroller: NSScroller {
 /// Slack's thumb as a layer over a scroller's knob, since AppKit draws an overlay knob only while its overlay shows.
 @MainActor
 package final class ScrollerThumb {
-    /// The thumb.
     private let layer = CALayer()
     /// Only an exit animates. A returning pointer must see the current position on the first frame.
     static let exitKey = "fabric.scroller.exit"

@@ -158,7 +158,6 @@ struct RailPeekTests {
         #expect(card.preferredContentSize == CGSize(width: 360, height: 4 + 52 * 3 + 4))
     }
 
-    /// An account entry named `name`.
     static func entry(_ name: String, keys: String? = nil, shown: Bool, choose: @escaping @MainActor () -> Void) -> AccountSwitcherEntry {
         AccountSwitcherEntry(tile: NSImage(size: CGSize(width: 36, height: 36)), name: name, server: "example.org", keys: keys, isShown: shown, choose: choose)
     }

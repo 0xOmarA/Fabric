@@ -29,7 +29,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// Where a text is sent in it.
     nonisolated static let sendPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.room.message/"
-    /// The sync path.
     nonisolated static let syncPath = "/_matrix/client/v3/sync"
     /// The event the server gives the sent message.
     nonisolated static let sent = try! EventId("$sent:fabric.test")

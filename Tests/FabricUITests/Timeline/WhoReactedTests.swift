@@ -27,7 +27,6 @@ struct WhoReactedTests {
     nonisolated static let me = try! UserId("@me:example.org")
     /// The room's creator.
     nonisolated static let alice = try! UserId("@alice:example.org")
-    /// The message.
     nonisolated static let message = try! EventId("$message:example.org")
     /// The table width the row is laid out in.
     nonisolated static let width: CGFloat = 900

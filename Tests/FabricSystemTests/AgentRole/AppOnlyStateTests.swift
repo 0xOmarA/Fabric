@@ -74,7 +74,6 @@ import Testing
         "     120       3840      32.0   Swift._ContiguousArrayStorage<Swift.Int>          Swift   libswiftCore.dylib",
     ]
 
-    /// The row of a WebRTC object.
     private static let webRTCRow = "       1        512     512.0   RTCPeerConnection                                 ObjC    WebRTC"
 
     /// The row of the unclassified allocations.

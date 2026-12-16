@@ -198,9 +198,7 @@ private struct InboxWorkload: PowerCutScenario {
 private struct InboxSession {
     /// The owner's writer and readers.
     let owner: Owner
-    /// The inbox.
     let inbox: InboxWriter
-    /// The app's submitter.
     let submitter: InboxCommandSubmitter
     /// The owner's importer.
     let importer: CommandImporter
@@ -220,7 +218,6 @@ private struct InboxSession {
 
 /// What the next owners' imports showed, beyond the findings.
 private final class InboxTally: Sendable {
-    /// The counts.
     private let counts = Mutex(InboxTallyCounts())
 
     /// Counts one reading.
@@ -245,7 +242,6 @@ private final class InboxTally: Sendable {
     var importedByTheSuccessor: Int { counts.withLock { $0.importedByTheSuccessor } }
 }
 
-/// The counts of an inbox tally.
 private struct InboxTallyCounts {
     /// Images with rows already imported.
     var foundAlreadyImported = 0

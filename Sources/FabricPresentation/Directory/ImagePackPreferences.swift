@@ -19,14 +19,9 @@ internal import os
 /// The writes are offered on every server: packs are room state and account data, which every server stores, so the
 /// v1.19 added-in tag of `image_packs.md` is not a gate (DESIGN's surface map, the sticker picker); received packs are
 /// shown whatever the server advertises.
-///
-/// ```swift
-/// _ = await surface.imagePacks.useEverywhere(pack.id)
-/// ```
 nonisolated package struct ImagePackPreferences: Sendable {
     /// The account's UI reader pool.
     private let readers: ReaderPool
-    /// The account's command submitter.
     private let commands: any CommandSubmitter
 
     /// The preferences of the account whose store `readers` read, recording through `commands`.

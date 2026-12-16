@@ -27,7 +27,6 @@ package actor SynapseInstance {
     package nonisolated var serverURL: URL {
         baseURL
     }
-    /// The server name.
     package nonisolated let serverName: String
     /// The options it runs with.
     package nonisolated let options: SynapseOptions

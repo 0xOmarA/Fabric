@@ -331,11 +331,9 @@ enum TextFitAudit {
 /// One text a view shows, with the space it has and the space it needs.
 @MainActor
 private struct ShownText {
-    /// The view.
     let view: NSView
     /// The view's class and identifier.
     let viewName: String
-    /// The text.
     let text: String
     /// The size the view gives it.
     let available: NSSize
@@ -349,7 +347,6 @@ private struct ShownText {
     /// The part of the window the view may draw in, in window coordinates: its bounds, cut by the ancestors that clip
     /// and by the window.
     let room: NSRect
-    /// The view's size.
     let size: NSSize
     /// The window's height, which turns window coordinates into the top-left ones of a finding.
     let windowHeight: CGFloat
@@ -416,7 +413,6 @@ private struct ShownText {
 struct TextFitFinding: Sendable, Equatable, CustomStringConvertible {
     /// What is wrong.
     let kind: TextFitKind
-    /// The text.
     let text: String
     /// The view drawing it.
     let view: String
@@ -466,7 +462,6 @@ enum TextFitKind: Sendable, Equatable {
     case tooWide(available: CGFloat)
     /// Wrapped text taller than its view: its last lines cut.
     case tooTall(available: CGFloat)
-    /// It overlaps the text named.
     case overlaps(String)
     /// It is drawn outside the part of the window its view shows (window points, top-left origin; empty when its view
     /// is outside the window or a clipping ancestor altogether).

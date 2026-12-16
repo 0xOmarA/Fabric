@@ -27,7 +27,6 @@ final class MemoryDocumentServer: SingleAttemptRequestSender {
         state.withLock { $0.documents[path] = document }
     }
 
-    /// The document at `path`.
     func document(at path: String) -> JSONObject? {
         state.withLock { $0.documents[path] }
     }

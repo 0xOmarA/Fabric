@@ -45,7 +45,6 @@ struct TimelineActionsTests {
         #expect(message.mentions == DocumentMentions(users: [AppScene.alice], room: .absent))
     }
 
-    /// Copy puts the message's text on the pasteboard.
     @Test func copyPutsTheMessageTextOnThePasteboard() async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
@@ -440,7 +439,6 @@ struct TimelineActionsTests {
         #expect(cancels.map(\.item) == [transaction] && cancels.map(\.room) == [bench.open.rooms[0]])
     }
 
-    /// Whether `item` is an own message.
     static func isOwnMessage(_ item: TimelineItem) -> Bool {
         guard case .message(let message) = item.content else {
             return false
@@ -507,7 +505,6 @@ enum QueuedContents: StoreQuery, SyncStatement {
     /// One item's transaction and sealed content.
     typealias Row = QueuedContentRow
 
-    /// The SQL.
     var sql: StaticString { "SELECT txn_id, content FROM outgoing ORDER BY lane_seq" }
 
     /// The content objects of every outgoing item in `snapshot`.

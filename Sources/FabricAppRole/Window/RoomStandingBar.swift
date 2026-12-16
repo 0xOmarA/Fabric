@@ -30,7 +30,6 @@ internal import FabricTextLayout
 /// bar.show(RoomStandingBar.content(of: .invited(.open(party))))
 /// ```
 package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
-    /// The line.
     package var line: NSTextField { caption }
     /// Accept (join the room the invite names): the bar's forward action.
     package let acceptButton = ComposerBarButton(title: AppCopy.acceptInvite, forward: true)
@@ -73,7 +72,6 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     private let actions: RoomStandingActions
     /// Hands off the keyboard before an explicit Accept disables every invitation action.
     var beforeAccept: (() -> Void)?
-    /// What the bar shows.
     package private(set) var shown = StandingBarContent(line: "", buttons: [])
     /// Whether an Accept pressed on this bar still runs: the bar says "Joining…" and Accept is disabled.
     package private(set) var isAccepting = false
@@ -285,7 +283,6 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         show(shown)
     }
 
-    /// Decline.
     @objc package func decline(_ sender: Any?) {
         if !isAccepting {
             actions.decline()
@@ -344,12 +341,10 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         actions.heldListAction(.removeFromList)
     }
 
-    /// Go to New Room.
     @objc package func goToNewRoom(_ sender: Any?) {
         actions.goToNewRoom()
     }
 
-    /// Join New Room.
     @objc package func joinNewRoom(_ sender: Any?) {
         actions.joinNewRoom()
     }
@@ -367,13 +362,10 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
 
 /// What the pane shows below the timeline.
 package enum PaneStanding: Equatable {
-    /// The composer.
     case composer
-    /// The standing bar with this content.
     case bar(StandingBarContent)
 }
 
-/// What the standing bar shows.
 package struct StandingBarContent: Equatable {
     /// The sentence, and for an invitation its lines one under another: what VoiceOver reads.
     package let line: String
@@ -419,21 +411,18 @@ package struct StandingBarContent: Equatable {
 /// they carry the name or picture of someone the account knows under another ID; and a line when the account shares
 /// no conversation with them.
 package struct InvitationCaption: Equatable {
-    /// The inviter.
     package let inviter: InviterName
     /// The name (else the ID) of the person the account knows whose name or picture the inviter carries; nil when none.
     package let resembles: UserText?
     /// Whether the account shares no conversation with the inviter.
     package let firstContact: Bool
 
-    /// A caption from its parts.
     package init(inviter: InviterName, resembles: UserText?, firstContact: Bool) {
         self.inviter = inviter
         self.resembles = resembles
         self.firstContact = firstContact
     }
 
-    /// The caption of `party`.
     package init(_ party: InvitationParty) {
         let known = party.standing.resembles
         self.init(
@@ -478,7 +467,6 @@ package struct InvitationCaption: Equatable {
     }
 }
 
-/// A button of the standing bar.
 package enum StandingBarButton: Hashable {
     /// Accept the invite.
     case accept

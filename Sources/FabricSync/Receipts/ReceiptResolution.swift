@@ -125,15 +125,11 @@ enum MarkedUnreadStanding: Sendable, Equatable {
 /// Records and forgets a room's local clear of its `m.marked_unread` flag.
 /// Per own receipt, per marked-unread command and per stored `m.marked_unread` document.
 enum MarkedUnreadClearStatement: SyncStatement, HotStatement {
-    /// Records the clear.
     case record
-    /// Forgets it.
     case forget
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .record: "INSERT INTO marked_unread_clear (room_nid) VALUES (?1) ON CONFLICT (room_nid) DO NOTHING"

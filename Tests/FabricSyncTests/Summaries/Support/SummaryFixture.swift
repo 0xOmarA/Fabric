@@ -32,7 +32,6 @@ struct SummaryFixture {
     let schema: SchemaFixture
     /// The writer, with the projections registered.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The registry, for the audit.
     let registry: ProjectionRegistry
@@ -375,15 +374,12 @@ struct TestDecryption: Sendable {
 
 /// One room of a multi-room join: the room and its complete state.
 struct RoomJoin: Sendable {
-    /// The room.
     let room: RoomId
-    /// Its state events.
     let state: [Decoded<TimelineEvent>]
 }
 
 /// One room's events of a delivered segment.
 struct SegmentRoom: Sendable {
-    /// The room.
     let room: RoomId
     /// Its events, oldest first.
     let events: [TestEvent]
@@ -412,7 +408,6 @@ enum SummaryDelivery: Sendable {
     /// A back-pagination page: placed, never bumping.
     case pagination
 
-    /// The commit origin.
     func commitOrigin(_ room: RoomId) throws -> CommitOrigin {
         switch self {
         case .sync:

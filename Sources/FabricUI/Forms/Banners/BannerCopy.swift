@@ -12,10 +12,6 @@ package import FabricSync
 ///
 /// One exhaustive function per kind of fact, so the compiler asks for a sentence whenever a case is added. The
 /// text is English and lives here until FabricStrings carries these keys (a package request of W11.4).
-///
-/// ```swift
-/// Text(BannerCopy.text(of: content.banner))
-/// ```
 nonisolated package enum BannerCopy {
 
     /// The sentence of a banner, naming the cause.
@@ -78,7 +74,6 @@ nonisolated package enum BannerCopy {
     /// The notifications banner's close ✕, for VoiceOver and its tooltip.
     package static let closeBanner = "Close"
 
-    /// The label of a banner's button.
     package static func label(of button: BannerButton) -> String {
         switch button {
         case .openLoginItems: "Open Login Items…"

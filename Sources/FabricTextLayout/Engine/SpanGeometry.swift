@@ -160,7 +160,6 @@ enum SpanGeometry {
 private struct HorizontalExtent {
     /// The left edge in the text's coordinate space.
     let x: Double
-    /// The width.
     let width: Double
 
     /// The extent that starts `offset` from the leading edge and is `width` wide, in a column of `columnWidth`.

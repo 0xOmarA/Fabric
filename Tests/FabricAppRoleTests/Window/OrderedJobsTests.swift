@@ -64,7 +64,6 @@ final class JobGate {
         await withCheckedContinuation { arrival = $0 }
     }
 
-    /// Opens the gate.
     func open() {
         opened = true
         waiter?.resume()

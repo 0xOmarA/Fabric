@@ -4,7 +4,6 @@ package import AppKit
 /// 3.14.11): each row 60 pt tall with a 20 pt symbol in a 28 pt column, its title over a 13 pt line 2 pt below, and a
 /// 13 pt chevron at the trailing edge.
 package enum MethodChoiceRowMetrics {
-    /// A row's height.
     package static let height: CGFloat = 60
     /// The leading symbol's point size.
     package static let symbolSize: CGFloat = 20

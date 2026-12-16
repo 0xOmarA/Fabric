@@ -115,7 +115,6 @@ package enum RefusedEntry: Sendable, Equatable {
 /// The text of an exported keys file (`-----BEGIN MEGOLM SESSION DATA-----` … `-----END MEGOLM SESSION DATA-----`),
 /// held whole for its import and never shown or logged.
 package struct ExportedKeysText: Sendable, Equatable, CustomReflectable {
-    /// The file's text.
     package let text: String
 
     /// The exported keys file `text` is, or nil when it does not begin as one (leading whitespace aside).

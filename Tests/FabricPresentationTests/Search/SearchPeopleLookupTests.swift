@@ -67,7 +67,6 @@ struct SearchPeopleLookupTests {
             self.atOnce = atOnce
         }
 
-        /// The known people of `text`.
         func known(matching text: String) async -> [SearchPerson] {
             knownPeople[text] ?? []
         }
@@ -98,7 +97,6 @@ struct SearchPeopleLookupTests {
         }
     }
 
-    /// A person.
     static func person(_ local: String, _ name: String, photo: String? = nil) -> SearchPerson {
         SearchPerson(user: try! UserId("@\(local):example.org"), name: name, photo: photo.map { try! MxcUri("mxc:" + "//example.org/\($0)") })
     }

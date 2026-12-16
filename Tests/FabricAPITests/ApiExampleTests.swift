@@ -51,7 +51,6 @@ struct ApiExampleTests {
 
 /// What happened to one example.
 private struct ExampleOutcome: CustomStringConvertible {
-    /// The example.
     let example: SpecFixtures.Example
     /// How it went.
     let result: Verdict

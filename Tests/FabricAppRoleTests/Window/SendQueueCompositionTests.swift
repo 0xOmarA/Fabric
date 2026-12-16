@@ -632,7 +632,6 @@ enum IgnoreMarking: Sendable {
 
 /// A message row as the pending-redaction tests compare it.
 struct OwnRow: Sendable, Equatable {
-    /// Whether it shows redacted.
     let redacted: Bool
     /// The redaction on its way, if any.
     let pending: PendingRedactionMark

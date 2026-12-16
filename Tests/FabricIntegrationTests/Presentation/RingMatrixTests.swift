@@ -174,9 +174,7 @@ struct RingInvite: Sendable {
 
 /// One add's category and sound.
 struct RingAdd: Sendable, Equatable {
-    /// The category.
     let category: NotificationCategory
-    /// The sound.
     let sound: NotificationSound
 }
 
@@ -184,7 +182,6 @@ struct RingAdd: Sendable, Equatable {
 enum RingEnding: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The user's other device answers.
     case answeredElsewhere
-    /// The caller hangs up.
     case callerHangsUp
     /// Nobody ends it (the network dropped): its 30 s lifetime does.
     case lifetime
@@ -321,7 +318,6 @@ enum EndedInvite: String, Sendable, CaseIterable, RawValueTestArgument {
     /// A catch-up invite without `unsigned.age`.
     case catchUpWithoutAge
 
-    /// The events of the response.
     var events: [PosterEvent] {
         var invite = PosterEvent.invite("$call", from: RingMatrixTests.bob, call: "c1", lifetime: 60_000)
         switch self {

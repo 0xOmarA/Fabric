@@ -87,7 +87,6 @@ private struct RegistrationEmailTokens: UIAEmailTokens {
     let sender: any RequestSender
     /// The homeserver being registered with.
     let homeserver: HomeserverURL
-    /// The registration's request options.
     let options: SendOptions
 
     /// Requests the validation mail and returns the session it opened, `submit_url` included.
@@ -108,7 +107,6 @@ struct RegistrationPhoneTokens: UIAPhoneTokens {
     let sender: any RequestSender
     /// The homeserver being registered with and the hosts its codes may go to.
     let hosts: ValidationHosts
-    /// The registration's request options.
     let options: SendOptions
 
     /// Requests the text message and returns the server's answer.

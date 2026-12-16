@@ -120,7 +120,6 @@ struct DeviceListNamingCapabilityTests {
     }
 }
 
-/// A tracked row as the test reads it.
 private struct TrackedRow: Sendable, SQLRowDecodable {
     /// `dirty_gen`.
     let generation: Int64

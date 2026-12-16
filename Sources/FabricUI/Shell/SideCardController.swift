@@ -48,7 +48,6 @@ package final class SideCardController: ProgrammaticViewController {
     /// The slots later packages fill.
     package private(set) lazy var slots = SideCardSlots(card: self)
 
-    /// A card over `body`.
     package init(body: NSViewController) {
         self.body = body
         super.init()
@@ -110,7 +109,6 @@ package final class SideCardSlots {
     /// What each slot holds.
     private var filled: [SideCardSlot: NSViewController] = [:]
 
-    /// The slots of `card`.
     package init(card: SideCardController) {
         self.card = card
     }

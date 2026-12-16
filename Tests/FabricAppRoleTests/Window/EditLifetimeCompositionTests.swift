@@ -26,7 +26,6 @@ struct EditLifetimeCompositionTests {
     /// The own message the conversation edits.
     static let own = try! EventId("$own:fabric.test")
 
-    /// The shown own message's row.
     static func ownRow(in bench: WindowBench) throws -> TimelineItem {
         try #require(bench.window.timeline.displayed.first { $0.id == .item(.event(own)) })
     }

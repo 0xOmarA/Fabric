@@ -11,7 +11,6 @@ package import FabricWork
 package enum LatestDocument: Sendable, Hashable, JSONCodable {
     /// The server has no such document.
     case absent
-    /// The document's object.
     case present(JSONObject)
 
     /// The object to edit: the document's, or an empty one for an absent document.

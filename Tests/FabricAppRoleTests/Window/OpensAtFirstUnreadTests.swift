@@ -559,7 +559,6 @@ struct OpensAtFirstUnreadTests {
     /// between two updates.
     @MainActor
     final class Recorder {
-        /// The window.
         let open: OpenWindow
         /// The conversation.
         let room: RoomId

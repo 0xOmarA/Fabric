@@ -103,11 +103,9 @@ struct HeldTake: Sendable {
     let position: BatchPosition
 }
 
-/// The key of a held room.
 struct HeldRoomKey: Hashable, Sendable {
     /// The version.
     let version: BackupVersion
-    /// The room.
     let room: RoomNid
 }
 

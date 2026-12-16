@@ -22,7 +22,6 @@ package protocol PagedTool: AccessTool where Output == Page<Item, Summary> {
 /// An item a page lists, with the member name its list takes in the page (`conversations`), so a page reads as the
 /// tool's own output and no tool writes the page shape.
 package protocol PageItem: SchemaValue {
-    /// The page member that lists the items.
     static var pageMember: FieldName { get }
 }
 
@@ -60,7 +59,6 @@ package struct PageCursorText: SchemaValue, Hashable {
     /// The token's text.
     package let text: String
 
-    /// The text of a sealed token.
     package init(_ token: SealedToken) {
         text = token.text
     }
@@ -83,7 +81,6 @@ package struct PageCursorText: SchemaValue, Hashable {
         self.init(text: text)
     }
 
-    /// The text.
     package func schemaJSON() -> JSONValue {
         .string(text)
     }
@@ -127,7 +124,6 @@ package struct PageResult<Item: PageItem, Summary: SchemaObject, Position: Token
     /// Whether more items follow the last entry.
     package let continuation: PageContinuation
 
-    /// A page from its parts.
     package init(entries: [PageEntry<Item, Position>], summary: Summary?, continuation: PageContinuation) {
         self.entries = entries
         self.summary = summary
@@ -137,12 +133,10 @@ package struct PageResult<Item: PageItem, Summary: SchemaObject, Position: Token
 
 /// One item of a page with the position after it.
 package struct PageEntry<Item: PageItem, Position: TokenState>: Sendable {
-    /// The item.
     package let item: Item
     /// The position after it, where the next page starts if this item is the last one sent.
     package let position: Position
 
-    /// An entry from its parts.
     package init(item: Item, position: Position) {
         self.item = item
         self.position = position

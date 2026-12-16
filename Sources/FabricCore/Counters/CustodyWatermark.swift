@@ -11,7 +11,6 @@ package struct CustodyWatermark: Sendable, Hashable, Comparable, CustomStringCon
     /// The count; 0 when the store is created, never decreasing.
     package let value: UInt64
 
-    /// A watermark of `value`.
     package init(_ value: UInt64) {
         self.value = value
     }

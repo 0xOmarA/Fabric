@@ -9,15 +9,10 @@ import Synchronization
 struct OwnedSendKind: IntentKind {
     /// `test.ownedSend`.
     static let id = IntentKindID("test.ownedSend")
-    /// As `SendKind`.
     static let profile = SendKind.profile
-    /// As `SendKind`.
     static let initialStep = SendKind.initialStep
-    /// As `SendKind`.
     static let userParking = SendKind.userParking
-    /// As `SendKind`.
     static let permittedLanes = SendKind.permittedLanes
-    /// As `SendKind`.
     static let payloadVersions = SendKind.payloadVersions
 
     /// The steps, as `SendKind` runs them.

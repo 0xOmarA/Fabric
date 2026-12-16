@@ -8,7 +8,6 @@ open class DockedCallBar: ProgrammaticView {
     package let title = NSTextField(labelWithString: "")
     /// The native pop-out button.
     private let popOut: NSButton
-    /// The call's Leave button.
     private let leave: NSButton
     /// The width Leave needs for its localized title and bezel.
     private let fittingLeaveWidth: () -> CGFloat

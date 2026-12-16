@@ -30,7 +30,6 @@ final class StoredEvents: EncryptedEventSource {
 
 /// Membership that admits every event: the account was joined and could read the room's history.
 struct VisibleMembership: EventMembershipSource {
-    /// Visible.
     func membership(at event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<MembershipAtEvent>
     {
@@ -40,7 +39,6 @@ struct VisibleMembership: EventMembershipSource {
 
 /// Notification relevance read from a set of notify candidates a test chose.
 final class CandidateRelevance: NotificationRelevance {
-    /// The candidate events.
     private let candidates = Mutex<Set<EventId>>([])
 
     /// No candidates yet.

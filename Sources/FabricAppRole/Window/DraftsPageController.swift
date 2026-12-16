@@ -41,29 +41,24 @@ package final class DraftsPageController: ProgrammaticViewController {
     package enum Tab: String, CaseIterable {
         /// The unsent drafts.
         case drafts
-        /// The sent messages.
         case sent
     }
 
     /// Where the page reads what it lists.
     package struct Sources {
-        /// The account.
         let account: AccountKey
         /// The account's user.
         let own: UserId
         /// The window's drafts, held ones included.
         let drafts: DraftKeeper
-        /// The account's sent messages.
         let sent: SentMessagesModel
         /// The account's store, which names each draft's conversation.
         let reader: any SnapshotReading
         /// The people's pictures.
         let people: any RoomAvatarImages
-        /// The formatter of times.
         let formatter: TimeFormatter
         /// The current local day, for the day names.
         let today: () -> TranscriptToday
-        /// The window's tasks.
         let tasks: ModelTasks
         /// The names the sent messages' pills read.
         let names: any MentionNameLookup
@@ -118,7 +113,6 @@ package final class DraftsPageController: ProgrammaticViewController {
         }
     }
 
-    /// The page's header.
     package let header: PageHeaderView = {
         let header = PageHeaderView(title: L10n.draftsPageTitle())
         header.showsBottomLine = false
@@ -135,13 +129,10 @@ package final class DraftsPageController: ProgrammaticViewController {
             rest: FabricColor.resolved(.pageTabText, in: design).color, selected: FabricColor.resolved(.pageTabSelected, in: design).color,
             underline: FabricColor.resolved(.pageTabBar, in: design).color)
     }
-    /// The drafts.
     package let drafts = DraftsPageList(kind: .drafts)
-    /// The sent messages.
     package let sent = DraftsPageList(kind: .sent)
     /// A single handoff to the window when restoring an invalidated page.
     var sentReady: (() -> Void)?
-    /// The tab shown.
     package private(set) var tab = Tab.drafts
 
     /// Captures the displayed list, including how far Sent has loaded.
@@ -547,7 +538,6 @@ package final class DraftsPageController: ProgrammaticViewController {
         endEditing(sender)
     }
 
-    /// New Message.
     @objc private func startNewMessage(_ sender: Any?) {
         actions.newMessage()
     }
@@ -604,13 +594,11 @@ package struct DraftsPageCard: Equatable {
     package enum Target: Equatable {
         /// A draft's conversation or thread.
         case draft(TimelineKey)
-        /// A sent message.
         case sent(SentMessage)
     }
 
     /// The row's identity, stable across reads.
     package let id: String
-    /// The conversation.
     package let destination: ConversationDestination
     /// Its name.
     package let name: String
@@ -618,7 +606,6 @@ package struct DraftsPageCard: Equatable {
     package let inThread: Bool
     /// The words on one line.
     package let text: String
-    /// The time.
     package let time: String
     /// Where the row stands in its card.
     package let place: Place
@@ -636,7 +623,6 @@ package struct DraftsPageCard: Equatable {
 nonisolated package struct DraftsPageSelection<Key: Hashable>: Equatable {
     /// Whether drafts are being chosen.
     package private(set) var editing = false
-    /// The drafts chosen.
     package private(set) var chosen: Set<Key> = []
     /// The drafts listed, in their order.
     package private(set) var listed: [Key] = []
@@ -700,7 +686,6 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
 
     /// One row.
     package enum Row: Equatable {
-        /// A day's name.
         case day(String)
         /// A card or a part of one.
         case card(DraftsPageCard)
@@ -714,11 +699,8 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         }
     }
 
-    /// The list's table.
     package let table = MentionsTable()
-    /// Its scroll view.
     package let scroll = ListScrollView()
-    /// The rows shown.
     package private(set) var rows: [Row] = []
     /// Where to resume once the requested cards are available.
     var returningTo: PageAnchor<String>?
@@ -737,7 +719,6 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     package private(set) var loaded = false
     /// Opens a card's draft or message.
     var open: (DraftsPageCard) -> Void = { _ in }
-    /// Deletes a card's draft.
     var delete: (DraftsPageCard) -> Void = { _ in }
     /// Opens a card's draft in its conversation's message box.
     var edit: (DraftsPageCard) -> Void = { _ in }
@@ -753,7 +734,6 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     private var more = false
     /// Whether drafts are being chosen.
     private var choosing = false
-    /// Whether a card is chosen.
     private var chosen: (DraftsPageCard) -> Bool = { _ in false }
     /// The rows' one hover.
     private let hover = HoverTracker<String>(container: .draftsAndSent, clock: TimeSourceInstantClock(.system))
@@ -849,7 +829,6 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         }
     }
 
-    /// The rows.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         rows.count
     }
@@ -937,9 +916,7 @@ private final class DraftsPageView: FlippedProgrammaticView {
     /// The first tab's words from the leading edge.
     static let stripInset: CGFloat = 24
 
-    /// The page's header.
     private let header: PageHeaderView
-    /// The tabs.
     private let tabs: TabStripView
     /// The lists' scroll views.
     private let lists: [NSView]
@@ -947,7 +924,6 @@ private final class DraftsPageView: FlippedProgrammaticView {
     private let empties: [NSView]
     /// The header's buttons, in reading order.
     private let buttons: [NSView]
-    /// Select all.
     private let selectAll: NSView
     /// Hears the page join a window.
     var joinedWindow: () -> Void = {}
@@ -960,7 +936,6 @@ private final class DraftsPageView: FlippedProgrammaticView {
         }
     }
 
-    /// A page of these parts.
     init(header: PageHeaderView, tabs: TabStripView, lists: [NSView], empties: [NSView], buttons: [NSView], selectAll: NSView) {
         self.header = header
         self.tabs = tabs
@@ -1034,7 +1009,6 @@ private final class DraftsSelectAllBar: FlippedProgrammaticView {
     /// The words' leading edge.
     static let wordsInset: CGFloat = 49
 
-    /// The checkbox.
     private let box = SlackCheckboxView()
     /// "Select all".
     private let label = NSTextField(labelWithString: L10n.draftsPageSelectAll())
@@ -1106,10 +1080,8 @@ private final class DraftsSelectAllBar: FlippedProgrammaticView {
 private final class DraftsPageDayRowView: NSTableRowView {
     /// The reuse identifier.
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.day")
-    /// The row's height.
     static let height: CGFloat = 52
 
-    /// The day's name.
     private let label = NSTextField(labelWithString: "")
 
     /// An empty row.
@@ -1132,7 +1104,6 @@ private final class DraftsPageDayRowView: NSTableRowView {
         true
     }
 
-    /// Shows `words`.
     func show(_ words: String) {
         label.stringValue = words
         needsLayout = true
@@ -1158,7 +1129,6 @@ private final class DraftsPageDayRowView: NSTableRowView {
 private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips {
     /// The reuse identifier.
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
-    /// A card row's height.
     static let cardHeight: CGFloat = 69
     /// The room above each draft's card.
     static let draftGap: CGFloat = 16
@@ -1183,9 +1153,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private let name = NSTextField(labelWithString: "")
     /// The attachment count on a draft, also the target for inspecting the names.
     private var fileCount: SearchResultPillsView?
-    /// The words.
     private let words = NSTextField(labelWithString: "")
-    /// The time.
     private let time = NSTextField(labelWithString: "")
     /// Delete, Edit and Send, framed, under the pointer.
     private let actions = DraftsPageActionGroup()
@@ -1194,7 +1162,6 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     /// The checkbox before the card while drafts are chosen.
     private let checkbox = SlackCheckboxView()
 
-    /// The card shown.
     private var card: DraftsPageCard?
     /// The room above the card.
     private var gap: CGFloat = 0
@@ -1206,11 +1173,9 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private var choosing = false
     /// Opens the card, or chooses it while drafts are chosen.
     var onPress: () -> Void = {}
-    /// Deletes the card's draft.
     var onDelete: () -> Void = {}
     /// Opens the card's draft in its conversation's message box.
     var onEdit: () -> Void = {}
-    /// Sends the card's draft.
     var onSend: () -> Void = {}
 
     /// An empty row.
@@ -1499,7 +1464,6 @@ private final class DraftsPageActionGroup: ProgrammaticView {
     static let padding: CGFloat = 2
     /// The box's corners.
     static let radius: CGFloat = 4
-    /// The glyphs' side.
     static let glyph: CGFloat = 18
     /// The box's inset from the card's trailing edge.
     static let inset: CGFloat = 12
@@ -1513,11 +1477,9 @@ private final class DraftsPageActionGroup: ProgrammaticView {
 
     /// Delete, Edit and Send, in Slack's order.
     private let buttons: [IconButton]
-    /// Deletes the draft.
     var onDelete: () -> Void = {}
     /// Opens the draft in its conversation's message box.
     var onEdit: () -> Void = {}
-    /// Sends the draft.
     var onSend: () -> Void = {}
 
     /// The three buttons in their box.
@@ -1582,17 +1544,14 @@ private final class DraftsPageActionGroup: ProgrammaticView {
         needsDisplay = true
     }
 
-    /// Delete.
     @objc private func deletePressed(_ sender: Any?) {
         onDelete()
     }
 
-    /// Edit.
     @objc private func editPressed(_ sender: Any?) {
         onEdit()
     }
 
-    /// Send.
     @objc private func sendPressed(_ sender: Any?) {
         onSend()
     }

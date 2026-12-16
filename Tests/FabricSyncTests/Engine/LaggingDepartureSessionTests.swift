@@ -22,7 +22,6 @@ import Testing
 /// `OutboundMegolmStore.create` to advance the custody watermark in, and nothing here opens the sealed ratchet.
 @Suite(.scratchDirectory)
 struct LaggingDepartureSessionTests {
-    /// The room.
     static let room = "!departure:example.org"
     /// The member who leaves.
     static let alice = "@alice:example.org"

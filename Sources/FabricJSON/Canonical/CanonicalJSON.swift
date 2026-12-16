@@ -5,10 +5,6 @@
 /// becomes `0` and `1e10` becomes `10000000000`, while fractions and out-of-range values are refused.
 /// Signature verification canonicalises the view of the original bytes minus `signatures` and
 /// `unsigned`, never a re-encoded model, so fields Fabric does not understand stay covered.
-///
-/// ```swift
-/// let signed = try CanonicalJSON.encode(eventView, strictness: .strict, excludingTopLevelKeys: ["signatures", "unsigned"])
-/// ```
 package enum CanonicalJSON {
     /// The canonical bytes of a materialised value; duplicate keys are refused.
     package static func encode(_ value: JSONValue) throws(CanonicalJSONError) -> [UInt8] {

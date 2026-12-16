@@ -165,7 +165,6 @@ struct AccountDepartureCompositionTests {
 
 /// The departure's parts over a launched window.
 struct DepartureParts: Sendable {
-    /// The shown account.
     let account: AccountKey
     /// The process's registry.
     let registry: AccountRegistry

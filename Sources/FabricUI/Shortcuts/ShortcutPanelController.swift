@@ -5,10 +5,6 @@ internal import SwiftUI
 
 /// Slack's Keyboard Shortcuts pane in the right card, under the card's own title: the focused search field, the rule
 /// under it, and the list the field narrows.
-///
-/// ```swift
-/// inspect(.shortcuts, controller: ShortcutPanelController())
-/// ```
 package final class ShortcutPanelController: ProgrammaticViewController, NSSearchFieldDelegate {
     /// Slack's field placement under the pane's title.
     package enum Metrics {
@@ -18,7 +14,6 @@ package final class ShortcutPanelController: ProgrammaticViewController, NSSearc
         static let fieldLeading: CGFloat = 16
         /// The field's trailing inset.
         static let fieldTrailing: CGFloat = 12
-        /// The field's height.
         static let fieldHeight: CGFloat = 36
         /// Space between the field and the rule under it.
         static let ruleGap: CGFloat = 12
@@ -30,7 +25,6 @@ package final class ShortcutPanelController: ProgrammaticViewController, NSSearc
     private let query = ShortcutPanelQuery()
     /// The rule under the field.
     private let rule = FormSurfaceView(fill: .shortcutRule, edge: nil, radius: 0)
-    /// The list.
     private lazy var list = NSHostingView(rootView: ShortcutHelpView(query: query))
 
     /// An empty search over every shortcut.

@@ -72,7 +72,6 @@ struct MatrixCallPeer: Sendable {
         try await peer.waitForEvent(named: "audio_heard").data.decode(Int64.self, at: "frames")
     }
 
-    /// Stops the peer.
     func stop() async {
         await peer.stop()
     }

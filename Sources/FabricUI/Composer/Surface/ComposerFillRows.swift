@@ -84,7 +84,6 @@ package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
         package let groupStarts: Set<Int>
         /// The first cell's leading edge.
         package let leading: CGFloat
-        /// A cell's size.
         package let cell: CGSize
         /// Between cells of one group.
         package let gap: CGFloat
@@ -115,7 +114,6 @@ package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
     /// Where the message box's bar's Paragraph cell stands among its formats: after Strikethrough, before the rule.
     package static let paragraphAt = 4
 
-    /// The row's style.
     package let style: Style
     /// The cells, in order.
     package private(set) var cells: [IconButton] = []
@@ -143,7 +141,6 @@ package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
     package private(set) var paragraphShown = false
     /// The cells' action and target, which the overflow menu's items share.
     private weak var target: AnyObject?
-    /// The cells' action.
     private let action: Selector
     /// The Paragraph menu items' action, sent to `target` with the chosen style's raw value as the item's tag.
     private let paragraphAction: Selector?
@@ -404,7 +401,6 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
         }
     }
 
-    /// The cell's symbol.
     package var symbol: SymbolName {
         switch self {
         case .bold: .bold

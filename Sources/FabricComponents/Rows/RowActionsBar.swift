@@ -15,7 +15,6 @@ nonisolated package enum RowActionsBarMetrics {
     package static let ring: CGFloat = 1
     /// How far the shadow falls under the box (Slack's `0 1px 2px 0 #0000000c`).
     package static let shadowDrop: CGFloat = 1
-    /// The shadow's blur.
     package static let shadowBlur: CGFloat = 2
     /// The shadow's black, the same in light and dark.
     package static let shadowAlpha: CGFloat = 0.047

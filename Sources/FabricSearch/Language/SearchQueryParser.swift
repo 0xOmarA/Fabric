@@ -28,17 +28,14 @@ package enum SearchQueryParser {
 struct SearchQueryParsing {
     /// What the run has found so far, in text order.
     private enum Item {
-        /// A clause.
         case clause(SearchClause)
         /// An `OR` operator candidate.
         case or(QueryTextSpan)
     }
 
-    /// The text.
     private let text: String
     /// How dates are read.
     private let dates: QueryDateContext
-    /// The text's scalars.
     private let scalars: [Unicode.Scalar]
     /// The UTF-16 offset of each scalar, and of the end.
     private let offsets: [Int]

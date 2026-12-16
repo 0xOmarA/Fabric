@@ -28,14 +28,10 @@ struct AnimatedPictureTests {
         let time: ManualTimeSource
         /// The options, which a test may change.
         let options: DisplayOptionsSource
-        /// The context.
         let context: TileAnimationContext
-        /// The window.
         let window: NSWindow
-        /// The box.
         let box: MediaBoxView
 
-        /// A stage with `options`.
         init(options: DisplayOptions = .standard) {
             time = ManualTimeSource()
             self.options = .fixed(options)
@@ -63,7 +59,6 @@ struct AnimatedPictureTests {
             box.player?.frame
         }
 
-        /// Ends the stage.
         func end() {
             box.removeFromSuperview()
             window.close()
@@ -360,7 +355,6 @@ struct AnimatedPictureTests {
         await store.release()
     }
 
-    /// The room.
     static let room = try! RoomId("!moving:example.org")
 
     /// Alice's animated picture.

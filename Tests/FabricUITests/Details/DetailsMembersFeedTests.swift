@@ -67,7 +67,6 @@ struct DetailsMembersFeedTests {
         #expect(lasting.0 == L10n.detailsMembersReadFailed() && lasting.1 == nil)
     }
 
-    /// The user.
     nonisolated static let me = try! UserId("@me:example.org")
     /// The room's creator.
     nonisolated static let alice = try! UserId("@alice:example.org")

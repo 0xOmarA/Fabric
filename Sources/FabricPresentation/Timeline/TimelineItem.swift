@@ -123,9 +123,7 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
     case message(MessageItem)
     /// An image, video, audio clip, file or sticker.
     case media(MediaItem)
-    /// A location.
     case location(LocationItem)
-    /// A call event.
     case call(CallItem)
     /// An in-room verification request, as one system line that says who asked whom and how it came out (3.14.7); the
     /// flow's other events show nothing.
@@ -153,9 +151,7 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
     case gap(GapItem)
     /// The start of reachable history.
     case boundary(TimelineBoundary)
-    /// A day separator.
     case daySeparator(DaySeparatorItem)
-    /// The read marker.
     case readMarker
     /// The user's own message on its way (or failed), shown after the live end until its event is placed.
     case outgoing(OutgoingEchoItem)
@@ -312,7 +308,6 @@ nonisolated package enum DeleteRefusal: Sendable, Hashable {
 
 /// One person whose changed identity holds an own message back, as its failure line names them (DESIGN 3.12.2, C69).
 nonisolated package struct HeldPerson: Sendable, Equatable {
-    /// The person.
     package let user: UserId
     /// Their name in the room.
     package let name: UserText
@@ -322,7 +317,6 @@ nonisolated package struct HeldPerson: Sendable, Equatable {
     /// The replacement master key read by the held row. Send Anyway requires it for a named person.
     package let master: [UInt8]?
 
-    /// A person from their parts.
     package init(user: UserId, name: UserText, verified: Bool, master: [UInt8]? = nil) {
         self.user = user
         self.name = name
@@ -389,15 +383,12 @@ nonisolated package enum EchoMedia: Sendable, Equatable {
 /// When a timeline first showed an echo: the instant, which stands in for its `origin_server_ts` until the server places
 /// it, and that instant as the name row shows it.
 nonisolated package struct EchoStamp: Sendable, Hashable {
-    /// The instant.
     package let instant: ServerInstant
-    /// The time as shown.
     package let time: String
     /// The local day of `instant` in the user's calendar and time zone, which a thread's view names the time by
     /// ("Yesterday at 3:28 PM"); nil when the Gregorian calendar names no date for it.
     package let day: DayStamp?
 
-    /// A stamp from its parts.
     package init(instant: ServerInstant, time: String, day: DayStamp? = nil) {
         self.instant = instant
         self.time = time
@@ -407,17 +398,13 @@ nonisolated package struct EchoStamp: Sendable, Hashable {
 
 /// What every event row shows besides its content.
 nonisolated package struct EventHeader: Sendable, Equatable {
-    /// The event.
     package let event: EventId
-    /// The sender.
     package let sender: UserId
-    /// The sender's label.
     package let senderLabel: SenderLabel
     /// Whether the account sent it.
     package let authorship: Authorship
     /// `origin_server_ts`, display only.
     package let timestamp: ServerInstant
-    /// The time as shown.
     package var time: String
     /// The local day of `timestamp` in the user's calendar and time zone, which a thread's view names the time by
     /// ("Yesterday at 3:28 PM", C54); nil when the Gregorian calendar names no date for it or a header was built without
@@ -476,7 +463,6 @@ nonisolated package enum PinnedMark: Sendable, Hashable {
     /// It does, the list last changed by `pinner`.
     case pinned(by: Pinner)
 
-    /// Whether the event is pinned.
     package var isPinned: Bool {
         switch self {
         case .notPinned: false
@@ -510,7 +496,6 @@ nonisolated package struct RepliesSummary: Sendable, Hashable {
     /// Whether the thread has replies the user has not read.
     package let unread: ThreadUnreadMark
 
-    /// A summary from its parts.
     package init(repliers: [ThreadReplier], day: String, time: String, stamp: DayStamp? = nil, unread: ThreadUnreadMark = .read) {
         self.repliers = repliers
         self.day = day
@@ -531,7 +516,6 @@ nonisolated package enum PendingRedactionMark: Sendable, Hashable {
 
 /// Whether a reaction, edit or deletion of an event is held for want of a connection (DESIGN 3.12.3).
 nonisolated package enum HeldRelationMark: Sendable, Hashable {
-    /// None is.
     case none
     /// This one is.
     case held(HeldRelation)
@@ -565,7 +549,6 @@ nonisolated package enum MessageDisclosure: Sendable, Hashable {
     case collapsedUnverifiedDevice
 }
 
-/// A sender as shown.
 nonisolated package enum SenderLabel: Sendable, Hashable {
     /// The member's name alone (`PersonName`).
     case named(UserText)
@@ -593,7 +576,6 @@ nonisolated package enum EditMark: Sendable, Hashable {
 
 /// One reaction group.
 nonisolated package struct ReactionItem: Sendable, Hashable {
-    /// The key as shown.
     package let key: String
     /// How many reacted.
     package let count: Int64
@@ -636,7 +618,6 @@ nonisolated package enum ThreadMark: Sendable, Equatable {
 
 /// A text, notice, emote or server notice.
 nonisolated package struct MessageItem: Sendable, Equatable {
-    /// The header.
     package var header: EventHeader
     /// How the text is styled.
     package let style: MessageStyle
@@ -654,7 +635,6 @@ nonisolated package struct MessageItem: Sendable, Equatable {
     /// (DC 21.4). Editing the message compares against them, so the edit's outer `m.mentions` pings only the users
     /// it adds (ES 1.7.6).
     package let mentions: DocumentMentions
-    /// The event it replies to.
     package var reply: ReplyMark
     /// Which of its pills name the account's user and whether the push rules highlighted it (A123).
     package let mentionsOfYou: MentionsOfYou
@@ -678,7 +658,6 @@ nonisolated package struct MentionsOfYou: Sendable, Equatable {
     /// the badge says it instead (`KeywordHighlights.marked(in:)`).
     package let keywords: [String]
 
-    /// The facts from their parts.
     package init(pills: OwnPills, highlight: PushHighlight, roomPill: RoomMention = .absent, keywords: [String] = []) {
         self.pills = pills
         self.highlight = highlight
@@ -832,7 +811,6 @@ nonisolated package enum MissingEvent: Sendable, Hashable {
 
 /// An image, video, audio clip, file or sticker.
 nonisolated package struct MediaItem: Sendable, Equatable {
-    /// The header.
     package var header: EventHeader
     /// Which kind.
     package let kind: MediaKind
@@ -860,7 +838,6 @@ nonisolated package struct MessageCaption: Sendable, Equatable {
     package let mentions: DocumentMentions
 }
 
-/// A kind of media.
 nonisolated package enum MediaKind: Sendable, Hashable {
     /// `m.image`.
     case image
@@ -874,21 +851,17 @@ nonisolated package enum MediaKind: Sendable, Hashable {
     case sticker
 }
 
-/// A location.
 nonisolated package struct LocationItem: Sendable, Equatable {
-    /// The header.
     package var header: EventHeader
     /// The description.
     package let body: UserText
     /// The `geo:` URI.
     package let geoUri: String
-    /// The event it replies to.
     package var reply: ReplyMark
 }
 
 /// A call event.
 nonisolated package struct CallItem: Sendable, Equatable {
-    /// The header.
     package var header: EventHeader
     /// The call the event belongs to (its `call_id`), which tells the row of the call under way from an older call's.
     package let call: CallID
@@ -905,7 +878,6 @@ nonisolated package enum CallEventKind: Sendable, Hashable {
     case ignored(CallMedia, IgnoredCallReason)
     /// The call was answered.
     case answered
-    /// The call ended.
     case ended
     /// The call was declined.
     case rejected
@@ -921,21 +893,16 @@ nonisolated package enum IgnoredCallReason: Sendable, Hashable {
     case forAnotherMember(UserId)
 }
 
-/// A call's media.
 nonisolated package enum CallMedia: Sendable, Hashable {
     /// Audio only.
     case voice
-    /// With video.
     case video
 }
 
 /// A poll's start with its results as the card shows them (DESIGN C44, MSC3381).
 nonisolated package struct PollItem: Sendable, Equatable {
-    /// The header.
     package var header: EventHeader
-    /// The question's text.
     package let question: UserText
-    /// The event it replies to.
     package var reply: ReplyMark
     /// The answers in the poll's order, at most `PollTally.answerLimit` (MSC3381 truncates the rest).
     package var answers: [PollItemAnswer] = []
@@ -949,7 +916,6 @@ nonisolated package struct PollItem: Sendable, Equatable {
     /// row was read without results.
     package var faces: [String: [PollVoter]] = [:]
 
-    /// Whether the poll has ended.
     package var hasEnded: Bool {
         if case .ended = tally?.state { true } else { false }
     }
@@ -978,10 +944,8 @@ nonisolated package struct PollItem: Sendable, Equatable {
 nonisolated package struct PollItemAnswer: Sendable, Equatable {
     /// The ID a response selects it by.
     package let id: String
-    /// Its text.
     package let text: UserText
 
-    /// An answer.
     package init(id: String, text: UserText) {
         self.id = id
         self.text = text
@@ -997,9 +961,7 @@ nonisolated package enum PollDisclosure: Sendable, Equatable {
     case undisclosed
 }
 
-/// A state change.
 nonisolated package struct StateChangeItem: Sendable, Equatable {
-    /// The header.
     package var header: EventHeader
     /// What changed.
     package let change: StateChange
@@ -1021,15 +983,10 @@ nonisolated package enum StateChange: Sendable, Equatable {
     case encryptionEnabled
     /// The room was created.
     case created
-    /// The join rules.
     case joinRules
-    /// The history visibility.
     case historyVisibility
-    /// The power levels.
     case powerLevels
-    /// The pinned events.
     case pinnedEvents
-    /// The canonical alias.
     case canonicalAlias
     /// The room was replaced by another (absent when the tombstone names none).
     case tombstone(RoomId?)
@@ -1059,7 +1016,6 @@ nonisolated package struct ServerACLChange: Sendable, Equatable {
     /// Whether servers addressed by an IP literal may take part, when that changed.
     package let ipLiterals: IPLiteralChange
 
-    /// A change from its parts.
     package init(baseline: ServerACLBaseline, notAllowed: [UserText], allowedAgain: [UserText], ipLiterals: IPLiteralChange) {
         self.baseline = baseline
         self.notAllowed = notAllowed
@@ -1101,7 +1057,6 @@ nonisolated package struct MembershipChange: Sendable, Equatable {
     /// The `reason` the content gives (a removal's, a ban's, a declined request's).
     package let reason: UserText?
 
-    /// A change from its parts.
     package init(subject: UserId, subjectName: UserText?, kind: MembershipChangeKind, reason: UserText?) {
         self.subject = subject
         self.subjectName = subjectName
@@ -1176,10 +1131,8 @@ nonisolated package enum MembershipChangeKind: Sendable, Hashable {
 nonisolated package struct ProfileChange: Sendable, Hashable {
     /// The display name.
     package let name: ProfileNameChange
-    /// The avatar.
     package let avatar: ProfileAvatarChange
 
-    /// A change from its parts.
     package init(name: ProfileNameChange, avatar: ProfileAvatarChange) {
         self.name = name
         self.avatar = avatar
@@ -1219,7 +1172,6 @@ nonisolated package struct CollapsedRun: Sendable, Equatable {
     /// Whether the timeline is showing the individual events under the summary.
     package var expanded = false
 
-    /// A run from its parts.
     package init(changes: [MembershipChange], hiddenEvents: Int, time: String, rows: [TimelineItem] = []) {
         self.changes = changes
         self.hiddenEvents = hiddenEvents
@@ -1248,9 +1200,7 @@ nonisolated package enum HistoryGap: Sendable, Hashable {
 
 /// A gap row.
 nonisolated package struct GapItem: Sendable, Hashable {
-    /// The gap.
     package let gap: HistoryGap
-    /// Its fill state.
     package let fill: GapFill
     /// The visible event preceding this gap, where the page includes one.
     package let after: ServerInstant?
@@ -1264,12 +1214,9 @@ nonisolated package struct GapItem: Sendable, Hashable {
 
 /// A day separator row.
 nonisolated package struct DaySeparatorItem: Sendable, Hashable {
-    /// The day.
     package let day: DayStamp
-    /// The day as shown.
     package let text: String
 
-    /// A separator of `day` shown as `text`.
     package init(day: DayStamp, text: String) {
         self.day = day
         self.text = text

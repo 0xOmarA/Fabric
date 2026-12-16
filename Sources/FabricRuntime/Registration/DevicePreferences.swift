@@ -15,7 +15,6 @@ package import FabricStore
 /// if case .known(.off) = try await preferences.backgroundDelivery() { stayDormant() }
 /// ```
 package actor DevicePreferences {
-    /// The database.
     private let database: SharedDatabase
     /// Where `agentStatusChanged` is posted.
     private let signals: any ProcessSignals

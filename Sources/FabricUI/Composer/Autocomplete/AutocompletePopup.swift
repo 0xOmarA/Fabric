@@ -15,7 +15,6 @@ package import FabricCore
 /// (`SurfacePresentation.offscreen`) the panel is filled and sized but never ordered, and the recorder notes each show
 /// and close.
 package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// The panel.
     package let panel: SuggestionPanel
     /// The list.
     package let table = NSTableView()
@@ -23,7 +22,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     private let list = NSScrollView()
     /// The panel's rounded surface.
     private let surface = ComposerFillView(fill: .suggestionFill, radius: SuggestionPlacement.radius, edge: .hairline)
-    /// The suggestions shown.
     package private(set) var suggestions: [AutocompleteSuggestion] = []
     /// The text typed after the trigger, which each row marks in its title.
     package private(set) var typed = ""
@@ -63,7 +61,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// The list's lines in order: a section's label before its first suggestion (C-424), then the suggestions.
     package private(set) var lines: [AutocompleteLine] = []
 
-    /// The titles shown.
     package var titles: [String] {
         suggestions.map(\.title)
     }
@@ -418,30 +415,23 @@ package final class AutocompleteRowView: NSTableRowView {
 package final class SuggestionCell: ProgrammaticView, PointerHoverable {
     /// The row's leading inset.
     package static let inset = CompactListRowVariant.completionInset
-    /// The picture's side.
     package static let picture = CompactListRowVariant.pictureSide
-    /// The picture to the title.
     package static let pictureGap = CompactListRowVariant.completionGap
     /// Slack's emoji row holds its keycap further from the trailing edge than a person's row.
     package static let emojiKeycapTrailing: CGFloat = 32
-    /// The title to the detail.
     package static let detailGap = CompactListRowVariant.completionGap
-    /// The title's font.
     package static let titleFont = FabricFont.font(size: SuggestionPlacement.titleSize, weight: .regular, design: .standard)
     /// A command's app name on its second line, bold as Slack sets it.
     package static let appNameFont = FabricFont.font(size: SuggestionPlacement.detailSize, weight: .bold, design: .standard)
     /// A mention's name, bold as Slack sets a member's or `@here`'s.
     package static let mentionTitleFont = FabricFont.font(size: SuggestionPlacement.titleSize, weight: .bold, design: .standard)
-    /// The detail's font.
     package static let detailFont = FabricFont.font(size: SuggestionPlacement.detailSize, weight: .regular, design: .standard)
 
-    /// The suggestion shown.
     package let suggestion: AutocompleteSuggestion
     /// The text typed, marked in the title.
     package private(set) var typed: String
     /// The title.
     package var label: NSTextField { content.title }
-    /// The detail.
     package var detail: NSTextField { content.detail }
     /// The emoji, for an emoji row.
     package let emoji: NSTextField

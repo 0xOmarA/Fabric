@@ -161,7 +161,6 @@ private struct PolicyShareRow: Sendable, Equatable, SQLRowDecodable {
     /// The withheld code, for withheld rows.
     let code: String?
 
-    /// A row from its parts.
     init(state: Int64, fromIndex: Int64, code: String?) {
         self.state = state
         self.fromIndex = fromIndex
@@ -178,7 +177,6 @@ private struct PolicyShareRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads of the policy cases' sessions.
 private enum PolicyShares {
-    /// The share row of `device` in `session`.
     static func row(of device: DeviceId, in session: OutboundSessionRef, unit: EncryptionUnit) async throws -> PolicyShareRow? {
         try await unit.core.read { txn throws(StoreFailure) in
             try txn.query(policyShareQuery, Parameters(session.sessionId.rawValue, device.rawValue)).first

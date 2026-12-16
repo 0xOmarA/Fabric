@@ -61,7 +61,6 @@ struct EncryptionChangeFailedCompositionTests {
         #expect(retries.map(\.unencrypted) == [true], "Send… carries the person's yes to sending unencrypted")
     }
 
-    /// Cancelling the question sends nothing.
     @Test func cancellingTheQuestionSendsNothing() async throws {
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])

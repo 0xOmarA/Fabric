@@ -14,7 +14,6 @@ package struct DirectChatReads: AgentReadable {
     /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
-    /// The reads over `scope`.
     package init(scope: AccountReadScope) {
         self.scope = scope
     }

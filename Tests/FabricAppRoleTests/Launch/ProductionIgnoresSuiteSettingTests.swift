@@ -22,7 +22,6 @@ struct ProductionIgnoresSuiteSettingTests {
         /// The arguments of both the copy with it and the copy without it.
         let base: [String]
 
-        /// A setting from its parts.
         init(_ name: String, environment: [String: String] = [:], arguments: [String] = [], base: [String] = []) {
             self.name = name
             self.environment = environment

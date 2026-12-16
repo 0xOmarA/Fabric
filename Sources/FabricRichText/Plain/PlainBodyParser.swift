@@ -9,7 +9,6 @@
 /// PlainBodyParser.document(from: "one\ntwo\n\nthree")   // paragraph [one, br, two], paragraph [three]
 /// ```
 enum PlainBodyParser {
-    /// The document of a plain body.
     static func document(from body: String) -> RichDocument {
         // Most messages are one line. Still scan that line for links, mentions and blank bodies.
         if !body.utf8.contains(UInt8(ascii: "\n")), !body.utf8.contains(UInt8(ascii: "\r")) {

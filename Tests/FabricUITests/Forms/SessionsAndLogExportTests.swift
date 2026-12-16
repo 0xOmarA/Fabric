@@ -17,7 +17,6 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     private let listings: Mutex<[DeviceListing]>
     /// What a sign-out answers; it may ask the responder first.
     private let signOutAnswer: @Sendable (any UIAResponder) async -> DeviceManagementOutcome
-    /// What a rename answers.
     private let renameAnswer: @Sendable () async -> DeviceManagementOutcome
     /// What an answer to the old-sessions offer answers.
     private let offerAnswer: @Sendable () async -> DeviceManagementOutcome
@@ -67,7 +66,6 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
         management
     }
 
-    /// Reads a device back.
     func readBack(_ device: DeviceId) async -> DeviceReading {
         log.withLock { $0.append("readBack \(device.rawValue)") }
         return reading
@@ -114,7 +112,6 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
 
 /// A log exporter that answers as scripted.
 final class ScriptedLogExporter: LogExporting, Sendable {
-    /// What an export answers.
     private let answer: @Sendable () async -> LogExportOutcome
     /// The destinations asked for.
     private let log = Mutex<[URL]>([])

@@ -100,6 +100,5 @@ struct AgeEvidence: Sendable {
 
 /// An age already recorded in a `call` row, absent when the server omitted it.
 struct RecordedAge: Sendable, Equatable {
-    /// The recorded milliseconds.
     let milliseconds: Int64?
 }

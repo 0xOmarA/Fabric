@@ -11,7 +11,6 @@ struct OperationLocalSteps {
     /// The kind's context.
     let context: IdentityOperationContext
 
-    /// Runs `step`.
     func run(_ step: IdentityOperationStep, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {

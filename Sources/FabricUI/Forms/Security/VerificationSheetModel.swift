@@ -5,7 +5,6 @@ package import FabricPresentation
 /// Records a verification action for the owner to apply (EI 1.34): the UI writes the command into the inbox from
 /// any process, and the owner's import changes the flow, so the sheet sees the effect as a new phase.
 nonisolated package protocol VerificationActing: Sendable {
-    /// Submits `action` for `flow`.
     func submit(_ action: VerificationAction, to flow: FlowID) async -> VerificationSubmission
 }
 
@@ -27,12 +26,9 @@ nonisolated package enum VerificationSubmissionFailure: Sendable, Equatable {
 
 /// The two facts of a flow the sheet needs: which flow it is and which phase it is in.
 nonisolated package struct VerificationFlowSnapshot: Sendable, Equatable {
-    /// The flow.
     package let id: FlowID
-    /// Its phase.
     package let phase: VerificationPhase
 
-    /// A snapshot of `id` in `phase`.
     package init(id: FlowID, phase: VerificationPhase) {
         self.id = id
         self.phase = phase
@@ -141,7 +137,6 @@ nonisolated package struct VerificationSubject: Sendable, Equatable {
     }
 }
 
-/// What the verification sheet shows.
 nonisolated package struct VerificationSheetState: Sendable, Equatable {
     /// The screen of the flow's phase.
     package let step: VerificationStep
@@ -171,7 +166,6 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
     /// How long an action may wait for the flow to react.
     package static let responseWait = Duration.seconds(15)
 
-    /// The flow shown.
     private var flow: VerificationFlowSnapshot
     /// Records the actions.
     private let gateway: any VerificationActing
@@ -208,7 +202,6 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         settles(on: tasks)
     }
 
-    /// The flow the sheet shows.
     package var flowID: FlowID {
         flow.id
     }

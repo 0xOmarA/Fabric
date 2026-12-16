@@ -116,7 +116,6 @@ package struct AccessControlApplier: Sendable {
 
 /// What the applier did with one request (agent access 11).
 package struct ControlDecision: Sendable, Hashable {
-    /// The request.
     package let id: ControlRequestID
     /// What happened.
     package let verdict: ControlVerdict

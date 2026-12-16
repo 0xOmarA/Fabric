@@ -12,10 +12,6 @@ internal import FabricSync
 /// not what it edits), nothing is placed, so the window reads no rows and the model asks DC, which fetches the original
 /// (`PaginationDemand.focus`), rather than centring the edit, which renders no row of its own. One step only: the
 /// original of an edit is never followed further.
-///
-/// ```swift
-/// let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
-/// ```
 nonisolated enum FocusResolution {
     /// The event a window around `event` in `room` centres and where it is placed, or `nil` when it is not placed: for
     /// an edit of an event of the room, when that original is not placed; for any other event, when the event is not.

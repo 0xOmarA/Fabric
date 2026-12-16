@@ -74,7 +74,6 @@ struct FetchedEventDecryptionTests {
 struct HandedEvent: Sendable, Equatable {
     /// The container room.
     let room: RoomId
-    /// The event.
     let event: EventId
 }
 

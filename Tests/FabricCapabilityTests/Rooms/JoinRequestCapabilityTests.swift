@@ -103,9 +103,7 @@ struct JoinRequestCapabilityTests {
 
 /// An answer to a request to join.
 enum RequestAnswer {
-    /// Approve.
     case approve
-    /// Decline.
     case decline
 }
 

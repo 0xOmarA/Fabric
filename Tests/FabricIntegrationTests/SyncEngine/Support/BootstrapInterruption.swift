@@ -141,7 +141,6 @@ enum UnitLimit: Sendable, Equatable {
 /// job's task at its limit: the job checks its cancellation before the next unit, so it stops after exactly that
 /// many units, as a process killed right after that commit would.
 final class CancelAfterUnits: SyncObserver {
-    /// The limit.
     private let limit: UnitLimit
     /// The units so far and the task to cancel.
     private let state = Mutex(CancelState())

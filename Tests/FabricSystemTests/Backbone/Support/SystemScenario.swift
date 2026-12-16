@@ -347,7 +347,6 @@ enum CatchUpRooms {
         return (0..<count).compactMap { results[$0] }
     }
 
-    /// The timelines of `rooms`.
     static func timelines(of rooms: [RoomId], account: SystemAccount, through host: SystemHost) async throws -> [[TimelineEntry]] {
         var timelines: [[TimelineEntry]] = []
         for room in rooms {
@@ -359,7 +358,6 @@ enum CatchUpRooms {
 
 /// A result of the parallel builder with the index it belongs to.
 private struct Indexed<Value: Sendable>: Sendable {
-    /// The index.
     let index: Int
     /// The result.
     let value: Value
@@ -367,7 +365,6 @@ private struct Indexed<Value: Sendable>: Sendable {
 
 /// Another Mac's data root and notification center.
 struct TestMac: Sendable {
-    /// The data root.
     let root: URL
     /// The shared notification-center journal of its hosts.
     let center: URL

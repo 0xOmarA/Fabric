@@ -202,7 +202,6 @@ private struct SlotWaiter {
 
 /// A waiter that was granted a slot by a release.
 private struct GrantedWaiter {
-    /// The grant.
     let grant: SlotGrant
     /// How to start it.
     let resumer: TrackedResumer<SlotWaitResult, Never>
@@ -229,7 +228,6 @@ private struct SlotPool {
     /// The class the pool serves.
     private var rateClass: RateClass { key.rateClass }
 
-    /// Slots in use.
     var runningCount: Int { mainRunning.count + prefetchRunning.count }
 
     /// Callers still queued for a slot.
@@ -335,7 +333,6 @@ private struct SlotPool {
         return .main
     }
 
-    /// Takes a slot in `lane` for `ticket`.
     private mutating func take(_ lane: SlotLane, ticket: Int) -> SlotGrant {
         switch lane {
         case .main: mainRunning.insert(ticket)
@@ -367,6 +364,5 @@ private struct SlotPool {
 private struct EligibleWaiter {
     /// Its index in the queue.
     let index: Int
-    /// The lane it takes.
     let lane: SlotLane
 }

@@ -14,7 +14,6 @@ package import FabricCore
 /// let schedule = TokenSchedule(lifetime: tokens.lifetime, issuedAt: tokens.issuedAt)
 /// ```
 package struct IssuedTokens: Sendable, Equatable {
-    /// The access token.
     package let access: AccessToken
     /// The refresh token, when the server issued one.
     package let refresh: RefreshTokenGrant

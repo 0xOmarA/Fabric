@@ -106,7 +106,6 @@ struct ConfirmationState: TokenState {
     /// 16 random bytes.
     let nonce: [UInt8]
 
-    /// A state from its parts.
     init(arguments: [UInt8], answered: [String], asking: String, expires: Duration, epoch: [UInt8], nonce: [UInt8]) {
         self.arguments = arguments
         self.answered = answered
@@ -160,7 +159,6 @@ struct StepRequestState: TokenState {
     /// SHA-256 of the call's decoded input.
     let arguments: [UInt8]
 
-    /// A state from its parts.
     init(step: [UInt8], arguments: [UInt8]) {
         self.step = step
         self.arguments = arguments
@@ -212,9 +210,7 @@ enum ConfirmationForm {
 
 /// How the user answered a confirmation's form.
 enum ConfirmationAnswer: Sendable, Hashable {
-    /// Accepted.
     case accepted
-    /// Declined.
     case declined
     /// Cancelled or dismissed without a choice.
     case dismissed

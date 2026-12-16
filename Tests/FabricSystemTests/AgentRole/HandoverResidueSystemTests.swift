@@ -135,11 +135,8 @@ struct HandoverRounds {
         "loop.restrictionRelease.deadline on continuous in 3600.0 seconds",
     ]
 
-    /// The agent.
     let agent: RigHost
-    /// Its account.
     let account: RigAccount
-    /// The rig.
     let rig: HostRig
     /// Alice's counterpart.
     let bob: InProcessPeer

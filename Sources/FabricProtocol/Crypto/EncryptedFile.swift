@@ -71,7 +71,6 @@ package struct EncryptedFile: JSONCodable, Sendable, Hashable {
 package struct EncryptedFileKey: JSONCodable, Sendable, Hashable {
     /// The key type, `oct` for AES, when given.
     package var keyType: JWKKeyType?
-    /// The algorithm the key is for.
     package var algorithm: JWKAlgorithm
     /// The key bytes as URL-safe unpadded Base64, held as a secret: nothing prints it.
     package var k: AttachmentKeyText
@@ -160,7 +159,6 @@ package enum AttachmentVersion: OpenStringEnum {
     /// The known versions.
     package static var knownCases: [AttachmentVersion] { [.v2] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .v2: "v2"
@@ -176,10 +174,8 @@ package enum JWKKeyType: OpenStringEnum {
     /// A key type Fabric does not know.
     case unknown(String)
 
-    /// The known key types.
     package static var knownCases: [JWKKeyType] { [.oct] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .oct: "oct"
@@ -195,10 +191,8 @@ package enum JWKAlgorithm: OpenStringEnum {
     /// An algorithm Fabric does not know.
     case unknown(String)
 
-    /// The known algorithms.
     package static var knownCases: [JWKAlgorithm] { [.a256ctr] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .a256ctr: "A256CTR"

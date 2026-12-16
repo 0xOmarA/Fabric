@@ -257,7 +257,6 @@ package final class CommitLatch: Sendable {
 
 /// One recipient of a commit record.
 private protocol FeedSink: AnyObject, Sendable {
-    /// Whether it wants the record.
     func wants(_ record: CommitRecord) -> Bool
     /// Takes the record, outside the feed's lock.
     func deliver(_ record: CommitRecord)
@@ -290,7 +289,6 @@ private struct FeedMailboxes: Sendable {
 private struct SubscriberCountWaiter: Sendable {
     /// The number it waits for.
     let count: Int
-    /// Its wait.
     let resumer: TrackedResumer<ActivityWaitEnd, Never>
 }
 

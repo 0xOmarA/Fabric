@@ -61,7 +61,6 @@ struct CenteredTextTests {
         /// Holding text with the keyboard in it.
         case filledFocused
 
-        /// The state's name in the test's arguments.
         var testDescription: String { "\(self)" }
         /// Whether the field holds text.
         var filled: Bool { self == .filled || self == .filledFocused }

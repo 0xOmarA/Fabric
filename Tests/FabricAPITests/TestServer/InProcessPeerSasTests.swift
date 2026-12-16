@@ -255,11 +255,9 @@ enum SasTie: Sendable, CaseIterable, CustomTestStringConvertible {
 struct TiedPeers {
     /// The requester.
     let first: InProcessPeer
-    /// Its account.
     let firstAccount: ModelAccount
     /// The responder.
     let second: InProcessPeer
-    /// Its account.
     let secondAccount: ModelAccount
 
     /// The account whose start the spec ignores when both start: the larger user ID by its bytes, or between two

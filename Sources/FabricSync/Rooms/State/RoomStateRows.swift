@@ -7,7 +7,6 @@ package import FabricStore
 
 /// A one-column commit counter.
 struct CommitRow: Sendable, SQLRowDecodable {
-    /// The commit.
     let commit: CommitSeq
 
     /// Decodes the counter; a negative value is `corruptRow(.outOfRange)`.
@@ -76,7 +75,6 @@ struct StateContentRow: Sendable, SQLRowDecodable {
 
 /// A one-column membership code.
 struct MembershipRow: Sendable, SQLRowDecodable {
-    /// The membership.
     let membership: Membership
 
     /// Decodes the code.
@@ -87,12 +85,10 @@ struct MembershipRow: Sendable, SQLRowDecodable {
 
 /// One member of a room's index.
 package struct MemberRecord: Sendable, Hashable, SQLRowDecodable {
-    /// The member.
     package let user: UserId
     /// The membership its current member event states.
     package let membership: Membership
 
-    /// A member from its parts.
     package init(user: UserId, membership: Membership) {
         self.user = user
         self.membership = membership

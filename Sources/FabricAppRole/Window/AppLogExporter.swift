@@ -13,7 +13,6 @@ nonisolated package struct AppLogExporter: LogExporting {
     /// The exchange with the agent.
     package let exchange: AppLogExport
 
-    /// An exporter over `exchange`.
     package init(_ exchange: AppLogExport) {
         self.exchange = exchange
     }

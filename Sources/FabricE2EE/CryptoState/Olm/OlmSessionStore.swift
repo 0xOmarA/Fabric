@@ -17,7 +17,6 @@ package import FabricStore
 /// // the ciphertext is committed with `watermark` in this transaction and released only after it
 /// ```
 package enum OlmSessionStore {
-    /// The session with `id`.
     package static func session<Source: CryptoStateSource & ~Copyable>(
         _ id: OlmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> OlmSessionLookup {
@@ -128,7 +127,6 @@ package struct StoredOlmSession: Sendable, CustomReflectable {
     /// The row version, +1 on every state write.
     package let rowVersion: RowVersion
 
-    /// The session ID.
     package var sessionId: OlmSessionId { state.sessionId }
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
@@ -204,7 +202,6 @@ private enum SessionUpdate: E2EEStatement {
     /// Sealed state and session ID.
     typealias Bindings = Parameters<SealedBlob, String>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .encrypted:

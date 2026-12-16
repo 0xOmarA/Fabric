@@ -193,7 +193,6 @@ struct MediaViewerRenders {
         return outputs
     }
 
-    /// The event of a media row.
     static func event(of row: TimelineItem) -> EventId? {
         if case .media(let media) = row.content {
             return media.header.event

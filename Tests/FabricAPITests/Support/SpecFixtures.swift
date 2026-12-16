@@ -66,15 +66,12 @@ enum SpecFixtures {
     }
 
     struct Example {
-        /// The spec `operationId`.
         let operation: OperationID
         /// `request` or `response`.
         let kind: String
-        /// The status of a response example.
         let status: Int?
         /// The example's name in the YAML.
         let name: String
-        /// The example value.
         let value: JSONValue
     }
 

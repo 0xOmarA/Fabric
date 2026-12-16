@@ -10,7 +10,6 @@ import Testing
 struct GenerationTests {
     /// The sender.
     static let alice = try! UserId("@alice:example.org")
-    /// The room.
     static let room = try! RoomId("!busy:example.org")
     /// Two days in milliseconds: old enough to be summarised only.
     static let twoDays: Int64 = 2 * 24 * 60 * 60 * 1_000
@@ -23,7 +22,6 @@ struct GenerationTests {
         try await fixture.sync(room, events, origin: LedgerOrigins.catchUp(since: since))
     }
 
-    /// The presented rows of summary generation `generation`.
     static func summaryRows(_ rows: [PresentedNotification], generation: Int64) -> [PresentedNotification] {
         rows.filter { row in
             guard case .summary(_, let found)? = try? row.row.identifier.parts.subject else {

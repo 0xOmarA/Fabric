@@ -17,9 +17,7 @@ import Testing
 /// registers an agent's message sends (a direct chat's creation with its first message among them) before submitting
 /// them and marks them submitted after, and nothing else.
 struct SentNoticesTests {
-    /// The account.
     private static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-    /// The client.
     private static let client = try! ClientKey(bytes: Array(repeating: 7, count: 16))
     /// The conversation "Design".
     private static let design = try! RoomId("!design:example.org")
@@ -321,13 +319,11 @@ private final class SendStatuses: SendStatusSource {
 private struct SendState: Sendable {
     /// The statuses by command.
     var readings: [CommandID: SendReading] = [:]
-    /// The listeners by account.
     var listeners: [AccountKey: [TrackedStream<Void>.Continuation]] = [:]
 }
 
 /// One choice for every client and account.
 private struct FixedChoices: SendNoticeChoices {
-    /// The choice.
     let choice: SendNoticeChoice
 
     /// `choice`.

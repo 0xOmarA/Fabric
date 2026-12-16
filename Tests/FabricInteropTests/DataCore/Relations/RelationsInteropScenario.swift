@@ -33,11 +33,8 @@ struct RelationsInteropScenario {
     let alice: TestAccount
     /// Alice's nio client.
     let nio: NioPeer
-    /// Bob.
     let bob: TestAccount
-    /// Carol.
     let carol: TestAccount
-    /// The room.
     let room: RoomId
     /// The timestamps the scenario gave the events it sent.
     let stamps: SentStamps
@@ -167,7 +164,6 @@ final class SentStamps: Sendable {
 
 /// One event the scenario sent and the timestamp it gave it.
 struct SentStamp: Sendable, Hashable {
-    /// The event.
     let event: EventId
     /// Its `origin_server_ts`.
     let timestamp: Int64
@@ -175,9 +171,7 @@ struct SentStamp: Sendable, Hashable {
 
 /// One served event's type and `origin_server_ts`.
 struct ServedStamp: Sendable, Hashable {
-    /// The event.
     let event: EventId
-    /// Its type.
     let type: String
     /// Its `origin_server_ts`.
     let timestamp: Int64

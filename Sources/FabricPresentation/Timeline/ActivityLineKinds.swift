@@ -32,7 +32,6 @@ nonisolated package enum ActivityLines {
         }
     }
 
-    /// The kind of a state change line read by `account`.
     static func kind(of change: StateChange, sender: UserId, account: UserId) -> ActivityLineKind? {
         switch change {
         case .membership(let membership):

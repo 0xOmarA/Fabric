@@ -65,7 +65,6 @@ package enum RateDecision: Sendable, Hashable {
 private struct ClientBuckets {
     /// When the client last took, for eviction.
     var lastSeen: ContinuousClock.Instant
-    /// The buckets by class.
     var buckets: [AccessRateClass: TokenBucket]
 }
 

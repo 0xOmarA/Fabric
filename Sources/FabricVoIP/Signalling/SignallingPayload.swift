@@ -232,9 +232,7 @@ package enum InviteTarget: Sendable, Hashable {
 
 /// The type and content of one call event, ready for the room-send path.
 package struct CallEventDraft: Sendable, Equatable {
-    /// The event type.
     package let type: String
-    /// The content object.
     package let content: JSONValue
 }
 

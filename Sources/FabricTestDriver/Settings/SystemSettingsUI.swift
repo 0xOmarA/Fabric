@@ -17,7 +17,6 @@ internal import FabricTestChannel
 /// read back. A row or page that is missing counts as absent only when the pane shows one of its own landmark texts, so
 /// a pane that did not load is a failure, never an absence.
 enum SystemSettingsUI {
-    /// System Settings' bundle identifier.
     static let bundleIdentifier = "com.apple.systempreferences"
 
     /// The Login Items & Extensions pane.
@@ -541,7 +540,6 @@ private struct StyleRadio {
 private struct StylePopUp {
     /// The element.
     let node: AXNode
-    /// The style it shows.
     let style: AlertStyle
 }
 

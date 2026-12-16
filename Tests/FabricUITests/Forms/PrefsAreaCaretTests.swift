@@ -74,7 +74,6 @@ struct PrefsAreaCaretTests {
 
     /// The area's text, kept outside the view.
     @MainActor final class Text_ {
-        /// The text.
         var value = ""
     }
 }

@@ -150,7 +150,6 @@ struct ServingStandingTests {
 
 /// A standing source answering one settable reading.
 private final class FixedStanding: AgentStandingSource {
-    /// The reading.
     private let reading: Mutex<StandingRead>
 
     /// A source answering `reading`.
@@ -175,9 +174,7 @@ private struct StandingRow: Sendable, CustomStringConvertible {
     let stamp: StampReading
     /// Background delivery.
     let delivery: PreferenceReading
-    /// Agent access.
     let access: AgentAccessReading
-    /// The account set.
     let accounts: AccountPresence
     /// Whether the stamp names this copy.
     let own: Bool

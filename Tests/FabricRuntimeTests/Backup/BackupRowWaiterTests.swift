@@ -364,7 +364,6 @@ enum SyncedAccountData: E2EEStatement {
     /// The type and the content bytes.
     typealias Bindings = Parameters<String, [UInt8]>
 
-    /// The SQL.
     var sql: StaticString {
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 0)

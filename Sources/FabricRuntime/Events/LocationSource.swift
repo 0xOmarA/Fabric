@@ -88,10 +88,6 @@ nonisolated package enum LocationFailure: Sendable, Hashable {
 
 /// A source that always answers the same: the given fix, refusal or failure. It never asks the system, so tests and the
 /// test host send a location without a permission prompt.
-///
-/// ```swift
-/// let source = FixedLocationSource(.fix(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35)))
-/// ```
 nonisolated package struct FixedLocationSource: LocationSource {
     /// The answer to every fix.
     private let outcome: LocationFixOutcome

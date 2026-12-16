@@ -13,7 +13,6 @@ import Testing
 struct ResponseCollectorCensusTests {
     /// The collector's held bytes.
     private static let held = CensusName("net.responseBody")
-    /// Open files.
     private static let files = CensusMeasure.live(CensusName("files.open"))
 
     /// A body below the threshold is held byte for byte while it arrives and released when it finishes in memory.

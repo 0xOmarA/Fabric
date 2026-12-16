@@ -15,7 +15,6 @@ package enum Connectivity: Sendable, Hashable {
 
 /// One connectivity change of one homeserver.
 package struct ConnectivityChange: Sendable, Hashable {
-    /// The homeserver.
     package let homeserver: HomeserverURL
     /// Its new state.
     package let connectivity: Connectivity

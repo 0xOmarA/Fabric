@@ -11,7 +11,6 @@ import Testing
 struct ComposerPasteboardTests {
     /// A pasteboard of the test's own, released when the test ends.
     final class TestPasteboard {
-        /// The pasteboard.
         let board = NSPasteboard(name: NSPasteboard.Name("app.fabric.test.composer.\(UUID().uuidString)"))
 
         /// Releases the pasteboard.

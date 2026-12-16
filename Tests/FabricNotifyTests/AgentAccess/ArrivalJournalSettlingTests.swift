@@ -13,7 +13,6 @@ import Testing
 /// message gets it once, when it is known.
 @Suite(.scratchDirectory)
 struct ArrivalJournalSettlingTests {
-    /// The room.
     static let room = try! RoomId("!settling:example.org")
 
     /// Seeds 1 to 10: 60 random steps each of placements (a third with an undecided highlight, a third waiting for a

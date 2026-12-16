@@ -22,7 +22,6 @@ internal import os
 package final class ActivityLinesSettingsPane {
     /// The section's model.
     package let model: ActivityLinesSettingsModel
-    /// The account's session.
     private let session: AccountSession
     /// The section's background work.
     private let tasks: ModelTasks

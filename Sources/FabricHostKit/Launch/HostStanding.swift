@@ -155,7 +155,6 @@ struct HostStanding: Sendable {
     /// What an idle host's runtime owns: nothing, posting nothing.
     private static let idlePlan = OwnershipPlan(scope: .only([]), posting: .silent)
 
-    /// Reports the dormancy.
     private func report(_ reason: AgentDormancy) {
         let name =
             switch reason {
@@ -180,7 +179,6 @@ struct HostStanding: Sendable {
 /// The host's standing source: `AgentStanding`'s stampless table, except that a host with background delivery on and no
 /// account runs (`wanted`), so a `provision` line can sign one in.
 struct HostStandingSource: AgentStandingSource {
-    /// The preferences.
     let preferences: DevicePreferences
     /// The account rows.
     let registry: AccountRegistry

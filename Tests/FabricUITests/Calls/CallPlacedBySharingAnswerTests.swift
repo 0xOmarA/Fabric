@@ -9,7 +9,6 @@ import Testing
 /// placed by sharing is answered with the microphone and no camera, a video call with the pinned camera.
 @MainActor
 @Suite struct CallPlacedBySharingAnswerTests {
-    /// The camera the user pinned.
     nonisolated private static let pinned = CameraChoice.pinned(uniqueID: "camera-7")
 
     /// An invite whose metadata lists only an `m.screenshare` stream is answered with one `m.usermedia` stream of the
@@ -63,7 +62,6 @@ import Testing
 struct AnswerCase: Sendable, CustomTestStringConvertible {
     /// The purposes its streams are described with, one stream each.
     let purposes: [StreamPurpose]
-    /// The capture plan of the answer.
     let plan: CapturePlan
 
     /// The purposes, for the test report.

@@ -283,7 +283,6 @@ enum CorpusSeedCase: Sendable, CustomTestStringConvertible {
 
 /// A group's seeding: the manifest and what Fabric's store lacks of it.
 struct SeededGroup {
-    /// What the corpus seeded.
     let manifest: CorpusManifest
     /// The expectations the store does not meet.
     let unmet: [CorpusRow: [CorpusExpectation]]

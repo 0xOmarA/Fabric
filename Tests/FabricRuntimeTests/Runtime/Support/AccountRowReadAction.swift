@@ -48,7 +48,6 @@ final class AccountRowReadAction: Sendable {
         }
     }
 
-    /// Records that the action ended.
     fileprivate func ended() {
         state.withLock { $0.actionEnded = true }
     }
@@ -84,6 +83,5 @@ private struct RowReadActionState: Sendable {
     var action: (@Sendable () async -> Void)?
     /// The row reads started.
     var rowReads = 0
-    /// Whether the action ended.
     var actionEnded = false
 }

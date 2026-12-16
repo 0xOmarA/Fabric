@@ -133,7 +133,6 @@ package enum SessionKeyCoding {
         return exported.base64.withSecretBytes { String(decoding: $0, as: UTF8.self) }
     }
 
-    /// The text session ID of `stored`.
     private static func sessionText(of stored: StoredInboundSession) throws(SessionKeyCodingError) -> FabricCore.MegolmSessionId {
         do {
             return try FabricCore.MegolmSessionId(stored.state.sessionId.value)
@@ -162,9 +161,7 @@ package struct SessionKeyCopy: Sendable, CustomReflectable {
 
 /// A decoded copy with the room the format files it under. Unloggable: it holds the ratchet.
 package struct RoomSessionKeyCopy: Sendable, CustomReflectable {
-    /// The room.
     package let room: RoomId
-    /// The copy.
     package let copy: SessionKeyCopy
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).

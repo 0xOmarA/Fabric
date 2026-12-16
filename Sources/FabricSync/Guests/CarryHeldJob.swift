@@ -19,10 +19,6 @@ internal import os
 /// value, so until its `owner.lock` is free the chunk fails as transient and waits out the backoff. A source that can
 /// never be read is recorded like a finished one. App only, member owners only, priority 3. The debug crash point
 /// `carryHeld.afterRead` sits between a source's read and the transaction that applies it (a kill during the carry).
-///
-/// ```swift
-/// try jobs.register(CarryHeldJob(account: me, kinds: kinds, sources: heldSources))
-/// ```
 package struct CarryHeldJob: DeferredJob {
     /// `sync.carryHeld`.
     package static let name = JobName("sync.carryHeld")
@@ -115,7 +111,6 @@ package struct CarryHeldJob: DeferredJob {
         return .progressed(processed: applied)
     }
 
-    /// Whether the store holds `room` as joined.
     private static func isJoined(_ room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
             return false
@@ -137,7 +132,6 @@ package protocol HeldValueSources: Sendable {
 
 /// What opening a held-value source found.
 package enum HeldSourceOpening: Sendable {
-    /// Its readers.
     case readers(ReaderPool)
     /// Not now; the chunk fails as transient.
     case notNow
@@ -147,11 +141,9 @@ package enum HeldSourceOpening: Sendable {
 
 /// What a retired guest store held.
 package struct CarriedValues: Sendable {
-    /// The source.
     let source: AccountKey
     /// Its held markers.
     let receipts: [CarriedMarker]
-    /// Its rooms marked unread.
     let markedUnread: [RoomId]
     /// Its held direct chats.
     let direct: [CarriedDirectChat]
@@ -159,7 +151,6 @@ package struct CarriedValues: Sendable {
 
 /// One held marker.
 struct CarriedMarker: Sendable {
-    /// The room.
     let room: RoomId
     /// The event the marker stands at.
     let event: EventId
@@ -171,13 +162,11 @@ struct CarriedMarker: Sendable {
 enum CarriedMarkerKind: Sendable {
     /// A read receipt of a kind in a thread.
     case read(OwnReceiptKind, MarkerThread)
-    /// The fully-read marker.
     case fullyRead
 }
 
 /// One held direct chat.
 struct CarriedDirectChat: Sendable {
-    /// The room.
     let room: RoomId
     /// The inviter it is listed under.
     let inviter: UserId
@@ -228,7 +217,6 @@ enum HeldValueReader {
 
 /// One held outbox row, by IDs.
 private struct CarriedOutboxRow: Sendable, SQLRowDecodable {
-    /// The room ID.
     let room: String
     /// The marker kind code.
     let kind: Int64
@@ -236,7 +224,6 @@ private struct CarriedOutboxRow: Sendable, SQLRowDecodable {
     let thread: Int64
     /// The thread root's event ID, for a thread receipt.
     let threadRoot: String?
-    /// The event ID.
     let event: String
 
     /// Decodes `room_id, kind, thread, root_event_id, event_id`.
@@ -264,7 +251,6 @@ private let carriedOutboxQuery: some StoreQuery<NoBindings, CarriedOutboxRow> = 
 
 /// One room's `m.marked_unread` document by room ID.
 private struct CarriedMarkedUnreadRow: Sendable, SQLRowDecodable {
-    /// The room ID.
     let room: String
     /// The document.
     let content: [UInt8]
@@ -285,7 +271,6 @@ private let carriedMarkedUnreadQuery: some StoreQuery<NoBindings, CarriedMarkedU
 
 /// One held direct chat by IDs.
 private struct CarriedDirectRow: Sendable, SQLRowDecodable {
-    /// The room ID.
     let room: String
     /// The inviter's user ID.
     let inviter: String

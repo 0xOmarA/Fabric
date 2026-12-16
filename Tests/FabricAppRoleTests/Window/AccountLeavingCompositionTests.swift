@@ -697,6 +697,5 @@ private struct HeldRecents: SearchPanelDirectory {
 /// How many registry reads reached the test's hook.
 @MainActor
 private final class ReadCount {
-    /// The count.
     var count = 0
 }

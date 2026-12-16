@@ -29,7 +29,6 @@ final class ScriptedEngine: CallMediaEngine {
         state.withLock { $0.operations }
     }
 
-    /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
             state.next += 1
@@ -101,7 +100,6 @@ final class ScriptedEngine: CallMediaEngine {
         return events.stream
     }
 
-    /// Records the end.
     func end(_ session: MediaSessionID) async {
         state.withLock { $0.ended.append(session) }
     }

@@ -27,7 +27,6 @@ package struct CryptoIngest: Sendable {
     /// To-device events of this many or more mean the server's backlog may not be drained (EI 1.13).
     package static let drainedBatchLimit = 100
 
-    /// This device.
     let device: OwnDevice
     /// Device-list tracking.
     let tracker: DeviceTracker

@@ -80,7 +80,6 @@ struct StateSnapshotSpill: Sendable {
         try? FileManager.default.removeItem(at: file)
     }
 
-    /// Whether the file exists.
     var exists: Bool {
         FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
     }
@@ -88,7 +87,6 @@ struct StateSnapshotSpill: Sendable {
 
 /// A snapshot written to its spill file.
 struct SpilledSnapshot: Sendable, Equatable {
-    /// The number of events.
     let events: Int64
     /// The file's size.
     let bytes: Int64

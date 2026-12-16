@@ -169,7 +169,6 @@ package struct RetryAttempt: Sendable, Hashable, Comparable {
         self.ordinal = ordinal
     }
 
-    /// The first attempt.
     package static let first = RetryAttempt(validated: 1)
 
     /// The attempt after this one.
@@ -186,7 +185,6 @@ package struct RetryAttempt: Sendable, Hashable, Comparable {
 
 /// The backoff jitter factor, uniform in (0, 1] (backbone 4.6).
 package struct Jitter: Sendable, Hashable {
-    /// The factor.
     package let factor: Double
 
     /// Validates a factor in (0, 1].

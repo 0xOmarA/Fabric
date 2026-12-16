@@ -32,7 +32,6 @@ struct RoomUpgradeCompositionTests {
     nonisolated static let successor = try! RoomId("!new:elsewhere.example")
     /// The admin who upgraded, on that server.
     nonisolated static let bob = try! UserId("@bob:elsewhere.example")
-    /// The successor's join.
     nonisolated static let successorJoin = "/_matrix/client/v3/join/!new:elsewhere.example"
     /// The tombstone naming the successor, sent by Bob.
     nonisolated static let tombstone = SceneState(
@@ -131,7 +130,6 @@ struct RoomUpgradeCompositionTests {
         let rule: String
         /// Its `room_version`.
         let version: String
-        /// The offer.
         let offer: SuccessorOffer
         /// The case's name in the test report.
         let testDescription: String

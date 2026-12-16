@@ -51,7 +51,6 @@ final class TrustCommitProbe: Projection {
 
 /// One recorded job transaction.
 private struct TrustJobBeginning: Sendable {
-    /// The job.
     let job: JobName
     /// The transaction's `now`.
     let now: ContinuousClock.Instant

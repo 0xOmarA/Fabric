@@ -7,10 +7,6 @@ package import FabricStore
 /// Each read takes the snapshot of its caller, so a timeline page and the reactions and edits beside it
 /// describe one store version. Answers are domain cases: an event the projection has not computed is
 /// `notComputed`, never an empty value.
-///
-/// ```swift
-/// let groups = try RelationsRead.reactions(on: event, in: snapshot)
-/// ```
 package enum RelationsRead {
     /// The subset of this page known to belong to the main timeline with no edit,
     /// reactions or replies. Uncomputed events still take the full read path. The
@@ -212,7 +208,6 @@ package enum RelationsRead {
 
 /// Whether the projection has computed an event's effective content.
 package enum EffectiveContentRead: Sendable, Equatable {
-    /// Computed.
     case computed(EffectiveContent)
     /// Not computed: the event is not stored (or its batch has not committed).
     case notComputed
@@ -240,7 +235,6 @@ package enum EditState: Sendable, Equatable {
 
 /// Whether the user has a queued edit of an event.
 package enum QueuedEdit: Sendable, Equatable {
-    /// None.
     case none
     /// This outgoing edit.
     case queued(TransactionId)
@@ -269,7 +263,6 @@ package struct ReactionGroup: Sendable, Equatable {
 
 /// The user's reaction with one key.
 package enum OwnReaction: Sendable, Equatable {
-    /// None.
     case none
     /// A confirmed reaction; removing it redacts this event.
     case confirmed(EventId)
@@ -281,11 +274,9 @@ package enum OwnReaction: Sendable, Equatable {
 package enum ThreadSummaryRead: Sendable, Equatable {
     /// No valid reply is known.
     case noReplies
-    /// The summary.
     case summary(ThreadSummary)
 }
 
-/// The summary of a thread.
 package struct ThreadSummary: Sendable, Equatable {
     /// The count to show: the known count, or the server's when it is larger (DC 8.9).
     package let replies: ThreadReplyCount
@@ -299,7 +290,6 @@ package struct ThreadSummary: Sendable, Equatable {
     package let activityCommit: Int64
 }
 
-/// A thread's reply count as shown.
 package enum ThreadReplyCount: Sendable, Equatable {
     /// Every reply is known.
     case exact(Int64)
@@ -323,7 +313,6 @@ package enum ThreadAssignmentRead: Sendable, Equatable {
 package enum RelationRead: Sendable, Equatable {
     /// No typed relation.
     case none
-    /// The relation.
     case relation(StoredRelation)
 }
 

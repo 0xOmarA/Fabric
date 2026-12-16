@@ -372,7 +372,6 @@ extension CommandGateway {
 
 /// A step the gateway stored or joined.
 struct StoredStep: Sendable {
-    /// The row.
     let row: AccessStepRow
     /// Whether a pending step of the same call was joined rather than a new one stored.
     let joined: Bool
@@ -386,7 +385,6 @@ struct FileStepCall: Sendable {
     let clientName: String
     /// The resolved account's grant.
     let grant: AccessGrant
-    /// The tool.
     let tool: ToolName
 }
 
@@ -394,7 +392,6 @@ struct FileStepCall: Sendable {
 private enum StepFollowResult: Sendable {
     /// The step left `pending`, or the feed ended.
     case settled(AccessStepRow)
-    /// A read failed.
     case failed(ToolError)
     /// The wait passed.
     case deadline

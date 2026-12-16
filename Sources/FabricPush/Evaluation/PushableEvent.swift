@@ -99,7 +99,6 @@ package struct PushableEvent: Sendable {
         }
     }
 
-    /// The `sender` of an event object.
     private static func sender(of event: JSONView) throws(PushableEventError) -> UserId {
         guard event.kind == .object else {
             throw .notAnObject
@@ -126,7 +125,6 @@ package enum PushableForm: Sendable {
 package enum EventProperty: Sendable {
     /// No such property.
     case absent
-    /// A value read from the event.
     case value(JSONView)
     /// An identifier the evaluator supplies from the container (`room_id`).
     case identifier(String)

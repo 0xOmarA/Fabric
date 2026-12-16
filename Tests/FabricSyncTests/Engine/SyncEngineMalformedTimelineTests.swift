@@ -118,7 +118,6 @@ struct SyncEngineMalformedTimelineTests {
 private struct MalformedReport: Sendable, Equatable {
     /// Items kept inert.
     let keptInert: Int
-    /// Items dropped.
     let dropped: Int
     /// The count of each reason.
     let reasons: [MalformedItemReason: Int]

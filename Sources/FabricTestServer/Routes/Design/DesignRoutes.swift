@@ -23,7 +23,6 @@ internal import Synchronization
 /// The routes keep their own state behind a lock taken after the server's (they run inside its critical section) and
 /// never call the server.
 package final class DesignRoutes: Sendable {
-    /// The server name.
     package let serverName: String
     /// The model the logins add devices to.
     private let model: ServerModel
@@ -510,15 +509,12 @@ extension DesignRoutes {
 
 /// A room the corpus lists in a world's directory (`publicRooms`), with the members a directory chunk carries.
 package struct DirectoryEntry: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Its name.
     package let name: String?
-    /// Its topic.
     package let topic: String?
     /// Its canonical alias.
     package let alias: String?
-    /// Its joined members.
     package let joinedMembers: Int
     /// Its join rule (`public`, `knock`).
     package let joinRule: String
@@ -527,7 +523,6 @@ package struct DirectoryEntry: Sendable, Equatable {
     /// Whether guests may join.
     package let guestCanJoin: Bool
 
-    /// An entry from its parts.
     package init(
         room: RoomId, name: String?, topic: String?, alias: String?, joinedMembers: Int, joinRule: String, worldReadable: Bool, guestCanJoin: Bool
     ) {

@@ -18,7 +18,6 @@ package struct StoreSpace: Sendable, Equatable {
     /// Bytes per page.
     package let pageSize: Int64
 
-    /// A measurement from its parts.
     package init(pages: Int64, freePages: Int64, pageSize: Int64) {
         self.pages = max(pages, 0)
         self.freePages = min(max(freePages, 0), max(pages, 0))
@@ -71,9 +70,7 @@ package struct StoreSpace: Sendable, Equatable {
 /// The header pragmas of the store's size.
 /// Reads the database header.
 enum StoreSpaceQuery: StoreQuery, SyncStatement {
-    /// Pages in the file.
     case pageCount
-    /// Pages on the freelist.
     case freelistCount
     /// Bytes per page.
     case pageSize
@@ -83,7 +80,6 @@ enum StoreSpaceQuery: StoreQuery, SyncStatement {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .pageCount: "PRAGMA page_count"

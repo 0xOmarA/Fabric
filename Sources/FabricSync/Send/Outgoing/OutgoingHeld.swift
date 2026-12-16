@@ -94,7 +94,6 @@ package struct HeldRelation: Sendable, Hashable {
     /// Whether an older or another build wrote it (U-A-1): its line says so instead of the hour without a connection.
     package let writtenInOlderVersion: Bool
 
-    /// A held relation from its parts.
     package init(transaction: TransactionId, kind: HeldRelationKind, withdrawal: OutgoingWithdrawal, writtenInOlderVersion: Bool = false) {
         self.transaction = transaction
         self.kind = kind
@@ -105,11 +104,8 @@ package struct HeldRelation: Sendable, Hashable {
 
 /// What a held relation does to its message.
 package enum HeldRelationKind: Sendable, Hashable {
-    /// A reaction to it.
     case reaction
-    /// An edit of it.
     case edit
-    /// Its deletion.
     case deletion
 }
 

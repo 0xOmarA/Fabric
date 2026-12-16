@@ -89,7 +89,6 @@ struct SelfVerifyingDevice {
         }
     }
 
-    /// The flow's phase.
     func phase(_ id: FlowID) async throws -> VerificationPhase? {
         let reader = VerificationFlowReader(device: core.own)
         return try await core.read { snapshot throws(StoreFailure) in try reader.flow(id, in: snapshot) }?.phase
@@ -128,7 +127,6 @@ private let queuedIntents: some StoreQuery<String, QueuedIntentID> = WorkModule.
 
 /// One intent ID row.
 private struct QueuedIntentID: Sendable, SQLRowDecodable {
-    /// The ID.
     let id: IntentID
 
     /// Decodes `intent_id`.

@@ -34,7 +34,6 @@ internal import Observation
 ///     events: surface.events, clock: time.continuous)
 /// ```
 package final class ThreadListModel: Observable {
-    /// The threads a page holds.
     package static let pageRows = 100
     /// The threads the account's page across its rooms holds: its most recently active.
     package static let participatedPageRows = 50
@@ -45,7 +44,6 @@ package final class ThreadListModel: Observable {
     package var room: RoomId? {
         if case .room(let room) = scope { room } else { nil }
     }
-    /// The live query.
     private let query: LiveQuery<ThreadListDefinition>
     /// The fetches of the roots the store lacks.
     private let fetches: MissingEventFetches
@@ -57,7 +55,6 @@ package final class ThreadListModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The server thread-list fetch.
     private let tasks: ModelTasks
-    /// The threads shown.
     private var storedThreads: ThreadListContent = .loading
     /// How the server thread-list fetch stands.
     private var storedFetch: ThreadFetch = .fetching
@@ -154,7 +151,6 @@ package final class ThreadListModel: Observable {
         fetches.asked
     }
 
-    /// The threads shown.
     package var content: ThreadListContent {
         registrar.access(self, keyPath: \.content)
         return storedThreads
@@ -478,7 +474,6 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
     package let scope: ThreadListScope
     /// How many threads to read.
     package let rows: PageRows
-    /// The formatter of times.
     package let formatter: TimeFormatter
     /// How many of each thread's newest replies the Threads tab's cards show as rows (`ThreadsTabCard`); none reads no
     /// thread's rows, only the list.
@@ -541,13 +536,10 @@ nonisolated package struct ThreadListPage: Sendable {
 
 /// A thread root and its summary after excluding ignored users.
 nonisolated private struct ShownRoot {
-    /// The root.
     let id: EventId
     /// The root's event integer.
     let nid: Int64
-    /// The room it is in.
     let room: RoomId
-    /// Its shown summary.
     let summary: ThreadSummary
     /// The server time of its newest shown reply, in milliseconds.
     let activityTime: Int64
@@ -555,13 +547,10 @@ nonisolated private struct ShownRoot {
 
 /// One root with its summary.
 nonisolated package struct ThreadRoot: Sendable {
-    /// The root's ID.
     package let id: EventId
-    /// The room it is in.
     package let room: RoomId
     /// What the snapshot holds of the root.
     package let root: ReferencedSource
-    /// Its thread summary.
     package let summary: ThreadSummary
     /// Whether the thread has replies the user has not read.
     package let unread: ThreadUnreadMark
@@ -575,11 +564,9 @@ nonisolated package struct ThreadRoot: Sendable {
 nonisolated package struct ThreadListItem: Sendable, Identifiable, Equatable {
     /// The root event.
     package let id: EventId
-    /// The room it is in.
     package let room: RoomId
     /// The root as a timeline row would show it, or the placeholder of its fetch.
     package let root: ReferencedEvent
-    /// The reply count to show.
     package let replies: ThreadReplyCount
     /// Whether the user took part.
     package let participation: Participation
@@ -593,7 +580,6 @@ nonisolated package struct ThreadListItem: Sendable, Identifiable, Equatable {
 
 /// What the thread list's builder produces.
 nonisolated package struct ThreadListOutput: Sendable {
-    /// The threads.
     package let items: [ThreadListItem]
     /// The change from the threads shown before.
     package let diff: ListDiff
@@ -633,7 +619,6 @@ nonisolated private let threadRootsQuery: some HotQuery<Parameters<Int64, Int64,
 
 /// One root of the thread list's read.
 nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
-    /// The root event.
     let root: EventId
     /// The commit that stored its newest reply, ignored or not.
     let activityCommit: Int64
@@ -688,10 +673,8 @@ nonisolated private let participatedThreadRootsQuery: some HotQuery<Parameters<I
 nonisolated struct ParticipatedThreadRootRow: SQLRowDecodable, Sendable {
     /// The root as a room's read has it.
     let root: ThreadRootRow
-    /// Its room.
     let room: RoomId
 
-    /// A room's root in `room`.
     init(root: ThreadRootRow, room: RoomId) {
         self.root = root
         self.room = room
@@ -726,11 +709,9 @@ package enum ThreadFetch: Sendable, Equatable {
     case stopped(ThreadHistoryResult)
 }
 
-/// What the thread list shows.
 package enum ThreadListContent {
     /// The first read has not finished.
     case loading
-    /// The threads.
     case loaded(ThreadListOutput)
     /// The last read failed; the threads before stay shown.
     case failedKeeping(ThreadListOutput, StoreFailure)

@@ -16,7 +16,6 @@ final class ForeignLeaseHolder: Sendable {
     /// The held lease.
     private let holder: LeaseHolder
 
-    /// A holder of `holder`'s lease.
     private init(_ holder: LeaseHolder) {
         self.holder = holder
     }

@@ -66,7 +66,6 @@ nonisolated package enum DraftModule: SchemaModule {
         """
     ]
 
-    /// The sealed column.
     static let documentColumn = SealedColumn(module: .uiDraft, table: "draft", column: "document")
 }
 
@@ -96,7 +95,6 @@ nonisolated enum DraftStatement: StoreStatement {
     /// Account, room, thread and (for `upsert`) the sealed document and the save's time; `delete` binds the first three.
     typealias Bindings = DraftBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .upsert:
@@ -119,7 +117,6 @@ nonisolated enum DraftSentStatement: StoreStatement {
     /// Account, room, thread and (for `upsert`) the transaction and the sealed document.
     typealias Bindings = DraftSentBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .upsert:
@@ -268,7 +265,6 @@ nonisolated struct DraftRowKey: Sendable, Hashable {
 
 /// One read draft row: its sealed document.
 nonisolated struct DraftRow: SQLRowDecodable, Sendable {
-    /// The sealed document.
     let document: SealedBlob
 
     /// The blob of column 0.
@@ -279,15 +275,12 @@ nonisolated struct DraftRow: SQLRowDecodable, Sendable {
 
 /// Deletes every draft of one account.
 nonisolated enum DraftAccountStatement: StoreStatement {
-    /// Deletes the account's drafts.
     case deleteAll
-    /// Deletes the account's records of sends.
     case deleteSends
 
     /// The account key's bytes.
     typealias Bindings = DraftAccountBinding
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .deleteAll: "DELETE FROM draft WHERE account = ?"
@@ -315,7 +308,6 @@ nonisolated struct DraftListRow: SQLRowDecodable, Sendable {
     let room: String
     /// `thread`.
     let thread: String
-    /// The sealed document.
     let document: SealedBlob
     /// When it was saved, in Unix milliseconds.
     let savedAt: Int64

@@ -12,14 +12,11 @@ import Foundation
 /// a recorder for posts and opened rooms. Never ordered on screen.
 @MainActor
 final class RoomListWindow {
-    /// The window's content size.
     static let size = NSSize(width: 320, height: 600)
 
-    /// The store read.
     let store: ListsStore
     /// The frame source the test drives.
     let frames = HandFrameSource()
-    /// The scheduler over it.
     let scheduler: FrameScheduler
     /// The manual time the test moves.
     let time: ManualTimeSource
@@ -27,20 +24,15 @@ final class RoomListWindow {
     let clock: TimeSourceInstantClock
     /// Recorded accessibility posts.
     let poster = RecordingPoster()
-    /// The freshness board the model reads.
     let board = FreshnessBoard()
     /// The rooms opened, with how they were chosen.
     private(set) var opened: [OpenedRoom] = []
-    /// The window.
     let window: NSWindow
-    /// The room list controller.
     let list: RoomListViewController
-    /// The model shown.
     let model: RoomListModel
     /// The avatar images the rows ask for.
     let avatars = RecordingRoomAvatars()
 
-    /// A window showing `store`'s room list.
     init(store: ListsStore, time: ManualTimeSource = ManualTimeSource(), reader: (any SnapshotReading)? = nil, deferBacking: Bool = true) {
         _ = NSApplication.shared
         self.store = store
@@ -84,7 +76,6 @@ final class RoomListWindow {
         model.content.items.map(\.id)
     }
 
-    /// Closes the window.
     func close() {
         window.close()
     }
@@ -92,7 +83,6 @@ final class RoomListWindow {
 
 /// A room the list opened.
 struct OpenedRoom: Equatable {
-    /// The room.
     let room: RoomId
     /// How it was chosen.
     let origin: OpenOrigin

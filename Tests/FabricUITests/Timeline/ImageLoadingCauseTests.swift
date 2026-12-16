@@ -260,7 +260,6 @@ struct ImageLoadingCauseTests {
         /// A PDF sent as "report.dat".
         case documentWithAMeaninglessExtension
 
-        /// The name sent.
         var sent: String {
             switch self {
             case .untyped: "IMG_0042"
@@ -270,7 +269,6 @@ struct ImageLoadingCauseTests {
             }
         }
 
-        /// The name the opened file has.
         var opened: String {
             switch self {
             case .untyped: "IMG_0042.png"

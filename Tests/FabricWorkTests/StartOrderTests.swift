@@ -63,9 +63,7 @@ import Testing
 
 /// An engine over the test kinds, `RankedFetchKind` and `UnrankedFetchKind` that admits one independent remote step at a time.
 struct SerialIndependentEngine {
-    /// The owner.
     let owner: Owner
-    /// The kinds.
     let kinds: IntentKindRegistry
     /// The test's clocks.
     let time: ManualTimeSource

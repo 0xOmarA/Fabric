@@ -34,7 +34,6 @@ internal import Synchronization
 package final class AttendancePresence: Sendable {
     /// What the person is doing.
     private let attendance: PresenceAttendance
-    /// The account's user.
     private let user: UserId
     /// The account the requests are sent for.
     private let account: AccountKey

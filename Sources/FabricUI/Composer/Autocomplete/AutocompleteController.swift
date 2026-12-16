@@ -19,7 +19,6 @@ final class AutocompleteController {
 
     /// Where suggestions come from.
     private let source: any AutocompleteSource
-    /// The popup.
     let popup: AutocompletePopup
     /// The text view the query was typed in, which a clicked or pressed suggestion goes into.
     private weak var textView: ComposerTextView?
@@ -27,7 +26,6 @@ final class AutocompleteController {
     private var request = ModelTasks()
     /// The query being completed.
     private(set) var query: AutocompleteQuery?
-    /// The suggestions shown.
     private(set) var suggestions: [AutocompleteSuggestion] = []
     /// The query that produced the visible choices. A newer lookup can be pending while these still draw.
     private var displayedQuery: AutocompleteQuery?
@@ -60,7 +58,6 @@ final class AutocompleteController {
         }
     }
 
-    /// Whether the popup shows.
     var visibility: PopupVisibility {
         suggestions.isEmpty ? .hidden : .visible
     }
@@ -212,7 +209,6 @@ final class AutocompleteController {
         popup.select(selection)
     }
 
-    /// The query at `caret` in `view`.
     private static func query(in view: ComposerTextView, at caret: Int) -> AutocompleteQuery? {
         // One preceding unit distinguishes a real trigger at the window's edge from the middle of a word.
         let start = max(0, caret - AutocompleteTrigger.memberLookBehind - 1)

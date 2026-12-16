@@ -39,7 +39,6 @@ final class HeldSubscriptionSignals: ProcessSignals {
         self.ownPosts = ownPosts
     }
 
-    /// This process's post.
     func post(_ signal: ProcessSignal) {
         switch ownPosts {
         case .delivered: deliver(signal)
@@ -85,7 +84,6 @@ final class HeldSubscriptionSignals: ProcessSignals {
 
 /// The subscriptions of a `HeldSubscriptionSignals`.
 private struct HeldSubscriptionState: Sendable {
-    /// Whether new subscriptions are held.
     var holding = false
     /// The subscriptions that receive what is delivered.
     var admitted: [TrackedStream<ProcessSignal>.Continuation] = []

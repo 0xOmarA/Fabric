@@ -19,7 +19,6 @@ protocol ToneBuffer {
 /// WebRTC's own DTMF sender as a `ToneBuffer`.
 @MainActor
 struct WebRTCToneBuffer: ToneBuffer {
-    /// The sender.
     let sender: any RTCDtmfSender
 
     /// Whether WebRTC can send tones in the audio now.
@@ -81,7 +80,6 @@ final class TonePacer {
     /// The loop that hands the waiting tones over, while one runs.
     private var loop: Task<Void, Never>?
 
-    /// A pacer for `session`'s tones on `time`.
     init(session: MediaSessionID, time: TimeSource) {
         self.session = session
         self.time = time

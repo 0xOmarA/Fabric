@@ -31,7 +31,6 @@ nonisolated struct EventClassifier {
     let thread: ThreadSelection
     /// Whether the timeline's room is the server-notices room.
     let serverNotices: ServerNoticeRoom
-    /// The formatter of times.
     let formatter: TimeFormatter
     var documents: TimelineDocuments? = nil
 
@@ -391,7 +390,6 @@ nonisolated struct EventClassifier {
         return DocumentMentions(users: users, room: declared.room == true ? .present : .absent)
     }
 
-    /// The header of an event row.
     private func header(of event: SourceEvent) -> EventHeader {
         let label: SenderLabel =
             switch event.senderName {
@@ -596,7 +594,6 @@ nonisolated struct EventClassifier {
 
 /// How one event shows.
 nonisolated enum ClassifiedEvent {
-    /// As this item.
     case visible(TimelineItemContent)
     /// As a membership change, which collapses with adjacent ones.
     case membership(StateChangeItem)

@@ -234,7 +234,6 @@ extension DecryptionService {
         }
     }
 
-    /// Records `reason` for the target.
     private func record(
         _ reason: UndecryptableReason, session: FabricCore.MegolmSessionId?, for target: DecryptionTarget, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> EventDecryptionOutcome {
@@ -301,7 +300,6 @@ enum SessionSource {
 
 /// One event being decrypted, with its interned room and sender.
 private struct DecryptionTarget {
-    /// The event.
     let event: EncryptedEventRef
     /// Its container room.
     let room: RoomId

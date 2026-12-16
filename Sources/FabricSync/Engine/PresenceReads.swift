@@ -20,7 +20,6 @@ internal import os
 package actor PresenceReads {
     /// The account's request path.
     private let sender: any RequestSender
-    /// The account's scope.
     private let scope: RequestScope
     /// The lease's maps.
     private let ephemeral: EphemeralState

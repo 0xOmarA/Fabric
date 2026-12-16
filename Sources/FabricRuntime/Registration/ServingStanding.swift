@@ -178,7 +178,6 @@ package enum StandingReason: Sendable, Hashable {
 package enum PlanUpdate: Sendable, Equatable {
     /// The plan is the one reported last (or the standing could not be read).
     case unchanged
-    /// The new plan.
     case changed(ServingPlan)
 }
 

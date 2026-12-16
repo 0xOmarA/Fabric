@@ -19,9 +19,7 @@ internal import FabricE2EE
 /// }
 /// ```
 package struct DirectChatChoices: AgentReadable {
-    /// The account's readers.
     private let readers: ReaderPool
-    /// The grant's room filter.
     private let rooms: GrantRoomFilter
 
     /// The choices over `scope`'s readers and room filter.
@@ -101,7 +99,6 @@ private let directInvitationQuery: some StoreQuery<UserNid, InvitedRoom> = SyncM
 
 /// One invited room's ID.
 private struct InvitedRoom: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomId
 
     /// Decodes `room_id`; stored text that is no longer a room ID is `corruptRow(.outOfRange)`.

@@ -186,7 +186,6 @@ package enum ThumbnailAnimation: Sendable, Hashable {
 
 /// A page whose preview is requested: an absolute `http` or `https` URL.
 package struct PreviewURL: Sendable, Hashable {
-    /// The URL text.
     package let text: String
 
     /// Validates an absolute `http` or `https` URL.
@@ -224,7 +223,6 @@ package struct PreviewKey: Sendable, Hashable {
 /// The identity of one fetchable representation of media for the negative cache; encrypted attachments
 /// are keyed by the `mxc` URI of their ciphertext, which is what the server serves.
 package struct MediaCacheKey: Sendable, Hashable {
-    /// The content URI.
     package let uri: MxcUri
     /// Which representation.
     package let variant: MediaVariantKey
@@ -263,7 +261,6 @@ package struct MediaDownload: Sendable, Hashable {
     package let auth: AuthRequirement
     /// The path under the homeserver base URL.
     package let path: EndpointPath
-    /// The query items.
     package let query: [QueryItem]
     /// What is downloaded.
     package let kind: MediaDownloadKind
@@ -288,7 +285,6 @@ package struct MediaContent: Sendable {
     /// The bytes, in memory or readable by range.
     package let body: JSONBody
 
-    /// The media content of `response`.
     package init(response: HTTPResponse) {
         contentType = response.headers.value(of: "Content-Type")
         contentDisposition = response.headers.value(of: "Content-Disposition")

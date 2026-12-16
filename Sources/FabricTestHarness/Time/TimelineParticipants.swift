@@ -168,7 +168,6 @@ package struct ListenerReading: Sendable, Equatable {
     /// How far the listener's first sleeper is from now, `nil` when nothing sleeps.
     package let nextDeadline: Duration?
 
-    /// A reading from its parts.
     package init(open: Int, parked: Int, abandoned: Int, received: Int, nextDeadline: Duration?) {
         self.open = open
         self.parked = parked

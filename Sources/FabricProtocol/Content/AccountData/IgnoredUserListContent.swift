@@ -49,7 +49,6 @@ package struct IgnoredUserListContent: JSONCodable, Sendable, Hashable {
 
 /// One ignored user.
 package struct IgnoredUser: Sendable, Hashable {
-    /// The ignored user.
     package var userId: UserId
     /// The members of the user's object, which the spec leaves empty, kept verbatim.
     package var extensions: JSONObject

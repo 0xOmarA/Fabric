@@ -72,11 +72,9 @@ package enum TimelineMerge {
 
 /// A site with the edges and evidence it was validated with.
 enum MergePlan {
-    /// The live end of a sync timeline.
     case liveEnd(SyncTimelineEdges, LiveEndEvidence)
     /// A gap with the page's `end` and bound.
     case gap(GapID, PaginationDirection, PageEdges)
-    /// A new island.
     case island(ContextEdges)
 
     /// Pairs a site with its edges and evidence, refusing combinations no caller may produce.
@@ -114,11 +112,9 @@ struct PageEdges {
 
 /// A gap site as found at the start of the merge.
 struct GapSite {
-    /// The gap.
     let gap: GapID
     /// Its item's position before the merge.
     let position: SlotPosition
-    /// The direction of the page.
     let direction: PaginationDirection
     /// The page's tokens.
     let page: PageEdges

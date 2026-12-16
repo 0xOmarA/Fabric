@@ -13,9 +13,7 @@ package import FabricCore
 nonisolated package struct InCallItemContent: Sendable, Equatable {
     /// The room of the call the item follows.
     package let room: RoomId
-    /// What the item reads.
     package let label: InCallLabel
-    /// The peer's name.
     package let peer: UserText
 
     /// The item of the call in `room` reading `label`, naming `peer`.
@@ -58,7 +56,6 @@ nonisolated package enum InCallLabel: Sendable, Equatable {
 /// if let content = coordinator.capsule { capsule.show(name: content.name, face: content.face, …) }
 /// ```
 nonisolated package struct CallCapsuleContent: Sendable, Equatable {
-    /// The room of the call.
     package let room: RoomId
     /// The peer's name.
     package let name: UserText

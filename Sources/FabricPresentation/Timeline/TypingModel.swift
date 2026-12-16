@@ -24,7 +24,6 @@ package final class TypingModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The model's listeners.
     private let tasks: ModelTasks
-    /// The room.
     package let room: RoomId
     /// The account's own user, never listed.
     private let account: UserId
@@ -106,12 +105,10 @@ package final class TypingModel: Observable {
 
 /// One user typing, with their name in the room.
 nonisolated package struct TypingMember: Sendable, Equatable {
-    /// The user.
     package let user: UserId
     /// Their disambiguated name in the room, when the summary projection named them.
     package let name: MemberNameLookup
 
-    /// A member from its parts.
     package init(user: UserId, name: MemberNameLookup) {
         self.user = user
         self.name = name
@@ -130,7 +127,6 @@ private struct ApplicationWaiter {
 nonisolated private struct TypingRead: Sendable {
     /// The account's typing map.
     let source: any EphemeralReading
-    /// The room.
     let room: RoomId
     /// The account's own user.
     let account: UserId

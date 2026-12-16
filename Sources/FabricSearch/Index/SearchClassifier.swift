@@ -4,7 +4,6 @@ package import FabricStore
 
 /// The facts of an event the index counts.
 package struct CountedEvent: Sendable, Equatable {
-    /// The event.
     package let event: EventNid
     /// The room it is stored in.
     package let room: RoomNid

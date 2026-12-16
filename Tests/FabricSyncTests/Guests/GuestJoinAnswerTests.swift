@@ -48,7 +48,6 @@ struct GuestJoinAnswerTests {
         }
     }
 
-    /// The account's device.
     private static func device() throws -> OwnDevice {
         OwnDevice(
             user: try UserId("@guest:guests.example"), device: try DeviceId("GUESTDEVICE"),

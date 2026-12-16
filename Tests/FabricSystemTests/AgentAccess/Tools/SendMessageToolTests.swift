@@ -200,7 +200,6 @@ struct SendMessageToolTests {
 /// What the generic tests need to call `send_message` (agent access 17.4): a short message into a scratch room, whose
 /// effect is one new message there.
 extension SendMessageToolTests: ToolCaseProvider {
-    /// The message.
     static let toolCase = ToolCase(
         "send_message", arguments: ["conversation": .room(.scratch), "markdown": .literal("Hello from the generic case")], effect: .message(in: .scratch))
 }

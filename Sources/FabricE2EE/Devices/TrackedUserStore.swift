@@ -12,7 +12,6 @@ package import FabricStore
 /// let batch = try TrackedUserStore.pendingQueries(limit: 250, in: txn)   // the next /keys/query
 /// ```
 package enum TrackedUserStore {
-    /// The row of `user`.
     package static func user<Source: CryptoStateSource & ~Copyable>(
         _ user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> TrackedUserLookup {
@@ -118,13 +117,11 @@ package enum TrackedUserLookup: Sendable, Equatable {
 
 /// One `tracked_user` row.
 package struct TrackedUserRecord: Sendable, Equatable {
-    /// The user.
     package let nid: UserNid
     /// Whether the list is followed.
     package let tracking: Tracking
     /// How current the list is.
     package let listState: DeviceListState
-    /// The dirty generation.
     package let generation: DirtyGeneration
     /// The dirty generation the last applied query covered (`applied_gen`): an answer to an older query must not
     /// overwrite the list it made fresh (EI 1.14).
@@ -167,7 +164,6 @@ package enum DirtyMark: Sendable, Equatable {
 package enum QueryDemand: Sendable, Equatable {
     /// At least one tracked user needs a query.
     case pending
-    /// None does.
     case none
 }
 
@@ -183,12 +179,10 @@ package enum QueryApplication: Sendable, Equatable {
 package struct PendingQuery: Sendable, Hashable, SQLRowDecodable {
     /// The user's integer.
     package let nid: UserNid
-    /// The user.
     package let user: UserId
     /// `dirty_gen` when the query was prepared.
     package let generation: DirtyGeneration
 
-    /// A pending query from its parts.
     package init(nid: UserNid, user: UserId, generation: DirtyGeneration) {
         self.nid = nid
         self.user = user

@@ -63,7 +63,6 @@ struct PlaintextUpload: Sendable {
 
 /// A file sink for decrypted bytes, created 0600; `discard()` deletes it.
 struct PlaintextFileSink: AttachmentSink {
-    /// The file.
     let url: URL
     /// The open handle.
     private let handle: FileHandle

@@ -25,7 +25,6 @@ struct OwnJoinWithoutUnsignedTests {
         #expect(unread == 1)
     }
 
-    /// The room.
     private static let room = "!bare:example.org"
     /// The account's user.
     private static let me = LocalEngine.me.rawValue

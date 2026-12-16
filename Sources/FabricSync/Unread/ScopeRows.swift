@@ -6,7 +6,6 @@ struct ScopeItemRow: Sendable, SQLRowDecodable {
     let key: OrderKey
     /// The commit that inserted the item; equal to the pending commit for items placed by this transaction.
     let insertedCommit: Int64
-    /// What the item is.
     let content: ScopeItemContent
 
     /// Decodes `order_key, kind, gap_id, inserted_commit` and the event columns of an event item, `decode` last.
@@ -49,7 +48,6 @@ struct ScopeItemRow: Sendable, SQLRowDecodable {
 enum ScopeItemContent: Sendable {
     /// A placed event.
     case event(ScopeEvent)
-    /// A gap.
     case gap(GapID)
     /// A room-start or visibility boundary.
     case boundary
@@ -57,11 +55,9 @@ enum ScopeItemContent: Sendable {
 
 /// One placed event with the columns classification and the read-position terms need.
 struct ScopeEvent: Sendable {
-    /// The event.
     let nid: EventNid
     /// Its key in the main sequence.
     let key: OrderKey
-    /// The sender.
     let sender: UserNid
     /// The outer type.
     let type: String
@@ -76,7 +72,6 @@ struct ScopeEvent: Sendable {
     /// How far the stored event decoded: a malformed one is kept inert (DC 6.4 "Item isolation"), so it never counts.
     let decode: DecodeOutcome
 
-    /// The timeline scope the event counts in.
     var scope: TimelineScope {
         switch thread {
         case .main: .main
@@ -89,15 +84,12 @@ struct ScopeEvent: Sendable {
 enum EventThreadPlacement: Sendable, Equatable {
     /// The main timeline (assigned main, unresolved, or not assigned yet).
     case main
-    /// A thread.
     case thread(root: EventNid)
 }
 
 /// One gap of a sequence with its key.
 struct GapKeyRow: Sendable, SQLRowDecodable {
-    /// The gap.
     let gap: GapID
-    /// Its key.
     let key: OrderKey
 
     /// Decodes `gap_id, order_key`.
@@ -109,7 +101,6 @@ struct GapKeyRow: Sendable, SQLRowDecodable {
 
 /// One of the user's own read receipts with its resolved position.
 struct OwnReceiptKeyRow: Sendable, SQLRowDecodable {
-    /// The receipt's thread.
     let thread: ReceiptScope
     /// The greatest placed key the receipt has named, when one is placed.
     let resolved: OrderKey?
@@ -127,13 +118,9 @@ struct OwnReceiptKeyRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The slot of an event.
 struct EventSlotRow: Sendable, SQLRowDecodable {
-    /// The sequence.
     let sequence: SequenceID
-    /// The key.
     let key: OrderKey
-    /// The commit that inserted it.
     let insertedCommit: Int64
 
     /// Decodes `sequence_id, order_key, inserted_commit`.
@@ -146,9 +133,7 @@ struct EventSlotRow: Sendable, SQLRowDecodable {
 
 /// The room metadata counts read.
 struct UnreadRoomMetaRow: Sendable, SQLRowDecodable {
-    /// The user's own membership.
     let membership: OwnMembership
-    /// The room's bootstrap state.
     let bootstrap: RoomBootstrap
 
     /// Decodes `own_membership, bootstrap`.
@@ -160,7 +145,6 @@ struct UnreadRoomMetaRow: Sendable, SQLRowDecodable {
 
 /// The relation target of an event.
 struct RelationParentRow: Sendable, SQLRowDecodable {
-    /// The target.
     let target: EventNid
     /// The commit that first stored the target, when it is stored.
     let targetFirstCommit: Int64?

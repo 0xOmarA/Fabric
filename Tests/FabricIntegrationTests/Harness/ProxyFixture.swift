@@ -15,7 +15,6 @@ import FabricTestHarness
 struct ProxyFixture: Sendable {
     /// The versions endpoint, which needs no account.
     static let versionsPath = "/_matrix/client/versions"
-    /// The request for it.
     static let versions = RawAdminRequest(method: .get, path: versionsPath)
     /// The upstream's answer to it: long enough that a cut at 20 bytes leaves most of it out.
     static let versionsBody: JSONValue = [
@@ -27,7 +26,6 @@ struct ProxyFixture: Sendable {
     /// The `/sync` path.
     static let syncPath = "/_matrix/client/v3/sync"
 
-    /// The upstream.
     let upstream: CannedUpstream
     /// The listener in front of it.
     let proxy: FaultProxy

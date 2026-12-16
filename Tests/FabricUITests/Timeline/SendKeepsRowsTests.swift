@@ -21,7 +21,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SendKeepsRowsTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!send:example.org")
     /// The instant the echo's clock reads: a minute after the last message, on its day.
     /// The instant the echo's clock reads in the thread card: a minute after the thread's last reply.
@@ -30,7 +29,6 @@ struct SendKeepsRowsTests {
 
     /// One moment of a send and what the other rows went through in it, frame by frame.
     struct Moment: CustomStringConvertible {
-        /// The moment's name.
         let name: String
         /// The frames it took.
         let frames: Int

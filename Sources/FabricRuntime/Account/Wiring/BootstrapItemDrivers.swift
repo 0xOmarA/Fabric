@@ -10,10 +10,8 @@ internal import os
 /// `e2ee.confirmIdentity` intent (`startConfirmation(in:)`, which finds a live one before creating another). It also
 /// covers a new store, created with the gate pending.
 package struct IdentityGateDriver: BootstrapItemDriver {
-    /// The gate.
     private let gate: IdentityGate
 
-    /// A driver over `gate`.
     package init(gate: IdentityGate) {
         self.gate = gate
     }
@@ -77,7 +75,6 @@ package struct DeviceKeysDriver: BootstrapItemDriver {
 /// bootstrap instead of starting a second one over the identity it published; the next own query reads the identity
 /// back and marks the item done.
 package struct CrossSigningDriver: BootstrapItemDriver {
-    /// This device.
     private let own: OwnDevice
     /// Starts the identity operation.
     private let operations: IdentityOperations
@@ -129,7 +126,6 @@ package struct CrossSigningDriver: BootstrapItemDriver {
 
 /// The keys of a silent bootstrap, generated outside the transaction that may start it (EI 1.28 step 1).
 package enum BootstrapMaterial: Sendable {
-    /// The prepared operation.
     case prepared(PreparedIdentityOperation)
     /// The keys could not be generated.
     case unavailable(OperationPreparationError)
@@ -152,7 +148,6 @@ package enum BootstrapMaterial: Sendable {
 /// with a held-pin payload per unsigned pin; the checklist records the first. `CrossSigningReadinessLoop` re-checks it
 /// after every trust commit even when it is done.
 package struct HeldVerificationsDriver: BootstrapItemDriver {
-    /// This device.
     private let own: OwnDevice
     /// Starts the uploads.
     private let signing: HeldVerifications

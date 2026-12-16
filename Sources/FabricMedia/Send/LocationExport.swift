@@ -71,7 +71,6 @@ package enum LocationExport: Sendable, Equatable {
         }
     }
 
-    /// The export's preset.
     private var preset: String {
         switch self {
         case .passthrough: AVAssetExportPresetPassthrough

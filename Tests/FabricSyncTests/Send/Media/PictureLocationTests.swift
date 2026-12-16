@@ -267,13 +267,11 @@ struct LocationRun {
     let fixture: Data
     /// Its pixel size as ImageIO reads it.
     let size: FixtureSize?
-    /// The staging folder.
     let staging: AccountFolder
     /// The fixture as the user's file.
     let original: URL
     /// The fixture as staged ciphertext (the agent's source).
     let stagedSource: StagedCiphertext
-    /// The preparer.
     let preparer: AttachmentPreparer
 
     /// A run of `sample`, the preparer writing pictures as `writes` says.
@@ -333,11 +331,9 @@ enum PreparationOutcomeFailure: Error, CustomStringConvertible {
 
 /// A picture and the refusal it must meet.
 struct PictureRefusalCase: Sendable, CustomTestStringConvertible {
-    /// The picture.
     let sample: LocationCase
     /// The ways the preparer is offered.
     let writes: PictureWrites
-    /// The refusal.
     let refusal: AttachmentPreparationFailure
 
     var testDescription: String { sample.name }
@@ -378,7 +374,6 @@ enum LosslessCase: Sendable, CustomTestStringConvertible {
 struct LocationCase: Sendable, CustomTestStringConvertible {
     /// What it is.
     let name: String
-    /// Its file extension.
     let pathExtension: String
     /// Builds it.
     let make: @Sendable () -> Data

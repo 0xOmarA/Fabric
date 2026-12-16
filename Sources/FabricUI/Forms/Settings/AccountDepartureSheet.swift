@@ -45,7 +45,6 @@ nonisolated package enum DepartureSheetState: Sendable, Hashable {
         return true
     }
 
-    /// The action the sheet is about.
     package var action: AccountDepartureAction {
         switch self {
         case .asking(let facts): facts.action
@@ -75,17 +74,14 @@ nonisolated package enum GuestUpgradeSheetState: Sendable, Hashable {
 /// question of the app (B-78); only the destructive button builds the consent. While the departure runs the buttons give
 /// way to the progress row, with Cancel only while nothing can have left; the outcome's sentences end it with OK.
 package struct AccountDepartureSheet: View {
-    /// The form.
     let model: AccountFormModel
     /// "Also erase my messages".
     @State private var erase = false
 
-    /// The sheet over `model`.
     package init(model: AccountFormModel) {
         self.model = model
     }
 
-    /// The sheet.
     package var body: some View {
         let state = model.departureSheet ?? .outcome(.signOutOfAllDevices, [], cancelRequest: false)
         FormSheet(
@@ -197,12 +193,10 @@ package struct AccountDepartureSheet: View {
 /// The keys-at-risk card of Sign Out of All Devices? (DESIGN 3.30.5): radius 8 on `bannerWarningFill`, 12 pt padding,
 /// the 16 pt outline triangle in `bannerWarningGlyph` and the sentence in 13/18 `bodyText`.
 private struct DepartureWarningCard: View {
-    /// The sentence.
     let sentence: String
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The card.
     var body: some View {
         FormFeedbackLine(.warningCard, fill: contrast.colour(.bannerWarningFill)) {
             FormFeedbackLine<EmptyView, EmptyView, EmptyView>.warningGlyph(
@@ -219,19 +213,16 @@ private struct DepartureWarningCard: View {
 /// conversations and the Matrix ID stay, New Password with its help line and Verify Password, Cancel and Continue;
 /// the server's stages follow on the authentication sheet; then the outcome's sentence.
 package struct GuestUpgradeSheet: View {
-    /// The form.
     let model: AccountFormModel
     /// New Password.
     @State private var new = ""
     /// Verify Password.
     @State private var verify = ""
 
-    /// The sheet over `model`.
     package init(model: AccountFormModel) {
         self.model = model
     }
 
-    /// The sheet.
     package var body: some View {
         let state = model.upgradeSheet ?? .editing(problem: nil)
         let creating = state == .creating
@@ -319,9 +310,7 @@ nonisolated package enum DepartureAnswerRow {
 /// Return key's safe default, the destructive button red at the departures' shared width, refusing a first click that
 /// only brings the window forward.
 struct DepartureAnswerButtons: View {
-    /// The destructive button's title.
     let destructive: String
-    /// Cancel.
     let cancel: () -> Void
     /// The destructive answer.
     let confirm: () -> Void
@@ -355,7 +344,6 @@ struct DepartureAnswerButtons: View {
 /// The departure buttons' target: runs what the row last gave it.
 @MainActor
 final class DepartureAnswerPresses: NSObject {
-    /// Cancel's answer.
     var cancel: () -> Void = {}
     /// The destructive answer.
     var confirm: () -> Void = {}

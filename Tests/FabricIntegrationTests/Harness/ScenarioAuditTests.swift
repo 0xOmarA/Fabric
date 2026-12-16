@@ -110,7 +110,6 @@ private final class RoomBox: Sendable {
     /// An empty box.
     init() {}
 
-    /// Keeps `room`.
     func keep(_ room: RoomId) {
         rooms.withLock { $0.append(room) }
     }
@@ -129,7 +128,6 @@ private final class RecountObservation: Sendable {
     /// Nothing recorded.
     init() {}
 
-    /// Keeps `projections`.
     func keep(_ projections: [ProjectionName]) {
         recorded.withLock { $0 = projections }
     }

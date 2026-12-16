@@ -5,10 +5,6 @@ package import FabricCore
 /// Production code draws from `SystemRandomNumberGenerator`, which is `arc4random_buf` on Darwin, a CSPRNG.
 /// Every operation that needs randomness also has an overload taking a generator, so tests can pass a seeded
 /// one (FabricTestDoubles) and get reproducible keys; nothing else in the target creates randomness.
-///
-/// ```swift
-/// let seed = RandomBytes.secret(count: 32)
-/// ```
 package enum RandomBytes {
     /// `count` bytes from the system CSPRNG.
     package static func secret(count: Int) -> SecretBytes {

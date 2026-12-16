@@ -43,7 +43,6 @@ struct SheetRefitGalleryTests {
         NSHostingView(rootView: Sample(choice: choice, fit: fit)).fittingSize
     }
 
-    /// The height of `window`'s content area.
     private static func contentHeight(of window: NSWindow) -> CGFloat {
         window.contentRect(forFrameRect: window.frame).height
     }

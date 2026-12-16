@@ -41,13 +41,11 @@ open class ProgressArcView: ProgrammaticView {
 
     /// The default side (Slack's 16 pt, `search/031`).
     package static let side: CGFloat = 16
-    /// The arc's line width.
     package static let lineWidth: CGFloat = 2
     /// The share of the turn the arc covers.
     package static let sweep: CGFloat = 0.6
     /// The time of one turn.
     package static let period: CFTimeInterval = 0.8
-    /// The animation's key.
     package static let animationKey = "fabric.spinner.turn"
 
     /// Resolves a measured arc's weight, angle and edge allowance.
@@ -86,7 +84,6 @@ open class ProgressArcView: ProgrammaticView {
     package let variant: Variant
     /// Tracked arcs turn while the view belongs to a window.
     private var mounted = false
-    /// The side.
     private let sideLength: CGFloat
     /// The measured arc used by this placement.
     private let arc: Arc

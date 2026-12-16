@@ -60,7 +60,6 @@ package struct RetirementDisplay: Sendable {
 
 /// One report the display asks the health board for, from source `custody`.
 package struct RetirementReport: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// Its retirement, or the clear of one shown before.
     package let report: SourceReport

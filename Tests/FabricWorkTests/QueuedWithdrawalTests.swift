@@ -42,13 +42,11 @@ import Testing
 struct LaneRemoteKind: IntentKind {
     /// `test.laneRemote`.
     static let id = IntentKindID("test.laneRemote")
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = LaneRemoteStep.send
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
 
     /// An idempotent remote step.
@@ -108,10 +106,8 @@ enum LaneRemoteStep: String, IntentStep {
 struct LaneRemotePayload: IntentPayload {
     /// The room whose lane the intent waits in.
     let room: RoomId
-    /// The key.
     let key: String
 
-    /// A payload of its parts.
     init(room: RoomId, key: String) {
         self.room = room
         self.key = key

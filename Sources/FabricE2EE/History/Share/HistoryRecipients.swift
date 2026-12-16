@@ -5,10 +5,6 @@ internal import FabricStore
 /// whose keys never changed, and that are cross-signed by the invitee's current self-signing key. A device that
 /// is not correctly cross-signed by its owner never receives a bundle, because it could be an
 /// attacker-controlled device collecting history.
-///
-/// ```swift
-/// let recipients = try HistoryRecipients.crossSigned(bob, in: txn)
-/// ```
 enum HistoryRecipients {
     /// The cross-signed devices of `invitee`, in ID order.
     static func crossSigned(_ invitee: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [ToDeviceRecipient] {

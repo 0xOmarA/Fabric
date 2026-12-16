@@ -248,7 +248,6 @@ struct Animation {
     let delay: CFString
     /// Its frame delay not clamped to a minimum.
     let unclampedDelay: CFString
-    /// Its loop count.
     let loopCount: CFString
 
     /// Every format's animation properties.

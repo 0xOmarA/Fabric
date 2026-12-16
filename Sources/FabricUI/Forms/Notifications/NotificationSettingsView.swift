@@ -13,10 +13,6 @@ internal import SwiftUI
 /// rules off its exceptions (`preferences/010`). Every row
 /// shows what the app read back; while a change is in flight the rows wait, and a change that did not take effect says
 /// so under its own row with the inline error line and Try Again (2.11 part 1), never only at the foot of the pane.
-///
-/// ```swift
-/// NotificationSettingsView(model: model, actions: appActions)
-/// ```
 struct NotificationSettingsView: View {
     /// The model whose state is shown.
     let model: NotificationSettingsModel
@@ -347,7 +343,6 @@ struct ExceptionRow: View {
     /// The levels, in the pop-up's order.
     private static let levels: [RoomNotificationSetting] = [.allMessages, .mentionsAndKeywords, .mute, .defaultSetting]
 
-    /// The row.
     var body: some View {
         let name = entry.name?.revealForDisplay() ?? L10n.roomTitleUnnamed()
         return FormLabelAccessoryRow(symbol: FabricSymbol.image(SymbolUse(.number, 13)), ink: Color(nsColor: FabricColor.color(.metaText))) {
@@ -380,7 +375,6 @@ struct KeywordArea: View {
     /// Whether the person is typing in the area.
     @State private var editing = false
 
-    /// An area over `keywords`.
     init(keywords: [String], settled: Bool, change: @escaping ([NotificationSettingChoice]) -> Void) {
         self.keywords = keywords
         self.settled = settled
@@ -389,7 +383,6 @@ struct KeywordArea: View {
         _text = State(initialValue: KeywordEdits.text(of: keywords))
     }
 
-    /// The area.
     var body: some View {
         PrefsTextArea(NotificationCopy.keywords, text: $text, commit: commit) { editing = $0 }
             .onChange(of: KeywordReading(keywords: keywords, settled: settled, editing: editing)) { _, reading in
@@ -437,7 +430,6 @@ final class KeywordEdits {
     /// Keywords the area removed that a read still shows.
     private var removed: Set<String> = []
 
-    /// Edits over `keywords`.
     init(keywords: [String]) {
         known = keywords
         shown = keywords

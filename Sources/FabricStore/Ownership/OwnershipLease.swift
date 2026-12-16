@@ -15,7 +15,6 @@ package enum ProcessRole: String, Sendable, Hashable {
 
 /// The account store a lease, writer or reader pool covers.
 package struct StoreLocation: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// The account's files.
     package let paths: AccountPaths
@@ -36,7 +35,6 @@ package struct OwnershipLease: ~Copyable, Sendable {
     package let store: StoreLocation
     /// The generation this acquisition wrote.
     package let generation: OwnershipGeneration
-    /// The process role that holds it.
     package let role: ProcessRole
     /// The open, locked `owner.lock`.
     let lock: LockDescriptor
@@ -133,8 +131,6 @@ extension LockDescriptor: WorldHeldLock {
 
 /// Whether a lock file is still open.
 private enum LockDescriptorState: Sendable {
-    /// Open.
     case open(FileHandle)
-    /// Closed.
     case closed
 }

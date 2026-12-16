@@ -12,14 +12,12 @@ package struct MegolmOutboundState: Sendable, CustomReflectable {
     /// Session signing private key.
     package let signingKey: Ed25519PrivateKey
 
-    /// A session from its parts.
     package init(ratchet: MegolmRatchet, signingKey: Ed25519PrivateKey) {
         sessionId = MegolmSessionId(signingKey: signingKey.publicKey)
         self.ratchet = ratchet
         self.signingKey = signingKey
     }
 
-    /// Index of the next message.
     package var nextIndex: MessageIndex { ratchet.index }
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
@@ -40,7 +38,6 @@ package struct MegolmInboundState: Sendable, CustomReflectable {
     /// Whether this copy came with the creator's signature.
     package let origin: MegolmInboundOrigin
 
-    /// A copy from its parts.
     package init(signingKey: Ed25519PublicKey, ratchet: MegolmRatchet, origin: MegolmInboundOrigin) {
         sessionId = MegolmSessionId(signingKey: signingKey)
         self.signingKey = signingKey
@@ -78,11 +75,9 @@ package struct MegolmEncryption: Sendable {
     package let successor: MegolmOutboundState
     /// The signed ciphertext.
     package let message: MegolmMessage
-    /// The index used.
     package let index: MessageIndex
 }
 
-/// A Megolm decryption.
 package struct MegolmDecryption: Sendable {
     /// The decrypted payload bytes.
     package let plaintext: SecretBytes

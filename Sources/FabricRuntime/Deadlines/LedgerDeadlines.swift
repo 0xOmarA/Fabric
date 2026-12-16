@@ -51,7 +51,6 @@ package actor LedgerDeadlines {
     private let readers: ReaderPool
     /// The writer's change feed.
     private let feed: ChangeFeed
-    /// The homeserver's clock.
     private let homeserver: any HomeserverClock
     /// Awake time: graces and re-alerts.
     private let awake: OpenedClock
@@ -350,7 +349,6 @@ package actor LedgerDeadlines {
 
 /// Where one deadline stands.
 private enum DeadlineStanding: Sendable, Equatable {
-    /// Due at this reading.
     case due(DueReading)
     /// Its homeserver-clock instant waits for the homeserver's time.
     case awaitingHomeserverTime
@@ -362,7 +360,6 @@ private enum DeadlineStanding: Sendable, Equatable {
 private struct DueReading: Sendable, Equatable {
     /// Which clock.
     let clock: DeadlineClock
-    /// The reading.
     let reading: Duration
 }
 
@@ -388,6 +385,5 @@ private enum LeasePhase: Sendable, Equatable {
 private enum DeadlineLoopEnd: Sendable {
     /// Cancelled with the lease, or the feed ended.
     case stopped
-    /// The store failed.
     case failed(StoreFailure)
 }

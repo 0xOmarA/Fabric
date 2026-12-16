@@ -24,7 +24,6 @@ final class RoomSas {
 
     /// The peer that runs it.
     let peer: SecurityPeer
-    /// The app's user.
     let user: UserId
     /// The direct chat.
     let room: RoomId
@@ -33,7 +32,6 @@ final class RoomSas {
     /// The app's events of the flow a step took already.
     private var consumed: Set<String> = []
 
-    /// A flow from its parts.
     private init(peer: SecurityPeer, user: UserId, room: RoomId, id: EventId) {
         self.peer = peer
         self.user = user

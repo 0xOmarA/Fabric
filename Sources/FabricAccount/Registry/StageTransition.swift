@@ -16,7 +16,6 @@ package struct StageChange: Sendable, Equatable {
     /// Who asked.
     package let writer: RegistryWriter
 
-    /// A change from its parts.
     package init(from: AccountStage, to: AccountStage, writer: RegistryWriter) {
         self.from = from
         self.to = to

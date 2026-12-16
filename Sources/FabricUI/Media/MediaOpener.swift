@@ -92,7 +92,6 @@ nonisolated package enum MediaOpenFailure: Error, Sendable, Equatable {
 /// What to tell the user about a failure to open: one text per distinct cause, so a network error never reads as a
 /// damaged file and a hash mismatch never as a full disk (MEDIA-03).
 nonisolated extension MediaOpenFailure {
-    /// The explanation shown with the failure.
     package var explanation: String {
         switch self {
         case .noSource: MediaStrings.openNoFile

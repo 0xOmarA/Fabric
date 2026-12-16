@@ -290,7 +290,6 @@ extension MCPScenario {
 /// over a scratch room alice created with bob joined, each with a member event as its effect; the unban's setup bans
 /// bob first, so every value acts.
 extension FixtureModerateToolTests: ToolCaseProvider {
-    /// The kick of bob.
     static let toolCase = ToolCase(
         "fixture_moderate", arguments: ["conversation": .room(.scratch), "person": .person(.bob), "action": .literal("kick")],
         effect: .stateEvent("m.room.member", in: .scratch))

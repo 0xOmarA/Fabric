@@ -435,19 +435,12 @@ enum PeerSasStarter: Sendable, CustomTestStringConvertible {
 /// Two peers on one server model: Alice made an encrypted room, Bob joined it, both uploaded keys and synced, so the
 /// next send of Alice shares her session with Bob.
 struct PeerWorld {
-    /// The server.
     let server: MemoryHomeserver
-    /// Its model.
     let model: ServerModel
-    /// Alice's account.
     let aliceAccount: ModelAccount
-    /// Bob's account.
     let bobAccount: ModelAccount
-    /// Alice.
     let alice: InProcessPeer
-    /// Bob.
     let bob: InProcessPeer
-    /// The room.
     let room: RoomId
 
     /// The world, set up through the model's routes.
@@ -473,11 +466,9 @@ struct PeerWorld {
 
 /// A decrypted message of a peer's view of a room.
 struct DecryptedMessage: Equatable {
-    /// The content's body.
     let body: String?
     /// The Megolm session.
     let session: String
-    /// The message index.
     let index: UInt32
 
     /// The decrypted message of `message`, or `nil` for any other outcome.

@@ -31,9 +31,7 @@ internal import os
 /// _ = await forwarding.forward(event, to: choices[0].room)
 /// ```
 nonisolated package struct MessageForwarding: Sendable {
-    /// The account's user.
     private let user: UserId
-    /// The account's readers.
     private let readers: ReaderPool
     /// The account's send path.
     private let sends: SendSubmitter
@@ -224,7 +222,6 @@ nonisolated private struct ReadableEvent {
 
 /// One conversation the Forward… chooser offers.
 nonisolated package struct ConversationChoice: Sendable, Equatable {
-    /// The conversation.
     package let room: RoomId
     /// Its name as the room list shows it.
     package let name: String
@@ -242,7 +239,6 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     /// The presence dot after its name.
     package var presence: PresenceMark?
 
-    /// A choice from its parts.
     package init(room: RoomId, name: String, alias: RoomAlias? = nil, topic: String? = nil, members: Int? = nil) {
         self.room = room
         self.name = name

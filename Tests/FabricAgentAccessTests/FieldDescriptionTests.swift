@@ -14,12 +14,9 @@ struct FieldDescriptionTests {
     private struct Described: SchemaObject, Hashable {
         /// A name.
         let name: UntrustedText
-        /// A user.
         let user: UserId
-        /// A count.
         let count: Int64
 
-        /// The shape.
         static let shape = ObjectShape(
             Described.init, Field("name", \.name, doc: "Its name."), Field("user", \.user, doc: "Its user."), Field("count", \.count, doc: "Its count."))
     }

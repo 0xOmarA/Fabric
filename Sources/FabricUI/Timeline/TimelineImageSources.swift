@@ -66,7 +66,6 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
         }
     }
 
-    /// The row's words for it.
     package var words: String {
         switch self {
         case .connection: L10n.mediaTileFailedConnection()
@@ -91,10 +90,6 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
 ///
 /// An encrypted thumbnail is fetched as the original is: its ciphertext's hash is checked against the event's before
 /// anything is cached, decrypted or drawn (`MediaRepository`, C61).
-///
-/// ```swift
-/// let sources = TimelineImageSources.sources(of: media, pixels: target, automaticLimit: limit.bytes)
-/// ```
 nonisolated package enum TimelineImageSources {
     /// The requests of `media`'s picture at `pixels`, in the order they are tried; empty when the message names no usable
     /// source. `automaticLimit` is the automatic download limit of originals in either kind of room (Settings › Media); a

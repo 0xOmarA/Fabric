@@ -250,7 +250,6 @@ struct VerificationFlowRulesTests {
         #expect(toDeviceSends.isEmpty)
     }
 
-    /// The content of a SAS start.
     private static let sasStart: [String: JSONValue] = [
         "method": "m.sas.v1", "key_agreement_protocols": ["curve25519-hkdf-sha256"], "hashes": ["sha256"],
         "message_authentication_codes": ["hkdf-hmac-sha256.v2"], "short_authentication_string": ["decimal", "emoji"],

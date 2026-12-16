@@ -21,15 +21,12 @@ import Testing
 /// anchor.
 @Suite(.scratchDirectory)
 struct AgentApprovalsTests {
-    /// Ava's account.
     static let ava = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-    /// Bea's account.
     static let bea = try! AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
     /// The requesting client.
     static let claude = ClientIdentity(
         code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("com.anthropic.claude-code")), kind: .commandLineAgent,
         displayName: "Claude Code", iconPath: nil)
-    /// The request's code.
     static let code = "K7Q-42F"
 
     /// Allow at Read and Send with Ava checked, Bea unchecked and encrypted conversations left out, over a catalog that
@@ -365,7 +362,6 @@ struct FixedAccountSealing: AccountSealingSource {
 
 /// A provider answering one key.
 struct FixedSealingKey: SealingKeyProvider {
-    /// The key.
     let key: SealingKey
 
     /// The key, available.

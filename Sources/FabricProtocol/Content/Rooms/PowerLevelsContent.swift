@@ -29,7 +29,6 @@ package struct PowerLevelsContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A power-levels content.
     package init(
         ban: JSONValue? = nil,
         events: JSONObject? = nil,

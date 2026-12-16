@@ -11,7 +11,6 @@ internal import FabricStore
 struct RoomDescription: Sendable, Equatable {
     /// The display name.
     let name: ResolvedRoomName
-    /// The avatar.
     let avatar: MxcUri?
     /// Room, space, or another type.
     let kind: RoomKind
@@ -19,11 +18,8 @@ struct RoomDescription: Sendable, Equatable {
     let directness: Directness
     /// The encryption state.
     let encryption: EncryptionDisplay
-    /// The tags.
     let tags: RoomTags
-    /// The predecessor room.
     let predecessor: RoomReference?
-    /// The successor room.
     let successor: RoomReference?
     /// Whether a health record exists.
     let health: SummaryHealth
@@ -165,9 +161,7 @@ struct RoomDescription: Sendable, Equatable {
 struct SummaryRoom: Sendable {
     /// The room's integer.
     let nid: RoomNid
-    /// The room's ID.
     let id: RoomId
-    /// The account's user.
     let account: UserId
     /// The account's integer, when interned.
     let accountNid: UserNid?
@@ -186,7 +180,6 @@ struct RoomStateSource {
         case stripped(StrippedState)
     }
 
-    /// The source.
     let origin: Origin
     /// The valid stored contents of `keys`, by type and state key.
     private let stored: [StateKeyName: JSONView]
@@ -247,8 +240,6 @@ struct RoomStateSource {
 
 /// A state key: its type and state key.
 struct StateKeyName: Sendable, Hashable {
-    /// The event type.
     let type: String
-    /// The state key.
     let stateKey: String
 }

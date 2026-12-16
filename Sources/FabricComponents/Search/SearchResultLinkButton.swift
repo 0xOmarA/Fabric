@@ -31,7 +31,6 @@ open class SearchResultLinkButton: ActionButtonView {
     package private(set) var shownWords = ""
     /// The title's actual font.
     private var faceFont: NSFont?
-    /// Whether the action has a disclosure.
     private var showsDisclosure = false
     /// Whether the disclosure points up, as Slack's does while its menu is open.
     package var opened = false {

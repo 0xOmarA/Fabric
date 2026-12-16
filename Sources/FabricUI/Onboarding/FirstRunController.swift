@@ -65,7 +65,6 @@ package final class FirstRunController: ProgrammaticViewController {
         case confirmingSavedKey
     }
 
-    /// The page view.
     package let pageView: SetupPageView
     /// The account's pages.
     package private(set) var plan: FirstRunPlan
@@ -130,7 +129,6 @@ package final class FirstRunController: ProgrammaticViewController {
         redraw()
     }
 
-    /// The page view is the controller's view.
     override package func loadView() {
         SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
     }
@@ -513,7 +511,6 @@ package final class FirstRunController: ProgrammaticViewController {
 nonisolated package enum FirstRunNotificationDecision: Sendable, Equatable {
     /// The user allowed notifications.
     case allowed
-    /// The user declined notifications.
     case declined
     /// The question itself could not finish.
     case unavailable

@@ -17,7 +17,6 @@ import Synchronization
 /// virtual clock (docs/TESTING.md 2, Servers). Nothing moves either but the test, so a retry, a bound or a proxy
 /// delay happens exactly when the test advances to it, however fast the machine runs.
 struct EncryptionScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy in front of it for Fabric's requests.
     let proxy: FaultProxy

@@ -78,7 +78,6 @@ enum TaskGroupRemedy {
 
 /// One violating fixture root of L20, L21 or L22 with every finding its rule must print, in order.
 struct MeasurementFixture: Sendable, CustomTestStringConvertible {
-    /// The rule id.
     let rule: String
     /// The fixture folder under `Fixtures/lint/<rule>/`.
     let name: String

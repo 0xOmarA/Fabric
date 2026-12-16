@@ -173,7 +173,6 @@ package final class ScreenSharingActivity {
         self.picker = picker
     }
 
-    /// The number of shares running.
     package var runningShares: Int {
         running.count
     }

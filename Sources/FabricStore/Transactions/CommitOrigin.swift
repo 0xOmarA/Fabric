@@ -59,7 +59,6 @@ package struct IntentID: Sendable, Hashable, PublicLogValue {
         self.init(validated: bytes)
     }
 
-    /// A new random intent ID.
     package static func random() -> IntentID {
         IntentID(validated: RandomBytes.sixteen())
     }
@@ -83,7 +82,6 @@ package struct JobName: Sendable, Hashable, CustomStringConvertible {
     /// The name, such as `recount`.
     package let rawValue: String
 
-    /// A job name.
     package init(_ rawValue: String) {
         self.rawValue = rawValue
     }

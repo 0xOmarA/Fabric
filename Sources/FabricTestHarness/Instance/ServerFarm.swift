@@ -94,7 +94,6 @@ package actor ServerFarm {
 private struct FarmKey: Hashable, Sendable {
     /// The implementation.
     let homeserver: HomeserverKind
-    /// The configuration.
     let configuration: ServerConfiguration
 }
 

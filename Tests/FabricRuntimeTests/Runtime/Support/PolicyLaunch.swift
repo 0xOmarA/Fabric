@@ -22,7 +22,6 @@ struct PolicyLaunch: Sendable {
     /// The server time every launch observes: 2025-10-09, an arbitrary fixed instant.
     static let now = ServerInstant(milliseconds: 1_760_000_000_000)
 
-    /// The process runtime.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>

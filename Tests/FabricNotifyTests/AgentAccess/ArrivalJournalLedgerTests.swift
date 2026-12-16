@@ -18,7 +18,6 @@ struct ArrivalJournalLedgerTests {
     static let alice = try! UserId("@alice:example.org")
     /// Another member.
     static let bob = try! UserId("@bob:example.org")
-    /// The room.
     static let room = try! RoomId("!journal:example.org")
 
     /// After an initial login's skeleton (whose horizon is above everything it placed), a live limited batch of a
@@ -189,7 +188,6 @@ struct ArrivalJournalLedgerTests {
 struct JournalSnapshot: Sendable, Equatable {
     /// The epoch, absent while nothing is written.
     let epoch: ArrivalEpoch?
-    /// The events of its rows.
     let events: [EventId]
 }
 

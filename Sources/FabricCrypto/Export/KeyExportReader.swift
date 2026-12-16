@@ -68,7 +68,6 @@ package struct KeyExportVerifier {
 /// The result of the first pass: the derived keys, the header and the HMAC that the second pass must find
 /// again. Unloggable (backbone 7.3).
 package struct VerifiedKeyExport: Sendable, CustomReflectable {
-    /// The verified header.
     let header: KeyExportHeader
     /// The derived keys.
     let keys: KeyExportKeys

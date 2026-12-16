@@ -137,7 +137,6 @@ extension LedgerPass {
 
 /// One event first placed in main in this transaction (PN 5.1 `PlacedEvent`).
 struct PlacedEvent {
-    /// Its ID.
     let id: EventId
     /// Its stored row.
     let event: StoredEvent

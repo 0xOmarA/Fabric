@@ -21,9 +21,7 @@ import Testing
 /// exists reads as named nowhere and stays pending until it is submitted and sent.
 @Suite(.scratchDirectory)
 struct SentNoticeBackingTests {
-    /// The client.
     static let client = try! ClientKey(bytes: Array(repeating: 0xA1, count: 16))
-    /// The origin of the client's call.
     static let origin = CommandOrigin.agentAccess(
         AgentAccessOrigin(client: client, tool: try! CommandTag("send_message"), arguments: try! ArgumentDigest(bytes: Array(repeating: 1, count: 32))))
 
@@ -136,7 +134,6 @@ extension SentNoticeBackingTests {
 
 /// Every send noticed under the name "Claude Code".
 private struct NotifyAll: SendNoticeChoices {
-    /// Notify.
     func choice(of client: ClientKey, on account: AccountKey) async -> SendNoticeChoice {
         .notify("Claude Code")
     }
@@ -144,7 +141,6 @@ private struct NotifyAll: SendNoticeChoices {
 
 /// The notices posted, in order.
 private final class SentRecorder: AgentAccessNotices {
-    /// The notices.
     private let notices = Mutex<[AgentAccessNotice]>([])
 
     /// Records `notice`.
@@ -152,7 +148,6 @@ private final class SentRecorder: AgentAccessNotices {
         notices.withLock { $0.append(notice) }
     }
 
-    /// The notices posted.
     var posted: [AgentAccessNotice] {
         notices.withLock { $0 }
     }

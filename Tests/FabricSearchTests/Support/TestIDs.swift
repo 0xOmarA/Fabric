@@ -3,7 +3,6 @@ import FabricCore
 
 /// Identifiers from test literals; a literal that does not parse is a broken test.
 enum TestIDs {
-    /// The user ID `text`.
     static func user(_ text: String) -> UserId {
         guard let id = try? UserId(text) else {
             preconditionFailure("test user IDs are valid: \(text)")

@@ -5,12 +5,7 @@ package import FabricStore
 /// Read access to verification flows in any process (EI 5.1): PN's reader of open requested flows for its
 /// `verificationRequest` alert (PN 1.7.3, 1.7.10, R2-NOTIFICATIONS-13), and ES's flow views. Both re-read on `trust`
 /// change records, which every flow write marks at the own user.
-///
-/// ```swift
-/// let requests = try VerificationFlowReader(device: own).requestedFlows(in: snapshot)
-/// ```
 package struct VerificationFlowReader: Sendable {
-    /// This device.
     private let device: OwnDevice
 
     /// A reader for `device`'s account.
@@ -68,7 +63,6 @@ package struct VerificationFlowReader: Sendable {
 
 /// An open request waiting for the user.
 package struct RequestedFlow: Sendable, Equatable {
-    /// The flow.
     package let id: FlowID
     /// Who asks.
     package let requester: FlowRequester
@@ -104,9 +98,7 @@ package enum FlowRequester: Sendable, Equatable {
 
 /// One flow as ES shows it.
 package struct FlowSummary: Sendable, Equatable {
-    /// The flow.
     package let id: FlowID
-    /// The peer user.
     package let peerUser: UserId
     /// The peer device, once known.
     package let peerDevice: DeviceId?
@@ -114,7 +106,6 @@ package struct FlowSummary: Sendable, Equatable {
     package let role: FlowRole
     /// How its events travel.
     package let transport: FlowTransport
-    /// Its phase.
     package let phase: VerificationPhase
     /// When it began on the homeserver clock (a received request's receipt).
     package let startedAt: ServerInstant

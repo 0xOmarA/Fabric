@@ -30,14 +30,11 @@ package struct RelayFileTransfers: FileTransferSource {
 /// connection that closed mid-transfer onto `client_gone`. Each stat and read is noted in the directory when it ends
 /// (17.3's `bridgeTransfers`), with its path and size but none of its bytes.
 struct RelayConnectionFiles: BridgeFileTransfers {
-    /// The connection's transfers.
     let transfers: ConnectionTransfers
     /// Where each transfer is noted.
     let directory: BridgeTransferDirectory
-    /// The connection's number.
     let connection: Int
 
-    /// The bridge's stat of `path`.
     func stat(_ path: String) async -> BridgeStatAnswer {
         let answer = await transfers.stat(path)
         let end: BridgeTransferEnd

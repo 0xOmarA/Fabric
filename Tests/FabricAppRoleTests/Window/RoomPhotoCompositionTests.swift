@@ -24,7 +24,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomPhotoCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
     /// The room's `m.room.avatar` state path.
     static let avatarPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.avatar/"

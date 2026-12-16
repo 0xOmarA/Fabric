@@ -224,7 +224,6 @@ package enum StepSlotKind: String, Sendable, Hashable, CaseIterable {
     case client
     /// The user's own account the step is on.
     case account
-    /// A count.
     case count
     /// A size in bytes, which the app formats.
     case size
@@ -238,7 +237,6 @@ package enum StepSlot: Sendable, Hashable, JSONCodable {
     case client
     /// The user's own account; the app fills it.
     case account
-    /// A count.
     case count(Int64)
     /// A size in bytes.
     case size(bytes: Int64)
@@ -283,10 +281,8 @@ package enum StepSlot: Sendable, Hashable, JSONCodable {
 package struct StepRow: Sendable, Hashable, JSONCodable {
     /// The row's label, from a closed set.
     package let label: StepRowLabel
-    /// The row's value.
     package let value: StepRowValue
 
-    /// A row.
     package init(label: StepRowLabel, value: StepRowValue) {
         self.label = label
         self.value = value
@@ -306,17 +302,12 @@ package struct StepRow: Sendable, Hashable, JSONCodable {
 
 /// A step row's label (agent access 4.7, 7.7, 15.10).
 package enum StepRowLabel: String, Sendable, Hashable, CaseIterable, JSONCodable {
-    /// Person.
     case person
-    /// Conversation.
     case conversation
-    /// File.
     case file
-    /// Folder.
     case folder
     /// To (the conversation a file goes to).
     case to
-    /// Device.
     case device
     /// Invited by (the person whose invitation a join accepts, agent access 15.10, 15.11).
     case invitedBy
@@ -329,7 +320,6 @@ package enum StepRowLabel: String, Sendable, Hashable, CaseIterable, JSONCodable
         self = label
     }
 
-    /// The label's name.
     package func jsonValue() -> JSONValue {
         .string(rawValue)
     }
@@ -388,15 +378,10 @@ package enum PreparedCommandDisplay: String, Sendable, Hashable, CaseIterable, J
 
 /// The Allow button's title (agent access 4.7): a closed set.
 package enum StepConfirmTitle: String, Sendable, Hashable, CaseIterable, JSONCodable {
-    /// Allow.
     case allow
-    /// Send.
     case send
-    /// Leave.
     case leave
-    /// Delete.
     case delete
-    /// Verify.
     case verify
 
     /// Decodes the name.
@@ -415,9 +400,7 @@ package enum StepConfirmTitle: String, Sendable, Hashable, CaseIterable, JSONCod
 
 /// How the Allow button is drawn (agent access 4.7).
 package enum StepConfirmStyle: String, Sendable, Hashable, CaseIterable, JSONCodable {
-    /// The standard style.
     case standard
-    /// The destructive style.
     case destructive
 
     /// Decodes the name.

@@ -61,7 +61,6 @@ package enum SuiteDriverCommands {
 
     /// An answer and the action that follows it once the answer is on its way.
     package struct Outcome {
-        /// The answer.
         package let answer: Answer
         /// The action to perform after answering, if any.
         package let then: (@MainActor () -> Void)?
@@ -405,9 +404,7 @@ package enum SuiteDriverCommands {
 
     /// One element and its path from the application: `w<window>/<child>/<child>...`.
     package struct Node {
-        /// The element.
         package let element: AccessibilityElement
-        /// Its path.
         package let path: String
         /// Its depth below its window.
         package let depth: Int
@@ -480,7 +477,6 @@ package enum SuiteDriverCommands {
         return [Double(frame.minX), Double(top - frame.maxY), Double(frame.width), Double(frame.height)]
     }
 
-    /// The `tree` command's answer.
     static func tree(of application: NSApplication, depth: Int) -> Answer {
         let windows = windows(of: application)
         guard !windows.isEmpty else {
@@ -533,7 +529,6 @@ package enum SuiteDriverCommands {
             }
         }
 
-        /// Whether `node` matches.
         @MainActor
         func matches(_ node: Node) -> Bool {
             let element = node.element
@@ -1171,10 +1166,6 @@ package enum SuiteDriverCommands {
 /// runner's driver), and `NSRunningApplication.terminate()` sends the same event from the caller without the flag that
 /// forbids that question. An event to the sender's own process needs no consent, and `options` forbids the question
 /// all the same, so a send that would need one fails instead of asking.
-///
-/// ```swift
-/// SuiteQuitEvent(pid: getpid(), reason: .logout).send()
-/// ```
 @MainActor
 package struct SuiteQuitEvent {
     /// Why the app is asked to quit.
@@ -1205,7 +1196,6 @@ package struct SuiteQuitEvent {
     /// Why.
     package let reason: Reason
 
-    /// The event to `pid` for `reason`.
     package init(pid: pid_t, reason: Reason) {
         self.pid = pid
         self.reason = reason

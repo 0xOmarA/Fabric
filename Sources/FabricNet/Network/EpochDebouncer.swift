@@ -114,7 +114,6 @@ struct EpochDebouncer: Sendable {
 enum PathPhase: Sendable, Equatable {
     /// Nothing observed yet (tests, or before the runtime connected the path monitor): treated as satisfied.
     case unobserved
-    /// Unsatisfied.
     case unsatisfied
     /// Satisfied through `interface`, continuously since `since`.
     case satisfied(PrimaryInterface, since: ClockReading)
@@ -134,7 +133,6 @@ enum PathStability: Sendable, Equatable {
     case stable
     /// Satisfied, but not for long enough yet.
     case settling(until: ClockReading)
-    /// Unsatisfied.
     case unsatisfied
 }
 

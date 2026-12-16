@@ -9,10 +9,6 @@ package import Foundation
 
 /// One snapshot for the badge, the account's name and its most recent failed sends.
 /// Highlights count towards the badge through the same room totals as the sidebar.
-///
-/// ```swift
-/// let read = try await DockReads.read(user: me, account: key, readers: pool, locale: locale)
-/// ```
 nonisolated package enum DockReads {
     /// One snapshot of `readers`' store.
     package static func read(user: UserId, account: AccountKey, readers: ReaderPool, locale: Locale) async throws(StoreFailure) -> DockAccountRead {
@@ -89,7 +85,6 @@ nonisolated private let dockBadgeQuery: some StoreQuery<NoBindings, DockBadgeRow
 nonisolated struct DockBadgeRow: Sendable, SQLRowDecodable {
     /// The room as its row reads, before its alerts are known.
     let standing: DockBadgeStanding
-    /// The room's ID.
     let roomId: RoomId
 
     /// Decodes one row: an invite counts (the list leaves out invites from ignored users), a knock and a held room
@@ -165,7 +160,6 @@ nonisolated enum DockUndeliveredQuery: StoreQuery, SyncStatement {
     /// One conversation.
     typealias Row = DockUndeliveredRow
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT r.room_id, max(o.created_commit) AS newest
@@ -188,7 +182,6 @@ nonisolated enum DockUndeliveredQuery: StoreQuery, SyncStatement {
 
 /// One conversation of `DockUndeliveredQuery`.
 nonisolated struct DockUndeliveredRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomId
     /// The commit that created its newest blocked or failed message.
     let position: Int64
@@ -212,7 +205,6 @@ nonisolated package struct DockUndeliveredMessage: Sendable, Equatable {
     /// The timeline the row shows in: the main timeline, or the thread the message was sent into.
     package let thread: ThreadSelection
 
-    /// A message from its parts.
     package init(target: DockUndeliveredTarget, thread: ThreadSelection) {
         self.target = target
         self.thread = thread
@@ -222,7 +214,6 @@ nonisolated package struct DockUndeliveredMessage: Sendable, Equatable {
 /// A room's oldest blocked, failed or held message, in queue order (`lane_seq`): the kinds that show an echo row
 /// (messages, media, stickers, polls and locations), with the thread root's event ID when it was sent into a thread.
 nonisolated enum DockOldestUndeliveredQuery: StoreQuery, SyncStatement {
-    /// The oldest.
     case oldest
 
     /// The room ID and the blocked and failed phase codes.
@@ -230,7 +221,6 @@ nonisolated enum DockOldestUndeliveredQuery: StoreQuery, SyncStatement {
     /// The message.
     typealias Row = DockOldestUndeliveredRow
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT o.txn_id, t.event_id
@@ -251,7 +241,6 @@ nonisolated enum DockOldestUndeliveredQuery: StoreQuery, SyncStatement {
 
 /// One message of `DockOldestUndeliveredQuery`.
 nonisolated struct DockOldestUndeliveredRow: Sendable, SQLRowDecodable {
-    /// The message.
     let message: DockUndeliveredMessage
 
     /// Decodes one row.

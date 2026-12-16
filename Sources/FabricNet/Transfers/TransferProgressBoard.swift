@@ -146,7 +146,6 @@ package struct TransferProgress: Sendable, Hashable {
 
 /// Response bytes received by one request.
 package struct ReceivedBytes: Sendable, Hashable {
-    /// The request.
     package let trace: RequestTrace
     /// Body bytes received so far.
     package let total: Int
@@ -170,15 +169,12 @@ private struct BodyReader {
 
 /// What a subscription follows.
 private enum BoardKey: Hashable {
-    /// A transfer.
     case transfer(TransferID)
-    /// A request trace.
     case trace(TraceID)
 }
 
 /// One subscriber.
 private enum Subscriber {
-    /// A transfer progress stream.
     case transfer(TrackedStream<TransferProgress>.Continuation)
     /// A received-bytes stream.
     case received(TrackedStream<ReceivedBytes>.Continuation)

@@ -20,9 +20,7 @@ internal import os
 /// notification pane once the account's facts were read. The form and the privacy pane follow the account's profile,
 /// presence, contacts and ignore list as they change.
 package final class SettingsAccountModels {
-    /// The account's session.
     package let session: AccountSession
-    /// The window parts.
     private let parts: SettingsWindowParts
     /// The background reads, counted in the account's census so a scene's rest waits for them.
     private let tasks: ModelTasks
@@ -413,7 +411,6 @@ package final class SettingsAccountModels {
         blocked.card
     }
 
-    /// The account's row.
     private var account: SettingsAccount {
         let surface = session.surface
         let name: String? = if case .loaded(let profile) = session.settings.profile.profile { profile.displayName } else { nil }
@@ -437,7 +434,6 @@ package final class SettingsAccountModels {
         }
     }
 
-    /// The form's facts from the account's settings.
     private func formFacts() -> AccountFormFacts {
         let settings = session.settings
         let guest = isGuest

@@ -10,7 +10,6 @@ struct ObservedHomeserverClockTests {
     /// The Mac's clock of these tests: a day after the memory homeserver's start, so a stand-in reading is told apart
     /// from a server one.
     static let macStart = MacClock.reference.advanced(by: .seconds(86_400))
-    /// A server `Date`.
     static let serverDate = MacClock.reference
 
     /// Before any answer the time is unknown; an undated answer makes the Mac's clock stand in, moving with the
@@ -96,7 +95,6 @@ struct ObservedHomeserverClockTests {
 
 /// A Mac clock the test sets by hand.
 final class MacReadings: Sendable {
-    /// The reading.
     private let reading: Mutex<ServerInstant>
 
     /// A clock reading `start`.
@@ -104,12 +102,10 @@ final class MacReadings: Sendable {
         reading = Mutex(start)
     }
 
-    /// Sets the reading.
     func set(_ instant: ServerInstant) {
         reading.withLock { $0 = instant }
     }
 
-    /// The clock.
     var clock: MacClock {
         MacClock { self.reading.withLock { $0 } }
     }

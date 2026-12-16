@@ -76,7 +76,6 @@ enum SyntheticTimelineSQL {
 struct StoredSyntheticRoom: SQLRowDecodable, Sendable {
     /// The room's place in the timeline.
     let index: Int
-    /// The room ID text.
     let roomId: String
     /// The display name.
     let name: String
@@ -98,7 +97,6 @@ struct StoredSyntheticEvent: SQLRowDecodable, Sendable {
     let roomIndex: Int
     /// The message's place in its room.
     let position: Int
-    /// The event ID text.
     let eventId: String
     /// The sender's user ID text.
     let sender: String

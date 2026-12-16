@@ -60,7 +60,6 @@ enum SnapshotUnit {
 
 /// A reopened unit and its gate.
 struct ReopenedUnit: Sendable {
-    /// The unit.
     let unit: EncryptionUnit
     /// The identity gate over its kinds.
     let gate: IdentityGate
@@ -71,7 +70,6 @@ struct ReopenedUnit: Sendable {
         return try await unit.core.write { txn throws(StoreFailure) in try gate.onAcquire(bootSession: boot, evidence: .serverMarker, in: &txn) }
     }
 
-    /// The identity gate's state.
     func gateState() async throws -> IdentityGateState {
         let gate = self.gate
         return try await unit.core.read { txn throws(StoreFailure) in try gate.standing(in: txn) }
@@ -82,7 +80,6 @@ struct ReopenedUnit: Sendable {
 final class MemoryMarker: RollbackMarkerEditing {
     /// The device whose marker this is.
     private let device: DeviceId
-    /// The document.
     private let document = Mutex(MarkerCopy.absent)
 
     /// An absent marker for `device`.

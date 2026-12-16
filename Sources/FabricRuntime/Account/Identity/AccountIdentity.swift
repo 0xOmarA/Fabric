@@ -14,7 +14,6 @@ package import FabricWork
 /// let results = try await invitations.invite([address], to: room, interaction: .user(sheet), trace: .random())
 /// ```
 package struct AccountIdentity: Sendable {
-    /// The account's owner.
     private let owner: OwnerAccess
     /// Where invitations are recorded.
     private let commands: any CommandSubmitter

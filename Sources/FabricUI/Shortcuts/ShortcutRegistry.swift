@@ -28,7 +28,6 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
     case windowOutsideSearchResults
     /// The main window while a search results page is open.
     case searchResults
-    /// A call.
     case call
     /// The separate call window.
     case callWindow
@@ -36,7 +35,6 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
     case viewer
     /// The conversation's Files tab.
     case files
-    /// A sheet.
     case sheet
     /// The separate Settings window.
     case settings

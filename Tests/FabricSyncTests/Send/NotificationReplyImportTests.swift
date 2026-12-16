@@ -78,7 +78,6 @@ struct NotificationReplyImportTests {
         return nid
     }
 
-    /// The command handlers of the harness's build.
     static func handlers(of harness: SendHarness) throws -> CommandHandlerRegistry {
         var handlers = CommandHandlerRegistry()
         try SendPipeline(context: harness.context, profile: .member).register(into: &handlers, kinds: harness.kinds)

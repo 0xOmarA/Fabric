@@ -14,10 +14,8 @@ struct FrameSchedulerTests {
         /// What it asks for during its frame.
         var during: () -> Void = {}
 
-        /// A client.
         init() {}
 
-        /// Records the frame.
         func frame(_ tick: FrameTick) {
             ticks.append(tick)
             during()

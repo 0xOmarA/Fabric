@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct MembershipLineTests {
-    /// The room.
     static let room = try! RoomId("!lines:example.org")
 
     /// A removal and a ban carry the reasons their content gives.
@@ -289,7 +288,6 @@ struct MembershipLineTests {
             id, in: room, from: try! UserId(sender), type: "m.room.member", extra: #","state_key":"\#(subject)""# + unsigned, content: content, at: timestamp)
     }
 
-    /// The membership change a row shows.
     static func change(_ content: TimelineItemContent?) -> MembershipChange? {
         guard case .membership(let change)? = content?.stateChange else {
             return nil

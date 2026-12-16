@@ -119,7 +119,6 @@ open class ProfilePictureEditorView: ProgrammaticView {
         NSSize(width: Self.pictureSide, height: Self.pictureSide)
     }
 
-    /// Shows `look`.
     package func show(_ look: ProfilePictureEditorLook) {
         let changed = look != self.look
         self.look = look
@@ -294,7 +293,6 @@ open class ProfilePictureEditorView: ProgrammaticView {
         bounds
     }
 
-    /// Draws the focus ring's mask.
     override public func drawFocusRingMask() {
         NSBezierPath(roundedRect: bounds, xRadius: PersonPictureTokens.radius(side: Self.pictureSide), yRadius: PersonPictureTokens.radius(side: Self.pictureSide)).fill()
     }
@@ -343,7 +341,6 @@ package struct ProfilePictureEditorLook: Equatable {
     /// Whether a chosen photo is uploading.
     package let uploading: Bool
 
-    /// A look of its parts.
     package init(user: UserId?, picture: CGImage?, editable: Bool, hasPhoto: Bool, uploading: Bool) {
         self.user = user
         self.picture = picture

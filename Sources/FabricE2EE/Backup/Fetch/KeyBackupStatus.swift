@@ -14,10 +14,6 @@ internal import FabricWork
 /// | Otherwise (the restore passed the room without it, the fetch answered without it) | `noUsableBackup` |
 ///
 /// Every answer is computed from the store alone, so a re-applied batch sees the same values.
-///
-/// ```swift
-/// let sources = DecryptionSources(events: dc, membership: facts, relevance: ledger, backup: KeyBackupStatus())
-/// ```
 package struct KeyBackupStatus: SessionBackupStatus {
     /// The status source.
     package init() {}

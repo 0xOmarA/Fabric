@@ -161,7 +161,6 @@ private enum GuestCryptoCount: StoreQuery, E2EEStatement {
     /// A count or a code.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .keyRequests: "SELECT count(*) FROM key_request"

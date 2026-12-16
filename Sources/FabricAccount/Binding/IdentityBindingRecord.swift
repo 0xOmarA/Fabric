@@ -85,11 +85,9 @@ package struct CustodyBinding: Sendable, Equatable {
 
 /// The values login binds a new store with.
 package struct NewIdentityBinding: Sendable {
-    /// The new store's ID.
     package let storeID: StoreID
     /// The account.
     package let userId: UserId
-    /// The new device.
     package let deviceId: DeviceId
     /// This Mac.
     package let hostUUID: HostUUID

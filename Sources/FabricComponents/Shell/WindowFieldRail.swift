@@ -6,7 +6,6 @@ extension WindowFieldSurface {
     nonisolated package struct RailPitch: Sendable {
         /// Space between tile centres.
         package let pitch: CGFloat
-        /// The side of a tile.
         private let tileSide: CGFloat
         /// The first tile's distance from the head of the column.
         private let firstTileTop: CGFloat

@@ -175,9 +175,7 @@ private struct SettingsOutcome: Sendable {
     let guests: Knowledge<RoomGuestAccess>
     /// The home room's server ACL.
     let acl: Knowledge<ServerACLDisplay>
-    /// The invite setting.
     let invites: InvitePermissionSetting
-    /// The emoji orders.
     let emoji: RecentEmojiOrder
 }
 

@@ -75,14 +75,12 @@ struct SourceChunkReader {
     /// Bytes read per chunk: large enough to amortise reads, small enough to keep memory flat.
     static let chunkSize = 64 * 1024
 
-    /// The source.
     private let source: any JSONByteSource
     /// The absolute offset of the next chunk.
     private(set) var nextOffset: Int
     /// The offset just past the range.
     private let limit: Int
 
-    /// Reads `range` of `source`.
     init(source: any JSONByteSource, range: Range<Int>) {
         self.source = source
         nextOffset = range.lowerBound

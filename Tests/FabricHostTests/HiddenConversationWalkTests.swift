@@ -39,7 +39,6 @@ struct HiddenConversationWalkTests {
     static let hiddenValues = WalkValues(
         conversation: .string(hidden), roomID: .string(hidden), person: .string(dana), event: .string(hiddenMessage), server: "fabric.test",
         text: .string(name), token: .string(hiddenMessage), namesAServer: false)
-    /// `hiddenValues` with Erin as the person.
     static let erinValues = WalkValues(
         conversation: .string(hidden), roomID: .string(hidden), person: .string(erin), event: .string(hiddenMessage), server: "fabric.test",
         text: .string(erin), token: .string(hiddenMessage), namesAServer: false)
@@ -104,7 +103,6 @@ struct HiddenConversationWalkTests {
     /// What one world answered: the normalised answers to the calls and to `resources/list`, and the paths of the
     /// requests the calls made that name another server.
     struct WorldAnswers {
-        /// The answers.
         let answers: [String]
         /// The requests that name `hostile.test` or carry the marker.
         let leaking: [String]
@@ -238,12 +236,10 @@ struct HiddenConversationWalkTests {
         ]
     }
 
-    /// A text message.
     static func message(_ id: String, sender: String, body: String) -> JSONValue {
         ["type": "m.room.message", "sender": .string(sender), "event_id": .string(id), "origin_server_ts": 1_793_005_260_000, "content": ["msgtype": "m.text", "body": .string(body)]]
     }
 
-    /// A file message.
     static func file(_ id: String, sender: String) -> JSONValue {
         [
             "type": "m.room.message", "sender": .string(sender), "event_id": .string(id), "origin_server_ts": 1_793_005_270_000,

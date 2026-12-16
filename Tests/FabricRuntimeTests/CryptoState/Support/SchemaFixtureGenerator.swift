@@ -188,7 +188,6 @@ enum AccountFixtureRows: AccountStatement {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .binding:

@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct WindowEdgeRowTests {
-    /// The window's cap in these tests.
     static let cap = 500
 
     /// Opened at the newest messages and read up to the top, the window grows through the stretch to its cap and stops:

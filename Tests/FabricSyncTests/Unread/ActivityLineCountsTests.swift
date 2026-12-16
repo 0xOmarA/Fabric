@@ -9,14 +9,12 @@ import Testing
 /// to read behind it. A deleted message is proven with the unread count's own tests.
 @Suite(.scratchDirectory)
 struct ActivityLineCountsTests {
-    /// The room.
     static let room = try! RoomId("!activity-counts:example.org")
 
     /// One kind of activity line, as the events that make it after Alice's message `$counted`.
     struct Line: Sendable, CustomTestStringConvertible {
         /// What it is.
         let says: String
-        /// Its events.
         let events: [UnreadEvent]
 
         var testDescription: String { says }

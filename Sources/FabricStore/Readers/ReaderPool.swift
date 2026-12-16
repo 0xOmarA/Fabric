@@ -65,7 +65,6 @@ package struct ReaderCount: Sendable, Hashable {
         self.value = value
     }
 
-    /// The count for a process role.
     package static func forRole(_ role: ProcessRole) -> ReaderCount {
         switch role {
         case .app: ReaderCount(validated: 4)

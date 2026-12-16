@@ -16,7 +16,6 @@ nonisolated package struct DetailsPendingInvite: Sendable, Hashable, Identifiabl
     /// Whether Revoke shows.
     package let revocable: Bool
 
-    /// An invitation of its parts.
     package init(token: String, name: String, revocable: Bool, inviter: String? = nil) {
         id = token
         self.name = name

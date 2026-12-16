@@ -30,7 +30,6 @@ package final class CallViewController: ProgrammaticViewController {
     private let actions: any CallActions
     /// The pictures of the engine.
     private let surfaces: any CallVideoSurfaces
-    /// The device menu.
     private let deviceMenu: CallDeviceMenu
     /// Where the more menu opens.
     private let menus: any MenuPresenting
@@ -72,11 +71,8 @@ package final class CallViewController: ProgrammaticViewController {
         return (FabricColor.resolved(.callStage, in: appearance).color, FabricColor.resolved(.callBandDark, in: appearance).color,
                 FabricColor.resolved(.onPrimary, in: appearance).color, FabricColor.resolved(.mediaDim, in: appearance).color)
     }
-    /// The title band.
     private let titleBand = CallBandView(shade: .lightLeading, colours: CallType.bandColours)
-    /// The control band.
     private let controlBand = CallBandView(shade: .darkLeading, colours: CallType.bandColours)
-    /// The title.
     private let titleView = CallTitleView(
         button: CallPressableButton(frame: .zero), tooltip: CallStrings.showConversation,
         appearance: { size in
@@ -90,7 +86,6 @@ package final class CallViewController: ProgrammaticViewController {
     package let sizeButton = CallPressableButton(frame: .zero)
     /// The separate title and status layer, which can dissolve without fading the stage.
     private let captions = CallOverlayView()
-    /// The status pill.
     private let statusPill = CallStatusPill()
     private let cameraIssue = FormKit.label("", font: FormKit.metaFont, ink: .bodyText, lines: 2)
     private let cameraSettings = ContentButton(title: "Camera Settings…", style: .smallOutlined)
@@ -106,7 +101,6 @@ package final class CallViewController: ProgrammaticViewController {
     private var remoteHolder: NSView { stage.screen }
     /// The `mediaDim` over the held screen.
     private var heldDim: NSView { stage.heldVeil }
-    /// The held label.
     private var heldLabel: NSTextField { stage.heldLabel }
     /// The participants' tiles of the stage, by role.
     private var participantTiles: [CallParticipantTile.Role: CallParticipantTile] = [:]
@@ -116,13 +110,11 @@ package final class CallViewController: ProgrammaticViewController {
     private let row = CallOverlayView()
     /// The controls, by control.
     private var circles: [CallControl: CallControlCircle] = [:]
-    /// Leave.
     private let leaveButton = CallFlatButton(
         state: CallControlState(control: .hangUp, availability: .available, reading: .notAToggle), look: .leave(radius: CallWindowLayout.controlRadius),
         words: CallStrings.leave)
     /// The ended window's peer.
     private let endedAvatar = AvatarView(side: CallWindowLayout.avatar, surface: .card)
-    /// The ended window's reason.
     private var endedReason: NSTextField { stage.endedReason }
     /// The ended window's buttons, laid over the whole stage.
     private let endedRow = CallOverlayView()
@@ -395,7 +387,6 @@ package final class CallViewController: ProgrammaticViewController {
         }
     }
 
-    /// Closes the keypad.
     package func closeKeypad() {
         guard let popover = keypadPopover, popover.isShown else {
             forgetKeypad()
@@ -461,7 +452,6 @@ package final class CallViewController: ProgrammaticViewController {
         return pendingTones.removeFirst()
     }
 
-    /// Builds the window's views.
     override package func loadView() {
         stage.onLayout = { [weak self] in self?.layoutStage() }
         stage.frame = CGRect(origin: .zero, size: CallWindowLayout.videoSize)
@@ -552,7 +542,6 @@ package final class CallViewController: ProgrammaticViewController {
         sampleQuality()
     }
 
-    /// Applies new content.
     package func apply(_ content: CallWindowContent) {
         if content.facts.session != self.content.facts.session {
             cameraIssue.stringValue = ""
@@ -1479,7 +1468,6 @@ extension CallViewController: NSPopoverDelegate {
 /// A fade of the call window's chrome (DESIGN.md 3.25.4): out over `standard` (0.25 s) as the controls hide, in over
 /// `quick` (0.15 s) as the pointer brings them back, both eased out (2.10).
 struct ChromeFade: Equatable {
-    /// Whether the chrome fades in.
     let showing: Bool
     /// When the fade started.
     let start: ClockReading
@@ -1534,11 +1522,9 @@ struct ChromeFade: Equatable {
 /// them; while any runs, the large window's controls do not hide (3.25.4). Voice Control sets no flag an app can read,
 /// so it is not among them.
 nonisolated package struct AssistiveTechnology: Sendable, Equatable {
-    /// VoiceOver.
     package let voiceOver: Bool
     /// Full Keyboard Access.
     package let fullKeyboardAccess: Bool
-    /// Switch Control.
     package let switchControl: Bool
 
     /// The technologies from their flags.

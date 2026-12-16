@@ -30,7 +30,6 @@ enum RespondToInvite: CommandTool {
         /// The answer.
         let response: InviteResponse
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:response:), .account(\.account), .conversation(\.conversation),
             Field("response", \.response, doc: "accept to join, or decline."))
@@ -45,7 +44,6 @@ enum RespondToInvite: CommandTool {
         /// True when the joined conversation is one the grant hides; absent otherwise.
         let hiddenByGrant: Bool?
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:membership:hiddenByGrant:),
             Field("conversation", \.conversation, doc: "The conversation; absent when this app may not see it."),
@@ -55,12 +53,10 @@ enum RespondToInvite: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "respond_to_invite"
-    /// The title.
     static let title: StaticString = "Respond to Invite"
     /// What the model reads.
     static let description: ToolDescription =
         "Accept or decline an invitation to a conversation. list_conversations with filter invites shows the invitations waiting. Returns an operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// The user's own membership.
     static let actionClass = ActionClass.membership
@@ -120,8 +116,6 @@ enum InviteResponse: String, SchemaEnum, Hashable {
 
 /// The membership an answer led to (agent access 15.11).
 enum InviteMembership: String, SchemaEnum, Hashable {
-    /// The account joined.
     case joined
-    /// The account declined.
     case declined
 }

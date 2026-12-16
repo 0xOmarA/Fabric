@@ -8,12 +8,7 @@ internal import FabricSync
 /// What Poll Details lists for a poll (DESIGN.md C44, C66): "Poll Details" over one group per answer in vote order (the
 /// most votes first, ties in the poll's order), each with its count and its voters, the latest vote first, then "No
 /// Votes" with the members who have not voted, when the room is small enough to list them and someone has not.
-///
-/// ```swift
-/// let content = PollDetailsContent.content(of: poll, list: details)
-/// ```
 nonisolated package enum PollDetailsContent {
-    /// The list of `poll` from `list`.
     package static func content(of poll: PollItem, list: PollDetailsList) -> PopoverListContent {
         let ranked = poll.answers.enumerated().sorted { left, right in
             let leftVotes = list.voters[left.element.id]?.count ?? 0

@@ -61,7 +61,6 @@ final class PassLog: Sendable {
     private let runs = Mutex(0)
     /// The first pass's signal.
     private let first: AsyncStream<Void>
-    /// Its continuation.
     private let continuation: AsyncStream<Void>.Continuation
 
     /// A log with no pass.

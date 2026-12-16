@@ -25,9 +25,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     /// The height of a bar in the composer's place, before the composer's surface sizes it.
     package static let composerHeight: CGFloat = 44
 
-    /// The window's timeline controller.
     package let timeline: TimelineViewController
-    /// What the pane shows.
     package private(set) var content = PaneContent.status(nil)
     /// The banner shown above the timeline, if any.
     private var banner: NSView?

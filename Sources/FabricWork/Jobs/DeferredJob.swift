@@ -83,7 +83,6 @@ package enum DrainPolicy: Sendable, Hashable {
 
 /// The role a drain runs in (the host's roles map onto these).
 package enum DrainRole: Sendable, Hashable {
-    /// The app role.
     case app
     /// The headless agent role.
     case agent

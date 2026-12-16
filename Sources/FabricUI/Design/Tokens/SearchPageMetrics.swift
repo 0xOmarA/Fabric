@@ -12,7 +12,6 @@ nonisolated package enum SearchPageMetrics {
     package static let titleTop: CGFloat = 16.5
     /// The space between the header’s control rows.
     package static let rowTop: CGFloat = 8
-    /// A chip's height.
     package static let chipHeight: CGFloat = 28
     /// A chip's corner radius.
     package static let chipRadius: CGFloat = 8

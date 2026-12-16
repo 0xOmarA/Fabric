@@ -23,7 +23,6 @@ enum RenameConversation: CommandTool {
         /// The new name.
         let name: NameText
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:name:), .account(\.account), .conversation(\.conversation),
             Field("name", \.name, doc: "The new name, 1 to 255 characters.", rule: .length(1...255)))
@@ -31,14 +30,12 @@ enum RenameConversation: CommandTool {
 
     /// The conversation and the name event the server accepted.
     struct Outcome: ToolOutput, Hashable {
-        /// The conversation.
         let conversation: RoomId
         /// The `m.room.name` event; absent when the name already held.
         let eventId: EventId?
         /// A link to the name event, the window's Copy Link's; absent with it.
         let link: PermalinkText?
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:eventId:link:), Field("conversation", \.conversation, doc: "The conversation."),
             Field("event_id", \.eventId, doc: "The name event the server accepted; absent when the name was already set."),
@@ -47,20 +44,16 @@ enum RenameConversation: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "rename_conversation"
-    /// The title.
     static let title: StaticString = "Rename Conversation"
     /// What the model reads.
     static let description: ToolDescription =
         "Rename a conversation. You need permission in that conversation; get_conversation lists rename_conversation in available_actions when you have it. Returns an operation: state succeeded means the server accepted the new name."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
-    /// A room setting.
     static let actionClass = ActionClass.roomSettings
     /// The name is replaced.
     static let effect = ToolEffect.command(.replaces)
     /// The new name.
     static let othersSee: Set<VisibleEffect> = [.renamesConversation]
-    /// Renaming.
     static let asksAbout: Set<AskKind> = [.renaming]
     /// The account may change room settings, has joined, and holds the power for `m.room.name`. The type is a fixed
     /// valid literal; were it refused, no room would ever hold the gate, so the tool fails closed rather than trapping.

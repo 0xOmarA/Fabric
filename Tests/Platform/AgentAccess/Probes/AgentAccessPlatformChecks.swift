@@ -10,9 +10,7 @@ extension PlatformChecks {
     @Suite struct AgentAccessProbes {
         /// A scratch bundle whose headless role serves the probe listener.
         struct Listening {
-            /// The bundle.
             let bundle: ScratchBundle
-            /// Its running roles.
             let roles: RunningRoles
         }
 
@@ -463,9 +461,7 @@ struct ClientInstallation {
 
 /// One idle sample of an agent process.
 struct IdleSample: Sendable, Encodable {
-    /// Threads.
     let threads: Int
-    /// Idle wakeups over the sample.
     let idleWakeups: Int
 }
 

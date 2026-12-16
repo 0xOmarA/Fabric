@@ -11,7 +11,6 @@ struct SpecExample: Sendable {
     /// The resolved event.
     let event: JSONValue
 
-    /// The event's `type`.
     var type: String {
         guard case .object(let object) = event, case .string(let type)? = object["type"] else {
             return ""
@@ -19,7 +18,6 @@ struct SpecExample: Sendable {
         return type
     }
 
-    /// The event's `content` object.
     var content: JSONValue {
         guard case .object(let object) = event, let content = object["content"] else {
             return .null

@@ -24,11 +24,9 @@ package final class SidebarOutlinedButton: ContentButtonView, PointerHoverable {
         /// `c-button--medium`: a page's empty state.
         case medium
 
-        /// The button's height.
         var height: CGFloat { self == .small ? 28 : 36 }
         /// The corners.
         var radius: CGFloat { self == .small ? 4 : 8 }
-        /// The title's font.
         @MainActor var font: NSFont { FabricFont.font(size: self == .small ? 13 : 15, weight: .bold, design: .standard) }
         /// The room on each side of the title, Slack's padding and border; the medium one's rounded-up width lands on them.
         var padding: CGFloat { self == .small ? SidebarOutlinedButton.padding + SidebarOutlinedButton.edge : 12.5 }

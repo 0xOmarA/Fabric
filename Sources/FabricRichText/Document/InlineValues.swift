@@ -39,7 +39,6 @@ package enum TextColors: Sendable, Hashable {
     case foreground(RGBColor)
     /// Only a background colour.
     case background(RGBColor)
-    /// Both.
     case both(foreground: RGBColor, background: RGBColor)
 
     /// The colours of a pair of optional values, or `nil` when neither is given.
@@ -71,11 +70,8 @@ package enum TextColors: Sendable, Hashable {
 
 /// An sRGB colour written `#RRGGBB`, the only colour form the spec allows in `data-mx-color`.
 package struct RGBColor: Sendable, Hashable {
-    /// Red.
     package let red: UInt8
-    /// Green.
     package let green: UInt8
-    /// Blue.
     package let blue: UInt8
 
     /// A colour from its components.

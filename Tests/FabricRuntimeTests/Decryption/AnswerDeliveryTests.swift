@@ -89,7 +89,6 @@ struct AnswerDeliveryTests {
         return try IntentID(bytes: try #require(bytes))
     }
 
-    /// The requests by state.
     static func states(_ unit: DecryptionUnit) async throws -> RequestStates {
         try await unit.read { snapshot throws(StoreFailure) in
             RequestStates(
@@ -102,7 +101,6 @@ struct AnswerDeliveryTests {
 
 /// The unit, the request and the intent carrying its forward.
 struct AnsweringSetUp {
-    /// The unit.
     let unit: DecryptionUnit
     /// The request as the trusted device sent it.
     let request: JSONValue
@@ -112,15 +110,10 @@ struct AnsweringSetUp {
 
 /// How many requests are in each state.
 struct RequestStates: Equatable {
-    /// Answering.
     let answering: Int64
-    /// Answered.
     let answered: Int64
-    /// Undelivered.
     let undelivered: Int64
-    /// Open.
     let open: Int64
-    /// Cancelled.
     let cancelled: Int64
 }
 

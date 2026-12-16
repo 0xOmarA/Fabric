@@ -24,7 +24,6 @@ package struct SharedDocumentMarkerEditor: RollbackMarkerEditing {
     /// The document every device's marker shares.
     private let key: SharedDocumentKey
 
-    /// The editor of `device`'s marker.
     package init(device: DeviceId, editor: SharedDocumentEditor) throws(IdentifierError) {
         self.device = device
         self.editor = editor
@@ -88,9 +87,7 @@ package struct SharedDocumentMarkerEditor: RollbackMarkerEditing {
 /// The conformance FabricRuntime gives `GateRetirementSink` (W7.4 request): FabricAccount's `AccountRetirement`,
 /// mapping `serverAhead` to `.rolledBack(.serverAhead)` and `storeIdentityConflict` to `.storeIdentityConflict`.
 package struct RegistryRetirements: GateRetirementSink {
-    /// The registry.
     private let registry: AccountRegistry
-    /// The account.
     private let account: AccountKey
 
     /// The sink of `account` in `registry`.
@@ -122,7 +119,6 @@ package struct RegistryRetirements: GateRetirementSink {
 /// `SendCustody`: the freezing step of an encrypted send runs only while the mirror is writable (DC 12.4), read
 /// synchronously from the state the runtime follows.
 package final class GateCustody: SendCustody {
-    /// The gate.
     private let gate: IdentityGateObserver
     /// The lease's mirror.
     private let mirror: any CustodyMirrorReading
@@ -218,7 +214,6 @@ package struct SharedDocumentSecretEditor: SecretStorageEditing {
     /// This device, which the `m.key_backup` mark names.
     private let device: DeviceId
 
-    /// An editor over `editor` for `device`.
     package init(editor: SharedDocumentEditor, device: DeviceId) {
         self.editor = editor
         self.device = device

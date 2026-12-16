@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct StickerMediaInterestTests {
-    /// The room.
     static let room = try! RoomId("!stickers:example.org")
 
     /// A synced `m.sticker` of 200 × 100 pixels is a media row whose reserved box is 200 × 100 points, and the viewport

@@ -20,7 +20,6 @@ struct CallWindowRenders {
     struct Shown {
         /// The render's state name.
         let name: String
-        /// The call.
         let facts: CallFacts
         /// Whether the video window's controls show.
         var controls = true

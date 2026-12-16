@@ -89,6 +89,5 @@ private struct ShownCard {
     let offered: Bool
     /// How the app's run ended.
     let end: AppRunEnd
-    /// The session.
     let session: WeakSession
 }

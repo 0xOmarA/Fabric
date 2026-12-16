@@ -42,9 +42,7 @@ package struct DirectoryReads: Sendable {
     /// The bound of a search (people, the public room directory).
     package static let searchDeadline: Duration = .seconds(20)
 
-    /// The account the reads are made for.
     private let account: AccountKey
-    /// Its user.
     private let user: UserId
     /// Its device on this Mac.
     private let device: DeviceId
@@ -349,7 +347,6 @@ package enum DirectoryReach: Sendable, Hashable {
 final class ReachingPeople: PeopleDirectorySource {
     /// The server's people directory.
     private let profiles: ServerPeopleDirectory
-    /// The account's user.
     private let user: UserId
     /// The grant's reach.
     private let reach: DirectoryReach
@@ -408,7 +405,6 @@ package struct AccountStanding: Sendable, Equatable {
     /// The account's capabilities, when its facts can be read.
     package let capabilities: AccountCapabilities?
 
-    /// A standing from its parts.
     package init(state: AccountState, kind: AccountKindValue, device: DeviceId?, capabilities: AccountCapabilities?) {
         self.state = state
         self.kind = kind
@@ -433,7 +429,6 @@ package enum AccountState: String, SchemaEnumValue {
 package enum AccountKindValue: String, SchemaEnumValue {
     /// A full account.
     case member
-    /// A guest account.
     case guest
 }
 

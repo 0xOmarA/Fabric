@@ -50,9 +50,7 @@ package struct SeededRoomHistory: Sendable, Equatable {
         case encrypted
     }
 
-    /// The room.
     package let room: RoomId
-    /// Its kind.
     package let kind: Kind
     /// The messages the seed sent, oldest first; each body starts with `cov<index>x<n>`.
     package let messages: Int

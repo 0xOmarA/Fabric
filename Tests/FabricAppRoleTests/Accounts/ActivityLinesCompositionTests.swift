@@ -30,7 +30,6 @@ struct ActivityLinesCompositionTests {
     /// The path of every `/sync` request.
     nonisolated static let syncPath = "/_matrix/client/v3/sync"
 
-    /// The path of `room`'s document.
     nonisolated static func roomPath(_ room: RoomId) -> String {
         "/_matrix/client/v3/user/@me:fabric.test/rooms/\(room.rawValue)/account_data/app.fabric.activity_lines"
     }
@@ -428,7 +427,6 @@ struct ActivityLinesCompositionTests {
         return refused
     }
 
-    /// Whether `row` is the Activity row.
     static func isActivityRow(_ row: DetailsRow) -> Bool {
         if case .disclosure(let disclosure) = row, disclosure.command == .activityLines { true } else { false }
     }

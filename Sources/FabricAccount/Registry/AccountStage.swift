@@ -228,7 +228,6 @@ struct StoredStage: Equatable {
         }
     }
 
-    /// The code of a revocation evidence.
     private static func revocationCode(_ evidence: RevocationEvidence) -> UInt8 {
         switch evidence {
         case .hardLogout: 1

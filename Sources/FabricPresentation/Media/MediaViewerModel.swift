@@ -32,7 +32,6 @@ nonisolated package struct MediaViewerItem: Sendable, Equatable, Identifiable {
         media.media.fileName(body: media.body.revealForDisplay()).value
     }
 
-    /// The sender's name as the row shows it.
     package var senderName: String {
         switch media.header.senderLabel {
         case .named(let name): name.revealForDisplay()
@@ -40,12 +39,10 @@ nonisolated package struct MediaViewerItem: Sendable, Equatable, Identifiable {
         }
     }
 
-    /// The sender.
     package var sender: UserId {
         media.header.sender
     }
 
-    /// The time as the row shows it.
     package var time: String {
         media.header.time
     }
@@ -53,12 +50,9 @@ nonisolated package struct MediaViewerItem: Sendable, Equatable, Identifiable {
 
 /// A size in points or pixels, as the viewer's model measures pictures and the space they show in.
 nonisolated package struct MediaViewerSize: Sendable, Equatable {
-    /// The width.
     package var width: Double
-    /// The height.
     package var height: Double
 
-    /// A size of `width` by `height`.
     package init(width: Double, height: Double) {
         self.width = width
         self.height = height

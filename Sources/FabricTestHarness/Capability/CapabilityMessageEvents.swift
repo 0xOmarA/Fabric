@@ -210,11 +210,8 @@ extension CapabilityCounterpart {
 /// One room event as tuwunel serves it or a counterpart received it, with the parts the message capabilities compare
 /// (relations, replacements, redactions, pins; the calls and media capabilities read `CapabilityRoomEvent`'s content fields).
 package struct CapabilityMessageEvent: Sendable, Equatable {
-    /// The event.
     package let event: EventId
-    /// Its sender.
     package let sender: UserId
-    /// Its type.
     package let type: String
     /// Its content's `body`, when it has a string one; nil on a redacted event.
     package let body: String?
@@ -250,7 +247,6 @@ package struct CapabilityMessageEvent: Sendable, Equatable {
         }
     }
 
-    /// An event from its parts.
     private init(
         event: EventId, sender: UserId, type: String, body: String?, formattedBody: String?, relation: CapabilityRelation?, newBody: String?,
         redacts: EventId?, redacted: Bool, pinned: [EventId]?

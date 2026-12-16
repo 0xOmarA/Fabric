@@ -119,7 +119,6 @@ struct SyncEngineDecryptionPathTests {
 enum DecryptionRecord: Sendable, Equatable {
     /// A decrypted payload.
     case decrypted
-    /// An undecryptable row.
     case undecryptable
     /// Neither.
     case none

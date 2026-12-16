@@ -30,7 +30,6 @@ struct DecryptionBenchStore: Sendable {
     let writer: FencedWriter
     /// The app's readers, which DC's prepare stage pre-decrypts on.
     let readers: ReaderPool
-    /// This device.
     let device: OwnDevice
     /// Creates intents; its registry holds `RequestKeyKind`.
     let creator: IntentCreator
@@ -183,11 +182,9 @@ struct DecryptionBenchStore: Sendable {
 private struct BenchIdentity {
     /// The account.
     let user: UserId
-    /// This device.
     let device: DeviceId
     /// The account's store key.
     let key: AccountKey
-    /// The peer.
     let peer: UserId
 
     /// The constant IDs.

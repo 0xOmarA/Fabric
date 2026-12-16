@@ -7,7 +7,6 @@ import FabricWork
 
 /// Membership, hierarchy and message fixtures needed for compaction tests.
 extension CompactionStore {
-    /// Sets the account's own membership of `room`.
     func setMembership(of room: RoomId, to membership: OwnMembership) async throws {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
@@ -29,7 +28,6 @@ extension CompactionStore {
         try await read { snapshot throws(StoreFailure) in try snapshot.query(RuleProbe.hierarchyPages, space).first ?? 0 }
     }
 
-    /// Whether the `event` row of `event` is stored.
     func isStored(_ event: EventId) async throws -> Bool {
         try await read { snapshot throws(StoreFailure) in !(try snapshot.query(RuleProbe.eventRow, event.rawValue)).isEmpty }
     }
@@ -108,7 +106,6 @@ struct MeasuredChunk: Sendable, Equatable {
     /// Whether a forgotten room waited when the chunk began, which makes it a chunk of the forgotten-rooms phase.
     let forgotten: ForgottenRoomPresence
 
-    /// The number of rows processed by this chunk.
     var processedRows: Int {
         if case .progressed(let processed) = outcome {
             return processed
@@ -142,7 +139,6 @@ private let testHierarchyWrite: some StoreStatement<Parameters<String, Int64>> =
 enum RuleProbe: StoreQuery, SyncStatement {
     /// Cached hierarchy pages of a space ID.
     case hierarchyPages
-    /// The `event` row of an event ID.
     case eventRow
 
     /// A space or event ID.
@@ -150,7 +146,6 @@ enum RuleProbe: StoreQuery, SyncStatement {
     /// A count, or a hit.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .hierarchyPages: "SELECT count(*) FROM space_hierarchy_cache WHERE space_room_id = ?1"
@@ -173,11 +168,9 @@ private let redactorProbe: some StoreQuery<String, String> = SyncModule.query(
 struct UnreadProbeRow: Sendable, Equatable, SQLRowDecodable {
     /// `UnreadScopeKind` code.
     let scope: Int64
-    /// Unread messages.
     let unread: Int64
     /// Notifying ones.
     let notify: Int64
-    /// Highlights.
     let highlight: Int64
     /// The uncertainty bitset.
     let certainty: Int64

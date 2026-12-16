@@ -254,16 +254,10 @@ package enum MutualServerList {
 /// The production source over the account's store and its directory reader (R045, R091): the store's shared rooms and
 /// member coverage in one snapshot, and the server's pages through `DirectoryReader.mutualRooms`, which asks only a server
 /// advertising v1.19. An account whose capabilities do not offer the list (a guest, ES 1.4.7) sends nothing.
-///
-/// ```swift
-/// let source = DirectoryReaderMutualRooms(reader: directory, readers: pool, account: me, capabilities: capabilities)
-/// ```
 nonisolated package struct DirectoryReaderMutualRooms: MutualRoomsSource {
-    /// The directory reader.
     private let reader: DirectoryReader
     /// The account's snapshots.
     private let readers: any SnapshotReading
-    /// The account's user.
     private let account: UserId
     /// What the account may do.
     private let capabilities: AccountCapabilities

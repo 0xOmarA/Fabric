@@ -10,10 +10,6 @@ internal import FabricProtocol
 /// does not. A rule the store does not know (a room the account only knocked on keeps no state of its own beyond the
 /// refusing leave) is trusted, as Go to New Room's gate trusts what it cannot read: a knock the server refuses takes the
 /// failure path.
-///
-/// ```swift
-/// let askAgain = KnockConditions.hold(try facts.joinAccess(of: room, in: snapshot), versions: capabilities.versions)
-/// ```
 package enum KnockConditions {
     /// Whether the knock conditions hold for a room whose join access the store reads as `access`, on a server that
     /// advertises `versions`.

@@ -30,7 +30,6 @@ enum EventSeeder {
         }
     }
 
-    /// The event ID of the event at `index`.
     static func eventID(_ index: Int) throws(StoreFailure) -> EventId {
         do {
             return try EventId("$seed\(index)")

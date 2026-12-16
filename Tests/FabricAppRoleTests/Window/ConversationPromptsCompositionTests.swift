@@ -238,6 +238,5 @@ struct ConversationPromptsCompositionTests {
 final class AnswersHeard {
     /// The answer closures of the questions asked, in order.
     var deliver: [@MainActor (Int) -> Void] = []
-    /// The answers that acted.
     var acted: [Int] = []
 }

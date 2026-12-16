@@ -59,10 +59,8 @@ package struct LedgerRelevance: NotificationRelevance {
 /// any response carried a `Date` there is no limit to clamp future timestamps to, so the latest representable
 /// instant is answered, which leaves every timestamp as sent.
 package struct HomeserverReceiveClock: SearchReceiveClock {
-    /// The account's homeserver clock.
     private let clock: any FabricE2EE.HomeserverClock
 
-    /// A clock over `clock`.
     package init(clock: any FabricE2EE.HomeserverClock) {
         self.clock = clock
     }
@@ -79,10 +77,8 @@ package struct HomeserverReceiveClock: SearchReceiveClock {
 /// The ledger's view of the account's homeserver clock (FabricNotify's `HomeserverClock`), over EI's
 /// `ObservedHomeserverClock` that the account's sender feeds with every response's `Date`.
 package struct LedgerHomeserverClock: FabricNotify.HomeserverClock {
-    /// The account's homeserver clock.
     private let clock: any FabricE2EE.HomeserverClock
 
-    /// A clock over `clock`.
     package init(clock: any FabricE2EE.HomeserverClock) {
         self.clock = clock
     }

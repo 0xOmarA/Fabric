@@ -7,10 +7,6 @@ package import Foundation
 /// command line it could not parse, 70 when a scenario or the catalog failed. Reports go to the destination
 /// the command names; every message for a person goes to standard error, so standard output stays clean
 /// enough to be a report.
-///
-/// ```swift
-/// let status = await BenchTool.run(arguments: ["list"])
-/// ```
 package enum BenchTool {
     /// Parses and executes `arguments`, the command line after the program name.
     package static func run(arguments: [String]) async -> ExitStatus {
@@ -96,9 +92,7 @@ package enum ExitStatus: Int32, Sendable, Equatable {
 
 /// A standard stream of the process.
 private enum StandardStream {
-    /// Standard output.
     case standardOutput
-    /// Standard error.
     case standardError
 }
 

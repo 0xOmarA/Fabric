@@ -115,7 +115,6 @@ package struct SignalWireFormat: Sendable, Equatable {
 package struct WireSignal: Sendable, Equatable {
     /// The notification name.
     package let name: String
-    /// The object string.
     package let object: String
 }
 

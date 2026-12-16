@@ -80,7 +80,6 @@ private final class RecordingReportSink: AccountReportSink {
         changed.notify()
     }
 
-    /// Records the health.
     func healthChanged(_ snapshot: HealthSnapshot) async {
         recorded.withLock { $0.health.append(snapshot) }
         changed.notify()

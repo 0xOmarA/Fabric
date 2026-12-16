@@ -4,7 +4,6 @@ import FabricWork
 
 /// The crypto tables and intents of a store, reduced to what an idempotency check compares.
 struct CoreSnapshot: Sendable, Equatable, SQLRowDecodable {
-    /// Olm sessions.
     let olmSessions: Int64
     /// The sum of the Olm sessions' row versions: any state write changes it.
     let olmVersions: Int64
@@ -16,7 +15,6 @@ struct CoreSnapshot: Sendable, Equatable, SQLRowDecodable {
     let preKeys: Int64
     /// Re-delivery digests.
     let seenDigests: Int64
-    /// Tracked users.
     let trackedUsers: Int64
     /// Incoming requests by state: open, cancelled.
     let openRequests: Int64
@@ -68,5 +66,4 @@ private let coreSnapshotProbe: some StoreQuery<NoBindings, CoreSnapshot> = E2EEM
     """
 )
 
-/// Counts intents.
 private let coreIntentCount: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent")

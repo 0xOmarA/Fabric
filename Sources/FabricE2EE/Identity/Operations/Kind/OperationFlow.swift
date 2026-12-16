@@ -235,9 +235,7 @@ struct OperationFlow {
 
 /// Where an operation stands.
 enum CurrentPhase: Sendable, Equatable {
-    /// A program phase.
     case main(ProgramStep)
-    /// A compensation step.
     case compensation(CompensationStep)
     /// Past the last phase: a Fabric bug.
     case beyond

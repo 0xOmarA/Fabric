@@ -259,7 +259,6 @@ enum UnchangedUpgrade: CaseIterable, Sendable, CustomTestStringConvertible {
         }
     }
 
-    /// The outcome.
     var expectedOutcome: GuestUpgradeOutcome {
         switch self {
         case .whoamiNotAGuest, .oauthPreferred, .guestAccessForbidden, .forbidden: .notOffered

@@ -44,7 +44,6 @@ package struct CacheBudgets: Sendable, Equatable {
         bytes = Dictionary(uniqueKeysWithValues: CachePool.allCases.map { ($0, limits[$0] ?? Self.defaultBytes(of: $0)) })
     }
 
-    /// The budget of `pool`.
     package func budget(of pool: CachePool) -> Int64 {
         bytes[pool] ?? Self.defaultBytes(of: pool)
     }

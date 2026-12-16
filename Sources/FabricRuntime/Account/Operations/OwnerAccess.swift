@@ -27,7 +27,6 @@ package protocol RestrictionReading: Sendable {
 /// let id = try await owner.write { txn throws(StoreFailure) in try operations.start(prepared, in: &txn) }
 /// ```
 package struct OwnerAccess: Sendable {
-    /// The account.
     private let account: AccountKey
     /// The process's ownership coordinator.
     private let coordinator: OwnershipCoordinator

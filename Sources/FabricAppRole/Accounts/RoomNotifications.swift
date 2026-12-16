@@ -28,7 +28,6 @@ nonisolated package struct RoomNotificationBackend: Sendable {
     private let user: UserId
     /// The account's UI reader pool.
     private let readers: ReaderPool
-    /// Records the push-rule edits.
     private let edits: PushRuleEditSubmitter
 
     /// The backend of `user`'s account over its readers, feed, command submitter, owner and inbox.
@@ -65,11 +64,9 @@ nonisolated package struct RoomNotificationBackend: Sendable {
 /// behind it, unseen; once its failure is read it is removed (`FailedIntentDismissal`, C54), as Room Settings does, so
 /// the next change of the rule goes out.
 nonisolated struct PushRuleEditSubmitter: Sendable {
-    /// The account's user.
     private let user: UserId
     /// The account's UI reader pool, for the stored rules.
     private let readers: ReaderPool
-    /// The account's commands.
     private let commands: any CommandSubmitter
     /// The inbox the follower reads when the intent and its import record have already gone.
     private let inbox: InboxWriter?

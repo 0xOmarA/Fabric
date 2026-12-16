@@ -37,7 +37,6 @@ nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
 package final class UnreadMentionsCapsule: GlassJumpCapsule {
     /// The visible caption.
     private let caption: String
-    /// The direction shown.
     package private(set) var direction = UnreadMentionsDirection.below
     /// Resolves the direction's artwork from the app's symbols.
     private let symbol: (UnreadMentionsDirection) -> NSImage?

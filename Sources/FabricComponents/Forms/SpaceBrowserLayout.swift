@@ -155,7 +155,6 @@ package enum SpaceBrowserLayout {
 /// The bounded modal question about joining the listed rooms.
 @MainActor
 package enum SpaceJoinAllLayout {
-    /// The card's width.
     package static let width: CGFloat = 480
     /// The card heading uses the C67 display measure.
     package static let titleSize: CGFloat = 22

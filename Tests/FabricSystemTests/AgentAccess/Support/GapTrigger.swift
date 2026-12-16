@@ -23,7 +23,6 @@ enum GapTrigger {
 
 /// What one `messages_missing` trigger did at the server.
 struct MutedRoomGap: Sendable {
-    /// The muted room.
     let room: RoomId
     /// Bob's messages in it, oldest first: the first ends the owner's parked long poll and arrives live; of the rest,
     /// only the newest `GapTrigger.timelineLimit` arrive in the limited sync, and the oldest of them stays behind the gap.

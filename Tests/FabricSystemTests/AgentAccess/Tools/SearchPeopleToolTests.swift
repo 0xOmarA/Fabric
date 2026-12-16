@@ -140,6 +140,5 @@ extension SearchPeopleToolTests {
 
 /// What the generic tests need to call `search_people` (agent access 17.4): a search term, which no world role gives.
 extension SearchPeopleToolTests: ToolCaseProvider {
-    /// A search for bob's name.
     static let toolCase = ToolCase("search_people", arguments: ["query": .literal("bob")])
 }

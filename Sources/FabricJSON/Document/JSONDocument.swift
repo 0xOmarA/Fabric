@@ -57,7 +57,6 @@ package struct JSONDocument: Sendable {
 
 /// One value or key of a parsed document.
 struct TapeEntry: Sendable {
-    /// What the entry is.
     var kind: TapeKind
     /// Offset of the first byte.
     var start: UInt32
@@ -89,7 +88,6 @@ enum TapeKind: UInt8, Sendable {
     case object
     /// An object in which some key occurs more than once.
     case objectWithDuplicateKeys
-    /// An array.
     case array
 }
 
@@ -185,7 +183,6 @@ private struct TapeBuilder {
         tape.append(TapeEntry(kind: kind, start: UInt32(range.start), end: UInt32(range.end), next: index + 1, count: 0))
     }
 
-    /// The tape kind of a string form.
     private static func stringKind(_ form: JSONStringForm) -> TapeKind {
         switch form {
         case .plain: .plainString

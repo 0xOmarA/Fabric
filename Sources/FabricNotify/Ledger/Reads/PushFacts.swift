@@ -11,14 +11,12 @@ internal import FabricSync
 /// They are read with the same rules as DC's counts (`AccountCountingFacts`), so the ledger's decision for an
 /// event and the count's are one evaluation (PN-D8, attack R1-B12).
 struct AccountPushFacts: Sendable {
-    /// The push rules.
     let rules: PushRuleset
     /// The ignored users.
     let ignored: IgnoredUsers
     /// The ignored users by integer.
     let ignoredNids: Set<UserNid>
 
-    /// Reads the facts for `account`.
     static func read(account: UserId, decoder: StoredPushRules, in txn: borrowing WriteTransaction) throws(StoreFailure) -> AccountPushFacts {
         let bytes = try txn.query(globalAccountDataQuery, "m.push_rules").first
         let rules = decoder.rules(for: account, bytes: bytes)
@@ -31,20 +29,15 @@ struct AccountPushFacts: Sendable {
 /// the joined member count and the room's power levels with its creators, each keeping unknown apart from
 /// absent, with the same rules as DC's counts (`UnreadPushContext`).
 struct RoomPushFacts: Sendable {
-    /// The account's user.
     let account: UserId
-    /// The user's display name in the room.
     let ownDisplayName: Knowledge<UserText>
-    /// Joined members.
     let joinedMemberCount: Knowledge<Int>
     /// The power levels under the room's version rules.
     let levels: Knowledge<RoomPowerLevels>
-    /// The room's creators.
     let creators: Knowledge<RoomCreators>
     /// Whether the room is the server-notices room: an `m.server_notice` message anywhere else is ignored (DC 9.9).
     let serverNotices: ServerNoticeRoom
 
-    /// Reads the facts of `room`.
     static func read(room: RoomNid, account: UserId, own: UserNid?, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomPushFacts {
         let presence = try RoomMetaStore.presence(of: room, in: txn)
         let coverage: Completeness =
@@ -158,7 +151,6 @@ struct RoomPushFacts: Sendable {
 struct LedgerRoomCreation: Sendable {
     /// The version's rules.
     let rules: RoomVersionRules
-    /// The creators.
     let creators: RoomCreators
 }
 
@@ -174,7 +166,6 @@ let globalAccountDataQuery: some HotQuery<String, [UInt8]> = NotifyModule.hotQue
 struct LedgerIgnoredUser: Sendable, SQLRowDecodable {
     /// The integer.
     let nid: UserNid
-    /// The user.
     let user: UserId
 
     /// Decodes `user_nid, user_id`.
@@ -195,7 +186,6 @@ private let ledgerIgnoredUsersQuery: some StoreQuery<NoBindings, LedgerIgnoredUs
     "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid"
 )
 
-/// A member row's name.
 struct OwnMemberRow: Sendable, SQLRowDecodable {
     /// The display name, when the member event states one.
     let name: String?

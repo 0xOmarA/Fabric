@@ -47,7 +47,6 @@ struct ReactionsListTests {
         #expect(view.content == .photo(lateImage))
     }
 
-    /// The room.
     static let room = try! RoomId("!reactions-list:example.org")
     /// The people who reacted with 🎉 after the account, in order.
     static let others = ["carol", "dan", "erin", "frank", "grace"].map { try! UserId("@\($0):example.org") }
@@ -310,7 +309,6 @@ struct ReactionsListTests {
 /// The reactions list the timeline would have shown, and the view it would have sprung from.
 @MainActor
 final class PresentedReactions {
-    /// The list.
     private(set) var list: ReactionsListController?
     /// The view it springs from.
     private(set) weak var anchor: NSView?

@@ -187,12 +187,10 @@ private final class WindowQueues: WindowSheets {
     /// Each window's queue.
     private var queues: [ObjectIdentifier: WindowQueue] = [:]
 
-    /// Queues `sheet` on `window`.
     func begin(_ sheet: SheetWindow, on window: NSWindow) {
         queue(of: window).sheets.append(sheet)
     }
 
-    /// Queues `sheet` on `window`.
     func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         queue(of: window).sheets.append(sheet)
     }
@@ -219,7 +217,6 @@ private final class WindowQueue: SheetHolding {
     /// The sheets held.
     var sheets: [NSWindow] = []
 
-    /// The sheet shown.
     var attachedSheet: NSWindow? {
         sheets.first
     }

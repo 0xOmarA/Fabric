@@ -125,7 +125,6 @@ final class PassWatchingInbox: CommandInbox {
 enum DeleteBehaviour: Sendable {
     /// Every delete fails.
     case fail
-    /// Deletes work.
     case work
 }
 
@@ -134,12 +133,10 @@ struct FutureCommand: CommandPayload {
     /// `test.future`.
     static let kind = CommandKindID("test.future")
 
-    /// The room.
     let room: RoomId
     /// The text.
     let body: String
 
-    /// A future command.
     init(room: RoomId, body: String) {
         self.room = room
         self.body = body
@@ -159,7 +156,6 @@ struct FutureCommand: CommandPayload {
 
 /// The newer build's handler of `FutureCommand`: one send in the command's room.
 struct FutureHandler: CommandHandler {
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// One send.

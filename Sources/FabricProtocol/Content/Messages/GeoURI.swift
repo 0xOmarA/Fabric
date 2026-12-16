@@ -45,7 +45,6 @@ package struct GeoURI: Sendable, Hashable {
         self.uncertainty = uncertainty
     }
 
-    /// The URI text.
     package var text: String {
         var text = "geo:" + coordinates
         if case .meters(let height) = altitude {

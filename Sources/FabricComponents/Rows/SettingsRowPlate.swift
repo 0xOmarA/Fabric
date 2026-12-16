@@ -97,7 +97,6 @@ package enum SettingsRowPlate {
         let inactive: NSColor
         /// Stroke placed over the selected fill.
         let selectedFocus: NSColor
-        /// The command halo.
         let commandHalo: NSColor
         /// The command focus line.
         let commandLine: NSColor

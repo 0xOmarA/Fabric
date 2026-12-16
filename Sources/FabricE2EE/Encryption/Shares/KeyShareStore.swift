@@ -79,7 +79,6 @@ package struct KeyShareRow: Sendable, Equatable {
     /// The first message index the device is entitled to.
     package let fromIndex: UInt32
 
-    /// A share from its parts.
     package init(user: UserNid, device: DeviceId, progress: ShareProgress, fromIndex: UInt32) {
         self.user = user
         self.device = device
@@ -252,7 +251,6 @@ private let shareRowsQuery: some HotQuery<String, KeyShareRow> = E2EEModule.hotQ
 
 /// Writes one share.
 private enum ShareWrite: E2EEStatement {
-    /// A new share.
     case insert
     /// New progress for an existing share.
     case update
@@ -260,7 +258,6 @@ private enum ShareWrite: E2EEStatement {
     /// Session, user, device, state, first index, batch and code, in this order for both cases.
     typealias Bindings = Parameters<String, UserNid, String, ShareState, Int64, [UInt8]?, String?>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:

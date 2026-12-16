@@ -35,7 +35,6 @@ package actor SyncEngine {
     let clock: OpenedClock
     /// The live filter's digest.
     let liveDigest: [UInt8]
-    /// The request timing state.
     var timing: RequestTiming
     /// The failure counters.
     var failures = FailurePolicy()
@@ -290,9 +289,7 @@ enum FreshnessReport: Equatable {
 
 /// One snapshot's reading of the position.
 struct PositionSnapshot {
-    /// The stored position.
     let position: StoredStreamPosition
-    /// The store's lifecycle.
     let lifecycle: StoreLifecycle
     /// The presence the user chose, which the request sends as `set_presence` in the app.
     let presence: OwnPresence

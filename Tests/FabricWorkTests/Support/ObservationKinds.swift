@@ -11,16 +11,13 @@ struct JoinKind: IntentKind {
     static let id = IntentKindID("test.join")
     /// The observation deadline.
     static let deadline = Duration.seconds(30)
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = JoinStep.join
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
 
-    /// The server.
     let server: FakeServer
 
     /// One remote step completed by observation.
@@ -28,7 +25,6 @@ struct JoinKind: IntentKind {
         .remote(.idempotent, .observation(deadline: Self.deadline))
     }
 
-    /// The room's lane.
     func lane(for payload: RoomPayload) -> Lane {
         .serial(.room(payload.room))
     }
@@ -82,7 +78,6 @@ struct JoinKind: IntentKind {
 
 /// The step of `JoinKind`.
 enum JoinStep: String, IntentStep {
-    /// Join.
     case join
 }
 
@@ -96,13 +91,11 @@ enum TestEffectsModule: SchemaModule {
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build.
     static let minWriterBuild = BuildFloor.anyBuild
-    /// The effects table.
     static let creation: [StaticString] = ["CREATE TABLE effect (name TEXT PRIMARY KEY) STRICT, WITHOUT ROWID"]
     /// No steps.
     static let steps: [MigrationStep] = []
 }
 
-/// Named effects.
 enum TestEffects {
     /// The effect of joining a room.
     static func joined(_ room: RoomId) -> String {

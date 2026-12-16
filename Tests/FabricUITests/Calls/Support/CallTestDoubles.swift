@@ -63,17 +63,14 @@ final class RecordingActions: CallActions {
         return received
     }
 
-    /// Records an answer.
     func answer(in room: RoomId) async {
         sink.yield(.answer(room))
     }
 
-    /// Records a decline.
     func decline(in room: RoomId) async {
         sink.yield(.decline(room))
     }
 
-    /// Records a hang up.
     func hangUp(in room: RoomId) async {
         sink.yield(.hangUp(room))
     }
@@ -158,7 +155,6 @@ final class CompletingActions: CallActions {
     /// The producing side.
     private let sink: AsyncStream<RecordedAction>.Continuation
 
-    /// Actions over `inner`.
     init(_ inner: any CallActions) {
         self.inner = inner
         (finished, sink) = AsyncStream.makeStream(of: RecordedAction.self)
@@ -268,7 +264,6 @@ final class QuietSurfaces: CallVideoSurfaces {
 struct SamplingRequest: Equatable {
     /// Whether the window was visible.
     let visibility: WindowVisibility
-    /// The session.
     let session: MediaSessionID
 }
 
@@ -331,7 +326,6 @@ final class RecordingMenus: MenuPresenting {
 
 /// One menu item as the recorder read it.
 struct MenuEntry: Equatable {
-    /// The item's title.
     let title: String
     /// Whether the item is checked.
     let isChecked: Bool
@@ -341,10 +335,8 @@ struct MenuEntry: Equatable {
 
 /// A camera listing that returns what the test gives it.
 struct FixedCameras: CameraListing {
-    /// The cameras.
     let list: [CameraDescription]
 
-    /// The cameras.
     func cameras() -> [CameraDescription] {
         list
     }

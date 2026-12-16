@@ -30,7 +30,6 @@ package enum FilesItemAction: Sendable, Hashable, CaseIterable {
         allCases.filter { $0 != .forward || canForward }
     }
 
-    /// The action's symbol.
     var symbol: SymbolUse {
         switch self {
         case .save: SymbolUse(.squareAndArrowDown, FileActionBarMetrics.glyphSize)
@@ -110,7 +109,6 @@ package enum FilesHoverTarget: Hashable, Sendable {
 package final class FilesItemBar: FilesActionBar {
     /// The available native actions in reading order, one for each of `actions`.
     package private(set) var buttons: [IconButton] = []
-    /// The actions shown.
     package private(set) var actions: [FilesItemAction] = []
     /// Hears a pressed action, with its button as the anchor.
     var onAction: (FilesItemAction, NSView) -> Void = { _, _ in }

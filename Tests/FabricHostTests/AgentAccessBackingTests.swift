@@ -28,7 +28,6 @@ import Testing
 /// `account_unavailable(locked)` once the custody check finds the Keychain locked.
 @Suite(.scratchDirectory)
 struct AgentAccessBackingTests {
-    /// The origin of client A's call.
     private static let clientA = CommandOrigin.agentAccess(
         AgentAccessOrigin(
             client: try! ClientKey(bytes: Array(repeating: 0xA1, count: 16)), tool: try! CommandTag("respond_to_invite"),
@@ -279,7 +278,6 @@ extension AgentAccessBackingTests {
 
 /// A composed host's process runtime, its `ProcessAccess` and one provisioned account (Alice's), nothing running.
 private struct BackingWorld {
-    /// The runtime.
     let runtime: ProcessRuntime
     /// The process's accounts.
     let access: ProcessAccess
@@ -360,7 +358,6 @@ private struct OwnerRun: Sendable {
 
 /// How many wakeups a follow-up heard.
 private final class WakeupCount: Sendable {
-    /// The count.
     private let value = Mutex(0)
 
     /// The wakeups so far.

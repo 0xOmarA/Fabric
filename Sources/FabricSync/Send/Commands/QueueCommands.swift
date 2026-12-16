@@ -17,16 +17,13 @@ package struct EditOutgoingCommand: CommandPayload {
     /// `sync.editOutgoing`.
     package static let kind = CommandKindID("sync.editOutgoing")
 
-    /// The room.
     package let room: RoomId
     /// The item edited.
     package let item: TransactionId
-    /// The item's new content.
     package let content: JSONObject
     /// The transaction ID of the `m.replace`, when one is needed.
     package let replacement: TransactionId
 
-    /// A command from its parts.
     package init(room: RoomId, item: TransactionId, content: JSONObject, replacement: TransactionId) {
         self.room = room
         self.item = item
@@ -57,12 +54,9 @@ package struct CancelOutgoingCommand: CommandPayload {
     /// `sync.cancelOutgoing`.
     package static let kind = CommandKindID("sync.cancelOutgoing")
 
-    /// The room.
     package let room: RoomId
-    /// The item.
     package let item: TransactionId
 
-    /// A command from its parts.
     package init(room: RoomId, item: TransactionId) {
         self.room = room
         self.item = item
@@ -88,14 +82,11 @@ package struct RetryOutgoingCommand: CommandPayload {
     /// `sync.retryOutgoing`.
     package static let kind = CommandKindID("sync.retryOutgoing")
 
-    /// The room.
     package let room: RoomId
-    /// The item.
     package let item: TransactionId
     /// Whether the person said it may leave unencrypted (Send…, after its question). Omitted when false.
     package let unencrypted: Bool
 
-    /// A command from its parts.
     package init(room: RoomId, item: TransactionId, unencrypted: Bool = false) {
         self.room = room
         self.item = item
@@ -121,7 +112,6 @@ package struct RedactCommand: CommandPayload {
     /// `sync.redact`.
     package static let kind = CommandKindID("sync.redact")
 
-    /// The room.
     package let room: RoomId
     /// The event, or the pending item.
     package let target: SendTarget
@@ -130,7 +120,6 @@ package struct RedactCommand: CommandPayload {
     /// The `txnId` of the redaction's `PUT` and its row's identity.
     package let transaction: TransactionId
 
-    /// A command from its parts.
     package init(room: RoomId, target: SendTarget, reason: StatedReason, transaction: TransactionId) {
         self.room = room
         self.target = target
@@ -158,7 +147,6 @@ package struct RedactCommand: CommandPayload {
 package enum StatedReason: Sendable, Hashable, JSONCodable {
     /// No reason.
     case none
-    /// This reason.
     case stated(String)
 
     /// Decodes the JSON form.

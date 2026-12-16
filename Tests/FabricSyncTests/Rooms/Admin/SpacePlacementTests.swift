@@ -9,7 +9,6 @@ import Testing
 /// and the refusals before anything is queued.
 @Suite(.scratchDirectory)
 struct SpacePlacementTests {
-    /// The space.
     static let space = try! RoomId("!space:example.org")
     /// A second space.
     static let otherSpace = try! RoomId("!other-space:example.org")

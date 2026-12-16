@@ -330,7 +330,6 @@ struct HostSettleTests {
 private final class DeliveringExchanges: ExchangeCount {
     /// The coordinator's count.
     private let exchanges: LiveCounter
-    /// Delivers the response.
     private let deliver: @Sendable () -> Void
     /// The waits so far.
     private let waited = Mutex(0)
@@ -370,7 +369,6 @@ private final class DeliveringExchanges: ExchangeCount {
 private final class CountReadDelivery: ExchangeCount {
     /// The coordinator's count.
     private let exchanges: LiveCounter
-    /// Delivers the response.
     private let deliver: @Sendable () -> Void
     /// The deliveries so far.
     private let delivered = Mutex(0)

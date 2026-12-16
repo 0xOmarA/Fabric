@@ -8,7 +8,6 @@ internal import FabricRichText
 /// equal `InlineFormat` merge into one inline whatever other attributes split them, styles nest in the shortcut
 /// typist's fixed order (code innermost, bold outermost) inside the link, and each pill becomes a mention.
 enum ComposerLineReader {
-    /// The lines of `text`.
     static func lines(of text: NSAttributedString) -> [ComposerLine] {
         let string = text.string as NSString
         var lines: [ComposerLine] = []
@@ -73,11 +72,9 @@ enum ComposerLineReader {
 
 /// Collects one line's runs, merging neighbours of equal format.
 private struct InlineRunBuilder {
-    /// Finished inlines.
     private var finished: [RichInline] = []
     /// The text of the run being collected and its format.
     private var pending = ""
-    /// The format of `pending`.
     private var pendingFormat = InlineFormat.plain
     /// The line's visible text.
     private(set) var plainText = ""

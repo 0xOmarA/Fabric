@@ -23,7 +23,6 @@ internal import os
 nonisolated package struct NotificationSettingsBackend: NotificationSettingsControlling {
     /// Records push-rule settings, as the per-room backend does (`PushRuleEditSubmitter`).
     private let rules: PushRuleEditSubmitter
-    /// The account's owner.
     private let owner: OwnerAccess
     /// The background-delivery preference.
     private let preferences: DevicePreferences
@@ -40,7 +39,6 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
         user = surface.account.userId
     }
 
-    /// Applies `change`.
     package func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
         switch change {
         case .rule(let choice):

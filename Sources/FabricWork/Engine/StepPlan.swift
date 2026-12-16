@@ -83,7 +83,6 @@ enum StepCompletion: Sendable, Equatable {
     case waitForConnectivity(backoff: Duration, then: RetryAction)
     /// Wait for a credential generation after `epoch`, then do the action.
     case waitForCredentials(after: CredentialEpoch, then: RetryAction)
-    /// The intent settled.
     case settled(IntentOutcome)
     /// The store does not show the awaited effect yet.
     case notObserved

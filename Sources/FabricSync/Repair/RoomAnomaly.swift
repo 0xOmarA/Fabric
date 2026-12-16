@@ -5,10 +5,6 @@ package import FabricStore
 /// Each anomaly has one detector and one remedy, the per-room repair (`sync.repairRoom`), so no symptom needs
 /// code of its own (C23): repair replaces the room's state from an authoritative snapshot and recomputes every
 /// projection.
-///
-/// ```swift
-/// try anomalies.report(.encryptionDowngrade, room: room, trace: trace, in: &txn)
-/// ```
 package enum RoomAnomaly: Int64, PersistedCode, CaseIterable {
     /// A room savepoint rolled back during a sync segment (backbone 2.7); detected at ingest.
     case quarantined = 1

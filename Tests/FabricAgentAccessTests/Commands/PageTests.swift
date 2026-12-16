@@ -29,7 +29,6 @@ struct PageTests {
             ], facts: FixedFacts(accounts: [:], rooms: [:]))
     }
 
-    /// The numbers of a page.
     private static func numbers(_ outcome: CallOutcome) -> [Int64] {
         guard case .array(let items)? = outcome.value(at: "numbers") else {
             return []

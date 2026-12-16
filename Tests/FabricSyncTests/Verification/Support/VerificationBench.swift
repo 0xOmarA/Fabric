@@ -20,7 +20,6 @@ struct VerificationBench {
     static let bob = try! UserId("@bob:example.org")
     /// Bob's laptop.
     static let bobDevice = try! DeviceId("BOBDEV")
-    /// Bob's phone.
     static let bobPhone = try! DeviceId("BOBPHONE")
     /// Alice, the other member of the harness's room.
     static let alice = UnreadFixture.alice
@@ -31,9 +30,7 @@ struct VerificationBench {
 
     /// The store and its send pipeline.
     let harness: SendHarness
-    /// This device.
     let own: OwnDevice
-    /// The homeserver clock.
     let clock: SettableHomeserverClock
     /// The local clocks the encryption context bounds its share waits on; nothing advances them, so no bound elapses.
     let time: ManualTimeSource
@@ -267,12 +264,10 @@ struct VerificationBench {
     }
 }
 
-/// A homeserver clock the test sets.
 final class SettableHomeserverClock: HomeserverClock {
     /// The time now.
     private let current: Mutex<ServerInstant>
 
-    /// A clock at `instant`.
     init(_ instant: ServerInstant) {
         current = Mutex(instant)
     }
@@ -290,11 +285,9 @@ final class SettableHomeserverClock: HomeserverClock {
 
 /// One queued to-device verification message.
 struct ToDeviceSend: Sendable, Equatable {
-    /// The event type.
     let type: String
     /// The recipient device.
     let device: DeviceId
-    /// The content.
     let content: JSONValue
 
     /// The content's `code`, for a cancel.
@@ -316,9 +309,7 @@ struct ToDeviceSend: Sendable, Equatable {
 
 /// One queued in-room verification event.
 struct RoomSend: Sendable, Equatable {
-    /// The event type.
     let type: String
-    /// The content.
     let content: JSONValue
 
     /// The content's `code`, for a cancel.
@@ -357,7 +348,6 @@ private let benchIntents: some StoreQuery<String, BenchIntentID> = WorkModule.qu
 
 /// One intent ID row.
 private struct BenchIntentID: Sendable, SQLRowDecodable {
-    /// The ID.
     let id: IntentID
 
     /// Decodes `intent_id`.

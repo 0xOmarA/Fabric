@@ -15,7 +15,6 @@ struct DropUnderASheetTests {
     final class SheetedWindow: NSWindow {
         /// The sheet, while one is attached.
         var covering: NSWindow?
-        /// The attached sheet.
         override var attachedSheet: NSWindow? { covering }
     }
 

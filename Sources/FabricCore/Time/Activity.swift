@@ -145,7 +145,6 @@ package enum ActivityConditionState: Sendable, Hashable {
 package struct ActivityReading: Sendable, Equatable {
     /// How many times the busy count has fallen to zero.
     package let quiescences: Int
-    /// The condition's state.
     package let condition: ActivityConditionState
 
     /// The reading of `quiescences` quiescences with the condition `condition`; tests build the reading they expect.
@@ -399,7 +398,6 @@ private enum LedgerCondition: Equatable {
 private struct LedgerWaiter {
     /// What it waits for.
     let condition: LedgerCondition
-    /// Its continuation.
     let continuation: CheckedContinuation<ActivityWaitEnd, Never>
 }
 
@@ -420,11 +418,8 @@ private struct SlotState {
 /// activity), and raw task groups, `async let` and unstructured tasks are forbidden outside FabricCore/Time (lint L23),
 /// so no untracked task ever parks a tracked task's slot.
 struct TrackedTaskMark: Sendable {
-    /// The ledger that counts the task.
     let ledger: ActivityLedger
-    /// The task's slot.
     let slot: Int
-    /// The task's label.
     let label: String
 
     /// The mark of the calling task.
@@ -444,7 +439,6 @@ package struct ParkToken: Sendable {
         TrackedTaskMark.current.map { ParkToken(ledger: $0.ledger, slot: $0.slot) }
     }
 
-    /// A token for a slot.
     init(ledger: ActivityLedger, slot: Int) {
         self.ledger = ledger
         self.slot = slot

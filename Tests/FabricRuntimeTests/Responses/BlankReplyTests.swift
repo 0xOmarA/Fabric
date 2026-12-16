@@ -11,7 +11,6 @@ struct BlankReplyTests {
     static let destination = NotificationDestination(
         account: try! AccountKey("0123456789abcdef0123456789abcdef"), target: .event(room: try! RoomNid(3), event: try! EventNid(12), threadRoot: nil))
 
-    /// A delivered Reply of `text`.
     static func delivered(_ text: String) throws -> DeliveredResponse {
         DeliveredResponse(
             identifier: try NotificationIdentifier("fab1.0123456789abcdef0123456789abcdef.e.7"), category: .known(.message), action: .reply(UserText(text)),

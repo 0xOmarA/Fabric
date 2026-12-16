@@ -17,7 +17,6 @@ package import FabricStore
 /// }
 /// ```
 package enum InboundMegolmStore {
-    /// The session with `id`.
     package static func session<Source: CryptoStateSource & ~Copyable>(
         _ id: FabricCrypto.MegolmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> InboundSessionLookup {
@@ -147,7 +146,6 @@ package struct NewInboundSession: Sendable, CustomReflectable {
     /// Whether the keys may be shared with later joiners.
     package let sharedHistory: SharedHistory
 
-    /// A copy from its parts.
     package init(
         state: MegolmInboundState, room: RoomNid, sender: InboundSender, provenance: StoredProvenance,
         sharedHistory: SharedHistory
@@ -172,7 +170,6 @@ package struct InboundSender: Sendable, Hashable {
     /// The Ed25519 key the sender claimed.
     package let claimedEd25519: Ed25519PublicKey
 
-    /// A sender from its parts.
     package init(curve: Curve25519PublicKey, user: UserNid, claimedEd25519: Ed25519PublicKey) {
         self.curve = curve
         self.user = user
@@ -189,7 +186,6 @@ package struct StoredProvenance: Sendable, Hashable {
     /// The encoded payload of the case.
     package let payload: ProvenancePayload
 
-    /// A provenance from its parts.
     package init(kind: SessionProvenanceKind, payload: ProvenancePayload) {
         self.kind = kind
         self.payload = payload
@@ -211,7 +207,6 @@ package struct ProvenancePayload: Sendable, Hashable {
 package enum BackupMark: Sendable, Hashable {
     /// Never uploaded, or reset when a better copy replaced it.
     case notUploaded
-    /// Uploaded to the backup of this generation.
     case uploaded(generation: Int64)
 }
 

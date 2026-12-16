@@ -20,12 +20,10 @@ package struct VerificationFlowState: Sendable, Equatable {
     /// The digests kept.
     static let seenLimit = 32
 
-    /// The phase.
     package let phase: VerificationPhase
     /// Digests of the peer messages processed, oldest first.
     package let seen: [MessageDigest]
 
-    /// A state from its parts.
     package init(phase: VerificationPhase, seen: [MessageDigest]) {
         self.phase = phase
         self.seen = seen
@@ -56,16 +54,13 @@ package struct VerificationFlowState: Sendable, Equatable {
 package struct FlowStep: Sendable, Equatable {
     /// The next state.
     package let state: VerificationFlowState
-    /// The transition.
     package let transition: VerificationTransition
 }
 
 /// The first 16 bytes of SHA-256 over a message's sender, event type and canonical content.
 package struct MessageDigest: Sendable, Hashable, JSONCodable {
-    /// The digest bytes.
     package let bytes: [UInt8]
 
-    /// The digest of `message`.
     package init(_ message: PeerMessage) {
         let header = Array(message.sender.rawValue.utf8) + [0x0A] + Array(message.body.type.wireValue.utf8) + [0x0A]
         bytes = Array(SHA256Digest.hash(header + message.canonicalContent).prefix(16))

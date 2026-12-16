@@ -174,7 +174,6 @@ private struct SubscriptionCounts {
     let commits: Int
     /// The subscriptions to the custody mirror's state.
     let mirrorStates: Int
-    /// The subscriptions to the process's conditions.
     let processConditions: Int
     /// The streams of the account's credential generations.
     let generations: Int
@@ -191,7 +190,6 @@ private struct SubscriptionCounts {
 
 /// A credential source whose store holds one generation.
 private struct StoredGeneration: CredentialSource {
-    /// The stored generation.
     let generation: CredentialGeneration
 
     /// A member's token at the stored generation.

@@ -6,7 +6,6 @@ import FabricStore
 /// them and the store. A custody fixture's setup writes through one holding its item's key, so the rows it seals read
 /// back under the key the custody check publishes later.
 struct FixedKey: SealingKeyProvider {
-    /// The key's bytes.
     let bytes: [UInt8]
 
     /// A key of `bytes`; by default 32 bytes of 9.
@@ -14,7 +13,6 @@ struct FixedKey: SealingKeyProvider {
         self.bytes = bytes
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         guard let key = try? SealingKey(SecretBytes(bytes)) else {
             return .unavailable(.interactionRequired)

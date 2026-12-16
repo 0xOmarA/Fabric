@@ -903,13 +903,10 @@ extension TimelineViewController {
 
 /// What reported the pointer's place: it entered or left a row, or the bar.
 package enum PointerCrossing: Equatable {
-    /// It entered the row.
     case entered(TimelineRowView)
     /// It left the row.
     case left(TimelineRowView)
-    /// It entered the bar.
     case enteredBar
-    /// It left the bar.
     case leftBar
 }
 
@@ -924,11 +921,9 @@ struct PointerReport {
 
 /// What the bar's cells last followed the pointer at: the bar's frame and cells and the pointer's place.
 struct BarFollow: Equatable {
-    /// The bar's frame.
     let frame: CGRect
     /// The pointer's place, nil when the bar is hidden or no pointer was reported.
     let point: CGPoint?
-    /// The cells shown.
     let cells: [TimelineHoverBar.Cell]
     /// The cells disabled, whose buttons are built again when they change.
     let disabled: Set<TimelineHoverBar.Cell>
@@ -950,7 +945,6 @@ enum ClickReach {
 package enum PointerPlace: Equatable {
     /// The bar, whose whole area belongs to the message it shows for.
     case bar
-    /// The row of this item.
     case row(TimelineRowID)
     /// Neither: outside the list, or where no row is.
     case nothing

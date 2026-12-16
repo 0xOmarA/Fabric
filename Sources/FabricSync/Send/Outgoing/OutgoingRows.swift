@@ -117,7 +117,6 @@ struct NewOutgoing: Sendable {
     let transaction: TransactionId
     /// The intent that sends it.
     let intent: IntentID
-    /// The room.
     let room: RoomId
     /// Its position in the room's queue (the intent's lane position).
     let laneSequence: Int64
@@ -137,7 +136,6 @@ package struct OutgoingRecord: Sendable, Equatable {
     package let transaction: TransactionId
     /// The intent that sends it.
     package let intent: IntentID
-    /// The room.
     package let room: RoomId
     /// The room's integer.
     package let roomNid: RoomNid
@@ -149,11 +147,8 @@ package struct OutgoingRecord: Sendable, Equatable {
     package let target: SendTarget
     /// The thread it was sent into.
     package let thread: SendThread
-    /// The sealed content.
     let sealedContent: SealedBlob
-    /// The phase.
     package let phase: OutgoingPhase
-    /// The commit that created it.
     package let createdCommit: Int64
 }
 
@@ -174,7 +169,6 @@ struct OutgoingTargetColumns: Sendable {
     /// `target_txn`.
     let pending: String?
 
-    /// The columns of `target` in the room `room`.
     init(_ target: SendTarget, room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch target {
         case .none:
@@ -193,7 +187,6 @@ struct OutgoingTargetColumns: Sendable {
     }
 }
 
-/// The parameters of `OutgoingInsert`.
 struct OutgoingInsertBindings: SQLBindable {
     /// `txn_id`.
     let transaction: TransactionId
@@ -205,7 +198,6 @@ struct OutgoingInsertBindings: SQLBindable {
     let laneSequence: Int64
     /// `kind`.
     let kind: OutgoingKind
-    /// The target columns.
     let target: OutgoingTargetColumns
     /// `thread_root_nid`.
     let thread: EventNid?

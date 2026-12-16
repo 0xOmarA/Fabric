@@ -34,10 +34,8 @@ nonisolated package struct ServerAdministrationConnection: Sendable, Equatable {
 nonisolated package struct ServerAdministrationDevice: Sendable, Equatable {
     /// The caption: the device ID, or "Not linked to a device".
     package let caption: String
-    /// Its connections.
     package let connections: [ServerAdministrationConnection]
 
-    /// A device of its parts.
     package init(caption: String, connections: [ServerAdministrationConnection]) {
         self.caption = caption
         self.connections = connections
@@ -46,11 +44,9 @@ nonisolated package struct ServerAdministrationDevice: Sendable, Equatable {
 
 /// What the Server Administration sheet shows for one person (DESIGN 3.13.16).
 nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
-    /// The person's name.
     package var person: String
     /// The account's server, named in the footer.
     package var server: String
-    /// Suspend Account.
     package var suspend: ServerAdministrationSwitch
     /// Lock Account.
     package var lock: ServerAdministrationSwitch
@@ -107,7 +103,6 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
 
 /// Which switch of the sheet was turned.
 nonisolated package enum ServerAdministrationAction: Sendable, Hashable {
-    /// Suspend Account.
     case suspend
     /// Lock Account.
     case lock
@@ -120,7 +115,6 @@ nonisolated package enum ServerAdministrationAction: Sendable, Hashable {
 /// "Only administrators of example.org can see this.". A switch's turn is handed to `onSwitch` with the state asked
 /// for; the switch shows the server's answer again on the next `content`, so it moves only when the server answered.
 package final class ServerAdministrationSheet: FormSheetController {
-    /// What the sheet shows.
     package var content: ServerAdministrationContent {
         didSet {
             if content != oldValue {
@@ -176,7 +170,6 @@ package final class ServerAdministrationSheet: FormSheetController {
         hostWindow?.sheetParent?.contentLayoutRect.height ?? initialParentHeight
     }
 
-    /// Shows the sheet.
     override package func viewDidLoad() {
         super.viewDidLoad()
         build()
@@ -324,7 +317,6 @@ package final class ServerAdministrationSheet: FormSheetController {
         onSwitch?(action, requested)
     }
 
-    /// Retries the read for this sheet.
     @objc private func retryPressed() {
         onRetry?()
     }

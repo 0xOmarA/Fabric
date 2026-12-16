@@ -5,10 +5,6 @@ package import Foundation
 /// conversations whose names, as the list shows them, hold the typed words at the start of a word, whatever their case
 /// or accents ("ref" finds "design-reference" and "HANDS" finds "all-hands"; "sign" and "ands" find neither).
 /// In a script written without spaces between words, a match may start anywhere in the name.
-///
-/// ```swift
-/// let shown = SidebarFind.matching(items, query: SidebarFind.query("des"), locale: locale)
-/// ```
 nonisolated package enum SidebarFind {
     /// The words to find in `typed`: its text without the spaces and new lines around it.
     package static func query(_ typed: String) -> String {

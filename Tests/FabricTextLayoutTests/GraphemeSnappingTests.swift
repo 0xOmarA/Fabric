@@ -127,7 +127,6 @@ struct GraphemeSnappingTests {
 struct IndexedInput {
     /// The index: its corpus index, or the corpus size plus its index among the varied shapes.
     let index: Int
-    /// The HTML.
     let html: String
 }
 
@@ -135,6 +134,5 @@ struct IndexedInput {
 struct IndexedRequest {
     /// The input's index.
     let index: Int
-    /// The request.
     let request: LayoutRequest
 }

@@ -43,7 +43,6 @@ struct SalvagePage: Sendable {
 
 /// One session of a source, with its room and sender as the source names them. Unloggable: it holds the ratchet.
 struct SalvagedSession: Sendable, CustomReflectable {
-    /// The session's room.
     let room: RoomId
     /// The owner of the creating device, as the source's delivering channel established it.
     let senderUser: UserId
@@ -81,9 +80,7 @@ struct SalvagedPin: SQLRowDecodable, Sendable, Equatable {
 struct SalvagePageRow: Sendable, SQLRowDecodable {
     /// The session's internal number in the source, the cursor.
     let nid: Int64
-    /// The session.
     let session: FabricCore.MegolmSessionId
-    /// Its room.
     let room: RoomId
     /// The owner of its creating device.
     let sender: UserId

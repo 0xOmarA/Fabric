@@ -49,7 +49,6 @@ package struct MediaUploads: Sendable, Equatable, JSONCodable {
     package let mode: UploadMode
     /// The attachment.
     package let file: FileUpload
-    /// The thumbnail.
     package let thumbnail: ThumbnailUpload
 
     /// Uploads from their parts.
@@ -200,7 +199,6 @@ package struct FileUpload: Sendable, Equatable, JSONCodable {
     /// upload), which bounds the replacements a server that answers every upload that way can cause (R181).
     package let renewal: MediaIdRenewal
 
-    /// An upload from its parts.
     package init(staged: StagedUpload, state: UploadState, renewal: MediaIdRenewal) {
         self.staged = staged
         self.state = state
@@ -279,7 +277,6 @@ package struct ReservedMedia: Sendable, Equatable {
     /// When the server lets the ID go unused.
     package let expiry: MediaIdExpiry
 
-    /// A reservation from its parts.
     package init(uri: MxcUri, expiry: MediaIdExpiry) {
         self.uri = uri
         self.expiry = expiry

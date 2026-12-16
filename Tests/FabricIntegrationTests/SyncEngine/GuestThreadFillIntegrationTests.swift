@@ -62,9 +62,7 @@ struct GuestThreadFillIntegrationTests {
 
 /// A thread a peer wrote while the owner's sync was limited.
 struct GuestThread: Sendable {
-    /// The room.
     let room: RoomId
-    /// The root.
     let root: EventId
     /// The replies, in the order tuwunel accepted them.
     let replies: [EventId]
@@ -132,7 +130,6 @@ enum GuestThreads {
 
 /// The pagination controller over the owner's writer with a guest owner's thread loader (`roomMessages`).
 struct GuestThreadPages: Sendable {
-    /// The controller.
     let controller: PaginationController
 
     /// A controller over `owner` against `fixture`'s server.

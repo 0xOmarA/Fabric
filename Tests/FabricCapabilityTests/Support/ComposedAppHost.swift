@@ -33,7 +33,6 @@ final class ComposedAppHost: TimelineHost {
     let time: ManualTimeSource
     /// The coordinator's exchanges on the wire (the census's `net.inFlight`).
     let exchanges: LiveCounter
-    /// The window's frames.
     let frames: HandFrames
     /// The external waits only something outside the process ends.
     let outsideWaits: Set<String>

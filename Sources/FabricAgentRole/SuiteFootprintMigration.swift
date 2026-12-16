@@ -15,7 +15,6 @@ package struct SuiteFootprintMigration: DataMigration {
     /// Events per chunk: well inside the 50 ms chunk bound with the agent's cache sizes (DC 2.6).
     package static let chunkSize: Int64 = 200
 
-    /// The migration.
     package init() {}
 
     /// The number of stored events.

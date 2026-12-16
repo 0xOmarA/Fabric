@@ -22,7 +22,6 @@ package protocol QuitStarting: Sendable {
 
 /// The main run loop's turn: `CFRunLoopPerformBlock` in the common modes, then a wake-up so an idle loop runs it at once.
 package struct RunLoopQuitTurn: QuitStarting {
-    /// The turn.
     package init() {}
 
     /// Schedules `quit` on the main run loop.

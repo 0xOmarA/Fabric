@@ -103,7 +103,6 @@ final class IdentityServerDouble: SingleAttemptRequestSender {
         state.withLock { $0.accepted[server] ?? [] }
     }
 
-    /// The tokens `server` holds as live.
     func liveTokens(at server: String) -> Set<String> {
         state.withLock { $0.issued[server] ?? [] }
     }
@@ -146,7 +145,6 @@ final class IdentityServerDouble: SingleAttemptRequestSender {
 struct IdentityRequestLine: Sendable, Equatable {
     /// The server: an identity server's base URL text, or `homeserver`.
     let server: String
-    /// The operation.
     let operation: OperationID
     /// `METHOD target`.
     let line: String
@@ -161,11 +159,9 @@ struct IdentityRequestLine: Sendable, Equatable {
 
 /// A test waiting for requests of one operation.
 private struct IdentityArrivalWaiter {
-    /// The operation.
     let operation: OperationID
     /// The count it waits for.
     let count: Int
-    /// Its continuation.
     let continuation: CheckedContinuation<Void, Never>
 }
 
@@ -225,7 +221,6 @@ private struct IdentityServerState {
         }
     }
 
-    /// The homeserver's answers.
     private mutating func homeserverAnswer(_ operation: OperationID) -> Result<String, NetworkFailure> {
         switch operation {
         case .requestOpenIdToken:
@@ -251,7 +246,6 @@ private struct IdentityServerState {
         }
     }
 
-    /// An identity server's answers.
     private mutating func identityAnswer(_ operation: OperationID, server: String, credential: IdentityCredential, body: String)
         -> Result<String, NetworkFailure>
     {

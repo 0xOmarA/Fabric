@@ -33,7 +33,6 @@ nonisolated package struct PaginationSource: PaginationRequesting {
     /// The controller asked.
     package let controller: PaginationController
 
-    /// The source over `controller`.
     package init(_ controller: PaginationController) {
         self.controller = controller
     }

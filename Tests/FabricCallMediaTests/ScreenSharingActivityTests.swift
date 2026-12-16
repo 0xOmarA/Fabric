@@ -113,7 +113,6 @@ import WebRTC
 private final class SharingRig {
     /// The recording system picker.
     let picker = RecordingContentPicker()
-    /// The activity over it.
     let sharing: ScreenSharingActivity
     /// The screen picker under test.
     let screenPicker: SystemScreenPicker
@@ -165,7 +164,6 @@ private final class ContentRegistry {
 /// The system picker as the tests see it: its activity, and what the user does when it shows.
 @MainActor
 private final class RecordingContentPicker: ContentSharingPicking {
-    /// Whether it is active.
     var isActive = false
     /// What the user does when the picker shows: chooses, cancels or nothing.
     var onPresent: () -> Void = {}
@@ -189,17 +187,14 @@ private final class RecordingCaptureStream: ScreenCaptureStream {
     /// The updates asked for, in order.
     private(set) var updates: [(filter: SCContentFilter, configuration: SCStreamConfiguration)] = []
 
-    /// A stream of `filter`.
     init(filter: SCContentFilter) {
         self.filter = filter
     }
 
-    /// The stream's identity.
     var identity: ObjectIdentifier {
         ObjectIdentifier(self)
     }
 
-    /// Records the start.
     func startCapture() async throws {
         started = ObjectIdentifier(filter)
     }
@@ -207,7 +202,6 @@ private final class RecordingCaptureStream: ScreenCaptureStream {
     /// Nothing to stop.
     func stopCapture() async throws {}
 
-    /// Records the update.
     func update(_ filter: SCContentFilter, configuration: SCStreamConfiguration) {
         updates.append((filter, configuration))
     }

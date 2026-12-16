@@ -12,10 +12,6 @@ internal import os
 /// public key; the self-signing and user-signing keys must also be signed by that master key. A key whose check
 /// fails is stored as `invalid`, which the trust graph reads as no identity with a warning; it is never dropped
 /// silently, so a server serving a bad key is visible.
-///
-/// ```swift
-/// try CrossSigningKeys.store(listed, of: bob, nid: bobNid, in: &txn)
-/// ```
 package enum CrossSigningKeys {
     /// Validates and stores the keys listed for `owner`; a role the response no longer lists is removed.
     package static func store(
@@ -161,7 +157,6 @@ package enum CrossSigningKeyLookup: Sendable, Equatable {
     case confirmedAbsent
 }
 
-/// A cross-signing key as stored.
 package struct StoredCrossSigningKey: Sendable, Equatable {
     /// The 32 public key bytes.
     package let publicKey: [UInt8]

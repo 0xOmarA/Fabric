@@ -29,7 +29,6 @@ struct ListingTests {
             facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member(), AccessWorld.aliceWorkKey: managed], rooms: [:]))
     }
 
-    /// Both grants.
     private static let bothGrants = AccessWorld.approved([
         AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read),
         AccessWorld.grant(AccessWorld.aliceWork, key: AccessWorld.aliceWorkKey, scope: .read),

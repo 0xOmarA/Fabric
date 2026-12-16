@@ -195,7 +195,6 @@ final class ScriptedDownloadProgress: DownloadProgressSource, Sendable {
 
 /// What `ScriptedDownloadProgress` recorded.
 private struct ScriptedDownloadState {
-    /// The transfers followed.
     var followed: [TransferID] = []
     /// The followers that ended.
     var ended = 0

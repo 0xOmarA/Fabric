@@ -3,7 +3,6 @@ internal import FabricStore
 
 /// One item of a sequence as the merge sees it.
 struct SlotItem: Sendable, Equatable {
-    /// The sequence.
     let sequence: SequenceID
     /// The item's key.
     let order: OrderKey
@@ -29,17 +28,13 @@ struct SlotItem: Sendable, Equatable {
 
 /// What occupies an order slot (`timeline_item.kind` with its column).
 enum SlotContent: Sendable, Equatable {
-    /// An event.
     case event(EventNid)
-    /// A gap.
     case gap(GapID)
-    /// A boundary.
     case boundary(TimelineBoundary)
 }
 
 /// Where an item sits: its sequence, the sequence's role and its key.
 struct SlotPosition: Sendable, Equatable {
-    /// The sequence.
     let sequence: SequenceID
     /// Main or island.
     let role: SequenceRole
@@ -49,11 +44,8 @@ struct SlotPosition: Sendable, Equatable {
 
 /// A `timeline_gap` row.
 struct GapRecord: Sendable, Equatable {
-    /// The gap.
     let id: GapID
-    /// Its sequence.
     let sequence: SequenceID
-    /// The tokens.
     let tokens: GapTokens
     /// Why it exists.
     let cause: GapCause
@@ -61,7 +53,6 @@ struct GapRecord: Sendable, Equatable {
     let fill: GapFillState
     /// Failed fill attempts.
     let attempts: Int64
-    /// The commit that created it.
     let createdCommit: Int64
 }
 
@@ -87,7 +78,6 @@ enum GapFillState: Sendable, Equatable {
 struct RoomTimelineMeta: Sendable, Equatable {
     /// The membership epoch new sequences record.
     let membershipEpoch: Int64
-    /// The live end.
     let liveEnd: RoomLiveEnd
 }
 
@@ -151,7 +141,6 @@ extension GapFillState {
         }
     }
 
-    /// The `fill` code.
     var code: GapFill {
         switch self {
         case .idle: .idle

@@ -19,14 +19,12 @@ nonisolated package enum RunPosition: Sendable, Hashable {
 /// The account's user and its label in the room, which an echo row starting a run shows in its name row and avatar, so
 /// the row keeps its name and colour when the placed event replaces it.
 nonisolated package struct OwnSender: Sendable, Hashable {
-    /// The account's user ID.
     package let user: UserId
     /// The account's label in the room.
     package let label: SenderLabel
     /// The account's picture in the room, which its echoes' avatars show (C28).
     package let avatar: MxcUri?
 
-    /// A sender from its parts.
     package init(user: UserId, label: SenderLabel, avatar: MxcUri? = nil) {
         self.user = user
         self.label = label
@@ -39,7 +37,6 @@ nonisolated package struct OwnSender: Sendable, Hashable {
 /// No row carries a status line: like Slack, a message shows nothing under it once it is sent or read, and its delivery
 /// and readers live in its More actions menu (owner 2026-11-08).
 nonisolated package struct RowPlacement: Sendable, Hashable {
-    /// The row's run position.
     package var run: RunPosition = .first
     /// The account's label for an echo row, when the window holds one of its events.
     package var ownSender: OwnSender?

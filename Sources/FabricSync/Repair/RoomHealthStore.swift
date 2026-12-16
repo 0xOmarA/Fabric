@@ -21,9 +21,7 @@ package enum RoomHealth: Sendable, Equatable {
 
 /// One `room_health` row.
 package struct RoomHealthRecord: Sendable, Equatable {
-    /// The anomaly.
     package let reason: RoomAnomaly
-    /// The commit that detected it.
     package let detected: CommitSeq
     /// Consecutive repairs that ended with the room still degraded.
     package let repairs: Int64
@@ -74,7 +72,6 @@ package enum RoomHealthStore {
 private struct RoomHealthRow: Sendable, SQLRowDecodable {
     /// Degraded or repairing.
     let state: RoomHealthState
-    /// The anomaly.
     let reason: RoomAnomaly
     /// The detecting commit.
     let detected: CommitSeq
@@ -94,7 +91,6 @@ private struct RoomHealthRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// Reads a room's health row.
 private let healthRowQuery: some StoreQuery<RoomNid, RoomHealthRow> = SyncModule.query(
     "SELECT state, reason, detected_commit, repairs FROM room_health WHERE room_nid = ?1"
 )
@@ -111,5 +107,4 @@ private let roomHealthUpsert: some StoreStatement<Parameters<RoomNid, RoomHealth
     """
 )
 
-/// Deletes a room's health row.
 private let roomHealthDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_health WHERE room_nid = ?1")

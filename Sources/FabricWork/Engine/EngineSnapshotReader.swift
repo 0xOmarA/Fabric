@@ -132,7 +132,6 @@ private enum RankPlace: Comparable {
 
 /// A watch row's matching key.
 private struct WatchKey: Hashable {
-    /// The scope text.
     let scope: String
     /// The input kind name.
     let kind: String
@@ -180,6 +179,5 @@ struct LaneSchedule {
 private struct LaneHead {
     /// The row.
     let id: IntentID
-    /// Its lane position.
     let position: Int64
 }

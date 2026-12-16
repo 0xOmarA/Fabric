@@ -127,7 +127,6 @@ final class MemoryReader: RelayFileReader, Sendable {
     /// Bytes given so far.
     private let offset = Mutex(0)
 
-    /// A reader over `content`.
     init(content: Data, chunk: Int) {
         self.content = content
         self.chunk = chunk

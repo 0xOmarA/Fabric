@@ -13,7 +13,6 @@ final class ToDeviceServer: SingleAttemptRequestSender {
     private let state = Mutex(ToDeviceServerState())
     /// Fires once when the held request was recorded.
     let held: AsyncStream<Void>
-    /// The continuation of `held`.
     private let heldContinuation: AsyncStream<Void>.Continuation
 
     /// An empty server.

@@ -25,9 +25,7 @@ struct InvitationSenderTests {
     struct Hostile {
         /// What the invitation tries.
         let label: String
-        /// Its room.
         let room: RoomId
-        /// The inviter.
         let inviter: String
         /// The inviter's member content in the stripped state, nil for none.
         let inviterContent: String?
@@ -43,7 +41,6 @@ struct InvitationSenderTests {
         let warning: String?
         /// Whether the bar says the account shares no conversation with the inviter.
         let firstContact: Bool
-        /// The row's title.
         let title: String
 
         /// The stripped state of the invitation.

@@ -17,28 +17,23 @@ package protocol SearchValueResolver: Sendable {
     func resolve(conversation value: ConversationValue) async -> ConversationResolution
 }
 
-/// A person a value resolved to.
 package struct ResolvedPerson: Sendable, Hashable {
     /// The user ID, `@alice:example.org`.
     package let userID: UserId
     /// The name to show for them.
     package let displayName: String
 
-    /// A person.
     package init(userID: UserId, displayName: String) {
         self.userID = userID
         self.displayName = displayName
     }
 }
 
-/// A conversation a value resolved to.
 package struct ResolvedConversation: Sendable, Hashable {
-    /// The room ID.
     package let roomID: RoomId
     /// The name to show for it.
     package let name: String
 
-    /// A conversation.
     package init(roomID: RoomId, name: String) {
         self.roomID = roomID
         self.name = name
@@ -58,7 +53,6 @@ package enum PersonResolution: Sendable, Hashable {
     case lookupFailed
 }
 
-/// What a conversation value names.
 package enum ConversationResolution: Sendable, Hashable {
     /// These conversations, at least one (a space's or a person's several count as one answer).
     case conversations([ResolvedConversation])
@@ -73,14 +67,12 @@ package enum ConversationResolution: Sendable, Hashable {
 
 /// A query with every person and conversation it names resolved.
 package struct ResolvedSearchQuery: Sendable, Hashable {
-    /// The query.
     package let query: ParsedSearchQuery
     /// The resolution of each person filter's clause.
     package let people: [SearchClauseIndex: PersonResolution]
     /// The resolution of each conversation filter's clause.
     package let conversations: [SearchClauseIndex: ConversationResolution]
 
-    /// A resolved query.
     package init(
         query: ParsedSearchQuery,
         people: [SearchClauseIndex: PersonResolution],

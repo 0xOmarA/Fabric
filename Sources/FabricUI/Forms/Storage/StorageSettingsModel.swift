@@ -14,7 +14,6 @@ nonisolated package struct DraftRecoveryReport: Sendable, Equatable {
     /// Whether the whole table was read; `false` when damage stopped the read.
     package let readToTheEnd: Bool
 
-    /// A report of its parts.
     package init(restored: Int, couldNotUnseal: Int, couldNotStore: Int, skippedRows: Int, readToTheEnd: Bool) {
         self.restored = restored
         self.couldNotUnseal = couldNotUnseal
@@ -46,7 +45,6 @@ nonisolated package enum StorageWait: Sendable, Equatable {
 
 /// How one listing of the kept files ended.
 nonisolated enum StorageListing: Sendable, Equatable {
-    /// The files.
     case listed([DamagedUIFile])
     /// The folder could not be read.
     case failed(DamagedStateFailure)
@@ -81,7 +79,6 @@ nonisolated package struct StorageState: Sendable, Equatable {
         notice == .failed(.cannotList) || notice == .timedOut(.listing)
     }
 
-    /// A state of its parts.
     package init(files: [DamagedUIFile], activity: StorageActivity, notice: StorageNotice?) {
         self.files = files
         self.activity = activity

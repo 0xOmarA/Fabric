@@ -27,9 +27,7 @@ package protocol IdentityAccess: Sendable {
 
 /// An identity server and a token it issued, as a homeserver request names them.
 package struct IdentityServerCredentials: Sendable, Equatable {
-    /// The identity server.
     package let server: IdentityServerURL
-    /// Its token for this account.
     package let token: IdentityAccessToken
 
     /// `token` at `server`.
@@ -100,7 +98,6 @@ package struct IdentityTermsPolicy: Sendable, Equatable {
     /// The language of `name` and `url`.
     package let language: String
 
-    /// A policy from its parts.
     package init(id: String, version: String, name: UserText, url: String, language: String) {
         self.id = id
         self.version = version

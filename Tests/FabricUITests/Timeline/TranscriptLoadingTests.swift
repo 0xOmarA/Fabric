@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TranscriptLoadingTests {
-    /// The room.
     static let room = try! RoomId("!loading:example.org")
 
     /// A frame drawn before the model's first read was applied shows the waiting line and no row; once the rows are read

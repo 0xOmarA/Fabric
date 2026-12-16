@@ -112,7 +112,6 @@ struct DocumentWriter {
         output.finish()
     }
 
-    /// The body text attributes.
     var bodyAttributes: TextAttributes {
         .plain(FontKey(family: .text, weight: .regular, slant: bodySlant, size: metrics.sheet.body?.pointSize ?? metrics.base))
     }
@@ -374,14 +373,11 @@ struct DocumentWriter {
 enum BlockFlow: Equatable {
     /// A paragraph, table or `details` block.
     case text
-    /// A heading.
     case heading
-    /// A list.
     case list
     /// A quote, code block, formula or rule, which keeps a margin.
     case boxed
 
-    /// The flow of `block`.
     init(_ block: RichBlock) {
         switch block {
         case .heading: self = .heading
@@ -394,7 +390,6 @@ enum BlockFlow: Equatable {
 
 /// Plain attributes for a font: context colour, no underline, on the baseline, glyphs.
 extension TextAttributes {
-    /// Plain text in `font`.
     static func plain(_ font: FontKey) -> TextAttributes {
         TextAttributes(font: font, color: .context, underline: .none, baseline: .none, content: .glyphs)
     }
@@ -402,7 +397,6 @@ extension TextAttributes {
 
 /// The spoilers and `details` blocks inside content that is not written (a closed `details` body).
 private struct SkippedCounts {
-    /// Spoilers.
     var spoilers = 0
     /// `details` blocks.
     var details = 0

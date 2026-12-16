@@ -33,7 +33,6 @@ package actor RegistryJournalRunner {
     /// wake each next one arms. A drive that ends any other way clears its account's count.
     private var waits: [AccountKey: RetryAttempt] = [:]
 
-    /// A journal over `parts`.
     package init(parts: JournalParts) {
         self.parts = parts
     }

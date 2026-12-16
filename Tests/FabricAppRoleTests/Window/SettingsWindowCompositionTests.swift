@@ -702,7 +702,6 @@ final class ScriptedAccounts {
 /// Claude Code's pending request in the app's `agent.sqlite`, MAC'd under the account's sealing key as the agent writes
 /// it, and the catalog summary a running agent publishes.
 enum AgentRequestFixture {
-    /// The request's code.
     static let code = "K7Q-42F"
     /// The requesting client.
     static let identity = ClientIdentity(

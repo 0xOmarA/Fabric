@@ -4,7 +4,6 @@ package import FabricJSON
 /// The content of an `m.secret_storage.key.<key id>` account-data event: how a secret-storage key was
 /// made (spec `secrets.md`, EI 1.4).
 package struct SecretStorageKeyDescription: JSONCodable, Sendable, Hashable {
-    /// The algorithm the key is used with.
     package var algorithm: SecretStorageAlgorithm
     /// A human-readable name.
     package var name: String?
@@ -225,10 +224,8 @@ package enum SecretStorageAlgorithm: OpenStringEnum {
     /// An algorithm a later spec adds.
     case unknown(String)
 
-    /// The known algorithms.
     package static var knownCases: [SecretStorageAlgorithm] { [.aesHmacSha2V1] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .aesHmacSha2V1: "m.secret_storage.v1.aes-hmac-sha2"
@@ -244,10 +241,8 @@ package enum PassphraseAlgorithm: OpenStringEnum {
     /// An algorithm a later spec adds.
     case unknown(String)
 
-    /// The known algorithms.
     package static var knownCases: [PassphraseAlgorithm] { [.pbkdf2] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .pbkdf2: "m.pbkdf2"
@@ -274,7 +269,6 @@ package enum SecretName: OpenStringEnum {
         [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning, .megolmBackupV1]
     }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .crossSigningMaster: "m.cross_signing.master"

@@ -88,7 +88,6 @@ enum Processes {
 
     /// One child of `runTogether(_:)`.
     struct Launch {
-        /// The executable.
         let executable: URL
         /// Its arguments.
         let arguments: [String]

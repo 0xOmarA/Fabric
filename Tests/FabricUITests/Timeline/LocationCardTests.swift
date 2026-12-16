@@ -32,7 +32,6 @@ struct LocationCardTests {
         return TimelineItem(id: .item(.event(event)), content: .location(LocationItem(header: header, body: UserText(body), geoUri: geo, reply: .none)))
     }
 
-    /// The location item of `item`.
     static func locationItem(_ item: TimelineItem) throws -> LocationItem {
         guard case .location(let location) = item.content else {
             throw LocationTestFailure.notALocation

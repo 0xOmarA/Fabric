@@ -91,7 +91,6 @@ nonisolated package enum ForwardReach: Sendable, Equatable {
 /// if forwarding.current != .unreachable { menu.offer(.forward) }
 /// ```
 package final class ForwardReachModel: Observable {
-    /// The live query.
     private let query: LiveQuery<ForwardReachDefinition>
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
@@ -141,7 +140,6 @@ nonisolated package struct ForwardReachDefinition: LiveQueryDefinition {
         try ForwardDestinations.reach(of: parameters.own, in: snapshot)
     }
 
-    /// The reach as read.
     package func build(_ page: ForwardReach, parameters: ForwardReachParameters, prior: Prior<ForwardReach>) -> ForwardReach {
         page
     }

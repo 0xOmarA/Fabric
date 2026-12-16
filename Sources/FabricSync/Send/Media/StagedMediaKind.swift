@@ -12,10 +12,6 @@ package import Foundation
 /// staged name and encryption in its sealed payload (the only place the key outlives the send). Its one local
 /// step waits as an observation until the window ends; `StagedMediaSweep` deletes the files no live send or
 /// hold refers to anymore.
-///
-/// ```swift
-/// try kinds.register(StagedMediaKind(staging: paths.staging))
-/// ```
 package struct StagedMediaKind: IndependentIntentKind {
     /// `sync.stagedMedia`.
     package static let id = IntentKindID("sync.stagedMedia")
@@ -146,7 +142,6 @@ package struct StagedMediaPayload: IntentPayload {
     /// The commit the window ends at.
     package let expires: CommitSeq
 
-    /// A payload from its parts.
     package init(uri: MxcUri, staged: StagedUpload, mode: UploadMode?, expires: CommitSeq) {
         self.uri = uri
         self.staged = staged

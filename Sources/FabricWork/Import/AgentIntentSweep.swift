@@ -14,10 +14,6 @@ internal import os
 /// creation (a join, a rename) carries no marker until its request starts, so the store cannot tell whether an older
 /// build sent it before it stopped; the owner's rule (nothing reaches other people unasked) decides, and it is removed:
 /// this build never sends it, and it reads `cancelled` even in the rare case the older build's request had arrived.
-///
-/// ```swift
-/// let cancelled = await AgentIntentSweep.run(writer: writer, readers: readers, kinds: kinds, gate: gate, account: key, context: contexts, time: time)
-/// ```
 package enum AgentIntentSweep {
     /// Reads every live intent of a kept program command, asks `gate`, and cancels each it refuses; answers how many
     /// were cancelled. A store that cannot be read or written now cancels nothing, logged, and the import gate still

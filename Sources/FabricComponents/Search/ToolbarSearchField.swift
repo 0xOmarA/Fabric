@@ -442,7 +442,6 @@ open class ToolbarSearchField: NSSearchField {
         viewport(in: bounds).outline.fill()
     }
 
-    /// The ring's bounds.
     override public var focusRingMaskBounds: NSRect {
         bounds
     }

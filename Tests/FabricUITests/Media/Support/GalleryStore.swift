@@ -33,10 +33,8 @@ struct GalleryStore: Sendable {
     static let alice = GalleryIDs.user("alice")
     /// The account's key.
     static let account = GalleryIDs.account
-    /// This device of the account.
     static let own = OwnDevice(user: me, device: try! DeviceId("GALLERY"), account: account)
 
-    /// The store's location.
     let store: StoreLocation
     /// The owner's writer.
     let writer: FencedWriter
@@ -175,14 +173,12 @@ struct GalleryEvent: Sendable {
     let id: String
     /// Its outer type.
     let type: String
-    /// Its sender.
     let sender: UserId
     /// Its content object as JSON text.
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
 
-    /// A text message.
     static func text(_ id: String, at timestamp: Int64) -> GalleryEvent {
         GalleryEvent(
             id: id, type: "m.room.message", sender: GalleryStore.alice, content: #"{"msgtype":"m.text","body":"message \#(id)"}"#,
@@ -346,7 +342,6 @@ final class GalleryNoPlaintext: RelationPlaintextSource {
 
 /// A sealing key source holding one fixed key.
 final class GalleryKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey
 
     /// A source of the fixed key.
@@ -358,7 +353,6 @@ final class GalleryKeys: SealingKeyProvider {
         }
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

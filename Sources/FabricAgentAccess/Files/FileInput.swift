@@ -24,7 +24,6 @@ package struct FileInput: SchemaValue, Hashable {
     /// The MIME type the model suggests, a hint; Fabric sniffs the bytes.
     package let mimeType: String?
 
-    /// A file input from its parts.
     package init(source: FileInputSource, name: String?, mimeType: String?) {
         self.source = source
         self.name = name
@@ -144,7 +143,6 @@ enum FileFields {
         return fields["properties"]
     }
 
-    /// Whether `field` holds a `FileInput`.
     static func isFileInput(_ field: FieldDescriptor) -> Bool {
         guard let properties, let declared = members(of: field.schema.value) else {
             return false

@@ -53,7 +53,6 @@ extension HostController {
 /// What the `compose` line's composer is built from: the room, the account's user, the timeline it writes in, the mode
 /// of this one send and where thread fallbacks are read.
 struct HostComposerSetup: Sendable {
-    /// The room.
     let room: RoomId
     /// The account's user.
     let own: UserId

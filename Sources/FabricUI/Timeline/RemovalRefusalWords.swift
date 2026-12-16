@@ -19,7 +19,6 @@ nonisolated package struct RemovalRefusalWords: Sendable, Equatable {
     package enum Removed: Sendable {
         /// A message: Delete, Undo Send… or Remove….
         case message
-        /// The account's reaction.
         case reaction
     }
 

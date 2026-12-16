@@ -91,7 +91,6 @@ struct TypingAnnouncerTests {
 /// Whether the conversation has focus, as a test sets it.
 @MainActor
 final class ScriptedConversationFocus {
-    /// Whether focus is in the conversation.
     var inConversation = true
 }
 
@@ -106,7 +105,6 @@ private struct TypingFixture {
     let poster = RecordingPoster()
     /// The view announcements are posted from.
     let source = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
-    /// Whether the conversation has focus.
     let focus = ScriptedConversationFocus()
     /// The announcer under test.
     let announcer: TypingAnnouncer

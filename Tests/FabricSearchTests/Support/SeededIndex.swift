@@ -19,7 +19,6 @@ import FabricStore
 /// milliseconds; a query that reads one finds no document behind it, so a page that examines more candidates than it
 /// finds hits shows it.
 struct SeededIndex {
-    /// The quiet room.
     static let quietRoom = TestIDs.room("quiet")
     /// The busy rooms, by index.
     static let busyRooms = (0..<200).map { TestIDs.room("busy\($0)") }
@@ -31,14 +30,11 @@ struct SeededIndex {
     static let endPosition = 1_000_000
     /// The newest documents written in full.
     static let newestInFull = 700
-    /// Filler words.
     static let fillerWords = 100
     /// The distance between quiet documents among the newest 10,000.
     static let quietStride = initialCount / quietCount
 
-    /// The store.
     let store: SearchStore
-    /// The documents the index holds.
     private(set) var documents: Int
     /// The template columns and room tokens under the store's search key.
     private let templates: Templates
@@ -92,7 +88,6 @@ struct SeededIndex {
         return offset >= 0 && offset % quietStride == 0 && offset / quietStride < quietCount
     }
 
-    /// The room of the document at `position`.
     static func room(at position: Int) -> RoomId {
         isQuiet(position) ? quietRoom : busyRooms[position % busyRooms.count]
     }
@@ -151,7 +146,6 @@ enum SeededQuery: CaseIterable, Sendable, CustomStringConvertible {
     /// empty batch and then the word-beginning group.
     case typedWord
 
-    /// The query.
     var search: SearchQuery {
         switch self {
         case .commonTerm: SearchQuery(text: UserText("update"), scope: .account, sequence: 1)
@@ -185,7 +179,6 @@ enum SeededQuery: CaseIterable, Sendable, CustomStringConvertible {
         return positions.map { TestIDs.event("seed\($0)") }
     }
 
-    /// The query's name.
     var description: String {
         switch self {
         case .commonTerm: "update"

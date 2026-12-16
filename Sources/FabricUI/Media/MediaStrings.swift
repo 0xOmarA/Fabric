@@ -2,7 +2,6 @@ internal import FabricStrings
 
 /// The texts of the gallery and the media viewers (ES 1.5, 1.8.1), read through the generated `L10n` functions.
 nonisolated enum MediaStrings {
-    /// The Files tab's name.
     static var filesTab: String { L10n.headerTabFiles() }
     /// The Files tab's accessible placeholder while the first page loads.
     static var loading: String { L10n.designLoading() }
@@ -34,7 +33,6 @@ nonisolated enum MediaStrings {
     static var filterVisualAll: String { L10n.filesTabFilterAll() }
     /// The count of `count` photos and videos.
     static func itemCount(_ count: Int) -> String { L10n.filesTabItemCount(count: count) }
-    /// The count of `count` documents.
     static func documentCount(_ count: Int) -> String { L10n.filesTabDocumentCount(count: count) }
     /// The empty Photos & Videos title.
     static var noPhotos: String { L10n.filesTabNoPhotos() }
@@ -58,7 +56,6 @@ nonisolated enum MediaStrings {
     static var noDocumentsBody: String { L10n.filesTabNoDocumentsBody() }
     /// The failed state's title.
     static var filesReadFailed: String { L10n.filesTabReadFailed() }
-    /// The failed state's body.
     static var filesReadFailedBody: String { L10n.filesTabReadFailedBody() }
     /// The failed state's button.
     static var tryAgain: String { L10n.filesTabTryAgain() }
@@ -109,33 +106,22 @@ nonisolated enum MediaStrings {
 
     /// The media viewer's Save….
     static var viewerSave: String { L10n.mediaViewerSave() }
-    /// The media viewer's Copy.
     static var viewerCopy: String { L10n.mediaViewerCopy() }
-    /// The media viewer's Share.
     static var viewerShare: String { L10n.mediaViewerShare() }
-    /// The media viewer's More.
     static var viewerMore: String { L10n.mediaViewerMore() }
-    /// The media viewer's Close.
     static var viewerClose: String { L10n.mediaViewerClose() }
     /// The media viewer's older picture.
     static var viewerPrevious: String { L10n.mediaViewerPrevious() }
     /// The media viewer's newer picture.
     static var viewerNext: String { L10n.mediaViewerNext() }
-    /// Zoom In.
     static var viewerZoomIn: String { L10n.mediaViewerZoomIn() }
-    /// Zoom Out.
     static var viewerZoomOut: String { L10n.mediaViewerZoomOut() }
-    /// Actual Size.
     static var viewerActualSize: String { L10n.mediaViewerActualSize() }
-    /// Zoom to Fit.
     static var viewerZoomToFit: String { L10n.mediaViewerZoomToFit() }
-    /// Show in Conversation.
     static var viewerShowInConversation: String { L10n.mediaViewerShowInConversation() }
-    /// Open in Preview.
     static var viewerOpenInPreview: String { L10n.mediaViewerOpenInPreview() }
     /// Open in QuickTime Player.
     static var viewerOpenInQuickTime: String { L10n.mediaViewerOpenInQuickTime() }
-    /// Try Again.
     static var viewerTryAgain: String { L10n.mediaViewerTryAgain() }
     /// The failure line of a picture.
     static var viewerFailedPicture: String { L10n.mediaViewerFailedPicture() }

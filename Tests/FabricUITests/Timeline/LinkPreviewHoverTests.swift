@@ -107,13 +107,11 @@ struct LinkPreviewHoverTests {
         #expect(below)
     }
 
-    /// The shown card of the row of `event`.
     static func card(of event: String, in scene: PreviewScene) -> LinkPreviewCardView? {
         let id = TimelineRowID.item(.event(try! EventId(event)))
         return scene.window.rowViews().values.first { $0.item?.id == id }?.previewCards.first { !$0.isHidden }
     }
 
-    /// The window frame of the row of `event`.
     static func rowFrame(of event: String, in scene: PreviewScene) -> CGRect? {
         let id = TimelineRowID.item(.event(try! EventId(event)))
         return scene.window.rowViews().values.first { $0.item?.id == id }.map { $0.convert($0.bounds, to: nil) }

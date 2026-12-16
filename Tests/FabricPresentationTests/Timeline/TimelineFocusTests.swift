@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TimelineFocusTests {
-    /// The room.
     static let room = try! RoomId("!focus:example.org")
     /// Another room.
     static let elsewhere = try! RoomId("!elsewhere:example.org")

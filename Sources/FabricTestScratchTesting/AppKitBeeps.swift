@@ -63,7 +63,6 @@ final class BeepCollection: Sendable {
         collected.withLock { $0 }
     }
 
-    /// Adds `beep`.
     func add(_ beep: String) {
         collected.withLock { $0.append(beep) }
     }

@@ -10,7 +10,6 @@ internal import FabricTextLayout
 nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
     /// Every conversation of the scope.
     case home
-    /// Direct messages.
     case directMessages
     /// The rooms that mention the user.
     case mentions
@@ -44,7 +43,6 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
 nonisolated package enum RailTileKind: Sendable, Hashable {
     /// Home, DMs or Mentions.
     case tab(RailTab)
-    /// The window's account.
     case account
     /// A top-level space.
     case space(RoomId)
@@ -77,7 +75,6 @@ nonisolated package struct RailAccount: Sendable, Hashable {
 /// none, Slack's workspace initials in dark `accountTileText` on the flat grey `accountTile`, as the account tile draws
 /// its letter; while chosen a 2 pt ring 2 pt outside it.
 package final class RailTileButton: KeyStopButton, PointerHoverable {
-    /// What the tile is.
     package let kind: RailTileKind
     /// The hover, by the rule of `receivesClick(at:)` (C31's hover looks), in any window as the message hover bar's
     /// is: one hover for the tile and, on a tab, its caption and the space between them (the owner's report 15).
@@ -215,7 +212,6 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
     }
 
-    /// A tile of `kind`.
     package init(kind: RailTileKind) {
         self.kind = kind
         switch kind {
@@ -682,13 +678,11 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     }
 }
 
-/// What a space tile shows.
 package enum SpaceTileFace: Equatable {
     /// Nothing yet.
     case none
     /// These initials in `accountTileText` on the flat `accountTile` grey.
     case initials(MonogramFace)
-    /// The space's photo.
     case photo
 }
 
@@ -810,7 +804,6 @@ nonisolated package enum SpaceTileInitials {
 /// rail.onTab = { tab in list.show(tab) }
 /// ```
 package final class RailView: FlippedProgrammaticView {
-    /// The account tile.
     package let accountTile = RailTileButton(kind: .account)
     /// The tab tiles, in order.
     package let tabTiles: [RailTileButton] = RailTab.allCases.map { RailTileButton(kind: .tab($0)) }
@@ -1231,7 +1224,6 @@ final class RailTabReach: ControlClickReach {
     }
     /// Called as the pointer comes onto the item and leaves it.
     var onHover: (Bool) -> Void = { _ in }
-    /// The area over the item.
     private var area: NSTrackingArea?
 
     /// Tracks the pointer over the item's bounds.

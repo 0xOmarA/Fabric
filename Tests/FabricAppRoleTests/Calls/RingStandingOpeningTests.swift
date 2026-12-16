@@ -57,11 +57,8 @@ struct RingStandingOpeningTests {
 
     /// The window, the account's calls and health, and the room whose call rings.
     struct Opening {
-        /// The window.
         let open: OpenWindow
-        /// The account's calls.
         let calls: AccountCalls
-        /// The account's health.
         let health: AccountHealthBanner
         /// The conversation whose call rings.
         let room: RoomId

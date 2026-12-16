@@ -60,11 +60,9 @@ struct IdleGrowthTests {
 private struct IdleLaunch {
     /// The clocks of the process and the server.
     let time: ManualTimeSource
-    /// The homeserver.
     let server: MemoryHomeserver
     /// The unit whose environment the process runs over.
     let unit: RuntimeUnit
-    /// The process runtime.
     let runtime: ProcessRuntime
     /// The process's run.
     let running: Task<Void, Never>

@@ -18,20 +18,16 @@ enum GetConversation: QueryTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
 
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:conversation:), .account(\.account), .conversation(\.conversation))
     }
 
     /// The details.
     struct Output: ToolOutput {
-        /// The room.
         let id: RoomId
         /// Its name as the sidebar shows it.
         let name: UntrustedText
-        /// Its topic.
         let topic: UntrustedText?
         /// Its canonical alias, as its state names it.
         let canonicalAlias: UntrustedText?
@@ -39,11 +35,9 @@ enum GetConversation: QueryTool {
         let kind: ConversationKindValue
         /// Joined, invited or left.
         let membership: ConversationMembershipValue
-        /// Whether it is encrypted.
         let encrypted: Bool
         /// Its room version.
         let roomVersion: FabricSentence?
-        /// Its join rule.
         let joinRule: JoinRuleValue?
         /// Who may read its history.
         let historyVisibility: HistoryVisibilityValue?
@@ -55,7 +49,6 @@ enum GetConversation: QueryTool {
         let membersPartial: Bool
         /// The account's own role.
         let yourRole: MemberRole
-        /// Its unread counts.
         let unread: UnreadCounts
         /// The invitation, for an invited room.
         let invite: InviteFacts?
@@ -66,7 +59,6 @@ enum GetConversation: QueryTool {
         /// The others, with why.
         let unavailableActions: [UnavailableTool]
 
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(
                 id:name:topic:canonicalAlias:kind:membership:encrypted:roomVersion:joinRule:historyVisibility:memberCount:members:membersPartial:yourRole:
@@ -91,14 +83,12 @@ enum GetConversation: QueryTool {
 
     /// The wire name.
     static let name: ToolName = "get_conversation"
-    /// The title.
     static let title: StaticString = "Get Conversation"
     /// What the model reads.
     static let description: ToolDescription =
         "Get one conversation's details: name, topic, members, encryption, your role, and which tools you can use in it now (available_actions), with the reason for the others. Accepts a room ID or an alias."
     /// Read Only.
     static let scope = ScopeRule<Input>.read
-    /// Reads a conversation.
     static let effect = ToolEffect.reads
 
     /// The most members a result lists.
@@ -227,14 +217,10 @@ enum GetConversation: QueryTool {
 
 /// One member of a conversation.
 struct ConversationMember: ToolOutput, Hashable {
-    /// The member.
     let person: UserId
-    /// Their name in the conversation.
     let name: UntrustedText?
-    /// Their role.
     let role: MemberRole
 
-    /// The shape.
     static let shape = ObjectShape(
         ConversationMember.init(person:name:role:), Field("person", \.person, doc: "The member's Matrix ID."),
         Field("name", \.name, doc: "Their name in this conversation, for reading only."), Field("role", \.role, doc: "admin, moderator or member."))
@@ -276,7 +262,6 @@ struct InviteFacts: ToolOutput, Hashable {
     /// When it arrived, in milliseconds since 1970 on its server's clock, when known.
     let at: Int64?
 
-    /// The shape.
     static let shape = ObjectShape(
         InviteFacts.init(invitedBy:at:), Field("invited_by", \.invitedBy, doc: "Who invited you."),
         Field("at", \.at, doc: "When the invitation arrived, in milliseconds since 1970."))
@@ -284,9 +269,7 @@ struct InviteFacts: ToolOutput, Hashable {
 
 /// The account's membership of a conversation `get_conversation` describes.
 enum ConversationMembershipValue: String, SchemaEnumValue {
-    /// Joined.
     case joined
-    /// Invited.
     case invited
     /// Left, or removed: the conversation's last known state.
     case left
@@ -304,12 +287,10 @@ enum JoinRuleValue: String, SchemaEnumValue {
     case restricted
     /// Members of other rooms may join, anyone may ask.
     case knockRestricted = "knock_restricted"
-    /// Private.
     case `private`
     /// A rule this version does not know.
     case other
 
-    /// The value of `rule`.
     init(_ rule: JoinRule) {
         switch rule {
         case .public: self = .public
@@ -336,7 +317,6 @@ enum HistoryVisibilityValue: String, SchemaEnumValue {
     /// A setting this version does not know.
     case other
 
-    /// The value of `visibility`.
     init(_ visibility: HistoryVisibility) {
         switch visibility {
         case .invited: self = .invited

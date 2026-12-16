@@ -74,12 +74,10 @@ extension PosterFixture {
         try await read { snapshot throws(StoreFailure) in try LedgerGapFillWorkSource().assignment(for: intent, in: snapshot) }
     }
 
-    /// The ledger's gap work rows.
     func gapWork() async throws -> [LedgerGapWork] {
         try await read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
     }
 
-    /// The ledger's candidates in `room`.
     func candidates(_ room: RoomId) async throws -> [LedgerCandidate] {
         try await read { snapshot throws(StoreFailure) in try LedgerInspection.candidates(of: room, in: snapshot) }
     }

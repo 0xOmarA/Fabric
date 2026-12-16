@@ -13,10 +13,6 @@ package import FabricComponents
 /// y growing down from the ink's top edge. The section icons and buttons are measured on Slack's own 20-unit icons
 /// instead, which Slack draws at 0.8 (a 16 px icon) and 0.75 (a 15 px one), and drawn in the design kit
 /// (`SlackSectionGlyphs.swift`); `image(scale:label:)` draws them at those scales.
-///
-/// ```swift
-/// button.image = SlackGlyph.padlock.image(label: "Private")
-/// ```
 nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     /// The header's padlock for a room people must be invited to or ask to join: a filled body under a shackle
     /// (channel-header/009).

@@ -64,7 +64,6 @@ struct EngineFixture: Sendable {
         return owner
     }
 
-    /// Alice's user.
     var alice: UserId { net.alice.userID }
 
     /// Merges one edit into the latest server document and sends it once through Alice's coordinator.
@@ -153,7 +152,6 @@ enum EngineSchema: Sendable {
     /// history and the notification ledger).
     case production
 
-    /// The module set.
     func modules() throws -> SchemaModuleSet {
         switch self {
         case .syncAndCrypto: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])

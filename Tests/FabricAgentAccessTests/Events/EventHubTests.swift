@@ -15,7 +15,6 @@ import Testing
 /// and the wait bounds answer `too_many_waits` at their edges.
 @Suite(.scratchDirectory)
 struct EventHubTests {
-    /// The room.
     private static let room = AccessWorld.room
     /// Someone else.
     private static let bob = AccessWorld.bob
@@ -543,7 +542,6 @@ struct EventHubTests {
 
 /// A discriminator with facts that satisfy it and, but for `.any`, facts that do not.
 private struct DiscriminatorWitness {
-    /// The discriminator.
     let discriminator: ArrivalDiscriminator
     /// Facts it holds for.
     let holding: ArrivalFacts

@@ -58,9 +58,7 @@ package struct SealedToken: Sendable, Hashable {
 
 /// The kind prefix of a sealed token (agent access 4.8).
 package enum TokenPrefix: String, Sendable, Hashable, CaseIterable {
-    /// A page cursor.
     case pageCursor = "c1."
-    /// An event cursor.
     case eventCursor = "e1."
     /// An MRTR request state or confirmation token.
     case state = "s1."

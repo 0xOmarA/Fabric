@@ -9,7 +9,6 @@ package import FabricStore
 
 /// A message ready to index: its record and its tokens.
 package struct AnalyzedRecord: Sendable, Equatable {
-    /// The record.
     package let record: SearchRecord
     /// Its text's tokens, from `SearchAnalyzing.document`.
     package let tokens: [IndexToken]
@@ -55,7 +54,6 @@ package struct EngineCondition: Sendable, Hashable {
     /// What is matched.
     package let clause: EngineClause
 
-    /// A condition from its parts.
     package init(excluded: Bool, clause: EngineClause) {
         self.excluded = excluded
         self.clause = clause
@@ -68,7 +66,6 @@ package struct EngineRequirement: Sendable, Hashable {
     /// The conditions, at least one.
     package let anyOf: [EngineCondition]
 
-    /// A requirement from its conditions.
     package init(anyOf: [EngineCondition]) {
         self.anyOf = anyOf
     }
@@ -108,7 +105,6 @@ package struct EngineQuery: Sendable, Hashable {
     /// Whether the signed-in user's mentions are required.
     package let mentionsMe: Bool
 
-    /// A query from its parts.
     package init(
         requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder, visible: Set<RoomId>? = nil, mentionsMe: Bool = false
     ) {
@@ -135,7 +131,6 @@ package struct KeyCursor: Sendable, Hashable {
     /// The first page's moment, milliseconds on the homeserver's clock: keys after it are left out.
     package let asOf: Int64
 
-    /// A cursor from its parts.
     package init(after: SearchDocKey, asOf: Int64) {
         self.after = after
         self.asOf = asOf
@@ -161,14 +156,12 @@ package struct RankedCursor: Sendable, Hashable {
 
 /// One page request.
 package struct EngineRequest: Sendable, Hashable {
-    /// The query.
     package let query: EngineQuery
     /// Where the page starts; nil for the first.
     package let cursor: EngineCursor?
     /// Hits per page (30, P2).
     package let pageSize: Int
 
-    /// A request from its parts.
     package init(query: EngineQuery, cursor: EngineCursor?, pageSize: Int) {
         self.query = query
         self.cursor = cursor
@@ -178,7 +171,6 @@ package struct EngineRequest: Sendable, Hashable {
 
 /// One result.
 package struct RankedHit: Sendable, Equatable {
-    /// The message's record.
     package let record: SearchRecord
     /// R10's score (Most Relevant), or 0 under the key orders.
     package let score: Double
@@ -191,7 +183,6 @@ package struct RankedHit: Sendable, Equatable {
     /// Whether this result matched by the retained body outside the mention ledger's reach.
     package let olderMention: Bool
 
-    /// A hit from its parts.
     package init(record: SearchRecord, score: Double, matches: [MatchSpan], standing: MessageHitStanding, olderMention: Bool = false) {
         self.record = record
         self.score = score

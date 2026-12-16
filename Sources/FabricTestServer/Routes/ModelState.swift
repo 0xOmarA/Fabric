@@ -3,9 +3,7 @@ import FabricJSON
 
 /// One account of the server model: a user's device and the token that acts as it.
 package struct ModelAccount: Sendable, Equatable {
-    /// The user.
     package let userId: UserId
-    /// The device.
     package let deviceId: DeviceId
     /// The device's access token.
     package let accessToken: AccessToken
@@ -17,13 +15,11 @@ package struct ModelAccount: Sendable, Equatable {
 package enum ModelAccountKind: Sendable, Hashable {
     /// A full user.
     case full
-    /// A guest.
     case guest
 }
 
 /// A user of the model.
 struct UserRecord {
-    /// The user ID text.
     let id: String
     /// Full user or guest; an upgrade in place turns a guest into a full user.
     var kind: ModelAccountKind
@@ -52,7 +48,6 @@ struct UploadedKey {
 
 /// A device's fallback key and whether a claim handed it out.
 struct FallbackRecord {
-    /// The key.
     let key: UploadedKey
     /// Whether a claim returned it since it was uploaded.
     var used: Bool
@@ -64,9 +59,7 @@ struct QueuedToDevice {
     let position: Int
     /// The sending user.
     let sender: String
-    /// The event type.
     let type: String
-    /// The content.
     let content: JSONValue
 }
 
@@ -117,21 +110,17 @@ struct DeviceRef: Hashable {
 struct EventTransaction: Hashable {
     /// The sending device.
     let device: DeviceRef
-    /// The transaction ID.
     let id: String
 }
 
 /// One event of a room's timeline.
 struct EventRecord {
-    /// The event ID.
     let eventId: String
     /// The stream position.
     let position: Int
     /// The sender's user ID text.
     let sender: String
-    /// The event type.
     let type: String
-    /// The state key of a state event.
     let stateKey: String?
     /// The content: as sent, or what the room version's redaction algorithm keeps of it once a redaction applied
     /// (`redact(keeping:because:)`).
@@ -217,15 +206,12 @@ struct MemberCounts: Equatable {
 
 /// The key of a piece of room state.
 struct StateKey: Hashable {
-    /// The event type.
     let type: String
-    /// The state key.
     let key: String
 }
 
 /// A room of the model.
 struct RoomRecord {
-    /// The room ID text.
     let id: String
     /// Every event in order.
     var events: [EventRecord] = []
@@ -315,9 +301,7 @@ struct AccountDataEntry {
     let user: String
     /// The room, for room account data.
     let room: String?
-    /// The type.
     let type: String
-    /// The content.
     let content: JSONValue
     /// The stream position it was written at.
     let position: Int
@@ -446,17 +430,14 @@ struct ModelState {
         return version.roomIdsNameTheServer ? "\(opaque):\(serverName)" : opaque
     }
 
-    /// A new event ID.
     mutating func newEventId() -> String {
         "$mev\(counters.next(.event))"
     }
 
-    /// A new device ID.
     mutating func newDeviceId() -> String {
         "MDEV\(counters.next(.device))"
     }
 
-    /// A new token text.
     mutating func newTokenText() -> TokenRecord {
         let text = "mtok_\(counters.next(.token))"
         return TokenRecord(text: text, token: AccessToken(text))
@@ -501,12 +482,10 @@ struct ModelState {
         return DeviceRef(user: user, device: device)
     }
 
-    /// The index of `reference`'s device.
     func deviceIndex(_ reference: DeviceRef) -> Int? {
         devices.firstIndex { $0.user == reference.user && $0.device == reference.device }
     }
 
-    /// The account of `reference`'s device.
     func account(_ reference: DeviceRef) -> ModelAccount? {
         guard let index = deviceIndex(reference), let user = users[reference.user],
             let userId = try? UserId(reference.user), let deviceId = try? DeviceId(reference.device)
@@ -635,13 +614,9 @@ struct ModelState {
 
 /// Which counter an identifier comes from.
 private enum IdentifierKind: CaseIterable {
-    /// Rooms.
     case room
-    /// Events.
     case event
-    /// Devices.
     case device
-    /// Tokens.
     case token
     /// UIA sessions.
     case session
@@ -674,6 +649,5 @@ package enum GuestRegistration: Sendable, Hashable {
 struct HeldAnswer {
     /// The parked request it answers.
     let request: ServerRequest
-    /// The answer.
     let response: ServerResponse
 }

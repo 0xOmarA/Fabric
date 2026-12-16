@@ -227,7 +227,6 @@ package struct AccountManagementPolicy: Sendable, Equatable {
             authMetadata: authMetadata.isAnswered ? authMetadata : fetched.authMetadata)
     }
 
-    /// A policy of its readings.
     private init(versions: FactReading<SupportedVersions>, capabilities: FactReading<ServerCapabilities>, authMetadata: FactReading<AuthServerMetadata>) {
         self.versions = versions
         self.capabilities = capabilities
@@ -345,7 +344,6 @@ package struct DevicePageLink: Sendable, Equatable {
     /// The page with `action` (and `device_id` where the action takes one).
     package let url: URL
 
-    /// A link of `action` to `url`.
     package init(action: DevicePageAction, url: URL) {
         self.action = action
         self.url = url

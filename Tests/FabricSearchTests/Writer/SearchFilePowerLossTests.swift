@@ -76,7 +76,6 @@ private final class OutboxTally: Sendable {
     /// Readings whose recovery redid rows.
     private let redone = Mutex(0)
 
-    /// Records a reading.
     func record(_ reading: OutboxReading) {
         if case .recovered(_, _, let count) = reading, count > 0 {
             redone.withLock { $0 += 1 }
@@ -89,7 +88,6 @@ private final class OutboxTally: Sendable {
 
 /// Messages stored, drained and checkpointed over a store from the template and a search file the seed created.
 private struct OutboxWorkload: PowerCutScenario {
-    /// The room.
     static let room = TestIDs.room("power")
 
     /// Three messages, each drained. The second is stored before any checkpoint, so its commit is where deleting rows
@@ -149,7 +147,6 @@ private struct OutboxWorkload: PowerCutScenario {
         }
     }
 
-    /// The message of `word`.
     static func message(_ word: String) -> TestEvent {
         TestEvent.text("power-\(word)", word, at: 1_700_000_000_000 + Int64(word.count))
     }

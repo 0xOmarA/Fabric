@@ -69,13 +69,10 @@ final class CancellationSwitch: Sendable {
 enum SwitchPosition: Equatable {
     /// Not yet.
     case armed
-    /// Tripped.
     case tripped
 }
 
-/// The state of a switch.
 private struct SwitchState {
-    /// The position.
     var tripped = SwitchPosition.armed
     /// The last ticket handed out.
     var nextTicket: UInt64 = 0

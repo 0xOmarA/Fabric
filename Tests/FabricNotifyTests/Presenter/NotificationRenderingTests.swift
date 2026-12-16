@@ -15,11 +15,9 @@ struct NotificationRenderingTests {
     static let lounge = RoomLabel(.named(UserText("Lounge")))
     /// A two-member room's label.
     static let direct = RoomLabel(.heroes([UserText("Bob")], others: 0))
-    /// A sender.
     static let bob = SenderLabel.name(UserText("Bob"))
     /// A sender whose name is not known yet.
     static let carol = SenderLabel.userId(try! UserId("@carol:example.org"))
-    /// The account.
     static let me = AccountLabel(user: try! UserId("@me:example.org"))
     /// The owner of another user's session that carried a message (a bridge).
     static let bridge = SessionOwner(label: .name(UserText("Bridge Bot")), user: try! UserId("@bridge:example.org"))

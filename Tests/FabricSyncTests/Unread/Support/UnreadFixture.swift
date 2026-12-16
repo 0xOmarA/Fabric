@@ -24,7 +24,6 @@ struct UnreadFixture {
     let schema: SchemaFixture
     /// The writer with both projections registered.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The counts projection, for audits and rebuilds.
     let counts: UnreadCounts
@@ -183,7 +182,6 @@ struct UnreadFixture {
         }
     }
 
-    /// The room's counts.
     func counts(_ room: RoomId) async throws -> RoomCountsReading {
         try await read { txn throws(StoreFailure) in try UnreadRead.counts(of: room, account: Self.me, in: txn) }
     }
@@ -334,7 +332,6 @@ enum ReceiptThreadText: Sendable {
 
 /// One step's reads of `UnreadFixture.snapshot`, all from one snapshot.
 struct UnreadSnapshot: Sendable {
-    /// The room's counts.
     let counts: RoomCountsReading
     /// The main-sequence keys of the asked events that are placed in main.
     let keys: [EventId: OrderKey]
@@ -356,20 +353,16 @@ enum UnreadFixtureError: Error {
 
 /// One event the tests deliver, with the bytes a server would send.
 struct UnreadEvent: Sendable {
-    /// The event ID.
     let id: EventId
-    /// The sender.
     let sender: UserId
     /// The outer type.
     let type: String
-    /// The state key of a state event.
     let stateKey: String?
     /// The content JSON text.
     let content: String
     /// The `unsigned` JSON text, when the event carries one.
     let unsigned: String?
 
-    /// An event from its parts.
     init(id: EventId, sender: UserId, type: String, stateKey: String?, content: String, unsigned: String? = nil) {
         self.id = id
         self.sender = sender
@@ -379,7 +372,6 @@ struct UnreadEvent: Sendable {
         self.unsigned = unsigned
     }
 
-    /// A text message.
     static func message(_ id: String, from sender: UserId = UnreadFixture.alice, body: String = "hello there") -> UnreadEvent {
         UnreadEvent(id: try! EventId(id), sender: sender, type: "m.room.message", stateKey: nil, content: #"{"msgtype":"m.text","body":"\#(body)"}"#)
     }
@@ -408,7 +400,6 @@ struct UnreadEvent: Sendable {
         UnreadEvent(id: try! EventId(id), sender: sender, type: "m.room.topic", stateKey: "", content: #"{"topic":"new"}"#)
     }
 
-    /// A thread reply.
     static func threadReply(_ id: String, root: EventId, from sender: UserId = UnreadFixture.alice) -> UnreadEvent {
         UnreadEvent(
             id: try! EventId(id), sender: sender, type: "m.room.message", stateKey: nil,
@@ -468,7 +459,6 @@ enum TestUnreadSQL {
 
 /// A gap ID column.
 struct GapIDRow: Sendable, SQLRowDecodable {
-    /// The gap.
     let gap: GapID
 
     /// Decodes column 0.

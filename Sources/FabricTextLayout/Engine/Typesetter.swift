@@ -147,7 +147,6 @@ struct TypesetText {
 
 /// Where a paragraph ended up vertically.
 struct ParagraphFrame {
-    /// The paragraph.
     let paragraph: ParagraphSpec
     /// The edge used by the paragraph and its decorations.
     let direction: TextDirection

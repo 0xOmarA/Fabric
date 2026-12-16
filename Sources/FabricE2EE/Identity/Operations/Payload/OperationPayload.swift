@@ -13,15 +13,10 @@ package import FabricWork
 /// material. A restart or handover resumes from the committed payload alone (Law 3): the frozen facts (the seen
 /// default key, the stale sets, the new key's description, the signed uploads) make every retry send the same
 /// bytes or rebuild them against the same decisions.
-///
-/// ```swift
-/// let payload = IdentityOperationPayload(operation: id, kind: .resetIdentity)
-/// ```
 package struct IdentityOperationPayload: IntentPayload {
     /// The operation's own ID (the intent's ID and the journal row's key; a kind is never told the ID of the
     /// intent it runs).
     package let operation: IntentID
-    /// The operation.
     package let kind: IdentityOperationKind
     /// The current phase.
     var position: OperationPosition

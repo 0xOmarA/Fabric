@@ -11,7 +11,6 @@ package struct RecordedSender: Sendable, Hashable {
     /// Whose device it is relative to the event's sender.
     package let binding: SenderBinding
 
-    /// A recorded sender from its parts.
     package init(evidence: SenderEvidence, binding: SenderBinding) {
         self.evidence = evidence
         self.binding = binding

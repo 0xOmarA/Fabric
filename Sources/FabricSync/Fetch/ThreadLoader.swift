@@ -222,9 +222,7 @@ package enum ThreadFill: Sendable, Equatable {
     case noProgress
 }
 
-/// A thread gap after a fill.
 package enum ThreadGapAfterFill: Sendable, Equatable {
-    /// Closed.
     case closed
     /// Open, with its newer side moved to the page's `next_batch`.
     case open

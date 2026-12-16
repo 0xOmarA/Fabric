@@ -14,7 +14,6 @@ nonisolated package enum RingInvitationMetrics {
     static let avatarOffset: CGFloat = 2
     /// Separation after the inline portrait.
     static let avatarGap: CGFloat = 6
-    /// Invitation type size.
     package static let typeSize: CGFloat = 15
     /// Maximum number of lines in the invitation.
     static let lineCount = 4
@@ -22,7 +21,6 @@ nonisolated package enum RingInvitationMetrics {
     static let textVerticalPadding: CGFloat = 2
     /// The native label's horizontal inset on each side.
     static let textSidePadding: CGFloat = 2
-    /// Height of a response button.
     static let buttonHeight: CGFloat = 34
     /// Minimum width of a response button.
     static let buttonWidth: CGFloat = 72

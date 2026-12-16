@@ -879,9 +879,7 @@ extension MainWindowController {
 /// What one signed-in account's store says about a link, before any server is asked.
 @MainActor
 struct LinkReading {
-    /// The account.
     let account: AccountKey
-    /// Its session.
     let session: AccountSession
     /// The link's state in its store.
     let state: LocalLinkState

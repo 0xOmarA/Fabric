@@ -15,16 +15,13 @@ internal import SwiftUI
 /// members.show(MemberListModel(room: room, own: account, reader: pool, feed: feed, scheduler: scheduler))
 /// ```
 package final class MemberListViewController: ProgrammaticViewController, FrameClient {
-    /// The row height.
     package static let rowHeight = MemberRowLayout.summaryHeight
 
     /// Where frames come from.
     private let scheduler: any FrameScheduling
-    /// The table.
     package let table = RoomListTableView(identifier: "members")
     /// The coverage line.
     private let status = RowTextView()
-    /// The list shown.
     private var model: MemberListModel?
     /// The members the table shows.
     package private(set) var displayed: [MemberListItem] = []
@@ -56,7 +53,6 @@ package final class MemberListViewController: ProgrammaticViewController, FrameC
         model
     }
 
-    /// Shows `model`'s members.
     package func show(_ model: MemberListModel) {
         self.model = model
         displayed = []
@@ -110,7 +106,6 @@ package final class MemberListViewController: ProgrammaticViewController, FrameC
         }
     }
 
-    /// The coverage of a content state.
     private static func coverage(of content: MemberListContent) -> MemberListCoverage {
         switch content {
         case .loaded(let output), .failedKeeping(let output, _): output.coverage
@@ -148,7 +143,6 @@ package final class MemberListViewController: ProgrammaticViewController, FrameC
 
 /// The table's data and row views.
 extension MemberListViewController: NSTableViewDataSource, NSTableViewDelegate {
-    /// The members shown.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         displayed.count
     }

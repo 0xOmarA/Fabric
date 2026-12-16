@@ -165,7 +165,6 @@ extension SchemaModuleID {
 }
 
 extension SchemaModuleSet {
-    /// The search file's modules of this build.
     package static var searchFile: SchemaModuleSet {
         get throws(SchemaModuleSetError) {
             try SchemaModuleSet([SearchFileModule.self])

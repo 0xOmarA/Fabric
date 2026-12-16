@@ -105,7 +105,6 @@ private enum GlobCorpus {
         }.joined()
     }
 
-    /// A whole-value regex.
     static func wholeRegex(_ pattern: String) -> String {
         "(?i)" + body(pattern)
     }

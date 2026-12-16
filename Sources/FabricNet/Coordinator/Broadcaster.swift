@@ -7,7 +7,6 @@ internal import Synchronization
 /// The streams are tracked (backbone 3.7, CR-W13-19): a subscriber parked with nothing to read is idle, and a
 /// publication counts it busy before it resumes, so a manual clock sees quiescence while subscribers wait.
 final class Broadcaster<Value: Sendable>: Sendable {
-    /// Subscribers by number.
     private let subscribers = Mutex(BroadcastState<Value>())
 
     /// A broadcaster without subscribers.

@@ -171,7 +171,6 @@ final class ReferenceSourceBody: NSTextView {
     /// The container, as wide as the body.
     let container: NSTextContainer
 
-    /// A body for `source`.
     init(frame: CGRect, source: String) {
         self.source = source
         if source.contains(Self.mark) {

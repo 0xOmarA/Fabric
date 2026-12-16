@@ -140,13 +140,10 @@ struct GuestRuleTests {
 
 /// The metadata of one operation of the catalog.
 struct OperationMetadata: Sendable, Equatable {
-    /// The operation.
     let operation: OperationID
-    /// Its method.
     let method: HTTPMethod
     /// Its authentication.
     let auth: AuthRequirement
-    /// Its effect.
     let effect: EffectClass
 }
 
@@ -172,18 +169,14 @@ private enum ProbeResult: Equatable {
 /// operation of the catalog, so the coordinator's rule is exercised over all of them without building each endpoint's
 /// parameters.
 struct ProbeEndpoint: Endpoint {
-    /// The probe's metadata.
     @TaskLocal static var metadata = OperationMetadata(operation: .getVersions, method: .get, auth: .none, effect: .read)
 
     /// Nothing is decoded.
     typealias Response = Void
-    /// The probe's operation.
     static var operation: OperationID { metadata.operation }
-    /// The probe's method.
     static var method: HTTPMethod { metadata.method }
     /// The probe's authentication.
     static var auth: AuthRequirement { metadata.auth }
-    /// The probe's effect.
     static var effect: EffectClass { metadata.effect }
     /// Any pool.
     static var rateClass: RateClass { .maintenance }

@@ -50,9 +50,7 @@ struct SharedDocumentIntegrationTests {
 
 /// Users the documents name.
 private enum Users {
-    /// Bob.
     static let bob = try! UserId("@bob:example.org")
-    /// Dave.
     static let dave = try! UserId("@dave:example.org")
 }
 

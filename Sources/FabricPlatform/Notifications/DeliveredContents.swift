@@ -21,7 +21,6 @@ package actor DeliveredContents {
     /// The bundle's notification center.
     private let center: UNUserNotificationCenter
 
-    /// The contents of `center`.
     package init(center: UNUserNotificationCenter) {
         self.center = center
     }
@@ -53,24 +52,20 @@ package actor DeliveredContents {
 
 /// One delivered notification as Notification Center lists it.
 package struct DeliveredContentEntry: Sendable, Equatable {
-    /// The request identifier.
     package let identifier: String
     /// The category identifier.
     package let category: String
     /// The thread identifier (the conversation's group).
     package let thread: String
-    /// The title.
     package let title: String
     /// The subtitle, empty when none.
     package let subtitle: String
-    /// The body.
     package let body: String
     /// The activation URL in `userInfo`, empty when none.
     package let activation: String
     /// When the center delivered it, in seconds since 1970.
     package let delivered: Double
 
-    /// An entry from its parts.
     package init(
         identifier: String, category: String, thread: String, title: String, subtitle: String, body: String, activation: String, delivered: Double
     ) {
@@ -84,7 +79,6 @@ package struct DeliveredContentEntry: Sendable, Equatable {
         self.delivered = delivered
     }
 
-    /// The entry of `notification`.
     init(_ notification: UNNotification) {
         let request = notification.request
         let content = request.content

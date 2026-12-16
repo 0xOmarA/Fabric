@@ -180,7 +180,6 @@ final class WithdrawableRunner: DepartureRunner {
     private let endsAtOnce: Bool
     /// Yields once the run reported its intent queued.
     private let queuedSignals: AsyncStream<Void>
-    /// The continuation of `queuedSignals`.
     private let queuedSignal: AsyncStream<Void>.Continuation
     /// Never yields; its iteration ends with the task's cancellation.
     private let pending: AsyncStream<Void>

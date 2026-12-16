@@ -19,7 +19,6 @@ enum FixtureNumbers: PagedTool {
         /// How many times each number's `repeated` list holds it; 0 gives no list.
         let repeats: Int64
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:from:count:repeats:), .account(\.account),
             Field("from", \.from, doc: "The first number of the sequence.", rule: .range(0...1_000_000)),
@@ -29,14 +28,11 @@ enum FixtureNumbers: PagedTool {
                 default: 0))
     }
 
-    /// The item.
     typealias Item = FixtureNumber
-    /// The position.
     typealias Position = FixtureNumberPosition
 
     /// The wire name.
     static let name: ToolName = "fixture_numbers"
-    /// The title.
     static let title: StaticString = "Fixture Numbers"
     /// What the model reads.
     static let description: ToolDescription = "Test fixture: lists the numbers of a sequence a page at a time."
@@ -72,14 +68,11 @@ enum FixtureNumbers: PagedTool {
 
 /// One number of `fixture_numbers`' page.
 struct FixtureNumber: PageItem, ToolOutput, Hashable {
-    /// The number.
     let value: Int64
     /// The number as many times as the call's `repeats` asked, absent when it asked for none.
     let repeated: [Int64]?
 
-    /// The page member.
     static let pageMember: FieldName = "numbers"
-    /// The shape.
     static let shape = ObjectShape(
         FixtureNumber.init(value:repeated:), Field("value", \.value, doc: "The number."),
         Field("repeated", \.repeated, doc: "The number repeated as many times as the call asked."))
@@ -87,10 +80,8 @@ struct FixtureNumber: PageItem, ToolOutput, Hashable {
 
 /// The position after a number of `fixture_numbers`: the next number to list.
 struct FixtureNumberPosition: TokenState, Hashable {
-    /// The next number.
     let next: Int64
 
-    /// A position.
     init(next: Int64) {
         self.next = next
     }

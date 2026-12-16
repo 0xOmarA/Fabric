@@ -11,12 +11,10 @@ import Testing
 /// consent the production rule names; a step the agent submits only has its answer recorded; a damaged body or a step
 /// of another account is refused before anything is recorded.
 struct StepConsentSubmitterTests {
-    /// The client.
     private static let client = ClientKey(sha256Digest: Array(repeating: 7, count: 32))
     /// Alice's account.
     private static let account = try! AccountKey("11111111111111111111111111111111")
 
-    /// A step row of `id` on `account` in `state`.
     private static func row(_ id: StepID, account: AccountKey = account, state: StepState = .pending, command: CommandID) -> AccessStepRow {
         AccessStepRow(
             id: id, client: client, account: account, kind: try! StepKindName("probe_step"), tool: try! CommandTag("step_probe"),
@@ -160,15 +158,12 @@ struct StepConsentSubmitterTests {
 
 /// One recorded answer.
 private struct RecordedAnswer: Equatable {
-    /// The step.
     let step: StepID
-    /// The answer.
     let answer: StepAnswer
 }
 
 /// One submission with its consent.
 private struct ConsentedCommand {
-    /// The command.
     let command: Command
     /// The consent.
     let consent: DestructiveConsent
@@ -176,23 +171,18 @@ private struct ConsentedCommand {
 
 /// The recording doubles of one test.
 private struct SubmitterDoubles {
-    /// The answers.
     let answers = RecordingAnswers()
-    /// The inbox.
     let inbox = RecordingInbox()
 }
 
 /// Answers recorded in memory.
 private final class RecordingAnswers: StepAnswerRecording {
-    /// The answers.
     private let answers = Mutex<[RecordedAnswer]>([])
 
-    /// Records the answer.
     func record(_ answer: StepAnswer, to terms: StepAnswerTerms) async throws(StoreFailure) {
         answers.withLock { $0.append(RecordedAnswer(step: terms.step, answer: answer)) }
     }
 
-    /// The answers recorded.
     var recorded: [RecordedAnswer] {
         answers.withLock { $0 }
     }
@@ -217,7 +207,6 @@ private final class RecordingInbox: ConsentedSubmission {
 
 /// One step the app reads.
 private struct FixedAppSteps: AppStepReading {
-    /// The step.
     let step: OpenedStep
 
     /// The step when the id matches.
@@ -228,10 +217,8 @@ private struct FixedAppSteps: AppStepReading {
 
 /// One grant lookup for every client.
 private struct FixedGrant: StepGrantReading {
-    /// The lookup.
     let lookup: StepGrantLookup
 
-    /// The lookup.
     func grant(of client: ClientKey, on account: AccountKey) async -> StepGrantLookup {
         lookup
     }

@@ -339,9 +339,7 @@ struct AccountFreshnessTests {
 
 /// One report a `FreshnessRecorder` heard.
 struct HeardStanding: Sendable, Equatable {
-    /// The standing.
     let standing: StreamStanding
-    /// The account.
     let account: AccountKey
 
     /// `standing` of `account`.
@@ -359,7 +357,6 @@ final class FreshnessRecorder: FreshnessReporting {
     /// Nothing heard yet.
     init() {}
 
-    /// Records the report.
     func report(_ standing: StreamStanding, for account: AccountKey) {
         recorded.withLock { $0.append(HeardStanding(standing, account)) }
     }
@@ -373,7 +370,6 @@ final class FreshnessRecorder: FreshnessReporting {
 /// A `ConnectivitySource` that hands one homeserver's scripted values over in order and returns, recording which
 /// homeserver it was asked to follow.
 final class ScriptedConnectivity: ConnectivitySource {
-    /// The homeserver the values are of.
     private let homeserver: HomeserverURL
     /// The values.
     private let values: [Connectivity]

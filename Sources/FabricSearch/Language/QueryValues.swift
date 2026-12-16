@@ -4,7 +4,6 @@
 enum QueryValues {
     /// What a modifier and its value read as.
     enum Reading: Equatable {
-        /// A filter.
         case filter(SearchFilter)
         /// A modifier Fabric does not have (`is:saved`, `has:star`): the clause is a word (Q13).
         case unsupported(UnsupportedModifier)

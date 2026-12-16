@@ -8,7 +8,6 @@ import Testing
 /// The writer's use facts (point 4), sign-out (point 1) and the stored forms' rebuild (point 5).
 @Suite(.scratchDirectory)
 struct SearchFileUseAndFormsTests {
-    /// The room.
     static let room = TestIDs.room("uses")
 
     /// Twelve openings of a conversation keep the ten newest, newest first, whatever order they are recorded in; a

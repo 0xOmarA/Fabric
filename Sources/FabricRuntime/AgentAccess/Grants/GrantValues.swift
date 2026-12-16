@@ -97,7 +97,6 @@ package struct AskChoices: Sendable, Hashable, JSONCodable {
         kinds.contains { !notAsked.contains($0) }
     }
 
-    /// These choices with `kind` set to `choice`.
     package func setting(_ kind: AskKind, to choice: AskFirst) -> AskChoices {
         var off = notAsked
         switch choice {
@@ -199,7 +198,6 @@ package struct GrantOptions: Sendable, Hashable, JSONCodable {
 package struct GrantBody: Sendable, Hashable, JSONCodable {
     /// What the client may do on the account.
     package let scope: AccessScope
-    /// The options.
     package let options: GrantOptions
     /// The classes whose clauses the user read when granting (4.2: no silent widening).
     package let consentedClasses: Set<ActionClass>
@@ -207,7 +205,6 @@ package struct GrantBody: Sendable, Hashable, JSONCodable {
     /// the app had no reading of that clock yet.
     package let grantedAt: ServerInstant?
 
-    /// A body.
     package init(scope: AccessScope, options: GrantOptions, consentedClasses: Set<ActionClass>, grantedAt: ServerInstant?) {
         self.scope = scope
         self.options = options
@@ -256,14 +253,12 @@ package enum ClientDecision: Int64, Sendable, Hashable, CaseIterable {
 package struct ClientIdentity: Sendable, Hashable {
     /// The measured code.
     package let code: ClientCode
-    /// Its host kind.
     package let kind: ClientHostKind
     /// The display name of 3.5, never the declared `clientInfo` name.
     package let displayName: String
     /// The bundle's icon file, or `nil` for the generic executable icon.
     package let iconPath: String?
 
-    /// An identity.
     package init(code: ClientCode, kind: ClientHostKind, displayName: String, iconPath: String?) {
         self.code = code
         self.kind = kind
@@ -281,12 +276,10 @@ package struct ClientIdentity: Sendable, Hashable {
 package struct AccessClientRecord: Sendable, Hashable {
     /// Who the client is.
     package let identity: ClientIdentity
-    /// The user's decision.
     package let decision: ClientDecision
     /// The module generation of the write that made the decision.
     package let generation: Int64
 
-    /// A record.
     package init(identity: ClientIdentity, decision: ClientDecision, generation: Int64) {
         self.identity = identity
         self.decision = decision
@@ -296,9 +289,7 @@ package struct AccessClientRecord: Sendable, Hashable {
 
 /// One `access_grant` row as stored, before its body is opened (agent access 4.3).
 package struct StoredGrantRow: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
-    /// The account.
     package let account: AccountKey
     /// The generation the body is bound to.
     package let generation: Int64
@@ -319,16 +310,13 @@ package struct StoredGrantRow: Sendable, Hashable {
 /// One grant whose body opened under its account's key and whose account's grant set the anchor authenticated
 /// (agent access 4.3).
 package struct VerifiedGrant: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
-    /// The account.
     package let account: AccountKey
     /// The grant's generation, which every request checks (4.6).
     package let generation: Int64
     /// The opened body.
     package let body: GrantBody
 
-    /// A verified grant.
     package init(client: ClientKey, account: AccountKey, generation: Int64, body: GrantBody) {
         self.client = client
         self.account = account

@@ -24,7 +24,6 @@ internal import os
 /// switch await follower.end(of: IntentID(receipt.id), shownBy: OwnDeparture(room: room, user: me)) { ... }
 /// ```
 nonisolated package struct IntentFollower: Sendable {
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
@@ -255,7 +254,6 @@ nonisolated package struct FailedIntentDismissal: Sendable {
 /// What the store shows once the server took a command, read in the same snapshot as its intent: the follower needs it
 /// for kinds whose succeeded rows are deleted, where the intent alone cannot tell a success from a cancellation.
 nonisolated package protocol CommandEffect: Sendable {
-    /// Whether `snapshot` shows the effect.
     func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool
     /// What it means that `snapshot`, which does not show the effect, holds no row of the intent, which `reading`
     /// says was imported or not yet: for an effect the kind writes in the transaction that settles the intent, an
@@ -307,7 +305,6 @@ nonisolated package enum RowlessEnd: Sendable, Equatable {
 nonisolated package struct OwnDeparture: CommandEffect {
     /// The room left.
     package let room: RoomId
-    /// The account's user.
     package let user: UserId
 
     /// Whether the store shows the account gone from the room.
@@ -329,7 +326,6 @@ nonisolated package struct OwnDeparture: CommandEffect {
 /// forget took effect once the settlement's mark for the room's history is stored, or once the intent was seen
 /// (imported) and is gone with the room not held; until then it has not ended.
 nonisolated package struct RoomForgotten: CommandEffect {
-    /// The room forgotten.
     package let room: RoomId
     /// The account's user, whose store is read.
     package let user: UserId
@@ -396,7 +392,6 @@ nonisolated package enum ForgetStart: Sendable, Equatable {
 /// who already accepted. The inviter answers someone the store shows invited or joined before it submits, so either
 /// appears only after the command.
 nonisolated package struct MemberInvited: CommandEffect {
-    /// The room.
     package let room: RoomId
     /// The person invited.
     package let invitee: UserId
@@ -458,7 +453,6 @@ nonisolated private enum CreationProgress: Sendable {
 
 /// Where a followed command stands.
 nonisolated private enum CommandProgress: Sendable {
-    /// It ended.
     case ended(CommandEnd)
     /// It still runs, or is not imported yet; the sighting says which this read found.
     case running(IntentSighting)

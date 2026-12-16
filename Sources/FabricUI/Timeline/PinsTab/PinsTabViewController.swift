@@ -28,7 +28,6 @@ package import FabricAPI
 package final class PinsTabViewController: ProgrammaticViewController, FrameClient, TabContentWait {
     /// The inset around a message row.
     package static let padding = PinnedMessagesLayout.padding
-    /// What the tab shows.
     package let model: PinnedListModel
     /// What the rows are drawn with.
     private let rows: PinsTabRows
@@ -38,9 +37,7 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
     private let clock: any Clock<Duration>
     /// Goes to a pinned message in the conversation.
     private let open: (EventId) -> Void
-    /// Unpins a message.
     private let unpin: (EventId) -> Void
-    /// Copies a message's link.
     private let copyLink: (EventId) -> Void
     /// Copies a pinned message's text, as the message menu's Copy text does in the transcript.
     private let copyText: (TimelineItem) -> Void
@@ -404,7 +401,6 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
 
     /// What the tab shows in place of the list.
     private enum TabState: Equatable {
-        /// The list.
         case list
         /// Nothing yet: the first read has not ended and the loading wait has not passed.
         case waiting
@@ -641,9 +637,7 @@ extension PinsTabViewController: TimelineRowHandling {
 /// system focus ring around its rounded edge while it has the keyboard focus, so Tab reaches it and Return goes to the
 /// message.
 package final class PinCardView: KeyViewLeaf {
-    /// The tab.
     weak var owner: PinsTabViewController?
-    /// The pin shown.
     var pin: PinnedListItem? {
         didSet { needsDisplay = true }
     }

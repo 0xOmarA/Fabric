@@ -23,7 +23,6 @@ package final class MissingEventFetches {
     private let events: any EventFetching
     /// The clock the retries wait on.
     private let clock: any Clock<Duration>
-    /// The fetches.
     private let tasks: ModelTasks
     /// The fetch of each wanted event that has not ended for good.
     private var running: [PinnedEventReference: ModelTask] = [:]

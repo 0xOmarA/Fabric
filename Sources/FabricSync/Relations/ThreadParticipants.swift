@@ -39,7 +39,6 @@ package enum ThreadParticipants {
 /// The senders of a thread's root and replies (ordinary: once per card read).
 /// Once per card read.
 enum ThreadParticipantQuery: StoreQuery, SyncStatement {
-    /// The root's sender.
     case rootSender
     /// The senders of the valid thread replies to the root, oldest first (`event_relation_target`).
     case replySenders
@@ -49,7 +48,6 @@ enum ThreadParticipantQuery: StoreQuery, SyncStatement {
     /// A sender.
     typealias Row = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .rootSender:

@@ -13,9 +13,7 @@ import Testing
 /// IDs a message writes are members of the room, read one by one.
 @Suite(.scratchDirectory)
 struct AgentWriteReadModelTests {
-    /// bob.
     static let bob = try! UserId("@bob:example.org")
-    /// carol.
     static let carol = try! UserId("@carol:example.org")
 
     /// alice's one direct chat with bob is encrypted: a grant that shows every room gets it as the joined chat, one that

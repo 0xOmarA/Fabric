@@ -21,7 +21,6 @@ package struct SignedInSession: Sendable, Equatable {
     package let deviceId: DeviceId
     /// The API that issued the tokens.
     package let api: CredentialAPI
-    /// The tokens.
     package let tokens: IssuedTokens
     /// How the user signed in: with a password (a password login or a registration), or without one (DESIGN 3.24.2).
     package let signIn: SignInMethod

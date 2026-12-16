@@ -29,7 +29,6 @@ struct SheetNamingGuardTests {
     struct Hit {
         /// The file, relative to the root.
         let path: String
-        /// The line's number.
         let line: Int
         /// The line.
         let text: String

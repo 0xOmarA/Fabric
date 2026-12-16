@@ -127,7 +127,6 @@ package struct SnapshotRef: Sendable, Hashable {
     /// The commit that recorded it.
     package let commit: CommitSeq
 
-    /// A confirmation from its parts.
     package init(evidence: EncryptionEvidence, commit: CommitSeq) {
         self.evidence = evidence
         self.commit = commit

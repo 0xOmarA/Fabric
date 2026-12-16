@@ -34,7 +34,6 @@ package struct SearchIndex: Projection {
     package static let stage = ProjectionStage.deferredMarks
     /// The inputs of the backbone table, plus `roomState`.
     package static let inputs: Set<InputKind> = [.timeline, .decryption, .relations, .redactions, .summary, .membership, .roomState]
-    /// Search coverage.
     package static let output = InputKind.searchCoverage
 
     /// The account's user, whose own membership changes every member's shared rooms.

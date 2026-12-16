@@ -9,7 +9,6 @@ package struct MediaStreamID: Sendable, Hashable, CustomStringConvertible {
     /// The ID as sent.
     package let rawValue: String
 
-    /// An ID.
     package init(_ rawValue: String) {
         self.rawValue = rawValue
     }
@@ -29,7 +28,6 @@ package enum LocalStreamPurpose: Sendable, Hashable {
     /// video (CR-W14-17 (1)).
     case screenShare
 
-    /// The wire purpose.
     package var wire: StreamPurpose {
         switch self {
         case .userMedia: .userMedia
@@ -55,21 +53,17 @@ package enum TrackPresence: Sendable, Hashable {
 /// audio and the screen's video and no camera, a recorded deviation from `sdp_stream_metadata.yaml`, which
 /// defines `m.screenshare` as the screen-sharing tracks only.
 package struct LocalStream: Sendable, Hashable {
-    /// The stream ID of a user-media stream.
     package static let userMediaID = MediaStreamID("fabric-usermedia")
     /// The stream ID of the stream of a call placed by sharing; its own, never the user-media one.
     package static let screenShareID = MediaStreamID("fabric-screenshare")
 
-    /// The stream ID.
     package let id: MediaStreamID
-    /// What the stream is for.
     package let purpose: LocalStreamPurpose
     /// Whether it sends audio.
     package let audio: TrackPresence
     /// Whether it sends video.
     package let video: TrackPresence
 
-    /// A stream.
     package init(id: MediaStreamID, purpose: LocalStreamPurpose, audio: TrackPresence, video: TrackPresence) {
         self.id = id
         self.purpose = purpose
@@ -124,9 +118,7 @@ extension CapturePlan {
 /// ignored by rule rather than lost in decoding; `audio_muted` and `video_muted` default to false (the schema's
 /// defaults), which reads as `unmuted`.
 package struct DescribedStream: Sendable, Hashable {
-    /// The stream ID.
     package let id: MediaStreamID
-    /// What the stream is for.
     package let purpose: StreamPurpose
     /// `audio_muted`.
     package let audio: MuteState

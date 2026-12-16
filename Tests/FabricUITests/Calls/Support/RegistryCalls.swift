@@ -8,18 +8,14 @@ import FabricVoIP
 /// Bob's answers to the account's renegotiations. The window's facts and the registry actions are then read from what
 /// the registry really does.
 struct RegistryCall {
-    /// The registry holding the call.
     let registry: CallSessionRegistry
     /// The engine, which records what the call asks of it.
     let engine: ScriptedEngine
-    /// The room of the call.
     let room: RoomId
-    /// The call.
     let call: CallKey
     /// The registry's clock, which a test moves to expire a negotiation.
     let time: ManualTimeSource
 
-    /// Bob's party.
     nonisolated static let bob = CallParty(user: CallIDs.user("bob"), party: try? CallPartyID("BOBPARTY"))
 
     /// A call of `media` capturing `capture`, placed to Bob in `room` and with its invite delivered.
@@ -123,6 +119,5 @@ struct RegistryCall {
 private enum PressEvent: Sendable {
     /// The registry published a snapshot.
     case snapshot(CallSessionSnapshot)
-    /// The press returned.
     case returned
 }

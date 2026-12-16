@@ -20,7 +20,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct FoldedNewestStretchTests {
-    /// The room.
     static let room = try! RoomId("!folded:example.org")
     /// The first message's time: late August 2025.
     static let start: Int64 = 1_756_000_000_000

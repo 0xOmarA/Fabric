@@ -17,9 +17,7 @@ import Foundation
 struct RefresherFixture {
     /// The data root.
     let paths: FabricPaths
-    /// The account.
     let account: AccountKey
-    /// The store.
     let store: StoreLocation
     /// The modules of the store.
     let modules: SchemaModuleSet
@@ -96,7 +94,6 @@ struct RefresherFixture {
         return row
     }
 
-    /// The account's registry row.
     func registryRow() async throws -> RegisteredAccount {
         guard case .found(let row) = try await registry.account(account) else {
             throw FixtureError.registrySetup
@@ -125,7 +122,6 @@ struct RefresherFixture {
 struct NextOwner {
     /// Its writer.
     let writer: FencedWriter
-    /// Its refresher.
     let refresher: TokenRefresher
     /// Its estimate of the homeserver clock, which has seen no `Date` yet.
     let estimate: ServerClockEstimate

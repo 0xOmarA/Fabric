@@ -48,10 +48,8 @@ enum RefusedLabels: StoreQuery {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The label.
     typealias Row = RefusedLabel
 
-    /// The SQL.
     var sql: StaticString { "SELECT label FROM probe_item ORDER BY id" }
     /// The probe module.
     var module: SchemaModuleID { ProbeModule.id }
@@ -59,7 +57,6 @@ enum RefusedLabels: StoreQuery {
 
 /// One label, any but `RefusedLabels.refused`.
 struct RefusedLabel: SQLRowDecodable, Sendable {
-    /// The label.
     let label: String
 
     /// Decodes `label`, refusing `RefusedLabels.refused`.

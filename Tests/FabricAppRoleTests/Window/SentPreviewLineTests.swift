@@ -10,7 +10,6 @@ import Testing
 /// inline styles kept, block structure dropped, pills as "@name" and "#room", links as their words.
 @MainActor
 struct SentPreviewLineTests {
-    /// The row's font.
     static let font = NSFont.systemFont(ofSize: 15)
 
     /// Names Alice and the design room.
@@ -24,7 +23,6 @@ struct SentPreviewLineTests {
         }
     }
 
-    /// The line of `html`.
     static func line(_ html: String) -> NSAttributedString {
         SentPreviewLine.text(of: RichContent.document(html: html), names: Names(), font: font, colour: .gray)
     }

@@ -21,7 +21,6 @@ import Synchronization
 /// checklist's `identityGateConfirmed` item. `release()` ends the owner as a yield does: the mirror finishes,
 /// then the writer closes.
 final class GateDevice: Sendable {
-    /// The device.
     let own: OwnDevice
     /// The data root.
     let paths: FabricPaths
@@ -29,7 +28,6 @@ final class GateDevice: Sendable {
     let location: StoreLocation
     /// The store's modules.
     let modules: SchemaModuleSet
-    /// The Keychain.
     let keychain: MemoryKeychain
     /// The sealing-key item.
     let item: KeychainItemName
@@ -37,7 +35,6 @@ final class GateDevice: Sendable {
     let custodian: KeyCustodian
     /// This Mac.
     let host: SwitchableHost
-    /// The registry.
     let registry: AccountRegistry
     /// The request sender of every kind and the test sync.
     let sender: any RequestSender
@@ -54,7 +51,6 @@ final class GateDevice: Sendable {
     /// The last applied `next_batch`, kept across owners as the store's sync position would be.
     let position = Mutex<SyncToken?>(nil)
 
-    /// A device from its parts.
     private init(
         own: OwnDevice, paths: FabricPaths, modules: SchemaModuleSet, keychain: MemoryKeychain, item: KeychainItemName,
         custodian: KeyCustodian, host: SwitchableHost, registry: AccountRegistry, sender: any RequestSender, homeserver: HomeserverURL,

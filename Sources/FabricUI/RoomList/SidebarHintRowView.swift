@@ -11,12 +11,10 @@ package final class SidebarHintRowView: NSTableRowView {
     var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { needsDisplay = true } }
     }
-    /// The reuse identifier of hint rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.hint")
 
     /// The section the hint is under.
     package private(set) var section: SidebarSectionID?
-    /// The list size.
     private var listSize = ListSize.medium
     /// The element VoiceOver reads for the row: the hint, as text.
     package let readTarget = RowPressTarget()
@@ -40,12 +38,10 @@ package final class SidebarHintRowView: NSTableRowView {
         true
     }
 
-    /// The hint's words.
     package var words: String {
         L10n.sidebarFavouritesHint()
     }
 
-    /// Shows the hint of `section`.
     package func configure(_ section: SidebarSectionID, listSize: ListSize = .medium) {
         self.section = section
         self.listSize = listSize

@@ -108,7 +108,6 @@ struct OwedKeyRecheckIntegrationTests {
 
     /// What changes between the key being owed and the channel opening.
     enum Change {
-        /// Nothing.
         case nothing
         /// Carol leaves the room.
         case ownerLeaves

@@ -20,7 +20,6 @@ struct MemberRig {
 
     /// The root every member shares.
     let root: URL
-    /// The homeserver.
     let server = MemoryHomeserver(time: ManualTimeSource())
 
     /// A rig on a scratch folder named `name`.
@@ -66,7 +65,6 @@ struct MemberRig {
 
 /// A started member, the lines it wrote and its manual clocks.
 struct StartedMember {
-    /// The member.
     let member: HostMember
     /// The lines it wrote.
     let lines: CapturedLines

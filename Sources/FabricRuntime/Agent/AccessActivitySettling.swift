@@ -49,13 +49,9 @@ extension AgentStatusStore {
 
 /// One row whose operation had not ended (agent access 11).
 package struct OpenActivity: Sendable, Equatable, SQLRowDecodable {
-    /// The row's seq.
     package let seq: Int64
-    /// The client.
     package let client: ClientKey?
-    /// The account.
     package let account: AccountKey?
-    /// The tool.
     package let tool: String?
     /// `inProgress` or `asked`.
     package let outcome: ActivityOutcome?

@@ -10,10 +10,8 @@ package protocol HistoryFetchPower: Sendable {
 package struct PowerReading: Sendable, Equatable {
     /// Where power comes from.
     package let source: PowerSourceReading
-    /// Whether Low Power Mode is on.
     package let lowPowerMode: Bool
 
-    /// A reading from its parts.
     package init(source: PowerSourceReading, lowPowerMode: Bool) {
         self.source = source
         self.lowPowerMode = lowPowerMode
@@ -42,7 +40,6 @@ package enum BatteryLevel: Sendable, Equatable {
 
 /// Why the fetch is paused.
 package enum HistoryFetchPauseReason: Sendable, Equatable {
-    /// Low Power Mode is on.
     case lowPowerMode
     /// On battery below half.
     case lowBattery
@@ -115,7 +112,6 @@ package enum HistoryFetchPace: Sendable, Equatable {
     /// The interval between page starts on battery (half pace).
     package static let batteryInterval = Duration.milliseconds(200)
 
-    /// The pace of `reading`.
     package static func of(_ reading: PowerReading) -> HistoryFetchPace {
         if reading.lowPowerMode {
             return .paused(.lowPowerMode)

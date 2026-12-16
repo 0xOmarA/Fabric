@@ -78,7 +78,6 @@ private enum Room {
             notifications: .exact(notifications), highlights: .exact(highlights), conversation: .direct, alerts: alerts, marked: marked)
     }
 
-    /// A group room.
     static func group(
         notifications: Int, highlights: Int = 0, marked: BadgeMark = .notMarked, alerts: BadgeAlerts = .shown
     ) -> JoinedBadgeRoom {

@@ -15,7 +15,6 @@ import Testing
 struct HorizonEligibilityTests {
     /// The other member.
     static let alice = try! UserId("@alice:example.org")
-    /// The room.
     static let room = try! RoomId("!history:example.org")
 
     /// The server's timeline: 60 events, every seventh sent by the user.
@@ -134,7 +133,6 @@ struct HorizonEligibilityTests {
 
     /// A gap of main with the server indexes of the events it hides.
     struct GapRange {
-        /// The gap.
         let gap: GapID
         /// The first hidden index.
         let lowerBound: Int

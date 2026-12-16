@@ -105,7 +105,6 @@ package struct CounterpartFailure: Sendable, Equatable {
         /// A kind this harness does not know, with the wire value.
         case unknown(String)
 
-        /// The kind for the wire value `name`.
         package init(wire name: String) {
             self =
                 switch name {

@@ -8,7 +8,6 @@ package import FabricJSON
 /// de-duplicated events, decided per room whether state is `state_after` or legacy, and coalesced receipts.
 /// A room applied in state parts carries only its final part's state here (`RoomStatePart` holds the rest).
 package struct RoomDelta: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The membership section that won for this room, with stripped state for invites and knocks.
     package let section: MembershipSection
@@ -23,7 +22,6 @@ package struct RoomDelta: Sendable, Equatable {
     /// Server hints kept as hints (Law 17).
     package let hints: ServerRoomHints
 
-    /// A delta from its parts.
     package init(
         room: RoomId, section: MembershipSection, state: RoomStateUpdate, timeline: TimelineBatch, receipts: [Decoded<ReceiptEntry>],
         accountData: [Decoded<AccountDataEvent>], hints: ServerRoomHints
@@ -55,7 +53,6 @@ package struct StrippedRoomState: Sendable, Equatable {
     /// The events in server order.
     package let events: [Decoded<StrippedStateEvent>]
 
-    /// Stripped state of these events.
     package init(events: [Decoded<StrippedStateEvent>]) {
         self.events = events
     }
@@ -74,7 +71,6 @@ package struct StateBlock: Sendable, Equatable {
     /// The events in server order; each valid one is a state event of the room.
     package let events: [Decoded<TimelineEvent>]
 
-    /// A block of these events.
     package init(events: [Decoded<TimelineEvent>]) {
         self.events = events
     }
@@ -96,7 +92,6 @@ package struct StateTypeSelection: Sendable, Equatable {
     /// Whether member events were lazy-loaded.
     package let members: MemberLoading
 
-    /// A selection from its parts.
     package init(types: StateTypeFilter, members: MemberLoading) {
         self.types = types
         self.members = members
@@ -131,7 +126,6 @@ package struct TimelineBatch: Sendable, Equatable {
     /// The timeline limit this batch was requested with.
     package let requestedLimit: TimelineLimit
 
-    /// A batch from its parts.
     package init(events: [Decoded<TimelineEvent>], limited: LimitedFlag, prevBatch: PaginationToken?, requestedLimit: TimelineLimit) {
         self.events = events
         self.limited = limited

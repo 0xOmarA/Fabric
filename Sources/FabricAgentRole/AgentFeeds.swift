@@ -10,11 +10,9 @@ internal import os
 package final class AgentEventFeed: Sendable {
     /// The stream the lifecycle reads.
     package let events: TrackedStream<AgentEvent>
-    /// Feeds `events`.
     private let continuation: TrackedStream<AgentEvent>.Continuation
     /// The stop requests the stop bound waits for; only the first one matters, so one is kept.
     package let stopRequests: TrackedStream<StopRequest>
-    /// Feeds `stopRequests`.
     private let stopContinuation: TrackedStream<StopRequest>.Continuation
 
     /// An empty feed.
@@ -126,7 +124,6 @@ package protocol ProcessExit: Sendable {
 
 /// `_exit(0)`: launchd's `KeepAlive` restarts the agent when it should.
 package struct ImmediateProcessExit: ProcessExit {
-    /// A process exit.
     package init() {}
 
     /// Ends the process at once, without running `atexit` handlers or flushing anything the stop did not.

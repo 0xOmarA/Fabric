@@ -37,7 +37,6 @@ package actor RecordingPresenter: NotificationPresenter {
     /// the presenter).
     package static let afterAdd = CrashPoint("center.afterAdd")
 
-    /// The center.
     package nonisolated let center: SharedNotificationCenter
     /// The build this presenter adds as.
     package nonisolated let build: BuildStamp
@@ -59,9 +58,7 @@ package actor RecordingPresenter: NotificationPresenter {
     private var refused: Set<NotificationIdentifier> = []
     /// How the user answers a permission prompt.
     private var answer = PromptAnswer.allow
-    /// The requests this presenter made.
     private var requests = 0
-    /// The adds this presenter made.
     private var addCount = 0
     /// Callers of `addsReached` waiting for a count.
     private var addWaiters: [AddWaiter] = []
@@ -313,7 +310,6 @@ private struct AddWaiter {
 
 /// How the user answers a permission prompt.
 package enum PromptAnswer: Sendable, Equatable {
-    /// Allow.
     case allow
     /// Don't Allow.
     case deny
@@ -327,11 +323,9 @@ package enum PromptAnswer: Sendable, Equatable {
 package final class ListingHold: Sendable {
     /// Signalled when the listing pauses.
     private let reachedStream: TrackedStream<Void>
-    /// Feeds `reachedStream`.
     private let reachedFeed: TrackedStream<Void>.Continuation
     /// Signalled by `release()`.
     private let releaseStream: TrackedStream<Void>
-    /// Feeds `releaseStream`.
     private let releaseFeed: TrackedStream<Void>.Continuation
 
     /// A hold not yet reached.

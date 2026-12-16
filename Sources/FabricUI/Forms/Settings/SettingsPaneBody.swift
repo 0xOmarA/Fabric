@@ -157,7 +157,6 @@ struct SettingsColumnView: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The column.
     var body: some View {
         let pane = model.pane
         SettingsPaneLayout(

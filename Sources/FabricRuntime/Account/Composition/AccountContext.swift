@@ -13,18 +13,12 @@ internal import Foundation
 /// account and its device, the role of this process, the account's sender and homeserver clocks, its store and
 /// sealing key, and the values the UI supplies (preview vocabulary, the temporary folder of decrypt-for-upload, the
 /// upload limit, key-file transfers).
-///
-/// ```swift
-/// let context = AccountContext(account: registered, role: .app, environment: environment)
-/// ```
 package struct AccountContext: Sendable {
     /// The registry row, as read under the lock of the lease the context serves (PN 1.3.2).
     package private(set) var account: RegisteredAccount
-    /// This device.
     package let own: OwnDevice
     /// The role this process runs.
     package let role: RuntimeRole
-    /// The account's store.
     package let store: StoreLocation
     /// The account's sealing key as the store codec reads it.
     package let sealing: any SealingKeyProvider
@@ -97,12 +91,10 @@ package struct AccountContext: Sendable {
         salvageChunk = environment.salvageChunk
     }
 
-    /// The account's key.
     package var key: AccountKey {
         account.key
     }
 
-    /// The account's user.
     package var user: UserId {
         account.userId
     }

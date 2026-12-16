@@ -17,14 +17,12 @@ package struct CompactionRecord: Sendable, Equatable {
     package let budget: BudgetStanding
     /// How the last `wal_checkpoint(TRUNCATE)` ended.
     package let checkpoint: CheckpointStanding
-    /// The user's storage settings.
     package let settings: StorageSettings
 
     /// The record of a store whose job never ran.
     package static let initial = CompactionRecord(
         lastRunCommit: 0, budget: .withinBudget, checkpoint: .current, settings: .defaults)
 
-    /// A record from its parts.
     package init(lastRunCommit: Int64, budget: BudgetStanding, checkpoint: CheckpointStanding, settings: StorageSettings) {
         self.lastRunCommit = lastRunCommit
         self.budget = budget
@@ -32,7 +30,6 @@ package struct CompactionRecord: Sendable, Equatable {
         self.settings = settings
     }
 
-    /// The record in a snapshot.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CompactionRecord {
         try snapshot.query(compactionStateQuery, NoBindings()).first ?? .initial
     }

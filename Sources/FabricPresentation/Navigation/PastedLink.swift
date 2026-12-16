@@ -11,9 +11,7 @@ package import FabricRichText
 nonisolated package enum PastedLink: Sendable, Hashable {
     /// A link to one message of a conversation.
     case message(MatrixLink)
-    /// A link to a conversation.
     case conversation(MatrixLink)
-    /// A link to a person.
     case person(MatrixLink)
 
     /// The longest text, in UTF-8 bytes, that can be a link to a message: a link names a conversation (an id or an
@@ -40,7 +38,6 @@ nonisolated package enum PastedLink: Sendable, Hashable {
         }
     }
 
-    /// The link as read.
     package var link: MatrixLink {
         switch self {
         case .message(let link), .conversation(let link), .person(let link): link

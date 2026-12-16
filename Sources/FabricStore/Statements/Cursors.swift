@@ -20,7 +20,6 @@ package struct BindingCursor: ~Copyable {
         try bindValue(.integer(value))
     }
 
-    /// Binds a double.
     package mutating func bind(_ value: Double) throws(StoreFailure) {
         try bindValue(.real(value))
     }
@@ -70,7 +69,6 @@ package struct RowCursor: ~Copyable {
         self.module = module
     }
 
-    /// The number of columns in the row.
     package var columnCount: Int32 { statement.columnCount }
 
     /// The integer at `index`.
@@ -81,7 +79,6 @@ package struct RowCursor: ~Copyable {
         }
     }
 
-    /// The double at `index`.
     package func double(_ index: Int32) throws(StoreFailure) -> Double {
         switch try value(index) {
         case .real(let real): return real
@@ -89,7 +86,6 @@ package struct RowCursor: ~Copyable {
         }
     }
 
-    /// The text at `index`.
     package func text(_ index: Int32) throws(StoreFailure) -> String {
         switch try value(index) {
         case .text(let text): return text

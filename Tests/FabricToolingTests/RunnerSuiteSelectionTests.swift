@@ -381,7 +381,6 @@ enum SampleTests {
         module: "FabricDesignTests", suites: ["RenderAuditTests"],
         function: "contrastSamplerFlagsTheDarkModeTextBug()", file: "RenderAuditTests.swift")
 
-    /// The design samples.
     static let design = [designRender, designContrast]
 
     /// GlassScreenCheck's light half on the probe shell, which only `platform --opt-in` runs: it captures the screen.

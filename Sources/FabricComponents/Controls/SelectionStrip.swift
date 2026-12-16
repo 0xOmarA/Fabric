@@ -173,7 +173,6 @@ package struct TabStripStyle {
 package struct TabStripColours {
     /// An unselected title.
     package let rest: NSColor
-    /// The selected title.
     package let selected: NSColor
     /// The line beneath the selected title.
     package let underline: NSColor

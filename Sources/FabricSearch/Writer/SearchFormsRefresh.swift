@@ -21,7 +21,6 @@ enum SearchFormsMeta {
     /// The cursor's key, beside `SearchMetaKey`'s.
     static let cursorKey = "formsCursor"
 
-    /// The state `txn` holds for `revision`.
     static func state<Transaction: SearchFileTransaction & ~Copyable>(
         for revision: AnalyzerRevision, in txn: borrowing Transaction
     ) throws(StoreFailure) -> SearchFormsState {

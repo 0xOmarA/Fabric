@@ -13,7 +13,6 @@ package struct CallIdentity: Sendable, Hashable {
     /// The sender's party ID for this call; absent from version 0 events.
     package var partyId: String?
 
-    /// A call identity.
     package init(callId: CallID, version: CallVersion = CallVersion.v1, partyId: String? = nil) {
         self.callId = callId
         self.version = version
@@ -93,7 +92,6 @@ package struct SessionDescription: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A session description.
     package init(type: SessionDescriptionType, sdp: String, extensions: JSONObject = JSONObject()) {
         self.type = type
         self.sdp = sdp
@@ -117,7 +115,6 @@ package struct SessionDescription: JSONCodable, Sendable, Hashable {
     }
 }
 
-/// The `type` of a session description.
 package enum SessionDescriptionType: OpenStringEnum {
     /// `offer`.
     case offer
@@ -126,10 +123,8 @@ package enum SessionDescriptionType: OpenStringEnum {
     /// A type WebRTC adds, such as `pranswer`.
     case unknown(String)
 
-    /// The known types.
     package static var knownCases: [SessionDescriptionType] { [.offer, .answer] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .offer: "offer"
@@ -144,7 +139,6 @@ package struct StreamMetadata: JSONCodable, Sendable, Hashable {
     /// The described streams.
     package var streams: [StreamDescription]
 
-    /// A metadata object.
     package init(streams: [StreamDescription]) {
         self.streams = streams
     }
@@ -182,7 +176,6 @@ package struct StreamDescription: Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A stream description.
     package init(
         streamId: String, purpose: StreamPurpose, audioMuted: Bool? = nil, videoMuted: Bool? = nil,
         extensions: JSONObject = JSONObject()
@@ -214,7 +207,6 @@ package struct StreamDescription: Sendable, Hashable {
     }
 }
 
-/// The `purpose` of a stream.
 package enum StreamPurpose: OpenStringEnum {
     /// `m.usermedia`: camera and microphone.
     case userMedia
@@ -223,10 +215,8 @@ package enum StreamPurpose: OpenStringEnum {
     /// A purpose Fabric does not know; the stream is ignored.
     case unknown(String)
 
-    /// The known purposes.
     package static var knownCases: [StreamPurpose] { [.userMedia, .screenShare] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .userMedia: "m.usermedia"

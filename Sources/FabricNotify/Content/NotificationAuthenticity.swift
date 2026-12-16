@@ -93,10 +93,8 @@ package enum NotificationAuthenticity: Sendable, Equatable {
 package struct SessionOwner: Sendable, Equatable {
     /// DC's label for the owner in the room, or the user ID while no name is known.
     package let label: SenderLabel
-    /// The owner's user ID.
     package let user: UserId
 
-    /// An owner from its parts.
     package init(label: SenderLabel, user: UserId) {
         self.label = label
         self.user = user

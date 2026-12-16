@@ -17,10 +17,6 @@ package import FabricUI
 /// sync's skeleton: `RoomListText.freshnessLine`), the catch-up's and the migration's progress are tier-1 lines at its
 /// foot, so the list pane draws no status line of its own and each fact is drawn once, one way. A locked account shows no card: the
 /// window's locked state instead.
-///
-/// ```swift
-/// window.windowHealth.show(session)
-/// ```
 @MainActor
 package final class WindowHealth {
     /// The card's host in the status slot.
@@ -33,9 +29,7 @@ package final class WindowHealth {
     private let footerController: StatusLineAccessoryController
     /// Where the buttons of the card and the lines lead: the shown session's fixes.
     private let relay = BannerActionRelay()
-    /// The window.
     private weak var window: MainWindowController?
-    /// The shown session.
     private weak var session: AccountSession?
     /// The announcements the user closed this launch, by event (3.20.5).
     private var dismissedNotices: Set<EventId> = []
@@ -50,7 +44,6 @@ package final class WindowHealth {
     /// Where the card's and the locked page's announcements go (3.20.7).
     private let poster: any AccessibilityPosting
 
-    /// The window's health over `window`.
     package init(window: MainWindowController) {
         self.window = window
         poster = window.parts.poster
@@ -454,7 +447,6 @@ package struct DrawnBanner: Equatable {
 
 /// A card candidate in 3.20.4's ranking.
 private enum RankedCard {
-    /// A health fact's card.
     case health(HealthBanner)
     /// The server notices' card.
     case notice(HealthCard)

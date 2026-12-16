@@ -8,7 +8,6 @@ import FabricTestTime
 /// the server gains messages, the store receives them through sync batches (some limited, leaving gaps) and
 /// gap fills, and the account and Bob send `m.read` receipts naming any server event, delivered or not.
 struct ReceiptDriver {
-    /// The room.
     static let room = try! RoomId("!resolution:example.org")
     /// The users whose receipts are tracked.
     static let users = [UnreadFixture.me, UnreadFixture.bob]
@@ -42,7 +41,6 @@ struct ReceiptDriver {
         return driver
     }
 
-    /// A driver from its parts.
     private init(fixture: UnreadFixture, random: SplitMix64) {
         self.fixture = fixture
         self.random = random

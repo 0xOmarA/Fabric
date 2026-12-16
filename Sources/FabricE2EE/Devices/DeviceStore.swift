@@ -21,7 +21,6 @@ package enum DeviceStore {
         try source.query(deviceByUserQuery, user).map(\.device)
     }
 
-    /// The device `id` of `user`.
     package static func device<Source: CryptoStateSource & ~Copyable>(
         _ id: DeviceId, of user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> DeviceLookup {
@@ -115,11 +114,9 @@ package enum DeviceUpsert: Sendable, Equatable {
     case replacedAfterDeletion
 }
 
-/// A device as stored.
 package struct StoredDevice: Sendable, Equatable {
     /// The owner's integer.
     package let user: UserNid
-    /// The device ID.
     package let id: DeviceId
     /// The device's signing key.
     package let ed25519: Ed25519PublicKey
@@ -230,7 +227,6 @@ private enum DeviceMark: E2EEStatement {
     /// User and device ID.
     typealias Bindings = Parameters<UserNid, String>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .deleted: "UPDATE device SET listing = 2 WHERE user_nid = ? AND device_id = ?"

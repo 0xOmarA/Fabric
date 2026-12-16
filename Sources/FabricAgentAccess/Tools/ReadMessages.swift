@@ -21,7 +21,6 @@ enum ReadMessages: QueryTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
         /// The `older_cursor` of an earlier page, to read older messages.
         let before: CursorArgument?
@@ -34,7 +33,6 @@ enum ReadMessages: QueryTool {
         /// Whether membership, name and topic changes are included.
         let include: MessageInclusion
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:before:after:around:limit:include:), .account(\.account), .conversation(\.conversation),
             Field("before", \.before, doc: "An older_cursor from an earlier result, to page back."),
@@ -48,7 +46,6 @@ enum ReadMessages: QueryTool {
 
     /// The page.
     struct Output: ToolOutput {
-        /// The conversation.
         let conversation: ConversationLabel
         /// The messages, oldest first.
         let messages: [MessageItem]
@@ -61,7 +58,6 @@ enum ReadMessages: QueryTool {
         /// What lies after the last message.
         let newer: NewerValue
 
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(conversation:messages:olderCursor:newerCursor:older:newer:), Field("conversation", \.conversation, doc: "The conversation."),
             Field("messages", \.messages, doc: "The messages, oldest first."),
@@ -77,7 +73,6 @@ enum ReadMessages: QueryTool {
 
     /// The wire name.
     static let name: ToolName = "read_messages"
-    /// The title.
     static let title: StaticString = "Read Messages"
     /// What the model reads.
     static let description: ToolDescription =
@@ -293,9 +288,7 @@ enum ReadMessages: QueryTool {
 
 /// The end of a page the result budget trims first.
 enum TrimmedEnd: Equatable {
-    /// The oldest message.
     case oldest
-    /// The newest message.
     case newest
     /// The message farther from this event, which stays.
     case farthestFrom(EventId)
@@ -321,33 +314,26 @@ enum MessageInclusion: String, SchemaEnumValue {
 
 /// A conversation named in a result.
 struct ConversationLabel: ToolOutput, Hashable {
-    /// The room.
     let id: RoomId
     /// Its name.
     let name: UntrustedText
 
-    /// The shape.
     static let shape = ObjectShape(
         ConversationLabel.init(id:name:), Field("id", \.id, doc: "The room ID."), Field("name", \.name, doc: "The conversation's name."))
 }
 
 /// One message of `read_messages`.
 struct MessageItem: ToolOutput, Hashable {
-    /// The event.
     let id: EventId
-    /// The sender.
     let sender: UserId
     /// When it was sent, in milliseconds since 1970.
     let at: Int64
-    /// Its kind.
     let kind: MessageKindValueWire
-    /// Its text.
     let text: UntrustedText?
     /// Whether the text was cut.
     let textTruncated: Bool?
     /// Its attachment.
     let media: MediaFacts?
-    /// The message it replies to.
     let replyTo: EventId?
     /// The thread it belongs to.
     let threadRoot: EventId?
@@ -355,9 +341,7 @@ struct MessageItem: ToolOutput, Hashable {
     let threadReplyCount: Int64?
     /// Whether it was edited.
     let edited: Bool
-    /// Its reactions.
     let reactions: [ReactionItem]
-    /// Whether it mentions the user.
     let mentionsYou: Bool
     /// Why it has no text.
     let decryption: DecryptionValue?
@@ -366,7 +350,6 @@ struct MessageItem: ToolOutput, Hashable {
     /// A matrix.to link to the message, the window's Copy Link's.
     let link: PermalinkText?
 
-    /// The shape.
     static let shape = ObjectShape(
         MessageItem.init(
             id:sender:at:kind:text:textTruncated:media:replyTo:threadRoot:threadReplyCount:edited:reactions:mentionsYou:decryption:notEncrypted:link:),
@@ -387,7 +370,6 @@ struct MessageItem: ToolOutput, Hashable {
         Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back. Absent when the message's or the conversation's ID is not well formed."))
 }
 
-/// A message's kind on the wire.
 package enum MessageKindValueWire: String, SchemaEnumValue {
     /// `m.text`.
     case text
@@ -405,9 +387,7 @@ package enum MessageKindValueWire: String, SchemaEnumValue {
     case file
     /// `m.location`.
     case location
-    /// A sticker.
     case sticker
-    /// A poll.
     case poll
     /// A membership, name or topic change.
     case event
@@ -416,7 +396,6 @@ package enum MessageKindValueWire: String, SchemaEnumValue {
     /// Anything else.
     case unsupported
 
-    /// The wire value of `kind`.
     package init(_ kind: MessageKindValue) {
         self = MessageKindValueWire(rawValue: kind.rawValue) ?? .unsupported
     }
@@ -437,7 +416,6 @@ struct MediaFacts: ToolOutput, Hashable {
     /// Its declared height in pixels.
     let height: Int64?
 
-    /// The shape.
     static let shape = ObjectShape(
         MediaFacts.init(uri:mimeType:sizeBytes:name:width:height:),
         Field(
@@ -486,14 +464,12 @@ struct MediaIssue: Sendable {
 
 /// One reaction key.
 struct ReactionItem: ToolOutput, Hashable {
-    /// The key.
     let key: UntrustedText
     /// How many reacted with it.
     let count: Int64
     /// Whether the user is one of them.
     let includesYou: Bool
 
-    /// The shape.
     static let shape = ObjectShape(
         ReactionItem.init(key:count:includesYou:), Field("key", \.key, doc: "The reaction."), Field("count", \.count, doc: "How many people reacted."),
         Field("includes_you", \.includesYou, doc: "Whether the user reacted with it."))
@@ -519,7 +495,6 @@ enum OlderValue: String, SchemaEnumValue {
     /// The start of the history Fabric can reach.
     case startOfConversation = "start_of_conversation"
 
-    /// The value of `older`.
     init(_ older: OlderMessages) {
         switch older {
         case .more: self = .more
@@ -536,7 +511,6 @@ enum NewerValue: String, SchemaEnumValue {
     /// The last message is the newest.
     case latest
 
-    /// The value of `newer`.
     init(_ newer: NewerMessages) {
         switch newer {
         case .more: self = .more
@@ -549,14 +523,12 @@ enum NewerValue: String, SchemaEnumValue {
 struct MessageCursorState: TokenState, Hashable {
     /// The conversation.
     let room: RoomId
-    /// The row's sequence.
     let sequence: Int64
     /// The order key's major part.
     let major: Int64
     /// The order key's minor bytes.
     let minor: [UInt8]
 
-    /// A state.
     init(room: RoomId, sequence: Int64, major: Int64, minor: [UInt8]) {
         self.room = room
         self.sequence = sequence

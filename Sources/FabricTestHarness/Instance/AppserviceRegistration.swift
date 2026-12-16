@@ -91,6 +91,5 @@ package enum AppserviceUsers: Sendable, Hashable {
 struct ConfigurationFile: Sendable, Equatable {
     /// Where it goes.
     let location: URL
-    /// Its text.
     let text: String
 }

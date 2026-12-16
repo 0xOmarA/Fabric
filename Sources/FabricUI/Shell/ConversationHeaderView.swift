@@ -109,7 +109,6 @@ nonisolated package enum HeaderKind: Sendable, Hashable {
     case person(AvatarContent)
 }
 
-/// The header's star.
 nonisolated package enum HeaderStar: Sendable, Hashable {
     /// Not offered: the kind moves to x 14.
     case absent
@@ -184,7 +183,6 @@ nonisolated package enum HeaderTab: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The tab's label.
     var label: String {
         switch self {
         case .messages: L10n.headerTabMessages()
@@ -238,7 +236,6 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// header.show(ConversationHeaderContent(name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, ...))
 /// ```
 package final class ConversationHeaderView: FlippedProgrammaticView {
-    /// The header's height.
     package static let height: CGFloat = 87
     /// The title row's height.
     package static let titleRow: CGFloat = 50
@@ -294,7 +291,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// The Join pill's chevron segment after its hairline (`huddles/039`: 24 pt).
     package static let joinChevron: CGFloat = 24
 
-    /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
     /// The display options the header's colours follow: under Increase Contrast every role it draws takes its
     /// increased-contrast value and the badge gains its edge (3.7.4), which no offscreen appearance reports (2.6, 5.4).
@@ -307,7 +303,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             observeOptions()
         }
     }
-    /// The registration with `options`.
     private var optionsRegistration: DisplayOptionsRegistration?
     /// The title and tab rows' parts, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
@@ -377,7 +372,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         refreshColours()
         needsLayout = true
     }
-    /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages {
         didSet {
             readSelection()
@@ -405,7 +399,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// The verified seal of a one-to-one conversation's person, first in the badge slot (3.14.5): a picture, so it carries
     /// its words for VoiceOver and as its tooltip.
     package let seal = ConversationHeaderChrome.symbol()
-    /// The facepile's button.
     package let facepileBox = HeaderButtonBox()
     /// The facepile, rebuilt per conversation.
     private var facepile: FacepileView?
@@ -450,7 +443,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     package let underline = HeaderUnderline(radius: FabricMetric.tabUnderlineRadius)
     /// Slack's hover cap behind a hovered tab: the tab row's height, its top corners round.
     private let tabHover = HeaderUnderline(radius: 8)
-    /// The hairline.
     private let hairline = ConversationHeaderChrome()
     /// The header menu `more` opens: the window gives it, mirroring the Conversation menu ([D54]).
     package var headerMenu: () -> NSMenu? = { nil }
@@ -1677,9 +1669,7 @@ package final class HeaderTabButton: KeyStopButton, PointerHoverable {
 
 /// The horizontal extent of an image's ink: where it starts after the image's leading edge, and how wide it is.
 struct InkSpan: Equatable {
-    /// The ink's start.
     let start: CGFloat
-    /// The ink's width.
     let width: CGFloat
 }
 
@@ -1713,7 +1703,6 @@ final class HeaderTabCell: NSButtonCell {
         return InkSpan(start: bounds.minX, width: bounds.width)
     }
 
-    /// The label's ink.
     private var labelInk: InkSpan {
         Self.ink(of: attributedTitle)
     }

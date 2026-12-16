@@ -5,7 +5,6 @@ package import FabricCore
 /// Parsed from matrix.to permalinks and `matrix:` URIs (spec appendices, "URIs") and from bare identifiers in
 /// text; written back as matrix.to links by `HTMLSerializer`, so a parsed and a composed pill are equal.
 package enum MentionTarget: Sendable, Hashable {
-    /// A user.
     case user(UserId)
     /// A room by ID or alias, with the servers to route a join through.
     case room(RoomOrAlias, via: [ServerName])
@@ -67,7 +66,6 @@ package enum MatrixURIAction: String, Sendable, Hashable, CaseIterable {
 /// MatrixLink.parse("matrix:u/alice:example.org?action=chat")   // .user(@alice:example.org), action .chat
 /// ```
 package struct MatrixLink: Sendable, Hashable {
-    /// What the link names.
     package let target: MentionTarget
     /// What it asks the client to do, when it asks for anything that applies.
     package let action: MatrixURIAction?
@@ -142,7 +140,6 @@ package enum RoomOrAlias: Sendable, Hashable {
 enum MatrixPermalink {
     /// The start of every matrix.to permalink.
     static let prefix = "https://matrix.to/#/"
-    /// `prefix` as bytes.
     static let prefixBytes = Array(prefix.utf8)
     /// The start of a `matrix:` URI.
     static let schemePrefixBytes = Array("matrix:".utf8)
@@ -233,7 +230,6 @@ enum MatrixPermalink {
         }
     }
 
-    /// A room or event target.
     private static func room(_ room: RoomOrAlias, event: EventId?, via: [ServerName]) -> MentionTarget {
         event.map { .event(room, $0, via: via) } ?? .room(room, via: via)
     }

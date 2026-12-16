@@ -24,7 +24,6 @@ enum SyncBodies {
         return .object(JSONObject(members: members))
     }
 
-    /// A member event of `user`.
     static func member(_ user: String, id: String, membership: String = "join") -> JSONValue {
         event(id, type: "m.room.member", sender: user, stateKey: user, content: ["membership": .string(membership)])
     }
@@ -101,7 +100,6 @@ enum SyncBodies {
             ordering: .received, budget: budget)
     }
 
-    /// A frame for a skeleton.
     static func skeleton(receivedAt: Int64) throws -> ResponseFrame {
         ResponseFrame(
             continuity: .initial(previous: nil), scope: .complete(StateTypeSelection(types: .all, members: .lazy)), timelineLimit: try TimelineLimit(1),
@@ -142,15 +140,12 @@ enum HeadUse {
 struct RoomEntry {
     /// `join`, `invite`, `knock` or `leave`.
     let group: String
-    /// The room ID.
     let id: String
-    /// The room's object.
     let value: JSONValue
 }
 
 /// One `m.read` receipt of a test response.
 struct ReceiptMark {
-    /// The event read.
     let event: String
     /// The reader.
     let user: String
@@ -175,7 +170,6 @@ extension SyncUnit {
         }
     }
 
-    /// The deltas of a room unit.
     var deltas: [RoomDelta] {
         guard case .rooms(_, let rooms) = content else {
             return []

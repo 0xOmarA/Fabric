@@ -363,7 +363,6 @@ private struct CollectorHolding {
     /// Whether a body file is open.
     let file: Bool
 
-    /// What `state` holds.
     init(_ state: CollectorState) {
         bytes = state.held.byteCount
         switch state.sink {

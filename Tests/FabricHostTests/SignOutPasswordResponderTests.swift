@@ -11,7 +11,6 @@ import Testing
 /// sent the same password without end. Each case drives the production `InteractiveAuthPrompt` the way `follow` does:
 /// the challenge's request goes to the responder and its answer becomes the reply that is submitted or cancels.
 struct SignOutPasswordResponderTests {
-    /// The account's user.
     static let user = "@me:example.org"
     /// The server's first challenge: one password flow in session `signout`.
     static let firstChallenge = #"{"session":"signout","flows":[{"stages":["m.login.password"]}],"params":{}}"#

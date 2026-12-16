@@ -144,9 +144,7 @@ struct SearchFileMatchRow: SQLRowDecodable, Sendable {
     let instances: [UInt8]
     /// The record's conversation.
     let room: String?
-    /// The record's sender.
     let sender: String?
-    /// The record's kinds.
     let kinds: Int64?
 
     /// The body when the probe needs to verify identifier boundaries.
@@ -166,9 +164,7 @@ struct SearchFileMatchRow: SQLRowDecodable, Sendable {
 /// Reads matching rows of the search file in key order.
 /// Every page's walk.
 enum SearchFileMatchQuery: StoreQuery, SearchFileStatement, HotStatement {
-    /// Newest first.
     case newestFirst
-    /// Oldest first.
     case oldestFirst
 
     /// The MATCH expression, the lowest and highest keys, the limit, and whether to read text.
@@ -199,7 +195,6 @@ enum SearchFileMatchQuery: StoreQuery, SearchFileStatement, HotStatement {
 struct SearchFileFacetRow: SQLRowDecodable, Sendable {
     /// The conversation.
     let room: String
-    /// The sender.
     let sender: String
     /// The matches.
     let count: Int64
@@ -251,19 +246,15 @@ private let searchFileThreadRootsQuery: some StoreQuery<String, String> = Search
 
 /// One record of the search file.
 struct SearchFileRecordRow: SQLRowDecodable, Sendable {
-    /// The event.
     let event: String
     /// The conversation.
     let room: String
-    /// The sender.
     let sender: String
     /// The thread root, if any.
     let threadRoot: String?
-    /// The kinds.
     let kinds: Int64
     /// The content version.
     let contentVersion: [UInt8]
-    /// The text.
     let text: String
 
     /// Decodes `event_id, room_id, sender_id, thread_root_id, kinds, content_version, text`.

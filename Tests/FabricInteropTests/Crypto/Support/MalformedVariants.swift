@@ -73,7 +73,6 @@ enum MalformedVariants {
 
     /// One length-delimited field of a payload.
     struct Field {
-        /// The field number.
         let number: Int
         /// The value.
         let value: [UInt8]

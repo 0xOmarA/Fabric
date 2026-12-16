@@ -33,7 +33,6 @@ package struct AccountFolder: Sendable, Hashable {
         self.names = names
     }
 
-    /// The folder.
     package var url: URL {
         names.reduce(accountDirectory) { folder, name in folder.appending(path: name, directoryHint: .isDirectory) }
     }
@@ -75,7 +74,6 @@ package enum FolderAccess: Sendable, Equatable {
     /// Only the user (`0700`).
     case userOnly
 
-    /// The attributes the folder is created with.
     fileprivate var attributes: [FileAttributeKey: Any] {
         switch self {
         case .standard: [:]

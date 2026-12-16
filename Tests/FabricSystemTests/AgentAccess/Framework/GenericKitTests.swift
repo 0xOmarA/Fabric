@@ -525,7 +525,6 @@ struct GenericKitTests {
         }
     }
 
-    /// The JSON view of `value`.
     private static func view(_ value: JSONValue) throws -> JSONView {
         try JSONDocument.parse(value.encoded()).root
     }
@@ -682,9 +681,7 @@ extension MCPScenario {
 /// How the witness test reads one room witness's fact: the tool declaring the gate, its arguments besides the
 /// conversation, the refusal the fact's false side gives and the answer its true side gives (`nil`: no refusal).
 private struct WitnessReading {
-    /// The witness.
     let witness: GateWitness
-    /// The tool called.
     let tool: String
     /// The arguments, the conversation added per room.
     let arguments: JSONObject
@@ -693,7 +690,6 @@ private struct WitnessReading {
     /// The refusal when the fact holds, the tool's own past its gates; `nil` when the call is not refused.
     let held: ToolCallRefusal?
 
-    /// A reading.
     init(witness: GateWitness, tool: String, arguments: JSONObject, refusal: ToolCallRefusal, held: ToolCallRefusal? = nil) {
         self.witness = witness
         self.tool = tool

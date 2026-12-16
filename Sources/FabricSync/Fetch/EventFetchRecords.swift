@@ -45,7 +45,6 @@ package enum RememberedFetch: Sendable, Equatable {
 
 /// What one fetch answered, before it is committed.
 enum FetchedOutcome: Sendable {
-    /// The event.
     case found(ReceivedEvent)
     /// The server does not have it in this room.
     case notFound

@@ -6,7 +6,6 @@ package import AppKit
 /// window. It lies over the window's content in a clear layer that closes it on any click outside the card and on
 /// Escape.
 package final class HealthDetailSurface: ProgrammaticView {
-    /// The card's width.
     package static let width: CGFloat = 320
     /// The text's inset in a Details… card.
     package static let padding: CGFloat = 16
@@ -15,7 +14,6 @@ package final class HealthDetailSurface: ProgrammaticView {
     /// The space between the card and the row, and the window's edges.
     package static let gap: CGFloat = 8
 
-    /// The card.
     package let card = NSView()
     /// The content's clip, in the card's corners.
     private let clip = NSView()

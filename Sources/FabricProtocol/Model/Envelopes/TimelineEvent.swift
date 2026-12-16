@@ -13,19 +13,15 @@ package import FabricJSON
 /// let events = try timeline.elements().map { TimelineEvent.decode($0, room: .container(room)) }
 /// ```
 package struct TimelineEvent: Sendable, Equatable {
-    /// The event ID.
     package let eventId: EventId
     /// The room the event belongs to.
     package let room: RoomId
-    /// The event type.
     package let type: EventType
-    /// The sender.
     package let sender: UserId
     /// `origin_server_ts`: the sending server's clock; evidence only, never an ordering key (Law 14).
     package let originServerTimestamp: ServerInstant
     /// Message or state event (`state_key` present).
     package let category: EventCategory
-    /// The content object.
     package let content: EventContentView
     /// `unsigned`, server-generated hints.
     package let unsigned: HintField<UnsignedData>

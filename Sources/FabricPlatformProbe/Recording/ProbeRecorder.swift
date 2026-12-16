@@ -92,6 +92,5 @@ enum ProbeRole: String, Codable, Equatable, CaseIterable {
     case agent
     /// The UI role stand-in, started by LaunchServices.
     case app
-    /// A one-shot probe.
     case oneShot
 }

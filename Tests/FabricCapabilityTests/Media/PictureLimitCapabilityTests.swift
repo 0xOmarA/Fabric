@@ -22,7 +22,6 @@ import UniformTypeIdentifiers
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PictureLimitCapabilityTests {
-    /// The kind of room.
     enum RoomKind: String, CaseIterable, Sendable, CustomStringConvertible {
         /// Plain media.
         case unencrypted

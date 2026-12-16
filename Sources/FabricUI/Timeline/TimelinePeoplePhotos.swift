@@ -156,7 +156,6 @@ nonisolated package struct PersonPhoto: Sendable, Hashable {
     /// The pixels it is decoded for.
     package let pixels: Int
 
-    /// A picture from its parts.
     package init(uri: MxcUri, pixels: Int) {
         self.uri = uri
         self.pixels = pixels

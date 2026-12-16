@@ -267,7 +267,6 @@ enum CryptoWriteKind: Sendable, CaseIterable {
     case markRetiring
     /// Publication of generated keys.
     case publishKeys
-    /// A private key.
     case storePrivateKey
     /// The identity gate confirmed.
     case confirmGate
@@ -300,7 +299,6 @@ struct PlannedTransaction: Sendable {
     /// How many outbound repository calls the transaction makes.
     var outboundWrites: Int { writes.map(\.kind.outboundCalls).reduce(0, +) }
 
-    /// A random transaction.
     static func random(using generator: inout SplitMix64, world: CryptoWorld) -> PlannedTransaction {
         let count = Int.random(in: 1...4, using: &generator)
         let writes = (0..<count).map { _ in

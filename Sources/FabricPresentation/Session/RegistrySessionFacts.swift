@@ -17,7 +17,6 @@ internal import Synchronization
 /// let model = SessionModel(account: key, facts: facts, removal: removal)
 /// ```
 nonisolated package struct RegistrySessionFacts: SessionFactsSource {
-    /// The account registry.
     private let registry: AccountRegistry
     /// EI's credential source.
     private let credentials: any CredentialSource
@@ -73,7 +72,6 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
         credentials.generationChanges(account)
     }
 
-    /// The process signals.
     package func processSignals() -> TrackedStream<ProcessSignal> {
         signals.incoming()
     }
@@ -183,7 +181,6 @@ nonisolated package final class RestrictionBoard: Sendable {
     }
 }
 
-/// What a `RestrictionBoard` holds.
 nonisolated private struct RestrictionBoardState: Sendable {
     /// What this process knows of each account.
     var reported: [AccountKey: RestrictionFact]

@@ -11,7 +11,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TypingModelTests {
-    /// The room.
     static let room = try! RoomId("!typing:example.org")
     /// Another room, whose join is a membership commit the model wakes on.
     static let other = try! RoomId("!other:example.org")
@@ -164,9 +163,7 @@ final class ScriptedEphemeral: EphemeralReading {
     }
 }
 
-/// What a `ScriptedEphemeral` holds.
 private struct ScriptedEphemeralState: Sendable {
-    /// The maps.
     var maps = EphemeralMaps()
     /// The replacement to make after the next snapshot.
     var replacement: ScriptedTypingReplacement?
@@ -178,7 +175,6 @@ private struct ScriptedEphemeralState: Sendable {
 
 /// A typing list to put in place after the next snapshot.
 private struct ScriptedTypingReplacement: Sendable {
-    /// The room.
     let room: RoomId
     /// Its new list.
     let users: [UserId]

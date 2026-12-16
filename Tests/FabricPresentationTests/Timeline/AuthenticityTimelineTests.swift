@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct AuthenticityTimelineTests {
-    /// The room.
     static let room = try! RoomId("!trust:example.org")
     /// A bridge bot that encrypts for the users it puppets.
     static let bridge = try! UserId("@bridge:example.org")
@@ -126,7 +125,6 @@ struct AuthenticityTimelineTests {
     enum UnauthenticatedSource: CaseIterable, Sendable {
         /// A key backup.
         case backup
-        /// A key file.
         case keyFile
         /// A device's forward.
         case forward

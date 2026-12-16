@@ -171,14 +171,12 @@ package struct ValidationTokens: Sendable {
 package enum ContactAddress: Sendable, Equatable {
     /// An email address, as typed.
     case email(String)
-    /// A phone number.
     case phone(PhoneNumber)
 }
 
 /// The homeserver's validation of an address being added, as the settings sheet holds it until the address is added
 /// or the user cancels: the address, the session the token request opened, and the `send_attempt` it was asked with.
 package struct ContactValidation: Sendable, Equatable {
-    /// The address.
     package let address: ContactAddress
     /// The validation session (its `submit_url` decides whether the user types a code or follows a link).
     package let session: ThreePidValidation

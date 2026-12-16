@@ -13,7 +13,6 @@ final class StageSeen: Sendable {
     /// The stage, once read.
     private let seen = Mutex<AccountStage?>(nil)
 
-    /// Records `stage`.
     func record(_ stage: AccountStage) {
         seen.withLock { $0 = stage }
     }

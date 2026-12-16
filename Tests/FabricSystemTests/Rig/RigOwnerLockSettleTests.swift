@@ -117,6 +117,5 @@ private enum ResumerSlotState {
     case empty
     /// The waiting task's resumer.
     case kept(TrackedResumer<Void, Never>)
-    /// Ended.
     case ended
 }

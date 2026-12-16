@@ -23,13 +23,11 @@ import Foundation
 /// homeserver's time from the `Date` headers of the answers (`ServerDateSender`), never from this Mac's clock
 /// (docs/TESTING.md 2): a backoff fires when the test advances the clocks by it, and a wait reads at the owner's commits.
 struct AdminOwner: Sendable {
-    /// The fixture.
     let fixture: EngineFixture
     /// The fenced writer.
     let writer: FencedWriter
     /// Reader snapshots.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
@@ -42,11 +40,8 @@ struct AdminOwner: Sendable {
     /// The sender every kind and the sync engine use: the recorder, with each answer's `Date` fed to the owner's
     /// homeserver clock.
     let sender: ServerDateSender
-    /// The inbox submitter.
     let submitter: InboxCommandSubmitter
-    /// The importer.
     let importer: CommandImporter
-    /// The inbox.
     let inbox: InboxWriter
     /// The account's staging folder.
     let staging: URL
@@ -182,7 +177,6 @@ struct AdminOwner: Sendable {
         return AdminSyncRun(stopSwitch: stop, task: task)
     }
 
-    /// The sync engine's parts over this owner.
     private func parts() -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: sender, bytes: CoordinatorBytes(coordinator: fixture.net.coordinator),
@@ -217,12 +211,10 @@ struct AdminOwner: Sendable {
         return IntentID(command.id)
     }
 
-    /// The repository over this owner.
     var repository: OutgoingRepository {
         OutgoingRepository(readers: readers, submissions: setup.submissions, inbox: .inbox(inbox))
     }
 
-    /// The outgoing row of `transaction`.
     func outgoing(_ transaction: TransactionId) async throws -> OutgoingLookup {
         try await read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }
     }
@@ -232,7 +224,6 @@ struct AdminOwner: Sendable {
         try await read { snapshot throws(StoreFailure) in try IntentRecords.payload(of: intent, as: SendRoomEventKind.self, in: snapshot) }
     }
 
-    /// The header of an intent.
     func intent(_ intent: IntentID) async throws -> IntentLookup<IntentHeader> {
         try await read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }
     }
@@ -276,9 +267,7 @@ struct AdminOwner: Sendable {
 
 /// The engines of one `running(_:)` scope.
 struct AdminRun: Sendable {
-    /// The owner.
     let owner: AdminOwner
-    /// The intent engine.
     let engine: IntentEngine
     /// The sync engine's run, absent when the scope runs with sync off.
     let sync: AdminSyncRun?
@@ -293,7 +282,6 @@ struct AdminRun: Sendable {
 
 /// A sync engine running as tracked work of the fixture's clocks.
 struct AdminSyncRun: Sendable {
-    /// Its stop.
     let stopSwitch: SyncStopSwitch
     /// Its task, whose value is the engine's end.
     let task: Task<Result<SyncStopReason, SyncEngineFailure>, Never>

@@ -194,7 +194,6 @@ struct GuestGateReading: Sendable, Equatable {
     }
 }
 
-/// The steps of the gate tests.
 enum GuestGateSteps {
     /// Bob, with keys up, makes an encrypted room the guest joins; the chat over `launch`.
     static func encryptedChat(of world: GuestWorld, launch: GuestLaunch) async throws -> GuestChat {
@@ -278,7 +277,6 @@ private enum GuestGateProbe: StoreQuery, AccountStatement {
     /// The code.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .gate: "SELECT gate FROM identity_binding WHERE id = 1"
@@ -299,7 +297,6 @@ private enum GuestOutboundProbe: StoreQuery, E2EEStatement {
     /// The value.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .counter: "SELECT next_key_counter FROM olm_account WHERE id = 1"

@@ -47,13 +47,9 @@ struct SummarySendQueueTests {
 enum SendQueueCase: String, CaseIterable, Sendable, CustomStringConvertible {
     /// No outgoing item.
     case none
-    /// A queued item.
     case queued
-    /// A queued and a sent item.
     case queuedAndSent
-    /// A queued and a blocked item.
     case queuedAndBlocked
-    /// A sending and a failed item.
     case sendingAndFailed
 
     /// The case's name.

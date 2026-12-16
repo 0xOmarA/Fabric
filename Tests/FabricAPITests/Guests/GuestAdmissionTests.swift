@@ -109,7 +109,6 @@ struct GuestAdmissionTests {
 
 /// One entry as the module and as the table state it.
 private struct ModuleEntry: Hashable, CustomStringConvertible {
-    /// The operation ID.
     let operation: String
     /// The `added-in` version, `nil` for none.
     let since: String?

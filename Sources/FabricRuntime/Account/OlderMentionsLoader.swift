@@ -120,7 +120,6 @@ package struct OlderMentionsPage: Sendable, Equatable {
     /// here (a test's scripted page).
     package let version: StoreVersion?
 
-    /// A page from its parts.
     package init(reported: Int, added: Int, next: OlderMentionsNext, version: StoreVersion? = nil) {
         self.reported = reported
         self.added = added

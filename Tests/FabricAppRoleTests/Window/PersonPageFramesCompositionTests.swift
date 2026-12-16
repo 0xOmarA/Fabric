@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PersonPageFramesCompositionTests {
-    /// Alice's photo.
     static let photo = "mxc://fabric.test/alice-face"
 
     /// What the details pane shows now: no page, or the page's picture and name.

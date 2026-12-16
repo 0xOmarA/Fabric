@@ -67,7 +67,6 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     /// Whether the process quits: once `yieldAll` ran, no loop acquires again, including the loop of an account whose
     /// `run(_:)` had not reached the coordinator yet.
     var phase = CoordinatorPhase.running
-    /// Ownership changes.
     let changes = TrackedFanOut<OwnershipChange>(buffering: .bufferingNewest(64))
     /// Which accounts this process may acquire and how their owners post (agent access 2.3, 2.4); every ownable
     /// account, posting as usual, until the process's standing says otherwise.
@@ -399,9 +398,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
 
 /// One account's ownership state as published.
 package struct OwnershipChange: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
-    /// Its new state.
     package let state: OwnershipState
 }
 

@@ -93,9 +93,7 @@ struct SyncEngineEvictionTests {
 
 /// The pagination of Alice's open timeline over the owner's writer, as the app wires it: pages decrypt what they place.
 struct EvictionPages: Sendable {
-    /// The controller.
     let controller: PaginationController
-    /// The owner.
     let owner: EngineOwner
 
     /// A controller over `owner` against `fixture`'s server.
@@ -159,10 +157,8 @@ enum EvictionTestCount: StoreQuery, E2EEStatement {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .sessions: "SELECT count(*) FROM inbound_megolm"
@@ -180,7 +176,6 @@ enum EvictionTestReceipt: SyncStatement {
     /// Room, user, event.
     typealias Bindings = Parameters<RoomNid, UserNid, EventNid>
 
-    /// The SQL.
     var sql: StaticString {
         """
         INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
@@ -189,7 +184,6 @@ enum EvictionTestReceipt: SyncStatement {
         """
     }
 
-    /// Marks `event` read by `account`.
     static func markRead(_ event: EventId, room: RoomId, account: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .interned(let reference) = try txn.lookup(event) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the read event is not stored"))

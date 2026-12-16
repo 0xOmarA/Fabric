@@ -73,7 +73,6 @@ enum DesignCorpusTemplate {
     }
 }
 
-/// What a template holds.
 enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
     /// Noor signed in through the window's form with her password, nothing seeded: the scenes whose surfaces read only
     /// her account (Settings, the scene's own checks).
@@ -210,7 +209,6 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
 /// are entered and left on the way (`DesignCorpus.seed(parts:entering:skipping:)`), the storage its account stores live
 /// on and how the cast establish their identities. Two scenes with the same recipe clone one template.
 struct CorpusRecipe: Sendable, Hashable {
-    /// The parts.
     let parts: [CorpusPart]
     /// Whether the render-time rows' states are entered and left once the store holds the rest.
     let entering: Bool
@@ -240,7 +238,6 @@ struct DesignTemplate: Sendable {
     let worlds: DesignWorlds
     /// The closed data root.
     let root: URL
-    /// The Keychain's items.
     let keychain: MemoryKeychain
     /// The namespace the items are under.
     let namespace: KeychainNamespace
@@ -273,7 +270,6 @@ enum CloneLaunch: Sendable {
 /// The template trait: builds the templates of `recipes` before the tests of the suite it marks run, once per process
 /// (`DesignCorpusTemplate`), so each of those tests is a clone, a launch and a settle and its time is the clone's.
 struct DesignTemplatesTrait: SuiteTrait, TestScoping {
-    /// The recipes.
     let recipes: [DesignTemplateRecipe]
 
     /// Scopes the suite as a whole, never a test of it.

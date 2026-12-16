@@ -39,10 +39,6 @@ package import FabricWork
 /// recorded them, read at each request) include v1.12 or later, `server_name` otherwise, and the spec-minimum
 /// `server_name` while they are not known. Every caller that joins or knocks (the directory, links, the invite bar, the
 /// successor and predecessor joins of a room upgrade) sends through this kind, so the rule holds on every path.
-///
-/// ```swift
-/// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds, route: .member, versions: StoredServerVersions(readers: readers)))
-/// ```
 package struct MembershipKind: IntentKind {
     /// `sync.membership`.
     package static let id = IntentKindID("sync.membership")
@@ -57,7 +53,6 @@ package struct MembershipKind: IntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.personsAct
     }
-    /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
     /// Version 2 adds a join's first message (`MembershipCommand`); version 1 payloads read unchanged, and a build that
     /// knows only version 1 never joins without sending it (backbone 4.2).
@@ -332,7 +327,6 @@ package struct MembershipKind: IntentKind {
 
 /// The steps of `sync.membership`.
 package enum MembershipStep: String, IntentStep {
-    /// The request.
     case request
 }
 
@@ -356,7 +350,6 @@ let memberMembershipQuery: some StoreQuery<Parameters<RoomNid, UserNid>, MemberM
 
 /// One `room_member.membership` column.
 struct MemberMembershipRow: Sendable, Equatable, SQLRowDecodable {
-    /// The membership.
     let membership: Membership
 
     /// Decodes column 0.
@@ -389,7 +382,6 @@ extension MembershipCommand: IntentPayload {}
 /// any other action, in a room not known to be encrypted, or when the room's history visibility is known to keep its
 /// history from new members (`HistorySharingRule`; the share would end without a bundle anyway).
 struct MembershipHandler: CommandHandler {
-    /// The payload.
     typealias Payload = MembershipCommand
     /// Creates the intents; its registry holds `MembershipKind` and, for a full account, `ShareHistoryKind`.
     let creator: IntentCreator

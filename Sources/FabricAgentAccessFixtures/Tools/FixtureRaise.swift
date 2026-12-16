@@ -21,7 +21,6 @@ enum FixtureRaise: QueryTool {
         /// Whether the submission is a kick instead, out of the raising rule's class.
         let misclassed: Bool
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:act:misclassed:), .account(\.account),
             Field("act", \.act, doc: "Whether to start a fixture run, which needs Read and Send.", default: false),
@@ -33,13 +32,11 @@ enum FixtureRaise: QueryTool {
         /// Whether the call submitted a run.
         let acted: Bool
 
-        /// The shape.
         static let shape = ObjectShape(Output.init(acted:), Field("acted", \.acted, doc: "Whether the call started a fixture run."))
     }
 
     /// The wire name.
     static let name: ToolName = "fixture_raise"
-    /// The title.
     static let title: StaticString = "Fixture Raise"
     /// What the model reads.
     static let description: ToolDescription = "Test fixture: reads, or with act starts a fixture run, which needs Read and Send."

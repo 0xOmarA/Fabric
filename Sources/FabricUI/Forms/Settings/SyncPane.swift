@@ -7,9 +7,7 @@ package import SwiftUI
 
 /// The words of Settings › Sync and of the window's sync status.
 nonisolated package enum SyncPageCopy {
-    /// The pane's name in the list.
     package static var pane: String { L10n.settingsPaneSync() }
-    /// The section's title.
     package static let section = "Message history"
     /// What the sync does, under the title.
     package static let description =
@@ -161,7 +159,6 @@ struct SyncPane: View {
     /// The Account pop-up with two or more accounts.
     let accountPicker: SettingsAccountPopUp?
 
-    /// The pane.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let accountPicker {
@@ -182,7 +179,6 @@ struct SyncPane: View {
 /// conversations are folded behind "Show complete conversations (n)". Try All Again sits beside the Failed heading when
 /// two or more failed.
 package struct SyncOverviewRows: View {
-    /// The overview.
     let overview: SyncPageOverview
     /// Try Again for the rooms given.
     let retry: ([RoomId]) -> Void
@@ -206,7 +202,6 @@ package struct SyncOverviewRows: View {
         _showsComplete = State(initialValue: showsComplete)
     }
 
-    /// The rows.
     package var body: some View {
         VStack(alignment: .leading, spacing: Self.groupGap) {
             VStack(alignment: .leading, spacing: Self.overallGap) {
@@ -258,12 +253,10 @@ package struct SyncOverviewRows: View {
 /// One conversation: its name and status (its share while in progress) on the first line; how much is on this Mac while
 /// it is in progress; the reason and Try Again when it failed. No row draws a bar: the page's one bar is the overall line's.
 struct SyncConversationRow: View {
-    /// The conversation.
     let conversation: SyncPageConversation
     /// Try Again for it.
     let retry: () -> Void
 
-    /// The row.
     var body: some View {
         let failure: SyncPageFailure? = if case .failed(let reason) = conversation.state { reason } else { nil }
         let inProgress = SyncPageGroup(conversation.state) == .inProgress

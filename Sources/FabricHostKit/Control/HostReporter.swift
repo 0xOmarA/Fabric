@@ -62,7 +62,6 @@ struct HostReporter: Sendable {
         return data
     }
 
-    /// The name of a state.
     static func stateName(_ state: OwnershipState) -> String {
         switch state {
         case .observing: "observing"
@@ -78,12 +77,10 @@ private struct HostEventSink: AccountReportSink {
     /// Where events go.
     let output: HostOutput
 
-    /// An `ownership` event.
     func ownershipChanged(_ change: OwnershipChange) async {
         output.event("ownership", HostReporter.describe(account: change.account, state: change.state))
     }
 
-    /// A `health` event.
     func healthChanged(_ snapshot: HealthSnapshot) async {
         HostReporter.reportHealth(snapshot, to: output)
     }

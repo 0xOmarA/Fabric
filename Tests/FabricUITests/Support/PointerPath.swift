@@ -44,7 +44,6 @@ final class PointerPath {
     let order: Order
     /// Where the pointer is, in window coordinates; nil before its first move.
     private(set) var location: CGPoint?
-    /// The areas that hold the pointer.
     private var inside: Set<AreaKey> = []
 
     /// A pointer in `window`, outside it until it first moves.

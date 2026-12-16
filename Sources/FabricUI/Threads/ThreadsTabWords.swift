@@ -6,10 +6,6 @@ package import Foundation
 /// The words of a Threads tab card's head (DESIGN.md C54, Slack's Threads view): who took part in the thread, as
 /// Slack says them under the conversation's name ("Greg Taylor and you", `threads/028`; "derek, Mary Clare, and 11
 /// others", `threads/032`). The names are the members' names in the room, read with the card.
-///
-/// ```swift
-/// let line = ThreadsTabWords.people(card.people, withYou: card.withYou, locale: locale)
-/// ```
 nonisolated package enum ThreadsTabWords {
     /// A card's people: their names (the user ID while a member has none), "you" last when the account took part, and
     /// past three, the first two names and how many more ("Ava Chen, Ben Ortiz, and 4 others"); "Just you" when the

@@ -10,25 +10,17 @@ package import SwiftUI
 
 /// The sentences of an account's form (3.24.2 to 3.24.4).
 nonisolated package enum AccountFormCopy {
-    /// Profile.
     package static let profile = "Profile"
     /// Name.
     package static let name = "Name"
-    /// Matrix ID.
     package static let matrixID = "Matrix ID"
-    /// Online status.
     package static let onlineStatus = "Online status"
     /// Show when I'm online.
     package static let showOnline = "Show when I'm online"
-    /// Its help.
     package static let showOnlineHelp = "When this is off, people see you as offline."
-    /// Time zone.
     package static let timeZone = "Time zone"
-    /// Share my time zone.
     package static let shareTimeZone = "Share my time zone"
-    /// Its help.
     package static let shareTimeZoneHelp = "People see your local time in your details."
-    /// Email and phone.
     package static let emailAndPhone = "Email and phone"
     /// The empty card.
     package static let noEmailOrPhone = "No email or phone"
@@ -42,13 +34,10 @@ nonisolated package enum AccountFormCopy {
     package static let addEmailTitle = "Add email address"
     /// The phone sheet's title.
     package static let addPhoneTitle = "Add phone number"
-    /// The email field's label.
     package static let emailAddress = "Email address"
     /// The phone sheet's country pop-up.
     package static let country = "Country"
-    /// The phone number field's label.
     package static let phoneNumber = "Phone number"
-    /// The code field's label.
     package static let code = "Code"
     /// The code page's line.
     package static func codeSent(to address: String) -> String {
@@ -78,13 +67,9 @@ nonisolated package enum AccountFormCopy {
     }
     /// The existing challenge remains visible while the server resends it.
     package static let resendingContact = "Resending…"
-    /// Resend Code.
     package static let resendCode = "Resend Code"
-    /// Resend Email.
     package static let resendEmail = "Resend Email"
-    /// Resend Text.
     package static let resendText = "Resend Text"
-    /// Verify.
     package static let verify = "Verify"
     /// A code that is not the one sent.
     package static let wrongCode = "That code isn't right."
@@ -113,13 +98,10 @@ nonisolated package enum AccountFormCopy {
     package static let contactsLoading = "Reading your email addresses and phone numbers…"
     /// The card when the list could not be read.
     package static let contactsFailed = "Fabric couldn't read your email addresses and phone numbers."
-    /// Try Again.
     package static let tryAgain = "Try Again"
-    /// Password.
     package static let password = "Password"
     /// Change Password….
     package static let changePassword = "Change Password…"
-    /// Account.
     package static let account = "Account"
     /// Manage Account….
     package static let manageAccount = "Manage Account…"
@@ -135,17 +117,11 @@ nonisolated package enum AccountFormCopy {
     package static let createAccount = "Create Account…"
     /// The guest's line under Create Account….
     package static let guestLine = "With a full account you can also set a photo and a status, add email and phone, and block people."
-    /// Server.
     package static let server = "Server"
-    /// Identity server.
     package static let identityServer = "Identity server"
-    /// Its description.
     package static let identityServerDescription = "Used to find people, and to let people find you, by email address or phone number."
-    /// Ask When Needed.
     package static let askWhenNeeded = "Ask when needed"
-    /// None.
     package static let none = "None"
-    /// The Account pop-up's label.
     package static let accountPopUp = "Account"
 
     /// The help line of a server-managed name.
@@ -219,9 +195,7 @@ nonisolated package enum AccountFormCopy {
         "Change your password, email and phone, or deactivate your account, on \(server)'s website."
     }
 
-    /// The Status field's label.
     package static let status = "Status"
-    /// The Status field's placeholder.
     package static let statusPlaceholder = "Add a status"
     /// The Status field's help while Show when I'm online is off.
     package static let statusNeedsOnline = "To update your status, turn on “\(showOnline)” in Settings."
@@ -265,11 +239,8 @@ nonisolated package enum AccountFormCopy {
     package static let needsFullAccount = "This needs a full account."
     /// The Change Password sheet's title.
     package static let changePasswordTitle = "Change password"
-    /// Current Password.
     package static let currentPassword = "Current password"
-    /// New Password.
     package static let newPassword = "New password"
-    /// Verify Password.
     package static let verifyPassword = "Verify password"
     /// The help line under New Password (client-server `_index.md` "Password management").
     package static let passwordHelp = "Use at least 8 characters with upper- and lower-case letters, a number and a symbol."
@@ -279,7 +250,6 @@ nonisolated package enum AccountFormCopy {
     package static let passwordsDiffer = "The passwords don't match."
     /// The sheet's end.
     package static let passwordChanged = "Your password was changed."
-    /// A password change that failed.
     package static let passwordFailed = "Fabric couldn't change your password."
 
     /// A password change that failed, then why: what the server said when it refused and gave a reason (C-426: the
@@ -295,11 +265,8 @@ nonisolated package enum AccountFormCopy {
     static func serverSaid(_ words: String) -> String {
         "The server said: \u{201C}\(words)\u{201D}"
     }
-    /// Cancel.
     package static let cancel = "Cancel"
-    /// Continue.
     package static let continueTitle = "Continue"
-    /// Done.
     package static let done = "Done"
 
     /// The parts a new password still needs, as a sentence ("Add a number and a symbol.").
@@ -325,7 +292,6 @@ nonisolated package enum AccountFormRow: Sendable, Hashable {
     case photo
     /// Show when I'm online.
     case showOnline
-    /// The Status field.
     case status
     /// Share my time zone.
     case timeZone
@@ -336,7 +302,6 @@ nonisolated package enum AccountFormRow: Sendable, Hashable {
 /// A write of the form that failed: the row, why, what Try Again does (nothing when asking again gets the same
 /// answer), and the attempt it was, so the row draws its stored value again after each failure.
 nonisolated package struct AccountFormFailure: Sendable, Hashable {
-    /// The row.
     package let row: AccountFormRow
     /// Why, ending with a period.
     package let sentence: String
@@ -345,7 +310,6 @@ nonisolated package struct AccountFormFailure: Sendable, Hashable {
     /// The failure's number.
     package let attempt: Int
 
-    /// A failure of its parts.
     package init(row: AccountFormRow, sentence: String, retry: AccountFormAction?, attempt: Int) {
         self.row = row
         self.sentence = sentence
@@ -426,7 +390,6 @@ nonisolated package enum ContactsCard: Sendable, Hashable {
 /// What an account's form shows (3.24.2, 3.24.4), read by the composition from the account's profile, presence,
 /// contacts and server facts. A row whose value is nil is absent.
 nonisolated package struct AccountFormFacts: Sendable, Equatable {
-    /// The account.
     package var account: SettingsAccount
     /// The server's name ("example.org").
     package var server: String
@@ -546,7 +509,6 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case savePhoto(ProfilePhotoCrop)
     /// The Photo sheet's Cancel: nothing is uploaded.
     case closePhotoSheet
-    /// Remove Photo.
     case removePhoto
     /// Set the status message; empty clears it.
     case setStatus(String)
@@ -628,7 +590,6 @@ nonisolated package enum ContactChangesShown: Sendable, Hashable {
 nonisolated package enum ContactKind: Sendable, Hashable {
     /// An email address.
     case email
-    /// A phone number.
     case phone
 }
 
@@ -636,7 +597,6 @@ nonisolated package enum ContactKind: Sendable, Hashable {
 nonisolated package enum ContactEntry: Sendable, Hashable {
     /// An email address, as typed.
     case email(String)
-    /// A phone number in `country`.
     case phone(country: String, number: String)
 }
 
@@ -656,7 +616,6 @@ nonisolated package enum ContactSheetState: Sendable, Hashable {
     case entering(ContactKind, problem: String?)
     /// The validation is being asked for.
     case sending(ContactKind)
-    /// The code page for `address`.
     case enterCode(ContactKind, address: String, problem: String?)
     /// The code page remains while the server checks the submitted code.
     case verifying(ContactKind, address: String)
@@ -843,7 +802,6 @@ package final class AccountFormModel {
 /// Account Information (3.24.2): profile, online status, time zone, email and phone, password, and the account-ending
 /// buttons; a guest's form has Create Account…, Name, Matrix ID, Show when I'm online and Remove Guest Account….
 struct AccountInformationTab: View {
-    /// The form.
     let model: AccountFormModel
     /// The window's navigation, whose focus request the Status field takes.
     let settings: SettingsModel?
@@ -851,7 +809,6 @@ struct AccountInformationTab: View {
     /// The rows standing in for addresses while the list is read (C-282).
     static let placeholderRows = ["placeholder-1", "placeholder-2"]
 
-    /// The tab.
     var body: some View {
         let facts = model.facts
         let guest = facts.account.isGuest
@@ -1098,7 +1055,6 @@ package struct StatusFieldRow: View {
         _draft = State(initialValue: start)
     }
 
-    /// The row.
     package var body: some View {
         LabeledFormRow(
             style: .field, label: PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText)),
@@ -1148,23 +1104,17 @@ package struct StatusFieldRow: View {
 /// "Sign out of your other devices" (off by default), Cancel and Continue, enabled once the fields are filled and New
 /// and Verify match; then "Your password was changed." and Done.
 package struct ChangePasswordSheet: View {
-    /// The form.
     let model: AccountFormModel
 
-    /// The sheet over `model`.
     package init(model: AccountFormModel) {
         self.model = model
     }
-    /// Current Password.
     @State private var current = ""
-    /// New Password.
     @State private var new = ""
-    /// Verify Password.
     @State private var verify = ""
     /// Sign out of your other devices.
     @State private var signOutOthers = false
 
-    /// The sheet.
     package var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
         let sending = state == .sending
@@ -1266,10 +1216,8 @@ extension ProfilePhotoLook {
 /// Server Settings (3.24.4): the server's name, selectable, then the identity server section when the account may use
 /// one.
 struct ServerSettingsTab: View {
-    /// The form.
     let model: AccountFormModel
 
-    /// The tab.
     var body: some View {
         let facts = model.facts
         VStack(alignment: .leading, spacing: 0) {

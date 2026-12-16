@@ -47,14 +47,12 @@ package struct ServerSupport: Sendable, Equatable {
 
 /// One way to contact a server's administrators.
 package struct SupportContact: Sendable, Equatable {
-    /// The contact's role.
     package let role: SupportRole
     /// The Matrix user to write to, when the contact has one.
     package let user: UserId?
     /// The email address to write to, when the contact has one.
     package let email: String?
 
-    /// A contact from its parts.
     package init(role: SupportRole, user: UserId?, email: String?) {
         self.role = role
         self.user = user

@@ -30,7 +30,6 @@ package struct RecentEmojiContent: JSONCodable, Sendable, Hashable {
 
 /// One entry of the recent-emoji list.
 package struct RecentEmoji: JSONCodable, Sendable, Hashable {
-    /// The emoji.
     package var emoji: String
     /// How often the emoji was used, as the schema allows it and with the text it was written in.
     package var total: RecentEmojiTotal
@@ -78,7 +77,6 @@ package struct RecentEmoji: JSONCodable, Sendable, Hashable {
 package struct RecentEmojiTotal: JSONCodable, Sendable, Hashable, Comparable {
     /// The largest total the schema allows: 2^53 - 1.
     package static let largest: Int64 = 9_007_199_254_740_991
-    /// The total of an emoji used once.
     package static let once = RecentEmojiTotal(exactly: 1)
 
     /// The number as written.
@@ -250,10 +248,8 @@ package enum InviteDefaultAction: OpenStringEnum {
     /// An action a later spec adds.
     case unknown(String)
 
-    /// The known actions.
     package static var knownCases: [InviteDefaultAction] { [.block] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .block: "block"
@@ -413,7 +409,6 @@ package struct DummyContent: JSONCodable, Sendable, Hashable {
     /// Members of the content, kept verbatim.
     package var extensions: JSONObject
 
-    /// A dummy content.
     package init(extensions: JSONObject = JSONObject()) {
         self.extensions = extensions
     }

@@ -76,7 +76,6 @@ struct CallSettlementFacts: Sendable, Equatable {
 
 /// The parts of a call's invite the reduction and the record read.
 struct InviteFacts: Sendable, Equatable {
-    /// The invite event.
     let event: EventNid
     /// Its sender, the caller.
     let sender: UserNid
@@ -100,7 +99,6 @@ struct InviteFacts: Sendable, Equatable {
 enum InviteeFacts: Sendable, Equatable {
     /// No `invitee`.
     case anyMember
-    /// The own user.
     case ownUser
     /// Another user, with their integer when the store has interned them.
     case anotherUser(UserNid?)
@@ -125,7 +123,6 @@ enum InviteeFacts: Sendable, Equatable {
 
 /// The running state of a reduction over one call's rows in order.
 private struct EventTally {
-    /// The caller's party.
     private let caller: PartyKey
     /// Valid answers in order.
     private(set) var answers: [CallEventRow] = []
@@ -164,7 +161,6 @@ private struct EventTally {
 
 /// A user and party compared the way the reduction compares senders.
 private struct PartyKey {
-    /// The user.
     let user: UserNid
     /// The party, absent for version 0.
     let party: CallPartyID?

@@ -174,7 +174,6 @@ nonisolated package struct MenuCardViewport {
     /// Whether a row belongs to the pinned head.
     private func isPinnedHead(_ row: CGRect) -> Bool { pinnedHeadEnd.map { row.maxY <= $0 + 0.5 } ?? false }
 
-    /// Whether the list scrolls.
     package var scrolls: Bool { overflow > 0 }
 
     /// Whether rows lie above the visible part of the list at `offset`.

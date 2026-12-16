@@ -8,7 +8,6 @@ nonisolated package enum FirstRunStep: Sendable, Hashable, CaseIterable {
     case notify
     /// Run in the Background: explains the Login Items step before macOS asks; a numbered page of its own.
     case loginItems
-    /// Done.
     case done
 }
 
@@ -23,7 +22,6 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
     package let hasIdentityWithOtherDevices: Bool
     /// Whether the account has recovery (key backup with secret storage).
     package let hasRecovery: Bool
-    /// Whether the account is a guest.
     package let isGuest: Bool
     /// Whether another device of the account can verify this one: Use Another Device is offered only then.
     package let canAskAnotherDevice: Bool
@@ -31,7 +29,6 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
     /// Mac. Keep Your Messages Safe is offered only then; elsewhere it could only fail.
     package let canSetUpRecovery: Bool
 
-    /// A plan for `user`.
     package init(
         user: String, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false, canAskAnotherDevice: Bool = true,
         canSetUpRecovery: Bool = true

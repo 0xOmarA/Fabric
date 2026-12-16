@@ -7,7 +7,6 @@ internal import FabricSQLite
 /// row; no row therefore means the job is complete (it can never mean "not started", because the start is
 /// part of the step's own transaction).
 package struct MigrationJobProgress: Sendable, Hashable {
-    /// The job.
     package let job: DataMigrationJobID
     /// Where the next chunk starts.
     package let cursor: MigrationCursor

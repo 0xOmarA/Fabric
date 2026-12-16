@@ -32,7 +32,6 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     private let scheduler: any FrameScheduling
     /// The locale texts are formatted in.
     private let locale: Locale
-    /// Opens a message.
     private let open: (Destination) -> Void
     /// Marks a conversation read.
     private let markRead: (RoomId) -> Void
@@ -44,7 +43,6 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     private var emptyState: ContentStateView?
     /// The failure of a first read, in the rows' place, or above the rows kept.
     private var failure: InlineNoticeView?
-    /// The groups shown.
     package private(set) var model: UnreadGroupsModel?
     /// The lines the table shows.
     package private(set) var entries: [Entry] = []
@@ -90,7 +88,6 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         view = pane
     }
 
-    /// Shows `model`'s groups.
     package func show(_ model: UnreadGroupsModel) {
         self.model = model
         entries = []

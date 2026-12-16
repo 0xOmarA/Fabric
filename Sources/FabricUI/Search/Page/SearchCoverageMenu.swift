@@ -7,10 +7,6 @@ internal import FabricStrings
 /// 2026-11-22, where the link did nothing): every incomplete conversation of the scope, complete, under a header saying
 /// why and a line saying what happens or what the person can do, each conversation an item that opens it. The
 /// conversations still downloading come first, as the note's sentences do.
-///
-/// ```swift
-/// let menu = SearchCoverageMenu.make(facts.incomplete, remedies: remedies, now: now, calendar: calendar, locale: locale, target: self, action: #selector(open(_:)))
-/// ```
 @MainActor
 package enum SearchCoverageMenu {
     /// The menu of `incomplete`, each item's `representedObject` its `RoomId`, sending `action` to `target`; the waiting

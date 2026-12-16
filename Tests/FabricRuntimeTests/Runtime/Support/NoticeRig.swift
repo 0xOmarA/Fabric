@@ -68,7 +68,6 @@ struct NoticeRig: Sendable {
         return app
     }
 
-    /// Reports `problem` for the account from `source`.
     func report(_ problem: DeliveryProblem, from source: HealthSource) async {
         await unit.environment.board.report(.problem(problem), from: source, account: account.key)
     }
@@ -78,7 +77,6 @@ struct NoticeRig: Sendable {
         await unit.environment.board.report(.clear, from: source, account: account.key)
     }
 
-    /// The account's notice identifier.
     var identifier: NotificationIdentifier {
         get throws {
             try NotificationIdentifier.health(.account(account.key))
@@ -98,7 +96,6 @@ struct NoticeRig: Sendable {
 
 /// The noticer of a restarted agent and its `agent.sqlite`.
 struct RestartedAgent: Sendable {
-    /// The noticer.
     let noticer: HealthNoticer
     /// Its `agent.sqlite`.
     let store: AgentStatusStore

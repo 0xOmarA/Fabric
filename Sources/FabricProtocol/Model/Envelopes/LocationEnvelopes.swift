@@ -7,13 +7,9 @@ package import FabricJSON
 /// Only `type`, `state_key`, `sender` and `content` are read; servers before v1.16 sent more, which is
 /// ignored. Unsigned and unverifiable: it is used only until real state is available (DC 9.2).
 package struct StrippedStateEvent: Sendable, Equatable {
-    /// The event type.
     package let type: EventType
-    /// The state key.
     package let stateKey: StateKey
-    /// The sender.
     package let sender: UserId
-    /// The content object.
     package let content: EventContentView
 }
 
@@ -31,9 +27,7 @@ extension StrippedStateEvent: JSONDecodable {
 /// An ephemeral room event (`m.typing`, `m.receipt`): type and content, room from the container (spec
 /// sync `ephemeral`).
 package struct EphemeralEvent: Sendable, Equatable {
-    /// The event type.
     package let type: EventType
-    /// The content object.
     package let content: EventContentView
 }
 
@@ -50,7 +44,6 @@ extension EphemeralEvent: JSONDecodable {
 package struct AccountDataEvent: Sendable, Equatable {
     /// The event type (`m.push_rules`, `m.direct`, `m.fully_read`, ...).
     package let type: EventType
-    /// The content object.
     package let content: EventContentView
 }
 
@@ -66,11 +59,8 @@ extension AccountDataEvent: JSONDecodable {
 /// A to-device event as delivered by sync: sender, type and content (spec `send_to_device.md`; EI 1.16
 /// interprets the content through the crypto wire models).
 package struct ToDeviceEvent: Sendable, Equatable {
-    /// The sender.
     package let sender: UserId
-    /// The event type.
     package let type: EventType
-    /// The content object.
     package let content: EventContentView
 }
 
@@ -91,7 +81,6 @@ package struct PresenceEvent: Sendable, Equatable {
     package let sender: UserId
     /// The event type (`m.presence`).
     package let type: EventType
-    /// The content object.
     package let content: EventContentView
 }
 

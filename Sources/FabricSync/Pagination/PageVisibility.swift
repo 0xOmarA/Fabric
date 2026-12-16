@@ -10,10 +10,6 @@ internal import FabricProtocol
 /// for history: the demand keeps paging until enough rows that render were added or its budget ends
 /// (timeline mode 7, PERF-08). Everything else counts, including state events and undecryptable messages,
 /// which render as rows.
-///
-/// ```swift
-/// let added = placed.filter(PageVisibility.rendersAsRow).count
-/// ```
 enum PageVisibility {
     /// Whether `event` renders as a row of its own in main.
     static func rendersAsRow(_ event: TimelineEvent) -> Bool {

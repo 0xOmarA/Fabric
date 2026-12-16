@@ -132,7 +132,6 @@ package protocol ApplicationOpening: Sendable {
 /// `NSWorkspace.openApplication(at:configuration:completionHandler:)` with the configuration's `openConfiguration()`,
 /// an external wait on `platform.openApplication` (backbone 3.7): LaunchServices answers it, not a tracked task.
 package struct WorkspaceOpener: ApplicationOpening {
-    /// The opener.
     package init() {}
 
     /// Opens `bundle` through `NSWorkspace`.
@@ -175,7 +174,6 @@ package struct LaunchConfiguration: Sendable, Equatable {
     package let instance: InstanceChoice
     /// `activates`.
     package let activation: ActivationChoice
-    /// The launch arguments.
     package let arguments: [String]
     /// The variables set in the launched process: the window-screen request and signpost switch of `environment`
     /// (`LaunchForwarding`) and its suite run's settings (`LaunchdJobRegistration.forwarded(from:)`).
@@ -192,7 +190,6 @@ package struct LaunchConfiguration: Sendable, Equatable {
         }
     }
 
-    /// The configuration as `NSWorkspace` takes it.
     package func openConfiguration() -> NSWorkspace.OpenConfiguration {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = instance == .newInstance

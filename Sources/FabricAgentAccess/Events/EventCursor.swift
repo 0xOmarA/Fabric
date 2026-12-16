@@ -12,7 +12,6 @@ package struct EventPosition: Sendable, Hashable, TokenState {
     /// The last sequence read.
     package let seq: Int64
 
-    /// A position.
     package init(epoch: ArrivalEpoch?, seq: Int64) {
         self.epoch = epoch
         self.seq = seq

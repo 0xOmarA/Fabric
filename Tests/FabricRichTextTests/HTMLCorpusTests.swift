@@ -23,7 +23,6 @@ struct HTMLCorpusTests {
         var testDescription: String { rule }
     }
 
-    /// The corpus.
     static let corpus: [Case] = [
         Case(rule: "text is a paragraph", html: "plain text", golden: #"p("plain text")"#),
         Case(rule: "b and strong are bold", html: "<b>bold</b> and <strong>strong</strong>", golden: #"p(b("bold") " and " b("strong"))"#),

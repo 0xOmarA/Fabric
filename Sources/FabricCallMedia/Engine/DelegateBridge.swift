@@ -146,7 +146,6 @@ enum PeerIceState: Sendable, Equatable {
 enum ReportedIceState: Sendable, Equatable {
     /// Not reported (`new`).
     case notReported
-    /// Reported as this state.
     case reported(IceConnectionState)
 }
 

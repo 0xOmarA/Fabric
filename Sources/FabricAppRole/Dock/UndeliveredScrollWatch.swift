@@ -20,11 +20,8 @@ final class UndeliveredScrollWatch: FrameClient {
     private let scheduler: any FrameScheduling
     /// The re-arms after the model's rows change, on a later main-actor turn.
     private let tasks = ModelTasks()
-    /// The window's timeline.
     private let timeline: TimelineViewController
-    /// The room.
     private let room: RoomId
-    /// The message's row.
     private let row: TimelineRowID
     /// Called once the row is scrolled to.
     private let scrolled: () -> Void

@@ -28,10 +28,6 @@ package import FabricStore
 /// - a redaction applied marks `redactions` at `.event(room, target)` (`RedactionCascade`);
 /// - an outgoing reaction or edit that is inserted, changed or deleted marks `outgoing` at
 ///   `.event(room, target)`; a `.room` scope recomputes the targets of the room's current outgoing items.
-///
-/// ```swift
-/// let registry = try ProjectionRegistry([RelationsIndex(ownUser: account, plaintext: payloads), ...])
-/// ```
 package struct RelationsIndex: Projection {
     /// `RelationsIndex`.
     package static let name = ProjectionName("RelationsIndex")

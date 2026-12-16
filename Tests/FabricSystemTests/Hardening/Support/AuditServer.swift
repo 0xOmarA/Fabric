@@ -83,7 +83,6 @@ final class AuditServer: Sendable {
 
 /// `AuditServer`'s state behind a lock its routes share.
 private final class AuditLedger: Sendable {
-    /// The state.
     let state = Mutex(AuditServerState())
 }
 

@@ -71,7 +71,6 @@ nonisolated package struct LogoutProgress: Sendable, Equatable {
     /// The journal step the registry holds.
     package let step: LogoutStep
 
-    /// The progress at `step`.
     package init(step: LogoutStep) {
         self.step = step
     }

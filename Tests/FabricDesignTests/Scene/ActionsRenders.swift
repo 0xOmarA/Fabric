@@ -263,7 +263,6 @@ struct ActionsRenders {
 
 /// What the actions run produced.
 struct ActionsRun {
-    /// The renders.
     let outputs: [RenderOutput]
     /// The rows the thread card's timeline showed.
     let threadRows: Int

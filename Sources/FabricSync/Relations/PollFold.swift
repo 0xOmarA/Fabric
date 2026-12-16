@@ -29,10 +29,6 @@ package import FabricStore
 ///
 /// Each answer names its voters, the latest counted response first and the account's queued vote ahead of them, which
 /// the card's faces and Poll Details show (DESIGN C44).
-///
-/// ```swift
-/// let read = try PollFold(ownUser: account, plaintext: payloads).tally(of: poll, in: snapshot, power: capabilities.powerReading)
-/// ```
 package struct PollFold: Sendable {
     /// The account's user, whose own vote is reported.
     private let ownUser: UserId
@@ -206,7 +202,6 @@ package struct PollTally: Sendable, Equatable {
     package let undecrypted: Int
     /// Whether the poll has ended.
     package let state: PollState
-    /// The user's vote as the poll shows it.
     package let ownVote: OwnPollVote
 
     /// A tally from its parts; `PollFold` builds them, tests build the tally they expect.
@@ -286,7 +281,6 @@ package struct PollTally: Sendable, Equatable {
 
 /// The voters of one answer.
 package struct PollAnswerVotes: Sendable, Equatable {
-    /// The answer's ID.
     package let answerID: String
     /// How many counted responses selected it.
     package let voters: Int
@@ -304,7 +298,6 @@ package struct PollAnswerVotes: Sendable, Equatable {
 
 /// Whether a poll is still open.
 package enum PollState: Sendable, Equatable {
-    /// Open.
     case open
     /// Ended by this end event of the poll's sender or of a member who may redact others' events.
     case ended(by: EventId)
@@ -345,7 +338,6 @@ struct PendingPollVote: Sendable, Equatable {
         case failed
     }
 
-    /// Its transaction.
     let transaction: TransactionId
     /// The selections it sends.
     let selections: [String]
@@ -355,9 +347,7 @@ struct PendingPollVote: Sendable, Equatable {
 
 /// The type and content object an event shows to the fold.
 private struct PollContentView {
-    /// The type.
     let type: String
-    /// The content object.
     let view: JSONView
 }
 
@@ -387,7 +377,6 @@ private enum PollEventKind: Equatable {
     /// Any other type.
     case other
 
-    /// The kind of an event type.
     init(type: String) {
         switch type {
         case "m.poll.start", "org.matrix.msc3381.poll.start": self = .start
@@ -414,7 +403,6 @@ private let pollReferenceQuery: some HotQuery<EventNid, PollReferenceRow> = Sync
 private struct PollReferenceRow: SQLRowDecodable {
     /// The referencing event.
     let relating: EventNid
-    /// Whether its sender is ignored.
     let ignoredSender: Bool
 
     /// Decodes `relating_nid, ignored`.
@@ -438,11 +426,8 @@ private let ownQueuedResponseQuery: some HotQuery<Parameters<RoomNid, EventNid>,
 
 /// One queued response.
 private struct QueuedResponseRow: SQLRowDecodable {
-    /// Its transaction.
     let transaction: TransactionId
-    /// Its phase.
     let phase: OutgoingPhaseCode
-    /// Its sealed content.
     let content: SealedBlob
 
     /// Decodes `txn_id, phase, content`.

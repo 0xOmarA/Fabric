@@ -228,7 +228,6 @@ final class ScriptedEphemeralServer: SingleAttemptRequestSender {
 
 /// One typing request as the server received it.
 struct ServedTyping: Sendable, Equatable {
-    /// The room.
     let room: RoomId
     /// `typing`.
     let typing: Bool
@@ -256,9 +255,7 @@ private struct EphemeralServerState {
 
 /// A definitive rejection the server answers with.
 private struct EphemeralRefusal {
-    /// The error.
     let kind: MatrixErrorKind
-    /// The status.
     let status: Int
 }
 

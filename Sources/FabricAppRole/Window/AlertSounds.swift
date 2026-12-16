@@ -13,7 +13,6 @@ package enum AlertSound: Sendable, Equatable {
 /// test or a suite bundle (`SilentAlertSounds`, which records what would have played), so no test makes a sound.
 @MainActor
 package protocol AlertSounding: AnyObject {
-    /// Plays `sound`.
     func play(_ sound: AlertSound)
 }
 

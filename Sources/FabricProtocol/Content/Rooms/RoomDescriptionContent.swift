@@ -8,7 +8,6 @@ package struct RoomNameContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A room name.
     package init(name: String, extensions: JSONObject = JSONObject()) {
         self.name = name
         self.extensions = extensions
@@ -38,7 +37,6 @@ package struct RoomTopicContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A topic.
     package init(topic: String, richTopic: TopicBlock? = nil, extensions: JSONObject = JSONObject()) {
         self.topic = topic
         self.richTopic = richTopic
@@ -76,7 +74,6 @@ package struct TopicBlock: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A topic block.
     package init(text: [TextContentBlock]? = nil, extensions: JSONObject = JSONObject()) {
         self.text = text
         self.extensions = extensions
@@ -101,7 +98,6 @@ package struct TopicBlock: JSONCodable, Sendable, Hashable {
 package struct TextContentBlock: JSONCodable, Sendable, Hashable {
     /// The MIME type; `text/plain` when absent.
     package var mimeType: String?
-    /// The text.
     package var body: String
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
@@ -139,7 +135,6 @@ package struct RoomAvatarContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// An avatar.
     package init(url: MxcUri? = nil, info: MediaInfo? = nil, extensions: JSONObject = JSONObject()) {
         self.url = url
         self.info = info
@@ -172,7 +167,6 @@ package struct CanonicalAliasContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A canonical alias.
     package init(alias: RoomAlias? = nil, altAliases: [RoomAlias]? = nil, extensions: JSONObject = JSONObject()) {
         self.alias = alias
         self.altAliases = altAliases
@@ -254,7 +248,6 @@ package struct TombstoneContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A tombstone.
     package init(body: String, replacementRoom: RoomId, extensions: JSONObject = JSONObject()) {
         self.body = body
         self.replacementRoom = replacementRoom

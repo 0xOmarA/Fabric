@@ -12,7 +12,6 @@ enum FixtureTally: QueryTool {
         /// The account; optional with one granted account.
         let account: AccountRef?
 
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 
@@ -21,14 +20,12 @@ enum FixtureTally: QueryTool {
         /// The rooms, in the room list's order.
         let conversations: [FixtureTalliedRoom]
 
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(conversations:), Field("conversations", \.conversations, doc: "Each conversation the account can see, with its unread messages."))
     }
 
     /// The wire name.
     static let name: ToolName = "fixture_tally"
-    /// The title.
     static let title: StaticString = "Fixture Tally"
     /// What the model reads.
     static let description: ToolDescription = "Test fixture: counts the unread messages of each conversation the account can see."
@@ -50,12 +47,10 @@ enum FixtureTally: QueryTool {
 
 /// One room of `fixture_tally`'s answer.
 package struct FixtureTalliedRoom: ToolOutput, Hashable {
-    /// The room.
     package let conversation: RoomId
     /// Its room-total unread messages, absent until Fabric has counted them.
     package let unread: Int64?
 
-    /// The shape.
     package static let shape = ObjectShape(
         FixtureTalliedRoom.init(conversation:unread:), Field("conversation", \.conversation, doc: "The conversation."),
         Field("unread", \.unread, doc: "Its unread messages, absent until Fabric has counted them."))

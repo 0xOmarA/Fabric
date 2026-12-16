@@ -125,7 +125,6 @@ struct StateWriteGateCase: Sendable, CustomTestStringConvertible {
     /// A member on a server advertising only v1.1.
     static let memberOnOne = StateWriteGateCase(access: .member, versions: ["v1.1"], offered: true)
 
-    /// The account's access.
     let access: TokenAccess
     /// The versions the server advertises.
     let versions: [String]

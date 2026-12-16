@@ -9,11 +9,8 @@ import Testing
 /// A ring's Answer and a missed call's Call Back do what their names say (PN 1.8.7): each opens the UI with a URL that
 /// carries its action, so the window answers the call or places one; a click on the same notification only opens it.
 struct CallButtonResponseTests {
-    /// The account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// The ring's destination.
     static let ring = NotificationDestination(account: account, target: .call(room: try! RoomNid(7), invite: try! EventNid(42)))
-    /// The missed call's destination.
     static let missed = NotificationDestination(account: account, target: .callBack(room: try! RoomNid(7)))
 
     /// Answer activates the ring's answer, Call Back the missed call's call back, and the clicks open as before.

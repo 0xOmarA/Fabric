@@ -34,7 +34,6 @@ internal import os
 /// session.show(room, anchor: .around(event), thread: .main)
 /// ```
 package final class AccountSession {
-    /// The account's surface.
     package let surface: AccountSurface
     /// The directory keeps its search field and results while the person visits other panes in this session.
     var directoryPage: DirectoriesPageController?
@@ -69,9 +68,7 @@ package final class AccountSession {
     private let storedSignIn: ObservedValue<SignInMethod>
     /// The window's shared parts.
     private let services: SessionServices
-    /// The room list.
     package let list: RoomListViewController
-    /// The room list's model.
     package let listModel: RoomListModel
     /// The account-wide Threads badge, which follows unread totals across sidebar scopes.
     private var threadHighlightBadge: LiveQuery<ThreadHighlightBadgeDefinition>?
@@ -90,7 +87,6 @@ package final class AccountSession {
     package let sidebar: SessionSidebarController
     /// The Room menu's commands on the account.
     package let actions: RoomActions
-    /// The account's calls.
     package let calls: AccountCalls
     /// A late call result to tell the user when they return to the conversation that asked for it.
     var pendingCallMessages: [RoomId: String] = [:]
@@ -98,9 +94,7 @@ package final class AccountSession {
     package let alerts: NotificationSettingsBackend
     /// The account's verification flows and their sheets.
     package let verifications: AccountVerifications
-    /// The account's Settings panes.
     package let settings: AccountSettings
-    /// The account's health banner.
     package let health: AccountHealthBanner
     /// Says each refused change of the person's settings no pane follows in the health footer, and takes it off its
     /// document's lane.
@@ -166,9 +160,7 @@ package final class AccountSession {
     package var peekOpen: (RoomId, OpenOrigin) -> Void = { _, _ in }
     /// Opens a link chosen in the rail peek card's list; the window sets it.
     package var peekOpenLink: (SidebarLink) -> Void = { _ in }
-    /// The migration progress of the account.
     private var migration: MigrationProgressModel?
-    /// The room shown.
     package private(set) var shown = ShownRoom.none {
         didSet { shownChanged() }
     }
@@ -2668,13 +2660,11 @@ package struct SessionContext {
 package enum ShownCallPeer: Equatable {
     /// Not read yet, or no room is shown.
     case unknown
-    /// Read for this room.
     case known(RoomId, CallPeer)
 }
 
 /// The room a session shows.
 package enum ShownRoom {
-    /// None.
     case none
     /// This room, its timeline model and its composer.
     case room(RoomId, TimelineModel, ComposerController)
@@ -2682,11 +2672,9 @@ package enum ShownRoom {
 
 /// The main window's parts every session uses.
 package struct SessionServices {
-    /// The window's frame scheduler.
     package let scheduler: any FrameScheduling
     /// Access to saved sidebar disclosures for each account on this Mac.
     package let sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)?
-    /// The window's timeline controller.
     package let timeline: TimelineViewController
     /// The window's content pane.
     package let pane: RoomPaneController
@@ -2823,16 +2811,12 @@ package final class EventShownWatch: FrameClient {
     private let scheduler: any FrameScheduling
     /// The re-arms after a focus change, on a later main-actor turn.
     private let tasks = ModelTasks()
-    /// The window's timeline.
     private let timeline: TimelineViewController
-    /// The room.
     private let room: RoomId
-    /// The event.
     private let event: EventId
     /// Called once when the row is shown, with the event shown.
     private let shown: (EventId) -> Void
 
-    /// A watch for `event` of `room` in `timeline`.
     package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping (EventId) -> Void) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -2898,12 +2882,7 @@ package final class EventShownWatch: FrameClient {
 /// The DMs and Mentions views are account-wide, so the Home view's scope and filter are put aside when another view is
 /// chosen and given back when Home is chosen again; choosing Home while it is shown returns the scope to the whole
 /// account and keeps the filter. A space chosen in any view becomes the Home view's scope and shows the Home view.
-///
-/// ```swift
-/// let filter = session.listView.choose(.home, showing: session.listModel.filter)
-/// ```
 package final class SessionListView {
-    /// The view shown.
     package private(set) var tab = RailTab.home
     /// The Home view's filter while another view is shown.
     package private(set) var home = RoomListFilter.all
@@ -2947,7 +2926,6 @@ package final class SessionListView {
 
 /// A held new conversation and the names of its people, as one read gives them.
 private struct HeldConversationLine: Sendable {
-    /// The held conversation.
     let held: HeldConversation
     /// Its people's names, in its order.
     let names: [String]

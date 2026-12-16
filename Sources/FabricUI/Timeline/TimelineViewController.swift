@@ -36,7 +36,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     package lazy var tileAnimations = environment.animationTime.map { time in
         TileAnimationContext(time: time, options: environment.options, surroundings: .system)
     }
-    /// The scroll view.
     package let scrollView: NSScrollView = TimelineScrollView()
     /// The transcript's scroller, shown only while the person scrolls or rests the pointer on it (`TimelineScroller`).
     package let scroller = TimelineScroller(frame: .zero)
@@ -55,7 +54,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     package internal(set) var isLiveScrolling = false
     /// The frame asked for when the clock's minute turns while a thread shows a time of the past hour.
     private var minuteTick: ModelTask?
-    /// The table.
     package let table = TimelineTableView()
     /// Build each glass jump control only when this timeline has something to jump to.
     private(set) var jumpPills: [JumpPillKind: NewMessagesCapsule] = [:]
@@ -277,7 +275,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
     let tasks: ModelTasks
-    /// The timeline shown.
     package private(set) var model: TimelineModel?
     /// Whether the rows are reported to the attention publisher: not while another tab of the conversation card covers
     /// them (Threads, Pins or Files, DESIGN.md 3.7.3), when nothing of the timeline is on screen to be seen.
@@ -1654,7 +1651,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         rowHeightsChanged()
     }
 
-    /// The configuration of the row at `index`.
     func configuration(at index: Int) -> TimelineRowConfiguration? {
         guard displayed.indices.contains(index), let model, let proposed = layoutWidth else {
             return nil
@@ -2435,7 +2431,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
 /// The table's data and row views.
 extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
-    /// The rows shown.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         displayed.count
     }
@@ -2541,7 +2536,6 @@ package struct TimelineEnvironment {
     package let scheduler: any FrameScheduling
     /// Row text measurement and preparation.
     package let textLayout: TimelineTextLayout
-    /// The attention publisher of the window.
     package let publisher: AttentionPublisher
     /// Which of the window's timelines this one is for the publisher: the conversation card's history, or the thread
     /// card's thread, whose seen rows the receipt gate receipts in that thread (PN 1.11.3, `threading.md`).
@@ -2582,7 +2576,6 @@ package struct TimelineEnvironment {
     /// The link previews of the rows (ES 1.5.8), when previews are shown; without it no row asks for one.
     package let previews: TimelineLinkPreviews?
 
-    /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
@@ -2686,7 +2679,6 @@ nonisolated enum JobState {
 nonisolated enum MeasuredWidth: Equatable {
     /// None yet.
     case none
-    /// This width.
     case width(LayoutWidth)
 }
 

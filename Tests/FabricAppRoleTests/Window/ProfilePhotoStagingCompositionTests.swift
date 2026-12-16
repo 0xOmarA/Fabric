@@ -168,9 +168,7 @@ struct PhotoParts {
     let operations: OwnerOperations
     /// The account's `staging/profile-photo/` folder.
     let staging: ProfilePhotoStaging
-    /// The account's readers.
     let readers: ReaderPool
-    /// The account's feed.
     let feed: ChangeFeed
 
     /// The parts of `open`'s shown account.

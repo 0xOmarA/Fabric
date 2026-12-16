@@ -13,11 +13,8 @@ package import FabricRuntime
 /// try await anchor.stage(mac, for: account)
 /// ```
 package actor KeychainGrantAnchorWriter: GrantAnchorWriting {
-    /// The Keychain.
     private let backend: any KeychainBackend
-    /// The item.
     private let item: KeychainItemName
-    /// The item's reader.
     private let reader: KeychainGrantAnchor
 
     /// The writer of the anchor `item` in `backend`.
@@ -58,7 +55,6 @@ package actor KeychainGrantAnchorWriter: GrantAnchorWriting {
         try write(entries)
     }
 
-    /// Deletes the item.
     package func deleteAll() throws(GrantAnchorFailure) {
         let status = backend.delete(item)
         switch status.outcome {

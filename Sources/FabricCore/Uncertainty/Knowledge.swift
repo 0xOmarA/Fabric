@@ -4,10 +4,6 @@
 /// `.unknown(.notReportedByServer)`, never zero; a locked Keychain is `.unavailable(.locked)`, never
 /// "no key". Repository queries, credential and secret reads, capability and crypto-state lookups return
 /// this (or a specific enum) instead of an `Optional` (lint L3).
-///
-/// ```swift
-/// let age = Knowledge<EventAge>.unknown(.notReportedByServer)
-/// ```
 package enum Knowledge<Value: Sendable>: Sendable {
     /// Observed from an authoritative source.
     case known(Value)
@@ -49,7 +45,6 @@ package enum UnknownReason: Sendable, Hashable {
 
 /// Why a source could not answer.
 package enum Unavailability: Sendable, Hashable {
-    /// Locked.
     case locked
     /// Needs user interaction not allowed here.
     case interactionRequired

@@ -209,7 +209,6 @@ struct ChannelPushTests {
 
     /// One step of the kinds test.
     private enum Step: Sendable {
-        /// An `EventTrigger`.
         case trigger(EventTrigger)
         /// bob's display name, then his message in the plain room.
         case displayNameThenGroupMessage

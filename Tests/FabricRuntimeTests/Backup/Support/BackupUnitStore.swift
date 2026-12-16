@@ -8,7 +8,6 @@ import Foundation
 /// row counts no merge could produce quickly: the rows are complete except for a ratchet that is never opened
 /// (version changes and eligibility read no ratchet).
 struct BackupUnitStore {
-    /// The bound store.
     let bound: BoundStore
 
     /// A fresh bound store holding `sessions` sessions of one room, each marked as held by `generation` (or

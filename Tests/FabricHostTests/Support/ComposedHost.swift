@@ -167,7 +167,6 @@ extension ComposedHost {
 struct RunningHost {
     /// The host's control lines.
     let controller: HostController
-    /// The runtime.
     let runtime: ProcessRuntime
     /// The runtime's run.
     let task: Task<Void, Never>
@@ -246,7 +245,6 @@ final class CapturedLines: OutputSink {
 
 /// What a `CapturedLines` holds.
 private struct CapturedState {
-    /// The lines.
     var lines: [JSONValue] = []
     /// The last command id.
     var lastID: Int64 = 0

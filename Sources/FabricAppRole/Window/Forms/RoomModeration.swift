@@ -24,7 +24,6 @@ internal import os
 nonisolated package struct RoomModeration: Sendable {
     /// The account's user, whose power the capabilities read.
     private let user: UserId
-    /// The account's commands.
     private let commands: any CommandSubmitter
     /// The account's reader pool, where the room's rules are read.
     private let readers: ReaderPool
@@ -104,7 +103,6 @@ nonisolated package enum ModerationFailure: Error, Sendable, Equatable {
 /// Room Settings › Moderation's Unban (DESIGN 3.18.8): `sync.membership` unban on the room's lane, queued offline as
 /// well, refused before queueing when the room's rules deny it.
 nonisolated package struct RoomUnbanner: RoomUnbanning {
-    /// The account's moderation.
     private let moderation: RoomModeration
 
     /// The unbanner of the account `moderation` submits for.
@@ -132,7 +130,6 @@ nonisolated package struct RoomUnbanner: RoomUnbanning {
 /// in (`leave` after a removal or an unban, `ban` after a ban). The window checks the rules before it submits, so the
 /// membership it waits for is not the one the person had (a banned person is never removed, a joined one never unbanned).
 nonisolated package struct MemberMembershipLanded: CommandEffect {
-    /// The room.
     let room: RoomId
     /// The person moderated.
     let member: UserId

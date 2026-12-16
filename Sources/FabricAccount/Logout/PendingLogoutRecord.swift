@@ -43,9 +43,7 @@ package struct PendingLogoutRecord: Sendable, Equatable, CustomReflectable {
 
 /// An identity server token the server logout also ends (`POST /_matrix/identity/v2/account/logout`), best effort.
 package struct IdentityLogoutTarget: Sendable, Equatable {
-    /// The identity server.
     package let server: IdentityServerURL
-    /// Its token.
     package let token: IdentityAccessToken
 
     /// The token `token` at `server`.
@@ -81,12 +79,10 @@ extension EndableSession {
 package struct OAuthEnding: Sendable, Equatable {
     /// The session persisted at sign-in: the client ID and the revocation endpoint.
     package let session: OAuthSession
-    /// The access token.
     package let access: AccessToken
     /// The refresh token, when the server issued one.
     package let refresh: RefreshTokenGrant
 
-    /// An ending of `session` with its tokens.
     package init(session: OAuthSession, access: AccessToken, refresh: RefreshTokenGrant) {
         self.session = session
         self.access = access

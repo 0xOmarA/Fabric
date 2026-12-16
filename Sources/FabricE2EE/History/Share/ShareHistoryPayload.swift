@@ -21,7 +21,6 @@ package struct ShareHistoryPayload: IntentPayload {
     /// How far the bundle got.
     package let stage: ShareHistoryStage
 
-    /// A payload from its parts.
     package init(room: RoomId, invitee: UserId, stage: ShareHistoryStage) {
         self.room = room
         self.invitee = invitee
@@ -134,7 +133,6 @@ package struct BuiltBundle: Sendable, Equatable {
     package let withheld: Int
 }
 
-/// An uploaded bundle.
 package struct UploadedBundle: Sendable, Equatable {
     /// Where it lives.
     package let url: MxcUri

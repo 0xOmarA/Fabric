@@ -12,7 +12,6 @@ import Testing
 /// every row written after its snapshot.
 @Suite(.scratchDirectory)
 struct SearchFileOutboxTests {
-    /// The room.
     static let room = TestIDs.room("outbox")
 
     /// The search file's write fails on a full disk at its first WAL write: the store's commit stands, its outbox row

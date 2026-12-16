@@ -205,7 +205,6 @@ private struct DownloadRun {
 /// A file of known bytes whose prefixes dispatch I/O reads back as dispatch data objects, one buffer each, so a test
 /// can join several into the discontiguous `NSData` URLSession delivers.
 private struct RegionFile {
-    /// The file.
     private let url: URL
     /// The bytes it holds.
     private let content: [UInt8]

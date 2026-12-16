@@ -105,11 +105,9 @@ struct BreakerIntegrationTests {
 /// The test's stand-in for EI's device tracker: every 30 s of the coordinator's clock it queries the keys of
 /// alice and, when the breaker admits it, of a user on the dead server, and reports the server's outcome.
 struct KeyTracker: Sendable {
-    /// The fixture.
     let fixture: NetFixture
     /// The dead server.
     let dead: ServerName
-    /// Its user.
     let deadUser: String
 
     /// Runs `ticks` batches, 30 s apart, and returns what each did.

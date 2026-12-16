@@ -56,7 +56,6 @@ package actor AccessGrantWriter: StepAnswerRecording {
 
     /// The module.
     private let registry: AgentAccessRegistry
-    /// The anchor.
     private let anchor: any GrantAnchorWriting
     /// The accounts' keys.
     private let sealing: any AccountSealingSource

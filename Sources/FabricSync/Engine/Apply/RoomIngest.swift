@@ -24,7 +24,6 @@ internal import FabricWork
 /// A bootstrap chunk takes the same path with snapshot semantics: newer stream keys win, own membership is never
 /// changed, its timeline merges only where it overlaps events already in main, and nothing is quarantined.
 struct RoomIngest {
-    /// The account.
     let account: UserId
     /// EI's ingest.
     let crypto: CryptoIngest
@@ -311,7 +310,6 @@ extension ApplyDelivery {
         }
     }
 
-    /// The trace of the response.
     var trace: TraceID {
         switch self {
         case .stream(let response): response.trace
@@ -334,7 +332,6 @@ extension RoomEncryption {
 
 /// A member index change as EI's transition.
 extension MemberChange {
-    /// The transition.
     var transition: MembershipTransition {
         MembershipTransition(user: user, before: before.presence, after: after.presence)
     }
@@ -342,7 +339,6 @@ extension MemberChange {
 
 /// A member index state as EI's presence.
 extension MemberIndexState {
-    /// The presence.
     var presence: MemberPresence {
         switch self {
         case .absent: .absent

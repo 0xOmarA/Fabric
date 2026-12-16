@@ -12,9 +12,7 @@ enum CommandRunner {
     struct Output: Sendable, Equatable {
         /// The exit status.
         let status: Int32
-        /// Standard output.
         let standardOutput: String
-        /// Standard error.
         let standardError: String
 
         /// Standard output and standard error, for failure messages.
@@ -84,9 +82,7 @@ enum CommandRunner {
 
 /// One of the two output streams of a command.
 private enum CommandStream: Sendable, Hashable {
-    /// Standard output.
     case standardOutput
-    /// Standard error.
     case standardError
 }
 
@@ -124,7 +120,6 @@ private final class CommandCollection: Sendable {
         }
     }
 
-    /// Records the end of `stream`.
     func end(_ stream: CommandStream) {
         complete { $0.ended.insert(stream) }
     }
@@ -156,7 +151,6 @@ private final class CommandCollection: Sendable {
 
     /// A completion taken out of the state to be called outside the lock.
     private struct Completion {
-        /// What to call.
         let call: @Sendable (CommandRunner.Output) -> Void
         /// What to call it with.
         let output: CommandRunner.Output

@@ -8,7 +8,6 @@ import FabricTestTime
 /// batches (some limited, leaving gaps), gap fills, the account's receipts (some naming events still in a
 /// gap), other users' receipts and late decryptions. A failing case reproduces from its seed.
 struct UnreadScript {
-    /// The room.
     static let room = try! RoomId("!scripted:example.org")
 
     /// The store.
@@ -29,7 +28,6 @@ struct UnreadScript {
         return script
     }
 
-    /// A script from its parts.
     private init(fixture: UnreadFixture, random: SplitMix64) {
         self.fixture = fixture
         self.random = random
@@ -177,7 +175,6 @@ struct UnreadScript {
 
 /// The counts of a room as comparable shapes.
 struct ShapeSet: Sendable, Equatable {
-    /// The total.
     let total: CountShape
     /// The main timeline.
     let main: CountShape
@@ -192,14 +189,11 @@ struct ShapeSet: Sendable, Equatable {
 struct CountShape: Sendable, Equatable {
     /// Counted events.
     let unread: Int
-    /// Those that notify.
     let notify: Int
-    /// Those that highlight.
     let highlight: Int
     /// Exact, or a lower bound with its causes.
     let certainty: CertaintyShape
 
-    /// A shape from its parts.
     init(unread: Int, notify: Int, highlight: Int, certainty: CertaintyShape) {
         self.unread = unread
         self.notify = notify
@@ -238,12 +232,9 @@ enum CertaintyShape: Sendable, Equatable {
 
 /// A cause without its gap ID.
 enum CauseShape: Sendable, Hashable {
-    /// A gap.
     case gap
     /// The own receipt is not loaded.
     case ownReceiptUnknown
-    /// Undecryptable events.
     case undecryptable(Int)
-    /// Rules changed.
     case rulesChanged
 }

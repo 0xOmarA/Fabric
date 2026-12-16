@@ -41,12 +41,9 @@ enum InteropCoordinator {
 
 /// One account at one homeserver.
 private struct OneInteropAccount: AccountEndpoints {
-    /// The account.
     let account: AccountKey
-    /// Its homeserver.
     let homeserver: HomeserverURL
 
-    /// The homeserver of the account.
     func homeserver(of account: AccountKey) async -> HomeserverLookup {
         account == self.account ? .found(homeserver) : .notRegistered
     }
@@ -54,7 +51,6 @@ private struct OneInteropAccount: AccountEndpoints {
 
 /// A token that never changes.
 private struct FixedInteropToken: CredentialSource {
-    /// The token.
     let token: AccessToken
 
     /// The token at the initial generation.

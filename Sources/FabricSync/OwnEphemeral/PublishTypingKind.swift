@@ -23,7 +23,6 @@ package import FabricWork
 package struct PublishTypingKind: IndependentIntentKind {
     /// `sync.typing`.
     package static let id = IntentKindID("sync.typing")
-    /// Typing is best effort.
     package static let profile = RetryProfile.bestEffort
     /// The first step.
     package static let initialStep = PublishTypingStep.prepare
@@ -37,7 +36,6 @@ package struct PublishTypingKind: IndependentIntentKind {
     /// How long the server shows the user as typing after a `typing: true`, in the wire's milliseconds (DC 12.1).
     package static let serverTimeoutMilliseconds: Int64 = 10_000
 
-    /// The account's user.
     private let account: UserId
     /// The account the requests are sent for.
     private let accountKey: AccountKey
@@ -158,12 +156,10 @@ package struct PublishTypingKind: IndependentIntentKind {
 ///
 /// JSON form `{"room": id, "frozen"?: {"typing": bool, "revision": n}}`.
 package struct PublishTypingPayload: IntentPayload {
-    /// The room.
     package let room: RoomId
     /// The frozen request, after `prepare`.
     package let request: TypingRequest
 
-    /// A payload from its parts.
     package init(room: RoomId, request: TypingRequest) {
         self.room = room
         self.request = request
@@ -214,7 +210,6 @@ package struct FrozenTyping: Sendable, Hashable, JSONCodable {
     /// The revision of `typing_outbox` it was read at.
     package let revision: OutboxRevision
 
-    /// A frozen state from its parts.
     package init(typing: OwnTyping, revision: OutboxRevision) {
         self.typing = typing
         self.revision = revision

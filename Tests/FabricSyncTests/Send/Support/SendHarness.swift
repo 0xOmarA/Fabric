@@ -41,7 +41,6 @@ struct SendHarness {
     let writer: FencedWriter
     /// Reader snapshots.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
@@ -51,7 +50,6 @@ struct SendHarness {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
-    /// The inbox.
     let inbox: InboxWriter
     /// This process's echoes.
     let submissions: OutgoingSubmissions
@@ -371,7 +369,6 @@ struct SendHarness {
         try await read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }
     }
 
-    /// The content of `transaction`'s row.
     func content(_ transaction: TransactionId) async throws -> JSONObject? {
         try await read { snapshot throws(StoreFailure) -> JSONObject? in
             guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot) else {
@@ -381,7 +378,6 @@ struct SendHarness {
         }
     }
 
-    /// The header of an intent.
     func intent(_ intent: IntentID) async throws -> IntentLookup<IntentHeader> {
         try await read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }
     }
@@ -399,7 +395,6 @@ struct SendHarness {
         return world
     }
 
-    /// The repository over this harness.
     var repository: OutgoingRepository {
         OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox))
     }
@@ -415,12 +410,10 @@ struct SendHarness {
         try await readers.read(body).value
     }
 
-    /// A text message into the room.
     static func text(_ body: String) throws -> SendRoomEventCommand {
         SendRoomEventCommand(room: room, transaction: .generate(), eventType: try EventType("m.room.message"), content: content(body))
     }
 
-    /// A text content.
     static func content(_ body: String) -> JSONObject {
         JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))])
     }
@@ -440,7 +433,6 @@ enum SendProjections {
 /// An intent engine a harness started on its manual clocks (`runUntilQuiescent()`), with the waits registered for the
 /// intents the test watches.
 struct SendRun {
-    /// The engine.
     let engine: IntentEngine
     /// The watched intents' waits, in the order the test named them.
     let watches: [IntentWatch]

@@ -102,13 +102,11 @@ struct FieldTests {
 final class OffscreenShell {
     /// The window, deferred and never ordered in.
     let window: NSWindow
-    /// The display options.
     let options: DisplayOptionsSource
     /// The shared field state.
     let state: FieldState
     /// The field.
     let field: FieldView
-    /// The list wash.
     let wash: ListWashView
     /// The conversation card.
     let card: FloatingCardView
@@ -148,11 +146,9 @@ final class OffscreenShell {
 /// A card's 200 rows in a scroll view, scrolled one row at a time.
 @MainActor
 final class RowsScroller {
-    /// The scroll view.
     let scrollView: NSScrollView
     /// How many rows were scrolled to.
     private(set) var scrolled = 0
-    /// The row count.
     let rows: Int
 
     /// `rows` 28 pt rows in a scroll view filling `host`.
@@ -193,7 +189,6 @@ enum WashStep: CaseIterable {
     /// Expanded back to 260 pt.
     case expand
 
-    /// Applies the step to the shell.
     @MainActor
     func apply(to shell: OffscreenShell) {
         switch self {

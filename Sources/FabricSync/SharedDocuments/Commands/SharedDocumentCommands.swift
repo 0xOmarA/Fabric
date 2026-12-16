@@ -26,10 +26,8 @@ package struct EditSharedDocumentCommand: CommandPayload {
         edit.minimumPayloadVersion
     }
 
-    /// The edit.
     package let edit: KeyedDocumentEdit
 
-    /// A command for `edit`.
     package init(_ edit: KeyedDocumentEdit) {
         self.edit = edit
     }

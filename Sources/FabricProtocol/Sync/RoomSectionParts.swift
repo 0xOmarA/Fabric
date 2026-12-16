@@ -95,7 +95,6 @@ package struct PartitionedArray: Sendable, Equatable {
 
 /// The partitioned arrays of one room member, by path.
 struct PartitionedArrays {
-    /// The arrays.
     private let arrays: [IndexedArray]
 
     /// The partitioned arrays of a member.

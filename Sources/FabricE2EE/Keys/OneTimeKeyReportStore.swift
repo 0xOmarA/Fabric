@@ -4,10 +4,6 @@ package import FabricStore
 /// The repository of `otk_report` (EI 1.5, 1.13): the last authoritative count of unclaimed one-time keys on
 /// the server, where it came from, and whether a confirmation was already asked for in the current streak of
 /// responses that omit the count.
-///
-/// ```swift
-/// try OneTimeKeyReportStore.record(count, source: .uploadResponse, confirmation: .none, in: &txn)
-/// ```
 package enum OneTimeKeyReportStore {
     /// The report as `source` sees it.
     package static func report<Source: CryptoStateSource & ~Copyable>(

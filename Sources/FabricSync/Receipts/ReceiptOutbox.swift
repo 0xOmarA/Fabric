@@ -31,9 +31,7 @@ enum ReceiptOutbox {
 
 /// The key of one outbox row.
 struct OutboxKey: Sendable, Hashable {
-    /// The room.
     let room: RoomNid
-    /// The marker kind.
     let kind: OwnMarkerKind
     /// The thread (unthreaded for the fully-read marker).
     let scope: ReceiptScope

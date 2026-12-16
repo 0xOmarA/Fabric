@@ -53,7 +53,6 @@ enum SyntheticContent {
         return String(text.prefix(digits))
     }
 
-    /// The words messages are made of.
     private static let words = [
         "ledger", "harbour", "signal", "paper", "window", "river", "orbit", "copper", "lantern", "field",
         "market", "anchor", "ember", "quiet", "bridge", "garden", "thread", "marble", "compass", "meadow",

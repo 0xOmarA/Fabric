@@ -65,7 +65,6 @@ import Testing
     /// The tones the pacer reported refused, each report in order.
     @MainActor
     final class Reports {
-        /// The reports.
         var refused: [[DialTone]] = []
     }
 

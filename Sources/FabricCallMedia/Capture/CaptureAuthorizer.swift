@@ -91,9 +91,7 @@ package struct CaptureAuthorizer: Sendable {
 /// A capture device whose access the system grants: the microphone or the camera. Screens are not among them,
 /// so no screen-recording preflight or request can be written (CR-W14-17 (1)).
 package enum CaptureDevice: Sendable, Hashable {
-    /// The microphone.
     case microphone
-    /// The camera.
     case camera
 
     /// The capture source a failure about this device names.
@@ -138,7 +136,6 @@ package enum CaptureAuthorization: Sendable, Hashable {
 
 /// The user's answer to an access prompt.
 package enum AccessAnswer: Sendable, Hashable {
-    /// Access granted.
     case granted
     /// Access refused.
     case denied

@@ -82,7 +82,6 @@ final class HandFrameSource: FrameSource {
 
 /// The launch milestones, in order.
 final class RecordedMilestones: LaunchRecording {
-    /// The milestones.
     private let recorded = Mutex<[String]>([])
 
     /// None yet.
@@ -139,7 +138,6 @@ final class ScriptedFiles: FileChoosing {
         chosen(nil)
     }
 
-    /// The scripted picture.
     func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         pictureAsks += 1
         chosen(picture)
@@ -184,7 +182,6 @@ final class RecordedBrowser: WebAuthSessionStarting {
 /// The questions of the window's commands, each answered as the test set it beforehand and recorded.
 @MainActor
 final class ScriptedPrompts: WindowPrompting {
-    /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
     /// The address the user types into the composer's Add Link, keeping the words the prompt starts with; nil cancels.
     var linkAddress: String?
@@ -382,12 +379,10 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
 /// Mac the test runs on has on (DESIGN.md 3.32.6: announcements go out only while VoiceOver runs).
 @MainActor
 final class VoiceOverRunning: ScreenReaderStatus {
-    /// Running.
     var state: ScreenReaderState {
         .running
     }
 
-    /// VoiceOver running.
     init() {}
 }
 
@@ -415,7 +410,6 @@ final class ActiveApplication: AppActivitySource {
     /// Always active.
     init() {}
 
-    /// Active.
     var current: AppActivity {
         .active
     }
@@ -441,7 +435,6 @@ final class RefusingCallMedia: CallMediaMaking {
 
 /// A media engine that refuses to prepare a session; every other call concerns a session it never made.
 final class RefusingCallEngine: CallMediaEngine {
-    /// An engine.
     init() {}
 
     /// Refuses.
@@ -555,12 +548,10 @@ final class NoPickedScreens: ScreenContentChoices {
 
 /// This Mac, with fixed answers.
 struct FixedHost: HostIdentitySource {
-    /// A fixed host UUID.
     func hostUUID() throws(HostIdentityError) -> HostUUID {
         try HostUUID(bytes: Array(repeating: 0x15, count: 16))
     }
 
-    /// A fixed boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x51, count: 16))
     }

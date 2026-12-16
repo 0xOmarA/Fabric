@@ -14,7 +14,6 @@ package struct MediaRequest: Sendable, Hashable {
     /// The largest original video fetched to make a poster.
     package static let videoPosterByteLimit: Int64 = 25_000_000
 
-    /// The resource.
     package let key: MediaResourceKey
     /// Why the view shows it, which picks the cache pools.
     package let role: MediaRole
@@ -28,7 +27,6 @@ package struct MediaRequest: Sendable, Hashable {
     /// lower of the two (`demandNow`).
     package let limitNow: DownloadLimitNow?
 
-    /// A request.
     package init(
         key: MediaResourceKey, role: MediaRole, target: MediaTarget, priority: RequestPriority, demand: MediaDemand, limitNow: DownloadLimitNow? = nil
     ) {
@@ -107,7 +105,6 @@ package struct MediaConsumer: Sendable, Hashable {
     /// A random identity.
     let id: UUID
 
-    /// A new consumer.
     package init() {
         id = UUID()
     }

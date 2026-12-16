@@ -367,7 +367,6 @@ struct HoverScene {
         window.rowViews().values.first { $0.convert($0.bounds, to: nil).contains(point) }?.item
     }
 
-    /// The row view of `item`.
     func row(_ item: TimelineItem) -> TimelineRowView? {
         window.rowViews().values.first { $0.item?.id == item.id }
     }

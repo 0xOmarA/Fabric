@@ -44,21 +44,16 @@ package protocol TokenState: Sendable, JSONCodable {}
 /// the account, the use (the tool and the token's purpose) and the store identity, so a token of another client,
 /// account, tool or store, or a tampered one, never opens: the caller answers `cursor_invalid`.
 package struct AccessTokens: Sendable {
-    /// The client.
     private let client: ClientKey
-    /// The account.
     private let account: AccountKey
-    /// The keys.
     private let keys: AccountAccessKeys
 
-    /// The tokens of `client` on `account`.
     package init(client: ClientKey, account: AccountKey, keys: AccountAccessKeys) {
         self.client = client
         self.account = account
         self.keys = keys
     }
 
-    /// Seals `state` for `use`.
     package func seal<State: TokenState>(_ state: State, for use: TokenUse) throws(ToolError) -> SealedToken {
         do {
             return try SealedToken.seal(Data(state.jsonValue().encoded()), keyBytes: keys.token, binding: binding(use), prefix: use.prefix)

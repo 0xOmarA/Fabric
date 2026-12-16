@@ -47,7 +47,6 @@ nonisolated package enum SlackFocus {
     package static let edge = ComponentSlackFocus.edge
     /// The halo outside the focus edge.
     package static let halo = ComponentSlackFocus.halo
-    /// The opacity of the focus halo.
     package static let haloOpacity = ComponentSlackFocus.haloOpacity
 }
 /// The shared focus decoration with the app's existing construction and placement API.
@@ -74,7 +73,6 @@ nonisolated package struct GradientStop: Sendable, Hashable {
     /// The location, 0 to 1.
     package let location: CGFloat
 
-    /// A stop.
     package init(_ colour: SRGBValue, at location: CGFloat) {
         self.colour = colour
         self.location = location

@@ -14,26 +14,21 @@ enum FixtureGated: QueryTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The gate case.
         let gate: FixtureAccountGate
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:gate:), .account(\.account), Field("gate", \.gate, doc: "The account fact the call is gated on."))
     }
 
     /// The gate that held.
     struct Output: ToolOutput {
-        /// The gate case.
         let gate: FixtureAccountGate
 
-        /// The shape.
         static let shape = ObjectShape(Output.init(gate:), Field("gate", \.gate, doc: "The fact that held."))
     }
 
     /// The wire name.
     static let name: ToolName = "fixture_gated"
-    /// The title.
     static let title: StaticString = "Fixture Gated"
     /// What the model reads.
     static let description: ToolDescription = "Test fixture: answers which account fact allowed the call."

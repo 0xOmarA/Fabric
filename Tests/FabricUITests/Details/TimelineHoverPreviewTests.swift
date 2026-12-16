@@ -49,7 +49,6 @@ struct TimelineHoverPreviewTests {
         }
     }
 
-    /// A card of `content` as the hover card builds it.
     static func card(_ content: ProfileCardContent) -> ProfileCardController {
         let card = ProfileCardController(content: content, hover: true) { _ in }
         _ = card.view

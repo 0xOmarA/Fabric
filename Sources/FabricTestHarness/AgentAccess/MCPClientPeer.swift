@@ -131,7 +131,6 @@ package struct MCPClientPeer: Sendable {
         }
     }
 
-    /// Stops the peer.
     package func stop() async {
         await peer.stop()
     }
@@ -164,7 +163,6 @@ package struct MCPClientDeclaration: Sendable, Hashable {
     /// The elicitation it declares and how it answers.
     package let elicitation: MCPElicitation
 
-    /// A declaration.
     package init(name: String, version: String, elicitation: MCPElicitation) {
         self.name = name
         self.version = version
@@ -196,7 +194,6 @@ package enum MCPClientEra: String, Sendable, CaseIterable {
 
 /// The stdio server a peer starts.
 package struct MCPServerCommand: Sendable {
-    /// The executable.
     package let executable: URL
     /// Its arguments.
     package let arguments: [String]

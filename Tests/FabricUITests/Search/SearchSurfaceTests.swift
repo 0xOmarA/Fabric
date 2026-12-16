@@ -13,7 +13,6 @@ import Testing
 /// the results card's controls, and a message card's chip, label and body.
 @MainActor
 struct SearchSurfaceTests {
-    /// The room of the tests.
     static let room = try! RoomId("!design:example.org")
 
     /// A field in a window, with its controller.
@@ -459,7 +458,6 @@ actor GatedDescriber: SearchPanelDirectory {
         await withCheckedContinuation { askWaiters.append((count, $0)) }
     }
 
-    /// Answers `text` with `conversations`.
     func answer(_ text: String, with conversations: [SearchConversation]) {
         waiting.removeValue(forKey: text)?.resume(returning: conversations)
     }
@@ -520,7 +518,6 @@ struct AnsweringRecents: SearchPanelDirectory {
         []
     }
 
-    /// The recents.
     func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
         recents
     }

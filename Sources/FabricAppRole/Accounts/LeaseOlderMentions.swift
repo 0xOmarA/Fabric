@@ -16,7 +16,6 @@ package import FabricRuntime
 /// let page = await mentions.fetchOlder(from: token)
 /// ```
 package actor LeaseOlderMentions: OlderMentionsRequesting {
-    /// The account.
     private let account: AccountKey
     /// The ownership coordinator, for the lease.
     private let coordinator: OwnershipCoordinator

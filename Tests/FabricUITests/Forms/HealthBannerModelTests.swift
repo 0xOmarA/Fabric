@@ -27,7 +27,6 @@ struct HealthBannerModelTests {
         #expect(model.state == .banner(.session(.softLoggedOut(.serverRequested))))
     }
 
-    /// Recovery removes the banner.
     @Test func recoveryRemovesTheBanner() {
         let model = HealthBannerModel(time: ManualTimeSource().timeSource)
         model.update(Self.facts(delivery: .degraded(.syncStalled)))

@@ -10,7 +10,6 @@ import Synchronization
 
 /// The `access_step` rows in memory, with the trace of their writes, so a test reads what the gateway stored and moved.
 actor MemoryStepStore: StepStore {
-    /// The trace.
     private let trace: StepTrace
     /// The rows by step id, in insertion order.
     private var rows: [StepID: AccessStepRow] = [:]
@@ -33,17 +32,14 @@ actor MemoryStepStore: StepStore {
         return row
     }
 
-    /// The row of `id`.
     func step(_ id: StepID) async throws(StoreFailure) -> AccessStepRow? {
         rows[id]
     }
 
-    /// The row of `command`.
     func step(command: CommandID) async throws(StoreFailure) -> AccessStepRow? {
         rows.values.first { $0.command == command }
     }
 
-    /// The open row of a call.
     func openStep(client: ClientKey, account: AccountKey, tool: CommandTag, arguments: ArgumentDigest) async throws(StoreFailure) -> AccessStepRow? {
         order.compactMap { rows[$0] }.first {
             $0.client == client && $0.account == account && $0.tool == tool && $0.arguments == arguments && $0.state.isOpen
@@ -84,7 +80,6 @@ actor MemoryStepStore: StepStore {
 final class MemoryStepAnswers: StepAnswerReading {
     /// The answers by the terms they cover.
     private let answers = Mutex<[StepAnswerTerms: StepAnswer]>([:])
-    /// The subscribers.
     private let subscribers = Mutex<[TrackedStream<Void>.Continuation]>([])
 
     /// The answer to the row `terms` describe.
@@ -125,7 +120,6 @@ final class MemoryStepGrants: StepGrantReading {
         grants.withLock { $0[Self.key(client, account)] } ?? .notGranted
     }
 
-    /// Whether `room` is visible.
     func roomVisible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool {
         !hidden.withLock { $0.contains(room) }
     }
@@ -155,7 +149,6 @@ final class MemoryStepGrants: StepGrantReading {
 
 /// A homeserver clock the test sets.
 final class SetServerClock: AccessServerClock {
-    /// The reading.
     private let reading = Mutex<Knowledge<ServerInstant>>(.known(ServerInstant(milliseconds: 1_800_000_000_000)))
 
     /// The reading for every account.
@@ -182,7 +175,6 @@ final class SetServerClock: AccessServerClock {
 struct StepDoubles {
     /// The rows.
     let store: MemoryStepStore
-    /// The answers.
     let answers = MemoryStepAnswers()
     /// The grants the allow check reads.
     let grants = MemoryStepGrants()
@@ -197,7 +189,6 @@ struct StepDoubles {
         elicitations = StepElicitations(feeds: AccessChangeFeeds(time: time))
     }
 
-    /// The services over the doubles.
     var services: StepServices {
         StepServices(store: store, answers: answers, grants: grants, serverClock: clock, elicitations: elicitations)
     }
@@ -209,7 +200,6 @@ final class MemoryUploadQuota: UploadQuota {
     private let charged = Mutex<[Int64]>([])
     /// The most bytes a day.
     let limit: Int64
-    /// The trace.
     let trace: StepTrace
 
     /// A quota of `limit` bytes recording into `trace`.
@@ -242,7 +232,6 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
     struct File: Sendable {
         /// What the stat answers.
         let stat: BridgeFileStat
-        /// Its bytes.
         let bytes: Data
     }
 
@@ -250,7 +239,6 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
     private let files = Mutex<[String: File]>([:])
     /// The paths whose reads wait on `CallLatches` under a key before they send anything.
     private let holds = Mutex<[String: Int64]>([:])
-    /// The trace.
     private let trace: StepTrace
 
     /// A bridge recording into `trace`.
@@ -276,7 +264,6 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
         self
     }
 
-    /// The stat of `path`.
     func stat(_ path: String) async -> BridgeStatAnswer {
         trace.record("statFile")
         guard let file = files.withLock({ $0[path] }) else {
@@ -316,7 +303,6 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
 final class ScratchStaging: StagingFolders {
     /// The root, made on first use.
     private let root = Mutex<URL?>(nil)
-    /// The census.
     let census = ResourceCensus.standalone()
 
     /// The account's staging folder; its account directory is made here, as the store's creation makes it.
@@ -356,9 +342,7 @@ final class ScratchStaging: StagingFolders {
 
 /// The file doubles of one world.
 struct FileDoubles {
-    /// The bridge.
     let bridge: MemoryBridgeFiles
-    /// The quota.
     let quota: MemoryUploadQuota
     /// The staging folders.
     let staging: ScratchStaging
@@ -372,7 +356,6 @@ struct FileDoubles {
         staging = ScratchStaging()
     }
 
-    /// The services over the doubles.
     var services: FileServices {
         services(transfers: bridge)
     }

@@ -45,7 +45,6 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case mediaViewer
     /// Ask to Join's request popover ([C66]), under a directory row's or a space browser row's button.
     case askToJoinPopover
-    /// The Settings window.
     case settings
     /// The Help window (Help › Fabric Help).
     case help

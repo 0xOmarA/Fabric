@@ -140,10 +140,8 @@ private struct SignalWire {
     let scope: String
     /// The posting process.
     let pid: Int32
-    /// The signal.
     let signal: ProcessSignal
 
-    /// A wire value from its parts.
     init(scope: String, pid: Int32, signal: ProcessSignal) {
         self.scope = scope
         self.pid = pid
@@ -162,7 +160,6 @@ private struct SignalWire {
         self.signal = signal
     }
 
-    /// The object text.
     var text: String {
         [scope, String(pid), SignalCode.code(of: signal), SignalCode.account(of: signal)?.rawValue ?? ""].joined(separator: "|")
     }
@@ -179,7 +176,6 @@ enum SignalCode {
         return data
     }
 
-    /// The code of a signal.
     static func code(of signal: ProcessSignal) -> String {
         switch signal {
         case .storeCommitted: "storeCommitted"

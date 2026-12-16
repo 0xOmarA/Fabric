@@ -39,12 +39,9 @@ package enum RoomKindRegistrations {
 
 /// A room and an event: the success of a send or a read marker.
 package struct RoomEventSuccess: KindSuccess {
-    /// The room.
     package let room: RoomId
-    /// The event.
     package let event: EventId
 
-    /// A success from its parts.
     package init(room: RoomId, event: EventId) {
         self.room = room
         self.event = event
@@ -64,10 +61,8 @@ package struct RoomEventSuccess: KindSuccess {
 
 /// A room: the success of a command whose effect is the room itself.
 package struct RoomSuccess: KindSuccess, SingleRoomPayload {
-    /// The room.
     package let room: RoomId
 
-    /// A success in `room`.
     package init(room: RoomId) {
         self.room = room
     }
@@ -76,12 +71,10 @@ package struct RoomSuccess: KindSuccess, SingleRoomPayload {
 /// A direct chat Fabric created (agent access 15.8): its room and, when it was created with a first message, the event
 /// that message became; no event when it had none or its send failed.
 package struct DirectChatSuccess: KindSuccess {
-    /// The room.
     package let room: RoomId
     /// The first message's event.
     package let event: EventId?
 
-    /// A success from its parts.
     package init(room: RoomId, event: EventId?) {
         self.room = room
         self.event = event
@@ -106,7 +99,6 @@ package struct DirectChatSuccess: KindSuccess {
 /// `m.room.member` value it leads to. An own value names the account's own user, read from the store; a targeted value
 /// its target. `forget` leads to `leave`, the membership a forgotten room keeps.
 package struct MembershipSuccess: KindSuccess {
-    /// The room.
     package let room: RoomId
     /// Whose membership changed: the account's own user for an own value, the target for a targeted one.
     package let person: UserId
@@ -115,7 +107,6 @@ package struct MembershipSuccess: KindSuccess {
     /// The event a join's first message became (`MembershipCommand` version 2); none for any other change.
     package let event: EventId?
 
-    /// A success from its parts.
     package init(room: RoomId, person: UserId, membership: ExpectedMembership, event: EventId? = nil) {
         self.room = room
         self.person = person
@@ -150,16 +141,12 @@ package struct MembershipSuccess: KindSuccess {
 
 /// A state event in place: its room, type and key, and the event the server returned for it.
 package struct StateSuccess: KindSuccess {
-    /// The room.
     package let room: RoomId
-    /// The state event type.
     package let eventType: EventType
-    /// The state key.
     package let stateKey: StateKey
     /// The event the server returned.
     package let event: EventId
 
-    /// A success from its parts.
     package init(room: RoomId, eventType: EventType, stateKey: StateKey, event: EventId) {
         self.room = room
         self.eventType = eventType
@@ -215,13 +202,11 @@ extension SendRoomEventCommand: RegisteredCommandPayload {
 
     /// Any context.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// The server's refusal.
     package static let failureReasons = [
         KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you send this message.")
     ]
-    /// The room's waits.
     package static let waits = RoomKindDefaults.waits
     /// A queued send is cancelled with `sync.cancelOutgoing`.
     package static let cancelRule = CancelRule.command(CancelOutgoingCommand.kind)
@@ -340,7 +325,6 @@ extension MembershipCommand: RegisteredCommandPayload {
             code: "first_message_withheld", retry: .final,
             sentence: "The invitation was accepted, but the conversation is encrypted and this app isn't allowed encrypted conversations, so the message was not sent."),
     ]
-    /// The room's waits.
     package static let waits = RoomKindDefaults.waits
     /// The park of a join's first message's send (the identity gate, the unverified devices), whose sheet opens that send's intent.
     package static let needsUserReasons = [RegisteredNeedsUser.park]
@@ -530,11 +514,9 @@ extension SetStateCommand: RegisteredCommandPayload {
 
     /// Any context, by the value's class.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// The server's 403.
     package static let failureReasons = [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this change.")]
-    /// The room's waits.
     package static let waits = RoomKindDefaults.waits
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
@@ -606,11 +588,9 @@ extension MarkReadCommand: RegisteredCommandPayload {
 
     /// Any context.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// None of its own.
     package static let failureReasons: [KindFailureReason] = []
-    /// The room's waits.
     package static let waits = RoomKindDefaults.waits
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
@@ -662,14 +642,12 @@ extension JoinAddressCommand: RegisteredCommandPayload {
 
     /// Any context.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// The server's refusal, and an address the server does not know.
     package static let failureReasons = [
         KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this join."),
         KindFailureReason(code: "address_not_found", retry: .final, sentence: "The server knows no conversation with this address."),
     ]
-    /// The room's waits.
     package static let waits = RoomKindDefaults.waits
     /// None of its own.
     package static let needsUserReasons: [RegisteredNeedsUser] = []
@@ -737,7 +715,6 @@ extension OpenDMCommand: RegisteredCommandPayload {
 
     /// Any context.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// The server's refusal, a first message that ended without being sent, and a person the server says does not exist
     /// (the check a creation that asks it makes after the Allow, `checks_person`).
@@ -748,7 +725,6 @@ extension OpenDMCommand: RegisteredCommandPayload {
             sentence: "The chat was created, but its first message was not sent: it failed, or was cancelled in Fabric. Fabric shows any unsent message in the chat."),
         KindFailureReason(code: "person_not_found", retry: .final, sentence: "The server says this person does not exist, so no chat was created."),
     ]
-    /// The room's waits.
     package static let waits = RoomKindDefaults.waits
     /// The park of a direct chat's first message's send (the identity gate, the unverified devices), whose sheet opens that send's intent.
     package static let needsUserReasons = [RegisteredNeedsUser.park]
@@ -837,7 +813,6 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
 
     /// Any context (the gateway's cancel route).
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// The message may already have been delivered, so the cancel came too late: the message stays and is sent if it
     /// was not (`too_late_to_cancel`).
@@ -903,11 +878,9 @@ extension FillHistoryCommand: RegisteredCommandPayload {
 
     /// Only `QueryContext.local`, at read scope.
     package static let submission = SubmissionRule.localOnly
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// None of its own: a history the server will not give reads as the gap's `unavailable`, not a failure.
     package static let failureReasons: [KindFailureReason] = []
-    /// The room's waits.
     package static let waits = RoomKindDefaults.waits
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly

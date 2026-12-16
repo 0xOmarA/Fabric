@@ -15,13 +15,10 @@ package import FabricCore
 /// let service = EncryptionService(context: context, creator: IntentCreator(kinds: kinds))
 /// ```
 package struct EncryptionContext: Sendable {
-    /// This device.
     package let device: OwnDevice
     /// DC's room facts.
     let facts: any RoomFactsSource
-    /// The account's sharing policy.
     let policy: any SharingPolicySource
-    /// The homeserver's clock.
     let homeserverClock: any HomeserverClock
     /// How long the bounded waits last.
     let bounds: ShareBounds

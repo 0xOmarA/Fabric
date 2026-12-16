@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ReactionsListReadingTests {
-    /// The room.
     static let room = try! RoomId("!reactions-read:example.org")
     /// Someone the room has no name for.
     static let carol = try! UserId("@carol:example.org")

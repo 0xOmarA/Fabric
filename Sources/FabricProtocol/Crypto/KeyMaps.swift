@@ -50,10 +50,8 @@ package enum KeyAlgorithm: OpenStringEnum {
     /// An algorithm Fabric does not know.
     case unknown(String)
 
-    /// The known algorithms.
     package static var knownCases: [KeyAlgorithm] { [.ed25519, .curve25519, .signedCurve25519] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .ed25519: "ed25519"
@@ -73,7 +71,6 @@ package struct KeyMap: JSONCodable, Sendable, Hashable {
     /// The entries in order.
     package var entries: [KeyMapEntry]
 
-    /// A map of entries.
     package init(entries: [KeyMapEntry]) {
         self.entries = entries
     }
@@ -117,12 +114,10 @@ package struct KeyMap: JSONCodable, Sendable, Hashable {
 
 /// One entry of a `KeyMap`.
 package struct KeyMapEntry: Sendable, Hashable {
-    /// The key ID.
     package let id: KeyID
     /// The Base64 key or signature.
     package let value: String
 
-    /// An entry.
     package init(id: KeyID, value: String) {
         self.id = id
         self.value = value
@@ -134,7 +129,6 @@ package struct Signatures: JSONCodable, Sendable, Hashable {
     /// The signers in order.
     package var signers: [SignaturesBySigner]
 
-    /// A signature set.
     package init(signers: [SignaturesBySigner]) {
         self.signers = signers
     }
@@ -181,7 +175,6 @@ package struct SignaturesBySigner: Sendable, Hashable {
     /// The signatures by key ID.
     package let signatures: KeyMap
 
-    /// A signer's signatures.
     package init(userId: UserId, signatures: KeyMap) {
         self.userId = userId
         self.signatures = signatures

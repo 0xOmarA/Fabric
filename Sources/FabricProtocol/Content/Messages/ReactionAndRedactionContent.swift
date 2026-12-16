@@ -8,7 +8,6 @@ package struct ReactionContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A reaction.
     package init(relatesTo: RelatesToContent? = nil, extensions: JSONObject = JSONObject()) {
         self.relatesTo = relatesTo
         self.extensions = extensions

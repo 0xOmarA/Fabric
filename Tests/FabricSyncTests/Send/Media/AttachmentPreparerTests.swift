@@ -322,7 +322,6 @@ import Testing
 
 /// A staged file's bytes and the MIME type its signature names.
 struct SignatureCase: Sendable, CustomTestStringConvertible {
-    /// The bytes.
     let bytes: [UInt8]
     /// The expected MIME type.
     let mimeType: String
@@ -333,13 +332,10 @@ struct SignatureCase: Sendable, CustomTestStringConvertible {
 
 /// One image's size and format class and what the agent's budget must plan for it.
 struct DecodePlanCase: Sendable, CustomTestStringConvertible {
-    /// Width.
     let width: Int
-    /// Height.
     let height: Int
     /// Whether the format subsamples.
     let decoding: ImageDecodingKind
-    /// The agent's thumbnail plan.
     let agent: ThumbnailDecode
     /// Whether the agent may re-encode it.
     let reencodes: Bool
@@ -350,11 +346,8 @@ struct DecodePlanCase: Sendable, CustomTestStringConvertible {
 
 /// The 12-megapixel formats AA-B4 measures.
 enum PhotoFormat: Sendable, CaseIterable, CustomTestStringConvertible {
-    /// JPEG.
     case jpeg
-    /// HEIC.
     case heic
-    /// PNG.
     case png
 
     /// A photo of this format with GPS metadata.

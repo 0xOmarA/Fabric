@@ -68,9 +68,7 @@ enum MoveWalkQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// One event of a walk.
 struct MoveWalkRow: SQLRowDecodable, Sendable, Equatable {
-    /// The event.
     let event: EventNid
-    /// Its sender.
     let sender: UserNid
     /// Its time on the sender's server, in milliseconds.
     let sent: Int64
@@ -93,9 +91,7 @@ struct MoveWalkRow: SQLRowDecodable, Sendable, Equatable {
 
 /// A room and a moment of it, in milliseconds.
 struct MoveRoomMoment: SQLRowDecodable, Sendable, Equatable {
-    /// The room.
     let room: RoomNid
-    /// The moment.
     let milliseconds: Int64
 
     /// Decodes `room_nid, <milliseconds>`.

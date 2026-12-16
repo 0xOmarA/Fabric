@@ -505,7 +505,6 @@ import FabricTestHarness
 
 /// What finished first while a `finishedLog` call and a wait for the proxy's `finishing` count ran together.
 enum FinishedLogRace: Sendable {
-    /// The `finishedLog` call answered these entries.
     case answered([ProxyLogEntry])
     /// The proxy counted the call's `await_finished` as waiting.
     case proxyWaiting
@@ -534,18 +533,15 @@ struct ListenerFixture: Sendable {
     static let versionsPath = "/_matrix/client/versions"
     /// The upstream's answer to it.
     static let versionsRoute = CannedRoute(method: .get, path: versionsPath, response: .json(["versions": ["v1.11"]]))
-    /// The request for it.
     static let versions = RawAdminRequest(method: .get, path: versionsPath)
     /// The path the self-tests' stray probes from Node's `fetch` ask for, which no real probe does.
     static let probePath = "/fetch-probe-of-a-self-test"
     /// The path the self-tests' stray probes naming another authority ask for, which no real probe does.
     static let namedProbePath = "/named-probe-of-a-self-test"
 
-    /// The upstream.
     let upstream: CannedUpstream
     /// The listener under test.
     let proxy: FaultProxy
-    /// A client of the listener.
     let client: HarnessHTTP
 
     /// Runs `body` with an upstream and a listener on `clock` whose long polls end as `longPoll` says, and stops both

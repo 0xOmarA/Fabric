@@ -137,11 +137,8 @@ nonisolated package struct FirstSyncSignIn: Sendable, Equatable {
     /// The file's name in the root.
     package static let fileName = "app.firstSyncLargeAccount.sign-in.json"
 
-    /// What the server field is given.
     package let server: String
-    /// The user name field.
     package let user: String
-    /// The password field.
     package let password: String
 
     /// The sign-in the file in `root` gives; nil when it is missing or not of that form.

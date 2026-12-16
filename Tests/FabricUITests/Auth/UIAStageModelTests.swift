@@ -323,7 +323,6 @@ struct UIAStageModelTests {
         #expect(model.state == .idle)
     }
 
-    /// An answer with nothing waiting changes nothing.
     @Test func answerWithNoStageWaitingChangesNothing() {
         let model = UIAStageModel(time: ManualTimeSource().timeSource)
 

@@ -116,12 +116,10 @@ private struct LogShowMarkers: Sendable {
         "log-show-marker-received-\(nonce)"
     }
 
-    /// The app's canary.
     var appCanary: String {
         "log-show-canary-app-\(nonce)"
     }
 
-    /// The agent's canary.
     var agentCanary: String {
         "log-show-canary-agent-\(nonce)"
     }

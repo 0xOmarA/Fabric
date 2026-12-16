@@ -28,12 +28,9 @@ internal import FabricStore
 struct RoomCountUpdate {
     /// The projection, for its account, plaintext source and facts.
     let projection: UnreadCounts
-    /// The room.
     let room: RoomId
-    /// Its marks.
     let marks: RoomMarks
 
-    /// Applies the update.
     func apply(in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return

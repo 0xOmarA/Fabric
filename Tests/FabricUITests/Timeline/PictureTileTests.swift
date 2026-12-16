@@ -19,7 +19,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PictureTileTests {
-    /// The room.
     static let room = try! RoomId("!tiles:example.org")
     /// A BlurHash of a 4 × 3 component preview, as clients send it in `info["xyz.amorgan.blurhash"]`.
     static let blurHash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
@@ -103,7 +102,6 @@ struct PictureTileTests {
         return (window, store, media)
     }
 
-    /// The row view of `event`.
     static func row(_ event: String, in window: TimelineWindow) -> TimelineRowView? {
         guard let id = try? EventId(event), let index = window.timeline.displayed.firstIndex(where: { $0.id == .item(.event(id)) }) else {
             return nil

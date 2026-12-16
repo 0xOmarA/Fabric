@@ -64,9 +64,7 @@ private indirect enum Shape {
     case about(RoomId)
     /// Text.
     case said(String)
-    /// A URL.
     case fetched(URL)
-    /// Bytes.
     case bytes([UInt8])
     /// Another shape.
     case nested(Shape)

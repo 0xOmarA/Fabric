@@ -208,7 +208,6 @@ package final class HarnessSessions: Sendable {
 
     /// A session and when it was opened.
     private struct Opened {
-        /// The session.
         let session: URLSession
         /// When it was opened.
         let since: Duration
@@ -346,7 +345,6 @@ private final class StartedTask: Sendable {
 /// Counts what the sessions' task metrics report: every network load, and the ones on a connection not kept from an
 /// earlier request.
 private final class ConnectionCounter: NSObject, URLSessionTaskDelegate, Sendable {
-    /// The counts.
     let counts = Mutex<(connections: Int, requests: Int)>((0, 0))
     /// An optional observer for a test that needs the session and socket details behind the counts.
     private let observeConnection: (@Sendable (ObjectIdentifier, URLSessionTaskTransactionMetrics) -> Void)?

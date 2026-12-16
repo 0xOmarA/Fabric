@@ -11,11 +11,9 @@ internal import AppKit
 nonisolated package enum SessionsCopy {
     /// Title of the section.
     package static let title = "Devices"
-    /// The rename button.
     package static let rename = "Rename…"
     /// The save button of a rename.
     package static let save = "Save"
-    /// The sign-out button.
     package static let signOut = "Sign Out…"
     /// Marks an old session of this Mac offered for removal.
     package static let oldSession = "Old session of this Mac"
@@ -29,7 +27,6 @@ nonisolated package enum SessionsCopy {
     package static let notNow = "Not Now"
     /// The confirmation's button.
     package static let confirmSignOut = "Sign Out"
-    /// The cancel button.
     package static let cancel = "Cancel"
     /// The retry button.
     package static let retry = "Try Again"
@@ -540,14 +537,12 @@ struct RenameDeviceSheet: View {
     let busy: Bool
     /// Why the last Save did not rename the device.
     let failure: String?
-    /// Save.
     let save: () -> Void
     /// Cancel and the close button.
     let close: () -> Void
     /// Whether the field has the focus, as the field says.
     @State private var focused = false
 
-    /// The sheet.
     var body: some View {
         FormSheet(SessionsCopy.renameTitle, close: close, shortcuts: [
             SheetShortcutAction(SearchCallFileShortcuts.cancelDeviceRename, perform: close),

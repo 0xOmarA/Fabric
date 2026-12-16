@@ -173,7 +173,6 @@ struct RailActiveTileCompositionTests {
         return open
     }
 
-    /// The tile of `choice`.
     static func tile(_ choice: Choice, in open: OpenWindow) throws -> RailTileButton {
         let rail = open.window.shell.rail
         switch choice {

@@ -32,7 +32,6 @@ struct MediaFitsTheColumnTests {
         /// The conversation this wide.
         case conversation(CGFloat)
 
-        /// The width.
         var width: CGFloat {
             switch self {
             case .threadCard(let width), .conversation(let width): width

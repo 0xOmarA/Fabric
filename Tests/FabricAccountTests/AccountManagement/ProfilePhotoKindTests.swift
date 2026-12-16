@@ -215,7 +215,6 @@ struct PhotoFixture {
     let time: ManualTimeSource
     /// The data root, the crash world.
     let root: URL
-    /// The kinds.
     let kinds: IntentKindRegistry
 
     /// A fresh store of an account whose stored facts are `facts` and stored upload limit `limit`.
@@ -295,10 +294,8 @@ struct OnlineConditions: WorkConditions {
 
 /// A stored upload limit that never changes.
 struct FixedUploadLimit: StoredUploadLimitSource {
-    /// The limit.
     let limit: UploadSizeLimit
 
-    /// The limit.
     func storedUploadLimit() async -> UploadSizeLimit {
         limit
     }

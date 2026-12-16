@@ -20,7 +20,6 @@ import Testing
 struct RefusedSettingCompositionTests {
     /// The account-data path of the ignore list.
     nonisolated static let listPath = "/_matrix/client/v3/user/@me:fabric.test/account_data/m.ignored_user_list"
-    /// The account-data path of Settings' activity lines.
     nonisolated static let activityPath = "/_matrix/client/v3/user/@me:fabric.test/account_data/app.fabric.activity_lines"
     /// The users blocked.
     nonisolated static let ann = try! UserId("@a:fabric.test")

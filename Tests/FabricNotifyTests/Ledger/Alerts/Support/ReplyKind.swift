@@ -75,12 +75,10 @@ enum ReplyStep: String, IntentStep {
 
 /// The payload of `ReplyKind`: the room and the scripted outcome of its next run.
 struct ReplyPayload: IntentPayload {
-    /// The room.
     let room: RoomId
     /// What the next run does.
     let outcome: ReplyOutcome
 
-    /// A payload from its parts.
     init(room: RoomId, outcome: ReplyOutcome) {
         self.room = room
         self.outcome = outcome
@@ -100,7 +98,6 @@ struct ReplyPayload: IntentPayload {
 
 /// What a scripted reply does when it runs.
 enum ReplyOutcome: Sendable, Equatable {
-    /// Parks with the reason.
     case park(ParkReason)
     /// The server refuses it (`M_FORBIDDEN`).
     case refuse

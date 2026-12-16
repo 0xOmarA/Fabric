@@ -150,7 +150,6 @@ struct BatchLimitTests {
 
 /// What the jobs under test are built over.
 private struct JobParts {
-    /// This device.
     let device: OwnDevice
     /// An intent creator over an empty registry.
     let creator: IntentCreator

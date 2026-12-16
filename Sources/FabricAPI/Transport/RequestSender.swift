@@ -33,7 +33,6 @@ package struct ProvisionalCredential: Sendable, Hashable {
     /// The token attached to the request.
     package let token: AccessToken
 
-    /// The token `token` at `homeserver`.
     package init(homeserver: HomeserverURL, token: AccessToken) {
         self.homeserver = homeserver
         self.token = token
@@ -111,7 +110,6 @@ package enum AnswerLimit: Sendable, Hashable {
     case atMost(bytes: Int)
 }
 
-/// Whether the coordinator retries a read itself.
 package enum CoordinatorRetry: Sendable, Hashable {
     /// Return the first failure; the caller decides.
     case callerOwned
@@ -134,13 +132,11 @@ package enum NegativeCaching: Sendable, Hashable {
 
 /// Remote resources whose failed lookups are cached.
 package enum NegativeCacheKey: Sendable, Hashable {
-    /// A user's profile.
     case profile(UserId)
     /// A media resource (original or a thumbnail bucket).
     case media(MediaCacheKey)
     /// A room summary or preview by ID or alias.
     case roomSummary(RoomOrAlias)
-    /// A URL preview.
     case urlPreview(PreviewKey)
     /// A remote server's public room directory.
     case publicRooms(ServerName)
@@ -150,7 +146,6 @@ package enum NegativeCacheKey: Sendable, Hashable {
     case wellKnown(ServerName)
 }
 
-/// Options for reads.
 package struct ReadOptions: Sendable, Hashable {
     /// Common options.
     package let base: SendOptions
@@ -193,7 +188,6 @@ package struct Received<Value: Sendable>: Sendable {
     /// This request's correlation ID.
     package let trace: RequestTrace
 
-    /// A received `value`.
     package init(
         value: Value, receivedAt: ContinuousClock.Instant, serverDate: Knowledge<ServerInstant>, trace: RequestTrace
     ) {

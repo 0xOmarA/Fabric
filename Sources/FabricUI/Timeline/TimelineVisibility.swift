@@ -54,12 +54,9 @@ nonisolated package struct TimelineVisibility {
 
 /// A row with its frame in the table's coordinates.
 nonisolated package struct RowFrame {
-    /// The row's item.
     package let item: TimelineItem
-    /// Its frame.
     package let rect: NSRect
 
-    /// A frame from its parts.
     package init(item: TimelineItem, rect: NSRect) {
         self.item = item
         self.rect = rect
@@ -68,7 +65,6 @@ nonisolated package struct RowFrame {
 
 /// A row at least half visible, with the instant it became so.
 nonisolated package struct VisibleRow {
-    /// The row's item.
     package let item: TimelineItem
     /// When it became at least half visible without interruption.
     package let since: ContinuousClock.Instant

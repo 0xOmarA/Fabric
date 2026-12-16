@@ -44,7 +44,6 @@ package enum HomeserverURL: Sendable, Hashable {
         }
     }
 
-    /// The URL.
     package var url: URL {
         switch self {
         case .secure(let url), .insecureLocal(let url): url

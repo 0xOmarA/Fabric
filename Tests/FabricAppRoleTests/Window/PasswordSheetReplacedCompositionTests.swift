@@ -63,7 +63,6 @@ private final class PasswordChangeEnd: Sendable {
     /// The outcome, once the change ended.
     private let ended = Mutex<PasswordChangeOutcome?>(nil)
 
-    /// The outcome.
     var outcome: PasswordChangeOutcome? {
         ended.withLock { $0 }
     }

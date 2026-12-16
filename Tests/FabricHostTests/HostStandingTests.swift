@@ -65,9 +65,7 @@ struct HostStandingTests {
 
 /// One combination of the stores the host's standing reads.
 struct HostStandingRow: Sendable {
-    /// Background delivery.
     let delivery: BackgroundDeliveryPreference
-    /// Agent access.
     let access: AgentAccessPreference
     /// Whether an ownable account exists.
     let accounts: AccountPresence
@@ -79,7 +77,6 @@ struct HostStores: Sendable {
     let paths: FabricPaths
     /// `registry.sqlite`'s accounts.
     let registry: AccountRegistry
-    /// Its device preferences.
     let preferences: DevicePreferences
 
     /// Stores of a new root.

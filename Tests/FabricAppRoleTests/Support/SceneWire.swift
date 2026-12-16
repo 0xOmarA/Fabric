@@ -16,7 +16,6 @@ enum SceneWireChoice: Sendable {
 
 /// The wire a scene's process sends through, with what the test drives it by.
 enum SceneWire: Sendable {
-    /// The held wire.
     case held(HeldTransport)
     /// The in-process homeserver.
     case homeserver(MemoryHomeserver)
@@ -50,9 +49,7 @@ enum SceneEvent: Sendable {
 final class SceneHomeserverWire: HTTPTransport {
     /// The external wait of a request in flight: FabricNet's exchange wait.
     nonisolated static let parkedExchange = "net.exchange"
-    /// The server.
     private let server: MemoryHomeserver
-    /// The scene's wake.
     private let wake: WakeSignal
     /// The requests the server received and has not answered back.
     private let held = ServerHeldCount()
@@ -90,7 +87,6 @@ final class SceneHomeserverWire: HTTPTransport {
         held.count
     }
 
-    /// The request as the server reads it.
     private static func serverRequest(_ request: TransportRequest) -> ServerRequest {
         let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let body: ServerRequestBody =
@@ -153,7 +149,6 @@ final class SceneHomeserverWire: HTTPTransport {
 /// The requests a scene's server received and has not answered back: one more when the wire hands a request over, one
 /// fewer when the server hands its reply back, whatever thread does it.
 private final class ServerHeldCount: Sendable {
-    /// The count.
     private let state = Mutex(0)
 
     /// Nothing held.
@@ -177,7 +172,6 @@ private final class ServerHeldCount: Sendable {
 
 /// Withdraws one exchange's request from the scene's server; harmless once the request was answered.
 private struct SceneExchangeHandle: TransportHandle {
-    /// Withdraws the request.
     let withdraw: @Sendable () -> Void
 
     /// Withdraws the request.

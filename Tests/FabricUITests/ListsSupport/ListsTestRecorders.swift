@@ -34,7 +34,6 @@ final class RecordingPoster: AccessibilityPosting {
     /// Each element the screen reader was moved to, in order.
     private(set) var screenReaderMoves: [any NSAccessibilityElementProtocol] = []
 
-    /// Records a move of the screen reader.
     func moveScreenReader(to element: any NSAccessibilityElementProtocol) {
         screenReaderMoves.append(element)
     }
@@ -52,7 +51,6 @@ final class RecordingPoster: AccessibilityPosting {
 
 /// One recorded notification.
 struct PostedNotification {
-    /// The notification.
     let notification: NSAccessibility.Notification
     /// The element it was posted for.
     let element: any NSAccessibilityElementProtocol
@@ -103,7 +101,6 @@ final class RecordingTimelineActions: TimelineActionHandling {
     /// Each conversation the timeline asked the app to mark read, in order.
     private(set) var markedRead: [TimelineKey] = []
 
-    /// Records a Mark as Read.
     func markRead(_ timeline: TimelineKey) {
         markedRead.append(timeline)
     }
@@ -111,7 +108,6 @@ final class RecordingTimelineActions: TimelineActionHandling {
 
 /// One recorded action.
 struct PerformedAction: Equatable {
-    /// The action.
     let action: TimelineRowAction
     /// The row it was performed on.
     let row: TimelineRowID
@@ -224,7 +220,6 @@ struct ListsNoFetches: EventFetching {
 
 /// A pagination controller stand-in that records demands and answers each at once with "nothing to fill".
 final class ListsPagination: PaginationRequesting {
-    /// The demands received.
     private let received = Mutex<[PaginationDemand]>([])
 
     /// A recorder with nothing received.

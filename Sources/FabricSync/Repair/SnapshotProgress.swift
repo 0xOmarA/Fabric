@@ -9,7 +9,6 @@ package struct SnapshotCapture: Sendable, Hashable, JSONCodable {
     /// The capture's commit; quarantined deltas after it belong to a later repair.
     package let commit: CommitSeq
 
-    /// A capture from its parts.
     package init(roomEpoch: RoomEpoch, commit: CommitSeq) {
         self.roomEpoch = roomEpoch
         self.commit = commit
@@ -43,7 +42,6 @@ package struct SnapshotApplication: Sendable, Hashable, JSONCodable {
         self.init(issuedAt: issuedAt, phase: .notStarted)
     }
 
-    /// An application from its parts.
     init(issuedAt: CommitSeq, phase: SnapshotPhase) {
         self.issuedAt = issuedAt
         self.phase = phase

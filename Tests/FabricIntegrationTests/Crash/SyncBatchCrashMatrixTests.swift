@@ -146,7 +146,6 @@ struct SyncBatchObservation: Sendable {
     let bodies: [String?]
     /// Decrypted payload rows.
     let decryptions: Int64
-    /// Undecryptable rows.
     let undecryptable: Int64
     /// How often each event of the batch is placed in its room's main sequence.
     let placements: [String: Int64]
@@ -162,7 +161,6 @@ struct SyncBatchObservation: Sendable {
     let joinedMembers: Int64
     /// The joined room's own membership code.
     let joinedOwnMembership: Int64?
-    /// The center's state.
     let center: CenterState
 
     /// Reads the observation through `owner`, after the successor found `left`.
@@ -311,7 +309,6 @@ private enum BatchProbe: StoreQuery, SyncStatement {
     /// An event ID.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .topic:
@@ -343,10 +340,8 @@ private enum BatchCount: StoreQuery, E2EEStatement {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .decrypted: "SELECT COUNT(*) FROM decrypted_event"

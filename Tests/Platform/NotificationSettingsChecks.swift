@@ -7,7 +7,6 @@ extension PlatformChecks {
     /// (PN-M6, PN-M7; W0-10), switched by `FabricTestDriver` and restored afterwards. The behaviour is recorded; the
     /// design is safe in every branch (PN 1.7.9, 1.8.3), so only the steps themselves are asserted.
     @Suite final class NotificationSettings {
-        /// The scratch bundle of this check.
         let bundle: ScratchBundle
         /// The interface driver.
         let driver: TestDriver
@@ -142,7 +141,6 @@ enum PostOutcome: String, Encodable {
 
 /// Whether the delivered list holds a notification.
 enum DeliveredListing: String, Encodable {
-    /// It is listed.
     case listed
     /// It is not.
     case notListed
@@ -166,7 +164,6 @@ enum QuietTrial {
 
 /// Whether the delivered list kept a notification after its banner.
 enum DeliveredAfterBanner: String, Encodable {
-    /// Still listed.
     case stillListed
     /// No longer listed.
     case emptied

@@ -70,7 +70,6 @@ enum TermMatch {
         }.max()
     }
 
-    /// Whether `alternative` matches `token`.
     private static func matches(_ alternative: TermAlternative, _ token: IndexToken) -> Bool {
         guard token.mark == alternative.token.mark else {
             return false

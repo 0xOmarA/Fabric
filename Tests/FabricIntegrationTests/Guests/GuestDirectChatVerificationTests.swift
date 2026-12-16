@@ -51,9 +51,7 @@ struct GuestDirectChatVerificationTests {
 
 /// Which side starts the flow.
 enum DirectChatInitiator: Sendable, CustomTestStringConvertible {
-    /// The guest.
     case guest
-    /// The member.
     case member
 
     /// The case's name in the test report.
@@ -69,7 +67,6 @@ struct DirectChatRound: Sendable {
     /// The newest of them, the guest list's version.
     static let advertised = SpecVersion(major: 1, minor: 19)
 
-    /// The direct chat.
     let direct: RoomId
     /// How the flow ended.
     let end: SasEnd

@@ -177,7 +177,6 @@ package struct MxcUri: ByteIdentified, JSONCodable {
     package let rawValue: String
     /// The server that holds the media.
     package let server: ServerName
-    /// The media ID.
     package let mediaId: String
 
     /// Validates a content URI.
@@ -213,7 +212,6 @@ package struct MxcUri: ByteIdentified, JSONCodable {
 
 /// Unpadded URL-safe base64 (spec appendices, "URL-safe unpadded Base64").
 enum Base64URL {
-    /// The alphabet.
     private static let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".utf8)
 
     /// Encodes bytes without padding.

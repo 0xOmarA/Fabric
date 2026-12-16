@@ -57,7 +57,6 @@ enum TypicalMessage: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `layout.measure.maths`: a sentence with two inline formulas.
     case maths
 
-    /// The message's HTML.
     var html: String {
         switch self {
         case .text:

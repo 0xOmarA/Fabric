@@ -199,7 +199,6 @@ private final class OneRequestRig {
 
 /// Flows the test sets, read as the store's.
 nonisolated private final class ScriptedFlows: VerificationFlowSource, Sendable {
-    /// The flows a read returns.
     private let flows = Mutex<[FlowSummary]>([])
 
     /// Sets what a read returns.
@@ -207,7 +206,6 @@ nonisolated private final class ScriptedFlows: VerificationFlowSource, Sendable 
         flows.withLock { $0 = new }
     }
 
-    /// The flows set.
     func flows() async -> [FlowSummary]? {
         flows.withLock { $0 }
     }

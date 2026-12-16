@@ -68,7 +68,6 @@ final class LogExportLineReader {
     /// Whether the file has no more bytes.
     private var source: ReadSource = .more
 
-    /// A reader of `file`.
     init(file: URL) throws(LogExportError) {
         do {
             handle = try FileHandle(forReadingFrom: file)
@@ -123,10 +122,6 @@ enum ReadSource {
 ///
 /// Lines compare by their first field, the fixed-width UTC timestamp, as text; lines with equal timestamps keep the
 /// order of their inputs, and each input's own order is kept.
-///
-/// ```swift
-/// let lines = try await LogExportMerge.merge([appFile, agentFile], into: exportFile)
-/// ```
 package enum LogExportMerge {
     /// Writes the lines of `inputs` to `destination` in timestamp order and returns their number.
     @concurrent package static func merge(_ inputs: [URL], into destination: URL) async throws(LogExportError) -> Int {

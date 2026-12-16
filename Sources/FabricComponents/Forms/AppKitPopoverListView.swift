@@ -2,7 +2,6 @@ package import AppKit
 
 /// The native C66 list places a fixed title above compact groups and bounds the scrolling document.
 package final class AppKitPopoverListView: ProgrammaticView {
-    /// Width of the popover content.
     private static let width: CGFloat = 300
     /// Tallest list, including the title.
     private static let tallest: CGFloat = 420

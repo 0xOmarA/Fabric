@@ -17,7 +17,6 @@ package struct AgentAccessOrigin: Sendable, Hashable {
     /// SHA-256 over the canonical encoding of the call's decoded input.
     package let arguments: ArgumentDigest
 
-    /// An origin from its parts.
     package init(client: ClientKey, tool: CommandTag, arguments: ArgumentDigest) {
         self.client = client
         self.tool = tool

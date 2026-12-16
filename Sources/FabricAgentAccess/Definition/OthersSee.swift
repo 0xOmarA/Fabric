@@ -20,7 +20,6 @@ package enum VisibleEffect: String, Sendable, Hashable, CaseIterable, Comparable
     case joinsConversation = "joins_conversation"
     /// The user accepts an invitation, joining its conversation.
     case acceptsInvitation = "accepts_invitation"
-    /// The user declines an invitation.
     case declinesInvitation = "declines_invitation"
     /// The user leaves a conversation, asks to join one, or changes another member's membership.
     case changesMembership = "changes_membership"
@@ -28,7 +27,6 @@ package enum VisibleEffect: String, Sendable, Hashable, CaseIterable, Comparable
     case renamesConversation = "renames_conversation"
     /// Another of a conversation's settings changes.
     case changesConversationSettings = "changes_conversation_settings"
-    /// The user's display name changes.
     case changesDisplayName = "changes_display_name"
     /// Another part of the user's profile changes.
     case changesProfile = "changes_profile"

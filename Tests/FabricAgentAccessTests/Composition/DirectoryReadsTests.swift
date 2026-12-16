@@ -142,7 +142,6 @@ enum EpisodeRead: CaseIterable, Sendable, CustomTestStringConvertible {
 
 /// Alice's account over the episodes of one process, every clock and server on one manual time source.
 struct EpisodeReadsWorld {
-    /// Alice.
     static let alice = try! UserId("@alice:fabric.test")
     /// Alice's account.
     static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -151,7 +150,6 @@ struct EpisodeReadsWorld {
 
     /// The clocks.
     let time = ManualTimeSource()
-    /// The episodes.
     let episodes = EpisodeSenders()
 
     /// A homeserver whose every profile names alice `name`.

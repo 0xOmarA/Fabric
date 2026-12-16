@@ -8,10 +8,8 @@ package import FabricMCP
 package enum MessagesMissingEvent: AccessEventKind {
     /// The payload: the conversation whose messages may be missing.
     package struct Payload: ToolOutput {
-        /// The conversation.
         package let conversation: RoomId
 
-        /// The shape.
         package static let shape = ObjectShape(
             Payload.init(conversation:), Field("conversation", \.conversation, doc: "The conversation whose messages may be missing."))
     }

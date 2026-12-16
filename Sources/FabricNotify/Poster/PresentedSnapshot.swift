@@ -160,7 +160,6 @@ extension AddRecord {
 
 /// One payload as `open` read it.
 private enum PayloadRead {
-    /// The request.
     case request(PresentationRequest)
     /// The payload did not open or decode (`corruptRow`).
     case unreadable

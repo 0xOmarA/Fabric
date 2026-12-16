@@ -60,7 +60,6 @@ struct NotabilityTests {
 private struct UnreadRow {
     /// What the row exercises.
     let label: String
-    /// The event JSON.
     let json: String
     /// How the event is presented to the evaluator.
     let form: RowForm
@@ -71,7 +70,6 @@ private struct UnreadRow {
     /// The stated effect.
     let expected: UnreadEffect
 
-    /// The pushable event of the row.
     func event() throws -> PushableEvent {
         let room = try RoomId(PushFixtures.roomId)
         switch form {
@@ -108,7 +106,6 @@ private enum UnreadTable {
         UnreadRow(label: label, json: json, form: .clear, state: .intact, members: .known(5), expected: expected)
     }
 
-    /// The rows.
     static let rows: [UnreadRow] = [
         row("text message", json("m.room.message", #"{"msgtype": "m.text", "body": "hi"}"#), .counts),
         row("notice, silent but counting", json("m.room.message", #"{"msgtype": "m.notice", "body": "hi"}"#), .counts),

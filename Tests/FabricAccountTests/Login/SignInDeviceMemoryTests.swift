@@ -207,7 +207,6 @@ struct SignInDeviceMemoryTests {
         }
     }
 
-    /// The homeserver of the tests.
     private static let homeserver = try! HomeserverURL(validating: "https://example.org")
 
     /// The executor over `sender` and `browser`, keeping devices in `devices`, on `time`.

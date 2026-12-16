@@ -21,7 +21,6 @@ package struct AccountReads: Sendable {
     /// The coordinator, the account and its user.
     private let context: OperationContext
 
-    /// Reads for the account of `context`.
     package init(context: OperationContext) {
         self.context = context
     }
@@ -90,7 +89,6 @@ package struct WhoIsReport: Sendable, Equatable {
     /// The devices: named ones in device ID order, then the sessions the server did not attribute to a device.
     package let devices: [WhoIsDevice]
 
-    /// The report of `answer` about `user`.
     package init(user: UserId, answer: GetWhoIsResponse) {
         self.user = user
         let entries = answer.devices?.entries ?? [:]
@@ -114,7 +112,6 @@ package struct WhoIsDevice: Sendable, Equatable {
 /// it does not attribute to a device by a text that is not one (tuwunel 1.9.3 reports every session under the
 /// empty key): those are shown as sessions without a device to act on.
 package enum WhoIsDeviceName: Sendable, Equatable, Comparable {
-    /// A device ID.
     case device(DeviceId)
     /// A key that is not a device ID (empty, or holding NUL).
     case unattributed

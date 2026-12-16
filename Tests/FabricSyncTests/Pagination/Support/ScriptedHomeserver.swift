@@ -273,7 +273,6 @@ enum ScriptedEndpoint: Hashable, Sendable {
 
 /// One logged request.
 struct ScriptedRequest: Sendable, Equatable {
-    /// The endpoint.
     let endpoint: ScriptedEndpoint
     /// Its path and query.
     let target: String
@@ -283,6 +282,5 @@ struct ScriptedRequest: Sendable, Equatable {
 enum HomeserverAnswer: Sendable {
     /// A 200 with this body.
     case body(JSONValue)
-    /// A failure.
     case failure(NetworkFailure)
 }

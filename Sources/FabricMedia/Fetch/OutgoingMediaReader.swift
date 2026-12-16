@@ -27,7 +27,6 @@ package struct OwnUpload: Sendable, Equatable {
     /// What the server holds at the URI.
     package let sent: OwnUploadForm
 
-    /// An upload from its parts.
     package init(staged: StagedCiphertext, sent: OwnUploadForm) {
         self.staged = staged
         self.sent = sent

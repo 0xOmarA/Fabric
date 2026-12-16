@@ -55,9 +55,7 @@ struct StoredCallEvents: Sendable {
 
 /// One stored event that is a call signal.
 struct StoredCallEvent: Sendable {
-    /// The event.
     let event: EventNid
-    /// Its stored row.
     let row: StoredEventRow
     /// The decoded signal.
     let signal: CallSignal
@@ -78,6 +76,5 @@ struct StoredCallEvent: Sendable {
 private struct TypedContent {
     /// The event type (the payload's type for a decrypted event).
     let type: String
-    /// The content object.
     let view: JSONView
 }

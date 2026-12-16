@@ -45,7 +45,6 @@ enum ScalarClass: Sendable, Equatable {
     /// Anything else: spaces, punctuation, symbols; separates words, still part of trigrams.
     case separator
 
-    /// The class of `scalar`.
     init(_ scalar: Unicode.Scalar) {
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber,

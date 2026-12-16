@@ -302,7 +302,6 @@ struct KeyViewLoopTests {
 
 /// A view that takes keyboard focus without being a control, as the list header's scope button does.
 final class FocusTaker: NSView {
-    /// It takes focus.
     override var acceptsFirstResponder: Bool {
         true
     }

@@ -217,9 +217,7 @@ private struct PollScenario {
 
     /// The store.
     let fixture: RelationsFixture
-    /// The room.
     let room: RoomId
-    /// The poll's start.
     let start: EventId
 
     /// A stored poll start (stable spelling) with `answers` and `maxSelections`, absent when nil.

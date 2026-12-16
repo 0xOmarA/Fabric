@@ -118,7 +118,6 @@ enum DataJobProbe {
 
 /// A fixture job just started: the account store's path and the job's estimate.
 struct DataJobStart: Sendable {
-    /// The account store.
     let store: String
     /// The job's estimate: the stored events.
     let total: Int64

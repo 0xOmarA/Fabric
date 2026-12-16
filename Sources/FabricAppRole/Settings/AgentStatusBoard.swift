@@ -14,7 +14,6 @@ internal import Synchronization
 /// board.reading     // .state(.running(instance))
 /// ```
 nonisolated package final class AgentStatusBoard: Sendable {
-    /// The reading.
     private let current: Mutex<AgentStatusReading>
     /// The subscribers of later changes, each a tracked stream keeping the newest reading it has not read (backbone 3.7).
     private let subscribers = TrackedFanOut<AgentStatusReading>(buffering: .bufferingNewest(1))

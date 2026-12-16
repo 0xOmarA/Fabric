@@ -48,7 +48,6 @@ struct DestinationParserTests {
 
     /// One pill target and the destination it opens.
     struct PillCase: Sendable, CustomTestStringConvertible {
-        /// The pill's link.
         let link: String
         /// The expected destination.
         let expected: LinkResolution

@@ -12,7 +12,6 @@ nonisolated package struct ComposerSubject: Sendable, Equatable {
     /// Whether the conversation has no `m.room.encryption`.
     package let notEncrypted: Bool
 
-    /// A subject from its parts.
     package init(name: String, glyph: ComposerRoomGlyph?, notEncrypted: Bool) {
         self.name = name
         self.glyph = glyph
@@ -60,7 +59,6 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
     /// "(not encrypted)" in a conversation without encryption.
     package let suffix: String?
 
-    /// A placeholder from its parts.
     package init(lead: String, glyph: ComposerRoomGlyph?, name: String?, suffix: String?) {
         self.lead = lead
         self.glyph = glyph

@@ -173,9 +173,7 @@ struct GuestServerInteropTests {
 
 /// A guest tenant of the shared tuwunel with guest registration allowed, called in plain HTTP.
 struct GuestServer: Sendable {
-    /// The tenant.
     let tenant: TestTenant
-    /// The server's name.
     let serverName: String
 
     /// A tenant of `configuration`, the guests configuration unless a test needs another.
@@ -222,7 +220,6 @@ struct GuestServer: Sendable {
 
 /// A plain-HTTP answer.
 struct GuestServerAnswer: Sendable {
-    /// The status.
     let status: Int
     /// The JSON body, `null` when it is not JSON.
     let json: JSONValue
@@ -238,13 +235,9 @@ struct GuestServerAnswer: Sendable {
 
 /// One concrete request of a guest-list entry.
 struct GuestListCall: Sendable {
-    /// The method.
     let method: FabricTestHarness.HTTPMethod
-    /// The path.
     let path: String
-    /// The query.
     let query: [String: String]
-    /// The body.
     let body: JSONValue?
 }
 
@@ -255,9 +248,7 @@ struct GuestListCalls: Sendable {
     let room: String
     /// A member's event in it.
     let event: String
-    /// The guest.
     let guest: TestAccount
-    /// The server's name.
     let server: String
 
     /// The request of `entry`, every template parameter filled.

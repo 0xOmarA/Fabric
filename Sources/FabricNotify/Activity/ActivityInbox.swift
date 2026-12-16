@@ -72,7 +72,6 @@ package enum ActivityInvitationOutcome: Int64, Sendable, PersistedCode {
     case pending = 0
     /// The account accepted and joined the room.
     case joined = 1
-    /// The account declined the invitation.
     case declined = 2
 }
 

@@ -225,9 +225,7 @@ struct ResourceTests {
         await world.finish()
     }
 
-    /// Alice's events resource.
     private static let events = "fabric://account/\(URITemplate.percentEncode(AccessWorld.alice.rawValue))/events"
-    /// Alice's conversation list.
     private static let conversations = "fabric://account/\(URITemplate.percentEncode(AccessWorld.alice.rawValue))/conversations"
 
     /// How many `resources/updated` each URI got in `changes`.
@@ -365,7 +363,6 @@ final class SwitchableGrants: GrantDirectory {
     /// The approved test client's standing.
     private let standing = Mutex<ClientStanding?>(nil)
 
-    /// Sets the test client's standing.
     func set(_ new: ClientStanding) {
         standing.withLock { $0 = new }
     }
@@ -378,7 +375,6 @@ final class SwitchableGrants: GrantDirectory {
 
 /// Changes a feed delivered, in order.
 final class ReceivedChanges: Sendable {
-    /// The changes.
     private let changes = Mutex<[ServerChange]>([])
 
     /// Appends one.

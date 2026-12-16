@@ -415,7 +415,6 @@ enum AccessProbePrograms {
 /// A program started by a platform leg whose stdout and stderr go to files the leg reads while it runs, because a
 /// launcher that leaves its child behind exits long before the child has said anything.
 struct WatchedRun {
-    /// The process.
     let process: Process
     /// Its stdout file.
     let output: URL
@@ -424,7 +423,6 @@ struct WatchedRun {
     /// Its stdin, kept open until `closeInput()`.
     let input: Pipe
 
-    /// Starts `executable` with `arguments`.
     static func start(_ executable: URL, arguments: [String]) throws(PlatformCheckError) -> WatchedRun {
         let folder = try Repository.scratchFolder(named: "watched-run")
         let output = folder.appending(path: "stdout")
@@ -494,7 +492,6 @@ struct WatchedRun {
 /// The bundled bridge running as a client runs it: lines written to its stdin, its stdout cut into lines on a
 /// dispatch thread, each line signalled as it completes, so a round trip is measured to the moment its answer ends.
 final class LiveBridge: Sendable {
-    /// The bridge.
     let process: Process
     /// Its stdin.
     private let input: FileHandle
@@ -540,7 +537,6 @@ final class LiveBridge: Sendable {
         }
     }
 
-    /// The bridge's pid.
     var pid: Int32 {
         process.processIdentifier
     }

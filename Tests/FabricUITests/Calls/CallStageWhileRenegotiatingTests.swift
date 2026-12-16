@@ -65,12 +65,10 @@ import Testing
 /// connected: the invite is delivered, Bob's version 1 answer describing his `m.usermedia` stream arrives and ICE
 /// connects.
 private struct RenegotiatingCall {
-    /// The registry holding the call.
     let registry: CallSessionRegistry
     /// Whether the invite reached the signalling path and was reported delivered before Bob answered.
     let inviteDelivered: Bool
 
-    /// The connected call in `room`.
     static func connected(in room: RoomId) async throws -> RenegotiatingCall {
         let time = ManualTimeSource()
         let sender = DeliveringSender()

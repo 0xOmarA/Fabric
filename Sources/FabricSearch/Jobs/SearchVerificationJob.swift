@@ -193,7 +193,6 @@ enum VerificationMark: Sendable, Equatable {
         }
     }
 
-    /// The rebuild targets `marks` request.
     static func targets(of marks: [JobMark]) -> Set<SearchRebuildTarget> {
         Set(marks.compactMap { mark in
             guard case .rebuild(let target)? = VerificationMark(item: mark.item) else {
@@ -206,13 +205,11 @@ enum VerificationMark: Sendable, Equatable {
 
 /// Picks sample positions in the document key range.
 package protocol VerificationSampler: Sendable {
-    /// A value in `range`.
     func position(in range: ClosedRange<Int64>) -> Int64
 }
 
 /// The system random source.
 package struct SystemVerificationSampler: VerificationSampler {
-    /// The sampler.
     package init() {}
 
     /// A uniformly random value in `range`.

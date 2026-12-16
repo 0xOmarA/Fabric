@@ -197,7 +197,6 @@ enum RigSenderSkew: String, Sendable, CaseIterable, RawValueTestArgument {
 enum RigRingEnding: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The account's other device answers.
     case answeredElsewhere
-    /// The caller hangs up.
     case callerHangsUp
 
     /// The missed calls' sounds the ending leaves.
@@ -223,7 +222,6 @@ enum RigRingEnding: String, Sendable, CaseIterable, RawValueTestArgument {
 
 /// One invite of PN-S20: its call, `version` and `party_id` (none for v0).
 struct CallVariant: Sendable {
-    /// The call ID.
     let callID: String
     /// `version`, a string or a number.
     let version: JSONValue

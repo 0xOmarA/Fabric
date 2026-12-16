@@ -46,7 +46,6 @@ package final class URLSessionTransport: HTTPTransport {
         transfer.withLock { $0 }?.session.finishTasksAndInvalidate()
     }
 
-    /// Starts `request` on its session.
     package func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let pair = session(for: request.session)
         var urlRequest = URLRequest(url: request.url)
@@ -130,7 +129,6 @@ package final class URLSessionTransport: HTTPTransport {
 
 /// A session with its delegate.
 private struct SessionPair: Sendable {
-    /// The session.
     let session: URLSession
     /// Its delegate, which routes callbacks to collectors.
     let delegate: SessionDelegate
@@ -145,7 +143,6 @@ private struct SessionPair: Sendable {
 
 /// Cancels a URLSession task.
 private struct URLTaskHandle: TransportHandle {
-    /// The task.
     let task: URLSessionTask
 
     /// Cancels the task; URLSession then completes it with `cancelled`.
@@ -269,7 +266,6 @@ final class SessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         collector?.finished(error: error)
     }
 
-    /// The collector of a task.
     private func collector(of task: URLSessionTask) -> ResponseCollector? {
         collectors.withLock { $0[task.taskIdentifier] }
     }

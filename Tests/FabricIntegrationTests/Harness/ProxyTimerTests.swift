@@ -216,7 +216,6 @@ struct ProxyTimerTests {
 struct PollAnswer: Sendable, Equatable {
     /// The token the poll asked from.
     let since: String
-    /// The answer's status.
     let status: Int
     /// The answer's `next_batch`, `nil` when it had none.
     let nextBatch: String?
@@ -230,7 +229,6 @@ final class LongPollLoop: Sendable {
 
     /// The answers so far.
     private let record: PollRecord
-    /// The loop.
     private let task: Task<Void, Never>
 
     /// Starts polling through `client` as `token` from `since`.
@@ -307,7 +305,6 @@ enum CountsOutcome: Sendable, Equatable {
 
 /// Another tenant's writes of every kind the long-poll probe of ES 1.13.1 tried, in a room of its own.
 struct TenantActivity: Sendable {
-    /// The tenant.
     let tenant: TestTenant
     /// The user who writes.
     let writer: TestAccount
@@ -357,17 +354,13 @@ struct TenantActivity: Sendable {
 enum TimerRoutes {
     /// `whoami`.
     static let whoamiPath = "/_matrix/client/v3/account/whoami"
-    /// A request for it.
     static let whoami = RawAdminRequest(method: .get, path: whoamiPath)
     /// `refresh`.
     static let refreshPath = "/_matrix/client/v3/refresh"
-    /// A media upload.
     static let uploadPath = "/_matrix/media/v3/upload"
-    /// A request for it.
     static let upload = RawAdminRequest(method: .post, path: uploadPath, body: [:])
     /// One event.
     static let eventPath = "/_matrix/client/v3/rooms/!r:x/event/$e"
-    /// A request for it.
     static let event = RawAdminRequest(method: .get, path: eventPath)
 
     /// The `Date` the server of `datedEventRoute` sends, unlike `CannedResponse.fixedDate` and the listener's clock.

@@ -63,7 +63,6 @@ struct SyncEngineSpillFileTests {
 private struct SpillEngine {
     /// The engine's store and parts.
     let local: LocalEngine
-    /// The server.
     let server: SpillingSyncServer
     /// The test's clock, which nothing advances: a backoff waits on it for good.
     let time: ManualTimeSource
@@ -90,7 +89,6 @@ private struct SpillEngine {
 
 /// Opens its latch the first time the engine backs off.
 private struct BackoffObserver: SyncObserver {
-    /// The latch.
     let latch: EventLatch
 
     /// Opens the latch on a backoff.

@@ -69,14 +69,11 @@ nonisolated package enum AgentStatusLine: Sendable, Equatable {
 
 /// One room that has a notification setting of its own.
 nonisolated package struct RoomRuleEntry: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Its name, when it has one.
     package let name: UserText?
-    /// Its setting.
     package let setting: RoomNotificationSetting
 
-    /// An entry of its parts.
     package init(room: RoomId, name: UserText?, setting: RoomNotificationSetting) {
         self.room = room
         self.name = name
@@ -104,11 +101,8 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
     package let agent: AgentStatusLine
     /// What group rooms notify for.
     package let groupRooms: GroupRoomsSetting
-    /// Direct chats.
     package let directChats: SettingSwitch
-    /// Calls.
     package let calls: SettingSwitch
-    /// Invites.
     package let invites: SettingSwitch
     /// The keywords the account notifies for.
     package let keywords: [String]
@@ -119,7 +113,6 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
     /// The account’s Activity inbox preferences.
     package let activity: ActivitySources
 
-    /// A snapshot of its parts.
     package init(
         effective: EffectiveNotificationState, deviceDelivery: DeviceDelivery, privacy: NotificationPrivacy, receipts: ReceiptVisibility,
         background: BackgroundDeliveryPreference, agent: AgentStatusLine, groupRooms: GroupRoomsSetting, directChats: SettingSwitch,
@@ -185,13 +178,9 @@ nonisolated package enum NotificationNoticePlace: Sendable, Hashable {
     case everythingOff
     /// What group rooms notify for.
     case groupRooms
-    /// Direct chats.
     case directChats
-    /// Calls.
     case calls
-    /// Invites.
     case invites
-    /// The keywords' area.
     case keywords
     /// A conversation's row in Conversations with their own setting.
     case room(RoomId)

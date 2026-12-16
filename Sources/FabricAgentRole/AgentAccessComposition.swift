@@ -92,7 +92,6 @@ enum AgentAccessPartsFailure: Error, Sendable {
 
 /// The demanded accounts go to the lifecycle's event feed (agent access 2.4), which hands them to `ServingStanding`.
 struct LifecycleDemandSink: AccessDemandSink {
-    /// The lifecycle's events.
     let events: AgentEventFeed
 
     /// Sends the demanded set.

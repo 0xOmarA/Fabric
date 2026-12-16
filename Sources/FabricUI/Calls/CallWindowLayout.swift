@@ -37,7 +37,6 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
     package static let videoMinimum = CallWindowMetrics.videoMinimum
     /// The large window's title band.
     package static let titleBand = CallWindowMetrics.titleBand
-    /// The small window's title band.
     package static let smallTitleBand = CallWindowMetrics.smallTitleBand
     /// The large window's control band.
     package static let controlBand = CallWindowMetrics.controlBand
@@ -75,7 +74,6 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
     package static let tileGap = CallWindowMetrics.tileGap
     /// The space between the small window's tiles.
     package static let smallTileGap = CallWindowMetrics.smallTileGap
-    /// The small window's tile.
     package static let smallTile = CallWindowMetrics.smallTile
     /// The large tiles' share of the stage's height.
     package static let tileShare = CallWindowMetrics.tileShare

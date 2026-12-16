@@ -52,7 +52,6 @@ extension CallActions {
 /// stream and no `m.usermedia` stream) is answered with the microphone and no camera, one `m.usermedia` stream
 /// (CR-W14-17 (5)). The plan is read from `devices` at the time of the press.
 package struct RegistryCallActions: CallActions {
-    /// The registry.
     private let registry: CallSessionRegistry
     /// The devices the user chose.
     private let devices: CallDeviceChoice

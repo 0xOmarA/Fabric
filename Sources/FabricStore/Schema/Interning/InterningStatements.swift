@@ -11,7 +11,6 @@ enum InternLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterabl
     /// The rowid.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .room: "SELECT room_nid FROM room_ref WHERE room_id = ?"
@@ -44,7 +43,6 @@ enum InternInsertStatement: DataCoreStatement, HotStatement, CaseIterable {
     /// The identifier text.
     typealias Bindings = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .room: "INSERT INTO room_ref (room_id) VALUES (?)"
@@ -64,7 +62,6 @@ enum InternEventLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIt
     /// The integer and container.
     typealias Row = EventReference
 
-    /// The SQL.
     var sql: StaticString { "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?" }
 }
 
@@ -78,7 +75,6 @@ enum InternEventInsertStatement: DataCoreStatement, HotStatement, CaseIterable {
     /// The event ID text and the container room.
     typealias Bindings = Parameters<String, RoomNid>
 
-    /// The SQL.
     var sql: StaticString { "INSERT INTO event_ref (event_id, room_nid) VALUES (?, ?)" }
 }
 
@@ -94,7 +90,6 @@ enum InternEventReleaseStatement: DataCoreStatement, CaseIterable {
     /// The integer.
     typealias Bindings = InternedRowID
 
-    /// The SQL.
     var sql: StaticString {
         "DELETE FROM event_ref WHERE event_nid = ?1 AND event_nid < (SELECT max(event_nid) FROM event_ref)"
     }
@@ -115,7 +110,6 @@ enum InternReverseQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterab
     /// The text.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .room: "SELECT room_id FROM room_ref WHERE room_nid = ?"

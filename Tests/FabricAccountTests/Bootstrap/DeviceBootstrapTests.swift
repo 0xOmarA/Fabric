@@ -143,14 +143,12 @@ struct BootstrapFixture {
 
 /// A driver whose condition the test switches and which counts its starts.
 final class SwitchedDriver: BootstrapItemDriver {
-    /// The item.
     let item: BootstrapItem
     /// Creates the intents it starts.
     private let creator: IntentCreator
     /// The condition and the starts.
     private let state = Mutex(SwitchState())
 
-    /// A driver of `item`.
     init(item: BootstrapItem, creator: IntentCreator) {
         self.item = item
         self.creator = creator
@@ -171,7 +169,6 @@ final class SwitchedDriver: BootstrapItemDriver {
         state.withLock { $0.starts }
     }
 
-    /// The switched condition.
     func condition(in txn: borrowing WriteTransaction) throws(StoreFailure) -> BootstrapCondition {
         state.withLock { $0.condition }
     }
@@ -189,7 +186,6 @@ final class SwitchedDriver: BootstrapItemDriver {
         return .intent(id)
     }
 
-    /// A device ID.
     private static func device() throws(StoreFailure) -> DeviceId {
         guard let device = try? DeviceId("ALICEDEVICE") else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "device"))
@@ -200,9 +196,7 @@ final class SwitchedDriver: BootstrapItemDriver {
 
 /// The switched state.
 private struct SwitchState {
-    /// The condition.
     var condition = BootstrapCondition.unmet
-    /// The starts.
     var starts = 0
 }
 

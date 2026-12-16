@@ -274,7 +274,6 @@ import Testing
 }
 
 extension CallSessionPhase {
-    /// Whether the phase is `connected`.
     var isConnectedPhase: Bool {
         guard case .connected = self else { return false }
         return true

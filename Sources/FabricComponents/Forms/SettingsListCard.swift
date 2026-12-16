@@ -4,7 +4,6 @@ public import SwiftUI
 nonisolated package enum SettingsListCardMetrics {
     /// A populated list's leading and ordinary trailing insets.
     package static var rowInset: CGFloat { SurfaceInterior.listEntry(trailingAction: false).leading }
-    /// A remove action's target.
     package static let removeTarget: CGFloat = 24
     /// The remove mark within its target.
     package static let removeGlyph: CGFloat = 13

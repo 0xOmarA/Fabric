@@ -26,7 +26,6 @@ enum OwnDeviceFixtures {
     struct Devices {
         /// The trusted device.
         let trusted: PartyKeys
-        /// The new device.
         let new: PartyKeys
     }
 

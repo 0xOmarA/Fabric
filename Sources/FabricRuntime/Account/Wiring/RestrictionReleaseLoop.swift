@@ -16,10 +16,6 @@ internal import os
 /// the continuous clock's own instants and the loop sleeps until one, never for a distance computed from an earlier
 /// reading, so a probe whose deadline passed while the loop was busy, or while it was going to sleep, runs at once
 /// rather than an interval late.
-///
-/// ```swift
-/// RestrictionReleaseLoop(probe: probe, watch: context.restrictions, time: environment.time)
-/// ```
 package struct RestrictionReleaseLoop: SupervisedLoop {
     /// `restrictionRelease`.
     package static let name = LoopName("restrictionRelease")

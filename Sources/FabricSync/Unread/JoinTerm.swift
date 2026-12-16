@@ -92,7 +92,6 @@ private enum ChainEnd {
 
 /// One own `m.room.member` event read from its stored bytes.
 private struct OwnMemberEvent {
-    /// The event.
     let nid: EventNid
     /// `content.membership`.
     let membership: MemberEventMembership
@@ -165,7 +164,6 @@ private enum MemberEventMembership: Equatable {
     /// Any other value, or no readable value.
     case other
 
-    /// The membership of a JSON value.
     init(_ view: JSONView?) {
         self = (try? view?.string()) == "join" ? .join : .other
     }
@@ -195,7 +193,6 @@ private let ownPlacedMemberQuery: some HotQuery<Parameters<RoomNid, String, Sequ
 
 /// One own member event placed in main, as `OwnPlacedMemberQuery` reads it.
 struct OwnPlacedMemberRow: Sendable, SQLRowDecodable {
-    /// The event.
     let event: EventNid
     /// Its key in the main sequence.
     let key: OrderKey

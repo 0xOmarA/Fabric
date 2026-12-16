@@ -4,11 +4,9 @@ import FabricJSON
 
 /// One event a test stores, with the exact bytes it is stored as.
 struct TestEvent: Sendable {
-    /// The event ID.
     let id: EventId
     /// The outer type.
     let type: String
-    /// The sender.
     let sender: UserId
     /// `origin_server_ts`.
     let timestamp: Int64
@@ -17,7 +15,6 @@ struct TestEvent: Sendable {
     /// Whether the event failed its type's grammar when received (`event.decode = 3`).
     let malformed: Bool
 
-    /// An event of `type` with `content`.
     init(id: EventId, type: String, sender: UserId = SearchStore.bob, timestamp: Int64, content: JSONValue, malformed: Bool = false) {
         self.id = id
         self.type = type

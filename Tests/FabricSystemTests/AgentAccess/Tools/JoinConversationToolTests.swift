@@ -204,7 +204,6 @@ extension JSONObject {
 /// What the generic tests need to call `join_conversation` (agent access 17.4): a join of a scratch room alice opened
 /// to anyone and then left, whose effect is her one new member event there.
 extension JoinConversationToolTests: ToolCaseProvider {
-    /// The join.
     static let toolCase = ToolCase(
         "join_conversation", arguments: ["conversation": .room(.scratch)], effect: .stateEvent("m.room.member", in: .scratch),
         setup: { kit, rooms in try await kit.openAndLeaveAtServer(try rooms.room(.scratch)) })

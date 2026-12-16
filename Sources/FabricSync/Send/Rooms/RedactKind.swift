@@ -25,10 +25,6 @@ package import FabricWork
 /// `m.room.redaction` event through `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` in the content,
 /// which a server advertising v1.18 or later must accept for every room version (EI S13); a guest is offered redaction
 /// only on such a server.
-///
-/// ```swift
-/// try kinds.register(RedactKind(device: own, sender: coordinator))
-/// ```
 package struct RedactKind: ReplayableIntentKind {
     /// `sync.redact`.
     package static let id = IntentKindID("sync.redact")
@@ -44,7 +40,6 @@ package struct RedactKind: ReplayableIntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.personsAct
     }
-    /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
 
     /// The device the request is sent for.
@@ -194,16 +189,13 @@ package enum RedactStep: String, IntentStep {
 ///
 /// JSON form `{"room", "txn", "target", "reason"}`.
 package struct RedactPayload: IntentPayload {
-    /// The room.
     package let room: RoomId
     /// The `txnId` of the `PUT` and the row's identity.
     package let transaction: TransactionId
     /// The event, or the pending item it waits for.
     package let target: SendTarget
-    /// The reason.
     package let reason: StatedReason
 
-    /// A payload from its parts.
     package init(room: RoomId, transaction: TransactionId, target: SendTarget, reason: StatedReason) {
         self.room = room
         self.transaction = transaction

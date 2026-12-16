@@ -19,7 +19,6 @@ struct InlineImageCompositionTests {
         #"{"msgtype":"m.text","body":"look","format":"org.matrix.custom.html","formatted_body":"look <img src=\"https://evil.test/x.png\" alt=\"x\">"}"#
     /// The path of the emote's thumbnail on the homeserver.
     static let catThumbnail = "/media/thumbnail/fabric.test/cat"
-    /// The host of the web image.
     static let webHost = "evil.test"
 
     /// Lays the window out, as a display pass would, and counts the timeline's row views that show prepared text.

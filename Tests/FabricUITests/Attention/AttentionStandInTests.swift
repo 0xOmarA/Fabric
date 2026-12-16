@@ -10,11 +10,8 @@ import Testing
 /// the window, and a row on screen while nobody attended counts as visible only from the switch back to attended.
 @MainActor
 struct AttentionStandInTests {
-    /// The account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// The room shown.
     static let room = try! RoomId("!shown:example.org")
-    /// Bob's message on screen.
     static let message = EventKey(room: room, event: try! EventId("$bob"))
 
     /// Started attended with the window never reported key, the publisher publishes a key, visible window in an active
@@ -77,9 +74,7 @@ struct AttentionStandInTests {
 
 /// The window, session and input facts of a publication.
 struct PublishedWindow: Equatable {
-    /// The window's attention.
     let window: WindowAttention
-    /// The session's.
     let session: SessionAttention
     /// The last input in the window.
     let input: InputHistory

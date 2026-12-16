@@ -10,7 +10,6 @@ import Foundation
 /// text runs, never the pixels.
 @MainActor
 enum SidebarLook {
-    /// The class names the checks look for.
     static let headerClass = "FabricUI.SidebarSectionHeaderView"
     static let caretClass = "FabricComponents.SectionCaretView"
     static let iconClass = "FabricUI.SectionIconView"

@@ -11,10 +11,6 @@ package import FabricWork
 /// the user made them; a request is a value write, so a resend after a lost response is harmless. A field the server
 /// manages (`m.profile_fields`, or the deprecated `m.set_displayname` and `m.set_avatar_url`) is never sent, and a
 /// removal needs a server that advertises v1.16 (`AccountManagementPolicy.profileField(_:)`).
-///
-/// ```swift
-/// let operation = ProfileEditOperation.set(field: "displayname", value: .string("Alice"))
-/// ```
 package enum ProfileEditOperation: AccountOperation {
     /// `edge.profileEdit`.
     package static let kindID = IntentKindID("edge.profileEdit")
@@ -28,7 +24,6 @@ package enum ProfileEditOperation: AccountOperation {
 
     /// Sets `field` to `value`.
     case set(field: String, value: JSONValue)
-    /// Removes `field`.
     case remove(field: String)
 
     /// The field must be editable; a removal must also be offered.

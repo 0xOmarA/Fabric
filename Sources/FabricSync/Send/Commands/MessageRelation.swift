@@ -4,10 +4,6 @@ package import FabricJSON
 /// Where an outgoing message goes and what it answers, before the thread's fallback target is read (spec "Threading",
 /// "Rich replies"; ES 1.8.6). The composer's mode, a media send and a sticker all start from one placement, so text,
 /// files and stickers carry the same relation for the same choice.
-///
-/// ```swift
-/// let placement = MessagePlacement.reply(to: event, .thread(root: root))
-/// ```
 nonisolated package enum MessagePlacement: Sendable, Hashable {
     /// A new message in the main timeline.
     case main

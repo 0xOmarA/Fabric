@@ -16,9 +16,7 @@ import Testing
 struct SignOutRetryEndsTests {
     /// The answer to a logout under a token that is only expired, which nothing here renews (no refresh token).
     static let expired = ScriptedAnswer.failure(.rejected(.unknownToken(.soft), status: 401))
-    /// Thirty days.
     static let thirtyDays = Duration.seconds(30 * 24 * 3_600)
-    /// A day.
     static let day = Duration.seconds(24 * 3_600)
 
     /// The session stays listed for good: on the first day the attempts come at the `mustSucceed` pace (pauses up to five

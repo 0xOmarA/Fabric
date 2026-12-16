@@ -95,7 +95,6 @@ final class FreshnessLog: SyncObserver {
     /// Ignored.
     func health(_ health: SyncHealth) {}
 
-    /// Records the freshness.
     func freshness(_ freshness: StreamFreshness) {
         recorded.withLock { $0.append(freshness) }
     }

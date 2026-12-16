@@ -12,7 +12,6 @@ internal import FabricAPI
 package struct SearchPageRows {
     /// The account searched.
     package let account: AccountKey
-    /// The window's text layout.
     package let textLayout: TimelineTextLayout
     /// The pictures of the rows' media.
     package let media: TimelineMediaInterest
@@ -64,7 +63,6 @@ final class SearchPageRowHandler: TimelineRowHandling {
     /// Told a picture of the row's media should load again.
     let retry: (TimelineItem) -> Void
 
-    /// A handler of a row of `timeline`.
     init(timeline: TimelineKey, opens: @escaping (RegionTarget, TimelineKey) -> Void, retry: @escaping (TimelineItem) -> Void) {
         self.timeline = timeline
         self.opens = opens
@@ -96,7 +94,6 @@ final class SearchPageRowHandler: TimelineRowHandling {
     /// Reactions and replies are the conversation's.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
 
-    /// The card shows the hover.
     func hoverChanged(_ row: TimelineRowView, hovering: Bool) {}
 
     /// A result has no receipts.

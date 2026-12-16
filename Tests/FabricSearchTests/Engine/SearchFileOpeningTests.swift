@@ -17,7 +17,6 @@ struct SearchFileOpeningTests {
         return { attachment throws(StoreFailure) in try SearchFileScratch.writer(main, search: attachment) }
     }
 
-    /// Opens the search file of `store`.
     private static func open(_ store: SearchStore) async throws -> SearchFileOpening.Opened {
         try await SearchFileOpening.open(paths: store.location.paths, state: SearchStoreState(store), connect: Self.connect(store))
     }
@@ -199,7 +198,6 @@ struct SearchStoreState: SearchFileStateWriting {
     /// The store's writer.
     let writer: FencedWriter
 
-    /// The state of `store`.
     init(_ store: SearchStore) {
         writer = store.writer
     }
@@ -212,7 +210,6 @@ struct SearchStoreState: SearchFileStateWriting {
 
 /// Counts in each of the two files a search reader's snapshot reads.
 private enum BothFilesProbe: StoreQuery {
-    /// The search file's records.
     case searchRecords
     /// The store's search state rows.
     case searchState
@@ -222,7 +219,6 @@ private enum BothFilesProbe: StoreQuery {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .searchRecords: "SELECT count(*) FROM search.search_record"

@@ -16,10 +16,6 @@ internal import os
 /// open (CR-W12-30): a new device asks for the secrets as soon as its MACs pass, while this device is still
 /// uploading its signature of the new device and has not read it back, and deciding then would refuse the device
 /// it is verifying. Either owner drains it (`anyOwner`), as the app or the agent answers.
-///
-/// ```swift
-/// try jobs.register(AnswerSecretRequestsJob(device: own, creator: creator))
-/// ```
 package struct AnswerSecretRequestsJob: DeferredJob {
     /// `e2ee.answerSecrets`.
     package static let name = JobName("e2ee.answerSecrets")
@@ -30,7 +26,6 @@ package struct AnswerSecretRequestsJob: DeferredJob {
     /// Requests answered per chunk.
     static let requestsPerChunk: Int64 = 20
 
-    /// This device.
     private let device: OwnDevice
     /// Creates the to-device and claim intents.
     private let creator: IntentCreator
@@ -113,7 +108,6 @@ package struct AnswerSecretRequestsJob: DeferredJob {
 private struct OpenSecretRequest: SQLRowDecodable, Sendable {
     /// The requesting device.
     let requester: DeviceId
-    /// The request ID.
     let requestID: String
     /// The secret asked for.
     let name: SecretName

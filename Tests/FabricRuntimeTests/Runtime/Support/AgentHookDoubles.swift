@@ -19,13 +19,11 @@ final class CountingActivity: ActivityAssertions {
         counts.withLock { $0 }
     }
 
-    /// Counts the begin.
     func begin(_ work: AssertedWork) -> any HeldActivity {
         counts.withLock { $0.begins[work, default: 0] += 1 }
         return CountedHold(activity: self, work: work)
     }
 
-    /// Counts an end of `work`.
     fileprivate func recordEnd(_ work: AssertedWork) {
         counts.withLock { $0.ends[work, default: 0] += 1 }
         ended.notify()
@@ -45,9 +43,7 @@ final class CountingActivity: ActivityAssertions {
 
 /// Begins and ends by work.
 struct ActivityCounts: Sendable, Equatable {
-    /// Begins.
     var begins: [AssertedWork: Int] = [:]
-    /// Ends.
     var ends: [AssertedWork: Int] = [:]
 }
 
@@ -55,12 +51,10 @@ struct ActivityCounts: Sendable, Equatable {
 private final class CountedHold: HeldActivity {
     /// The counter.
     private let activity: CountingActivity
-    /// The work.
     private let work: AssertedWork
     /// Whether it ended.
     private let done = Mutex(false)
 
-    /// A hold of `work`.
     init(activity: CountingActivity, work: AssertedWork) {
         self.activity = activity
         self.work = work
@@ -93,7 +87,6 @@ final class CountingSafetyPasses: SafetyPassObserver {
         passes.withLock { $0 }
     }
 
-    /// Counts the pass.
     func safetyPassRan() async {
         passes.withLock { $0 += 1 }
         ran.notify()

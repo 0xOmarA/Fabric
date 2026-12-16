@@ -41,10 +41,8 @@ package final class AgentRoleLock: AgentInstanceLock {
 
 /// Where each account's requests go: the homeserver of its registry row (`AccountEndpoints`).
 package struct RegistryEndpoints: AccountEndpoints {
-    /// The registry.
     private let registry: AccountRegistry
 
-    /// Endpoints over `registry`.
     package init(registry: AccountRegistry) {
         self.registry = registry
     }

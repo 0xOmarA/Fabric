@@ -329,13 +329,11 @@ package enum ObservationWatch: Sendable, Hashable {
 
 /// One input kind at one scope an observation waits for.
 package struct WatchedChange: Sendable, Hashable {
-    /// The input kind.
     package let kind: InputKind
     /// The scope; `.account` covers every scope, `.room` every scope inside the room, and a commit marked
     /// at the account scope (a coarse record) touches every watch of its kind.
     package let scope: DirtyScope
 
-    /// A watched change.
     package init(kind: InputKind, scope: DirtyScope) {
         self.kind = kind
         self.scope = scope

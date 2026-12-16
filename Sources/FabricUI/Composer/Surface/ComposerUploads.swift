@@ -24,7 +24,6 @@ nonisolated package struct ComposerUploads: Sendable, Equatable {
     /// The bytes sent of all the running uploads, 0 to 1.
     package let fraction: Double
 
-    /// A summary from its parts.
     package init(label: String, fraction: Double) {
         self.label = label
         self.fraction = fraction

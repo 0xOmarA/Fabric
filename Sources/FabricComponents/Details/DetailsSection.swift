@@ -26,7 +26,6 @@ open class DetailsSection: FlippedProgrammaticView {
         }
     }
 
-    /// The caption over the rows.
     private let caption: NSTextField?
     /// The rows in their reading order.
     private var rows: [Row]

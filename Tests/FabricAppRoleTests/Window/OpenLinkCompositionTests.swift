@@ -255,7 +255,6 @@ extension OpenLinkCompositionTests {
 private final class TextDrag: NSObject, NSDraggingInfo {
     /// The drag's pasteboard, unique to it.
     let draggingPasteboard = NSPasteboard.withUniqueName()
-    /// The drag's sequence number.
     let draggingSequenceNumber: Int
     /// The next drag's number.
     private static var sequence = 5_000

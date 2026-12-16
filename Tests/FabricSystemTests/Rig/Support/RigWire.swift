@@ -32,7 +32,6 @@ final class RigWire: Sendable {
     private let hosts: Set<String>
     /// The rig's time, whose self-check sees every request first.
     private let timeline: RigTime
-    /// The counts.
     private let state = Mutex(RigWireCounts())
     /// Each member's in-process wire to the servers, by member name.
     private let memberWires = Mutex<[String: MemoryTransport]>([:])
@@ -80,9 +79,7 @@ final class RigWire: Sendable {
 /// One member's transport (`HostMember.start(wire:)`): the rig's wire, with the member's name on every request, over an
 /// in-process wire of its own that collects answers as URL loading does in the member's census.
 struct RigMemberWire: HTTPTransport {
-    /// The rig's wire.
     let wire: RigWire
-    /// The member's name.
     let member: String
     /// The member's in-process wire to the rig's servers.
     private let memory: MemoryTransport

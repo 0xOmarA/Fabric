@@ -55,9 +55,7 @@ struct MonogramInk: CustomStringConvertible {
     /// The middle of the inked columns of the top inked row.
     let topMidX: CGFloat
 
-    /// The width.
     var width: CGFloat { maxX - minX }
-    /// The height.
     var height: CGFloat { maxY - minY }
     /// The horizontal middle.
     var midX: CGFloat { (minX + maxX) / 2 }

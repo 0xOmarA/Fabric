@@ -148,7 +148,6 @@ enum OptionalField: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Another server name without an admin room.
     case otherNameWithoutAdminRoom
 
-    /// The configuration that sets the field.
     var configuration: ServerConfiguration {
         switch self {
         case .shortLivedTokens:

@@ -15,7 +15,6 @@ import Testing
 struct AccountInformationReadingTests {
     /// An email address of the account.
     static let email = "ava@example.org"
-    /// A phone number of the account.
     static let phone = "447700900123"
 
     /// The form's facts, with `change` applied.
@@ -102,9 +101,7 @@ struct AccountInformationReadingTests {
 /// Account Information hosted in a window of its own that is never shown, read as VoiceOver reads it.
 @MainActor
 private struct HostedForm {
-    /// The window.
     let window: NSWindow
-    /// The form's host.
     let host: NSView
     /// The most main-queue turns a read waits for SwiftUI to draw the state it expects.
     static let turns = 200
@@ -147,7 +144,6 @@ private struct HostedForm {
         nodes().first { $0.role == "AXButton" && $0.labels.contains(name) }?.perform("AXPress") ?? false
     }
 
-    /// Closes the window.
     func close() {
         window.close()
     }

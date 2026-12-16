@@ -96,9 +96,7 @@ enum BundleGeneration: Sendable, CustomTestStringConvertible {
 
 /// One media download the server served: its path and the token it carried, nil for none.
 struct MediaDownload: Sendable, Equatable {
-    /// The path.
     let path: String
-    /// The token.
     let token: AccessToken?
 }
 
@@ -106,7 +104,6 @@ struct MediaDownload: Sendable, Equatable {
 /// /_matrix/media/v3/upload` keeps the bytes under a new media ID of `example.org`, and both generations' download
 /// paths serve them, each download recorded with its credential.
 final class BundleMediaStore: Sendable {
-    /// What the store holds.
     private let state = Mutex(BundleMediaState())
 
     /// The downloads served, in order.

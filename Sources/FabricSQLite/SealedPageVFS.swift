@@ -206,11 +206,9 @@ extension SealedPageVFS {
     }
 }
 
-/// A registration.
 enum SealedRegistration: Sendable {
     /// Passed through unchanged.
     case clear
-    /// Sealed.
     case sealed(SealedFile)
 }
 
@@ -274,7 +272,6 @@ private final class SealedRegistry: Sendable {
         }
     }
 
-    /// Removes `path`.
     func remove(_ path: String) {
         files.withLock { _ = $0.removeValue(forKey: path) }
     }
@@ -340,7 +337,6 @@ private final class SealedRegistry: Sendable {
         refusals.add(1, ordering: .relaxed)
     }
 
-    /// Refused opens.
     var refusedOpens: Int64 {
         refusals.load(ordering: .relaxed)
     }
@@ -412,7 +408,6 @@ private enum SealedLayoutOfHandle {
 
 /// The context of one open layer file, retained by the handle from open to close.
 private final class LayerOpenFile: Sendable {
-    /// What the file is.
     let membership: SealedMembership
 
     /// A context for `membership`.
@@ -425,9 +420,7 @@ private final class LayerOpenFile: Sendable {
 @unsafe private struct LayerFile {
     /// The base VFS's file.
     let inner: UnsafeMutablePointer<sqlite3_file>
-    /// Its methods.
     let methods: sqlite3_io_methods
-    /// The context.
     let context: LayerOpenFile
 
     /// The parts of `file`; nil for a pointer that is not an open layer file.

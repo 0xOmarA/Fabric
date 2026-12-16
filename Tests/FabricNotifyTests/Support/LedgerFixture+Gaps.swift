@@ -57,7 +57,6 @@ extension LedgerFixture {
         try await read { snapshot throws(StoreFailure) in try !snapshot.query(testIntentQuery, intent.bytes).isEmpty }
     }
 
-    /// The gap-fill assignment of `intent`.
     func assignment(_ intent: IntentID) async throws -> GapFillAssignment {
         try await read { snapshot throws(StoreFailure) in try LedgerGapFillWorkSource().assignment(for: intent, in: snapshot) }
     }
@@ -73,9 +72,7 @@ enum GapMarking {
 
 /// A gap item's sequence and key.
 struct TestGapItem: Sendable, SQLRowDecodable {
-    /// The sequence.
     let sequence: Int64
-    /// The key.
     let key: [UInt8]
 
     /// Decodes `sequence_id, order_key`.
@@ -112,15 +109,12 @@ private let testGapItemWrite: some StoreStatement<Parameters<Int64, [UInt8], Int
 
 /// Removes a coalesced gap.
 enum TestGapRemove: SyncStatement {
-    /// Its item.
     case item
-    /// Its row.
     case row
 
     /// The gap ID.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .item: "DELETE FROM timeline_item WHERE gap_id = ?1"

@@ -11,7 +11,6 @@
 /// if case .headlessRole = await probe.identify(pid: holder.pid) { await probe.terminate(pid: holder.pid) }
 /// ```
 package protocol HolderProbe: Sendable {
-    /// What process `pid` is.
     func identify(pid: Int32) async -> ProbedProcess
     /// Sends `SIGTERM` to `pid` (called only after `identify` answered `headlessRole`).
     func terminate(pid: Int32) async
@@ -32,7 +31,6 @@ package enum ProbedProcess: Sendable, Equatable {
 /// A probe that confirms no process: escalation never signals anything. Used by roles that never escalate (the
 /// agent, and host roles whose holders are test processes the harness stops itself).
 package struct NoHolderProbe: HolderProbe {
-    /// The probe.
     package init() {}
 
     /// Always `unconfirmed`.

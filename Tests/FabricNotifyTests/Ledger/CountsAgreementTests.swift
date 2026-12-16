@@ -17,7 +17,6 @@ struct CountsAgreementTests {
 
     /// One event of the property, alone in its room.
     struct Case {
-        /// The room.
         let room: RoomId
         /// Whether the room has two members.
         let direct: Bool

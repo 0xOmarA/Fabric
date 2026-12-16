@@ -24,11 +24,9 @@ struct SearchDevice: Sendable {
     /// The homeserver clock reading of these tests.
     static let receiveLimit = ServerInstant(milliseconds: 1_760_000_000_000)
 
-    /// The device.
     let own: OwnDevice
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// DC's stored encrypted events, as the decryption service reads them back.
     let events: StoredEvents
@@ -134,7 +132,6 @@ struct SearchDevice: Sendable {
         return hits
     }
 
-    /// The coverage of `room`.
     func coverage(of room: RoomId) async throws -> SearchCoverage? {
         let session = SearchSession(readers: readers, damage: NoDamage())
         guard case .page(let page) = try await session.firstPage(
@@ -153,7 +150,6 @@ struct SearchDevice: Sendable {
         while try await !drain.drainAvailable().chunks.isEmpty {}
     }
 
-    /// The projection audit of `rooms`.
     func audit(_ rooms: [RoomId]) async throws -> ProjectionAuditReport {
         let registry = try ProjectionRegistry([
             RelationsIndex(ownUser: Self.alice, plaintext: DecryptedRelationPlaintext()),
@@ -170,9 +166,7 @@ struct SearchDevice: Sendable {
 
 /// One room event a test stores.
 struct RoomItem: Sendable {
-    /// The event ID.
     let id: EventId
-    /// The sender.
     let sender: UserId
     /// `origin_server_ts`.
     let timestamp: Int64

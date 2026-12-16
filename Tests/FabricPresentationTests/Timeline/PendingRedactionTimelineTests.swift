@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct PendingRedactionTimelineTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!pending:example.org")
 
     /// An unsend queued against the account's own message shows on that row only (one update, no other row re-laid
@@ -209,9 +208,7 @@ struct PendingRedactionTimelineTests {
 
 /// One event row as these tests compare it.
 struct ShownRow: Equatable {
-    /// The event ID.
     let event: String
-    /// Whether it shows redacted.
     let redacted: Bool
     /// Its pending redaction.
     let pending: PendingRedactionMark

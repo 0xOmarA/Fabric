@@ -113,7 +113,6 @@ enum SystemEventFixture {
             screenUnlocked: Notification.Name("app.fabric.test.unlocked." + suffix))
     }
 
-    /// Whether an event is a path event.
     static func isPath(_ event: SystemEvent) -> Bool {
         if case .path = event {
             return true

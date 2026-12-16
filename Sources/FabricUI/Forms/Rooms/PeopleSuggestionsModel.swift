@@ -116,7 +116,6 @@ package final class PeopleSuggestionsModel: StateModel<PeopleSuggestions> {
         move(to: .none)
     }
 
-    /// The answer of `finder` for `typed`.
     nonisolated private static func answer(
         of finder: any PeopleFinding, for typed: String, showingLocal: @Sendable ([PersonResult]) async -> Void
     ) async -> PeopleAnswer {

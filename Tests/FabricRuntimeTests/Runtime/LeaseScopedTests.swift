@@ -106,10 +106,8 @@ struct LeaseScopedTests {
 private final class LeaseProbe: Sendable {
     /// The lease's writer.
     let writer: FencedWriter
-    /// The lease's change feed.
     let feed: ChangeFeed
 
-    /// A probe over `owner`'s lease.
     init(of owner: AccountRuntime) {
         writer = owner.writer
         feed = owner.feed

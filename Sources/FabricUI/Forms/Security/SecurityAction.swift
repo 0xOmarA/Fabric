@@ -16,7 +16,6 @@ nonisolated package enum RecoverySecretChoice: Sendable, Equatable {
 nonisolated package enum RecoveryEntry: Sendable, Equatable {
     /// A recovery key, whitespace and line breaks ignored.
     case recoveryKey(RecoveryKeyText)
-    /// The recovery passphrase.
     case passphrase(Passphrase)
 }
 

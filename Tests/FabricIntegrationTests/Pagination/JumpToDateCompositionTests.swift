@@ -137,7 +137,6 @@ private enum DayRoom {
 
 /// A message the test sent and the timestamp tuwunel gave it.
 private struct SentMessage: Sendable {
-    /// The event.
     let event: EventId
     /// Its `origin_server_ts`.
     let timestamp: Int64

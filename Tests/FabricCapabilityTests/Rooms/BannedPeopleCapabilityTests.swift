@@ -70,7 +70,6 @@ struct BannedPeopleCapabilityTests {
         }
     }
 
-    /// The Banned People row of `user`.
     static func row(of user: UserId, in window: MainWindowController) -> SettingsPersonRowView? {
         guard let card = card(of: window) else {
             return nil
@@ -78,7 +77,6 @@ struct BannedPeopleCapabilityTests {
         return TestViews.descendants(of: card).compactMap { $0 as? SettingsPersonRowView }.first { $0.user == user.rawValue }
     }
 
-    /// The words of `view`'s labels.
     static func words(in view: NSView) -> [String] {
         TestViews.descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
     }

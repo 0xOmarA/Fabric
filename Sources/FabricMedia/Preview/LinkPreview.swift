@@ -42,11 +42,9 @@ package struct LinkPreview: Sendable, Hashable {
     }
 }
 
-/// The image of a preview.
 package struct PreviewImage: Sendable, Hashable {
     /// Where the server stored it.
     package let uri: MxcUri
-    /// Its declared size.
     package let size: DeclaredSize
 }
 

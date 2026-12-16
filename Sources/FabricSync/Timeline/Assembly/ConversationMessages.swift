@@ -24,10 +24,8 @@ package import FabricStore
 package struct ConversationMessages: AgentRoomReadable {
     /// The account's readers and grant scope.
     private let scope: AccountReadScope
-    /// The room.
     private let room: VisibleRoom
 
-    /// The messages of `room` over `scope`.
     package init(scope: AccountReadScope, room: VisibleRoom) {
         self.scope = scope
         self.room = room
@@ -302,7 +300,6 @@ package enum MessageAnchor: Sendable, Hashable {
     case before(WindowCursor)
     /// The messages after a row.
     case after(WindowCursor)
-    /// The messages around an event.
     case around(EventId)
 }
 
@@ -334,7 +331,6 @@ package enum OlderMessages: Sendable, Hashable {
 
 /// What lies after a window's last message.
 package enum NewerMessages: Sendable, Hashable {
-    /// More messages.
     case more
     /// The newest message.
     case latest
@@ -344,17 +340,13 @@ package enum NewerMessages: Sendable, Hashable {
 package struct ConversationMessage: Sendable, Hashable {
     /// Its row's position, where a window that starts at it begins.
     package let cursor: WindowCursor
-    /// The event.
     package let id: EventId
-    /// Its sender.
     package let sender: UserId
     /// When it was sent, on its server's clock.
     package let at: ServerInstant
-    /// What kind of message it is.
     package let kind: MessageKindValue
     /// Its text as Markdown, absent when it has none or cannot be read.
     package let text: UserText?
-    /// The message it replies to.
     package let replyTo: EventId?
     /// The thread it belongs to.
     package let threadRoot: EventId?
@@ -362,7 +354,6 @@ package struct ConversationMessage: Sendable, Hashable {
     package let threadReplies: Int64?
     /// Whether it was edited.
     package let edited: Bool
-    /// Its reactions.
     package let reactions: [MessageReaction]
     /// Whether it mentions the account's user.
     package let mentionsYou: Bool
@@ -394,7 +385,6 @@ package enum MessageKindValue: String, Sendable, Hashable, CaseIterable {
     case location
     /// `m.sticker`.
     case sticker
-    /// A poll.
     case poll
     /// A membership, name or topic change.
     case event
@@ -416,7 +406,6 @@ package enum MessageDecryption: Sendable, Hashable {
 
 /// One reaction key of a message.
 package struct MessageReaction: Sendable, Hashable {
-    /// The key.
     package let key: UserText
     /// How many people reacted with it.
     package let count: Int64
@@ -465,15 +454,12 @@ struct AssembledRow: Sendable {
     let event: EventId?
     /// The message, `nil` for a row that is no message.
     let message: ConversationMessage?
-    /// What the row is.
     let mark: RowMark
 }
 
 /// What a window row is.
 enum RowMark: Sendable, Equatable {
-    /// An event.
     case event
-    /// A gap.
     case gap(TimelineGapRow)
     /// The start of history.
     case start
@@ -487,7 +473,6 @@ private struct MessageAssembler {
     let own: UserId?
     /// Whether membership, name and topic changes are messages.
     let events: Bool
-    /// The trust of the senders' devices.
     let trust: SenderDeviceTrust
     /// The push rules' highlights of the room, absent for a store bound to no one.
     let highlights: EventHighlights?

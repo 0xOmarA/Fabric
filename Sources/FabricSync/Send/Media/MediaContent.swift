@@ -7,10 +7,6 @@ internal import FabricStore
 /// and the same for the thumbnail inside `info`. A thumbnail that is not uploaded (none staged, or refused by the
 /// server) leaves `info` without `thumbnail_info`, `thumbnail_url` and `thumbnail_file`, and never changes the
 /// message's `msgtype` (C91).
-///
-/// ```swift
-/// let content = try MediaContent.complete(try OutgoingRows.content(of: record, in: txn), with: payload.media)
-/// ```
 enum MediaContent {
     /// The content to freeze for `media`; a message without files is returned unchanged.
     static func complete(_ content: JSONObject, with media: SendMedia) throws(StoreFailure) -> JSONObject {

@@ -7,9 +7,7 @@ import Synchronization
 /// An engine whose `run()` a test started on a task of its own, which no activity counts: for a test that cancels the run
 /// from inside a scheduling snapshot (`SnapshotStop`), which `runUntilQuiescent()`'s loop cannot be.
 final class RunningEngine: Sendable {
-    /// The engine.
     let engine: IntentEngine
-    /// The task running it.
     private let task: Task<Void, any Error>
 
     /// Starts `engine.run()`.
@@ -136,7 +134,6 @@ final class SnapshotStop: Sendable {
 private struct SnapshotReach {
     /// The tests waiting for this many reads, to wake.
     let readers: [TrackedResumer<Void, Never>]
-    /// Whether this read holds its snapshot.
     let stopping: SnapshotHold
 }
 
@@ -186,7 +183,6 @@ struct SnapshotStopKind: IntentKind {
     static let initialStep = CreateRoomStep.create
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Independent.
     static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The kind whose steps this one runs.

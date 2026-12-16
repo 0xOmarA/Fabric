@@ -4,10 +4,6 @@ package import FabricCore
 ///
 /// Decryption refuses malformed padding instead of guessing, as vodozemac does (element-meta#2338); every
 /// protocol checks its MAC before it decrypts, so the padding check is never an oracle.
-///
-/// ```swift
-/// let ciphertext = try AESCBC.encrypt(key: keys.aes, iv: keys.iv, plaintext: payload)
-/// ```
 package enum AESCBC {
     /// Pads `plaintext` with PKCS#7 and encrypts it; the output is one to sixteen bytes longer.
     package static func encrypt(key: AES256Key, iv: AESBlock, plaintext: [UInt8]) throws(CipherError) -> [UInt8] {
@@ -120,7 +116,6 @@ package struct AESBlock: Sendable, Hashable {
     /// The 16 bytes.
     package let bytes: [UInt8]
 
-    /// The AES block length.
     package static let length = 16
 
     /// Validates the length.

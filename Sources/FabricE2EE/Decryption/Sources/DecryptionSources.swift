@@ -66,7 +66,6 @@ package protocol EventMembershipSource: Sendable {
 /// Whether an encrypted event would notify once decrypted (PN, backbone 10.2, EI 5.2 P7): notify candidates are
 /// re-decrypted first when their key arrives (EI 1.20).
 package protocol NotificationRelevance: Sendable {
-    /// The relevance of `event` in `room`.
     func relevance(of event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction)
         throws(StoreFailure) -> Knowledge<EventRelevance>
 }
@@ -82,10 +81,8 @@ package protocol SessionBackupStatus: Sendable {
 package struct StoredEncryptedEvent: Sendable, Equatable {
     /// The container room (DC 6.4): the only room the payload may name.
     package let room: RoomId
-    /// The event.
     package let event: EncryptedEventRef
 
-    /// An event of `room`.
     package init(room: RoomId, event: EncryptedEventRef) {
         self.room = room
         self.event = event

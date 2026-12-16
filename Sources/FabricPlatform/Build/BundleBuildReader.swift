@@ -79,7 +79,6 @@ package struct BundleBuildReader: Sendable {
 
 /// One change of the bundle on disk; the reader reads the new build.
 package struct DiskBuildChange: Sendable, Equatable {
-    /// A change.
     package init() {}
 }
 
@@ -88,7 +87,6 @@ struct InfoPlistBuild: Decodable {
     /// `FabricBuildID`, absent in a bundle `bundle.sh` did not assemble.
     let build: String?
 
-    /// The plist key.
     enum CodingKeys: String, CodingKey {
         /// `FabricBuildID`.
         case build = "FabricBuildID"

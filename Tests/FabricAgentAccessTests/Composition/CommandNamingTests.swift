@@ -59,7 +59,6 @@ enum ImportMoment: CaseIterable, Sendable, CustomTestStringConvertible {
 /// One account's inbox and store around one command, importing it at `moment`: the store row is committed, then the
 /// inbox row deleted, as `CommandImporter` does.
 private final class ImportingAccount: Sendable {
-    /// The command.
     private let command: NamedCommand
     /// When the import runs.
     private let moment: ImportMoment
@@ -114,7 +113,6 @@ private struct AccountSides: Sendable {
 
 /// Which side names the command.
 private enum CommandSide: Sendable, Equatable {
-    /// Its inbox row.
     case inbox
     /// The store's intent and kept payload.
     case store

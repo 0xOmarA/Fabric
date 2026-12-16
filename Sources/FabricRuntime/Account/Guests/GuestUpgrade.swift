@@ -545,9 +545,7 @@ struct OwnedGuest: Sendable {
     }
 }
 
-/// Whether a guest is owned here.
 enum OwnedGuestLookup: Sendable {
-    /// Owned.
     case owned(OwnedGuest)
     /// The row is not a guest's (any more).
     case notAGuest

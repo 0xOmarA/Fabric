@@ -105,11 +105,9 @@ private struct FirstReadSource: AccountSetSource {
 
 /// What an `AccountSetFirstRead` holds.
 private struct FirstReadState: Sendable {
-    /// The action of the first read.
     var action: (@Sendable () async throws -> Void)?
     /// The reads started.
     var reads = 0
-    /// Whether the action ended.
     var actionEnded = false
     /// What the action threw.
     var failure: String?

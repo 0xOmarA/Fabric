@@ -257,9 +257,7 @@ enum CreatorCheck {
 
 /// One entry of an object of levels.
 struct LevelEntry {
-    /// The entry's key.
     let key: JSONKey
-    /// The entry's level.
     let level: Int64
 }
 

@@ -119,7 +119,6 @@ enum OldRuleRows: SyncStatement {
     /// None.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .totalCountsTheThread: "UPDATE room_unread SET unread = 1, notify = 1 WHERE thread = 1"

@@ -268,7 +268,6 @@ struct SearchMoveTests {
 /// it keeps the `move_conversation` rows in memory as the file would (`moved` grows by each batch's events), and
 /// records each batch.
 final class RecordingMoveWriter: SearchMoveWriting {
-    /// The rows.
     private let rows = Mutex<[RoomId: SearchMoveProgress]>([:])
     /// The batches, in order.
     private let written = Mutex<[SearchMoveBatch]>([])

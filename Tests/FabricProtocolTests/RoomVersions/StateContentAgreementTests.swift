@@ -116,15 +116,12 @@ struct StateVerdict {
 
 /// A content derived from a specification example, with its event type.
 struct MutatedContent {
-    /// The event type.
     let type: String
-    /// The content.
     let content: JSONValue
 }
 
 /// Reading parts of a specification example.
 extension SpecExample {
-    /// The example's content as a view.
     func contentView() throws -> JSONView {
         try Support.parse(String(decoding: content.encoded(), as: UTF8.self))
     }

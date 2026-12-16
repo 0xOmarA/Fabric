@@ -19,7 +19,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SendWaitsCompositionTests {
-    /// The room.
     nonisolated static let room = ServerTimeSendCompositionTests.room
 
     /// A relaunch while the server gives no answer at all: the identity gate stays confirmed from the earlier run (the

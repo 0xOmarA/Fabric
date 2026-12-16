@@ -52,7 +52,6 @@ extension PowerCutScenario {
     /// Nothing outside SQLite to capture.
     package func captureOutside(into image: URL) {}
 
-    /// The path as it is.
     package func comparablePath(_ relative: String) -> String {
         relative
     }
@@ -255,7 +254,6 @@ package enum PowerCutStage<Step: Sendable & Hashable>: Sendable, Hashable {
 
 /// One image the oracle judges: where the power was cut, under which model, and how far the operation had got.
 package struct PowerCutCase<Step: Sendable & Hashable>: Sendable, Hashable, CustomStringConvertible {
-    /// The cut.
     package let point: PowerCutPoint
     /// What the cut lost of the unsynced writes.
     package let model: PowerLossModel
@@ -372,7 +370,6 @@ package final class PowerCutSteps<Step: Sendable & Hashable>: Sendable {
 
 /// Which steps had returned at each cut, from the dry run's call counts.
 private struct PowerCutProgressMap<Step: Sendable & Hashable> {
-    /// The steps.
     let steps: [Step]
     /// The call count after each step.
     let callsAfterStep: [Int]
@@ -390,7 +387,6 @@ private struct PowerCutProgressMap<Step: Sendable & Hashable> {
 
 /// The steps that returned before a cut and the step it fell in.
 private struct PowerCutProgress<Step: Sendable & Hashable> {
-    /// The returned steps.
     let returned: [Step]
     /// The step the cut fell in.
     let stage: PowerCutStage<Step>
@@ -399,13 +395,10 @@ private struct PowerCutProgress<Step: Sendable & Hashable> {
 /// One call as two runs must both make it: which file, which role, which operation (outcomes aside, since a cut
 /// drops the calls from the cut on).
 private struct PowerCutCall: Hashable {
-    /// The call's ordinal.
     let ordinal: Int
     /// The file, relative to the world's root.
     let file: String
-    /// The file's role.
     let role: SQLiteFileRole
-    /// The operation.
     let operation: SQLiteIOOperation
 }
 
@@ -492,7 +485,6 @@ private struct PowerCutRun {
 
 /// One image the oracle judges, in the order of the cuts: its cut, its model and which distinct reading is its.
 private struct PowerCutJudgedImage {
-    /// The cut.
     let point: PowerCutPoint
     /// The model the image was built under.
     let model: PowerLossModel
@@ -579,7 +571,6 @@ private final class PowerCutShelf: Sendable {
     }
 }
 
-/// What a shelf holds.
 private struct PowerCutShelfState: Sendable {
     /// The cuts imaged so far, which numbers their folders.
     var cuts = 0
@@ -604,7 +595,6 @@ private final class PowerCutFolders<Failure: Error>: Sendable {
         self.seed = seed
     }
 
-    /// A matrix folder seeded by `scenario`.
     static func seeded<Scenario: PowerCutScenario>(by scenario: Scenario) async throws(PowerCutMatrixFailure<Failure>)
         -> PowerCutFolders where Scenario.Failure == Failure
     {

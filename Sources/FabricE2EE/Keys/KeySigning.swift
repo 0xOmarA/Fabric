@@ -9,10 +9,6 @@ internal import FabricProtocol
 /// The signature covers the canonical JSON of the object without `signatures` and `unsigned`, made with the
 /// device's Ed25519 key and filed under `signatures.<user>.ed25519:<device>`, so any server or peer verifies
 /// it from the bytes as uploaded.
-///
-/// ```swift
-/// let object = try KeySigning.signed(["key": .string(publicKey.base64)], by: own, with: secrets.signingKey)
-/// ```
 package enum KeySigning {
     /// `object` with its `signatures` member added.
     package static func signed(
@@ -95,6 +91,5 @@ package enum KeySigningError: Error, Sendable, Equatable {
     case uncanonical
     /// The signing primitive refused.
     case signingFailed
-    /// Key generation failed.
     case keyGenerationFailed
 }

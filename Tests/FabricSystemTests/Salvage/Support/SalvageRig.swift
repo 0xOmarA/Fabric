@@ -16,7 +16,6 @@ struct SalvageReading: Sendable, Equatable {
 
 /// One row of a host's `megolmSessions` probe.
 struct SessionReading: Sendable, Equatable {
-    /// The session ID.
     let session: String
     /// The stored provenance payload.
     let provenance: String
@@ -28,7 +27,6 @@ struct SessionReading: Sendable, Equatable {
 struct PinReading: Sendable, Equatable {
     /// The pinned user.
     let user: String
-    /// The pin's state by name.
     let state: String
     /// The pinned master key, Base64.
     let master: String

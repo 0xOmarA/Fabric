@@ -210,7 +210,6 @@ struct AccountOperationKindTests {
 struct OperationKindFixture {
     /// The scripted server.
     let sender: ScriptedSender
-    /// The operations' context.
     let context: OperationContext
 
     /// The binding of the specification's example, validated at `https://example.org`, whose token the fixture's identity

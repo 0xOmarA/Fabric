@@ -43,7 +43,6 @@ struct TimelineFixture {
         return try apply(response.batch, at: .liveEnd, evidence: evidence, &txn)
     }
 
-    /// Applies a page into a gap.
     static func applyPage(
         _ response: PageResponse, into gap: GapID, _ direction: PaginationDirection, _ txn: inout WriteTransaction
     ) throws(StoreFailure) -> MergeReport {

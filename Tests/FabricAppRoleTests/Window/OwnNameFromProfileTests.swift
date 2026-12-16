@@ -14,13 +14,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OwnNameFromProfileTests {
-    /// The own profile path.
     static let profilePath = "/_matrix/client/v3/profile/@me:fabric.test"
     /// The room the own member event is in.
     static let room = "!room0:fabric.test"
     /// The photo the own member event names, a room's member photo.
     static let nicknamePhoto = "mxc://fabric.test/nickname-photo"
-    /// The profile's photo.
     static let profilePhoto = "mxc://fabric.test/profile-photo"
     /// The photo of the profile read the rename's read replaces.
     static let olderPhoto = "mxc://fabric.test/older-photo"

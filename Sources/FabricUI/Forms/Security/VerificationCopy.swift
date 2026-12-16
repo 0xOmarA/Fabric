@@ -4,20 +4,12 @@ internal import FabricProtocol
 
 /// The sentences of the verification sheet (ES 1.8.11, EI 1.24): one per screen and one per typed end of a flow, each
 /// chosen by an exhaustive switch, so a flow cannot end in a way the sheet has no words for.
-///
-/// ```swift
-/// Text(VerificationCopy.end(result))
-/// ```
 nonisolated package enum VerificationCopy {
     /// Title of the sheet.
     package static let title = "Verify"
-    /// The accept button.
     package static let accept = "Accept"
-    /// The decline button.
     package static let decline = "Decline"
-    /// The cancel button.
     package static let cancel = "Cancel"
-    /// The done button.
     package static let done = "Done"
     /// The button that starts the emoji comparison.
     package static let compare = "Compare Emoji"

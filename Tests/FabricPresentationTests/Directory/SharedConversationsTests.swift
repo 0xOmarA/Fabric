@@ -19,7 +19,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct SharedConversationsTests {
-    /// Bob.
     nonisolated static let bob = PresentationStore.bob
     /// Rooms the store shows Bob joined to.
     nonisolated static let mine = [try! RoomId("!one:example.org"), try! RoomId("!two:example.org")]

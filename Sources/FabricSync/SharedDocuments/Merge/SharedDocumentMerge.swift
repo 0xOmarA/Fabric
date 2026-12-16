@@ -17,7 +17,6 @@ internal import FabricWork
 /// }
 /// ```
 package enum SharedDocumentMerge {
-    /// Merges `edit` into `latest`.
     package static func merge(
         _ edit: KeyedDocumentEdit, onto latest: LatestDocument, policy: UndecodableEntryPolicy
     ) -> DocumentMergeOutcome {

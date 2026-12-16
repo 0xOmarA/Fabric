@@ -106,7 +106,6 @@ enum ScriptedAnswer: Sendable {
 
 /// A request as the sender saw it.
 struct SentRequest: Sendable {
-    /// The operation.
     let operation: OperationID
     /// Where it went: a homeserver path or an absolute address (an OAuth endpoint or a `submit_url`).
     let location: EndpointLocation
@@ -114,7 +113,6 @@ struct SentRequest: Sendable {
     let scope: RequestScope
     /// The request target: the path with its query, or an absolute endpoint's URL.
     let target: String
-    /// The query parameters.
     let query: [QueryItem]
     /// The body bytes.
     let body: [UInt8]?
@@ -200,7 +198,6 @@ final class Gate: Sendable {
     }
 }
 
-/// The state of a gate.
 private struct GateState {
     /// Whether it opened.
     var open = false
@@ -214,7 +211,6 @@ private struct GateState {
 
 /// How a wait at a gate ended.
 enum GateExit: Sendable {
-    /// The gate opened.
     case opened
     /// The waiting task was cancelled.
     case cancelled
@@ -231,7 +227,6 @@ private struct SenderScript {
 /// A request as the logout and discard tests compare it: the operation, where it went, whose credentials it used
 /// and its form fields, so one `==` checks a whole sequence of server logouts and revocations.
 struct RequestShape: Sendable, Equatable, CustomStringConvertible {
-    /// The operation.
     let operation: OperationID
     /// Where it went.
     let location: EndpointLocation

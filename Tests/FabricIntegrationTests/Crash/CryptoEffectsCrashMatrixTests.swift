@@ -161,7 +161,6 @@ struct CryptoEffectsObservation: Sendable {
     let inboundBodies: [String?]
     /// Decrypted payload rows.
     let decryptions: Int64
-    /// Undecryptable rows.
     let undecryptable: Int64
     /// How often each of bob's events is placed in its room's main sequence.
     let placements: [String: Int64]
@@ -177,7 +176,6 @@ struct CryptoEffectsObservation: Sendable {
     let bob: PeerCounts
     /// The bodies of the account's events bob saw in the outbound room, in order (absent for one he could not decrypt).
     let bobBodies: [String?]
-    /// The center's state.
     let center: CenterState
 
     /// Reads the observation through `owner`, after the successor found `left`, and forks bob from the seed to sync
@@ -358,7 +356,6 @@ private enum EffectsCount: StoreQuery {
     /// The count or index.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .placementsOfEvent:
@@ -394,7 +391,6 @@ private enum EffectsTotal: StoreQuery, E2EEStatement {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .decrypted: "SELECT COUNT(*) FROM decrypted_event"

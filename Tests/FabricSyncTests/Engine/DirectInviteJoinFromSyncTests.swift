@@ -14,7 +14,6 @@ import Testing
 /// integration test against tuwunel (`DirectInviteTests`) adds the server's long polls and the edit's round trip.
 @Suite(.scratchDirectory)
 struct DirectInviteJoinFromSyncTests {
-    /// The direct room.
     static let room = "!dm:example.org"
     /// The inviter.
     static let bob = "@bob:example.org"

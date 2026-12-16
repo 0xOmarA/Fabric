@@ -14,9 +14,7 @@ internal import FabricStrings
 /// Preview button's cell, which works whether or not the pointer is over the card. A press acts after the assistive
 /// application's call has answered, as the message's other parts do (`TimelineMessageElement.afterAnswering`).
 package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
-    /// Hide Preview.
     package let hideButton = IconButton(image: nil, tint: .metaText, label: L10n.linkPreviewHide(), shape: .circle, hover: .host)
-    /// The card shown.
     package private(set) var card: LinkPreviewCard?
     /// Its geometry.
     private var layoutShown: LinkPreviewCardLayout?
@@ -26,12 +24,10 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
     package private(set) var hovering = false
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
-    /// Opens the card's link.
     package var onOpen: () -> Void = {}
     /// Opens the card's picture in the media viewer (C71); nil where the card has no picture to open, so a click on the
     /// image opens the link as the rest of the card does.
     package var onOpenPicture: (() -> Void)?
-    /// Hides the card's preview.
     package var onHide: () -> Void = {}
 
     /// An empty card.

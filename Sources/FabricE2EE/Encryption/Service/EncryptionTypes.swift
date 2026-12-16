@@ -40,10 +40,8 @@ package struct OutboundSessionRef: Sendable, Hashable, JSONCodable {
 package struct OutgoingContent: Sendable, CustomReflectable {
     /// The event type inside the encrypted payload.
     package let eventType: EventType
-    /// The content object.
     package let content: JSONObject
 
-    /// The content of an event of `eventType`.
     package init(eventType: EventType, content: JSONObject) {
         self.eventType = eventType
         self.content = content
@@ -64,9 +62,7 @@ package struct EncryptedContent: Sendable, Equatable {
     /// The `m.room.encrypted` content: algorithm, sender key, device ID, session ID, ciphertext and the cleartext
     /// `m.relates_to` copy when the event relates (S7).
     package let content: JSONValue
-    /// The session that encrypted it.
     package let session: OutboundSessionRef
-    /// The message index it used.
     package let index: UInt32
     /// The custody watermark of the encrypting transaction.
     package let watermark: CustodyWatermark

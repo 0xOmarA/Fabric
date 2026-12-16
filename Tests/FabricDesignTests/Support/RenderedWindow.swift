@@ -10,9 +10,7 @@ import Testing
 /// text or accessibility labels, and the list pane's rows. The render suites read a window through these, so each
 /// check of a corpus render says the same thing the same way.
 enum RenderedTranscript {
-    /// The class of the transcript's table.
     static let tableClass = "FabricUI.TimelineTableView"
-    /// The class of a list pane row.
     static let listRowClass = "FabricUI.RoomListRowView"
     /// The element inside a room row or a section header that VoiceOver reads and presses: the row view itself reads
     /// nothing (AppKit serves it as the row's cell, which a press would answer as failed).

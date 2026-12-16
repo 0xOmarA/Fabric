@@ -153,7 +153,6 @@ private struct SegmentTotals: Projection {
     static let name = ProjectionName("ProbeSegmentTotals")
     /// Per room.
     static let stage = ProjectionStage.perRoom
-    /// Items are timeline input.
     static let inputs: Set<InputKind> = [.timeline]
     /// Totals feed summaries.
     static let output = InputKind.summary
@@ -182,8 +181,6 @@ private struct SegmentTotals: Projection {
 
 /// One room of a segment.
 private struct PlannedRoom {
-    /// The room.
     let room: RoomId
-    /// Its events.
     let events: [EventId]
 }

@@ -48,7 +48,6 @@ package enum LedgerPreferences {
         try decisions.finish(in: &txn)
     }
 
-    /// Sets the receipt visibility.
     package static func setReceiptVisibility(_ visibility: ReceiptVisibility, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(LedgerStateSQL.createDefaultPreferences, NoBindings(), effect: .bookkeeping)
         try txn.execute(PrefsWrite.receipts, visibility.rawValue, effect: effect)
@@ -85,7 +84,6 @@ package struct NotificationPreferences: Sendable, Equatable, SQLRowDecodable {
     }
 }
 
-/// Reads the preferences.
 private let prefsQuery: some StoreQuery<NoBindings, NotificationPreferences> = NotifyModule.query(
     "SELECT device_delivery, privacy, receipt_visibility FROM notify_prefs WHERE id = 1"
 )

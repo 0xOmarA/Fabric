@@ -10,7 +10,6 @@ nonisolated package enum DeviceGlyph: Sendable, Equatable, CaseIterable {
     /// `iphone`.
     case phone
 
-    /// The glyph for a device named `name`.
     package init(name: String?) {
         let words = (name ?? "").lowercased()
         if Self.phoneWords.contains(where: words.contains) {

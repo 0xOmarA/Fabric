@@ -110,7 +110,6 @@ package enum EventRelation: Sendable, Equatable {
         }
     }
 
-    /// The relation's type.
     package var type: RelationType {
         switch self {
         case .annotation: .annotation

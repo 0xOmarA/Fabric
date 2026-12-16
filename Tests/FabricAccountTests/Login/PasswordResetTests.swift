@@ -11,7 +11,6 @@ import Testing
 struct PasswordResetTests {
     /// The homeserver of every scenario.
     private static let homeserver = try! HomeserverURL(validating: "https://matrix.example.org")
-    /// Its hosts.
     private static let hosts = ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil)
     /// The server's interactive-authentication session.
     private static let interactive = try! UIASessionID("uia-1")

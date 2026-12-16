@@ -219,7 +219,6 @@ struct SlackPromptTests {
 /// details sheet in a copy that was not the active app (B11, 2026-11-28).
 @MainActor
 final class SilentSheets: WindowSheets, SheetHolding {
-    /// The sheets shown.
     private(set) var shown: [NSWindow] = []
 
     /// The sheet shown on top.
@@ -232,7 +231,6 @@ final class SilentSheets: WindowSheets, SheetHolding {
         shown
     }
 
-    /// Shows `sheet`.
     func begin(_ sheet: SheetWindow, on window: NSWindow) {
         shown.append(sheet)
     }
@@ -242,7 +240,6 @@ final class SilentSheets: WindowSheets, SheetHolding {
         shown.append(sheet)
     }
 
-    /// These sheets.
     func holder(of window: NSWindow) -> any SheetHolding {
         self
     }

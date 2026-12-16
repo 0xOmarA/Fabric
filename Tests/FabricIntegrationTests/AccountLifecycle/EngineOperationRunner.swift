@@ -19,11 +19,9 @@ import Testing
 /// is tracked work and a wait for the intent's next standing fails at once when that work went idle without it,
 /// instead of polling the store until a deadline.
 struct EngineOperationRunner: DepartureRunner {
-    /// The account's store.
     let store: E2EEStore
     /// The account-management kinds registered over `context`.
     let kinds: IntentKindRegistry
-    /// The operations' context.
     let context: OperationContext
     /// The clocks the engine and the store run on: those of the sender's coordinator.
     let time: TestTimeSource
@@ -189,13 +187,11 @@ struct EngineOperationRunner: DepartureRunner {
 enum RunnerReading: Sendable, Equatable {
     /// Parked for this challenge.
     case waitingForUser(UIAChallenge)
-    /// It ended.
     case ended(OperationIntentEnd)
 }
 
 /// The sheet of a user who types `password` whenever it is asked for and cancels anything else.
 struct PasswordSheet: UIAResponder {
-    /// The password.
     let password: String
 
     /// The password for a password stage, a cancellation otherwise.

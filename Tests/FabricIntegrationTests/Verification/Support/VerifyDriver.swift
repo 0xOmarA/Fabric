@@ -8,7 +8,6 @@ import FabricTestHarness
 /// composed from the spec text. Level L3 for the framework, L2 for the SAS arithmetic and MACs (vodozemac), L1
 /// for Olm (nio).
 struct VerifyDriver: Sendable {
-    /// The nio peer.
     let nio: NioPeer
 
     /// The account (user and device) the driver acts as.

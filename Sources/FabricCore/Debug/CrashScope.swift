@@ -166,7 +166,6 @@ package struct CrashBoundary: Sendable, Hashable {
     /// 1 for the world's first reach of a point with this name, 2 for the second, and so on.
     package let occurrence: Int
 
-    /// A boundary.
     package init(point: CrashPoint, occurrence: Int) {
         self.point = point
         self.occurrence = occurrence
@@ -209,7 +208,6 @@ package enum CrashScopeFault: Sendable, Hashable {
     /// propagate to that task, so an armed rule could not have fired there.
     case unscopedReach(CrashPoint)
 
-    /// The file the fault is about.
     var file: CrashPointFile {
         switch self {
         case .unscopedReach(let point): point.file
@@ -226,7 +224,6 @@ package struct CrashScopeRule: Sendable {
     /// What a matching reach does.
     package let action: CrashScopeAction
 
-    /// A rule.
     package init(name: String, match: CrashScopeMatch, action: CrashScopeAction) {
         self.name = name
         self.match = match
@@ -386,7 +383,6 @@ package final class CrashPause: Sendable {
 private struct CrashPauseState {
     /// The first boundary that parked.
     var arrived: CrashBoundary?
-    /// Whether the test released the pause.
     var released = false
     /// Tasks waiting in `arrival()`.
     var waiters: [TrackedResumer<CrashBoundary, Never>] = []
@@ -404,7 +400,6 @@ private struct CrashScopeState {
     var reached: [CrashBoundary] = []
     /// Out-of-scope reaches under the world's root.
     var faults: [CrashScopeFault] = []
-    /// Whether the world is alive.
     var life: CrashWorldLife = .alive
     /// The lock files the world's tasks took, weakly.
     var held: [WeakHeldLock] = []
@@ -499,7 +494,6 @@ enum CrashLiveWorlds {
 
 /// One live scope.
 private struct CrashLiveEntry {
-    /// The scope.
     let scope: CrashScope
     /// How many bodies run it.
     let bodies: Int

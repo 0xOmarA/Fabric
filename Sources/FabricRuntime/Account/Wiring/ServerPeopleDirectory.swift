@@ -13,10 +13,6 @@ package import FabricAccount
 /// server for the per-server breakers, because the homeserver answers it over federation. Both reads fail at once
 /// while offline: the local people stay on screen and the failure is reported once (SEARCH-10), rather than the
 /// suggestions waiting for a network path.
-///
-/// ```swift
-/// let people = PeopleSearch(directory: DirectorySearch(readers: readers, damage: sink), server: ServerPeopleDirectory(account: key, user: me, sender: sender))
-/// ```
 package struct ServerPeopleDirectory: PeopleDirectorySource {
     /// The account whose credentials the requests use.
     private let account: AccountKey
@@ -121,7 +117,6 @@ package struct ServerProfile: Sendable, Equatable {
     /// The time zone the profile shares (`m.tz`); not shared when the lookup found none.
     package let timeZone: SharedTimeZone
 
-    /// A profile of these parts.
     package init(lookup: ProfileLookup, photo: MxcUri?, timeZone: SharedTimeZone = .notShared) {
         self.lookup = lookup
         self.photo = photo
@@ -140,7 +135,6 @@ package enum TimeZoneLookup: Sendable, Equatable {
     case found(SharedTimeZone)
     /// The server does not know the user (`M_NOT_FOUND`).
     case notFound
-    /// The read failed.
     case failed(FailureClass)
     /// The read was cancelled.
     case cancelled

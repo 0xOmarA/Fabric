@@ -181,7 +181,6 @@ private struct ErrorBodyReader {
     /// The `Retry-After` header as a delay: delta seconds, or an HTTP date minus the response's `Date`.
     let headerDelay: Duration?
 
-    /// Reads `response`.
     init(response: HTTPResponse) {
         let delay = RetryAfterHeader.delay(in: response.headers)
         headerDelay = delay

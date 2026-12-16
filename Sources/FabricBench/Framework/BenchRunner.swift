@@ -11,7 +11,6 @@ internal import Foundation
 /// let report = try await BenchRunner().measure(scenario)
 /// ```
 package struct BenchRunner: Sendable {
-    /// A runner.
     package init() {}
 
     /// Prepares, runs and tears down `scenario` inside a scratch scope of its own, returning the summary of its

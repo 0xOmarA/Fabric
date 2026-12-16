@@ -200,7 +200,6 @@ final class SendEnd: Sendable {
         state.withLock { $0 }
     }
 
-    /// Records `end`.
     func record(_ end: Result<GateSent, any Error>) {
         state.withLock { $0 = end }
     }
@@ -208,11 +207,9 @@ final class SendEnd: Sendable {
 
 /// One encrypted event that went out.
 struct GateSent: Sendable, Equatable {
-    /// Its event ID.
     let event: EventId
     /// The session that encrypted it.
     let session: String
-    /// Its message index.
     let index: UInt32
 }
 

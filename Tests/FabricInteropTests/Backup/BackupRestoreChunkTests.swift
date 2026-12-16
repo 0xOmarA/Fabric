@@ -113,7 +113,6 @@ enum FabricBackedUpSessions {
 
 /// The made sessions: the server's `sessions` object and their IDs.
 struct MadeSessions: Sendable {
-    /// The `sessions` object.
     let sessions: JSONObject
     /// The session IDs.
     let ids: [String]
@@ -122,9 +121,7 @@ struct MadeSessions: Sendable {
 /// Runs the restore job one chunk at a time as `JobBox` does (prepare on a snapshot, compute, commit in one
 /// write), with a commit that can be made to roll back after the job's writes.
 struct ManualRestoreChunks {
-    /// The job.
     let job: BackupRestoreJob
-    /// The device.
     let core: CoreDevice
 
     /// Runs one chunk whose transaction ends as `commit` says.
@@ -153,7 +150,6 @@ struct ManualRestoreChunks {
 
 /// How a manual chunk's transaction ends.
 enum ManualChunkCommit {
-    /// It commits.
     case commits
     /// It fails with a `StoreFailure` after the job's commit wrote, so everything rolls back.
     case rollsBackAfterTheJobsWrites

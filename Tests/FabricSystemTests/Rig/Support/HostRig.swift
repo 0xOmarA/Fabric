@@ -50,7 +50,6 @@ final class HostRig: Sendable {
     let root: URL
     /// The server's clock.
     let serverTime: ManualTimeSource
-    /// The server.
     let server: MemoryHomeserver
     /// The server's stateful routes.
     let model: ServerModel

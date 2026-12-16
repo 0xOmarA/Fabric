@@ -10,7 +10,6 @@ final class ActivityLog: Sendable {
     /// An empty log.
     init() {}
 
-    /// Appends `entry`.
     func append(_ entry: ActivityEntry) {
         state.withLock { $0.append(entry) }
     }
@@ -60,7 +59,6 @@ struct ActivitySplit: Sendable {
 
 /// Assertions that log their begins and ends.
 struct LoggedActivity: ActivityAssertions {
-    /// The log.
     let log: ActivityLog
 
     /// Logs the begin.
@@ -72,11 +70,8 @@ struct LoggedActivity: ActivityAssertions {
 
 /// An assertion that logs its end once.
 final class LoggedHold: HeldActivity {
-    /// The log.
     private let log: ActivityLog
-    /// The work.
     private let work: AssertedWork
-    /// Whether it ended.
     private let ended = Mutex(false)
 
     /// A hold of `work` logging to `log`.
@@ -99,7 +94,6 @@ final class LoggedHold: HeldActivity {
 
 /// The engine's polling and committed units, logged.
 struct LoggedSyncObserver: SyncObserver {
-    /// The log.
     let log: ActivityLog
 
     /// Logs polling.

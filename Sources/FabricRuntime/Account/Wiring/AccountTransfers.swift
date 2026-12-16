@@ -12,10 +12,6 @@ package import FabricAPI
 /// refused with `M_RESOURCE_LIMIT_EXCEEDED` is reported to the account's `ResourceLimitWatch` as `AccountSender`
 /// reports a refused `/send`, and an answered upload, which changes the server's state, proves the limit lifted
 /// (CR-W6-16).
-///
-/// ```swift
-/// let transfers = AccountTransfers(base: environment.network.transfers, restrictions: watch, limits: limits)
-/// ```
 package struct AccountTransfers: TransferSender {
     /// The process's transfer engine.
     private let base: any TransferSender

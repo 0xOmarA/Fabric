@@ -8,7 +8,6 @@ package import FabricStore
 package enum StoredStreamPosition: Sendable, Hashable {
     /// The store has no position row yet: no skeleton sync has started.
     case notStarted
-    /// The stored position.
     case stored(StreamPositionRecord)
 }
 

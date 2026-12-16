@@ -56,7 +56,6 @@ import Testing
 struct StagedFileCase: Sendable, CustomTestStringConvertible {
     /// Its name.
     let name: String
-    /// Its bytes.
     let bytes: Data
     /// Its refusal, or nil.
     let refusal: AttachmentPreparationFailure?

@@ -47,7 +47,6 @@ package final class SearchResultPillsView: FlippedProgrammaticView {
     private let glyphGap: CGFloat
     private let pillGap: CGFloat
     private let emojiWidth: CGFloat
-    /// The look in an appearance.
     private let look: (NSAppearance) -> Look
 
     /// The pills drawn.

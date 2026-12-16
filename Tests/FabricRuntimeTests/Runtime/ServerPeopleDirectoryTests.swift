@@ -111,7 +111,6 @@ private final class RecordingSender: RequestSender {
     enum Answer: Sendable {
         /// A 200 with this JSON body.
         case body(String)
-        /// This failure.
         case failure(NetworkFailure)
     }
 
@@ -121,13 +120,10 @@ private final class RecordingSender: RequestSender {
         let target: String
         /// The JSON body, empty without one.
         let body: String
-        /// The scope.
         let scope: RequestScope
-        /// The options.
         let options: ReadOptions
     }
 
-    /// The answer.
     private let answer: Answer
     /// The reads so far.
     private let recorded = Mutex<[Read]>([])

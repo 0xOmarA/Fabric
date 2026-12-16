@@ -19,7 +19,6 @@ internal import FabricComponents
 /// sheet.onEnd = { response in holder.endSheet(sheet.window, returnCode: response) }
 /// ```
 package final class PromptSheet: FormSheetController {
-    /// The sheet's width.
     package static let width: CGFloat = 480
 
     /// The footer's buttons, in their displayed order.
@@ -133,7 +132,6 @@ package final class PromptSheet: FormSheetController {
             repetition: .singlePress, perform: { [weak self] in self?.confirmPressed() })
     }
 
-    /// Builds the sheet.
     override package func viewDidLoad() {
         super.viewDidLoad()
         var body: [NSView] = []
@@ -397,7 +395,6 @@ package final class PromptSheet: FormSheetController {
         onEnd(.alertFirstButtonReturn)
     }
 
-    /// Cancel.
     @objc private func cancelPressed() {
         onEnd(.cancel)
     }
@@ -433,7 +430,6 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     package let detail: String
     /// The confirming button's title.
     package let confirm: String
-    /// Cancel's title.
     package let cancel: String
     /// Whether confirming destroys something: the button is Slack's red and gives up Return.
     package let destructive: Bool
@@ -503,7 +499,6 @@ nonisolated package struct PromptOption: Sendable, Equatable {
     /// Whether it starts ticked.
     package let isOn: Bool
 
-    /// An option from its parts.
     package init(title: String, line: String, isOn: Bool) {
         self.title = title
         self.line = line

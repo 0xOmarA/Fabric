@@ -25,7 +25,6 @@ package struct EncryptedEventRef: Sendable, Equatable {
     /// The `m.room.encrypted` content.
     package let content: EncryptedEventContent
 
-    /// A ref from its parts.
     package init(
         nid: EventNid, id: EventId, sender: UserId, originServerTimestamp: ServerInstant, content: EncryptedEventContent
     ) {

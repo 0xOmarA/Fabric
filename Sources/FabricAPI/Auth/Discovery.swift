@@ -18,7 +18,6 @@ package struct DiscoveryMachine: Sendable {
     /// The input being resolved.
     private let input: DiscoveryInput
 
-    /// A machine for `input`.
     package init(input: DiscoveryInput) {
         self.input = input
         phase = .idle
@@ -290,7 +289,6 @@ package struct DiscoveryMachine: Sendable {
         case notAsked
         /// Asked, not answered.
         case pending
-        /// Answered with this result.
         case answered(Result<DiscoveryResponse, NetworkFailure>)
 
         /// Whether the check is still outstanding.
@@ -306,7 +304,6 @@ package struct DiscoveryMachine: Sendable {
     private enum Answer: Sendable {
         /// Not answered.
         case pending
-        /// Answered with this result.
         case answered(Result<DiscoveryResponse, NetworkFailure>)
     }
 }

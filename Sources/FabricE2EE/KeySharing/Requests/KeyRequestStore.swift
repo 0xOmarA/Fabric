@@ -26,7 +26,6 @@ package enum KeyRequestStore {
             effect: try waitingRows(of: session, in: txn))
     }
 
-    /// The request for `session`.
     package static func request<Source: CryptoStateSource & ~Copyable>(for session: MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> KeyRequestLookup
     {
@@ -134,7 +133,6 @@ package enum RequestState: Int64, PersistedCode, CaseIterable, Sendable {
 
 /// What a transaction knows about one session's key request.
 package enum KeyRequestLookup: Sendable, Equatable {
-    /// The request.
     case found(StoredKeyRequest)
     /// No request was ever made for the session.
     case confirmedAbsent
@@ -212,9 +210,7 @@ private let askingQuery: some StoreQuery<EventNid, AskingRequest> = E2EEModule.q
 
 /// One event waiting on a session.
 private struct WaitingRow: SQLRowDecodable, Sendable {
-    /// Its room.
     let room: RoomNid
-    /// The event.
     let event: EventNid
 
     /// Decodes `room_nid, event_nid`.

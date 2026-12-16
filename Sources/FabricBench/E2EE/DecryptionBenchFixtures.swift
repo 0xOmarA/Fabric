@@ -58,7 +58,6 @@ struct BenchSession: Sendable {
 
 /// One encrypted room event before DC stores it.
 struct BenchEncryptedEvent: Sendable {
-    /// The event ID.
     let id: EventId
     /// The `m.room.encrypted` content.
     let content: EncryptedEventContent
@@ -67,7 +66,6 @@ struct BenchEncryptedEvent: Sendable {
 /// One inbound session copy ready to deliver: the sender's device and its integer are filled in inside the
 /// delivering transaction.
 struct BenchCopy: Sendable {
-    /// The inbound state.
     let state: MegolmInboundState
     /// The room the session belongs to.
     let room: RoomId
@@ -80,7 +78,6 @@ struct BenchCopy: Sendable {
 struct BenchSender: Sendable {
     /// The owner.
     let user: UserId
-    /// The device.
     let device: DeviceId
     /// The identity key.
     let curve: Curve25519PublicKey
@@ -122,7 +119,6 @@ final class BenchStoredEvents: EncryptedEventSource {
 
 /// PN's notification relevance: the events a scenario marks are notify candidates, every other event is muted.
 final class BenchRelevance: NotificationRelevance {
-    /// The candidates.
     private let candidates = Mutex<Set<EventNid>>([])
 
     /// No candidates.
@@ -143,7 +139,6 @@ final class BenchRelevance: NotificationRelevance {
 
 /// Membership that admits every event: the account was joined when each was sent.
 struct BenchVisibleMembership: EventMembershipSource {
-    /// Visible.
     func membership(at event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<MembershipAtEvent>
     {

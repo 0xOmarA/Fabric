@@ -25,7 +25,6 @@ enum FixtureStep: CommandTool {
         /// Whether the step sheet shows the prepared command.
         let preview: Bool
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:person:preview:), .account(\.account), .conversation(\.conversation),
             Field("person", \.person, doc: "The person the step names."),
@@ -34,12 +33,9 @@ enum FixtureStep: CommandTool {
 
     /// The sent message.
     struct Outcome: ToolOutput, Hashable {
-        /// The conversation.
         let conversation: RoomId
-        /// The message's event.
         let event: EventId
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:event:), Field("conversation", \.conversation, doc: "The conversation."),
             Field("event_id", \.event, doc: "The message's event."))
@@ -47,18 +43,15 @@ enum FixtureStep: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_step"
-    /// The title.
     static let title: StaticString = "Fixture Step"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: asks the user in Fabric before sending a fixed message to a conversation, and sends it once allowed."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// It sends a message.
     static let actionClass = ActionClass.converse
     /// A message is added.
     static let effect = ToolEffect.command(.adds)
-    /// It sends a message.
     static let othersSee: Set<VisibleEffect> = [.sendsMessage]
     /// Only in a conversation the account has joined.
     static let gate = ToolGate<Input>.room(.membership([.joined]), at: \.conversation)

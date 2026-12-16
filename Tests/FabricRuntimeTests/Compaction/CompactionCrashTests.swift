@@ -109,7 +109,6 @@ enum CommitDeath: Sendable, CustomStringConvertible {
     /// Right after `COMMIT`, before the job's memory moves on.
     case afterCommit
 
-    /// The death as a case names it.
     var description: String {
         switch self {
         case .beforeCommit: "before its commit"
@@ -122,7 +121,6 @@ enum CommitDeath: Sendable, CustomStringConvertible {
 struct CompactionSeed: Sendable {
     /// The room whose history is evicted.
     static let history = try! RoomId("!history:example.org")
-    /// The forgotten room.
     static let forgotten = try! RoomId("!forgotten:example.org")
 
     /// The closed seeded store's folder, in the process's scratch folder; never opened after seeding.

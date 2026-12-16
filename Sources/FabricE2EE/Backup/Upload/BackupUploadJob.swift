@@ -25,10 +25,6 @@ internal import os
 /// `notApplicable`, which pauses uploads) and request the read; Fabric never creates a version in response (C73). A
 /// `M_NOT_FOUND` retried as a failure would never succeed, and nothing else would ask for the read, so the store would
 /// keep the deleted version as current until the next relaunch. Logs carry counts only.
-///
-/// ```swift
-/// try jobs.register(BackupUploadJob(device: own, sender: coordinator, creator: creator))
-/// ```
 package struct BackupUploadJob: DeferredJob {
     /// `e2ee.backupUpload`.
     package static let name = JobName("e2ee.backupUpload")
@@ -36,7 +32,6 @@ package struct BackupUploadJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.anyOwner
     /// Level 4: background maintenance that yields to sync and sends (backbone 6.6).
     package static let priority = JobPriority.normal
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
@@ -225,7 +220,6 @@ package enum BackupUploadPlan: Sendable {
 package struct BackupUploadBatch: Sendable {
     /// The version.
     package let version: BackupVersion
-    /// The generation.
     package let generation: BackupGeneration
     /// The version's public key.
     package let publicKey: Curve25519PublicKey
@@ -257,14 +251,12 @@ package struct BackupUploadItem: Sendable, CustomReflectable {
 
 /// A trust worked out for the version and generation a snapshot held.
 package struct TrustRefresh: Sendable, Equatable {
-    /// The trust.
     package let trust: BackupTrustCode
     /// The version it was worked out for, nil when none was known.
     package let version: BackupVersion?
     /// The generation it was worked out under.
     package let generation: BackupGeneration
 
-    /// A refresh from its parts.
     package init(trust: BackupTrustCode, version: BackupVersion?, generation: BackupGeneration) {
         self.trust = trust
         self.version = version
@@ -294,7 +286,6 @@ package enum UploadVersionRefusal: Sendable {
 package struct BackupUploadReceipt: Sendable {
     /// The version.
     package let version: BackupVersion
-    /// The generation.
     package let generation: BackupGeneration
     /// The sessions with the row versions they were read at.
     package let sessions: [UploadedSession]
@@ -302,7 +293,6 @@ package struct BackupUploadReceipt: Sendable {
 
 /// One uploaded session.
 package struct UploadedSession: Sendable, Hashable {
-    /// The session.
     package let session: FabricCore.MegolmSessionId
     /// The row version the uploaded copy was read at.
     package let rowVersion: RowVersion
@@ -326,7 +316,6 @@ enum BackupUploadVerdicts {
 /// transaction recording it stay bounded however many sessions wait. Injectable so a test crosses chunk boundaries with
 /// a few sessions; production uses `standard`.
 package struct BackupUploadLimits: Sendable, Equatable {
-    /// Sessions per chunk.
     package let sessionsPerChunk: Int
 
     /// Production: 100 sessions per chunk.

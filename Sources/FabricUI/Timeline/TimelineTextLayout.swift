@@ -308,7 +308,6 @@ package final class TimelineTextLayout {
         }
     }
 
-    /// The layout request of a row.
     private func request(for row: TextRow) -> LayoutRequest {
         let query = row.key.highlightedWords.joined(separator: " ")
         let highlights: (@Sendable (String) -> [Range<Int>])?
@@ -330,7 +329,6 @@ package final class TimelineTextLayout {
 
 /// A row's text with its cache key.
 nonisolated package struct TextRow: Sendable {
-    /// The row.
     package let row: TimelineRowID
     /// Its layout key.
     package let key: LayoutKey
@@ -344,7 +342,6 @@ nonisolated package struct TextRow: Sendable {
 
 /// What a pill names whose words come from the names this Mac knows: a person or a room.
 package enum PillName: Sendable, Hashable {
-    /// A person's pill.
     case person(UserId)
     /// A room's pill, or a message pill's conversation.
     case room(RoomOrAlias)

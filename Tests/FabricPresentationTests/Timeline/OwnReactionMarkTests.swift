@@ -11,7 +11,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct OwnReactionMarkTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!reactions:example.org")
 
     /// A synced own 👍 reads `reacted` with its annotation event, a 🎉 still in the queue reads `sending` with its

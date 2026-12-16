@@ -9,10 +9,6 @@ package import FabricWork
 /// meanwhile does not clobber the user's edit on screen. Only rows whose intent is live count: a row whose
 /// intent the engine failed (a rejection), the user cancelled, or that succeeded is ignored by readers and
 /// deleted by the kind when it settles the intent or by the next edit of the same document.
-///
-/// ```swift
-/// let topic = try SharedDocumentPending.overlaid(key, synced: .present(syncedContent), in: snapshot)
-/// ```
 package enum SharedDocumentPending {
     /// `sync.shared_document_pending.patch`, sealed under the intent ID.
     static let column = SealedColumn(module: .sync, table: "shared_document_pending", column: "patch")

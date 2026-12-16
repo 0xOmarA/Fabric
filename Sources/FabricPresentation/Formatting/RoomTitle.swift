@@ -11,7 +11,6 @@ package import Foundation
 /// until FabricStrings carries their keys, so no English text is written here and a translation can never be
 /// bypassed.
 nonisolated package enum RoomTitle: Sendable, Hashable {
-    /// The title is this text.
     case plain(UserText)
     /// The title is a sentence of Fabric's strings with these arguments.
     case sentence(RoomTitleSentence)

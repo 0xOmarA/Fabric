@@ -113,7 +113,6 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
     /// The row's name.
     var description: String { rawValue }
 
-    /// Drives the row's events into `room`.
     func drive(_ fixture: SummaryFixture, room: RoomId) async throws {
         let bob = SummaryFixture.bob
         switch self {

@@ -90,7 +90,6 @@ struct AccountRetirementTests {
         return account
     }
 
-    /// Retires `account` for `reason`.
     private static func retire(_ account: AccountKey, _ reason: RetirementReason, in registry: AccountRegistry) async throws {
         guard case .retired = try await AccountRetirement(registry: registry).retire(account, reason: reason) else {
             throw FixtureError.registrySetup

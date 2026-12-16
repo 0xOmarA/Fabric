@@ -23,13 +23,9 @@ internal import os
 /// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current), time: time)
 /// ```
 nonisolated package struct RoomAdminBackends: Sendable {
-    /// The account.
     private let account: AccountKey
-    /// The account's user.
     private let user: UserId
-    /// The account's commands.
     private let commands: any CommandSubmitter
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed, which the relay keeps moving whoever owns the store.
     private let feed: ChangeFeed
@@ -146,11 +142,8 @@ nonisolated package struct RoomAdminBackends: Sendable {
 /// form keeps waiting, within its own limit. A refused invitation is removed from the room's lane once it was read for
 /// the user (`FailedIntentDismissal`), so the room's later sends do not wait behind it.
 nonisolated private struct CommandInviter: RoomInviting {
-    /// The account's user.
     let user: UserId
-    /// The account's commands.
     let commands: any CommandSubmitter
-    /// The account's reader pool.
     let readers: ReaderPool
     /// Follows each invitation's intent.
     let follower: IntentFollower
@@ -196,7 +189,6 @@ nonisolated private struct CommandInviter: RoomInviting {
 /// out of the body, where it is optional; a room's and a user's reason is sent as typed, since the specification
 /// requires the member there even when blank.
 nonisolated private struct CommandReporter: Reporting {
-    /// The account's commands.
     let commands: any CommandSubmitter
     /// Follows the report's intent.
     let follower: IntentFollower
@@ -258,16 +250,9 @@ nonisolated private struct CommandReporter: Reporting {
 /// Placing rooms in spaces and taking them out through `SpacePlacement`, the one headless decision: its edits are queued
 /// as `sync.editSharedDocument` commands on each document's lane, so an edit made offline is sent later and merges with
 /// what others wrote meanwhile (DC 13.2).
-///
-/// ```swift
-/// let outcome = await admin.spacePlacement.place(room, in: space)
-/// ```
 nonisolated package struct SpacePlacing: Sendable {
-    /// The account's user.
     let user: UserId
-    /// The account's commands.
     let commands: any CommandSubmitter
-    /// The account's reader pool.
     let readers: ReaderPool
 
     /// Placing as `user`, recording through `commands` and reading through `readers`; a test hands in a submitter that
@@ -278,7 +263,6 @@ nonisolated package struct SpacePlacing: Sendable {
         self.readers = readers
     }
 
-    /// Places `room` in `space`.
     package func place(_ room: RoomId, in space: RoomId) async -> SpacePlacementOutcome {
         let placement = SpacePlacement(user: user)
         return await carryOut { snapshot throws(StoreFailure) in try placement.placing(room, in: space, in: snapshot) }
@@ -338,17 +322,12 @@ nonisolated package enum SpacePlacementOutcome: Sendable, Equatable {
 /// rooms no listed edge reaches follow in the server's order. A room appears once across the whole walk: a page leaves
 /// out what an earlier page listed (`spaces.md`: "a given child room might appear multiple times").
 nonisolated private struct HierarchyBrowser: SpaceBrowsing {
-    /// The account.
     let account: AccountKey
-    /// The account's user.
     let user: UserId
-    /// The account's commands.
     let commands: any CommandSubmitter
-    /// The account's reader pool.
     let readers: ReaderPool
     /// The request coordinator.
     let sender: any RequestSender
-    /// The account's owner.
     let owner: OwnerAccess
     /// The process's clocks.
     let time: TimeSource
@@ -548,7 +527,6 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
 
 /// The account's own memberships the space browser reads for a page's children and their allowed rooms.
 nonisolated struct OwnMemberships: Sendable {
-    /// Rooms the account is joined to.
     var joined: Set<RoomId> = []
     /// Rooms the account asked to join and has no answer for yet.
     var knocked: Set<RoomId> = []
@@ -649,7 +627,6 @@ nonisolated struct HierarchyEdge: Sendable {
     let child: RoomId
     /// The space it comes from.
     let parent: HierarchyParent
-    /// Its `via`.
     let via: [ServerName]
 }
 
@@ -657,7 +634,6 @@ nonisolated struct HierarchyEdge: Sendable {
 /// search finds no one there without asking (ES 1.4.7); a typed user ID still resolves through its profile, which the
 /// coordinator reads without a token (ES 1.2.7).
 nonisolated private struct ProfilesOnly: PeopleDirectorySource {
-    /// The account's profile reads.
     let profiles: ServerPeopleDirectory
 
     /// No one, without a request.
@@ -665,7 +641,6 @@ nonisolated private struct ProfilesOnly: PeopleDirectorySource {
         []
     }
 
-    /// The profile read.
     func profile(of user: UserId) async -> ProfileLookup {
         await profiles.profile(of: user)
     }

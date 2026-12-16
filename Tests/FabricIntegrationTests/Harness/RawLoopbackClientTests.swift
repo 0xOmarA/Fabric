@@ -115,7 +115,6 @@ enum LoopbackWaits {
 /// never freed and bound again, and a socket only bound to it, which would hold it too, is not enough: the kernel
 /// drops a connect to a bound port nothing listens on, and the connect waits instead of being refused.
 private struct ClosedPeerPort {
-    /// The port.
     let port: UInt16
     /// The client's end of the connection from the port; it holds the port until `release()` resets it.
     private let client: LoopbackConnection

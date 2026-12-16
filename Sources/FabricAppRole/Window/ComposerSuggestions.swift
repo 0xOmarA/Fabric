@@ -29,10 +29,6 @@ internal import Synchronization
 /// members then arrive through the store for the next query. The ask is made once per composer: the first `@` query of
 /// its life. A composer opened again (the room shown again) asks again, which also covers a list that became partial in
 /// between.
-///
-/// ```swift
-/// suggestions: ComposerSuggestions(room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: me))
-/// ```
 nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     /// The room the composer writes in.
     private let room: RoomId
@@ -42,7 +38,6 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     private let candidates: MentionCandidates
     /// The account-scoped directory used when a typed name reaches beyond the room.
     private let people: (any PeopleFinding)?
-    /// The slash commands.
     private let commands = SlashCommandSuggestions()
     /// Whether this composer asked for the member list yet.
     private let asked: MentionStart

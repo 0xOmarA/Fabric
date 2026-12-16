@@ -93,7 +93,6 @@ package struct AgentInstance: Sendable, Equatable {
     /// Its build ID, equal to the app's.
     package let build: BuildStamp
 
-    /// An instance from its parts.
     package init(pid: Int32, build: BuildStamp) {
         self.pid = pid
         self.build = build

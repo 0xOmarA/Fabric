@@ -63,7 +63,6 @@ struct PeopleSearchIntegrationTests {
         }
     }
 
-    /// The path of the user directory search.
     private static let directoryPath = "/_matrix/client/v3/user_directory/search"
 
     /// Sets `user`'s display name directly at the server.

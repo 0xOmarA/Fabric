@@ -56,7 +56,6 @@ struct CheckProgress: Sendable, Equatable, JSONCodable {
     /// The results in read order; the next read is the one at `results.count`.
     let results: [CheckResult]
 
-    /// Progress from its results.
     init(results: [CheckResult]) {
         self.results = results
     }
@@ -110,7 +109,6 @@ enum CheckResult: Sendable, Equatable, JSONCodable {
 struct PatchProgress: Sendable, Equatable, JSONCodable {
     /// The planned patches, in order.
     let patches: [SecretStoragePatch]
-    /// The patch in progress.
     let index: Int
     /// Where that patch stands.
     let document: PatchDocument
@@ -199,7 +197,6 @@ struct DeviceSignature: Sendable, Equatable, JSONCodable {
     /// Read-backs that did not show the signature so far.
     let misses: Int64
 
-    /// A signature from its parts.
     init(body: JSONObject, signer: String, misses: Int64) {
         self.body = body
         self.signer = signer

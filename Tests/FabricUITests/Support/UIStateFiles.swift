@@ -68,7 +68,6 @@ struct DraftRow {
 /// Every function runs on the global executor (`@concurrent`), never on the caller's actor: a UI test calls them from
 /// the main actor, which every other UI test of the process shares, and file I/O there would hold all of them up.
 enum UIStateFiles {
-    /// The page size of the files made here.
     static let pageSize = 4096
 
     /// Creates a database at `url` in the rollback-journal mode, so every committed byte is in the one file the

@@ -32,15 +32,11 @@ package actor CallSessionRegistry {
     /// How many finished calls are remembered, so a re-delivered invite of a declined call does not ring again.
     static let finishedMemory = 64
 
-    /// The account's user.
     let ownUser: UserId
-    /// The media engine.
     let engine: any CallMediaEngine
     /// The signalling path.
     let sender: any CallSignalSender
-    /// The ICE servers.
     let iceServers: any IceServerSource
-    /// The call clock.
     let clock: OpenedClock
     /// When the relay credentials held now are due again, while a call holds a media session.
     var serversDue: ClockReading?
@@ -71,7 +67,6 @@ package actor CallSessionRegistry {
     /// hang-up, a rejection, the caller's choice of an answer), each with the instant its memory ends: an encrypted invite
     /// whose room key arrives late meets it and never rings for a call that is over (audit once-and-order-2, G4-1).
     var endedBeforeInvite: [CallKey: ClockReading] = [:]
-    /// The next session serial.
     var nextSerial = SessionSerial(1)
     /// The deadline of the wake-up last requested from `run()`, while any session has one.
     var timer: ClockReading?
@@ -85,11 +80,9 @@ package actor CallSessionRegistry {
     var nextObserver = 0
     /// Screen shares the engine has not answered yet or whose caller has not collected the answer, by ticket.
     var shares: [ShareTicket: ShareProgress] = [:]
-    /// The next share ticket.
     var nextShare = ShareTicket(value: 1)
     /// Renegotiating changes whose outcome has not reached their caller, by ticket.
     var changes: [ChangeTicket: ChangeProgress] = [:]
-    /// The next change ticket.
     var nextChange = ChangeTicket(value: 1)
 
     /// A registry for `ownUser`'s account.
@@ -490,7 +483,6 @@ extension CallSessionRegistry {
 
 /// A call that ended on this device.
 struct FinishedCall: Sendable, Equatable {
-    /// The call.
     let call: CallKey
     /// How it ended.
     let reason: CallEndReason

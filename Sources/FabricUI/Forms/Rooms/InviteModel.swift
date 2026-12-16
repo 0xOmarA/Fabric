@@ -43,7 +43,6 @@ nonisolated package enum Invitee: Sendable, Hashable {
         if case .user(let user) = self { user } else { nil }
     }
 
-    /// The text that names the invitee.
     package var text: String {
         switch self {
         case .user(let user): user.rawValue
@@ -60,7 +59,6 @@ nonisolated package protocol AddressInviting: Sendable {
 
 /// Invites people to a room: the app role submits `MembershipCommand` (DC 12.1).
 nonisolated package protocol RoomInviting: Sendable {
-    /// Invites `user` to `room`.
     func invite(_ user: UserId, to room: RoomId) async -> InviteOutcome
 }
 
@@ -71,13 +69,11 @@ nonisolated package struct InviteResult: Sendable, Equatable {
     /// How it ended; `nil` for a person whose invitation did not finish in time.
     package let outcome: InviteOutcome?
 
-    /// The result of `invitee`.
     package init(invitee: Invitee, outcome: InviteOutcome?) {
         self.invitee = invitee
         self.outcome = outcome
     }
 
-    /// The result of the user `user`.
     package init(user: UserId, outcome: InviteOutcome?) {
         self.init(invitee: .user(user), outcome: outcome)
     }

@@ -21,9 +21,7 @@ struct TestDriver {
     /// The bundle `scripts/bundle-test-driver.sh` assembles.
     static let bundle = Repository.root.appending(path: "build/Fabric Test Driver.app", directoryHint: .isDirectory)
 
-    /// The request file.
     var requests: URL { channel.appending(path: "requests.jsonl") }
-    /// The response file.
     var responses: URL { channel.appending(path: "responses.jsonl") }
 
     /// The run's driver: the one `scripts/test.sh` started if it is still alive, else a new one in the run folder.

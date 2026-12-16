@@ -83,9 +83,7 @@ package struct OutboxRevision: Sendable, Hashable, Comparable {
 
 /// One row of an ephemeral outbox: the desired value, its revision and the last acknowledged revision.
 struct EphemeralOutboxRow<Value: PersistedCode>: Sendable, SQLRowDecodable {
-    /// The desired value.
     let desired: Value
-    /// Its revision.
     let revision: OutboxRevision
     /// What the server acknowledged last.
     let sent: OutboxAcknowledgement
@@ -110,7 +108,6 @@ struct EphemeralOutboxRow<Value: PersistedCode>: Sendable, SQLRowDecodable {
 enum OutboxAcknowledgement: Sendable, Equatable {
     /// Nothing yet.
     case nothing
-    /// This revision.
     case acknowledged(OutboxRevision)
 }
 
@@ -172,7 +169,6 @@ private let presenceOutboxQuery: some StoreQuery<NoBindings, PresenceOutboxRow> 
 struct PresenceOutboxRow: Sendable, SQLRowDecodable {
     /// The choice with its revision and acknowledgement.
     let row: EphemeralOutboxRow<OwnPresence>
-    /// What the choice does to the status message.
     let status: PresenceStatusChoice
 
     /// Decodes `desired, revision, sent_revision, status`; a stored status that is not a valid message is a corrupt row.

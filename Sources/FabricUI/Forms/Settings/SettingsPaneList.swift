@@ -67,15 +67,11 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
     package let model: SettingsModel
     /// Opens the sign-in window.
     private let addAccount: () -> Void
-    /// The table.
     package let table = SettingsPaneTable(frame: .zero)
     /// Opens the chosen pane when the compact list is the only column on screen.
     package var activateChoice: () -> Void = {}
-    /// The rows shown.
     package private(set) var rows: [SettingsListRow] = []
-    /// The accounts the rows show.
     private var accounts: [SettingsAccount] = []
-    /// The badges the rows show.
     private var badges = SettingsBadges.none
     /// Each account's photo, once it arrived (the account's own `avatar_url`, drawn at the row's 20 pt): its row draws
     /// it; an account without one draws its generated picture (the owner's R6, 2026-11-17).
@@ -268,7 +264,6 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
         addAccount()
     }
 
-    /// The number of rows.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         rows.count
     }
@@ -637,7 +632,6 @@ final class SettingsPaneRowView: NSTableRowView, SettingsNavigationReadingDelega
         return table.row(for: self) == row
     }
 
-    /// The row's cells.
     private var cells: [SettingsRowCell] {
         subviews.compactMap { $0 as? SettingsRowCell }
     }

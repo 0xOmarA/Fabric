@@ -194,13 +194,9 @@ struct AccessRequestTests {
 enum RequestEdit: CaseIterable, Sendable {
     /// The display name.
     case displayName
-    /// The declared name.
     case declaredName
-    /// The icon path.
     case iconPath
-    /// The request code.
     case requestCode
-    /// The client code.
     case clientCode
     /// The signer's team name.
     case teamName

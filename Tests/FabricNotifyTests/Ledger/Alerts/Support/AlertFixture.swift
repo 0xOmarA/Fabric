@@ -28,14 +28,11 @@ struct AlertFixture: Sendable {
     static let me = try! UserId("@me:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// This device.
     static let device = OwnDevice(user: me, device: try! DeviceId("MEDEV"), account: account)
 
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
@@ -45,7 +42,6 @@ struct AlertFixture: Sendable {
     let ledger: NotificationLedger
     /// The alert sources over this store's ledger, whether or not they are registered.
     let alerts: NotificationAlertSources
-    /// The homeserver clock the test sets.
     let homeserver: ControlledHomeserverClock
     /// The instants transactions commit at.
     let instants: CommitInstants
@@ -232,7 +228,6 @@ struct AlertView: Sendable, Equatable {
 
 /// A verification flow a test writes.
 struct TestFlow: Sendable {
-    /// The flow ID.
     let id: String
     /// Who the peer is.
     let peer: UserId
@@ -242,7 +237,6 @@ struct TestFlow: Sendable {
     let transport: FlowTransport
     /// Whether this device started it.
     let role: FlowRole
-    /// Its phase.
     let phase: VerificationPhase
     /// Its deadline.
     let expiresAt: ServerInstant
@@ -262,7 +256,6 @@ struct TestFlow: Sendable {
         TestFlow(id: id, peer: peer, device: device, transport: transport, role: .initiator, phase: phase, expiresAt: expiresAt)
     }
 
-    /// A received request phase.
     static let requested = VerificationPhase.requested(
         RequestInfo(ourMethods: VerificationMachine.supportedMethods, theirMethods: [.sasV1], targets: [], origin: .received(requestedAt: 0), buffered: []))
 }

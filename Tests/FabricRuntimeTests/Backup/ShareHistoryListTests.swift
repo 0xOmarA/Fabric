@@ -123,7 +123,6 @@ private enum ShareRig {
         try MxcUri("mxc://fabric.test/bundle")
     }
 
-    /// The payload of a `next` result.
     static func next(_ result: StepResult<ShareHistoryStep, ShareHistoryPayload>) throws(StoreFailure) -> ShareHistoryPayload {
         guard case .next(_, let payload) = result else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the step did not continue"))

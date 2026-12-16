@@ -13,7 +13,6 @@ import Testing
 /// preview are W14.6's and W14.18's; the facts and the predicate are the production ones on a manual clock.
 @MainActor
 struct AttentionSlotsTests {
-    /// The account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// The conversation the conversation card shows.
     static let shown = try! RoomId("!shown:example.org")

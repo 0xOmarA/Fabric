@@ -51,7 +51,6 @@ package struct CommandGateway: Sendable {
     /// The query submissions made once per key that may still be running (6.4: one history fill per gap).
     let onceSubmissions = OnceSubmissions()
 
-    /// A gateway.
     package init(
         operations: any OperationsSource, index: any OperationIndex, keys: any AccessKeySource, limiter: AccessRateLimiter, time: TimeSource,
         cancels: CancelValues, steps: StepServices, quotas: any DailyQuotaLedger, reads: any AccountReadSource, notices: any AgentAccessNotices
@@ -577,7 +576,6 @@ struct CommandCall: Sendable {
     let clientName: String
     /// The resolved account's grant.
     let grant: AccessGrant
-    /// The tool.
     let tool: ToolName
     /// The tool's own class and `alsoActsIn`.
     let classes: Set<ActionClass>
@@ -585,7 +583,6 @@ struct CommandCall: Sendable {
     let rate: AccessRateClass
     /// The digest of the decoded input.
     let digest: ArgumentDigest
-    /// What names the command.
     let identity: CallIdentity
     /// How the follow-up waits and where its progress goes.
     let followUp: FollowUp
@@ -659,7 +656,6 @@ struct QuerySubmissionCall: Sendable {
     let client: ClientKey
     /// The resolved account's grant.
     let grant: AccessGrant
-    /// The tool.
     let tool: ToolName
     /// The digest of the decoded input.
     let digest: ArgumentDigest
@@ -677,7 +673,6 @@ enum QuerySubmissionRule: Sendable, Hashable {
 private enum FollowResult: Sendable {
     /// The status settled.
     case settled(OperationRecord)
-    /// A read failed.
     case failed(ToolError)
     /// `wait_seconds` passed.
     case deadline
@@ -719,7 +714,6 @@ struct OnceSubmission: Sendable {
 final class OnceSubmissions: Sendable {
     /// An account's key.
     struct Key: Hashable, Sendable {
-        /// The account.
         let account: AccountKey
         /// The key.
         let value: String

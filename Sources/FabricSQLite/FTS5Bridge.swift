@@ -23,7 +23,6 @@ internal import SQLite3
 /// copies (the tokenizer's function table and both names); the tokenizer instance pointer FTS5 hands back is a
 /// constant that is never dereferenced.
 enum FTS5Bridge {
-    /// The name of the tokenizer.
     static let tokenizerName = "fabric"
     /// The name of the auxiliary function.
     static let instancesFunctionName = "fabric_instances"

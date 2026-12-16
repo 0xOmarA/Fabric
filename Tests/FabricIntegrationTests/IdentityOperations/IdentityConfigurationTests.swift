@@ -129,7 +129,6 @@ enum ConfigurationWalk {
 
 /// A verdict's case name, for comparing verdicts whose key IDs a test cannot know in advance.
 enum VerdictName {
-    /// The case name of `verdict`.
     static func of(_ verdict: CryptoConfigurationVerdict) -> String {
         switch verdict {
         case .loading: "loading"

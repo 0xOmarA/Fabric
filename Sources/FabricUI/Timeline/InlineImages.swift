@@ -123,7 +123,6 @@ package final class RepositoryInlineImages: InlineImageSource {
 nonisolated private enum InlineImageSlot {
     /// Asked for; the repository has not answered.
     case pending
-    /// Active.
     case active(MediaSubscription)
 }
 

@@ -7,14 +7,9 @@ package import FabricWork
 /// repair, which pass of the intent runs, and where the repair stands, with everything a resumed step needs
 /// (the capture it checks, the snapshot's issuing commit and cursor, the projection being rebuilt and its
 /// rebuild cursor).
-///
-/// ```swift
-/// let payload = RepairRoomPayload(intent: id, room: room, reason: .quarantined)
-/// ```
 package struct RepairRoomPayload: IntentPayload {
     /// The intent's own ID, which names its spill file (a kind is never told the ID of the intent it runs).
     package let intent: IntentID
-    /// The room.
     package let room: RoomId
     /// The anomaly that asked for the repair.
     package let reason: RoomAnomaly
@@ -23,12 +18,10 @@ package struct RepairRoomPayload: IntentPayload {
     /// Where the repair stands.
     package let progress: RepairProgress
 
-    /// A new repair of `room` for `reason`.
     package init(intent: IntentID, room: RoomId, reason: RoomAnomaly) {
         self.init(intent: intent, room: room, reason: reason, pass: .first, progress: .capturing)
     }
 
-    /// A payload from its parts.
     init(intent: IntentID, room: RoomId, reason: RoomAnomaly, pass: RepairPass, progress: RepairProgress) {
         self.intent = intent
         self.room = room
@@ -130,7 +123,6 @@ package struct RepairCapture: Sendable, Hashable, JSONCodable {
     /// The room's anomaly and its unsuccessful repairs at the capture; `nil` for a room that was healthy.
     package let prior: UnsuccessfulRepairs?
 
-    /// A capture from its parts.
     package init(snapshot: SnapshotCapture, prior: UnsuccessfulRepairs?) {
         self.snapshot = snapshot
         self.prior = prior
@@ -173,7 +165,6 @@ package struct UnsuccessfulRepairs: Sendable, Hashable, JSONCodable {
     /// The consecutive repairs that ended with it.
     package let count: Int64
 
-    /// A record from its parts.
     package init(anomaly: RoomAnomaly, count: Int64) {
         self.anomaly = anomaly
         self.count = count

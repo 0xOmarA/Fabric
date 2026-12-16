@@ -65,7 +65,6 @@ package struct ImagePackShortcode: Sendable, Hashable, JSONCodable {
     /// The most bytes a shortcode may have.
     package static let maximumBytes = 100
 
-    /// The shortcode.
     package let rawValue: String
 
     /// Validates `text` against the grammar.
@@ -216,7 +215,6 @@ package enum ImagePackField: Sendable, Hashable {
 package struct NewPackImage: Sendable, Hashable {
     /// The shortcode it goes under.
     package let shortcode: ImagePackShortcode
-    /// The image.
     package let image: ImagePackImage
 
     /// An image at `url` under `shortcode`, described by `body` and `info`.

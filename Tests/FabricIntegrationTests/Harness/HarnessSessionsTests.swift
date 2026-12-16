@@ -276,7 +276,6 @@ extension HarnessSessionsTests {
 
 /// The time a test's sessions read, moved by the test.
 private final class SessionTime: Sendable {
-    /// The time.
     private let value = Mutex(Duration.zero)
 
     /// The time now; setting it moves it.

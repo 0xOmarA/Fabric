@@ -5,10 +5,6 @@ package import FabricCore
 ///
 /// `Curve25519PublicKey` already refuses the low-order points that produce an all-zero output; the output
 /// check here is the second line, so no code path can feed an attacker-known secret into HKDF.
-///
-/// ```swift
-/// let shared = try KeyAgreement.agree(identityKey, peerOneTimeKey)
-/// ```
 package enum KeyAgreement {
     /// Computes the shared secret; the bytes leave CryptoKit only in `SharedSecretBytes.swift` (island).
     package static func agree(_ ours: Curve25519PrivateKey, _ theirs: Curve25519PublicKey)

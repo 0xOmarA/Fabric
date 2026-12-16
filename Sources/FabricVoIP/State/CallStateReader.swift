@@ -19,7 +19,6 @@ package struct CallStateReader: Sendable {
     /// How long an answered call without a hangup counts as in progress.
     package static let activeCallHorizon = Duration.seconds(4 * 60 * 60)
 
-    /// The account's user.
     private let ownUser: UserId
 
     /// A reader for `ownUser`'s account.
@@ -108,8 +107,6 @@ package enum CallRecordChange: Sendable, Equatable {
 
 /// An invite event named by a `callState` mark.
 private struct CallInviteScope: Hashable {
-    /// The room.
     let room: RoomId
-    /// The invite event.
     let invite: EventId
 }

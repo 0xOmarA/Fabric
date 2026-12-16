@@ -268,11 +268,9 @@ struct SendStatesRenders {
 /// Noor's sends in one room of a scene, each driven to the state a render needs.
 @MainActor
 struct SceneSends {
-    /// The scene.
     let scene: DesignScene
     /// Noor's session.
     let session: AccountSession
-    /// The room.
     let room: RoomId
 
     /// Sends `text` into `thread` and returns its event once `timeline` shows it placed.
@@ -406,7 +404,6 @@ struct SceneSends {
 
 /// One opened menu of the run.
 struct MenuRun {
-    /// The menu.
     let menu: NSMenu
 
     /// Its items after its last separator.

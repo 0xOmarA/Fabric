@@ -21,7 +21,6 @@ internal import os
 /// try requests.fulfil(session, in: &txn)                             // a copy arrived
 /// ```
 struct KeyRequests: Sendable {
-    /// This device.
     let device: OwnDevice
     /// Creates the request and cancellation intents.
     let creator: IntentCreator

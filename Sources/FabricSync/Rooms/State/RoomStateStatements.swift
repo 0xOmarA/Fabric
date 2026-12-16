@@ -167,10 +167,8 @@ enum MemberCountMove: SyncStatement, HotStatement {
     /// One member fewer: the room's row exists, because the member was counted when it joined or was invited.
     case decrement
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .increment:

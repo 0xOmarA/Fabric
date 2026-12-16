@@ -304,11 +304,9 @@ struct AgentReadModelTests {
 private struct RoomFactsReading: Equatable {
     /// The room's encryption.
     let encryption: RoomEncryption
-    /// Its history visibility.
     let historyVisibility: Knowledge<HistoryVisibility>
     /// Its version.
     let version: Knowledge<RoomVersion>
-    /// Its members.
     let members: MemberSet
     /// What the user may do in it.
     let capabilities: RoomCapabilities

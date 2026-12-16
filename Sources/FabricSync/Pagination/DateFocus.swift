@@ -162,9 +162,7 @@ private enum DateScanContent: Sendable {
     case message(EventId, ServerInstant)
     /// An event the timeline does not centre on.
     case notShown
-    /// A gap.
     case gap(GapID)
-    /// A boundary.
     case boundary
 }
 
@@ -182,7 +180,6 @@ private enum DateScanQuery: StoreQuery, SyncStatement {
     /// One row.
     typealias Row = DateScanRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .forward:

@@ -86,7 +86,6 @@ struct NotEncryptedRenders {
 
 /// What the run produced.
 struct NotEncryptedRun {
-    /// The renders.
     let outputs: [RenderOutput]
     /// How many rows drew the mark in each render.
     let marked: [Int]

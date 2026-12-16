@@ -64,7 +64,6 @@ final class StandInFileSearch: SearchFileSearch {
     private let covering: Mutex<Bool>
     /// The scopes and visibilities the gate asked about, in order.
     private let asked = Mutex<[(SearchScope, SearchVisibility)]>([])
-    /// Pages answered.
     private let answered = Mutex(0)
 
     /// Whether it answers before it covers: the file exists and its move has begun.
@@ -89,7 +88,6 @@ final class StandInFileSearch: SearchFileSearch {
     /// The questions the gate asked.
     var questions: [(SearchScope, SearchVisibility)] { asked.withLock { $0 } }
 
-    /// The pages it answered.
     var pagesAnswered: Int { answered.withLock { $0 } }
 
     /// Whatever the switch says, recording the question.

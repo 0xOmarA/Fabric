@@ -47,11 +47,9 @@ struct PipelineOwner: Sendable {
     /// The center's journal under the root.
     static let centerFile = "notification-center.jsonl"
 
-    /// The store.
     let store: StoreLocation
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The poster.
     let reconciler: PresentationReconciler
@@ -59,7 +57,6 @@ struct PipelineOwner: Sendable {
     let center: SharedNotificationCenter
     /// The homeserver of this incarnation, answering `/sync` from the script.
     let server: MemoryHomeserver
-    /// The engine's parts.
     let parts: SyncEngineParts
     /// Every clock of the incarnation.
     let time: ManualTimeSource
@@ -84,7 +81,6 @@ struct PipelineOwner: Sendable {
         StoreLocation(root: FabricPaths(root: root), account: account)
     }
 
-    /// The center of `root`.
     static func center(in root: URL) -> SharedNotificationCenter {
         SharedNotificationCenter(file: root.appending(path: centerFile))
     }
@@ -245,9 +241,7 @@ struct PipelineOwner: Sendable {
 
 /// An engine of a `PipelineOwner` running in its incarnation.
 struct PipelineEngine: Sendable {
-    /// The engine's stop switch.
     let stop: SyncStopSwitch
-    /// Its task.
     let task: Task<Result<SyncStopReason, SyncEngineFailure>, Never>
     /// The script's server it requests from.
     let server: MemoryHomeserver

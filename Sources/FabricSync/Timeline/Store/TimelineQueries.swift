@@ -44,10 +44,8 @@ enum ItemPositionQuery: StoreQuery, SyncStatement, HotStatement {
 
     /// The event or gap rowid.
     typealias Bindings = Int64
-    /// The position.
     typealias Row = SlotPosition
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .ofEvent:
@@ -76,10 +74,8 @@ enum NeighbourQuery: StoreQuery, SyncStatement, HotStatement {
 
     /// The sequence and the key.
     typealias Bindings = Parameters<SequenceID, OrderKey>
-    /// The item.
     typealias Row = SlotItem
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .after:
@@ -103,17 +99,13 @@ enum SequenceItemsQuery: StoreQuery, SyncStatement, HotStatement {
     case last
     /// The oldest item.
     case first
-    /// The newest event item.
     case newestEvent
     /// Every item, oldest first (islands only: O(island), DC 7.3 step 3).
     case all
 
-    /// The sequence.
     typealias Bindings = SequenceID
-    /// The items.
     typealias Row = SlotItem
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .last:
@@ -142,7 +134,6 @@ enum SequenceItemsQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// A one-column sequence ID row.
 struct SequenceRow: SQLRowDecodable, Sendable {
-    /// The sequence.
     let sequence: SequenceID
 
     /// Decodes column 0.

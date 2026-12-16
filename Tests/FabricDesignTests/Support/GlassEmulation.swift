@@ -457,7 +457,6 @@ enum GlassEmulation {
 
     /// One glass view to paint.
     private struct Platter {
-        /// The glass view.
         let glass: NSGlassEffectView
         /// Its rect in window coordinates.
         let rect: NSRect
@@ -480,7 +479,6 @@ struct Cover {
 
 /// One glass bezel button to paint.
 private struct BezelPlatter {
-    /// The button.
     let button: NSButton
     /// Its rect in window coordinates.
     let rect: NSRect
@@ -528,7 +526,6 @@ struct PlatterPart {
 /// over #1E1E1E, toolbar circles #424146 over the sidebar; light uses the same recipe with a white veil).
 @MainActor
 enum Platters {
-    /// Paints a platter at `rect` from `backdropPixels` of `backdrop`.
     static func paint(rect: NSRect, radius: CGFloat, backdrop: CGImage, backdropPixels: CGRect, dark: Bool, tint: NSColor?, veil: CGFloat? = nil) {
         guard let context = NSGraphicsContext.current?.cgContext else {
             return
@@ -726,11 +723,9 @@ enum WindowControls {
 
     /// The three window controls.
     private enum WindowControlKind {
-        /// Close.
         case close
         /// Minimise.
         case minimize
-        /// Zoom.
         case zoom
     }
 }

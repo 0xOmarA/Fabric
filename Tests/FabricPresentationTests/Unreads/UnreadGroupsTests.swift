@@ -18,9 +18,7 @@ struct UnreadGroupsTests {
     static let garden = try! RoomId("!garden:example.org")
     /// One message and no receipt, the newest activity.
     static let attic = try! RoomId("!attic:example.org")
-    /// The times' formatter.
     static let formatter = TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US_POSIX"))
-    /// This device of the account.
     static let own = OwnDevice(user: PresentationStore.me, device: try! DeviceId("UNREADS"), account: PresentationStore.account)
 
     /// The groups follow the sidebar's order, newest activity first; each lists its unread messages oldest first and

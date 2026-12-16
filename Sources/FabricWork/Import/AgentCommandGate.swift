@@ -16,11 +16,8 @@ package protocol AgentCommandGate: Sendable {
 
 /// One program command the gate is asked about.
 package struct GatedCommand: Sendable {
-    /// The command.
     package let id: CommandID
-    /// Its kind.
     package let kind: CommandKindID
-    /// Its payload.
     package let payload: JSONValue
     /// The program, tool and arguments that asked for it.
     package let origin: AgentAccessOrigin

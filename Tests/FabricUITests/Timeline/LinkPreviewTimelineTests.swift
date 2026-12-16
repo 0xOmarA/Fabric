@@ -20,7 +20,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LinkPreviewTimelineTests {
-    /// The room.
     static let room = try! RoomId("!previews:example.org")
 
     /// `count` messages from `start`; the ones in `links` carry a link to `https://example.com/<index>`.
@@ -273,15 +272,11 @@ struct LinkPreviewTimelineTests {
 /// One timeline window with previews over a scripted source.
 @MainActor
 struct PreviewScene {
-    /// The store.
     let store: ListsStore
-    /// The window.
     let window: TimelineWindow
-    /// The preview source.
     let source: ScriptedLinkPreviews
     /// The settings the timeline reads.
     let settings: LinkPreviewSettingsSource
-    /// The timeline's previews.
     let previews: TimelineLinkPreviews
     /// The clock a failed link's retry waits on, which only the test moves.
     let time: ManualTimeSource

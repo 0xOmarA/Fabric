@@ -65,7 +65,6 @@ package enum GapCause: Int64, PersistedCode, CaseIterable {
     case membershipEpoch = 3
     /// The room was bootstrapped with a short timeline.
     case bootstrap = 4
-    /// The edge of an island.
     case islandEdge = 5
     /// Evicted pages (DC 16).
     case eviction = 6

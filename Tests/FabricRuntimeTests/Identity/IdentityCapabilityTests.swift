@@ -145,7 +145,6 @@ struct IdentityCapabilityTests {
 /// The capability tests' wire: the OpenID token, invitations, the bind and every identity-server request go to the
 /// identity double; everything else (sync, account data, keys) to the gated homeserver.
 struct IdentityRouting: SingleAttemptRequestSender {
-    /// The account's homeserver.
     let homeserver: GatedHomeserver
     /// The identity servers, and the homeserver's identity-facing endpoints.
     let identity: IdentityServerDouble

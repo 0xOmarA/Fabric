@@ -181,7 +181,6 @@ private enum WorkloadError: Error, CustomStringConvertible {
 /// The workload of one file kind on its production open, write and checkpoint paths. Shared kinds hold the note
 /// module (durability and the corruption policy are the kind's, not the module's).
 private struct KindWorkload: PowerCutScenario {
-    /// The file kind.
     let kind: StoreFileKind
 
     /// The labels of the workload's commits, in order.
@@ -401,7 +400,6 @@ private struct KindWorkload: PowerCutScenario {
 
 /// The account `StoreFixture` uses, for the paths of a kind's file.
 private enum StoreFixtureAccount {
-    /// The fixture's account key.
     static var key: AccountKey {
         guard let key = try? AccountKey("0123456789abcdef0123456789abcdef") else {
             preconditionFailure("the fixture's account key is valid")
@@ -544,7 +542,6 @@ private struct DriftingWorkload: PowerCutScenario {
 
 /// Counts runs across the matrix's calls of a scenario.
 private final class RunCounter: Sendable {
-    /// The count.
     private let count = Mutex(0)
 
     /// The number of this run, from 1.
@@ -560,7 +557,6 @@ private final class RunCounter: Sendable {
 
 /// What the readings of a matrix showed, beyond its findings.
 private final class CutTally: Sendable {
-    /// The counts.
     private let counts = Mutex(TallyCounts())
 
     /// Counts one judged image of a file kind.
@@ -612,15 +608,11 @@ private final class CutTally: Sendable {
     var wholeStores: Int { counts.withLock { $0.wholeStores } }
 }
 
-/// The counts of a tally.
 private struct TallyCounts {
-    /// Images that lost a returned commit.
     var lostReturnedCommits = 0
-    /// Images that lost a checkpointed commit.
     var lostCheckpointedCommits = 0
     /// Images that kept the in-flight commit.
     var keptInFlightCommits = 0
-    /// Images that lost the in-flight commit.
     var lostInFlightCommits = 0
     /// Creation images without a store.
     var absentStores = 0

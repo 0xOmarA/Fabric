@@ -6,10 +6,6 @@ package import FabricStore
 ///
 /// Production uses `standard`; tests lower the numbers. The budget is only the basis of notification history's share
 /// (`CompactionServices.trimHistory`); a policy may replace it (`BudgetSource.fixed`) for tests.
-///
-/// ```swift
-/// let job = CompactionJob(services: services, policy: .standard, checkpointer: wal)
-/// ```
 package struct CompactionPolicy: Sendable, Equatable {
     /// Where the budget comes from.
     package let budget: BudgetSource

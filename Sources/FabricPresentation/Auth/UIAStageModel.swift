@@ -35,11 +35,9 @@ nonisolated package enum StageFlow: Sendable, Hashable, CaseIterable {
     case changePassword
     /// Sign Out of All Devices.
     case signOutEverywhere
-    /// Deactivate Account.
     case deactivateAccount
     /// Adding, binding or removing an email address or phone number, and Find Me.
     case contacts
-    /// A guest account's Create Account.
     case guestUpgrade
     /// Registration in the sign-in window, which shows the stage busy on its own page and never closes for it.
     case registration
@@ -332,10 +330,8 @@ package final class UIAStageModel: StateModel<UIAStageState> {
 nonisolated private final class StageFlowResponder: UIAResponder, Sendable {
     /// The sheet.
     private let model: UIAStageModel
-    /// The flow.
     private let flow: StageFlow
 
-    /// The responder of `flow` over `model`.
     init(model: UIAStageModel, flow: StageFlow) {
         self.model = model
         self.flow = flow
@@ -355,7 +351,6 @@ nonisolated private final class StageFlowResponder: UIAResponder, Sendable {
 /// await stages.ended(.changePassword)
 /// ```
 nonisolated package struct StageResponders: Sendable {
-    /// The responder of a flow.
     private let make: @Sendable (StageFlow) -> any UIAResponder
     /// Tells the sheet a flow's exchange ended.
     private let end: @Sendable (StageFlow) async -> Void

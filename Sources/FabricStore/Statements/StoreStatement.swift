@@ -78,7 +78,6 @@ private struct FixedSQL<Owner: SchemaModule, Bindings: SQLBindable, Result: Send
         lhs.sql.description.utf8.elementsEqual(rhs.sql.description.utf8)
     }
 
-    /// Hash the SQL text.
     func hash(into hasher: inout Hasher) {
         hasher.combine(sql.description)
     }
@@ -108,7 +107,6 @@ package protocol SQLRowDecodable {
 package protocol PersistedCode: RawRepresentable, SQLBindable where RawValue == Int64 {}
 
 extension PersistedCode {
-    /// Binds the code.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try cursor.bind(rawValue)
     }

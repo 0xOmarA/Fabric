@@ -9,7 +9,6 @@ import FabricTestHarness
 struct FixtureStepRun: Sendable {
     /// The operation's handle.
     let operation: String
-    /// The call's report.
     let report: JSONView
     /// The step's id in hex.
     let step: String

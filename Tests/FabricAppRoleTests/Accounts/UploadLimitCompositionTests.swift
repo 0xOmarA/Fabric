@@ -26,7 +26,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UploadLimitCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
     /// Another room, whose lane a file let through in `room` cannot hold.
     static let otherRoom = try! RoomId("!room1:fabric.test")

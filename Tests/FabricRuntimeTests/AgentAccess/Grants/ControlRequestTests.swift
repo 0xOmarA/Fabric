@@ -136,7 +136,6 @@ private enum RawControl: AgentAccessStatement {
     /// The values.
     typealias Bindings = RawControlBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert: "INSERT INTO access_control (request_id, kind, generation, step_id, answer) VALUES (?, ?, ?, ?, ?)"
@@ -145,7 +144,6 @@ private enum RawControl: AgentAccessStatement {
     }
 }
 
-/// The parameters of `RawControl`.
 private enum RawControlBindings: SQLBindable {
     /// Request, kind, generation, step, answer.
     case control([UInt8], Int64, Int64, [UInt8], Int64)

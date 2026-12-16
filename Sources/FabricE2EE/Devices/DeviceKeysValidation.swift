@@ -73,9 +73,7 @@ package enum DeviceKeysValidation {
 
 /// A device whose keys passed `DeviceKeysValidation`.
 package struct ValidatedDevice: Sendable, Equatable {
-    /// The owner.
     package let owner: UserId
-    /// The device ID.
     package let id: DeviceId
     /// The self-signing key of the device.
     package let ed25519: Ed25519PublicKey

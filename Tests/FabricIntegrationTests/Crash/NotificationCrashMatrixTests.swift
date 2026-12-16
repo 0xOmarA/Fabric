@@ -146,7 +146,6 @@ struct PipelineScenario: CrashScenario {
 /// What a successor left: the center's journal, the ledger's candidates of the script's messages and every presented
 /// row.
 struct PipelineObservation: Sendable {
-    /// The center's state.
     let center: CenterState
     /// The candidates' states of each presented message's event, by body.
     let candidates: [String: [CandidateState]]

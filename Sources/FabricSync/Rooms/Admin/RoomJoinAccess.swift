@@ -81,7 +81,6 @@ package enum JoinRuleKind: Sendable, Hashable {
         return kinds
     }
 
-    /// The wire name of the rule.
     var wireValue: String {
         switch self {
         case .invite: "invite"

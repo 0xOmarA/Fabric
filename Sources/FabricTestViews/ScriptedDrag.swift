@@ -6,7 +6,6 @@ package import AppKit
 package final class ScriptedDrag: NSObject, NSDraggingInfo {
     /// The drag's pasteboard, unique to it.
     package let draggingPasteboard = NSPasteboard.withUniqueName()
-    /// The drag's sequence number.
     package let draggingSequenceNumber: Int
     /// Where the pointer is, in window coordinates.
     package var draggingLocation = NSPoint.zero

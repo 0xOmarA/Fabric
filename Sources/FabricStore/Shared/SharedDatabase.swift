@@ -20,7 +20,6 @@ internal import os
 package actor SharedDatabase {
     /// The file.
     package nonisolated let url: URL
-    /// Its kind.
     package nonisolated let kind: StoreFileKind
     /// What this build may do with it.
     package nonisolated let access: SchemaAccess
@@ -341,7 +340,6 @@ private struct PreparationSettings: Sendable {
 private struct PreparedDatabase {
     /// What the build may do.
     let access: SchemaAccess
-    /// The connection to use.
     let connection: SQLiteConnection
     /// The writer's checkpointer, when the database is writable.
     let checkpointer: BackgroundCheckpointer?
@@ -359,8 +357,6 @@ enum CatalogPresenceQuery: StoreQuery {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'schema_module'" }
-    /// The catalog.
     var module: SchemaModuleID { .catalog }
 }

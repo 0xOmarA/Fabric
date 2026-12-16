@@ -61,12 +61,10 @@ package enum RoomRules: Sendable, Equatable {
 
 /// A room command the room's rules refuse, and why (DESIGN 3.11's notice rows).
 nonisolated package struct SlashRefusal: Sendable, Equatable {
-    /// The command.
     package let command: PoweredCommand
     /// Why it is refused.
     package let reason: SlashRefusalReason
 
-    /// A refusal from its parts.
     package init(command: PoweredCommand, reason: SlashRefusalReason) {
         self.command = command
         self.reason = reason
@@ -156,7 +154,6 @@ nonisolated private enum PoweredCheck {
         }
     }
 
-    /// The command.
     var command: PoweredCommand {
         switch self {
         case .invite: .invite

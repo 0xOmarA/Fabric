@@ -48,9 +48,7 @@ struct SignallingTracker: Sendable, Equatable {
 
 /// What a tracked send carries.
 enum SignalPurpose: Sendable, Equatable {
-    /// The invite.
     case invite
-    /// The answer.
     case answer
     /// Candidates, select_answer, negotiation.
     case other
@@ -70,7 +68,6 @@ private struct PendingSignal: Sendable, Equatable {
     let purpose: SignalPurpose
     /// Whether its transmit request was issued.
     let transmit: TransmitState
-    /// Its delivery bound.
     let bound: DeliveryBound
 
     /// The instant it becomes late: 10 s after the first attempt, or the delivery bound, whichever is first.

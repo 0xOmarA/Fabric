@@ -11,7 +11,6 @@ import Foundation
 /// server, and the verdict's own repair is performed, again and again until the verdict is `consistent` (or names
 /// no repair); then the checker judges the server with the default key the user knows.
 struct ConfigurationTour: Sendable {
-    /// The scenario.
     let scenario: IdentityScenario
     /// The recovery key of the current default key, as the user knows it.
     let knownDefault = Recorded<RecoveryKeyText>()
@@ -128,14 +127,11 @@ extension IdentityScenario {
     }
 }
 
-/// A key the driver made.
 struct DriverKey: Sendable {
-    /// Its ID.
     let id: String
     /// The key, unpadded Base64.
     let key: String
     /// Its recovery key text.
     let recoveryKey: RecoveryKeyText
-    /// Its description content.
     let description: JSONValue
 }

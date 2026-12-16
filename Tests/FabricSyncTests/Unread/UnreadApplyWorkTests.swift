@@ -341,7 +341,6 @@ extension UnreadCount {
 /// An `UnreadFixture` store of joined rooms, each with a gap after its read position and `unreadPerRoom` messages from
 /// Alice after the gap.
 private struct UnreadWorkStore {
-    /// The store.
     let fixture: UnreadFixture
     /// Rooms in the batch.
     let rooms: Int
@@ -350,7 +349,6 @@ private struct UnreadWorkStore {
     /// The number of the newest copy of each room's first message.
     private(set) var lastCopy: Int
 
-    /// Room `index`.
     static func room(_ index: Int) throws -> RoomId {
         try RoomId("!work\(index):example.org")
     }

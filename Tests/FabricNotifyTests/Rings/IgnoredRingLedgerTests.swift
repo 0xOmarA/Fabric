@@ -12,11 +12,9 @@ import Testing
 /// an invite that rang, a settled, expired or catch-up invite records nothing.
 @Suite(.scratchDirectory)
 struct IgnoredRingLedgerTests {
-    /// The caller.
     static let caller = try! UserId("@caller:example.org")
     /// Another member, the invitee of a call that is not for the user.
     static let bob = try! UserId("@bob:example.org")
-    /// A room.
     static let room = try! RoomId("!calls:example.org")
     /// The homeserver's time when invites arrive.
     static let start = ServerInstant(milliseconds: 1_700_000_000_000)
@@ -186,7 +184,6 @@ private let testStateWrite: some StoreStatement<Parameters<RoomNid, String, Stri
 struct TestIgnoredRing: Sendable, SQLRowDecodable {
     /// The invite's event ID.
     let invite: String
-    /// The reason.
     let reason: IgnoredRingReason
 
     /// Decodes `event_id, reason`.

@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TimelineTableTests {
-    /// The room.
     static let room = try! RoomId("!table:example.org")
 
     /// Thirty messages placed `count` apart in time from `start`.

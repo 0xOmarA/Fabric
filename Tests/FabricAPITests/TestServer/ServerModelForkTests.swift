@@ -369,9 +369,7 @@ struct ServerModelForkTests {
 
 /// A fork of a `ModelWorld`: its server forked onto a clock and its model forked onto that server.
 struct ForkedWorld {
-    /// The forked server.
     let server: MemoryHomeserver
-    /// The forked model.
     let model: ServerModel
 
     /// The fork of `world` on `time`, a clock of its own when absent.
@@ -397,7 +395,6 @@ extension ModelAnswer {
 /// The answers a test's requests got, each as a line of its label and its body, in the order they came: an answer whole
 /// on arrival is a line at once, a paced one only once its body flowed.
 private final class ReplyLines: Sendable {
-    /// The lines.
     private let state = Mutex<[String]>([])
 
     /// No lines yet.

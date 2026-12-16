@@ -14,7 +14,6 @@ nonisolated package enum AccountSending: Sendable, Equatable {
 nonisolated package enum RingConnection: Sendable, Equatable {
     /// Online, or not known to be offline.
     case online
-    /// Offline.
     case offline
 }
 
@@ -25,7 +24,6 @@ nonisolated package struct RingStanding: Sendable, Equatable {
     /// Whether it is online.
     package let connection: RingConnection
 
-    /// A standing from its parts.
     package init(sending: AccountSending, connection: RingConnection) {
         self.sending = sending
         self.connection = connection

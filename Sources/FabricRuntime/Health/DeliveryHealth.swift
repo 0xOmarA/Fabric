@@ -134,7 +134,6 @@ extension DeliveryProblem {
         problems.min { $0.rank < $1.rank }
     }
 
-    /// The code of an unavailability.
     private static func code(of reason: Unavailability) -> String {
         switch reason {
         case .locked: "locked"
@@ -186,7 +185,6 @@ package enum StorageProblem: Sendable, Equatable {
 }
 
 extension StorageProblem {
-    /// The problem's code.
     package var code: String {
         switch self {
         case .full: "full"
@@ -222,7 +220,6 @@ package enum StoreIntegrityProblem: Sendable, Equatable {
 }
 
 extension StoreIntegrityProblem {
-    /// The problem's code.
     package var code: String {
         switch self {
         case .retired(.copiedFromAnotherMac): "copiedFromAnotherMac"

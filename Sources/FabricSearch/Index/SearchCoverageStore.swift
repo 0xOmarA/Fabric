@@ -64,14 +64,12 @@ struct CoverageCounts: Sendable, Equatable {
 
 /// One stored `search_coverage` row.
 struct StoredCoverage: SQLRowDecodable, Sendable, Equatable {
-    /// The room.
     let room: RoomNid
     /// The counters.
     let counts: CoverageCounts
     /// How far history reaches.
     let reach: HistoryReach
 
-    /// A row from its parts.
     init(room: RoomNid, counts: CoverageCounts, reach: HistoryReach) {
         self.room = room
         self.counts = counts
@@ -133,12 +131,10 @@ enum SearchCoverageSQL {
 /// The core counter, read by the search module.
 /// Once per transaction that touches the index.
 package enum PendingCommitQuery: StoreQuery, SearchStatement, HotStatement {
-    /// The next commit.
     case next
 
     /// No parameters.
     package typealias Bindings = NoBindings
-    /// The commit.
     package typealias Row = Int64
 
     /// The SQL; the writer advances `commit_seq` by one when this transaction commits.

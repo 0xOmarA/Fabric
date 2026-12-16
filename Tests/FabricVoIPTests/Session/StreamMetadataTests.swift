@@ -10,9 +10,7 @@ import Testing
 @Suite struct StreamMetadataTests {
     /// The room of every test.
     private let room = TestIDs.room("streams")
-    /// A camera call's capture.
     private static let camera = CapturePlan(audio: .microphone, video: .camera(.systemDefault))
-    /// A voice call's capture.
     private static let voice = CapturePlan(audio: .microphone, video: .none)
     /// A call placed by sharing.
     private static let share = CapturePlan(audio: .microphone, video: .screen(ScreenShareSelection(contentID: "window-1")))

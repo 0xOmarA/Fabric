@@ -39,7 +39,6 @@ package final class MegolmRatchetCache: Sendable {
 
 /// What a cache entry is keyed by.
 private struct CacheKey: Hashable, Sendable {
-    /// The session ID.
     let session: MegolmSessionId
     /// SHA-256 over the held copy's first index and ratchet value.
     let fingerprint: [UInt8]

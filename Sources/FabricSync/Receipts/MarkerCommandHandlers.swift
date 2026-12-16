@@ -206,7 +206,6 @@ package struct MarkerImport: Sendable {
 /// Where a marker change comes from: the user's command, or a retired guest store's held value carried over
 /// (`sync.carryHeld`, DC 9.10).
 enum MarkerSource {
-    /// An imported command.
     case command(ImportedCommandContext)
     /// The carry of a retired guest store.
     case carriedOver
@@ -214,7 +213,6 @@ enum MarkerSource {
     /// since the command's own intent publishes the first.
     case alongside(ImportedCommandContext)
 
-    /// The intent's source.
     var intentSource: IntentSource {
         switch self {
         case .command(let command), .alongside(let command): .command(command.origin)
@@ -249,11 +247,9 @@ private enum FlagBeforeEcho {
 
 /// An event a marker command names, placed in its room's main sequence.
 struct PlacedMarkerEvent: Sendable, Equatable {
-    /// The room.
     let room: RoomId
     /// Its integer.
     let roomNid: RoomNid
-    /// The event.
     let event: EventNid
     /// Its main-sequence key.
     let key: OrderKey
@@ -261,7 +257,6 @@ struct PlacedMarkerEvent: Sendable, Equatable {
 
 /// Imports `MarkReadCommand`.
 struct MarkReadHandler: CommandHandler {
-    /// The payload.
     typealias Payload = MarkReadCommand
     /// The shared import.
     let markers: MarkerImport
@@ -276,7 +271,6 @@ struct MarkReadHandler: CommandHandler {
 /// Imports `MarkRoomReadCommand`: an unthreaded receipt at the newest placed event not sent by the account, which covers
 /// the main timeline and every thread, with the room's read marker (`m.fully_read`) moved to the same event.
 struct MarkRoomReadHandler: CommandHandler {
-    /// The payload.
     typealias Payload = MarkRoomReadCommand
     /// The shared import.
     let markers: MarkerImport
@@ -300,7 +294,6 @@ struct MarkRoomReadHandler: CommandHandler {
 
 /// Imports `SetFullyReadCommand`.
 struct SetFullyReadHandler: CommandHandler {
-    /// The payload.
     typealias Payload = SetFullyReadCommand
     /// The shared import.
     let markers: MarkerImport
@@ -313,7 +306,6 @@ struct SetFullyReadHandler: CommandHandler {
 
 /// Imports `SetMarkedUnreadCommand`.
 struct SetMarkedUnreadHandler: CommandHandler {
-    /// The payload.
     typealias Payload = SetMarkedUnreadCommand
     /// The shared import.
     let markers: MarkerImport
@@ -381,9 +373,7 @@ enum MarkerAdvance: Sendable, Equatable {
 
 /// The newest event of a sequence.
 struct NewestEventRow: Sendable, SQLRowDecodable {
-    /// The event.
     let event: EventNid
-    /// Its key.
     let key: OrderKey
 
     /// Decodes `event_nid, order_key`.

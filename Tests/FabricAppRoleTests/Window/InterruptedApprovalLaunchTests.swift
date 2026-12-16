@@ -66,7 +66,6 @@ private struct UnpromotedAnchor: GrantAnchorWriting {
     /// The anchor written through.
     let inner: KeychainGrantAnchorWriter
 
-    /// The contents.
     func contents() async throws(GrantAnchorFailure) -> GrantAnchorContents {
         try await inner.contents()
     }

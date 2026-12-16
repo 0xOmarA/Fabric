@@ -78,12 +78,9 @@ enum SealingCodec {
 package struct SealedColumn: Sendable, Hashable, PublicLogValue {
     /// The module owning the table.
     package let module: SchemaModuleID
-    /// The table.
     package let table: String
-    /// The column.
     package let column: String
 
-    /// A sealed column.
     package init(module: SchemaModuleID, table: String, column: String) {
         self.module = module
         self.table = table
@@ -126,7 +123,6 @@ package struct SealedBlob: Sendable, Equatable, CustomReflectable, SQLBindable {
 }
 
 extension RowCursor {
-    /// The sealed blob at `index`.
     package func sealed(_ index: Int32) throws(StoreFailure) -> SealedBlob {
         SealedBlob(bytes: try blob(index))
     }

@@ -178,7 +178,6 @@ struct GrantAnchorTests {
         #expect(set.grant(of: GrantWorld.claude.key, on: GrantWorld.alice)?.body == GrantWorld.body())
     }
 
-    /// The anchor's entries.
     static func entries(of anchor: MemoryGrantAnchor) async throws -> [AccountKey: GrantAnchorEntry] {
         guard case .present(let entries) = try await anchor.contents() else {
             return [:]
@@ -288,7 +287,6 @@ private struct PromotionFails: GrantAnchorWriting {
     /// The anchor written through.
     let inner: MemoryGrantAnchor
 
-    /// The contents.
     func contents() async throws(GrantAnchorFailure) -> GrantAnchorContents {
         try await inner.contents()
     }
@@ -298,7 +296,6 @@ private struct PromotionFails: GrantAnchorWriting {
         try await inner.stage(next, for: account)
     }
 
-    /// Fails.
     func promote(_ account: AccountKey) async throws(GrantAnchorFailure) {
         throw .unavailable
     }
@@ -320,7 +317,6 @@ private struct StagedThenKilled: GrantAnchorWriting {
     /// The anchor written through.
     let inner: MemoryGrantAnchor
 
-    /// The contents.
     func contents() async throws(GrantAnchorFailure) -> GrantAnchorContents {
         try await inner.contents()
     }

@@ -8,18 +8,15 @@ import FabricWork
 struct VersionedKind: IntentKind {
     /// `test.versioned`.
     static let id = IntentKindID("test.versioned")
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = VersionedStep.deliver
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
     /// Versions 1 and 2.
     static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
-    /// The server.
     let server: FakeServer
 
     /// Version 1 has no priority (read as 0); version 2 has one.
@@ -90,18 +87,15 @@ struct VersionedKind: IntentKind {
 struct VersionedKindV3: IntentKind {
     /// `test.versioned`.
     static let id = VersionedKind.id
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = VersionedStep.deliver
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
     /// Versions 1 to 3.
     static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
 
-    /// The server.
     let server: FakeServer
 
     /// Version 1 has no priority (read as 0), versions 1 and 2 no channel.
@@ -171,20 +165,17 @@ struct VersionedKindV3: IntentKind {
 
 /// The step of the versioned kinds.
 enum VersionedStep: String, IntentStep {
-    /// Deliver the text.
     case deliver
 }
 
 /// The version 2 payload.
 struct VersionedPayload: IntentPayload {
-    /// The room.
     let room: RoomId
     /// The text; also the transaction ID.
     let text: String
     /// The priority added in version 2.
     let priority: Int64
 
-    /// A payload from its parts.
     init(room: RoomId, text: String, priority: Int64) {
         self.room = room
         self.text = text
@@ -206,7 +197,6 @@ struct VersionedPayload: IntentPayload {
 
 /// The version 3 payload.
 struct VersionedPayloadV3: IntentPayload {
-    /// The room.
     let room: RoomId
     /// The text; also the transaction ID.
     let text: String
@@ -220,7 +210,6 @@ struct VersionedPayloadV3: IntentPayload {
         channel == nil ? 2 : 3
     }
 
-    /// A payload from its parts.
     init(room: RoomId, text: String, priority: Int64, channel: String?) {
         self.room = room
         self.text = text
@@ -250,13 +239,11 @@ struct VersionedPayloadV3: IntentPayload {
 struct MiswrittenVersionedKind: IntentKind {
     /// `test.versioned`.
     static let id = VersionedKind.id
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = VersionedStep.deliver
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
     /// Versions 1 to 3.
     static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
@@ -271,7 +258,6 @@ struct MiswrittenVersionedKind: IntentKind {
         .remote(.idempotent, .response)
     }
 
-    /// The room's lane.
     func lane(for payload: RoomOnlyPayload) -> Lane {
         .serial(.room(payload.room))
     }
@@ -315,7 +301,6 @@ struct MiswrittenVersionedKind: IntentKind {
 
 /// `{room}`, claimed to be version 1.
 struct RoomOnlyPayload: IntentPayload, SingleRoomPayload {
-    /// The room.
     let room: RoomId
 
     /// Version 1, which cannot express it (version 1 needs a text).
@@ -323,7 +308,6 @@ struct RoomOnlyPayload: IntentPayload, SingleRoomPayload {
         1
     }
 
-    /// A payload in `room`.
     init(room: RoomId) {
         self.room = room
     }

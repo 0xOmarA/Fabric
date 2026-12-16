@@ -100,7 +100,6 @@ struct OwnMembershipVerificationTests {
         #expect(live == 0)
     }
 
-    /// The room.
     private static let room = "!lazyjoin:example.org"
     /// The account's user.
     private static let me = LocalEngine.me.rawValue

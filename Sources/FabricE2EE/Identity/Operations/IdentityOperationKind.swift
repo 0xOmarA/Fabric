@@ -15,10 +15,6 @@ package import FabricStore
 /// moves to a new key or re-encrypts the held secrets under the current default (the repair of
 /// `secretEncryptedWithNonDefaultKey`, `crossSigningMissingFromSecretStorage` and
 /// `backupKeyMissingFromSecretStorage`).
-///
-/// ```swift
-/// let kind = IdentityOperationKind.setupRecovery(.random)
-/// ```
 package enum IdentityOperationKind: Sendable, Equatable, JSONCodable {
     /// No identity exists: create cross-signing keys silently.
     case bootstrapCrossSigning

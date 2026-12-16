@@ -23,16 +23,13 @@ package enum QuotaDecision: Sendable, Hashable {
 
 /// What one charge took, so a command that was then not submitted gives it back (agent access 12.1).
 package struct QuotaReceipt: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
-    /// The account.
     package let account: AccountKey
     /// The classes charged, those without a daily quota left out.
     package let classes: [AccessRateClass]
     /// When they were charged, on the account's homeserver clock; `nil` when nothing was charged.
     package let at: ServerInstant?
 
-    /// A receipt.
     package init(client: ClientKey, account: AccountKey, classes: [AccessRateClass], at: ServerInstant?) {
         self.client = client
         self.account = account
@@ -49,12 +46,10 @@ package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
     /// The daily bytes of files read from this Mac (12.1).
     package static let uploadBytesPerDay: Int64 = 200 * 1_024 * 1_024
 
-    /// The store.
     private let store: AgentStatusStore
     /// Each account's homeserver clock.
     private let clock: any AccessServerClock
 
-    /// Quotas in `store` on `clock`.
     package init(store: AgentStatusStore, clock: any AccessServerClock) {
         self.store = store
         self.clock = clock

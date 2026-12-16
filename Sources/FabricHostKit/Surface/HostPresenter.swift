@@ -42,7 +42,6 @@ actor HostPresenter: NotificationPresenter {
         await base.requestAuthorization()
     }
 
-    /// The delivered list.
     func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
         try await base.delivered()
     }

@@ -11,7 +11,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ThreadRootingTests {
-    /// The room.
     static let room = try! RoomId("!rooting:example.org")
     /// The first message's time.
     static let start: Int64 = 1_700_006_400_000

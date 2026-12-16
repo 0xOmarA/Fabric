@@ -16,7 +16,6 @@ package struct RepairChannelPayload: IntentPayload {
     /// How far the repair got.
     package let stage: RepairStage
 
-    /// A payload from its parts.
     package init(peer: Curve25519PublicKey, user: UserId, stage: RepairStage) {
         self.peer = peer
         self.user = user

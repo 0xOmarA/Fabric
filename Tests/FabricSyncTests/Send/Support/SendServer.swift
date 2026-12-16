@@ -657,9 +657,7 @@ private struct MemberList: Sendable {
 private enum RoomCreationAnswer: Sendable {
     /// As every other request without a script of its own.
     case scripted
-    /// With this room as the created room.
     case created(RoomId)
-    /// With this refusal.
     case refused(SendRefusal)
 }
 
@@ -669,13 +667,11 @@ private enum MediaCreationAnswer: Sendable {
     case created
     /// With `M_UNRECOGNIZED`, as a server without `create`.
     case unrecognized
-    /// With this refusal.
     case refused(SendRefusal)
 }
 
 /// Which room-event `PUT`s the server holds.
 private enum PutHold: Sendable {
-    /// None.
     case none
     /// Every one.
     case every
@@ -694,15 +690,12 @@ private enum PutHold: Sendable {
 
 /// One scripted refusal.
 private struct SendRefusal: Sendable {
-    /// The error kind.
     let kind: MatrixErrorKind
-    /// The status.
     let status: Int
 }
 
 /// One room-event `PUT` the server received.
 struct ServedPut: Sendable, Equatable {
-    /// Its transaction ID.
     let transaction: TransactionId
     /// Its wire type.
     let eventType: String
@@ -714,7 +707,6 @@ struct ServedPut: Sendable, Equatable {
 struct ServedRedaction: Sendable, Equatable {
     /// The redacted event.
     let event: EventId
-    /// Its transaction ID.
     let transaction: TransactionId
     /// The body's `reason`.
     let reason: String?
@@ -736,14 +728,11 @@ struct ServedUpload: Sendable, Equatable {
 
 /// One state write the server received.
 struct ServedStateWrite: Sendable, Equatable {
-    /// The state event type.
     let eventType: String
-    /// The state key.
     let stateKey: String
     /// The content's bytes.
     let content: [UInt8]
 
-    /// The content as JSON.
     var json: JSONValue? {
         try? JSONDocument.parse(content).root.value()
     }
@@ -815,10 +804,8 @@ struct UnknownUploadLimit: UploadLimitSource {
 
 /// A server that states this upload limit.
 struct StatedUploadLimit: UploadLimitSource {
-    /// The limit in bytes.
     let bytes: Int64
 
-    /// The limit.
     func uploadLimit(in txn: borrowing WriteTransaction) -> UploadLimit {
         .bytes(bytes)
     }

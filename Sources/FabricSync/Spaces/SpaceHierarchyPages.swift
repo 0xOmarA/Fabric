@@ -11,7 +11,6 @@ package import FabricCore
 /// if case .more = pages.continuation { try await hierarchy.loadMore(space, trace: trace) }
 /// ```
 package struct SpaceHierarchyPages: Sendable, Equatable {
-    /// The space.
     package let space: RoomId
     /// The pages, first page first; never empty once a space has been opened.
     package let pages: [SpaceHierarchyPage]

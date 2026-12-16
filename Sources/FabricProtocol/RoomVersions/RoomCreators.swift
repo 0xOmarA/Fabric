@@ -20,7 +20,6 @@ package struct RoomCreators: Sendable, Equatable {
     /// What being a creator means in the room's version.
     package let privilege: CreatorPrivilege
 
-    /// Whether `user` is a creator.
     package func contains(_ user: UserId) -> Bool {
         users.contains(user)
     }

@@ -106,11 +106,9 @@ package enum SuiteDrop {
 /// and it never shows an image.
 @MainActor
 package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
-    /// The files' pasteboard.
     package let draggingPasteboard: NSPasteboard
     /// The point in the destination window's coordinates.
     package let draggingLocation: NSPoint
-    /// The destination window.
     package let draggingDestinationWindow: NSWindow?
     /// The drag's number, one per step.
     package let draggingSequenceNumber: Int
@@ -123,7 +121,6 @@ package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
     /// A local drag identifies the source view. A drag from another application has none.
     private weak var sourceView: NSView?
     package var draggingSource: Any? { sourceView }
-    /// The formation of the items.
     package var draggingFormation: NSDraggingFormation = .default
     /// Whether the image would slide to the destination.
     package var animatesToDestination = false

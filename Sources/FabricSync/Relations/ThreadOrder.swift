@@ -216,7 +216,6 @@ package struct ThreadLiveReply: Sendable, Equatable {
 
 /// The batch a live append belongs to.
 package struct ThreadLiveBatch: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The batch's `next_batch`: the newer side of a gap inserted before its replies, and the thread's new
     /// `continuous_through`.
@@ -224,7 +223,6 @@ package struct ThreadLiveBatch: Sendable, Equatable {
     /// `room_meta.live_gap_seq` after the merge placed the batch.
     package let liveGapSequence: Int64
 
-    /// A batch of `room`.
     package init(room: RoomId, nextBatch: SyncToken, liveGapSequence: Int64) {
         self.room = room
         self.nextBatch = nextBatch
@@ -238,7 +236,6 @@ private struct ThreadAppend {
     let event: EventNid
     /// The reply's ID.
     let id: EventId
-    /// The root's ID.
     let root: EventId
 }
 
@@ -269,9 +266,7 @@ struct ThreadOrderKey: Sendable, Equatable {
     }
 }
 
-/// The last item of a thread.
 private struct ThreadLastItem: Sendable, SQLRowDecodable {
-    /// Its key.
     let key: ThreadOrderKey
     /// Event or gap.
     let kind: ItemKind
@@ -346,15 +341,12 @@ private let threadGapWrite: some HotStatement<Parameters<String, Int64>> = SyncM
 /// Inserts a thread item (hot).
 /// Runs per reply.
 private enum ThreadItemWrite: SyncStatement, HotStatement {
-    /// An event item.
     case event
-    /// A gap item.
     case gap
 
     /// root, key, event or gap.
     typealias Bindings = Parameters<EventNid, [UInt8], Int64>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .event: "INSERT INTO thread_item (root_nid, order_key, kind, event_nid, gap_id) VALUES (?, ?, 1, ?, NULL)"

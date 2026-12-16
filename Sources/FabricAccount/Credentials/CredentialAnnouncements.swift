@@ -136,7 +136,6 @@ struct ReadOrder: Sendable, Comparable {
 
 /// A generation to announce and the streams it goes to, collected under the lock and yielded outside it.
 private struct Announcement {
-    /// The generation.
     let generation: CredentialGeneration
     /// The streams following the account.
     let followers: [TrackedStream<CredentialGeneration>.Continuation]

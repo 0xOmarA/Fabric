@@ -33,12 +33,10 @@ enum ByteSignatures {
 private struct SignatureRow {
     /// Where the bytes start.
     let offset: Int
-    /// The bytes.
     let bytes: [UInt8]
     /// The MIME type they name.
     let mimeText: String
 
-    /// A row.
     init(at offset: Int, _ bytes: [UInt8], _ mimeText: String) {
         self.offset = offset
         self.bytes = bytes

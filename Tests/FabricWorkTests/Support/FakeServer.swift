@@ -151,11 +151,9 @@ actor FakeServer {
 
 /// One request the fake server received.
 struct ServerRequest: Sendable, Equatable {
-    /// The operation.
     let operation: ServerOperation
     /// Its key (transaction ID, room, document).
     let key: String
-    /// Its body.
     let body: String
 }
 
@@ -163,7 +161,6 @@ struct ServerRequest: Sendable, Equatable {
 enum ServerOperation: Sendable, Hashable {
     /// Send a room event.
     case send
-    /// Create a room.
     case createRoom
     /// Read the shared document.
     case fetchDocument

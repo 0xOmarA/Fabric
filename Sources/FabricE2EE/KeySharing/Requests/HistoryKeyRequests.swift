@@ -60,10 +60,6 @@ package enum HistoryKeyRequests {
 /// are counted after the chunk committed. With the minute's allowance spent, or no mark left, the job is drained: it
 /// holds no timer, and the drain asks again at the next commit. The allowance is this process's: a relaunch starts a
 /// new minute, never more than `perMinute` within one.
-///
-/// ```swift
-/// try jobs.register(HistoryKeyRequestJob(decryption: ingest.decryption, time: lease.time))
-/// ```
 package struct HistoryKeyRequestJob: DeferredJob {
     /// The marks of one chunk.
     package typealias Plan = [[UInt8]]

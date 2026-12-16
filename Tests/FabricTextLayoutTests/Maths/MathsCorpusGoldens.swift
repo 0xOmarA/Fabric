@@ -4,7 +4,6 @@
 /// placement of the same sources; recorded again when the body face became Lato (DESIGN.md principle 19), with STIX
 /// Two Math in its cascade, which moved only the text glyphs' advances (`sin`, digits, brackets) and what follows them.
 enum MathsCorpusGoldens {
-    /// The corpus with its goldens.
     static let cases: [MathsCorpusTests.Case] = [
         MathsCorpusTests.Case(
             source: #"\sin(x)=\frac{a}{b}"#, mode: .inline,

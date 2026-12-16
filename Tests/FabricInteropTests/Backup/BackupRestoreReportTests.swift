@@ -24,7 +24,6 @@ import Testing
 /// a session is not stored or held.
 @Suite(.serialized, .scratchDirectory, .reportRun)
 struct BackupRestoreReportTests {
-    /// Sessions in the backup.
     static let sessions = Int(ProcessInfo.processInfo.environment["FABRIC_RESTORE_SESSIONS"] ?? "") ?? 10_000
 
     @Test(arguments: [RestoreCreators.listedDevice, .unlistedDevices])
@@ -153,5 +152,4 @@ final class MainActorTicks {
     }
 }
 
-/// Counts the held backup copies.
 private let heldCopyCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")

@@ -39,7 +39,6 @@ import Testing
 
 /// The bytes read so far.
 final class ReadCount: Sendable {
-    /// The count.
     private let count = Mutex(0)
 
     /// The bytes read so far.
@@ -75,7 +74,6 @@ enum GateReadCase: Sendable, CaseIterable, CustomTestStringConvertible {
     /// An MPEG-4 file: `ftyp`, then one `mdat` box.
     case movie
 
-    /// The size.
     static let size = 4 << 20
 
     /// The file's bytes.

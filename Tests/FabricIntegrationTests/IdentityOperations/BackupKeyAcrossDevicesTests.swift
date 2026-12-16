@@ -283,11 +283,9 @@ extension IdentityOperationTests {
 struct ReplacedBackupKey: Sendable {
     /// The recovery the Mac set up.
     let identity: EstablishedIdentity
-    /// The phone.
     let phone: IdentityDevice
     /// The current version.
     let version: String
-    /// Its public key.
     let publicKey: String
     /// The default key's ID.
     let oldKeyId: String
@@ -299,17 +297,14 @@ struct ReplacedBackupKey: Sendable {
 struct NewMacReset: Sendable {
     /// The recovery the first Mac set up.
     let identity: EstablishedIdentity
-    /// The new Mac.
     let mac: IdentityDevice
     /// The backup version.
     let version: String
     /// The replaced default key's ID.
     let oldKeyId: String
-    /// The new recovery key.
     let newRecoveryKey: RecoveryKeyText
     /// Its key as unpadded Base64.
     let newKey: String
-    /// Its key ID.
     let newKeyId: String
     /// The checker's report after the reset, given the new key.
     let report: CheckerReport

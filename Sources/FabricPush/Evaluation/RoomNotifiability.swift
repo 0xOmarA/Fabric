@@ -48,7 +48,6 @@ private enum OverrideRole {
 
 /// Classification of override rules for reachability.
 private enum Reachability {
-    /// The role of `rule` for events of `room`.
     static func role(of rule: PushRule, in room: RoomId) -> OverrideRole {
         switch rule.enablement {
         case .disabled: return .neverMatches

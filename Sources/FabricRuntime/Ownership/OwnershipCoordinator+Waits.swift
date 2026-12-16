@@ -152,7 +152,6 @@ extension OwnershipCoordinator {
 
 /// One account's mutable slot in the coordinator (actor-isolated through the coordinator).
 final class AccountSlot {
-    /// The state.
     var state = OwnershipState.observing(.lowerPriority)
     /// The runtime of the current lease.
     var runtime: AccountRuntime?
@@ -252,7 +251,6 @@ enum AttemptOutcome: Sendable {
 
 /// Why an attempt stopped short of owning: the published reason and what ends the wait (CR-W13-163).
 struct AttemptWait: Sendable, Equatable {
-    /// The state's reason.
     let reason: ObservingReason
     /// Whether a backoff tries again, or only a change.
     let cause: WaitCause
@@ -265,7 +263,6 @@ struct AttemptWait: Sendable, Equatable {
 
 /// What the custody check allows.
 enum CustodyStanding: Sendable {
-    /// Usable with this identity.
     case usable(BoundIdentity)
     /// Not usable now, for a condition or a failed read of the store's binding.
     case refused(WaitCause)

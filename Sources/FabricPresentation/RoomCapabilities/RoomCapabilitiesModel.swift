@@ -18,15 +18,12 @@ internal import Observation
 /// if capabilities.current.redact(.own) == .allowed { menu.offer(.delete) }
 /// ```
 package final class RoomCapabilitiesModel: Observable {
-    /// The room.
     package let room: RoomId
-    /// The live query.
     private let query: LiveQuery<RoomCapabilitiesDefinition>
     /// The query's parsed power inputs.
     private let memo: RoomPowerMemo
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The capabilities shown.
     private var stored: RoomCapabilities
 
     /// The capabilities of the account of `own` in `room`.
@@ -105,7 +102,6 @@ nonisolated package struct RoomCapabilitiesDefinition: LiveQueryDefinition {
         try RoomFacts(account: parameters.own).capabilities(of: parameters.room, in: snapshot, memo: memo)
     }
 
-    /// The capabilities as read.
     package func build(_ page: RoomCapabilities, parameters: RoomCapabilitiesParameters, prior: Prior<RoomCapabilities>) -> RoomCapabilities {
         page
     }
@@ -113,7 +109,6 @@ nonisolated package struct RoomCapabilitiesDefinition: LiveQueryDefinition {
 
 /// Which room's capabilities, for which account.
 nonisolated package struct RoomCapabilitiesParameters: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The account's user.
     package let own: UserId

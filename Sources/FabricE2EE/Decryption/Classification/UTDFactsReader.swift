@@ -65,7 +65,6 @@ private enum DeviceSinceQuery: StoreQuery {
     /// The column.
     typealias Row = DeviceSinceRow
 
-    /// The SQL.
     var sql: StaticString { "SELECT device_since FROM identity_binding WHERE id = 1" }
 
     /// `account`, the owner of `identity_binding`.

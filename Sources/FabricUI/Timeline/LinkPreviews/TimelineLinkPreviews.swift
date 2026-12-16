@@ -30,7 +30,6 @@ package final class TimelineLinkPreviews {
 
     /// Where previews and their images come from.
     private let source: any LinkPreviewSource
-    /// The person's settings.
     private let settings: LinkPreviewSettingsSource
     /// The previews the person hid.
     private let hidden: any LinkPreviewHiding

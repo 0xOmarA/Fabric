@@ -100,9 +100,7 @@ struct SuiteAttentionTests {
 
 /// The facts a reading gives.
 struct StandInFacts: Equatable {
-    /// The window's attention.
     let window: WindowAttention
-    /// The session's.
     let session: SessionAttention
     /// The last input in the window.
     let input: InputHistory

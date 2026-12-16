@@ -30,7 +30,6 @@ package struct DirectorySearch: Sendable {
     /// The most room rows one query reads before its rule picks the shown matches.
     static let roomCandidateLimit = 1_000
 
-    /// The readers.
     private let readers: ReaderPool
     /// Where FTS5 damage of the directory tables is reported.
     private let damage: any SearchDamageSink
@@ -99,7 +98,6 @@ package struct DirectorySearch: Sendable {
 
 /// One person of the local people directory.
 package struct LocalPerson: Sendable, Equatable {
-    /// The user.
     package let user: UserId
     /// The user's distinct display names in the joined rooms the account shares with them.
     package let displayNames: [UserText]
@@ -167,9 +165,7 @@ enum DirectoryTable: Equatable {
 /// Matches the room directory.
 /// Once per switcher keystroke.
 enum RoomDirectoryQuery: StoreQuery, SearchStatement, HotStatement {
-    /// The trigram table.
     case trigram
-    /// The word table.
     case word
 
     /// The expression and the most candidates.
@@ -177,7 +173,6 @@ enum RoomDirectoryQuery: StoreQuery, SearchStatement, HotStatement {
     /// The rooms with the columns that can name them.
     typealias Row = RoomDirectoryRowRead
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .trigram:
@@ -190,7 +185,6 @@ enum RoomDirectoryQuery: StoreQuery, SearchStatement, HotStatement {
 
 /// One room directory row as a query reads it: the room and the columns that can name it.
 struct RoomDirectoryRowRead: SQLRowDecodable, Sendable {
-    /// The room.
     let room: RoomNid
     /// `m.room.name`.
     let name: String
@@ -239,7 +233,6 @@ struct RoomDirectoryRowRead: SQLRowDecodable, Sendable {
 
 /// One matched people row.
 struct PeopleRow: SQLRowDecodable, Sendable {
-    /// The user ID text.
     let userId: String
     /// The display names, one per line.
     let names: String
@@ -262,17 +255,13 @@ struct PeopleRow: SQLRowDecodable, Sendable {
 /// Matches the people directory.
 /// Once per people-search keystroke.
 enum PeopleQuery: StoreQuery, SearchStatement, HotStatement {
-    /// The trigram table.
     case trigram
-    /// The word table.
     case word
 
     /// The expression and the limit.
     typealias Bindings = Parameters<String, Int64>
-    /// The rows.
     typealias Row = PeopleRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .trigram: "SELECT user_id, display_name FROM people_tri WHERE people_tri MATCH ? ORDER BY rank LIMIT ?"

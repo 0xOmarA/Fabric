@@ -76,7 +76,6 @@ package final class EphemeralSecretStore: Sendable {
 package struct EphemeralSealingKeys: SealingKeyProvider {
     /// The store the key lives in.
     private let store: EphemeralSecretStore
-    /// The item holding the key.
     private let item: SecretItemName
 
     /// A provider of `item` in `store`.
@@ -104,7 +103,6 @@ package struct EphemeralSealingKeys: SealingKeyProvider {
 
 /// The name of one secret item: non-empty, so a test cannot address "nothing".
 package struct SecretItemName: Sendable, Hashable, CustomStringConvertible {
-    /// The item name.
     package let rawValue: String
 
     /// Validates a non-empty name.

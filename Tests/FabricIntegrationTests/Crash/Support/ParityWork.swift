@@ -8,14 +8,12 @@ struct ParitySendCommand: CommandPayload {
     /// `parity.send`.
     static let kind = CommandKindID("parity.send")
 
-    /// The room.
     let room: RoomId
     /// The text.
     let body: String
     /// The transaction ID, fixed at submission.
     let txnId: TransactionId
 
-    /// A send.
     init(room: RoomId, body: String, txnId: TransactionId) {
         self.room = room
         self.body = body
@@ -37,7 +35,6 @@ struct ParitySendCommand: CommandPayload {
 
 /// Imports a send command as one send intent.
 struct ParitySendHandler: CommandHandler {
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// One send intent per command, carrying its transaction ID.
@@ -61,7 +58,6 @@ struct ParitySendKind: IntentKind {
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
 
-    /// The server.
     let server: ParityServer
 
     /// One idempotent remote step.
@@ -121,14 +117,11 @@ enum ParitySendStep: String, IntentStep {
 
 /// The payload of `ParitySendKind`.
 struct ParitySendPayload: IntentPayload {
-    /// The room.
     let room: RoomId
     /// The text.
     let body: String
-    /// The transaction ID.
     let txnId: TransactionId
 
-    /// A payload from its parts.
     init(room: RoomId, body: String, txnId: TransactionId) {
         self.room = room
         self.body = body
@@ -168,9 +161,7 @@ actor ParityServer {
 
 /// One send the server applied.
 struct ParityDelivery: Sendable, Hashable {
-    /// Its transaction ID.
     let txnId: TransactionId
-    /// Its body.
     let body: String
 }
 

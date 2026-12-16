@@ -26,7 +26,6 @@ nonisolated package struct ImportedTheme: Sendable, Equatable {
     /// The colours Fabric moved to their nearest passing value when the person chose so, as the file was checked.
     package let adjustments: [ThemeAdjustment]
 
-    /// A theme of its parts.
     package init(name: String, author: String?, palettes: [ThemeAppearance: ThemePalette], adjustments: [ThemeAdjustment] = []) {
         self.name = name
         self.author = author
@@ -78,9 +77,7 @@ nonisolated package struct ImportedTheme: Sendable, Equatable {
 
 /// The appearances a theme can give a palette for. Increase Contrast is not one: it keeps Fabric's own colours.
 nonisolated package enum ThemeAppearance: String, CaseIterable, Sendable, Hashable {
-    /// Light.
     case light
-    /// Dark.
     case dark
 
     /// The design appearance the palette paints.
@@ -97,7 +94,6 @@ nonisolated package struct ThemePalette: Sendable, Equatable {
     /// The colours, by role name.
     package var colours: [String: SRGBValue]
 
-    /// A palette of `colours`.
     package init(_ colours: [String: SRGBValue]) {
         self.colours = colours
     }
@@ -107,12 +103,10 @@ nonisolated package struct ThemePalette: Sendable, Equatable {
 nonisolated package struct ThemeAdjustment: Sendable, Equatable {
     /// The palette.
     package let appearance: ThemeAppearance
-    /// The role.
     package let role: String
     /// The colour the file gave.
     package let from: SRGBValue
 
-    /// An adjustment of its parts.
     package init(appearance: ThemeAppearance, role: String, from: SRGBValue) {
         self.appearance = appearance
         self.role = role

@@ -54,7 +54,6 @@ enum RoomSectionsReading {
 
 /// A readable room's sections.
 struct RoomSections {
-    /// The room.
     let room: RoomId
     /// The section that won (DC 6.4 "Section precedence").
     let winner: RoomSectionView
@@ -124,7 +123,6 @@ struct RoomSections {
 private struct ReadSection {
     /// The indexed member.
     let member: IndexedMember
-    /// The section's view.
     let view: RoomSectionView
 }
 
@@ -184,7 +182,6 @@ enum ActivityRank {
 
 /// A catalogued room with its rank.
 private struct RankedRoom {
-    /// The room.
     let room: CataloguedRoom
     /// Its clamped latest timestamp.
     let timestamp: Int64

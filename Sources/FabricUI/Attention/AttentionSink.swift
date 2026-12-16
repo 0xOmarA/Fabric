@@ -22,15 +22,10 @@ extension ReceiptGateDriver: AttentionSink {
 }
 
 /// Several sinks fed with the same facts, in order: the composition root's one sink for the publisher.
-///
-/// ```swift
-/// let sink = AttentionFanOut([attentionSource, receiptGateDriver])
-/// ```
 package final class AttentionFanOut: AttentionSink {
     /// The sinks, in the order they receive each publication.
     private let sinks: [any AttentionSink]
 
-    /// A fan-out over `sinks`.
     package init(_ sinks: [any AttentionSink]) {
         self.sinks = sinks
     }

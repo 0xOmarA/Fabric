@@ -72,7 +72,6 @@ struct BundleMediaStagingTests {
         #expect(FileManager.default.fileExists(atPath: staged.path(percentEncoded: false)))
     }
 
-    /// The bundle files in `folder`.
     static func bundleFiles(in folder: URL) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).filter { $0.hasPrefix("bundle-") }.sorted()
     }

@@ -240,15 +240,12 @@ extension OperationStatusTests {
 
 /// A store, an inbox, an importer and a status reader over the test send kind registered as `ProbeSends`.
 struct StatusRig {
-    /// The owner.
     let owner: Owner
-    /// The inbox.
     let inbox: InboxWriter
     /// Writes commands.
     let submitter: InboxCommandSubmitter
     /// Imports them.
     let importer: CommandImporter
-    /// The intent kinds.
     let kinds: IntentKindRegistry
     /// Reads statuses.
     let reader: OperationStatusReader
@@ -294,7 +291,6 @@ struct StatusRig {
 
 /// The test send's success: the room it was sent to.
 struct ProbeSent: KindSuccess, SingleRoomPayload {
-    /// The room.
     let room: RoomId
 
     /// A success in `room`.
@@ -326,11 +322,9 @@ extension SendCommand: RegisteredCommandPayload {
 
     /// Any context.
     static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     static let consent = ConsentRule.agentSubmits
     /// The server's refusal.
     static let failureReasons = [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you send this message.")]
-    /// It waits for the network.
     static let waits = [RegisteredWait(reason: .forNetwork, bound: "the send's retry policy")]
     /// Before import only.
     static let cancelRule = CancelRule.beforeImportOnly

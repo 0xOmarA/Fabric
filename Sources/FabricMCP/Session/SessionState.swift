@@ -23,7 +23,6 @@ struct ListenStream: Sendable {
     let line: LineSequence
     /// What it asked for and what was honoured.
     let interest: ChangeInterest
-    /// Stops the stream.
     let stop: CancelSignal
 }
 
@@ -31,7 +30,6 @@ struct ListenStream: Sendable {
 struct InFlight: Sendable {
     /// The line that carried it.
     let line: LineSequence
-    /// Cancels it.
     let stop: CancelSignal
 }
 
@@ -49,7 +47,6 @@ struct CancelSignal: Sendable {
         (stream, continuation) = (pair.stream, pair.continuation)
     }
 
-    /// Fires the signal.
     func fire() {
         continuation.yield(())
         continuation.finish()

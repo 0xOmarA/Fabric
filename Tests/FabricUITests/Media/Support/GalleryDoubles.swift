@@ -87,7 +87,6 @@ struct OlderPage: Sendable {
 final class FillingPagination: PaginationRequesting, Sendable {
     /// The store the pages go into.
     private let store: GalleryStore
-    /// The room.
     private let room: RoomId
     /// The pages not yet served and the demands received.
     private let state: Mutex<ServerState>
@@ -307,7 +306,6 @@ final class RecordingEviction: MediaEvicting, Sendable {
 /// A pagination controller stand-in whose server cannot fill any gap: it records the demand and answers
 /// `unavailable`.
 final class UnavailablePagination: PaginationRequesting, Sendable {
-    /// The demands received.
     private let received = Mutex<[PaginationDemand]>([])
 
     /// A stand-in with nothing received.

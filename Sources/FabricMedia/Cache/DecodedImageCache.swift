@@ -14,7 +14,6 @@ internal import Foundation
 /// await decoded.insert(image, for: entry)
 /// ```
 package actor DecodedImageCache {
-    /// The caps.
     private let caps: DecodedCacheCaps
     /// The entries of each pool, in least-recently-used order (first is oldest). Every change goes through
     /// `changePools`, which keeps the census equal to what the pools hold.
@@ -102,13 +101,11 @@ package actor DecodedImageCache {
 
 /// The identity of one decode: a resource at one display size, in the pool its role belongs to.
 package struct DecodedEntry: Sendable, Hashable {
-    /// The resource.
     package let key: MediaResourceKey
     /// The size it was decoded at.
     package let target: TargetPixels
     /// Whether these pixels were extracted from a video track.
     private let videoPoster: Bool
-    /// The pool.
     package let pool: DecodedPool
 
     /// The decode of `key` at `target` for a view with `role`.
@@ -151,7 +148,6 @@ package struct DecodedCacheCaps: Sendable, Equatable {
         return DecodedCacheCaps(content: min(256 << 20, physical / 32), avatars: 32 << 20)
     }
 
-    /// The cap of `pool`.
     func cap(of pool: DecodedPool) -> Int {
         switch pool {
         case .content: content
@@ -174,7 +170,6 @@ package enum MemoryPressure: Sendable, Hashable {
 private struct PoolHolding {
     /// The decodes.
     let entries: Int
-    /// Their bytes.
     let bytes: Int
 
     /// What `pools` hold together.
@@ -193,9 +188,7 @@ private struct PoolHolding {
 private struct PoolEntries {
     /// One use of an entry.
     private struct Record {
-        /// The entry used.
         let entry: DecodedEntry
-        /// The stamp of that use.
         let stamp: UInt64
     }
 

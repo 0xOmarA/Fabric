@@ -16,7 +16,6 @@ enum SchemaFixtureFiles {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
 
-    /// The fixtures folder.
     static let folder = repositoryRoot.appending(path: "Tests/FabricStoreTests/Fixtures", directoryHint: .isDirectory)
 
     /// The environment value that makes the generator write missing fixtures (shared with DC's generator).
@@ -68,9 +67,7 @@ struct E2EEFixtureSidecar: Codable, Equatable {
         let deviceKeys: String
     }
 
-    /// The Olm sample.
     struct OlmSample: Codable, Equatable {
-        /// The session ID.
         let sessionId: String
         /// The vodozemac peer's identity key, Base64.
         let peerIdentity: String
@@ -84,7 +81,6 @@ struct E2EEFixtureSidecar: Codable, Equatable {
 
     /// The inbound Megolm sample.
     struct MegolmSample: Codable, Equatable {
-        /// The session ID.
         let sessionId: String
         /// The message's Base64 bytes.
         let body: String
@@ -94,11 +90,8 @@ struct E2EEFixtureSidecar: Codable, Equatable {
 
     /// The outbound Megolm sample.
     struct OutboundSample: Codable, Equatable {
-        /// The room.
         let roomId: String
-        /// The session ID.
         let sessionId: String
-        /// The next message index.
         let nextIndex: UInt32
         /// Messages encrypted.
         let messages: Int64
@@ -106,17 +99,13 @@ struct E2EEFixtureSidecar: Codable, Equatable {
 
     /// One pre-key sample.
     struct PreKeySample: Codable, Equatable {
-        /// The key ID.
         let keyId: String
-        /// The `PreKeyKind` code.
         let kind: Int64
         /// The public key, Base64.
         let publicKey: String
     }
 
-    /// The private key sample.
     struct PrivateKeySample: Codable, Equatable {
-        /// The `PrivateKeyUsage` code.
         let usage: Int64
         /// The 32 secret bytes, Base64 (a test key).
         let secret: String
@@ -125,7 +114,6 @@ struct E2EEFixtureSidecar: Codable, Equatable {
     }
 }
 
-/// What the `account` fixture holds.
 struct AccountFixtureSidecar: Codable, Equatable {
     /// The label the sealing key derives from.
     let sealingKeyLabel: String

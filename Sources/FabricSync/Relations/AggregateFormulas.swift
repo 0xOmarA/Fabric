@@ -77,7 +77,6 @@ enum ThreadSummaryFormula {
 
 /// A reply placed in the main sequence, with its key.
 private struct PlacedReply {
-    /// The reply.
     let reply: ThreadReplyRow
     /// Its `OrderKey` bytes.
     let key: [UInt8]

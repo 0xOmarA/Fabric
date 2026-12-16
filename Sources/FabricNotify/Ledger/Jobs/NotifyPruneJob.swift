@@ -22,10 +22,6 @@ package import FabricWork
 /// further to a smaller budget's share (`LedgerRetention.under`, DC 16 "Store budget").
 ///
 /// Every input is in the same power-safe store, so no prune can outrun a cursor kept elsewhere.
-///
-/// ```swift
-/// try jobs.register(NotifyPruneJob())
-/// ```
 package struct NotifyPruneJob: DeferredJob {
     /// `notify.prune`.
     package static let name = JobName("notify.prune")
@@ -160,7 +156,6 @@ enum PruneStateQuery: StoreQuery, NotifyStatement {
     /// The value.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .nextDecision: "SELECT next_decision_seq FROM notify_state WHERE id = 1"
@@ -179,9 +174,7 @@ private let prunePresentedQuery: some StoreQuery<Parameters<Int64, Int64>, Strin
 
 /// One terminal candidate's key.
 struct PrunedCandidate: Sendable, SQLRowDecodable {
-    /// The room.
     let room: Int64
-    /// The subject.
     let subject: Int64
 
     /// Decodes `room_nid, subject_nid`.

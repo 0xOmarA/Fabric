@@ -14,7 +14,6 @@ final class ChunkHoldingSender: SingleAttemptRequestSender {
     private let state = Mutex(ChunkHoldingState())
     /// Fires once when the held request was answered by the server.
     let held: AsyncStream<Void>
-    /// The continuation of `held`.
     private let heldContinuation: AsyncStream<Void>.Continuation
 
     /// A sender forwarding to `upstream`.
@@ -76,7 +75,6 @@ final class ChunkHoldingSender: SingleAttemptRequestSender {
 
 /// One recorded request.
 private struct ChunkRecord {
-    /// The operation.
     let operation: OperationID
     /// The JSON or form body.
     let body: [UInt8]
@@ -84,7 +82,6 @@ private struct ChunkRecord {
 
 /// A hold waiting for its request.
 private struct ArmedHold {
-    /// The operation.
     let operation: OperationID
     /// Requests of it until the held one, counting the held one.
     let remaining: Int
@@ -94,6 +91,5 @@ private struct ArmedHold {
 private struct ChunkHoldingState {
     /// Every request, in order.
     var recorded: [ChunkRecord] = []
-    /// The armed hold.
     var hold: ArmedHold?
 }

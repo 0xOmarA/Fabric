@@ -108,7 +108,6 @@ struct AttachmentCipherTests {
         }
     }
 
-    /// Whether a verdict is a mismatch.
     private static func isMismatch(_ verdict: AttachmentVerdict<RecordingSink>) -> Bool {
         switch verdict {
         case .hashMatches: false

@@ -4,7 +4,6 @@ internal import FabricStore
 struct StoredDocument: SQLRowDecodable, Sendable {
     /// The document key (FTS5 rowid).
     let key: SearchDocKey
-    /// The event.
     let event: EventNid
     /// The room it was indexed for.
     let room: RoomNid
@@ -132,7 +131,6 @@ enum SearchTableSQL {
 
 /// One `search_pending` row.
 struct StoredPending: SQLRowDecodable, Sendable {
-    /// The event.
     let event: EventNid
     /// Why it is not indexed yet.
     let reason: SearchPendingReason

@@ -149,7 +149,6 @@ private final class Recorder<Value: Sendable>: Sendable {
     /// The value.
     private let state: Mutex<Value>
 
-    /// A recorder holding `initial`.
     init(_ initial: Value) {
         state = Mutex(initial)
     }
@@ -159,7 +158,6 @@ private final class Recorder<Value: Sendable>: Sendable {
         state.withLock { $0 }
     }
 
-    /// Changes the value.
     func update(_ change: (inout Value) -> Void) {
         state.withLock { change(&$0) }
     }

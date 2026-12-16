@@ -12,7 +12,6 @@ import Testing
 /// followed thread, whose plain replies count in no total (R18, Slack's rule).
 @Suite(.scratchDirectory)
 struct UnreadDeletedMessageTests {
-    /// The room.
     static let room = try! RoomId("!deleted-counts:example.org")
     /// The account's own message, the root of the thread it follows.
     static let root = try! EventId("$mine")
@@ -29,7 +28,6 @@ struct UnreadDeletedMessageTests {
 
     /// Where the deleted message is.
     enum Place: String, CaseIterable, Sendable, RawValueTestArgument {
-        /// In the conversation.
         case conversation
         /// A reply in the thread of the account's own message, which it follows.
         case followedThread

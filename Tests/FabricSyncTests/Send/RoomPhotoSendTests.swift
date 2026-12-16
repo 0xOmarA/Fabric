@@ -196,7 +196,6 @@ enum EndPhotoIntent: WorkStatement {
     /// The intent ID bytes.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .succeeded: "UPDATE intent SET state = 4 WHERE intent_id = ?"

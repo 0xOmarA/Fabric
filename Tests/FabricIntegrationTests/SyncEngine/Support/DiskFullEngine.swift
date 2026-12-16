@@ -37,7 +37,6 @@ struct DiskFullEngine: Sendable {
     static let bob = try! UserId("@bob:example.org")
     /// The encrypted room.
     static let room = try! RoomId("!secret:example.org")
-    /// The account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// The position after the initial sync; its request parks.
     static let parkedSince = "s1"
@@ -50,11 +49,9 @@ struct DiskFullEngine: Sendable {
     let world: SQLiteTestWorld
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The script's server, on a clock of its own that nothing advances.
     let server: MemoryHomeserver
-    /// The engine's parts.
     let parts: SyncEngineParts
     /// What the engine reported.
     let observer: RecordingSyncObserver
@@ -189,7 +186,6 @@ struct DiskFullEngine: Sendable {
 struct DiskFullRun: Sendable {
     /// The engine's stop switch.
     let stop: SyncStopSwitch
-    /// Its task.
     let task: Task<Result<SyncStopReason, SyncEngineFailure>, Never>
     /// The script's server.
     let server: MemoryHomeserver

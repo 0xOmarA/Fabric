@@ -21,7 +21,6 @@ package enum ClientHostKind: String, Sendable, Hashable, CaseIterable {
 
 /// One known identity: the kind and the name Fabric shows for it.
 package struct KnownClient: Sendable, Hashable {
-    /// The kind.
     package let kind: ClientHostKind
     /// The name in sheets and notices.
     package let name: String
@@ -108,7 +107,6 @@ package enum ClientHostKinds {
 
 /// The kind of measured code and its listed name, when the table has one.
 package struct HostClassification: Sendable, Hashable {
-    /// The kind.
     package let kind: ClientHostKind
     /// The table's name, when listed.
     package let listedName: String?
@@ -116,7 +114,6 @@ package struct HostClassification: Sendable, Hashable {
 
 /// What the measured code's bundle says, read from its sealed `Info.plist`.
 package struct BundleFacts: Sendable, Hashable {
-    /// The bundle's path.
     package let path: String
     /// Whether `CFBundlePackageType` is `APPL`.
     package let isApplication: Bool
@@ -124,7 +121,6 @@ package struct BundleFacts: Sendable, Hashable {
     package let isOwnMainExecutable: Bool
     /// `CFBundleDisplayName`, else `CFBundleName`.
     package let name: String?
-    /// Whether the bundle holds the Electron framework.
     package let electronFramework: String?
 
     /// Facts of one bundle.

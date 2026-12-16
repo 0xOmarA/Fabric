@@ -286,9 +286,7 @@ private final class OpenFile: Sendable {
 @unsafe private struct ShimFile {
     /// The unix VFS's file.
     let inner: UnsafeMutablePointer<sqlite3_file>
-    /// Its methods.
     let methods: sqlite3_io_methods
-    /// The context.
     let context: OpenFile
 
     /// The parts of `file`; nil for a pointer that is not an open shim file.

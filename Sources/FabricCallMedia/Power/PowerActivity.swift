@@ -22,7 +22,6 @@ struct PowerActivity {
     /// No activity held.
     static var idle: PowerActivity { PowerActivity(state: .idle) }
 
-    /// Whether an activity is held.
     var isHeld: Bool {
         switch state {
         case .idle: false

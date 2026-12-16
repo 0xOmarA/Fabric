@@ -11,7 +11,6 @@ import Testing
 struct GapContinuationTests {
     /// The sender.
     static let alice = try! UserId("@alice:example.org")
-    /// The room.
     static let room = try! RoomId("!busy:example.org")
 
     /// An age in milliseconds.

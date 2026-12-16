@@ -15,20 +15,16 @@ struct ExtensionProbeCommand: RegisteredCommandPayload, SingleRoomPayload {
     /// `test.extensionProbe`.
     static let kind = CommandKindID("test.extensionProbe")
 
-    /// The room the probe names.
     let room: RoomId
 
-    /// A probe of `room`.
     init(room: RoomId) {
         self.room = room
     }
 
     /// The extension's own success: the room.
     struct Success: KindSuccess, SingleRoomPayload {
-        /// The room.
         let room: RoomId
 
-        /// A success of `room`.
         init(room: RoomId) {
             self.room = room
         }
@@ -46,7 +42,6 @@ struct ExtensionProbeCommand: RegisteredCommandPayload, SingleRoomPayload {
 
     /// Any context.
     static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     static let consent = ConsentRule.agentSubmits
     /// Its own refusal.
     static let failureReasons = [KindFailureReason(code: "extension_refused", retry: .final, sentence: "The extension refused this.")]
@@ -84,19 +79,14 @@ struct ExtensionProbeCommand: RegisteredCommandPayload, SingleRoomPayload {
 enum ExtensionProbeTool: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:conversation:), .account(\.account), .conversation(\.conversation))
     }
 
     /// The room the operation changed.
     struct Outcome: ToolOutput {
-        /// The room.
         let room: RoomId
-        /// The shape.
         static let shape = ObjectShape(Outcome.init(room:), Field("room", \.room, doc: "The room."))
     }
 

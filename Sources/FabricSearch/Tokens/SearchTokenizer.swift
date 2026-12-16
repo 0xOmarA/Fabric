@@ -28,10 +28,6 @@ struct SearchToken: Sendable, Hashable {
 /// The input is always `SearchNormalizer.normalize`'s output; the tokens of one document are de-duplicated before
 /// hashing. A query term uses the same pieces (`QueryPlanner`): trigrams for terms of three or more scalars, a CJK
 /// unigram or bigram for one- or two-scalar CJK terms, word tokens for other short terms.
-///
-/// ```swift
-/// let tokens = SearchTokenizer.documentTokens(of: SearchNormalizer.normalize("c++20 rocks"))
-/// ```
 enum SearchTokenizer {
     /// Every distinct token of a document's normalised text.
     static func documentTokens(of normalized: String) -> Set<SearchToken> {

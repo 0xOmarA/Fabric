@@ -3,7 +3,6 @@ package import Foundation
 
 /// Which requests a proxy rule applies to; every present field must hold.
 package struct ProxyMatch: Sendable, Equatable {
-    /// The HTTP method.
     package var method: HTTPMethod?
     /// A regular expression searched in the request path; anchor it with `^` and `$`.
     package var path: String?
@@ -182,7 +181,6 @@ package enum RangeValidators: String, Sendable, Equatable {
     case entityTag = "etag"
     /// `Last-Modified` only.
     case lastModified = "last_modified"
-    /// Both.
     case both
     /// Neither, so a client has nothing to make a resumed request conditional on.
     case none
@@ -210,9 +208,7 @@ package enum ForwardPolicy: String, Sendable, Equatable {
 package struct ReplacementResponse: Sendable, Equatable {
     /// The HTTP status.
     package var status: Int
-    /// The body.
     package var body: ReplacementBody
-    /// The `Content-Type`.
     package var contentType: String
     /// Extra headers, such as `Retry-After`.
     package var headers: [String: String]
@@ -246,7 +242,6 @@ package struct ReplacementResponse: Sendable, Equatable {
 package enum ReplacementBody: Sendable, Equatable {
     /// Text sent as is, such as an HTML error page.
     case text(String)
-    /// A JSON document.
     case json(JSONValue)
 
     /// The wire form.

@@ -73,7 +73,6 @@ enum MachineFixtures {
 
 /// One key of a MAC message: its key ID and its text form.
 struct MacKey {
-    /// The key ID.
     let id: String
     /// The key as unpadded Base64.
     let key: String

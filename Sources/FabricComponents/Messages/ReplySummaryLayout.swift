@@ -44,14 +44,12 @@ nonisolated package struct ReplySummaryLayout {
     private static let cueToChevron: CGFloat = 4
     /// The dot leading an unread count.
     private static let unreadDot: CGFloat = 8
-    /// The gap from the unread dot to the count.
     private static let unreadDotGap: CGFloat = 6
     /// The gap from the divider count to the hairline: Slack's 12 (`p-threads_flexpane__separator_count`).
     private static let dividerGap: CGFloat = 12
 
     /// Faces in source order, nearest the leading edge first.
     package let faces: [CGRect]
-    /// The reply count.
     package let count: CGRect
     /// The last reply's label when the variant carries it.
     package let lastReply: CGRect?

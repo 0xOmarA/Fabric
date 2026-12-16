@@ -80,7 +80,6 @@ final class SceneRecording<Element: Sendable> {
         follower = task
     }
 
-    /// Stops recording.
     func stop() {
         follower?.cancel()
         follower = nil

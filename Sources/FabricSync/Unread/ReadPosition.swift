@@ -21,7 +21,6 @@ package import FabricStore
 /// }
 /// ```
 package enum ReadPosition {
-    /// The effective read position of `scope` in `room` for `account`.
     package static func effective<Store: UnreadReading & ~Copyable>(
         room: RoomNid, scope: TimelineScope, account: UserId, in store: borrowing Store
     ) throws(StoreFailure) -> ReadPositionResult {
@@ -45,7 +44,6 @@ package struct EffectiveReadPosition: Sendable, Equatable {
     /// Which term is the greatest.
     package let term: ReadPositionTerm
 
-    /// A position from its parts.
     package init(key: OrderKey, term: ReadPositionTerm) {
         self.key = key
         self.term = term

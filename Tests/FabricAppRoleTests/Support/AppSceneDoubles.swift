@@ -358,7 +358,6 @@ final class HeldTransport: HTTPTransport {
 
 /// One request the wire saw start.
 private struct StartedRequest: Sendable {
-    /// Its method.
     let method: HTTPMethod
     /// Its absolute URL as sent.
     let url: String
@@ -391,7 +390,6 @@ struct SeenRequest: Sendable {
 
 /// A write request the wire saw start (`HeldTransport.firstWrite(under:)`).
 struct StartedWrite: Sendable {
-    /// Its method.
     let method: HTTPMethod
     /// Its URL path, without the query.
     let path: String
@@ -403,7 +401,6 @@ struct StartedWrite: Sendable {
 private struct DeferredAnswer: Sendable {
     /// The method and path it answers.
     let key: String
-    /// The answer.
     let answer: ScriptedAnswer
 }
 
@@ -447,7 +444,6 @@ enum AccountDataAccess: Sendable {
     /// Writes (`PUT`): stored under their path and taken.
     case write
 
-    /// The method of these requests.
     var method: HTTPMethod {
         switch self {
         case .read: .get
@@ -542,9 +538,7 @@ private struct WireScripts {
 
 /// A held wire's scripts and held requests, changed together.
 private struct WireState {
-    /// The scripts.
     var scripts = WireScripts()
-    /// The requests held.
     var held = HeldRequests()
 
     /// Changes the scripts with `change` and takes the held requests they now answer, oldest first.
@@ -639,7 +633,6 @@ private struct CredentialedAnswer {
     let prefix: String
     /// The credential.
     let authorization: RequestAuthorization
-    /// The answer.
     let answer: ScriptedAnswer
 }
 
@@ -712,7 +705,6 @@ private struct InertHandle: TransportHandle {
 
 /// The handle of a held request: cancelling ends it cancelled unless it was answered or failed already.
 private struct HeldHandle: TransportHandle {
-    /// Ends the held request.
     let end: @Sendable () -> Void
 
     /// Ends the held request cancelled.
@@ -723,7 +715,6 @@ private struct HeldHandle: TransportHandle {
 
 /// The milestones of one launch, in order.
 final class RecordedMilestones: LaunchRecording {
-    /// The milestones.
     private let recorded = Mutex<[LaunchMilestone]>([])
     /// Woken by each milestone: the scene's wake, so `settle` sees milestones.
     private let added: WakeSignal
@@ -785,7 +776,6 @@ final class RecordedMilestones: LaunchRecording {
 final class RecordedActivations: ApplicationActivating {
     /// The number of requests.
     private(set) var count = 0
-    /// The number of requests to quit.
     private(set) var quitRequests = 0
 
     /// None yet.
@@ -796,7 +786,6 @@ final class RecordedActivations: ApplicationActivating {
         count += 1
     }
 
-    /// Counts the request to quit.
     func requestQuit() {
         quitRequests += 1
     }
@@ -829,7 +818,6 @@ final class RecordedExports: LogExporting {
 
 /// A save panel that always chooses one file of the test's scratch folder.
 struct ChosenFile: FileChoosing {
-    /// The file.
     let url: URL
 
     /// The file, at once.
@@ -973,7 +961,6 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 /// question asked is recorded, so a command's effect is checked without a sheet. With `holds`, each question and
 /// message stays open as a sheet would, until the test answers it or the window dismisses it (an account leaving).
 final class ScriptedPrompts: WindowPrompting {
-    /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
     /// The window each question, choice, text question and message was asked on, in order.
     private(set) var askedOn: [NSWindow?] = []
@@ -1245,9 +1232,7 @@ final class ScriptedPrompts: WindowPrompting {
 final class HeldPrompt {
     /// What it says.
     let message: String
-    /// Whether the window dismissed it.
     fileprivate(set) var dismissed = false
-    /// Whether the test answered it.
     private(set) var answered = false
     /// Hears the answer.
     private let reply: @MainActor (PromptAnswer) -> Void
@@ -1279,7 +1264,6 @@ final class HeldPrompt {
 /// The call media of the scene: an engine that answers at once and records the media sessions it prepared, and no
 /// pictures, so calls run through the production registry, signalling and surfaces without WebRTC or a device.
 final class ScriptedCallMedia: CallMediaMaking {
-    /// The engine.
     let engine = ScriptedCallEngine()
     /// The screens and windows picked, the same for every account's calls as the engine's picked content is.
     let screens = PickedScreens()
@@ -1357,7 +1341,6 @@ final class PickedScreens: ScreenContentChoices {
         return selection
     }
 
-    /// Forgets the selection.
     func forget(_ selection: ScreenShareSelection) {
         held.remove(selection)
     }
@@ -1487,7 +1470,6 @@ final class ScriptedCallEngine: CallMediaEngine {
         return events.stream
     }
 
-    /// Records the end.
     func end(_ session: MediaSessionID) async {
         state.withLock { $0.ended.append(session) }
     }
@@ -1500,7 +1482,6 @@ final class ScriptedCallEngine: CallMediaEngine {
 private struct ScriptedEngineRecord: Sendable {
     /// Sessions prepared, in order.
     var prepared: [MediaSessionID] = []
-    /// Their capture plans.
     var plans: [CapturePlan] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
@@ -1518,7 +1499,6 @@ private struct ScriptedEngineRecord: Sendable {
 
 /// One screen the scripted engine was asked to share again: the media session and the selection.
 struct ScriptedScreenShare: Sendable, Equatable {
-    /// The media session.
     let session: MediaSessionID
     /// The content shared.
     let selection: ScreenShareSelection
@@ -1719,7 +1699,6 @@ final class ActiveApplication: AppActivitySource {
     /// The observers, in the order they asked.
     private var observers: [@MainActor (AppActivity) -> Void] = []
 
-    /// Active.
     init() {}
 
     /// Remembers the observer.
@@ -1758,7 +1737,6 @@ final class SceneCapture {
 
 /// A fixed list of cameras.
 struct ListedCameras: CameraListing {
-    /// The cameras.
     let listed: [CameraDescription]
 
     /// A listing of `listed`.
@@ -1766,7 +1744,6 @@ struct ListedCameras: CameraListing {
         self.listed = listed
     }
 
-    /// The cameras.
     func cameras() -> [CameraDescription] {
         listed
     }
@@ -1818,7 +1795,6 @@ final class ScriptedQRCodeCameras: QRCodeCameras {
     /// The scans started, in order.
     private(set) var scans: [ScriptedQRCodeScan] = []
 
-    /// Records a scan.
     func scan(
         in view: NSView, found: @escaping @MainActor ([UInt8]) -> Void, failed: @escaping @MainActor (CameraScanFailure) -> Void
     ) -> any QRCodeScan {
@@ -1847,7 +1823,6 @@ final class ScriptedQRCodeScan: QRCodeScan {
         self.failed = failed
     }
 
-    /// Records the stop.
     func stop() {
         stopped = true
     }

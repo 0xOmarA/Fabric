@@ -10,7 +10,6 @@ import Testing
 /// as listed wrongly from the first message it missed, which later messages keep.
 @Suite(.scratchDirectory)
 struct WronglyListedSharingTests {
-    /// The room.
     static let room = try! RoomId("!wrong:fabric.test")
     /// The recipient.
     static let bob = try! UserId("@bob:fabric.test")

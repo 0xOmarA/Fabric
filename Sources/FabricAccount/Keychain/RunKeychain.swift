@@ -69,7 +69,6 @@ package final class RunKeychain: KeychainBackend {
         }
     }
 
-    /// Deletes.
     package func delete(_ item: KeychainItemName) -> KeychainStatus {
         locked(unavailable: .notAvailable) { items in
             guard items.removeValue(forKey: item) != nil else {

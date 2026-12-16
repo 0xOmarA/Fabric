@@ -110,7 +110,6 @@ private struct PartialMemberHint: Sendable, SQLRowDecodable {
 
 /// Whether a direct room with a user exists.
 package enum DirectRoomLookup: Sendable, Equatable {
-    /// This room.
     case existing(RoomId)
     /// None; a new one must be created.
     case none
@@ -128,7 +127,6 @@ package enum DirectRoomPresence: Sendable, Equatable {
 /// one row per room): direct rooms `m.direct` lists under the person, or under no one at all (a direct invite before
 /// the map names it, a guest's held chat).
 private enum DirectCandidateQuery: StoreQuery, SyncStatement {
-    /// Joined or invited.
     case joinedOrInvited
     /// Joined only.
     case joined
@@ -172,7 +170,6 @@ let otherMembersQuery: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> =
 private struct DirectCandidate: Sendable, SQLRowDecodable {
     /// The room's integer.
     let room: RoomNid
-    /// The room's ID.
     let id: RoomId
 
     /// Decodes `room_nid, room_id`.

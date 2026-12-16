@@ -11,7 +11,6 @@ package struct SasStart: Sendable, Hashable {
     /// The ways of showing the short authentication string the sender supports.
     package var shortAuthenticationStrings: [SasShortAuthenticationString]
 
-    /// SAS start parameters.
     package init(
         keyAgreementProtocols: [SasKeyAgreementProtocol], hashes: [SasHash],
         messageAuthenticationCodes: [SasMessageAuthenticationCode],
@@ -56,7 +55,6 @@ package struct SasAccept: Sendable, Hashable {
     /// The hash of the accepting side's ephemeral key and the start event, as unpadded Base64.
     package var commitment: String
 
-    /// An accept.
     package init(
         keyAgreementProtocol: SasKeyAgreementProtocol, hash: SasHash,
         messageAuthenticationCode: SasMessageAuthenticationCode,
@@ -129,7 +127,6 @@ package struct SasMac: Sendable, Hashable {
     }
 }
 
-/// A SAS key agreement protocol.
 package enum SasKeyAgreementProtocol: OpenStringEnum {
     /// `curve25519-hkdf-sha256`.
     case curve25519HkdfSha256
@@ -138,10 +135,8 @@ package enum SasKeyAgreementProtocol: OpenStringEnum {
     /// A protocol Fabric does not know.
     case unknown(String)
 
-    /// The known protocols.
     package static var knownCases: [SasKeyAgreementProtocol] { [.curve25519HkdfSha256, .curve25519] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .curve25519HkdfSha256: "curve25519-hkdf-sha256"
@@ -161,7 +156,6 @@ package enum SasHash: OpenStringEnum {
     /// The known hashes.
     package static var knownCases: [SasHash] { [.sha256] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .sha256: "sha256"
@@ -181,10 +175,8 @@ package enum SasMessageAuthenticationCode: OpenStringEnum {
     /// A method Fabric does not know.
     case unknown(String)
 
-    /// The known methods.
     package static var knownCases: [SasMessageAuthenticationCode] { [.hkdfHmacSha256V2, .hkdfHmacSha256, .hmacSha256] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .hkdfHmacSha256V2: "hkdf-hmac-sha256.v2"
@@ -207,7 +199,6 @@ package enum SasShortAuthenticationString: OpenStringEnum {
     /// The known ways.
     package static var knownCases: [SasShortAuthenticationString] { [.decimal, .emoji] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .decimal: "decimal"

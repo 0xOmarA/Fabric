@@ -35,7 +35,6 @@ package struct RoomSummaryHints: Sendable, Equatable {
     /// A summary that reports nothing.
     package static let none = RoomSummaryHints(heroes: .absent, joinedMemberCount: .absent, invitedMemberCount: .absent)
 
-    /// A summary from its fields.
     package init(heroes: HintField<[UserId]>, joinedMemberCount: HintField<Int64>, invitedMemberCount: HintField<Int64>) {
         self.heroes = heroes
         self.joinedMemberCount = joinedMemberCount
@@ -66,7 +65,6 @@ package struct UnreadNotificationCounts: Sendable, Equatable {
     /// Counts that report nothing.
     package static let none = UnreadNotificationCounts(highlightCount: .absent, notificationCount: .absent)
 
-    /// Counts from their fields.
     package init(highlightCount: HintField<Int64>, notificationCount: HintField<Int64>) {
         self.highlightCount = highlightCount
         self.notificationCount = notificationCount
@@ -89,7 +87,6 @@ extension UnreadNotificationCounts: JSONDecodable {
 package struct ThreadNotificationCounts: Sendable, Equatable {
     /// The thread root.
     package let thread: EventId
-    /// The thread's counts.
     package let counts: UnreadNotificationCounts
 
     /// The entries of an `unread_thread_notifications` object; a key that is not an event ID fails it.

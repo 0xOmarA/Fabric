@@ -380,7 +380,6 @@ struct SpecSchemas {
             .appending(path: ".tools/matrix-spec/data/api/client-server", directoryHint: .isDirectory)
     }
 
-    /// The lines of `file`.
     private func lines(of file: String) throws(SpecSchemaFailure) -> [Substring] {
         do {
             return try String(contentsOf: folder.appending(path: file), encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
@@ -449,7 +448,6 @@ enum SpecSchemaFailure: Error, Equatable {
 /// One design world as the corpus's scene has it: a `MemoryHomeserver` with `ServerModel`'s routes and the scripted
 /// `DesignRoutes`, reached in plain client-API requests.
 final class DesignScriptWorld: Sendable {
-    /// The server.
     let server: MemoryHomeserver
     /// Its scripted routes.
     let routes: DesignRoutes
@@ -461,7 +459,6 @@ final class DesignScriptWorld: Sendable {
         routes = DesignRoutes(server: server, model: model, serverName: "fabric.test")
     }
 
-    /// Registers `localpart` with `password`.
     func register(_ localpart: String, password: String) throws -> ModelAccount {
         try routes.register(localpart, password: password, displayName: localpart)
     }
@@ -502,9 +499,7 @@ final class DesignScriptWorld: Sendable {
 
 /// One standing answer the corpus installs on a world: the requests it matches and what it answers them with.
 struct StandingAnswer: Sendable {
-    /// The requests it answers.
     let pattern: RequestPattern
-    /// The answer.
     let answer: ServerResponse
 
     /// `answer` for every request `pattern` matches.
@@ -516,11 +511,9 @@ struct StandingAnswer: Sendable {
 
 /// A media answer: its status, headers and bytes.
 struct MediaAnswer: Sendable {
-    /// The status.
     let status: Int
     /// The headers, names lower-cased.
     let headers: [String: String]
-    /// The body.
     let body: [UInt8]
 
     /// The status (with the error code of an error), the content type, the disposition's kind and file name, and the
@@ -542,18 +535,13 @@ struct MediaAnswer: Sendable {
 struct ScriptedRequest: Sendable {
     /// The name in the shapes.
     let name: String
-    /// The method.
     let method: FabricAPI.HTTPMethod
-    /// The path.
     let path: String
-    /// The query.
     let query: [String: String]
-    /// The JSON body.
     let body: JSONValue?
     /// Whether the request is sent signed in.
     let signedIn: Bool
 
-    /// A request from its parts.
     init(_ name: String, _ method: FabricAPI.HTTPMethod, _ path: String, query: [String: String] = [:], body: JSONValue? = nil, signedIn: Bool = false) {
         self.name = name
         self.method = method

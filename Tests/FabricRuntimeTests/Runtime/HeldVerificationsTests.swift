@@ -264,13 +264,11 @@ private struct HeldUnit {
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// This device.
     let own: OwnDevice
     /// Our master key.
     let master: Ed25519PrivateKey
     /// Our user-signing key.
     let userSigning: Ed25519PrivateKey
-    /// The peer's identity.
     let peer: PeerIdentity
     /// A second peer's identity.
     let other: PeerIdentity
@@ -563,7 +561,6 @@ private struct ObjectSigner {
 
 /// Another user's identity.
 private struct PeerIdentity {
-    /// The user.
     let user: UserId
     /// Their master key.
     let master: Ed25519PrivateKey
@@ -571,11 +568,8 @@ private struct PeerIdentity {
 
 /// A held-verification unit and the signing server its kinds send to.
 private struct HeldSigningParts {
-    /// The unit.
     let unit: HeldUnit
-    /// The server.
     let server: SigningServer
 }
 
-/// Counts the recorded held-signature refusals.
 private let recordedRefusals: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM held_signature_refusal")

@@ -11,7 +11,6 @@ internal import FabricWork
 /// audit's digest), through `AlertSourceReading`, so the audit compares the stored alerts with exactly what a run
 /// would decide.
 struct AlertDemands {
-    /// This device.
     let device: OwnDevice
     /// The homeserver's time now, which decides whether a request has expired.
     let homeserverNow: Knowledge<ServerInstant>
@@ -142,7 +141,6 @@ struct StuckResponse: Sendable, Equatable {
 protocol AlertSourceReading: TrustSource, RoomStateQuerying, ~Copyable {
     /// Whether the room ID is interned.
     func lookup(_ room: RoomId) throws(StoreFailure) -> InternLookup<RoomNid>
-    /// The header of an intent.
     func intentHeader(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentHeader>
     /// The source of an intent (a command's origin, or internal work).
     func intentSource(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentSource>

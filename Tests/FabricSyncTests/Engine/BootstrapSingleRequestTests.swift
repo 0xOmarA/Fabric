@@ -292,9 +292,7 @@ private let topicCommits: some StoreQuery<NoBindings, TopicCommit> = SyncModule.
 
 /// One room's topic commit.
 private struct TopicCommit: Sendable, SQLRowDecodable {
-    /// The room ID.
     let room: String
-    /// The commit.
     let commit: Int64
 
     /// Decodes `room_id, written_commit`.

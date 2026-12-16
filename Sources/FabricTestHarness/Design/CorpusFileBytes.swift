@@ -238,11 +238,8 @@ package struct CorpusPixel: Sendable, Equatable {
 
 /// An sRGB colour with alpha, 8 bits per component.
 package struct CorpusColour: Sendable, Equatable {
-    /// Red.
     package let red: UInt8
-    /// Green.
     package let green: UInt8
-    /// Blue.
     package let blue: UInt8
     /// Alpha; 0 is clear.
     package let alpha: UInt8
@@ -265,14 +262,11 @@ package struct CorpusRectangle: Sendable, Equatable {
     package let x: Int
     /// The bottom edge.
     package let y: Int
-    /// The width.
     package let width: Int
-    /// The height.
     package let height: Int
     /// The fill.
     package let colour: CorpusColour
 
-    /// A rectangle from its parts.
     package init(x: Int, y: Int, width: Int, height: Int, colour: CorpusColour) {
         self.x = x
         self.y = y

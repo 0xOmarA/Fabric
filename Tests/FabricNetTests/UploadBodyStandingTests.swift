@@ -41,7 +41,6 @@ struct UploadBodyStandingTests {
         #expect(reported == .wholeBodySent)
     }
 
-    /// The body's size.
     static let size: Int64 = 17_000
 
     /// Starts an upload of `size` bytes to a created media ID on `fixture` and returns its exchange once the transport

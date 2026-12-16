@@ -13,9 +13,7 @@ import Testing
 @MainActor
 @Suite
 struct RoomSettingsVersionGateTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!lobby:example.org")
-    /// The settings the room has.
     nonisolated static let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .allowed)
     /// The same settings with only the name changed.
     nonisolated static let renamed = RoomSettings(name: "Ideas", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .allowed)

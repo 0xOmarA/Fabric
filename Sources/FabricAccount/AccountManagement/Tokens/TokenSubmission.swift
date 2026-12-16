@@ -7,7 +7,6 @@ package struct ValidationCode: Sendable, Equatable, CustomReflectable {
     /// The longest code the identity service API allows, in code points.
     package static let maximumLength = 255
 
-    /// The code text.
     private let text: String
 
     /// Wraps what the user typed, refusing an empty code or one longer than `maximumLength` code points before any

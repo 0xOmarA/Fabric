@@ -61,7 +61,6 @@ struct UTDClassifierTests {
 struct FactParts {
     /// No copy held.
     var session = HeldSession.absent
-    /// Visible.
     var membership = Knowledge<MembershipAtEvent>.known(.visible)
     /// The device started at 1,000 ms.
     var deviceSince = Knowledge<ServerInstant>.known(ServerInstant(milliseconds: 1_000))
@@ -69,6 +68,5 @@ struct FactParts {
     var sentAt = ServerInstant(milliseconds: 2_000)
     /// No backup.
     var backup = BackupForSession.noUsableBackup
-    /// A healthy channel.
     var channel = OlmChannelHealth.healthy
 }

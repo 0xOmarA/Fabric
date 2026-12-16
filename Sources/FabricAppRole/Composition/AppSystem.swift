@@ -34,7 +34,6 @@ nonisolated package struct AppSystem: Sendable {
     package let paths: FabricPaths
     /// The Keychain namespace of the sealing keys.
     package let namespace: KeychainNamespace
-    /// The Keychain.
     package let keychain: any KeychainBackend
     /// The wire under the request coordinator.
     package let transport: any HTTPTransport

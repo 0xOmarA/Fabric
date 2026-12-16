@@ -9,10 +9,6 @@ package import FabricCore
 /// `SecurityResult`. An implementation never returns without a result and never leaves a prompt unanswered;
 /// the model still bounds the wait with the action's deadline, because an operation whose server never answers has
 /// no end of its own.
-///
-/// ```swift
-/// let result = await gateway.perform(.enableBackup, consent: nil, responder: stages)
-/// ```
 nonisolated package protocol SecurityOperating: Sendable {
     /// Runs `action` and returns how it ended. `consent` is present exactly for the actions that delete something
     /// on the server (`resetBackup`).

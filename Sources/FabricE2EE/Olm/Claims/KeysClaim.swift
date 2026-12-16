@@ -28,7 +28,6 @@ package struct KeysClaim: SpecEndpoint, Equatable {
     package static let rateClass = RateClass.keys
     /// `/_matrix/client/v3`.
     package static let base = APIBase.clientV3
-    /// The spec's path.
     package static let pathTemplate = "/keys/claim"
     /// How long the server may wait for remote servers, the spec's `timeout` (EI 1.15: 10 s).
     package static let serverTimeoutMilliseconds: Int64 = 10_000
@@ -68,7 +67,6 @@ package struct KeysClaimResult: Sendable, Equatable, JSONDecodable {
     /// Per user, per device, the claimed keys by key ID (`signed_curve25519:<id>`).
     package let keys: [UserId: [DeviceId: [ClaimedKeyEntry]]]
 
-    /// A result from its parts.
     package init(failedServers: Set<String>, keys: [UserId: [DeviceId: [ClaimedKeyEntry]]]) {
         self.failedServers = failedServers
         self.keys = keys

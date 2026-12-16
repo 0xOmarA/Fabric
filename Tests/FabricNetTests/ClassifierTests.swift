@@ -49,11 +49,9 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
     let name: String
     /// The recorded outcome.
     let outcome: TransportOutcome
-    /// The request's effect.
     let effect: EffectClass
     /// The credential sent.
     let authorization: AuthorizationUsed
-    /// The endpoint family.
     let family: EndpointFamily
     /// The verdict the table names.
     let expected: Verdict
@@ -208,7 +206,6 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         row("unfollowed 302", response(302), expected: .protocolViolation),
     ]
 
-    /// The challenge of the UIA row.
     static let uiaChallenge: UIAChallenge = {
         let document = try? JSONDocument.parse(Array(#"{"flows":[{"stages":["m.login.password"]}],"session":"abc"}"#.utf8))
         return document.flatMap { try? UIAChallenge(json: $0.root) } ?? UIAChallenge(session: nil, flows: [])
@@ -217,9 +214,7 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
 
 /// A verdict reduced to what the table compares.
 enum Verdict: Sendable, Equatable {
-    /// A success with its status.
     case success(status: Int)
-    /// A failure.
     case failure(NetworkFailure)
     /// Any protocol violation.
     case protocolViolation

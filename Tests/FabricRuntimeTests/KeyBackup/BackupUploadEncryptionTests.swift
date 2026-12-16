@@ -116,9 +116,7 @@ struct BackupUploadEncryptionTests {
 struct ThreeSessions {
     /// The store.
     let unit: DecryptionUnit
-    /// The backup.
     let backup: UnitBackup
-    /// The sessions.
     let sessions: [FabricCore.MegolmSessionId]
 }
 

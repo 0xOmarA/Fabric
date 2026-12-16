@@ -147,7 +147,6 @@ package struct ReadBackupVersionKind: IndependentIntentKind, ReplayableIntentKin
 /// try BackupVersionReads(creator: creator).request(in: &txn)   // acquisition, m.key_backup, wrong version
 /// ```
 package struct BackupVersionReads: Sendable {
-    /// Creates the intent.
     private let creator: IntentCreator
 
     /// Reads created through `creator`, whose registry holds `ReadBackupVersionKind`.

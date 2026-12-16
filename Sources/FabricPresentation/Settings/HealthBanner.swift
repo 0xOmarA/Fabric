@@ -116,7 +116,6 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         return .offline
     }
 
-    /// The ownership banner.
     private static func ownership(of facts: BannerFacts) -> HealthBanner? {
         facts.problems.contains(.ownershipUnavailable) ? .ownershipBlocked : nil
     }
@@ -153,7 +152,6 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         session == .credentialsUnavailable(.interactionRequired)
     }
 
-    /// The identity banner.
     private static func identity(of identity: OwnIdentityState) -> HealthBanner? {
         if case .identityChanged(let change) = identity { .identityChanged(change) } else { nil }
     }
@@ -326,7 +324,6 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package let catchingUp: CatchUpProgress?
     /// The network path.
     package let connectivity: ConnectivityFact
-    /// The account's identity state.
     package let identity: OwnIdentityState
     /// What the encryption reminders read; nil for a guest or before the security overview is read.
     package let encryption: EncryptionSetup?
@@ -391,12 +388,10 @@ nonisolated package struct ForwardFailureNotice: Sendable, Equatable {
 
 /// A change of the person's settings the server refused (DC 13.2): which setting, and why, as the line says it.
 nonisolated package struct RefusedChange: Sendable, Equatable {
-    /// The setting.
     package let setting: RefusedSetting
     /// Why it was refused.
     package let reason: RefusalReason
 
-    /// A refusal of its parts.
     package init(setting: RefusedSetting, reason: RefusalReason) {
         self.setting = setting
         self.reason = reason
@@ -445,7 +440,6 @@ nonisolated package struct EncryptionSetup: Sendable, Equatable {
     /// (`IdentityPublishing.waitingForYou(answerable: true)`).
     package let identitySetupWaitsForYou: Bool
 
-    /// The facts from their parts.
     package init(
         recovery: SecretStorageState, recoveryKeyNotSaved: Bool = false, keys: CryptoConfigurationVerdict = .loading, identitySetupWaitsForYou: Bool = false
     ) {
@@ -464,7 +458,6 @@ nonisolated package enum ConnectivityFact: Sendable, Equatable {
     case offline(since: ContinuousClock.Instant)
 }
 
-/// A storage banner.
 nonisolated package enum StorageBanner: Sendable, Equatable {
     /// The store cannot be written (disk full, read-only for a newer schema, damaged).
     case unavailable(StorageProblem)
@@ -490,7 +483,6 @@ nonisolated package enum BannerAction: Sendable, Equatable {
 nonisolated package enum BannerSelection: Sendable, Equatable {
     /// Nothing is wrong enough to show.
     case none
-    /// This banner.
     case banner(HealthBanner)
 }
 

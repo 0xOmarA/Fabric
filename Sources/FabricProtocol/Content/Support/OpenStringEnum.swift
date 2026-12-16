@@ -14,7 +14,6 @@ package protocol OpenStringEnum: JSONCodable, Hashable {
     /// Every case except `unknown`, used to map wire values to cases.
     static var knownCases: [Self] { get }
 
-    /// The wire value of this case.
     var wireValue: String { get }
 
     /// The case that keeps a wire value no known case has.

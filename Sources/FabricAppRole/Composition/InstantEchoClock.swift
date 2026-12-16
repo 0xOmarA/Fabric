@@ -52,7 +52,6 @@ package struct InstantEchoClock: EchoClock {
 package struct WallEchoClock: EchoClock {
     /// The continuous clock waits run on.
     private let clock: any InstantClock
-    /// The wall clock read.
     private let wall: any EchoClock
 
     /// A clock reading `wall` (the system's unless a test gives its own) and waiting on `clock`.

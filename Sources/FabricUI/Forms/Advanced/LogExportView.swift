@@ -33,7 +33,6 @@ nonisolated package enum LogExportPurpose: Equatable, Sendable {
 
 /// The sentences of Settings → Advanced → Export Logs.
 nonisolated package enum LogExportCopy {
-    /// The export button.
     package static let button = "Export Logs…"
     /// The Export Logs sheet's name, which VoiceOver announces when it opens.
     package static let title = "Export Logs"
@@ -76,10 +75,6 @@ nonisolated package enum LogExportCopy {
 
 /// Settings › Advanced › Logs (3.24.12) in the Preferences rows: Export Logs… with its help line, then its progress
 /// and its result as a status line.
-///
-/// ```swift
-/// LogExportRows(model: export, chooser: PanelFileChooser())
-/// ```
 struct LogExportRows: View {
     /// The model whose state is shown.
     let model: LogExportModel
@@ -197,7 +192,6 @@ struct LogExportFooterAction: View {
 /// The footer button's target: runs what the view last gave it.
 @MainActor
 final class LogExportFooterPress: NSObject {
-    /// What a press runs.
     var run: () -> Void = {}
 
     /// The button was pressed.

@@ -13,15 +13,12 @@ nonisolated package enum ThemeRoleStatus: Sendable, Equatable {
 nonisolated package enum FabricsOwnColour: Sendable, Hashable {
     /// The reds of what was not delivered, of a refusal and of what cannot be undone.
     case red
-    /// The colours of presence.
     case presence
     /// The keyboard's focus rings.
     case focus
     /// The marks of encryption and verification.
     case trust
-    /// The colours of a warning.
     case warning
-    /// The colours of generated pictures.
     case generatedPicture
     /// The call windows, which are always Fabric's dark (3.25).
     case call
@@ -49,9 +46,7 @@ nonisolated package enum FabricsOwnColour: Sendable, Hashable {
 /// A role a theme may set: one of the theme roles of 2.7.1, a surface the frame or the list pane is drawn with, or a
 /// content role of 2.6.6 to 2.6.10.
 nonisolated package enum ThemeSettableRole: Sendable, Hashable {
-    /// A theme role.
     case theme(ThemeColourRole)
-    /// A content role.
     case content(ColourRole)
     /// A surface of the frame or the list pane.
     case surface(ThemeSurface)

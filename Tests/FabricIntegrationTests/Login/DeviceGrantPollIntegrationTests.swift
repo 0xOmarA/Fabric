@@ -169,7 +169,6 @@ struct DeviceGrantPollIntegrationTests {
 
 /// Records the prompts a device grant shows.
 private final class PromptRecorder: DeviceGrantPresenter {
-    /// The prompts.
     private let shown = Mutex<[DeviceGrantPrompt]>([])
 
     /// The prompts so far.

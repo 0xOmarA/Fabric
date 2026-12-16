@@ -9,22 +9,18 @@ import FabricWork
 enum NameLength: QueryTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// A name of 1 to 16 characters.
         let name: NameText
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:name:), .account(\.account), Field("name", \.name, doc: "A name.", rule: .length(1...16)))
     }
 
     /// The result.
     struct Output: ToolOutput {
-        /// The name's length.
         let length: Int64
         /// The account the call resolved.
         let account: AccountRef
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(length:account:), Field("length", \.length, doc: "The length."),
             Field("account", \.account, doc: "The account."))
@@ -48,13 +44,10 @@ enum NameLength: QueryTool {
 enum GatedRoomRead: QueryTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
         /// Whether to publish a read receipt.
         let markAsRead: Bool
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:markAsRead:), .account(\.account), .conversation(\.conversation),
             Field("mark_as_read", \.markAsRead, doc: "Publish a read receipt.", default: false))
@@ -64,7 +57,6 @@ enum GatedRoomRead: QueryTool {
     struct Output: ToolOutput {
         /// The room the gate resolved.
         let room: RoomId
-        /// The shape.
         static let shape = ObjectShape(Output.init(room:), Field("room", \.room, doc: "The room."))
     }
 
@@ -79,7 +71,6 @@ enum GatedRoomRead: QueryTool {
         .room(.sendState(try! EventType("m.room.name")), at: \.conversation),
     ])
 
-    /// The gated room.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         Output(room: try context.gatedRoom(\Input.conversation).room)
     }
@@ -89,7 +80,6 @@ enum GatedRoomRead: QueryTool {
 enum NoArguments: QueryTool {
     /// No arguments.
     struct Input: ToolInput {
-        /// The shape.
         static let shape = ObjectShape(Input.init)
     }
 
@@ -97,7 +87,6 @@ enum NoArguments: QueryTool {
     struct Output: ToolOutput {
         /// The count.
         let accounts: Int64
-        /// The shape.
         static let shape = ObjectShape(Output.init(accounts:), Field("accounts", \.accounts, doc: "The count."))
     }
 
@@ -115,9 +104,7 @@ enum NoArguments: QueryTool {
 
 /// The accounts a call acted under, in account order.
 struct ActedAccounts: ToolOutput {
-    /// The accounts.
     let accounts: [AccountRef]
-    /// The shape.
     static let shape = ObjectShape(ActedAccounts.init(accounts:), Field("accounts", \.accounts, doc: "The accounts."))
 }
 
@@ -132,7 +119,6 @@ enum DisplayNameAccounts: QueryTool {
     static let effect = ToolEffect.readsLocalState
     static let gate: ToolGate<Input> = .account(.action(.setDisplayName))
 
-    /// The accounts.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         Output(accounts: context.accounts.map { AccountRef($0.user) })
     }
@@ -149,7 +135,6 @@ enum GrantedAccounts: QueryTool {
     static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
-    /// The accounts.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         Output(accounts: context.accounts.map { AccountRef($0.user) })
     }
@@ -162,7 +147,6 @@ enum CheckedAccounts: QueryTool {
     struct Input: ToolInput {
         /// Whether the display-name gate applies.
         let checked: Bool
-        /// The shape.
         static let shape = ObjectShape(Input.init(checked:), Field("checked", \.checked, doc: "Apply the gate.", default: false))
     }
 
@@ -174,7 +158,6 @@ enum CheckedAccounts: QueryTool {
     static let effect = ToolEffect.readsLocalState
     static let gate: ToolGate<Input> = .when(\.checked, .account(.action(.setDisplayName)))
 
-    /// The accounts.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         Output(accounts: context.accounts.map { AccountRef($0.user) })
     }
@@ -223,7 +206,6 @@ enum HeldCall: QueryTool {
     struct Input: ToolInput {
         /// The latch key.
         let key: Int64
-        /// The shape.
         static let shape = ObjectShape(Input.init(key:), Field("key", \.key, doc: "The latch key."))
     }
 

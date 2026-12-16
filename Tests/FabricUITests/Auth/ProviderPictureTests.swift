@@ -182,6 +182,5 @@ struct ProviderPictureTests {
 private struct PictureHarness {
     /// The sheet.
     let model: SignInModel
-    /// The backend.
     let backend: ScriptedSignInBackend
 }

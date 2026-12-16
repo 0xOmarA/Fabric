@@ -189,7 +189,6 @@ package struct ClaimOutcome: Sendable, Equatable {
     /// One result per claimed device.
     package let results: [DeviceClaim]
 
-    /// The results for `devices` in `result`.
     package init(devices: [ToDeviceRecipient], result: KeysClaimResult) {
         results = devices.map { DeviceClaim(device: $0, result: ClaimResult(for: $0, in: result)) }
     }
@@ -197,7 +196,6 @@ package struct ClaimOutcome: Sendable, Equatable {
 
 /// The claim result of one device.
 package struct DeviceClaim: Sendable, Equatable {
-    /// The device.
     package let device: ToDeviceRecipient
     /// What the server gave for it.
     package let result: ClaimResult

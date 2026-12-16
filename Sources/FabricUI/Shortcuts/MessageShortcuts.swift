@@ -58,7 +58,6 @@ nonisolated package enum MessageShortcuts {
         "message.markRead", title: .menuMarkAsRead, keys: [MenuKeyEquivalent("\u{1b}", [])], scope: .windowOutsideComposer,
         slackRows: [39], menu: .conversation)
 
-    /// Mark the shown conversation unread.
     package static let markUnread = ShortcutCommand("message.markUnread", title: .menuMarkAsUnread, keys: [], scope: .window, menu: .conversation)
 
     /// Jump to the room's first unread event.
@@ -145,7 +144,6 @@ nonisolated package enum MessageListCommand: String, CaseIterable, Sendable {
     case previewPicture
     /// Load or retry the media shown on a message's tile.
     case retryMedia
-    /// Focus the controls of the message's poll.
     case focusPoll
     /// Open the message's See By list.
     case seenBy

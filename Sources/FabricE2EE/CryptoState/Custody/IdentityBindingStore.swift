@@ -161,13 +161,11 @@ package enum BoundUser: Sendable, Hashable {
 
 /// The crypto columns of the identity binding.
 package struct CryptoBinding: Sendable, Equatable {
-    /// The custody watermark.
     package let watermark: CustodyWatermark
     /// Which commit last advanced it.
     package let lastAdvance: WatermarkAdvance
     /// The boot session of the last boot-session change handled.
     package let bootSession: BootSessionID
-    /// The identity gate.
     package let gate: IdentityGateState
     /// What the gate was last confirmed with (EI 1.7, 1.36).
     package let basis: IdentityGateBasis
@@ -240,7 +238,6 @@ private enum BindingQuery: StoreQuery {
     /// The crypto columns.
     typealias Row = BindingRow
 
-    /// The SQL.
     var sql: StaticString {
         "SELECT watermark, watermark_commit, boot_session, gate, gate_basis FROM identity_binding WHERE id = 1"
     }
@@ -251,9 +248,7 @@ private enum BindingQuery: StoreQuery {
 
 /// The binding row's user, resolved through `user_ref`, and its device.
 private struct BoundUserRow: SQLRowDecodable, Sendable {
-    /// The user.
     let user: UserId
-    /// The device.
     let device: DeviceId
 
     /// Decodes `user_id, device_id`; a `NULL` user (a `user_nid` naming no `user_ref` row) or an invalid ID is
@@ -280,7 +275,6 @@ package enum BoundDevice: Sendable, Hashable {
 
 /// The binding row's device.
 private struct BoundDeviceRow: SQLRowDecodable, Sendable {
-    /// The device.
     let device: DeviceId
 
     /// Decodes `device_id`; an invalid ID is `corruptRow`.
@@ -299,10 +293,8 @@ private enum BoundDeviceQuery: StoreQuery {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The device.
     typealias Row = BoundDeviceRow
 
-    /// The SQL.
     var sql: StaticString { "SELECT device_id FROM identity_binding WHERE id = 1" }
 
     /// `account`, the owner of `identity_binding`.
@@ -341,7 +333,6 @@ private enum WatermarkStatement: StoreStatement {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         """
         UPDATE identity_binding
@@ -363,7 +354,6 @@ private enum BootSessionStatement: StoreStatement {
     /// Boot session bytes and gate code.
     typealias Bindings = Parameters<[UInt8], IdentityGateState>
 
-    /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET boot_session = ?, gate = ? WHERE id = 1" }
 
     /// `account`, the owner of `identity_binding`.
@@ -378,7 +368,6 @@ private enum DeviceSinceStatement: StoreStatement {
     /// The milliseconds.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1 AND device_since IS NULL" }
 
     /// `account`, the owner of `identity_binding`.
@@ -387,13 +376,11 @@ private enum DeviceSinceStatement: StoreStatement {
 
 /// Sets the identity gate.
 private enum GateStatement: StoreStatement {
-    /// The new gate.
     case set
 
     /// The gate code.
     typealias Bindings = IdentityGateState
 
-    /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET gate = ? WHERE id = 1" }
 
     /// `account`, the owner of `identity_binding`.
@@ -408,7 +395,6 @@ private enum GateWithBasisStatement: StoreStatement {
     /// The gate and basis codes.
     typealias Bindings = Parameters<IdentityGateState, IdentityGateBasis>
 
-    /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET gate = ?, gate_basis = ? WHERE id = 1" }
 
     /// `account`, the owner of `identity_binding`.

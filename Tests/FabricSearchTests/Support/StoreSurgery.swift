@@ -107,7 +107,6 @@ enum FullTextTable: Sendable, CaseIterable, CustomTestStringConvertible {
     /// The four directory tables.
     static let directories: [FullTextTable] = [.roomTrigram, .roomWord, .peopleTrigram, .peopleWord]
 
-    /// The table's name.
     var testDescription: String {
         switch self {
         case .messages: "search_fts"

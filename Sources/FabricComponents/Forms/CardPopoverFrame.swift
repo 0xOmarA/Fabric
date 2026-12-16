@@ -29,7 +29,6 @@ package final class CardPopoverFrame: FlippedProgrammaticView {
 
     /// The appearance roles supplied by the host.
     package struct Look {
-        /// Card fill.
         package let fill: NSColor
         /// The ring outside the fill.
         package let edge: NSColor
@@ -88,7 +87,6 @@ package final class CardPopoverFrame: FlippedProgrammaticView {
         needsLayout = true
     }
 
-    /// The frame's size for content of `size`.
     package static func size(for size: CGSize, padding: CGFloat = CardPopoverFrame.margin) -> CGSize {
         CGSize(width: size.width + 2 * padding, height: size.height + 2 * padding)
     }

@@ -33,7 +33,6 @@ final class ImageLoadingRig {
     let transfers: ScriptedImageTransfers
     /// The disk cache.
     let cache: DiskMediaCache
-    /// The repository.
     let repository: MediaRepository
     /// The repository's loop.
     private let loop: Task<Void, Never>
@@ -192,7 +191,6 @@ final class ImageLoadingRig {
 struct EncryptedImage {
     /// The ciphertext the server serves.
     let ciphertext: Data
-    /// The event's `file`.
     let file: EncryptedFile
 }
 
@@ -201,10 +199,8 @@ struct ImageBytes: JSONByteSource {
     /// The bytes.
     let data: Data
 
-    /// The count.
     var byteCount: Int { data.count }
 
-    /// A range.
     func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
         Array(data[range])
     }
@@ -304,11 +300,9 @@ final class ScriptedImageTransfers: TransferSender, Sendable {
 
 /// How a scripted download answers.
 enum ScriptedImageAnswer: Sendable {
-    /// These bytes.
     case bytes(Data)
     /// These bytes once the rig's clock moved by the duration.
     case after(Duration, Data)
-    /// This failure.
     case failure(NetworkFailure)
 }
 
@@ -328,7 +322,6 @@ private struct ScriptedImageState {
 /// a test can make a subscription come back after something changed (a stale follow's, after the limit changed). Every
 /// other call goes straight to the repository. A held call is a tracked wait, so the clock settles around it.
 final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
-    /// The repository.
     private let repository: MediaRepository
     /// The held calls, by number (1 for the first), and how many came.
     private let state = Mutex(GatedCalls())
@@ -342,7 +335,6 @@ final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
         holdsReleases = holdingReleases
     }
 
-    /// The releases waiting.
     var releasesWaiting: Int {
         state.withLock { $0.releases.count }
     }

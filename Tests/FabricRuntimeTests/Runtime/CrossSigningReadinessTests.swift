@@ -124,7 +124,6 @@ private struct ReadinessUnit {
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// This device.
     let own: OwnDevice
 
     /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE` whose device keys got as far as `deviceKeys`; nothing it
@@ -252,14 +251,12 @@ private enum LoopProgress: Sendable, Equatable {
 
 /// The master key an own query lists.
 private enum ListedMaster {
-    /// None.
     case none
     /// A valid master key of the user.
     case valid
     /// A key of the user without the `master` usage, stored as invalid.
     case wrongUsage
 
-    /// The listed object for `user`.
     func object(for user: UserId) throws -> Decoded<CrossSigningKeyObject>? {
         let usage: String
         switch self {

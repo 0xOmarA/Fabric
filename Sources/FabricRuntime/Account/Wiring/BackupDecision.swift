@@ -46,7 +46,6 @@ enum BackupDecision: Sendable, Equatable {
 /// without asking: the version's trust is evaluated again with the held key, after which the restore and upload jobs run
 /// by themselves (they need no intent); otherwise it waits for the user. Member owners only: a guest has no backup.
 package struct BackupDecidedDriver: BootstrapItemDriver {
-    /// This device.
     private let own: OwnDevice
 
     /// The driver of `own`'s account.
@@ -96,7 +95,6 @@ package struct BackupDecisionLoop: SupervisedLoop {
     private let readers: ReaderPool
     /// The writer's change feed.
     private let feed: ChangeFeed
-    /// This device.
     private let own: OwnDevice
     /// The commit context of each evaluation.
     private let context: @Sendable () -> CommitContext

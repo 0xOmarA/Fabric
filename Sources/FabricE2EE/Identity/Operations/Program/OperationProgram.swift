@@ -195,10 +195,8 @@ struct ProgramStep: Sendable, Equatable {
     /// The journal step number (several phases may share one: EI 1.28 step 12 is a decision, a patch and a
     /// signature).
     let number: Int64
-    /// What the phase does.
     let phase: Phase
 
-    /// A step from its parts.
     init(_ number: Int64, _ phase: Phase) {
         self.number = number
         self.phase = phase

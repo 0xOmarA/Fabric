@@ -7,7 +7,6 @@ package import FabricWork
 /// Every process that reads an agent operation's status builds its table from here, so the app, the agent and the agent
 /// host's `agentOperations` probe read the same kinds; W12.7f's fixture kinds join it in the fixture host only.
 package enum AgentAccessKinds {
-    /// The registrations.
     package static var registrations: [KindRegistration] {
         RoomKindRegistrations.all + [
             KindRegistration(AccountOperationCommand<ProfileEditOperation>.self, intentKinds: [ProfileEditOperation.kindID]),
@@ -15,7 +14,6 @@ package enum AgentAccessKinds {
         ]
     }
 
-    /// The table of `registrations`.
     package static func table() throws(KindRegistrationError) -> RegisteredKinds {
         try RegisteredKinds(registrations)
     }

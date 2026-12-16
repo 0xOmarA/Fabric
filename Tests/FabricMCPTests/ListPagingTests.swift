@@ -85,7 +85,6 @@ extension FabricMCPSuite {
     private struct Attempt {
         /// The listing read.
         let identities: [String]
-        /// The list method.
         let list: PagedList
         /// The client reading.
         let viewer: String

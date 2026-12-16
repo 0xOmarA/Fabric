@@ -277,7 +277,6 @@ final class Readers {
         self.withPictures = withPictures
     }
 
-    /// The sheet's source over these readers.
     var source: SeenBySheetController.Source {
         SeenBySheetController.Source(
             order: { [unowned self] in self.failOrder ? nil : self.readers },

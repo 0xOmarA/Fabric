@@ -32,21 +32,17 @@ package enum OperationLookupResult: Sendable, Hashable {
 
 /// One command as committed data shows it (agent access 4.8, 6.3).
 package struct OperationRecord: Sendable, Hashable {
-    /// The command.
     package let command: CommandID
-    /// Its kind.
     package let kind: CommandKindID
     /// Where it came from: an operation is answered only for the client an `.agentAccess` origin names.
     package let origin: CommandOrigin
     /// Its payload as submitted, when committed data still holds it (the cancel route builds a kind's cancel value
     /// from it).
     package let payload: JSONValue?
-    /// Its status.
     package let status: KindStatus
     /// Where the user's answer stands, for an operation a Fabric-side step still holds or ended (4.7); `nil` otherwise.
     package let approval: StepApproval?
 
-    /// A record from its parts.
     package init(command: CommandID, kind: CommandKindID, origin: CommandOrigin, payload: JSONValue?, status: KindStatus, approval: StepApproval? = nil) {
         self.command = command
         self.kind = kind
@@ -83,12 +79,10 @@ package protocol OperationIndex: Sendable {
 
 /// `agent.sqlite`'s `access_operation` rows are the production index.
 extension AgentStatusStore: OperationIndex {
-    /// Records `entry`.
     package func record(_ entry: AccessOperationEntry) async throws(StoreFailure) {
         try await recordAccessOperation(entry)
     }
 
-    /// The entry of `command`.
     package func entry(of command: CommandID) async throws(StoreFailure) -> AccessOperationEntry? {
         try await accessOperation(command)
     }

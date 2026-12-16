@@ -17,9 +17,7 @@ package protocol AgentRoomReadable: Sendable {
 
 /// The account identifies the trust graph. Apply the grant’s room filter in the same snapshot as the data.
 package struct AccountReadScope: Sendable {
-    /// The account.
     package let account: AccountKey
-    /// The account's reader pool.
     package let readers: ReaderPool
     /// Which rooms the grant shows.
     package let rooms: GrantRoomFilter
@@ -46,7 +44,6 @@ package enum GrantRoomFilter: Sendable, Hashable {
 /// `conversation_not_found` for a room the grant hides exactly as for an unknown one; lint L37 (AA-L7) refuses its
 /// construction in tool code.
 package struct VisibleRoom: Sendable, Hashable {
-    /// The room.
     package let id: RoomId
 
     /// The room `id`, which the grant's resolver found visible.

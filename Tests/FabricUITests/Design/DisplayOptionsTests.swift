@@ -127,22 +127,18 @@ final class SettableWorkspace: NSWorkspace {
     /// Differentiate Without Color.
     var differentiation = false
 
-    /// Reduce Transparency as set.
     override var accessibilityDisplayShouldReduceTransparency: Bool {
         transparency
     }
 
-    /// Increase Contrast as set.
     override var accessibilityDisplayShouldIncreaseContrast: Bool {
         contrast
     }
 
-    /// Reduce Motion as set.
     override var accessibilityDisplayShouldReduceMotion: Bool {
         motion
     }
 
-    /// Differentiate Without Color as set.
     override var accessibilityDisplayShouldDifferentiateWithoutColor: Bool {
         differentiation
     }
@@ -150,7 +146,6 @@ final class SettableWorkspace: NSWorkspace {
 
 /// Whether an observation fired.
 final class ObservationFlag: Sendable {
-    /// The flag.
     private let state = Mutex(false)
 
     /// Whether the observation fired.

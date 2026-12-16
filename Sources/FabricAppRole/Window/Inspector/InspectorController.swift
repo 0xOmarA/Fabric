@@ -6,12 +6,7 @@ internal import FabricUI
 /// The inspector of the main window (ES 1.8.2): the right-hand split item that shows one of the shown room's members,
 /// its threads, its information, or the results of Search All Rooms. View › Toggle Inspector shows and hides it; the
 /// commands that fill it also show it.
-///
-/// ```swift
-/// inspector.show(.members(room), controller: members)
-/// ```
 package final class InspectorController: ProgrammaticViewController {
-    /// What the inspector shows.
     package private(set) var content = InspectorContent.empty
     /// The controller shown, if any.
     package private(set) var shown: NSViewController?
@@ -41,7 +36,6 @@ package final class InspectorController: ProgrammaticViewController {
         status.frame = view.bounds
     }
 
-    /// Shows `controller` as `content`.
     package func show(_ content: InspectorContent, controller: NSViewController) {
         if content != self.content { contentWillChange() }
         remove()
@@ -64,7 +58,6 @@ package final class InspectorController: ProgrammaticViewController {
         view.needsLayout = true
     }
 
-    /// Removes the shown controller.
     private func remove() {
         shown?.view.removeFromSuperview()
         shown?.removeFromParent()
@@ -72,7 +65,6 @@ package final class InspectorController: ProgrammaticViewController {
     }
 }
 
-/// What the inspector shows.
 nonisolated package enum InspectorContent: Sendable, Equatable {
     /// Nothing yet.
     case empty

@@ -31,9 +31,7 @@ package struct TypingContent: JSONCodable, Sendable, Hashable {
 
 /// The content of an `m.presence` event (spec `presence.md`).
 package struct PresenceContent: JSONCodable, Sendable, Hashable {
-    /// The presence state.
     package var presence: PresenceState
-    /// The user's avatar.
     package var avatarUrl: MxcUri?
     /// The user's display name.
     package var displayName: String?
@@ -41,7 +39,6 @@ package struct PresenceContent: JSONCodable, Sendable, Hashable {
     package var lastActiveAgo: Int64?
     /// Whether the user is currently active.
     package var currentlyActive: Bool?
-    /// The user's status message.
     package var statusMessage: String?
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
@@ -96,10 +93,8 @@ package enum PresenceState: OpenStringEnum {
     /// A state a later spec adds.
     case unknown(String)
 
-    /// The known states.
     package static var knownCases: [PresenceState] { [.online, .offline, .unavailable] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .online: "online"

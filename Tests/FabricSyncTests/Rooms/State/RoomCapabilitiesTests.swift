@@ -451,11 +451,8 @@ struct PowerRoom {
 
     /// The room version's rules.
     let rules: RoomVersionRules
-    /// The creators.
     let creators: RoomCreators
-    /// The levels.
     let levels: RoomPowerLevels
-    /// The account's membership.
     let membership: CapabilityMembership
     /// The room's encryption.
     let encryption: CapabilityEncryption
@@ -474,7 +471,6 @@ struct PowerRoom {
         self.encryption = encryption
     }
 
-    /// The capabilities of `user`.
     func capabilities(of user: UserId = PowerRoom.me) throws -> RoomCapabilities {
         RoomCapabilities(
             user: user, powerReading: .known(RoomPowerFacts(rules: rules, creators: creators, levels: levels)), membership: membership, encryption: encryption)

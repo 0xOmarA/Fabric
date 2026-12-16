@@ -212,7 +212,6 @@ extension IdentityServerOffer {
 nonisolated package enum IdentityServerChoice: Sendable, Equatable {
     /// No choice yet: the first email or phone feature asks.
     case askWhenNeeded
-    /// This server.
     case server(IdentityServerURL)
     /// None: every identity feature is off.
     case none

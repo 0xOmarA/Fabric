@@ -126,7 +126,6 @@ package enum SpillFileName: Sendable, Hashable {
     /// `intent-<intent id>.json`: the steps of one intent, by the intent ID's bytes.
     case intent(idBytes: [UInt8])
 
-    /// The file name.
     package var fileName: String {
         switch self {
         case .sync: "sync.json"

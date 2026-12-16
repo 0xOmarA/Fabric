@@ -14,7 +14,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ThreadListTests {
-    /// The room.
     static let room = try! RoomId("!threads:example.org")
 
     /// A root with two replies: the thread list shows the root's message with two replies and the second reply as the
@@ -261,7 +260,6 @@ struct ThreadListTests {
         await store.release()
     }
 
-    /// The card of `root` in `threads`' content.
     static func card(_ root: EventId, of threads: ThreadListModel) -> ThreadsTabCard? {
         threads.content.cards.first { $0.id == root }
     }

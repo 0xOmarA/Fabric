@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct PendingThirdPartyInvitesTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!tpi:example.org")
 
     /// Alice invited "c…@e…" by email: the list's pending invitations hold it by that name, with Alice as the inviter and

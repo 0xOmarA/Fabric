@@ -8,15 +8,10 @@ package import FabricCore
 /// ways to obtain a session (a code generated on another device among them), the sign-up form's checks, and the
 /// signed-out password reset ("Forgot Password?"). `SignInFlows` is the production conformance; tests script the
 /// answers, so every failure the executor can report is rendered without a server.
-///
-/// ```swift
-/// let model = SignInModel(backend: flows, accounts: creation, deviceName: "Fabric on this Mac")
-/// ```
 nonisolated package protocol SignInBackend: Sendable {
     /// Resolves what the user typed to a homeserver profile or the specific problem.
     func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome
 
-    /// Signs in with a password.
     func signIn(user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
 

@@ -106,7 +106,6 @@ private struct RoomDescriptionText {
     let name: String
     /// The aliases, space-separated.
     let aliases: String
-    /// The topic.
     let topic: String
 
     /// The text of the three contents.

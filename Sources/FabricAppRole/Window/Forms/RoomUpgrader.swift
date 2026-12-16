@@ -18,11 +18,8 @@ internal import os
 /// let outcome = await admin.upgrader.upgrade(plan, to: .serverDefault, creators: .carried)
 /// ```
 nonisolated package struct RoomUpgrader: Sendable {
-    /// The account's user.
     private let user: UserId
-    /// The account's reader pool.
     private let readers: ReaderPool
-    /// The account's commands.
     private let commands: any CommandSubmitter
     /// Follows the upgrade's intent.
     private let follower: IntentFollower

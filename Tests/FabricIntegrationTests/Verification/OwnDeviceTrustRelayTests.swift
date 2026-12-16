@@ -295,11 +295,8 @@ struct OwnDeviceTrustRelayTests {
 
 /// The incoming requests Fabric answered, refused, or still has an answer on the way for.
 private struct RequestCounts: Sendable, Equatable {
-    /// Answered.
     let answered: Int64
-    /// Refused.
     let refused: Int64
-    /// Answering.
     let answering: Int64
 
     /// The counts after sending or while an answer is pending.

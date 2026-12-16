@@ -14,9 +14,7 @@ package import FabricVoIP
 /// let content = CallWindowContent(facts)
 /// ```
 nonisolated package struct CallFacts: Sendable, Equatable {
-    /// The room of the call.
     package let room: RoomId
-    /// The call.
     package let call: CallID
     /// How far the call is.
     package let stage: CallStage
@@ -136,18 +134,15 @@ nonisolated package enum CallStage: Sendable, Equatable {
     /// disconnected, through every restart, until it connects again. A hold, resume, camera or share being negotiated
     /// over a connection that holds is still `connected`.
     case reconnecting(CallQuality?)
-    /// The call is over.
     case ended(CallEndReason)
 }
 
 /// Whom a call is with.
 nonisolated package enum CallCounterpart: Sendable, Equatable {
-    /// This user.
     case user(UserId)
     /// Any member of the room: the invite named nobody.
     case anyMember
 
-    /// The counterpart an invite target names.
     init(_ target: InviteTarget) {
         switch target {
         case .user(let user): self = .user(user)

@@ -13,9 +13,7 @@ internal import FabricE2EE
 /// if try await account.read(OwnDisplayNames.self).everyJoinedRoomShows(name) { return .alreadyDone(...) }
 /// ```
 package struct OwnDisplayNames: AgentReadable {
-    /// The account's readers.
     private let readers: ReaderPool
-    /// The grant's room filter.
     private let rooms: GrantRoomFilter
 
     /// The names over `scope`'s readers and room filter.
@@ -60,7 +58,6 @@ private let ownJoinedNameQuery: some StoreQuery<UserNid, OwnJoinedName> = SyncMo
 
 /// One joined room of the user and the name its own member event shows.
 private struct OwnJoinedName: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomId
     /// The name, empty when the member event carries none.
     let name: String

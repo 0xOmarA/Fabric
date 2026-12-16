@@ -98,17 +98,12 @@ struct EphemeralRuntimeTests {
 
 /// An app process owning one signed-in account over a `GatedHomeserver`.
 struct OwnedAccount {
-    /// The unit.
     let unit: RuntimeUnit
-    /// The homeserver.
     let server: GatedHomeserver
-    /// The account.
     let account: RegisteredAccount
-    /// The process runtime.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>
-    /// The account's relay.
     let relay: AccountEphemeral
     /// The process's clocks (the watchdog measures the suspending one) and the activity its tasks run in.
     let time: ManualTimeSource

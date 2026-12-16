@@ -114,7 +114,6 @@ struct DisableBackupResumeTests {
 
 /// The operation a killed runtime started, and where it died.
 private struct KilledOperation: Sendable {
-    /// The operation's intent.
     let operation: IntentID
     /// The boundary the `halt` rule matched; nil when the runtime ended without dying.
     let boundary: CrashBoundary?

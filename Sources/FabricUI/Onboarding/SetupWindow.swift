@@ -12,7 +12,6 @@ internal import FabricComponents
 /// setup.showWindow(nil)
 /// ```
 package final class SetupWindowController: NSWindowController {
-    /// The page view.
     package let pageView: SetupPageView
 
     /// A window showing `page`, with `appIcon` as step 1's header, drawn with the display settings `options`.

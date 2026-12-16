@@ -23,7 +23,6 @@ internal import WebRTC
 enum SyntheticFrameSource {
     /// The byte value of a white, black and grey BGRA channel.
     private static let white: UInt8 = 0xFF
-    /// Black.
     private static let black: UInt8 = 0x00
     /// Grey, for the bands that carry no bits.
     private static let grey: UInt8 = 0x80

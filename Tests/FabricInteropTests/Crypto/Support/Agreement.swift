@@ -2,9 +2,7 @@
 struct AgreementCase: Sendable {
     /// What the input is.
     let label: String
-    /// Fabric's decision.
     let fabric: Decision
-    /// vodozemac's decision.
     let vodozemac: Decision
 
     /// Whether both decided the same way, payload included.

@@ -15,7 +15,6 @@ struct RelationEvent: Sendable {
     let id: EventId
     /// The room the event is stored in.
     let room: RoomNid
-    /// The sender.
     let sender: UserNid
     /// The outer type (`m.room.encrypted` until EI decrypts).
     let type: String
@@ -74,9 +73,7 @@ struct RelationEvent: Sendable {
 
 /// Whether an envelope carries a `state_key`.
 enum StoredEventCategory: Sendable, Equatable {
-    /// A message event.
     case message
-    /// A state event.
     case state
 }
 

@@ -20,7 +20,6 @@ struct FileSharingTests {
         var runs = 0
         /// The file it writes.
         let url: URL
-        /// The bytes.
         let bytes = Data("the shared bytes \(UUID().uuidString)".utf8)
 
         /// A producer writing into `folder`.
@@ -28,7 +27,6 @@ struct FileSharingTests {
             url = folder.appending(path: "report.txt", directoryHint: .notDirectory)
         }
 
-        /// The shared file over this producer.
         func file() -> SharedFile {
             SharedFile(name: "report.txt", type: UTType.plainText.identifier) { [self] produced in
                 runs += 1
@@ -93,7 +91,6 @@ struct FileSharingTests {
         #expect(late == nil)
     }
 
-    /// A service that shared the file removes it too.
     @Test func aServiceThatSharedRemovesTheFile() async throws {
         let producer = Producer(folder: try TestScratch.newFolder(named: "share"))
         let file = producer.file()

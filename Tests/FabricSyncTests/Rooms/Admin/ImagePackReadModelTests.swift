@@ -12,7 +12,6 @@ import Testing
 /// account's references listed whether or not they resolve.
 @Suite(.scratchDirectory)
 struct ImagePackReadModelTests {
-    /// The room the packs are read for.
     static let room = AdminHarness.room
 
     /// A pack with `"usage": []` offers emoticons and stickers alike ("If absent or empty, all usage types are

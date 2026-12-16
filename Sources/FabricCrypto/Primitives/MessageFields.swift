@@ -74,7 +74,6 @@ struct FieldWriter {
         bytes.append(contentsOf: value)
     }
 
-    /// Appends a varint field.
     mutating func append(_ field: UInt32, varint value: UInt64) {
         appendVarint(UInt64(field) << 3)
         appendVarint(value)
@@ -90,7 +89,6 @@ struct FieldWriter {
 
 /// A decoded field value.
 private enum FieldValue {
-    /// A varint.
     case varint(UInt64)
     /// A length-delimited byte string.
     case bytes([UInt8])

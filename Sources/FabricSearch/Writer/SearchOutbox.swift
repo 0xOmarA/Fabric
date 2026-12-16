@@ -63,10 +63,8 @@ enum OutboxWrite: SearchStatement, HotStatement {
     /// Every row the search file's database file is known to hold.
     case deleteDurable
 
-    /// The bindings.
     typealias Bindings = OutboxBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .message:
@@ -86,7 +84,6 @@ enum OutboxWrite: SearchStatement, HotStatement {
     }
 }
 
-/// The bindings of `OutboxWrite`.
 enum OutboxBindings: SQLBindable {
     /// One message's row.
     case message(SearchOutboxChange, EventId, RoomId, [UInt8], commit: Int64)
@@ -124,10 +121,8 @@ enum OutboxQuery: StoreQuery, SearchStatement {
 
     /// The bounds.
     typealias Bindings = OutboxQueryBindings
-    /// A row.
     typealias Row = OutboxRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .after:
@@ -149,7 +144,6 @@ enum OutboxQuery: StoreQuery, SearchStatement {
     }
 }
 
-/// The bindings of `OutboxQuery`.
 enum OutboxQueryBindings: SQLBindable {
     /// After a commit, at most `limit` rows.
     case after(Int64, limit: Int64)
@@ -158,7 +152,6 @@ enum OutboxQueryBindings: SQLBindable {
     /// One commit.
     case commit(Int64)
 
-    /// Binds the case's values.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         switch self {
         case .after(let commit, let limit):
@@ -175,9 +168,7 @@ enum OutboxQueryBindings: SQLBindable {
 
 /// The newest commit in the outbox and how many rows it wrote.
 struct NewestOutboxCommit: SQLRowDecodable, Sendable {
-    /// The commit.
     let commit: Int64
-    /// Its rows.
     let rows: Int
 
     /// Decodes `commit, rows`.
@@ -318,7 +309,6 @@ enum StoreSeenApplied: SearchStatement {
     /// The key and the commit.
     typealias Bindings = Parameters<String, Int64>
 
-    /// The SQL.
     var sql: StaticString {
         """
         INSERT INTO search_state (key, value) VALUES (?1, ?2)
@@ -358,7 +348,6 @@ package struct SearchFileStage: Projection {
     /// The input kinds whose room scopes may name a forgotten conversation.
     static let roomKinds: [InputKind] = [.membership, .timeline]
 
-    /// What the search file holds.
     let progress: SearchFileProgress
 
     /// A stage sharing `progress` with the drain.

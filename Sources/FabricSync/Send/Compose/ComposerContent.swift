@@ -18,7 +18,6 @@ internal import FabricStore
 nonisolated package enum ComposerContent {
     /// What a send does: a message placed in the main timeline, a thread or a reply, or an edit of an own message.
     package enum Mode: Sendable, Hashable {
-        /// A new message at `placement`.
         case placed(MessagePlacement)
         /// An edit of `target`, whose shown revision already mentions `mentions`, so the edit's outer `m.mentions`
         /// lists only the users it adds (spec "Edits of events with mentions").

@@ -8,7 +8,6 @@ package import FabricRichText
 package struct TextMeasurement: Sendable, Hashable {
     /// Height in points, rounded up to a whole point so rows never straddle pixels.
     package let height: Double
-    /// Number of lines.
     package let lineCount: Int
     /// Link, mention, spoiler and disclosure hit regions with their targets, in document order.
     package let interactiveRegions: [InteractiveRegion]

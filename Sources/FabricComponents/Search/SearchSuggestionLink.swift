@@ -3,7 +3,6 @@ package import AppKit
 /// A link of the panel ("Clear"): 12 pt Semibold `link`, a plain view, so the first click that only brings Fabric
 /// forward never clears anything.
 package final class SearchSuggestionLink: ProgrammaticView {
-    /// The words.
     private let words: NSTextField
     /// The search roles for the current appearance.
     private let palette: @MainActor () -> SearchSuggestionPalette

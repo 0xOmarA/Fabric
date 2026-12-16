@@ -25,7 +25,6 @@ struct RingRuleCompositionTests {
     enum State: String, CaseIterable, RawValueTestArgument {
         /// The account can send, is online, and the room lets the user answer.
         case answerable
-        /// The account is offline.
         case offline
         /// The room's power levels refuse the user `m.call.answer`.
         case roomRefusesTheAnswer
@@ -55,7 +54,6 @@ struct RingRuleCompositionTests {
         let join: Bool?
         /// The mirror's Not Now, likewise.
         let notNow: Bool?
-        /// The header's call button.
         let header: CallToolbarItem?
         /// Window › Answer Call and Decline Call, as the menu validates them.
         let menu: (answer: Bool, decline: Bool)

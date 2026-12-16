@@ -15,7 +15,6 @@ package enum ActivationArgument {
     /// The option that precedes the sequence number.
     package static let option = "--activation"
 
-    /// The launch arguments that name `activation`.
     package static func arguments(for activation: ActivationLaunch) -> [String] {
         switch activation {
         case .request(let sequence): [option, String(sequence.value)]

@@ -109,7 +109,6 @@ package struct CrashLaunch: Sendable {
     /// Extra environment values for the child, added to the parent's.
     package let environment: [String: String]
 
-    /// A launch of `executable`.
     package init(
         executable: URL, arguments: [String] = [], rules: [CrashPointRule], environment: [String: String] = [:]
     ) {

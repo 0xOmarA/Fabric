@@ -46,7 +46,6 @@ extension PushRuleKind: JSONCodable {
         self.init(rawValue: try json.string())
     }
 
-    /// The kind name.
     package func jsonValue() -> JSONValue {
         .string(rawValue)
     }

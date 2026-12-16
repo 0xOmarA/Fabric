@@ -305,7 +305,6 @@ struct SearchGateTests {
         return store
     }
 
-    /// The parts of the store's account.
     static func parts(of store: SearchStore) -> AccountSearchParts {
         AccountSearchParts(user: SearchStore.alice, readers: store.readers, damage: RecordingDamage())
     }

@@ -11,9 +11,7 @@ import Testing
 @MainActor
 @Suite
 struct ThreadComposerModeTests {
-    /// The room.
     static let room = try! RoomId("!threads:example.org")
-    /// The thread's root.
     static let root = try! EventId("$root")
     /// The thread's first message.
     static let first = try! EventId("$first")

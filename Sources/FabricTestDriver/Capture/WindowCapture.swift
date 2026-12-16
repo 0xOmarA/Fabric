@@ -74,14 +74,12 @@ protocol CaptureSystem {
 nonisolated enum WindowListing {
     /// The windows, on screen or not.
     case listed([CapturableWindow])
-    /// The listing failed.
     case failed(String)
 }
 
 /// One listed window: its number, the bundle identifier of the application that owns it, and its capture into a path,
 /// answering once on any queue.
 nonisolated struct CapturableWindow {
-    /// The window number.
     let number: Int
     /// The owning application's bundle identifier, nil when the system names none.
     let owner: String?

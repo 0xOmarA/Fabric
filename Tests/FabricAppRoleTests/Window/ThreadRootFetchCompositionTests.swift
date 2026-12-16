@@ -18,7 +18,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadRootFetchCompositionTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// The root this Mac lacks.
     nonisolated static let root = try! EventId("$root:fabric.test")
@@ -30,7 +29,6 @@ struct ThreadRootFetchCompositionTests {
     static let rootPath = "/_matrix/client/v3/rooms/!room0:fabric.test/event/$root:fabric.test"
     /// The path of the room's server thread list.
     static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"
-    /// The sync path.
     static let syncPath = "/_matrix/client/v3/sync"
 
     /// The requested thread replaces an open one promptly. A 404 replaces the delayed skeleton with one reason.

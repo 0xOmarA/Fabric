@@ -179,7 +179,6 @@ private struct TypingComposerReference {
     /// The composer, while it exists.
     weak var value: (any TypingComposer)?
 
-    /// A reference to `composer`.
     init(_ composer: any TypingComposer) {
         value = composer
     }

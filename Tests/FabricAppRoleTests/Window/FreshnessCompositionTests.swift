@@ -395,7 +395,6 @@ struct FreshnessCompositionTests {
 
 /// What the window shows for the account's stream: the room list model's standing and the footer line that states it.
 struct StandingReading: Equatable {
-    /// The model's standing.
     let standing: StreamStanding
     /// The footer's line for it [C36]; none for no path, which the path's own line says.
     let status: String?
@@ -403,7 +402,6 @@ struct StandingReading: Equatable {
 
 /// What the window shows for the account's stream: the room list model's freshness and the footer line that states it.
 struct ListReading: Equatable {
-    /// The model's freshness.
     let freshness: StreamFreshness
     /// The footer's freshness line [C36]; none while live.
     let status: String?

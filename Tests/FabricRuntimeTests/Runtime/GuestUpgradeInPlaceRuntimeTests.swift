@@ -103,19 +103,15 @@ struct GuestUpgradeWorld: Sendable {
     static let keysUpload = RequestPattern(.post, "/_matrix/client/v3/keys/upload")
     /// The guest's process clocks, which also date the server's answers; nothing advances them.
     let time: ManualTimeSource
-    /// The server.
     let server: MemoryHomeserver
     /// Its accounts, rooms, keys and syncs.
     let model: ServerModel
     /// The guest as the model registered it.
     let guest: ModelAccount
-    /// Bob.
     let bob: InProcessPeer
     /// The guest's process environment.
     let unit: RuntimeUnit
-    /// The guest's account.
     let key: AccountKey
-    /// The guest's process runtime.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>
@@ -321,9 +317,7 @@ struct GuestStoreReading: Sendable, Equatable {
 
 /// One of the guest's membership events at the model.
 struct GuestMembershipEvent: Sendable, Equatable {
-    /// Its event ID.
     let event: String
-    /// Its `membership`.
     let membership: String?
 }
 
@@ -343,10 +337,8 @@ private struct NoBrowserSheet: WebAuthenticator {
 
 /// Answers the registration-token stage with `token`.
 private struct RegistrationTokenAnswer: UIAResponder {
-    /// The model's registration token.
     let token: String
 
-    /// The answer of `request`.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         .registrationToken(token)
     }

@@ -46,9 +46,7 @@ package struct PosixRelayFiles: RelayFiles {
 
     /// An opened regular file and its stat.
     private struct Opened {
-        /// The descriptor.
         let descriptor: Int32
-        /// Its stat.
         let stat: FileStat
     }
 
@@ -143,7 +141,6 @@ final class PosixFileReader: RelayFileReader {
         }
     }
 
-    /// Closes the file.
     func close() {
         state.withLock { state in
             if case .reading(let handle, _, _) = state {

@@ -144,14 +144,10 @@ struct SuiteAttentionCompositionTests {
 
 /// A running scene with the room open.
 struct StandInRoom {
-    /// The scene.
     let scene: AppScene
-    /// The composition.
     let composition: AppComposition
-    /// Its run.
     let run: Task<AppRunEnd, Never>
 
-    /// Quits the app.
     func quit() async {
         _ = await scene.quit(composition, run: run)
     }

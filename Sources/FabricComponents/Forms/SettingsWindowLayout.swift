@@ -15,7 +15,6 @@ nonisolated package enum SettingsWindowMetrics {
     package static var modalHeader: CGFloat { FormTitleBarStyle.settingsHeight }
     /// The close target's centre from the trailing edge.
     package static var closeCentre: CGFloat { FormTitleBarStyle.settingsCloseCentre }
-    /// The close target's side.
     package static var closeTarget: CGFloat { FormTitleBarStyle.closeTarget }
     /// The separator under the modal or account header.
     package static let hairline: CGFloat = 1

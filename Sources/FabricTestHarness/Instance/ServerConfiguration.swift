@@ -22,7 +22,6 @@ package struct ServerConfiguration: Sendable, Hashable {
     package var sso: SSOSupport
     /// Access and refresh token lifetimes.
     package var tokens: TokenPolicy
-    /// TURN configuration.
     package var turn: TurnSupport
     /// Media limits.
     package var media: MediaPolicy
@@ -176,7 +175,6 @@ package enum SSOSupport: Sendable, Hashable {
 package enum TokenPolicy: Sendable, Hashable {
     /// tuwunel's own defaults.
     case serverDefaults
-    /// Short access tokens with refresh.
     case shortLived(access: Duration, refresh: Duration, grace: Duration, expiredRefresh: ExpiredRefreshOutcome)
 }
 

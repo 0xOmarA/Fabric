@@ -142,9 +142,7 @@ enum ShareReconciler {
 
 /// The session a reconciliation works on.
 struct ShareContext: Sendable {
-    /// The room.
     let room: RoomId
-    /// The session ID.
     let session: MegolmSessionId
     /// The index the next message will use: new devices are entitled from it.
     let nextIndex: UInt32
@@ -183,6 +181,5 @@ enum RecipientRotation: Sendable, Equatable {
 private struct DeviceKey: Hashable {
     /// The owner.
     let user: UserNid
-    /// The device.
     let device: DeviceId
 }

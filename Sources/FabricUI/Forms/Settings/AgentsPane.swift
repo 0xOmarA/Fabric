@@ -6,16 +6,13 @@ package import SwiftUI
 
 /// The sentences of Settings › Agents (3.24.13).
 nonisolated package enum AgentsCopy {
-    /// Agent access.
     package static let agentAccess = "Agent access"
     /// The checkbox.
     package static let letApps = "Let apps on this Mac use Fabric"
-    /// Its help.
     package static let letAppsHelp =
         "Apps you approve can read your conversations and, if you allow it, send messages as you, also while Fabric is closed. Messages they read leave this Mac."
     /// The line under the checkbox while access is off.
     package static let turnOn = "Turn on agent access to let apps connect."
-    /// Set up.
     package static let setUp = "Set up"
     /// The set-up targets, in the pop-up's order: each command-line agent's one command, then the entry for its own
     /// configuration file, and last the bare helper for any other app.
@@ -23,9 +20,7 @@ nonisolated package enum AgentsCopy {
         "Claude Code", "Claude Code with live events", "Claude Desktop", "Codex", "Codex config.toml", "OpenCode",
         "OpenCode config file", "Other app",
     ]
-    /// Copy Setup.
     package static let copySetup = "Copy Setup"
-    /// Apps.
     package static let apps = "Apps"
     /// The empty card.
     package static let noApps = "No apps connected. Copy Setup gives you a command to run in Terminal or configuration to paste into the app's settings."
@@ -35,15 +30,12 @@ nonisolated package enum AgentsCopy {
     package static let accessUnreadable = "Fabric couldn't read whether agent access is on."
     /// The line under the checkbox when a change could not be kept.
     package static let accessFailed = "Fabric couldn't change agent access."
-    /// Try Again.
     package static let tryAgain = "Try Again"
     /// The card while the apps are read.
     package static let appsReading = "Reading the apps that use Fabric…"
     /// A pending request's status.
     package static let waiting = "Waiting for you"
-    /// A damaged request's name.
     package static let damagedRequest = "Damaged request"
-    /// A damaged request's status.
     package static let damagedRequestStatus = "Fabric can't tell which app sent this request."
     /// An approved app that may read.
     package static let canRead = "Can read"
@@ -256,7 +248,6 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     /// What the selected app's section shows of an app the person decided on; `nil` for a request or a damaged one.
     package let detail: AgentAppDetail?
 
-    /// A row of its parts.
     package init(
         id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false, detail: AgentAppDetail? = nil,
         origin: String? = nil
@@ -324,7 +315,6 @@ nonisolated package enum AgentAsk: String, Sendable, Hashable, CaseIterable {
 nonisolated package enum AgentScope: Sendable, Hashable {
     /// Read Only.
     case readOnly
-    /// Read and Send.
     case readAndSend
 }
 
@@ -350,7 +340,6 @@ nonisolated package struct AgentAppDetail: Sendable, Hashable {
     /// The kinds of action it does not ask about first, shown as unticked ask options while it holds Read and Send.
     package let notAsked: Set<AgentAsk>
 
-    /// A detail of its parts.
     package init(
         signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?, pushes: AgentPushes? = nil, notAsked: Set<AgentAsk> = [],
         lastUsedUnreadable: Bool = false
@@ -398,11 +387,9 @@ nonisolated package enum AgentAppsState: Sendable, Hashable {
 
 /// What the Agents pane shows (3.24.13).
 nonisolated package struct AgentsFacts: Sendable, Equatable {
-    /// Whether agent access is on.
     package var access: AgentAccessState
     /// Whether the last change of agent access could not be kept (the checkbox shows the stored value).
     package var accessWriteFailed: Bool
-    /// The apps.
     package var apps: AgentAppsState
     /// The card's chosen row, by its `AgentAppRow.id`: the request a notice named (a request row's id is its code), or
     /// the row the person chose in the card (AA 4.4 step 7: the pane works without the notice).
@@ -543,7 +530,6 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
 nonisolated package enum AgentAppIcon: Sendable, Hashable {
     /// The icon of the measured bundle at this path.
     case bundle(String)
-    /// The generic executable icon.
     case genericExecutable
 
     /// A program with no bundle, whose icon is the generic executable icon Finder draws for any such program.
@@ -654,7 +640,6 @@ nonisolated package struct AgentApprovalAccount: Sendable, Hashable {
     /// Its user ID, as its checkbox names it.
     package let name: String
 
-    /// An account of its parts.
     package init(id: String, name: String) {
         self.id = id
         self.name = name
@@ -694,7 +679,6 @@ nonisolated package struct AgentApprovalChoice: Sendable, Hashable {
     }
 }
 
-/// The Agents pane's model.
 package final class AgentsPaneModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
@@ -705,7 +689,6 @@ package final class AgentsPaneModel: Observable {
     /// Carries out an action.
     package let perform: (AgentsAction) -> Void
 
-    /// A model over `facts`.
     package init(facts: AgentsFacts, perform: @escaping (AgentsAction) -> Void) {
         storedFacts = facts
         self.perform = perform
@@ -767,10 +750,8 @@ package final class AgentsPaneModel: Observable {
 /// Settings › Agents (3.24.13): agent access, set up, and the apps card; with access off every section below is dimmed
 /// and inert. A request a notice named is the card's chosen row.
 struct AgentsPane: View {
-    /// The pane's model.
     let model: AgentsPaneModel
 
-    /// The pane.
     var body: some View {
         let facts = model.facts
         VStack(alignment: .leading, spacing: 0) {
@@ -925,7 +906,6 @@ private func agentAppIconView(icon: AgentAppIcon, side: CGFloat) -> some View {
 /// from this Mac" only while the catalog offers a tool that takes files at the chosen scope, the footnote, and Don't
 /// Allow (the default button and Escape) before Allow, so Return never grants.
 package struct AgentApprovalSheet: View {
-    /// The request's approval.
     let approval: AgentApproval
     /// Whether the last answer could not be written.
     let failed: Bool
@@ -953,7 +933,6 @@ package struct AgentApprovalSheet: View {
         self.perform = perform
     }
 
-    /// The sheet.
     package var body: some View {
         let current = (saving ? submitted : nil) ?? choice ?? submitted ?? approval.initialChoice
         let deny = { perform(.deny(approval.code)) }

@@ -27,7 +27,6 @@ struct ReportView: View {
     /// A person report's way to block them once it is sent ("Block Alex…" and what it does), where the account can
     /// block that person and has not; nil otherwise (C-162).
     var block: (title: String, run: () -> Void)? = nil
-    /// The reason field.
     @State private var reason = ""
     /// The chosen reason of a message report, an index of the model's `reasonChoices`; -1 while none is chosen.
     @State private var choice = -1

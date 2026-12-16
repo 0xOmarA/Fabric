@@ -38,7 +38,6 @@ package struct InviterStanding: Sendable, Hashable {
 
 /// A person the account knows: a member of a room it has joined, or someone it verified.
 package struct KnownPerson: Sendable, Hashable {
-    /// Their user ID.
     package let user: UserId
     /// Their display name where the account knows them; nil when they have none.
     package let name: String?
@@ -107,10 +106,8 @@ private enum KnownPersonQuery: StoreQuery, SyncStatement {
 
     /// The account's user integer, the look-alike key or `mxc:` text, and the user integer left out.
     typealias Bindings = Parameters<Int64, String, Int64>
-    /// The person.
     typealias Row = KnownPersonRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .coMemberNamed:
@@ -147,7 +144,6 @@ private enum KnownPersonQuery: StoreQuery, SyncStatement {
 
 /// One known person's row.
 private struct KnownPersonRow: Sendable, SQLRowDecodable {
-    /// The person.
     let person: KnownPerson
 
     /// Decodes `user_id, display_name`; stored text that is no longer a user ID is `corruptRow(.outOfRange)`.

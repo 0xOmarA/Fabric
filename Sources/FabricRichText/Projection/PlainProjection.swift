@@ -102,7 +102,6 @@ package enum PlainProjection {
 
 /// Renders blocks into lines for one purpose.
 private struct LineRenderer<Names: MentionNameLookup> {
-    /// The purpose.
     let purpose: ProjectionPurpose
     /// The name lookup.
     let names: Names
@@ -189,7 +188,6 @@ private struct LineRenderer<Names: MentionNameLookup> {
         }
     }
 
-    /// The text of inline content.
     private func text(of inlines: [RichInline]) -> String {
         if inlines.count == 1 { return text(of: inlines[0]) }
         return inlines.map(text(of:)).joined()
@@ -271,7 +269,6 @@ private struct LineRenderer<Names: MentionNameLookup> {
         return purpose == .searchIndex ? "\(displayName) \(identifier)" : displayName
     }
 
-    /// The identifier text of a mention target.
     private static func identifier(of target: MentionTarget) -> String {
         switch target {
         case .user(let user): user.rawValue

@@ -266,7 +266,6 @@ private struct CreationRig {
         }
     }
 
-    /// The store of `account`.
     func store(of account: AccountKey) -> StoreLocation {
         StoreLocation(root: unit.paths, account: account)
     }
@@ -276,7 +275,6 @@ private struct CreationRig {
         try await unit.registry.accounts().map(\.key)
     }
 
-    /// The rows at `creating`.
     func creatingRows() async throws -> [RegisteredAccount] {
         try await unit.registry.accounts().filter { row in
             if case .creating = row.stage { true } else { false }

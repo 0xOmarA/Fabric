@@ -28,11 +28,9 @@ import Foundation
 /// never on a clock; the runner's watchdog is the hang guard of a setup that never completes.
 @MainActor
 final class AppSurfaceScenario {
-    /// The server.
     let server: ScenarioServer
     /// The proxy every request of the app goes through; its log is the wire the server saw.
     let proxy: FaultProxy
-    /// The app's process.
     let process: AppProcess
     /// The signed-in account's surface.
     let surface: AccountSurface
@@ -172,7 +170,6 @@ final class AppSurfaceScenario {
         }
     }
 
-    /// A scenario of its parts.
     private init(
         server: ScenarioServer, proxy: FaultProxy, process: AppProcess, surface: AccountSurface, user: TestAccount, time: ManualTimeSource,
         running: Task<Void, Never>, relaying: Task<Void, Never>

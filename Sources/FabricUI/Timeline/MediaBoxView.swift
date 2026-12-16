@@ -29,7 +29,6 @@ package final class MediaBoxView: ProgrammaticView {
     package let click = RowClickTarget()
     /// Shared preparation of the viewer backdrop while the first image click is held.
     private static var viewerPreparation: ModelTasks?
-    /// What the tile shows.
     package private(set) var shown = MediaTileShown.placeholder
     /// The picture, at its own size at the box's leading top, with the radius and edge the box has otherwise.
     private let picture = CALayer()
@@ -42,7 +41,6 @@ package final class MediaBoxView: ProgrammaticView {
             CATransaction.commit()
         }
     }
-    /// The glyph over the tile.
     private let glyph = MessageMediaTile.glyph()
     /// The file's name, or why there is no picture.
     private let title = MessageMediaTile.label(font: FabricFont.font(.fileName))
@@ -465,7 +463,6 @@ package final class PicturePlayButton: MessagePicturePlayButton {
 
 /// What a media box shows.
 package enum MediaTileShown: Equatable {
-    /// The picture.
     case picture(CGImage)
     /// An animated picture: its frames, played as `AnimationPolicy` allows.
     case animation(AnimatedImage)

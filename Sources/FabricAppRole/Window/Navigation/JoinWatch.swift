@@ -19,7 +19,6 @@ internal import os
 /// switch await JoinWatch(readers: readers, feed: feed, own: me, access: .guest).end(of: intent, in: room, known: .otherOrUnknown) { ... }
 /// ```
 nonisolated package struct JoinWatch: Sendable {
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
@@ -137,9 +136,7 @@ nonisolated private enum WatchedRequest: Sendable {
 
 /// The membership a watched request waited for.
 nonisolated private enum ReachedMembership: Sendable {
-    /// Joined.
     case joined
-    /// Knocked.
     case knocked
 }
 
@@ -147,7 +144,6 @@ nonisolated private enum ReachedMembership: Sendable {
 nonisolated private enum WatchProgress: Sendable {
     /// The store shows the membership the request waited for.
     case reached(ReachedMembership)
-    /// Refused.
     case refused(JoinRefusal)
     /// Nobody waits any more.
     case stoppedWaiting
@@ -157,7 +153,6 @@ nonisolated private enum WatchProgress: Sendable {
 nonisolated private enum JoinProgress: Sendable {
     /// The store shows the membership the request waited for.
     case reached(ReachedMembership)
-    /// Refused.
     case refused(JoinRefusal)
     /// Not imported yet, running, or retrying.
     case running

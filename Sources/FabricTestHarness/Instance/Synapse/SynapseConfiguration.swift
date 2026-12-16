@@ -23,7 +23,6 @@ struct SynapseConfiguration: Sendable {
     /// The loopback port of the instance's PostgreSQL server under `SynapseStorage.postgres`; `nil` for SQLite.
     var postgresPort: UInt16? = nil
 
-    /// The configuration file.
     var file: URL {
         directory.appending(path: "homeserver.yaml", directoryHint: .notDirectory)
     }
@@ -205,7 +204,6 @@ struct SynapseConfiguration: Sendable {
         ]
     }
 
-    /// The path of `url` as Synapse reads it.
     private func path(_ url: URL) -> String {
         url.path(percentEncoded: false)
     }

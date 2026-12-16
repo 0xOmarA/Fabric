@@ -176,7 +176,6 @@ struct DraftSentTests {
         try TestScratch.newFolder(named: "draft-sent").appending(path: "ui.sqlite")
     }
 
-    /// An open gate.
     static func openGate() -> ComposerGate {
         let gate = ComposerGate()
         gate.open()
@@ -209,7 +208,6 @@ private actor DraftSendResolution: SentTransactionReading {
 
 /// The account's recorded sends: these transactions.
 struct RecordedSends: SentTransactionReading {
-    /// The recorded transactions.
     let transactions: Set<TransactionId>
 
     /// Sends recorded under `transactions`.
@@ -248,7 +246,6 @@ private let versionOneDraftStatement: some StoreStatement<VersionOneDraftBinding
 private struct VersionOneDraftBindings: SQLBindable {
     /// The row's key.
     let key: DraftRowKey
-    /// The sealed document.
     let document: SealedBlob
 
     /// Binds the four columns.

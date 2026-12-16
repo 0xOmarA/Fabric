@@ -561,7 +561,6 @@ struct ComposerRenders {
 struct ComposerRender {
     /// The state rendered.
     let state: String
-    /// The render.
     let output: RenderOutput
     /// Whether Send was tinted.
     let tinted: Bool
@@ -571,7 +570,6 @@ struct ComposerRender {
 struct ComposerStateRender {
     /// The state rendered.
     let state: String
-    /// The render.
     let output: RenderOutput
     /// Whether the conversation showed an edit in place.
     let editing: Bool
@@ -594,9 +592,7 @@ struct ComposerStateRender {
 /// The pixels of the message box's focus ring in a render's PNG, at the middle of the box's top edge: the line half a
 /// point inside the box's edge, the halo 2 pt outside it, and the box 3 pt inside.
 struct RingSample: CustomStringConvertible {
-    /// The line.
     let line: SRGBColour?
-    /// The halo.
     let halo: SRGBColour?
     /// Inside the box.
     let inside: SRGBColour?

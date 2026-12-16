@@ -81,7 +81,6 @@ package protocol SearchReceiveClock: Sendable {
 
 /// A receive clock that always answers the same instant (tests, benchmarks, fixtures).
 package struct FixedSearchReceiveClock: SearchReceiveClock {
-    /// The instant.
     private let instant: ServerInstant
 
     /// A clock stopped at `instant`.

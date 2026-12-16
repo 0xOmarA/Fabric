@@ -42,7 +42,6 @@ enum HeldImportCopies {
         return HeldImportCopy(room: row.room, senderKey: row.senderKey, claimed: row.claimed, sharedHistory: row.sharedHistory, state: state)
     }
 
-    /// Drops the copy held for `session`.
     static func drop(_ session: FabricCore.MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(heldImportDelete, session.rawValue, effect: .bookkeeping)
     }
@@ -80,15 +79,12 @@ struct HeldImportCopy: Sendable, CustomReflectable {
 
 /// One stored row.
 private struct HeldImportRow: SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The creating device's identity key.
     let senderKey: Curve25519PublicKey
     /// The creating device's signing key.
     let claimed: Ed25519PublicKey
-    /// The shared-history flag.
     let sharedHistory: SharedHistory
-    /// The sealed ratchet.
     let ratchet: SealedBlob
 
     /// Decodes `room_nid, sender_curve, claimed_ed25519, shared_history, ratchet`.

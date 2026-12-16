@@ -15,7 +15,6 @@ package struct MatchedRow: Sendable, Hashable {
     package let key: SearchDocKey
     /// Its conversation.
     package let room: RoomId
-    /// Its sender.
     package let sender: UserId
     /// What it is besides its text.
     package let kinds: SearchMessageKinds
@@ -25,7 +24,6 @@ package struct MatchedRow: Sendable, Hashable {
     /// Whether the row matched by its retained body beyond the mention ledger's reach.
     package let olderMention: Bool
 
-    /// A row from its parts.
     package init(
         key: SearchDocKey, room: RoomId, sender: UserId, kinds: SearchMessageKinds, instances: [PhraseInstance], olderMention: Bool = false
     ) {

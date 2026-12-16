@@ -200,11 +200,9 @@ struct ImportHarness: Sendable {
     let store: E2EEStore
     /// The device every exported session claims.
     let keys: DeviceKeyPair
-    /// This device.
     let own: OwnDevice
     /// The export file.
     let file: URL
-    /// The user's import requests.
     let imports = KeyTransfers<KeyImportRequest, KeyImportOutcome>()
     /// Sessions added per committed transaction.
     let merges = MergeRecord()
@@ -287,7 +285,6 @@ enum ImportResult: Equatable {
     /// Stopped with `failure` after merging `merged` sessions, every merge counted (imported or refused).
     case failed(KeyImportFailure, merged: Int)
 
-    /// The result of `outcome`.
     init(_ outcome: KeyImportOutcome) {
         switch outcome {
         case .imported(let counts):
@@ -310,6 +307,5 @@ final class Alteration: Sendable {
         done.withLock { $0 = succeeded }
     }
 
-    /// Whether the alteration succeeded.
     var succeeded: Bool { done.withLock { $0 } }
 }

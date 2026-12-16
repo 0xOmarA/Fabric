@@ -152,9 +152,7 @@ struct ActionSettling: Sendable {
     let feed: ChangeFeed
     /// The room acted on.
     let room: RoomId
-    /// The account's user.
     let user: UserId
-    /// The commands submitted.
     let submitted: RecordingSubmitter
 
     /// Returns once the room's flag reads `yes` and every command submitted ended.
@@ -230,10 +228,8 @@ enum Settling: Sendable {
 /// A room's tags as tuwunel's `GET .../tags` answers them, or as the store holds the server's echo: each tag's name and
 /// its `order`, when it has a number.
 struct ServerRoomTags: Sendable, Equatable {
-    /// The orders by tag name.
     let orders: [String: Double?]
 
-    /// Tags from their orders.
     init(_ orders: [String: Double?]) {
         self.orders = orders
     }

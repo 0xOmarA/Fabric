@@ -10,9 +10,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
     /// The most rows an empty popover reads before ranking.
     static let popoverScanLimit = 5_000
 
-    /// The readers.
     private let readers: ReaderPool
-    /// The account's user.
     private let account: UserId
     /// Where directory damage is reported.
     private let damage: any SearchDamageSink
@@ -384,7 +382,6 @@ private struct DirectoryOrder: Comparable {
 
 /// A person a resolution or a list may answer.
 struct PersonCandidate: Sendable {
-    /// The user.
     let user: UserId
     /// Their display names, the first one shown.
     let names: [String]
@@ -397,7 +394,6 @@ struct PersonCandidate: Sendable {
         self.init(user: user, names: row.names.split(separator: "\n").map(String.init))
     }
 
-    /// A candidate.
     init(user: UserId, names: [String]) {
         self.user = user
         self.names = names
@@ -413,7 +409,6 @@ struct PersonCandidate: Sendable {
         names.first ?? localPart
     }
 
-    /// The resolved person.
     var resolved: ResolvedPerson {
         ResolvedPerson(userID: user, displayName: shown)
     }
@@ -421,7 +416,6 @@ struct PersonCandidate: Sendable {
 
 /// A conversation a resolution or a list may answer.
 struct ConversationCandidate: Sendable {
-    /// The room.
     let room: RoomId
     /// Its number in this store.
     let nid: RoomNid
@@ -430,7 +424,6 @@ struct ConversationCandidate: Sendable {
     /// Every name it is matched by, one per line (`RoomDirectoryRowRead.shownName`).
     let names: String
 
-    /// A candidate.
     init(room: RoomId, nid: RoomNid, title: String, names: String = "") {
         self.room = room
         self.nid = nid
@@ -438,7 +431,6 @@ struct ConversationCandidate: Sendable {
         self.names = names.isEmpty ? title : names
     }
 
-    /// The resolved conversation.
     var resolved: ResolvedConversation {
         ResolvedConversation(roomID: room, name: title)
     }

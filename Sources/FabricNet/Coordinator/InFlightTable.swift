@@ -10,7 +10,6 @@ internal import Synchronization
 /// read in flight here and joins it. Entries leave when the transport completes their exchange, from the
 /// completion's thread, so the table is `Mutex`-guarded and entries die with their requests (C80).
 final class InFlightTable: Sendable {
-    /// The table.
     private let state = Mutex(TableState())
     /// Exchanges in the table (`net.inFlight`, backbone 6.4).
     private let exchanges: LiveCounter
@@ -86,7 +85,6 @@ final class InFlightTable: Sendable {
 
 /// A caller attached to an exchange: the exchange and the ticket that names the caller in it.
 struct ExchangeAttachment: Sendable {
-    /// The exchange.
     let exchange: Exchange
     /// The caller's ticket, for `Exchange.outcome(for:)` and `Exchange.detach(_:)`.
     let ticket: Int
@@ -97,7 +95,6 @@ struct ExchangeAttachment: Sendable {
 struct SingleFlightKey: Sendable, Hashable {
     /// Whose request.
     let scope: RequestScope
-    /// The operation.
     let operation: OperationID
     /// The path with the query items sorted by name and value.
     let canonicalTarget: String

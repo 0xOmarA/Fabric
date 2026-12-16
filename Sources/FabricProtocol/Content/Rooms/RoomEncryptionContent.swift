@@ -53,10 +53,8 @@ package enum EncryptionAlgorithm: OpenStringEnum {
     /// An algorithm Fabric does not support.
     case unknown(String)
 
-    /// The known algorithms.
     package static var knownCases: [EncryptionAlgorithm] { [.olmV1, .megolmV1] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .olmV1: "m.olm.v1.curve25519-aes-sha2"

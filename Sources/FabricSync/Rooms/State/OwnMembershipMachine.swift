@@ -95,7 +95,6 @@ package enum OwnMembershipMachine {
 package enum PriorMembership: Sendable, Hashable {
     /// The room was never seen.
     case unseen
-    /// The stored own membership.
     case stored(OwnMembership)
 }
 
@@ -126,7 +125,6 @@ package struct OwnMembershipTransition: Sendable, Hashable {
     /// The value after.
     package let to: OwnMembership
 
-    /// A transition from its parts.
     package init(from: PriorMembership, to: OwnMembership) {
         self.from = from
         self.to = to
@@ -167,7 +165,6 @@ package struct OwnMembershipMismatch: Sendable, Hashable {
     /// The section the room appeared in.
     package let section: MembershipGroup
 
-    /// A mismatch from its parts.
     package init(stored: OwnMembership, section: MembershipGroup) {
         self.stored = stored
         self.section = section

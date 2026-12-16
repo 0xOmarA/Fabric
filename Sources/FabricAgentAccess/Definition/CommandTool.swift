@@ -68,7 +68,6 @@ package enum CommandPlan<Outcome: ToolOutput>: Sendable {
 /// A succeeded operation as committed data shows it (agent access 5.3), built by the framework from
 /// `OperationStatusReader`'s status and the command's origin.
 package struct FinishedOperation: Sendable {
-    /// The operation's command.
     package let id: CommandID
     /// The client, tool and argument digest in the command's `.agentAccess` origin.
     package let origin: AgentAccessOrigin

@@ -5,11 +5,8 @@ package import SwiftUI
 nonisolated package enum DeviceListMetrics {
     /// The standard list's row height and selection insets come from the shared plate.
     package static let rowHeight = SettingsRowPlate.Variant.securityHeight
-    /// The tile's side.
     package static let tileSide: CGFloat = 32
-    /// The device glyph's size.
     package static let glyphSize: CGFloat = 17
-    /// The seal's size.
     package static let sealSize: CGFloat = 13
     /// The name's point size.
     package static let nameSize: CGFloat = 14
@@ -143,7 +140,6 @@ package struct SecurityDeviceLabel: View {
     private let verifiedHelp: String
     /// The fonts of the two lines.
     private let nameFont: Font
-    /// The detail's font.
     private let detailFont: Font
     /// States share the same positions and change the label and icon inks together.
     private let ink: Ink

@@ -20,7 +20,6 @@ nonisolated package enum GalleryFilter: Sendable, Equatable, CaseIterable {
     case photosAndVideos
     /// Audio and files: the Files tab's Documents (DESIGN 3.13.8).
     case documents
-    /// Links from messages.
     case links
 
     /// Whether the filter lists media of `kind`; stickers belong to the timeline and are never listed.
@@ -47,7 +46,6 @@ nonisolated package struct GalleryLink: Sendable, Hashable {
 /// The entry keeps the media fields as sent, so a viewer can fetch the original through the media repository and
 /// the gallery can evict every content URI of the message when a redaction removes it (MEDIA-09).
 nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
-    /// The message's event ID.
     package let id: EventId
     /// Image, video, audio or file.
     package let kind: MediaKind
@@ -55,7 +53,6 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
     package let sender: SenderLabel
     /// `origin_server_ts`, display only.
     package let timestamp: ServerInstant
-    /// The time as shown.
     package let time: String
     /// The file name or description.
     package let name: UserText

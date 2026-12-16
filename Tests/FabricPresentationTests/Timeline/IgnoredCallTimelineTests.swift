@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct IgnoredCallTimelineTests {
-    /// The room of the tests.
     static let room = try! RoomId("!calls:example.org")
 
     /// An invite in a public conversation is shown as ignored for that reason.
@@ -45,7 +44,6 @@ struct IgnoredCallTimelineTests {
         await store.release()
     }
 
-    /// An invite for another member reads as a call to them.
     @Test func callInviteForAnotherMemberNamesThem() async throws {
         let store = try await PresentationStore.composed()
         try await store.join(Self.room, name: "Group", members: [PresentationStore.alice, PresentationStore.bob])

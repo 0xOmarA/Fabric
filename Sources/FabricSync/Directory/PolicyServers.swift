@@ -9,7 +9,6 @@ package struct PolicyServerOffer: Sendable, Equatable {
     /// The Ed25519 key its judgements are signed with, as the server published it.
     package let ed25519Key: String
 
-    /// An offer from its parts.
     package init(server: ServerName, ed25519Key: String) {
         self.server = server
         self.ed25519Key = ed25519Key

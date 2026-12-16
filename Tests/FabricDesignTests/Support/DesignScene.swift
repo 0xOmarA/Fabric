@@ -49,7 +49,6 @@ final class DesignScene {
     let time: ManualTimeSource
     /// What wakes `settle`: frames asked for, milestones, requests arriving and answered, observed changes.
     let wake = WakeSignal()
-    /// The worlds.
     let worlds: DesignWorlds
     /// Fabric's wire to the worlds.
     let wire: DesignWire
@@ -59,13 +58,10 @@ final class DesignScene {
     let paths: FabricPaths
     /// The data root's folder.
     let root: URL
-    /// The Keychain.
     let keychain: MemoryKeychain
-    /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
     /// The launch milestones.
     let milestones: RecordedMilestones
-    /// The window's frames.
     let frames: HandFrames
     /// The browser sheets the sign-in opens.
     let browser = ScriptedBrowser()
@@ -361,7 +357,6 @@ final class DesignScene {
         composition.window?.window
     }
 
-    /// The shown account's session.
     func shownSession() -> AccountSession? {
         composition.window?.session
     }
@@ -1002,7 +997,6 @@ struct DesignSceneEnding {
     let phase: String
     /// The scene's clock.
     let time: ManualTimeSource
-    /// The app's census.
     let census: ResourceCensus
 
     /// The most rounds `settle()` runs before the end is read as it stands.
@@ -1090,7 +1084,6 @@ struct DesignSceneEnd: Sendable, Equatable {
 /// The freshness a render waits for its list to read (`DesignScene.renderedFreshness`), by kind: catching up since any
 /// commit is one.
 enum RenderedFreshness: Sendable, Equatable {
-    /// Live.
     case live
     /// Catching up (row 19's catch-up).
     case catchingUp
@@ -1168,7 +1161,6 @@ typealias DesignHandOff = @Sendable (any HTTPTransport) -> any HTTPTransport
 
 /// How `DesignScene.restEnd()` ended.
 enum DesignRestEnd: Sendable, Equatable {
-    /// At rest.
     case rested
     /// At rest but for the rest rule: FabricNet's exchanges on the wire and the requests the worlds hold differ.
     case exchangesUnmatched(DesignExchanges)
@@ -1286,9 +1278,7 @@ enum MediaReads {
 
 /// The directory form a scene presented: its window, its model, and what it offers for the room it was searched for.
 struct PresentedDirectory {
-    /// The form's window.
     let window: NSWindow
-    /// The form's model.
     let model: DirectoryModel
     /// The form's offer for the room it was searched for; none when it was opened without a search.
     let offer: DirectoryOffer?

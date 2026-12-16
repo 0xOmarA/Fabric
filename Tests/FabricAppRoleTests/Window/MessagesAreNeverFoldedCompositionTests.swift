@@ -19,11 +19,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MessagesAreNeverFoldedCompositionTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// The long message: a thread root, pinned.
     nonisolated static let long = try! EventId("$long:fabric.test")
-    /// Its lines.
     nonisolated static let lines = (1...60).map { "Paragraph line \($0) of the long note about the plan" }
     /// The room's server thread list.
     static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"

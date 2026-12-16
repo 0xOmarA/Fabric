@@ -16,7 +16,6 @@ struct HostClassifierTests {
     struct HostCase: Sendable, CustomTestStringConvertible {
         /// The host as written between `http://` and `/`.
         let host: String
-        /// Whether it is local.
         let local: Bool
         /// The host, as the case's name.
         var testDescription: String { host }

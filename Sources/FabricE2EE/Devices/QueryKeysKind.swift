@@ -21,10 +21,6 @@ internal import os
 /// `failing` and are picked again once marked dirty: by a change the server reports, by a send that needs them, or by
 /// the owner's retry timer on its growing pause (`FailingListRetries`), so a dead remote server costs a bounded number
 /// of requests while the account idles (C75).
-///
-/// ```swift
-/// try kinds.register(QueryKeysKind(device: own, sender: coordinator, changes: .serverChanges, answers: verification))
-/// ```
 package struct QueryKeysKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.queryKeys`.
     package static let id = IntentKindID("e2ee.queryKeys")
@@ -37,7 +33,6 @@ package struct QueryKeysKind: IndependentIntentKind, ReplayableIntentKind {
     /// Users per request (EI 1.14).
     package static let batchLimit: Int64 = 250
 
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender

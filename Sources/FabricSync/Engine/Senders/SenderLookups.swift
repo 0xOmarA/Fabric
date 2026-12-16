@@ -68,7 +68,6 @@ struct SenderLookups {
         try txn.query(pendingSenderList, Parameters(room, Int64(limit)))
     }
 
-    /// Records `outcome` for `user`'s lookup in `room`.
     static func record(_ outcome: SenderLookupOutcome, user: UserId, room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(senderLookupRecord, Parameters(outcome, room, try txn.intern(user)), effect: .bookkeeping)
     }
@@ -131,7 +130,6 @@ private let senderLookupSettle: some StoreStatement<RoomNid> = SyncModule.statem
     """
 )
 
-/// Whether a room has a pending lookup.
 private let pendingSenderProbe: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     "SELECT user_nid FROM sender_lookup WHERE room_nid = ?1 AND outcome IN (1, 5, 6) LIMIT 1"
 )
@@ -148,7 +146,6 @@ private let pendingSenderList: some StoreQuery<Parameters<RoomNid, Int64>, Pendi
 
 /// The user and the next step of their pending name lookup.
 struct PendingSenderLookup: SQLRowDecodable {
-    /// The user.
     let user: UserId
     /// Whether room membership is still needed.
     let outcome: SenderLookupOutcome

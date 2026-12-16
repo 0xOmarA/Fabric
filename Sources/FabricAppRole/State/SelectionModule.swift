@@ -45,7 +45,6 @@ nonisolated enum SelectionStatement: StoreStatement {
     /// The account's bytes and the room for `set`; none for `clear`.
     typealias Bindings = SelectionBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .set:
@@ -58,7 +57,6 @@ nonisolated enum SelectionStatement: StoreStatement {
     var module: SchemaModuleID { .uiSelection }
 }
 
-/// Reads of `selection`.
 nonisolated let selectionQuery: some StoreQuery<NoBindings, SelectionRow> = SelectionModule.query(
     "SELECT account, room_id FROM selection WHERE id = 1"
 )

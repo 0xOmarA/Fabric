@@ -92,7 +92,6 @@ private struct TreeWalk {
         return nil
     }
 
-    /// Whether `view` is glass.
     private static func glass(of view: NSView) -> GlassKind {
         if view is NSGlassEffectView {
             return .effectView

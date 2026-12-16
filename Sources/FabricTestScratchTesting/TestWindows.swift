@@ -53,7 +53,6 @@ final class OffScreenCollection: Sendable {
         collected.withLock { $0 }
     }
 
-    /// Adds `window`.
     func add(_ window: String) {
         collected.withLock { $0.append(window) }
     }

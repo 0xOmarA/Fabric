@@ -26,7 +26,6 @@ package struct PreparedAttachment: Sendable, Equatable {
     /// The safe leaf name sent as the body and the upload's file name.
     package let name: SafeFileName
 
-    /// A prepared attachment.
     package init(
         content: StagedUpload, kind: AttachmentKind, mimeType: MIMEType, size: ByteCount, geometry: AttachmentGeometry,
         duration: AttachmentDuration, thumbnail: PreparedAttachmentThumbnail, name: SafeFileName
@@ -50,7 +49,6 @@ package struct PreparedAttachment: Sendable, Equatable {
     }
 }
 
-/// A prepared attachment's thumbnail.
 package enum PreparedAttachmentThumbnail: Sendable, Equatable {
     /// Staged JPEG ciphertext with its own key and IV, and its integer size.
     case staged(StagedUpload, PixelSize)

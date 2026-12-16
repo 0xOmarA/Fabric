@@ -149,13 +149,9 @@ enum CallSQL {
 
 /// Removes every row of one room, before a rebuild.
 enum CallRoomDelete: VoIPStatement {
-    /// The room's call events.
     case events
-    /// The room's calls.
     case calls
-    /// The room.
     typealias Bindings = RoomNid
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .events: "DELETE FROM call_event WHERE room_nid = ?1"
@@ -166,7 +162,6 @@ enum CallRoomDelete: VoIPStatement {
 
 /// A membership read from `room_member`.
 struct MembershipRow: Sendable, SQLRowDecodable {
-    /// The membership.
     let membership: Membership
 
     /// Decodes `membership`.

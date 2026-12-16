@@ -18,7 +18,6 @@ package struct SyntheticSyncBody: Sendable, Equatable {
     /// The UTF-8 JSON document.
     package let bytes: [UInt8]
 
-    /// Builds the body of `spec`.
     package init(_ spec: SyntheticSyncSpec) {
         self.spec = spec
         bytes = SyntheticSyncWriter(spec).document()
@@ -142,7 +141,6 @@ private enum SyntheticEventText {
     /// The timestamp of the first event of every body, a fixed instant so bodies never depend on the clock.
     static let epochMilliseconds: Int64 = 1_760_000_000_000
 
-    /// A text message event.
     static func message(generator: inout SplitMix64, senderIndex: Int, position: Int) -> String {
         let eventId = SyntheticContent.eventId(&generator)
         let body = SyntheticContent.messageBody(&generator)

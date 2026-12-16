@@ -10,7 +10,6 @@ import Foundation
 /// Bob sign in as themselves, each reader sends for its own user, and the executor creates the rooms the tests
 /// read.
 struct DirectoryScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The scenario's proxy listener in front of it, for a test that reads what a reader sent or rewrites an answer;
     /// the readers talk to the server directly unless a test gives one the listener's address.
@@ -21,9 +20,7 @@ struct DirectoryScenario: Sendable {
     let bob: TestAccount
     /// Raw access to the typed endpoints.
     let executor: EndpointExecutor
-    /// Alice's reader.
     let aliceReader: DirectoryReader
-    /// Bob's reader.
     let bobReader: DirectoryReader
 
     /// Runs `body` against a server that loads `appservice`: a tenant of the shared server without one, a server of the
@@ -50,7 +47,6 @@ struct DirectoryScenario: Sendable {
         }
     }
 
-    /// The name of the server.
     var serverName: ServerName {
         get throws { try ServerName(server.serverName) }
     }
@@ -76,7 +72,6 @@ struct DirectoryScenario: Sendable {
         ).eventId
     }
 
-    /// Makes `account` join `room`.
     func join(_ room: RoomId, as account: TestAccount) async throws {
         _ = try await executor.expect(JoinRoom(roomIdOrAlias: .room(room), request: JoinRoomRequest(reason: nil)), as: account)
     }

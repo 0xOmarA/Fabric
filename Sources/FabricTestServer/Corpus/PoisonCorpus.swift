@@ -18,7 +18,6 @@ package enum PoisonCorpus {
         return (0..<count).map { index in event(index, random: &random) }
     }
 
-    /// Event `index`.
     private static func event(_ index: Int, random: inout SplitMix64) -> PoisonEvent {
         switch index % 10 {
         case 0:
@@ -105,7 +104,6 @@ package enum PoisonCorpus {
 
 /// One event of the corpus.
 package struct PoisonEvent: Sendable {
-    /// The event type.
     package let type: String
     /// The content as JSON text.
     package let content: String
@@ -117,7 +115,6 @@ package struct PoisonEvent: Sendable {
 package enum PoisonRowExpectation: Sendable, Equatable {
     /// As a message or media row.
     case row
-    /// As an unsupported row.
     case unsupported
 }
 

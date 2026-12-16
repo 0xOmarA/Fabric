@@ -146,7 +146,6 @@ struct WaitingMessages {
     let version: BackupVersion
     /// Bob's session.
     let session: FabricCore.MegolmSessionId
-    /// The messages.
     let events: [EncryptedEventRef]
     /// What they showed before the backup's answer.
     let before: [UndecryptableReason: Int]

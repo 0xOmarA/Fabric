@@ -53,7 +53,6 @@ struct VodozemacPeer: Sendable {
 
 /// A vodozemac session exported at index 0.
 struct ExportedVodozemacSession: Sendable, Equatable {
-    /// The session ID.
     let sessionId: String
     /// The export, Base64.
     let exported: String

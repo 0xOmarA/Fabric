@@ -5,16 +5,10 @@ package import FabricRuntime
 ///
 /// The composition root passes the localised words; `base` holds the base-language words, the fallback compiled into
 /// the binary, so a category is never registered without titles. The words carry no user content.
-///
-/// ```swift
-/// await presenter.registerCategories(vocabulary: .base)
-/// ```
 package struct CategoryVocabulary: Sendable, Equatable {
-    /// Titles of the action buttons.
     package let actions: ActionTitles
     /// The reply field's send button.
     package let send: String
-    /// The reply field's placeholder.
     package let replyPlaceholder: String
     /// The hidden-previews placeholders.
     package let placeholders: PlaceholderTitles
@@ -29,7 +23,6 @@ package struct CategoryVocabulary: Sendable, Equatable {
             message: "Message", invitation: "Invitation", call: "Call", missedCall: "Missed call", messages: "Messages",
             verificationRequest: "Verification request", messageNotSent: "Message not sent", newActivity: "New activity"))
 
-    /// The title of `action`.
     package func title(_ action: NotificationAction) -> String {
         switch action {
         case .reply: actions.reply
@@ -44,7 +37,6 @@ package struct CategoryVocabulary: Sendable, Equatable {
         }
     }
 
-    /// The text of `placeholder`.
     package func placeholder(_ placeholder: PlaceholderText) -> String {
         switch placeholder {
         case .message: placeholders.message
@@ -61,23 +53,14 @@ package struct CategoryVocabulary: Sendable, Equatable {
 
 /// The title of every action button.
 package struct ActionTitles: Sendable, Equatable {
-    /// Reply.
     package let reply: String
-    /// Mark as Read.
     package let markRead: String
-    /// Accept.
     package let accept: String
-    /// Decline.
     package let decline: String
-    /// Answer.
     package let answer: String
-    /// Call Back.
     package let callBack: String
-    /// Verify.
     package let verify: String
-    /// Ignore.
     package let ignore: String
-    /// Open.
     package let open: String
 }
 

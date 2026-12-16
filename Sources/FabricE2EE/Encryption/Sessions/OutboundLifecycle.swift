@@ -25,10 +25,6 @@ internal import os
 /// A-1). The new session's index-0 key is stored for late shares, the own inbound
 /// copy is inserted with provenance `ownOutbound` and the room's shared-history flag, and the custody watermark
 /// advances (EI 1.7).
-///
-/// ```swift
-/// let session = try lifecycle.ensure(room: room, settings: settings, history: .shared, recipients: check, aging: aging, in: &txn)
-/// ```
 struct OutboundLifecycle {
     /// This device, the creator of every outbound session.
     let own: OwnSessionIdentity
@@ -150,7 +146,6 @@ struct OutboundLifecycle {
 
 /// This device's identity as the creator of outbound sessions.
 struct OwnSessionIdentity: Sendable {
-    /// The account's user.
     let user: UserId
     /// The device ID, named in every `m.room.encrypted`.
     let device: DeviceId
@@ -162,7 +157,6 @@ struct OwnSessionIdentity: Sendable {
 
 /// How the stored session's shares are checked against the current recipients.
 struct SessionRecipientsCheck: Sendable {
-    /// The test over the session's share rows.
     let check: @Sendable ([KeyShareRow]) -> RotationTrigger?
 
     /// A check of the rows against `plan` for `purpose`.
@@ -178,7 +172,6 @@ struct SessionRecipientsCheck: Sendable {
 
 /// The session `ensure` returned.
 struct EnsuredSession: Sendable {
-    /// The session.
     let session: StoredOutboundSession
     /// Whether it existed or was created now.
     let origin: SessionOrigin

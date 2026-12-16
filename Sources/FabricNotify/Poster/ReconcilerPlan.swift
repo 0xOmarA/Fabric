@@ -115,14 +115,12 @@ struct OpenedAdd: Sendable {
     let isDirect: Bool
     /// How the add is recorded.
     let record: AddRecord
-    /// The add's sound.
     var sound: NotificationSound {
         switch voice {
         case .asDecided: request.sound
         case .quiet: .none
         }
     }
-    /// The add's interruption.
     var interruption: Interruption {
         switch voice {
         case .asDecided: request.interruption
@@ -153,9 +151,7 @@ package enum AddRecord: Sendable, Equatable {
 
 /// A row at one revision.
 package struct PresentedRevision: Sendable, Hashable {
-    /// The identifier.
     package let identifier: NotificationIdentifier
-    /// The revision.
     package let revision: Int64
 }
 

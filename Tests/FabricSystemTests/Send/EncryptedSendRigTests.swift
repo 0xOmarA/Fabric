@@ -309,16 +309,13 @@ struct EncryptedSendRigTests {
 struct FlowLine: Sendable, Equatable {
     /// The flow's ID: the request's event ID for an in-room flow.
     let flow: String
-    /// The peer user.
     let peer: String
     /// The peer's device, once the flow fixed it.
     let peerDevice: String?
     /// `initiator` or `responder`.
     let role: String
-    /// The phase's case name.
     let phase: String
 
-    /// A line from its parts.
     init(flow: String, peer: String, peerDevice: String?, role: String, phase: String) {
         self.flow = flow
         self.peer = peer

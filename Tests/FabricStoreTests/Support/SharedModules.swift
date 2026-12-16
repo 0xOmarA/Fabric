@@ -61,9 +61,7 @@ enum InboxModuleV2: SchemaModule {
 
 /// Build numbers the version-skew tests play.
 enum Builds {
-    /// An older build.
     static let older = buildNumber(4)
-    /// A newer build.
     static let newer = buildNumber(9)
 
     /// A build number known to be valid.

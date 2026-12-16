@@ -43,9 +43,7 @@ struct RetiredDirectorySpillTests {
 
 /// An account directory, holding only a store file, that the wipe moved to its tombstone `accounts/.wipe-<key>`.
 private struct RetiredAccount {
-    /// The account's paths.
     let paths: AccountPaths
-    /// The tombstone.
     let tombstone: URL
 
     /// Makes the directory and retires it.
@@ -60,7 +58,6 @@ private struct RetiredAccount {
         return RetiredAccount(paths: paths, tombstone: tombstone)
     }
 
-    /// The names in the tombstone.
     func tombstoneEntries() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: tombstone.path(percentEncoded: false)).sorted()
     }

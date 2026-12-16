@@ -9,13 +9,9 @@ import Testing
 struct ServerAnswerClassificationTests {
     /// One answer and what the app makes of it.
     struct Row: Sendable, CustomStringConvertible {
-        /// What the row shows.
         let name: String
-        /// The status.
         let status: Int
-        /// The headers.
         let headers: [ResponseHeaders.Field]
-        /// The body.
         let body: String
         /// The app's failure.
         let expected: NetworkFailure
@@ -23,7 +19,6 @@ struct ServerAnswerClassificationTests {
         var description: String { name }
     }
 
-    /// The rows.
     static let rows: [Row] = [
         // Only a 401 rejects the token (backbone 5.1): a 403 M_UNKNOWN_TOKEN is a refusal, never the session's end.
         Row(

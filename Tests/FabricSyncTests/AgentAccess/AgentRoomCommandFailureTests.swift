@@ -21,9 +21,7 @@ import Testing
 /// send's intent, once the join's own intent is gone.
 @Suite(.scratchDirectory)
 struct AgentRoomCommandFailureTests {
-    /// The room of the harness.
     static let room = SendHarness.room
-    /// The invited room.
     static let invited = try! RoomId("!invited:example.org")
     /// The server's 403.
     static let forbidden = try! ErrorCode("M_FORBIDDEN")

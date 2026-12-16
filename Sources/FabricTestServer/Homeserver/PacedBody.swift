@@ -92,7 +92,6 @@ package enum PacedFlow: Sendable, Equatable {
 struct PacingRule: Sendable {
     /// The requests it paces.
     let match: RequestPattern
-    /// The pacing.
     let pacing: BodyPacing
     /// How many more answers it paces.
     var remaining: Int
@@ -123,7 +122,6 @@ struct PacedRecord: Sendable {
     /// The server clock when it ended.
     var ended: Duration?
 
-    /// The record as tests read it.
     var body: PacedBody {
         PacedBody(exchange: exchange, size: size, delivered: delivered, flow: flow, began: began, ended: ended)
     }

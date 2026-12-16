@@ -42,7 +42,6 @@ package enum HTTPDateText {
 
 /// A proleptic Gregorian date from a day count since 1970-01-01 (H. Hinnant's `civil_from_days`).
 private struct CivilDate {
-    /// The year.
     let year: Int64
     /// The month, 1 to 12.
     let month: Int

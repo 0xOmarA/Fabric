@@ -5,12 +5,7 @@ package import FabricJSON
 /// Envelopes do not interpret content: typed content models decode from `view`, and redaction, push
 /// evaluation and signature checks read the same view, so no consumer works on a re-encoded copy. Two
 /// contents are equal when their received bytes are equal.
-///
-/// ```swift
-/// let body = try event.content.view.decode(String.self, at: "body")
-/// ```
 package struct EventContentView: Sendable, Equatable {
-    /// The content object.
     package let view: JSONView
 
     /// Wraps `view`, which must be an object (every event schema types `content` as an object).

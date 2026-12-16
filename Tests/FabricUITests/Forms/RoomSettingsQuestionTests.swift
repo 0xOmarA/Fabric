@@ -14,7 +14,6 @@ import Testing
 struct RoomSettingsQuestionTests {
     /// A room of the scenarios.
     nonisolated private static let room = try! RoomId("!lobby:example.org")
-    /// The settings the form opened with.
     nonisolated private static let opened = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .publicRoom, history: .shared, encrypted: false, guests: .allowed)
     /// The same room after another member closed it to invited people, hid its history and renamed it.
     nonisolated private static let changedByOthers = RoomSettings(

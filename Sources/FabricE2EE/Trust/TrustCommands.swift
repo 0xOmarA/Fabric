@@ -26,7 +26,6 @@ package struct PinCommand: CommandPayload {
     /// changed again since is not accepted unseen (the audit's C-10); nil accepts the key pinned now.
     package let master: [UInt8]?
 
-    /// A command from its parts.
     package init(_ action: PinAction, user: UserId, master: [UInt8]? = nil) {
         self.action = action
         self.user = user

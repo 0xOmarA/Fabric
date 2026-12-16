@@ -526,7 +526,6 @@ final class MovingEchoClock: EchoClock {
         set { reading.withLock { $0 = newValue } }
     }
 
-    /// The instant.
     nonisolated func now() -> ServerInstant {
         instant
     }

@@ -127,11 +127,9 @@ private struct AgentMixRun: Sendable {
 struct RigPostingMix: Sendable {
     /// The account and its counterparts.
     let catchUp: CatchUpRig
-    /// The plain group room.
     let plain: RoomId
     /// The encrypted room.
     let encrypted: RoomId
-    /// The muted room.
     let muted: RoomId
 
     /// The keyword the content rule highlights.
@@ -182,13 +180,10 @@ struct RigPostingMix: Sendable {
 struct MixTexts: Sendable {
     /// The muted room's message.
     let muted: String
-    /// The plain message.
     let plain: String
     /// The encrypted message.
     let encrypted: String
-    /// The mention.
     let mention: String
-    /// The keyword message.
     let keyword: String
 
     /// Texts carrying `tag`.
@@ -213,7 +208,6 @@ struct MixTexts: Sendable {
 
 /// What one run of the mix left.
 struct MixRun: Sendable {
-    /// The texts.
     let texts: MixTexts
     /// The event adds of each notifying text that has any.
     let posted: [String: [CenterAdd]]
@@ -242,7 +236,6 @@ struct MixRun: Sendable {
 struct RigPostedShape: Sendable, Hashable {
     /// The message's role in the mix (`plain`, `encrypted`, ...).
     let message: String
-    /// The category.
     let category: NotificationCategory
     /// The relevance hint.
     let relevance: NotificationRelevanceScore

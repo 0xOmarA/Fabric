@@ -19,13 +19,11 @@ enum ListAccounts: QueryTool {
         /// One entry per granted account, in grant order.
         let accounts: [ListedAccount]
 
-        /// The shape.
         static let shape = ObjectShape(Output.init(accounts:), Field("accounts", \.accounts, doc: "The accounts this app may use in Fabric."))
     }
 
     /// The wire name.
     static let name: ToolName = "list_accounts"
-    /// The title.
     static let title: StaticString = "List Accounts"
     /// What the model reads.
     static let description: ToolDescription =
@@ -69,7 +67,6 @@ enum ListAccounts: QueryTool {
 
 /// One account of `list_accounts`.
 struct ListedAccount: ToolOutput, Hashable {
-    /// The account's user ID.
     let id: UserId
     /// Its display name as its rooms show it, when known.
     let displayName: UntrustedText?
@@ -86,7 +83,6 @@ struct ListedAccount: ToolOutput, Hashable {
     /// The tools the account does not offer, with why.
     let unavailableTools: [UnavailableTool]
 
-    /// The shape.
     static let shape = ObjectShape(
         ListedAccount.init(id:displayName:homeserver:kind:state:access:encryptedConversations:unavailableTools:),
         Field("id", \.id, doc: "The account's Matrix ID; pass it as account to other tools."),
@@ -101,12 +97,10 @@ struct ListedAccount: ToolOutput, Hashable {
 
 /// A tool an account does not offer, and why.
 struct UnavailableTool: ToolOutput, Hashable {
-    /// The tool.
     let tool: ToolName
     /// The fact (`account:guest`, `capability:m.set_displayname`).
     let fact: FabricSentence
 
-    /// The shape.
     static let shape = ObjectShape(
         UnavailableTool.init(tool:fact:), Field("tool", \.tool, doc: "The tool's name."),
         Field("fact", \.fact, doc: "Why it is not offered, as a fact such as account:guest."))
@@ -116,13 +110,11 @@ struct UnavailableTool: ToolOutput, Hashable {
 enum GrantAccessValue: String, SchemaEnumValue {
     /// Read Only.
     case read
-    /// Read and Send.
     case readAndSend = "read_and_send"
 }
 
 /// Whether a grant includes encrypted conversations (4.10).
 enum EncryptedConversationsValue: String, SchemaEnumValue {
-    /// Included.
     case included
     /// Left out.
     case excluded

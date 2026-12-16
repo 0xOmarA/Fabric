@@ -7,10 +7,8 @@ package import FabricSync
 nonisolated package struct ConversationHeading: Sendable, Equatable {
     /// Its name, when the store has summarised it.
     package let name: RoomDisplayName?
-    /// Its mark.
     package let mark: ConversationMark
 
-    /// A conversation from its parts.
     package init(name: RoomDisplayName?, mark: ConversationMark) {
         self.name = name
         self.mark = mark

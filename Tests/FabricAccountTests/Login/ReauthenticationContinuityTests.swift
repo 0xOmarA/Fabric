@@ -104,7 +104,6 @@ struct ReauthenticationContinuityTests {
 
     /// How a test signs in again.
     enum ReloginMethod: CustomTestStringConvertible {
-        /// The account password.
         case password
         /// The homeserver's single sign-on, whose callback carries a login token.
         case singleSignOn

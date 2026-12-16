@@ -196,7 +196,6 @@ package struct TuwunelConfiguration: Sendable, Equatable {
         }
     }
 
-    /// TURN servers.
     private var turnLines: [String] {
         switch configuration.turn {
         case .none:

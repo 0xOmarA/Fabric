@@ -13,7 +13,6 @@ import Testing
 /// card's geometry under text size and direction.
 @MainActor
 struct LinkPreviewSupportTests {
-    /// An account.
     static let account = AccountKey.test("00112233445566778899aabbccddeeff")
     /// Another.
     static let other = AccountKey.test("ffeeddccbbaa99887766554433221100")

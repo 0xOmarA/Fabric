@@ -93,10 +93,8 @@ struct VerificationPromptAlertTests {
 
 /// The fixture's homeserver clock as EI reads it.
 private struct FixtureHomeserverTime: FabricE2EE.HomeserverClock {
-    /// The fixture's clock.
     let clock: ControlledHomeserverClock
 
-    /// The time the test set.
     func now() -> Knowledge<ServerInstant> {
         clock.now
     }

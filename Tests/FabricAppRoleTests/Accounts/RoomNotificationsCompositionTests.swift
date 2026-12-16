@@ -35,7 +35,6 @@ struct RoomNotificationsCompositionTests {
     static let rulesPath = "/_matrix/client/v3/pushrules/global/"
     /// The room's override rule.
     static let overridePath = "/_matrix/client/v3/pushrules/global/override/!room0:fabric.test"
-    /// The room's room rule.
     static let roomRulePath = "/_matrix/client/v3/pushrules/global/room/!room0:fabric.test"
 
     /// The room has no rule: Hide Alerts while "Notify me when my name is mentioned" is off applies mute, which sends

@@ -98,7 +98,6 @@ extension CapabilityApp {
 
 /// The methods page shown again, with the notice of the attempt that ended, if any.
 struct MethodsShown: Equatable {
-    /// The notice.
     let notice: SignInNotice?
 }
 

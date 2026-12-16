@@ -9,7 +9,6 @@ internal import FabricStore
 /// never to the room's history. Every write marks `timeline` for the room; a write that places an event also
 /// marks the event (DC 7.3 step 6).
 struct TimelineSlots {
-    /// The room.
     let room: RoomId
     /// Its interned integer.
     let roomNid: RoomNid
@@ -49,7 +48,6 @@ struct TimelineSlots {
         try txn.query(SequenceItemsQuery.first, sequence).first
     }
 
-    /// The newest event item of a sequence.
     func newestEvent(of sequence: SequenceID, _ txn: borrowing WriteTransaction) throws(StoreFailure) -> SlotItem? {
         try txn.query(SequenceItemsQuery.newestEvent, sequence).first
     }

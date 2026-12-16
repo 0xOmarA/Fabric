@@ -21,7 +21,6 @@ package import FabricCore
 /// belongs to the registry, and ending the call is End's request (V4). The controller reports the close to its owner,
 /// which forgets the window of an ended call.
 package final class CallWindowController: NSWindowController, NSWindowDelegate {
-    /// The room of the call.
     package let room: RoomId
     /// The window's content.
     package let callViewController: CallViewController
@@ -29,7 +28,6 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     private let onClose: (RoomId) -> Void
     /// Where the panel opens and where its frames are kept.
     private let placement: CallWindowPlacement
-    /// The size the panel is sized for.
     private var sizedFor: CallWindowSize?
     /// The layout whose frame the panel has: the video or the audio window's; the ended window keeps the one it ended in.
     private var framedAs: CallLayout?

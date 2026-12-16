@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct MentionedPeopleTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!mentions:example.org")
 
     /// Alice's message mentions Dana by a percent-encoded matrix.to link, Gus by a `matrix:u/` link and Frank in

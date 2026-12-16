@@ -39,9 +39,7 @@ package struct ServerOrderedBatch: Sendable, Equatable {
 
 /// One event of a batch with the columns its `event` row stores (DC 3.3).
 package struct BatchEvent: Sendable, Equatable {
-    /// The event ID.
     package let id: EventId
-    /// The sender.
     package let sender: UserId
     /// The outer type (`m.room.encrypted` until EI decrypts).
     package let type: EventType

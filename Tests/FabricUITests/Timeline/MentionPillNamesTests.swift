@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MentionPillNamesTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!pills:example.org")
 
     /// Alice's message mentions Dana, whom this Mac knows only from a page of history, and Erin, whom it knows nothing

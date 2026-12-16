@@ -71,11 +71,8 @@ package enum LoopbackFetch: Sendable, Equatable {
 
 /// One answer, as the server wrote it.
 package struct LoopbackAnswer: Sendable, Equatable {
-    /// The status code.
     package let status: Int
-    /// The header fields.
     package let headerFields: [String: String]
-    /// The body.
     package let body: Data
 
     /// The header field `name`, compared without regard to case.

@@ -728,7 +728,6 @@ extension AppScene {
 /// read, where its kind, name, Find and More stand, and which of its parts a person can press.
 @MainActor
 private struct HeaderFrame: Equatable {
-    /// The conversation the header shows.
     let conversation: String
     /// Its name.
     let name: String
@@ -738,9 +737,7 @@ private struct HeaderFrame: Equatable {
     let titleStart: CGFloat
     /// Where the name starts.
     let nameStart: CGFloat
-    /// Find's frame.
     let find: CGRect
-    /// More's frame.
     let more: CGRect
     /// The parts that show and take a press.
     let pressable: Set<String>

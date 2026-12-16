@@ -13,7 +13,6 @@ open class CallPreviewTileView: ProgrammaticView {
     package let sharingCapsule: NSTextField?
     /// The capsule's fill.
     private let sharingFill: NSView?
-    /// The picture.
     private var picture: NSView?
     /// The layer of a camera preview, when the picture is one.
     private var pictureLayer: CALayer?

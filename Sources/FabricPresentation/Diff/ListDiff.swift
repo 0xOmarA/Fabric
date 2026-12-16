@@ -20,7 +20,6 @@ nonisolated package struct ListDiff: Sendable, Equatable {
     /// Positions in the new list of kept items whose content changed, ascending.
     package let updates: [Int]
 
-    /// A diff from its parts.
     package init(removals: [Int], insertions: [Int], moves: [ListMove], updates: [Int]) {
         self.removals = removals
         self.insertions = insertions

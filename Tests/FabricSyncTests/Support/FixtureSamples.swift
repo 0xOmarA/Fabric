@@ -67,7 +67,6 @@ enum FixtureSamples {
         }
     }
 
-    /// The lines of the inbox fixture.
     static func inboxLines(_ inbox: InboxWriter) async throws -> [String] {
         try await inbox.entries(limit: 10).map { entry in
             switch entry {
@@ -164,7 +163,6 @@ enum FixtureSamples {
         }
     }
 
-    /// The stream position as text.
     private static func positionLine(_ position: StoredStreamPosition) -> String {
         switch position {
         case .notStarted:
@@ -241,7 +239,6 @@ enum FixtureSamples {
 enum SampleScalarQuery: StoreQuery, CoreStatement {
     /// `store_meta.lifecycle`.
     case lifecycle
-    /// The number of intents.
     case intents
     /// The sample job mark's priority.
     case jobMark
@@ -253,7 +250,6 @@ enum SampleScalarQuery: StoreQuery, CoreStatement {
     /// The integer.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .lifecycle: "SELECT lifecycle FROM store_meta WHERE id = 1"
@@ -274,7 +270,6 @@ private let sampleQuarantineQuery: some StoreQuery<NoBindings, String> = CoreMod
     """
 )
 
-/// Text samples.
 enum SampleTextQuery: StoreQuery, DataCoreStatement {
     /// The store identity.
     case identity
@@ -283,10 +278,8 @@ enum SampleTextQuery: StoreQuery, DataCoreStatement {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The text.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .identity: "SELECT 'user ' || user_nid || ' device ' || device_id FROM store_identity WHERE id = 1"
@@ -295,7 +288,6 @@ enum SampleTextQuery: StoreQuery, DataCoreStatement {
     }
 }
 
-/// Search samples.
 enum SampleSearchQuery: StoreQuery, SearchStatement {
     /// The documents matching the sample token.
     case tokenMatch
@@ -307,7 +299,6 @@ enum SampleSearchQuery: StoreQuery, SearchStatement {
     /// The integer.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .tokenMatch: "SELECT rowid FROM search_fts WHERE search_fts MATCH 'tokalpha'"
@@ -333,10 +324,8 @@ enum SampleCountQuery: StoreQuery, SyncStatement, CaseIterable {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .items: "SELECT count(*) FROM timeline_item"
@@ -359,7 +348,6 @@ enum SampleBoundWaitQuery: StoreQuery {
     /// The wait in milliseconds, or `none`.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT CASE WHEN waited_ms IS NULL THEN 'none' ELSE CAST(waited_ms AS TEXT) END

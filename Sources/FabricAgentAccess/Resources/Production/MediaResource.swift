@@ -4,9 +4,7 @@
 /// was issued to, for an hour of one agent start; each read resolves the message again under the grant now, so a
 /// deleted message or a conversation the grant hides reads like an unknown resource. Nothing changes it.
 enum MediaResource: AccessResource {
-    /// The template.
     static let template: StaticString = "fabric://media/{handle}"
-    /// The title.
     static let title: StaticString = "Attachment"
     /// The media's own type.
     static let mimeType = ResourceMIMEType.media

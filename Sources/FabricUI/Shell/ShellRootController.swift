@@ -27,13 +27,9 @@ package final class ShellRootController: ProgrammaticViewController {
     package let fieldState: FieldState
     /// The field, the window's root view.
     package let field: FieldView
-    /// The rail.
     package let rail = RailView()
-    /// The list pane.
     package let listPane: ListPaneController
-    /// The conversation card.
     package let conversationCard: CardHostController
-    /// The right card.
     package let rightCard: CardHostController
     /// The split view of the list pane and the two cards.
     package let split: MainSplitViewController
@@ -96,7 +92,6 @@ package final class ShellRootController: ProgrammaticViewController {
     package var footBandExitStart: CFTimeInterval? {
         footBandExit?.start
     }
-    /// The foot banner's height.
     package static var footBannerHeight: CGFloat {
         NotificationsBannerView.height
     }
@@ -402,9 +397,7 @@ nonisolated package struct CardInsets: Sendable, Hashable {
 /// A split item's controller that draws one floating card (C30) and puts its content controller's view in the card's
 /// surface. The space around the card is clear, so the field shows in the gutters.
 package final class CardHostController: ProgrammaticViewController {
-    /// The card.
     package let card: FloatingCardView
-    /// The card's content.
     package let content: NSViewController
     /// The card's insets inside the item.
     package var insets = CardInsets(leading: 8, trailing: 8) {
@@ -469,7 +462,6 @@ package final class CardHostController: ProgrammaticViewController {
 nonisolated package struct CardContentInset: Sendable, Hashable {
     /// From the leading edge.
     package var leading: CGFloat = 0
-    /// From the top.
     package var top: CGFloat = 0
     /// How far the content runs on under the card's trailing rim, where the card clips it.
     package var underTrailingRim: CGFloat = 0
@@ -496,7 +488,6 @@ nonisolated package struct CardContentInset: Sendable, Hashable {
 package final class ListPaneController: ProgrammaticViewController {
     /// The content: the account's list, a form or a status line.
     package let content: NSViewController
-    /// The wash.
     package let wash: ListWashView
     /// The content's clip, in the pane's corner shape.
     package let clip = SidebarFrameClip()

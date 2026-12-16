@@ -22,17 +22,14 @@ import FabricTestTime
 /// rotates his Megolm session (its new room key goes to her device over his Olm session) and sends into both rooms,
 /// then let go, so the room key and both messages arrive in one batch of whichever member owns the account.
 struct HostPair: Sendable {
-    /// The rig.
     let rig: HostRig
     /// The agent member that owned Alice's account first.
     let agent: RigHost
-    /// Alice's account.
     let alice: RigAccount
     /// Bob, the other member of both rooms.
     let bob: InProcessPeer
     /// The encrypted direct chat.
     let direct: RoomId
-    /// The plain room.
     let plain: RoomId
     /// The agent's generation of the account.
     let first: Int64
@@ -312,7 +309,6 @@ enum LastPassHandover: String, Sendable, CaseIterable, RawValueTestArgument {
 struct Ownership: Sendable {
     /// The member.
     let host: RigHost
-    /// Its generation of the account.
     let generation: Int64
 }
 

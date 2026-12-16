@@ -6,11 +6,9 @@ package import Foundation
 /// name, at most two, the second ending in an ellipsis, with the hairline under it. With no preview the row is 68 pt
 /// and its name is centred on the avatar.
 nonisolated package enum StandardRowGeometry {
-    /// The avatar's side.
     package static let avatarSide: CGFloat = 36
     /// The avatar from the leading edge.
     package static let leading: CGFloat = 16
-    /// The avatar from the row's top.
     package static let avatarTop: CGFloat = 16
     /// The text from the leading edge: 8 pt after the avatar.
     package static let textX: CGFloat = leading + avatarSide + 8

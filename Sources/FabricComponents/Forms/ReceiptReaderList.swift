@@ -49,7 +49,6 @@ package enum ReceiptReaderList {
 
     /// Return and Enter in the receipt table open the selected person's profile.
     package final class ReceiptReaderTable: NSTableView {
-        /// Opens the given reader.
         package var onOpen: ((Int) -> Void)?
 
         /// Preserves native list movement and routes only a focused reader's activation.

@@ -26,7 +26,6 @@ package enum MentionExtractor {
         /// Rooms named by room or message pills so far, in order.
         var rooms: [RoomOrAlias] = []
 
-        /// Visits blocks.
         mutating func visit(_ blocks: [RichBlock]) {
             for block in blocks {
                 switch block {
@@ -50,7 +49,6 @@ package enum MentionExtractor {
             }
         }
 
-        /// Visits inlines.
         mutating func visit(_ inlines: [RichInline]) {
             for inline in inlines {
                 switch inline {
@@ -75,7 +73,6 @@ package enum MentionExtractor {
     }
 }
 
-/// The mentions a document makes.
 package struct DocumentMentions: Sendable, Hashable {
     /// Mentioned users, in order of first appearance.
     package let users: [UserId]

@@ -181,7 +181,6 @@ private final class OwnershipStates: Sendable {
 
 /// A count shared with the task that reads a coordinator's changes.
 private final class OwnedCount: Sendable {
-    /// The count.
     let count = Mutex(0)
 }
 

@@ -28,7 +28,6 @@ enum StringsFixtures {
     /// The base strings file the generator reads.
     static let baseStrings: URL = repositoryRoot.appending(path: "Localization/en.strings")
 
-    /// The generator script.
     static let generator: URL = repositoryRoot.appending(path: "scripts/gen-strings.rb")
 
     /// The system Ruby that runs the generator.

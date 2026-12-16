@@ -180,7 +180,6 @@ extension SignInFlows {
 
 /// How a soft-logged-out account re-authenticates; every method is constrained to the account's device.
 package enum ReauthMethod: Sendable, Equatable {
-    /// The account password.
     case password(Passphrase)
     /// The homeserver's single sign-on.
     case sso(SSOProvider)

@@ -40,7 +40,6 @@ struct LedgerView: Sendable {
         return candidates[room]?.first { $0.event == nid }
     }
 
-    /// The number of candidates of `event` in `room`.
     func candidateCount(_ room: RoomId, _ event: EventId) -> Int {
         guard let nid = nids[event] else {
             return 0
@@ -95,7 +94,6 @@ struct LedgerView: Sendable {
         }
     }
 
-    /// The gap-work rows of `room`.
     func gapWork(of room: RoomId) -> [LedgerGapWork] {
         guard let nid = rooms[room] else {
             return []

@@ -275,7 +275,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         }
     }
 
-    /// The Keychain namespace.
     package var namespace: KeychainNamespace {
         switch keychain {
         case .channel: .channel(BuildIdentity.channel)
@@ -410,7 +409,6 @@ nonisolated package enum AppBrowser: Sendable, Equatable {
 
 /// The call a suite bundle places by itself (ES-S5), so the `gui` check needs no click.
 nonisolated package enum SuiteCallChoice: Sendable, Equatable {
-    /// None.
     case none
     /// A voice call in this room, to its other member.
     case voice(room: RoomId)
@@ -508,7 +506,6 @@ nonisolated package enum SuiteTrust {
 
 /// The self-test a suite bundle runs instead of the UI (ES-S2; CR-W12-88).
 nonisolated package enum SelfTestChoice: Sendable, Equatable {
-    /// None.
     case none
     /// Create an `RTCPeerConnectionFactory` and a peer connection, report, exit.
     case webrtc

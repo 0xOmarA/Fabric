@@ -89,7 +89,6 @@ private let listedRoomsProbe: some StoreQuery<NoBindings, ListedRoomRow> = SyncM
 
 /// One listed room's integer.
 struct ListedRoomRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
 
     /// Decodes column 0.

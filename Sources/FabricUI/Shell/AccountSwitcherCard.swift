@@ -7,9 +7,7 @@ internal import FabricTextLayout
 package struct AccountSwitcherEntry {
     /// The account's tile, as the rail draws it.
     package let tile: NSImage
-    /// The account's name.
     package let name: String
-    /// The account's server.
     package let server: String
     /// The keys that switch to it, as a menu writes them, or nil.
     package let keys: String?
@@ -18,7 +16,6 @@ package struct AccountSwitcherEntry {
     /// Switches the window to it.
     package let choose: @MainActor () -> Void
 
-    /// An account's entry.
     package init(tile: NSImage, name: String, server: String, keys: String?, isShown: Bool, choose: @escaping @MainActor () -> Void) {
         self.tile = tile
         self.name = name
@@ -40,7 +37,6 @@ package final class AccountSwitcherCard: NSViewController {
     /// A row's height, Slack's.
     static let rowHeight: CGFloat = 52
 
-    /// The accounts.
     private let entries: [AccountSwitcherEntry]
     /// The last row's title.
     private let addTitle: String
@@ -63,7 +59,6 @@ package final class AccountSwitcherCard: NSViewController {
         fatalError("init(coder:) is unavailable")
     }
 
-    /// The card's height for `rows` rows.
     package static func height(rows: Int) -> CGFloat {
         padding * 2 + rowHeight * CGFloat(rows)
     }
@@ -100,7 +95,6 @@ package final class AccountSwitcherCard: NSViewController {
 package final class AccountSwitcherRowView: NSView {
     /// What a row shows.
     enum Content {
-        /// An account.
         case account(AccountSwitcherEntry)
         /// The Add account row and its title.
         case add(String)
@@ -255,7 +249,6 @@ package final class AccountSwitcherRowView: NSView {
         ring.stroke()
     }
 
-    /// The width `text` takes in `font`.
     private static func width(of text: String, _ font: NSFont) -> CGFloat {
         ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }

@@ -44,7 +44,6 @@ package struct HostWindowReader: NSViewRepresentable {
     /// Where the view notes itself.
     let host: HostWindow
 
-    /// A reader for `host`.
     package init(host: HostWindow) {
         self.host = host
     }

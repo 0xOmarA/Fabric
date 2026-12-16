@@ -348,7 +348,6 @@ private struct DialogSheetRender {
     let window: NSWindow
     /// What the renderer wrote.
     let output: RenderOutput
-    /// The page's title.
     let title: String
     /// A sentence the page must draw.
     let said: String

@@ -13,7 +13,6 @@ internal import FabricSync
 struct LedgerEvaluation {
     /// How the event was read.
     let form: EvaluatedForm
-    /// The push decision.
     let push: PushDecision
     /// What the ledger does with the event beyond its push decision.
     let role: EventRole
@@ -149,7 +148,6 @@ enum EventRole: Sendable, Equatable {
 
 /// An event ready for the evaluator.
 private struct ReadableEvent {
-    /// The event.
     let pushable: PushableEvent
     /// How it was read.
     let form: EvaluatedForm
@@ -220,7 +218,6 @@ enum OwnJoinClassifier {
 
 /// What an own join event placed in main is (PN 5.1 `OwnJoinKind`).
 enum OwnJoin: Sendable, Equatable {
-    /// The transition into `join`.
     case transition
     /// A profile change while joined.
     case profileChange

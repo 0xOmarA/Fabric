@@ -28,7 +28,6 @@ package struct ThreepidResetEmulation: Sendable, Equatable {
         case pending
     }
 
-    /// The medium.
     package let medium: Medium
     /// The email address or the phone number (as the request's `phone_number`) the account holds.
     package let address: String

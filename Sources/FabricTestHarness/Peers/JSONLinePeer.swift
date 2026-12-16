@@ -255,7 +255,6 @@ package final class JSONLinePeer: Sendable {
     private struct HostedClosing: Sendable {
         /// The peer being closed.
         let peer: JSONLinePeer
-        /// Its channel.
         let channel: HostedChannel
         /// The id of the `close_peer` line.
         let identifier: Int
@@ -294,7 +293,6 @@ package final class JSONLinePeer: Sendable {
 package struct PeerEvent: Sendable {
     /// The event name, such as `room_message`.
     package let name: String
-    /// The event's `data` object.
     package let data: JSONView
 
     /// An event from its name and data: a counterpart's line as parsed here, or an in-process host's event (the
@@ -314,7 +312,6 @@ final class HostedChannel: Sendable {
     /// Whether the peer is open, being closed, or closed.
     private let state = Mutex(ChannelState.open)
 
-    /// The channel of the peer `name` on `host`.
     init(host: PeerHost, name: String) {
         self.host = host
         self.name = name

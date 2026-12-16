@@ -37,7 +37,6 @@ package enum LedgerInspection {
         try snapshot.query(inspectGapWorkQuery, NoBindings()).map(LedgerGapWork.init)
     }
 
-    /// A room's summary row.
     package static func summary(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LedgerSummary? {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
@@ -45,7 +44,6 @@ package enum LedgerInspection {
         return try snapshot.query(EpisodeSQL.roomSummary, nid).first.map(LedgerSummary.init)
     }
 
-    /// A room's horizon.
     package static func horizon(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LedgerHorizon? {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
@@ -53,12 +51,10 @@ package enum LedgerInspection {
         return try snapshot.query(LedgerStateSQL.roomHorizon, nid).first.map(LedgerHorizon.init)
     }
 
-    /// An alert's row.
     package static func alert(_ key: AlertKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LedgerAlert? {
         try snapshot.query(RingAlertSQL.alertByKey, key.bytes).first.map(LedgerAlert.init)
     }
 
-    /// A call's ring row.
     package static func ring(room: RoomId, callId: String, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LedgerRing? {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
@@ -88,7 +84,6 @@ package enum LedgerInspection {
 
 /// One candidate as the inspection shows it.
 package struct LedgerCandidate: Sendable, Equatable {
-    /// The room.
     package let room: RoomNid
     /// The event, for timeline candidates.
     package let event: EventNid?
@@ -102,11 +97,9 @@ package struct LedgerCandidate: Sendable, Equatable {
     package let arrival: ArrivalClass
     /// Its catch-up episode.
     package let episode: Int64?
-    /// Its state.
     package let state: CandidateState
     /// The summary generation counting it.
     package let summaryGeneration: Int64?
-    /// The commit that created it.
     package let arrivalCommit: Int64
 
     /// The view of a row.
@@ -126,7 +119,6 @@ package struct LedgerCandidate: Sendable, Equatable {
 
 /// One episode as the inspection shows it.
 package struct LedgerEpisode: Sendable, Equatable {
-    /// The episode.
     package let id: Int64
     /// The request's position digest.
     package let digest: [UInt8]
@@ -149,17 +141,12 @@ package struct LedgerEpisode: Sendable, Equatable {
 
 /// One gap-work row as the inspection shows it.
 package struct LedgerGapWork: Sendable, Equatable {
-    /// The intent's ID.
     package let intent: IntentID
-    /// The room.
     package let room: RoomNid
-    /// The gap.
     package let gap: GapID
     /// The priority.
     package let priority: GapPriority
-    /// Pages done.
     package let pagesDone: Int64
-    /// The episode.
     package let episode: Int64?
 
     /// The view of a row.
@@ -183,7 +170,6 @@ package struct LedgerSummary: Sendable, Equatable {
     package let highlights: Int64
     /// "More messages".
     package let more: MoreMessages
-    /// Its state.
     package let state: SummaryState
 
     /// The view of a row.
@@ -217,7 +203,6 @@ package struct LedgerHorizon: Sendable, Equatable {
 package struct LedgerAlert: Sendable, Equatable {
     /// The current generation.
     package let generation: Int64
-    /// Its state.
     package let state: AlertState
     /// When it was presented on the homeserver's clock.
     package let shownAt: ServerInstant
@@ -232,11 +217,9 @@ package struct LedgerAlert: Sendable, Equatable {
 
 /// A ring as the inspection shows it.
 package struct LedgerRing: Sendable, Equatable {
-    /// The invite.
     package let invite: EventNid
     /// The ring's end on the homeserver's clock, when known.
     package let endsAt: ServerInstant?
-    /// Its state.
     package let state: RingState
     /// How it ended.
     package let outcome: RingOutcome?
@@ -253,7 +236,6 @@ package struct LedgerRing: Sendable, Equatable {
     }
 }
 
-/// Reads a room's candidates.
 private let inspectCandidatesQuery: some StoreQuery<RoomNid, CandidateRow> = NotifyModule.query(
     """
     SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,

@@ -24,13 +24,11 @@ package final class SearchFacetPopover: FlippedProgrammaticView, NSSearchFieldDe
     package static let field = (height: CGFloat(32), top: CGFloat(16), side: CGFloat(20))
     /// Where a row's checkbox, picture and name start, and the picture's side.
     package static let row = (checkbox: CGFloat(24), picture: CGFloat(47), pictureSide: CGFloat(20), name: CGFloat(74))
-    /// The most rows shown.
     package static let mostRows = 10
     /// What it chooses.
     package let facet: SearchFilterFacet
     /// The modifier its rows write.
     package let modifier: SearchModifier
-    /// The search field.
     package let field: NSTextField = MemberLookupField(
         editorFont: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
         palette: { appearance in
@@ -318,7 +316,6 @@ package final class SearchFacetRow: FlippedProgrammaticView {
     package let value: SearchFacetValue
     /// The checkbox, named by the value.
     package let checkbox: NSButton
-    /// The picture.
     private let picture: NSView
     /// The displayed option name, separate from the checkbox's spoken name.
     private let name: SetupFormLabel
@@ -402,7 +399,6 @@ package final class SearchFacetRow: FlippedProgrammaticView {
         needsLayout = true
     }
 
-    /// The checkbox changed.
     @objc private func checkboxChanged(_ sender: NSButton) {
         toggled(value.value, sender.state == .on)
     }

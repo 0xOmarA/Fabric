@@ -178,9 +178,7 @@ enum JournalStatus: Sendable, Equatable {
 
 /// A recovery key an ended operation keeps until the person confirms they saved it.
 struct KeptKey: Sendable {
-    /// The operation that made it.
     let operation: IntentID
-    /// The key.
     let key: SecretStorageKey
 }
 

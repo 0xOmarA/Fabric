@@ -44,7 +44,6 @@ package struct RegistrationOffer: Sendable, Equatable {
     /// The flows, in the server's order; never empty.
     package let flows: [UIAFlow]
 
-    /// An offer of `flows`.
     package init(flows: [UIAFlow]) {
         self.flows = flows
     }

@@ -6,14 +6,12 @@ internal import FabricSync
 /// stripped state, so the journal row has no stored event; a row with one counts when the event's membership is
 /// `invite`. `new_direct_chat` refines it for a first contact's direct invitation.
 package enum InviteEvent: AccessEventKind {
-    /// The payload.
     package struct Payload: ToolOutput {
         /// Who sent it.
         package let inviter: UserId?
         /// Whether it is an invitation to a direct chat.
         package let isDirect: Bool
 
-        /// The shape.
         package static let shape = ObjectShape(
             Payload.init(inviter:isDirect:), Field("inviter", \.inviter, doc: "Who invited the user."),
             Field("is_direct", \.isDirect, doc: "Whether it is an invitation to a direct chat."))

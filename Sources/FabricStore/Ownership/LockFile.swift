@@ -165,7 +165,6 @@ enum LockFile {
         }
     }
 
-    /// The holder record in the file at `path`.
     static func readRecord(_ path: String) -> HolderRecord {
         guard let data = FileManager.default.contents(atPath: path),
             let identity = HolderIdentity(encoded: String(decoding: data, as: UTF8.self))

@@ -88,9 +88,7 @@ nonisolated package enum ThemeContrast {
 
     /// One palette's colours over Fabric's own.
     private struct Colours {
-        /// The palette.
         let palette: ThemePalette
-        /// Its appearance.
         let appearance: DesignAppearance
 
         /// The colour of `role`: the palette's, else Fabric's.

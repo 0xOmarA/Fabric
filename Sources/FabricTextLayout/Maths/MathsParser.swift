@@ -32,7 +32,6 @@ struct MathsParser: Sendable {
         characters = Array(source)
     }
 
-    /// The maths list of `source`.
     static func parse(_ source: String) throws(MathsParseError) -> MathsList {
         guard source.count <= maximumLength else {
             throw .tooLong
@@ -588,7 +587,6 @@ struct MathsParser: Sendable {
         "displaystyle": .display, "textstyle": .text, "scriptstyle": .script, "scriptscriptstyle": .scriptScript,
     ]
 
-    /// The accent commands.
     private static let accents: [String: MathsAccent] = [
         "hat": .hat, "widehat": .wideHat, "check": .check, "tilde": .tilde, "widetilde": .wideTilde, "acute": .acute,
         "grave": .grave, "dot": .dot, "ddot": .doubleDot, "breve": .breve, "bar": .bar, "vec": .vector, "mathring": .ring,
@@ -685,7 +683,6 @@ indirect enum MathsListContext: Sendable {
     case rightIn(parent: MathsListContext)
     /// A single-token argument, inside `parent`.
     case argumentIn(parent: MathsListContext)
-    /// A cell of an environment.
     case cell(environment: String, alphabet: MathsAlphabet)
     /// A list whose letters take `alphabet`, inside `parent`.
     case alphabet(MathsAlphabet, parent: MathsListContext)
@@ -764,9 +761,7 @@ enum MathsListEnd: Sendable {
 
 /// A parsed list and what ended it.
 struct ParsedList: Sendable {
-    /// The list.
     let list: MathsList
-    /// Its end.
     let end: MathsListEnd
 }
 
@@ -780,9 +775,7 @@ enum MathsScriptKind: Sendable {
 
 /// How an environment is set.
 struct MathsEnvironmentShape: Sendable {
-    /// Its columns.
     let columns: MathsEnvironmentColumns
-    /// Its cells' style.
     let cellStyle: MathsArrayCellStyle
     /// The space between its columns.
     let spacing: MathsColumnSpacing

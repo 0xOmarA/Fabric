@@ -46,11 +46,9 @@ nonisolated package enum MediaViewerMetrics {
     static let toolTrailing: CGFloat = 12
     /// Between neighbouring tools.
     static let toolGap: CGFloat = 12
-    /// Height of the zoom group.
     static let zoomHeight: CGFloat = 32
     /// The zoom group's inset from the panel's bottom.
     static let zoomBottom: CGFloat = 10
-    /// Width of a zoom step button.
     static let zoomStepWidth: CGFloat = 35
     /// Width of the zoom slider.
     static let sliderWidth: CGFloat = 54

@@ -78,7 +78,6 @@ struct InlineCodeAttributesTests {
     struct Example: Sendable {
         /// The message's formatted body.
         let html: String
-        /// The text width.
         let width: Int
         /// Whether the code itself must span more than one line.
         let wrapsCode: Bool

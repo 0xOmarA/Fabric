@@ -23,7 +23,6 @@ struct SendRequests {
     /// The dependencies.
     let context: SendContext
 
-    /// Performs `step`.
     func perform(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         switch step {
         case .fetchEncryptionState: return try await encryptionState(payload, trace: trace)

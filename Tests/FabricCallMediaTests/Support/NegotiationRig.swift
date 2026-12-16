@@ -20,9 +20,7 @@ import Synchronization
 /// advances (`advance(_:)`), the engine's samplers and synthetic frames on another that never moves, so no frame is
 /// generated and no sample taken; ICE and DTLS run on the loopback interface in WebRTC's and aiortc's own threads.
 struct NegotiationRig {
-    /// Fabric's account.
     static let fabricUser = "@fabric:fabric.test"
-    /// The peer's account.
     static let peerUser = "@aiortc:fabric.test"
     /// The room of every call.
     static let roomText = "!negotiate:fabric.test"
@@ -33,13 +31,11 @@ struct NegotiationRig {
     let time: ManualTimeSource
     /// The engine under test.
     let engine: WebRTCCallEngine
-    /// The session registry over it.
     let registry: CallSessionRegistry
     /// Fabric's signalling path to the peer.
     let sender: PeerSignalSender
     /// The aiortc call peer.
     let peer: LinePeer
-    /// The room.
     let room: RoomId
     /// The room's session as the registry published it, and the waits for it.
     let sessions: SessionLog
@@ -223,36 +219,30 @@ struct ScreenStandInEngine: CallMediaEngine {
     /// What a screen captures.
     let screen: ScreenStandIn
 
-    /// The engine's `prepare`.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         try await base.prepare(request)
     }
 
-    /// The engine's `makeOffer`.
     func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
         try await base.makeOffer(session, restart)
     }
 
-    /// The engine's `answer`.
     func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
         try await base.answer(session, offer)
     }
 
-    /// The engine's `accept`.
     func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {
         try await base.accept(session, answer)
     }
 
-    /// The engine's `setHold`.
     func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
         await base.setHold(session, change)
     }
 
-    /// The engine's `setIceServers`.
     func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async {
         await base.setIceServers(session, servers)
     }
@@ -267,47 +257,38 @@ struct ScreenStandInEngine: CallMediaEngine {
         }
     }
 
-    /// The engine's `removeVideo`.
     func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {
         await base.removeVideo(session, stream)
     }
 
-    /// The engine's `rollback`.
     func rollback(_ session: MediaSessionID) async {
         await base.rollback(session)
     }
 
-    /// The engine's `addRemote`.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {
         await base.addRemote(session, candidates)
     }
 
-    /// The engine's `setMute`.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {
         await base.setMute(session, track, state)
     }
 
-    /// The engine's `sendTone`.
     func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {
         await base.sendTone(session, tone)
     }
 
-    /// The engine's `shareScreen`.
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
         try await base.shareScreen(session, selection)
     }
 
-    /// The engine's `describeRemoteStreams`.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
         await base.describeRemoteStreams(session, description)
     }
 
-    /// The engine's `events`.
     func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
         base.events(session)
     }
 
-    /// The engine's `end`.
     func end(_ session: MediaSessionID) async {
         await base.end(session)
     }
@@ -422,9 +403,7 @@ final class PeerSignalSender: CallSignalSender {
 
 /// One event Fabric submitted.
 struct SubmittedSignal: Sendable {
-    /// The event type.
     let type: String
-    /// The content.
     let content: JSONValue
 }
 
@@ -444,7 +423,6 @@ private struct DeliveryState: Sendable {
 
 /// A test waiting for `count` deliveries of `type`.
 private struct DeliveryWaiter: Sendable {
-    /// The event type.
     let type: String
     /// The deliveries it waits for.
     let count: Int
@@ -770,7 +748,6 @@ private enum Wake {
     case signal(JSONView)
     /// A wait for an event.
     case event(CheckedContinuation<JSONView, any Error>, JSONView)
-    /// A command's answer.
     case answer(CheckedContinuation<JSONView, any Error>, JSONView)
 }
 
@@ -804,15 +781,12 @@ private struct LineState: Sendable {
 
 /// One event line.
 private struct LineEvent: Sendable {
-    /// The event name.
     let name: String
-    /// Its data.
     let data: JSONView
 }
 
 /// A wait for an event.
 private struct EventWaiter: Sendable {
-    /// The event name.
     let name: String
     /// What its data must satisfy.
     let predicate: @Sendable (JSONView) -> Bool

@@ -48,7 +48,6 @@ extension ConstraintKind {
 }
 
 extension StoredValueKind {
-    /// The kind of a SQLite storage class.
     init(_ storageClass: SQLiteStorageClass) {
         self =
             switch storageClass {

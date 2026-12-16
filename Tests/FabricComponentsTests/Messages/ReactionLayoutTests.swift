@@ -138,7 +138,6 @@ enum ReactionFaceState: CaseIterable, Sendable {
     case hovered
     /// The control is held inside its capsule.
     case pressed
-    /// A selected reaction from the account.
     case selected
     /// A selected reaction from the account under the pointer.
     case selectedHovered

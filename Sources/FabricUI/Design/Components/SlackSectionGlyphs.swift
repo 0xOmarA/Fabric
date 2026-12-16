@@ -4,10 +4,6 @@ package import AppKit
 /// the Channels, direct messages and Starred headings' icons, which Slack draws at 0.8 (a 16 px icon), and the + and
 /// More actions buttons' glyphs, which it draws at 0.75 (a 15 px one). Each ink's size is in those units, and
 /// `SlackGlyph.image(scale:label:)` draws it at Slack's scale.
-///
-/// ```swift
-/// icon.image = SlackGlyph.channelSection.image(scale: SlackGlyph.sectionIconScale, label: "")
-/// ```
 nonisolated extension SlackGlyph {
     /// The scale Slack draws a 20-unit section icon at, in its 16 px box.
     package static let sectionIconScale: CGFloat = 0.8

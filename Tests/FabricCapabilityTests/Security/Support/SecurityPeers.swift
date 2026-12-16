@@ -88,9 +88,7 @@ final class SecurityPeers {
 
 /// One device of a person in a security capability test: a nio client with EI's drivers, talking to tuwunel straight.
 struct SecurityPeer: Sendable {
-    /// The nio client.
     let nio: NioPeer
-    /// The server.
     let server: CapabilityServer
 
     /// The account and device it acts as.
@@ -98,12 +96,10 @@ struct SecurityPeer: Sendable {
         nio.account
     }
 
-    /// Its user.
     var user: UserId {
         nio.account.userID
     }
 
-    /// Its device.
     var device: DeviceId {
         nio.account.deviceID
     }
@@ -255,13 +251,10 @@ struct PublishedIdentity: Sendable, Equatable {
 
 /// One room event as nio received it.
 struct NioReceived: Sendable, Equatable {
-    /// The event.
     let event: EventId
-    /// Its sender.
     let sender: UserId
     /// The text nio read, when it is a message nio could read.
     let body: String?
-    /// Whether nio decrypted it.
     let decrypted: Bool
 }
 

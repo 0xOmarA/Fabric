@@ -87,7 +87,6 @@ package enum DeclaredContent: Sendable, Equatable {
 
 /// Staged ciphertext `LocationGate` read back and found free of any location.
 package struct CheckedCiphertext: Sendable, Equatable {
-    /// The staged file.
     package let staged: StagedCiphertext
 
     /// Made only by `LocationGate`.

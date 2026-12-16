@@ -49,7 +49,6 @@ nonisolated package struct RoomLink: Sendable, Hashable {
     /// What the link asks for.
     package let intent: LinkIntent
 
-    /// A link from its parts.
     package init(room: FabricAPI.RoomOrAlias, event: EventId?, via: [ServerName], intent: LinkIntent) {
         self.room = room
         self.event = event
@@ -69,11 +68,8 @@ nonisolated package enum LinkIntent: Sendable, Hashable {
 
 /// What a call notification's action asks for.
 nonisolated package enum CallAction: Sendable, Hashable {
-    /// Open the call window.
     case open
-    /// Answer the call.
     case answer
-    /// Decline the call.
     case decline
 }
 
@@ -139,29 +135,20 @@ nonisolated package enum SettingsPaneRow: Sendable, Hashable {
 
 /// Settings destinations, in navigation order where they are listed.
 nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
-    /// Notifications.
     case notifications
-    /// Appearance.
     case appearance
     /// Messages & Media.
     case messagesAndMedia
     /// Keyboard shortcut preferences.
     case shortcuts
-    /// Calls.
     case calls
     /// Privacy & Security.
     case privacyAndSecurity
-    /// Agents.
     case agents
-    /// Storage.
     case storage
-    /// Sync.
     case sync
-    /// Software Updates.
     case softwareUpdates
-    /// Advanced.
     case advanced
-    /// Accessibility.
     case accessibility
 
     /// The pane order, including Agents for tests and direct destinations.

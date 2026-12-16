@@ -23,7 +23,6 @@ enum SetDisplayName: CommandTool {
         /// The new display name.
         let displayName: NameText
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:displayName:), .account(\.account),
             Field("display_name", \.displayName, doc: "The new display name, 1 to 256 characters.", rule: .length(1...256)))
@@ -34,18 +33,15 @@ enum SetDisplayName: CommandTool {
         /// The display name.
         let displayName: NameText
 
-        /// The shape.
         static let shape = ObjectShape(Outcome.init(displayName:), Field("display_name", \.displayName, doc: "The display name now."))
     }
 
     /// The wire name.
     static let name: ToolName = "set_display_name"
-    /// The title.
     static let title: StaticString = "Set Display Name"
     /// What the model reads.
     static let description: ToolDescription =
         "Change the user's display name for an account. Returns an operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// The user's own profile.
     static let actionClass = ActionClass.profile

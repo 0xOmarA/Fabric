@@ -68,7 +68,6 @@ final class RowRedrawProbe {
         self.floats = floats
     }
 
-    /// A probe of a timeline's rows.
     convenience init(timeline: TimelineViewController, root: NSView) {
         self.init(
             table: timeline.table, root: root, overlays: [AnyHashable(TimelineRowID.readMarker)], rows: { timeline.displayed.map { AnyHashable($0.id) } },
@@ -225,7 +224,6 @@ final class RowRedrawProbe {
 struct ProbePixels {
     /// The bytes, row after row from the top.
     let bytes: Data
-    /// Bytes per row.
     let bytesPerRow: Int
     /// Bytes per pixel.
     let bytesPerPixel: Int

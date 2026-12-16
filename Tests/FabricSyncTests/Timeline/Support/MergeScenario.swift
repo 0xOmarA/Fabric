@@ -14,9 +14,7 @@ import FabricTestTime
 /// A run also reports the `MergeFeature`s it reached, read from the operations it drew and the `MergeReport`s the
 /// merges returned, so a corpus of seeds can prove which of the merge's paths it exercises.
 struct MergeScenario {
-    /// The operation mix.
     let mix: ScenarioMix
-    /// The seed.
     let seed: UInt64
     /// The number of random operations.
     let operations: Int
@@ -95,7 +93,6 @@ enum MergeStep: String, CaseIterable, Sendable {
     case backwardPage
     /// A backward page that repeats events the store already holds.
     case overlappingBackwardPage
-    /// A forward page.
     case forwardPage
     /// A `/context` response.
     case context
@@ -115,9 +112,7 @@ enum MergeSignal: String, CaseIterable, Sendable {
     case insertedInMain
     /// An event moved into main with an island the batch joined to it.
     case foldedFromIsland
-    /// An event placed in an island.
     case placedInIsland
-    /// A new gap row.
     case gapCreated
     /// An island's gap that moved into main with its island.
     case gapFoldedFromIsland
@@ -125,7 +120,6 @@ enum MergeSignal: String, CaseIterable, Sendable {
     case gapClosed
     /// Two adjacent gaps coalesced.
     case gapsCoalesced
-    /// A boundary placed.
     case boundaryPlaced
     /// The batch was proven to continue the live end.
     case liveEndContinued
@@ -180,13 +174,10 @@ enum ScenarioOperation: CustomStringConvertible {
 private struct ScenarioState {
     /// The scripted server.
     var server: ServerRoom
-    /// The reference model.
     var model = ReferenceModel()
     /// The random source.
     var random: SplitMix64
-    /// The operation mix.
     let mix: ScenarioMix
-    /// The client's sync position.
     var syncPosition: Int?
     /// The batch events of the last sync, which must be in main.
     var lastSyncEvents: [Int] = []
@@ -204,7 +195,6 @@ private struct ScenarioState {
         try TimelineFixture.createRoom(server.room, &txn)
     }
 
-    /// The next operation.
     mutating func nextOperation() -> ScenarioOperation {
         let roll = random.below(100)
         let sizes = (page: 1 + random.below(8), limit: [3, 5, 10][random.below(3)])
@@ -257,7 +247,6 @@ private struct ScenarioState {
         }
     }
 
-    /// Applies a sync response as merge `step`.
     private mutating func applySync(_ response: SyncResponse, step: MergeStep, _ txn: inout WriteTransaction) throws(StoreFailure) {
         features.formUnion(MergeFeature.of(try TimelineFixture.applySync(response, &txn), step: step))
         model.sync(response.indexes, edges: response.edges, prevBatch: response.indexes.first ?? syncPosition ?? 0, since: syncPosition)
@@ -265,7 +254,6 @@ private struct ScenarioState {
         lastSyncEvents = response.indexes
     }
 
-    /// Applies a context response as merge `step`.
     private mutating func applyContext(_ response: ContextResponse, step: MergeStep, _ txn: inout WriteTransaction) throws(StoreFailure) {
         features.formUnion(MergeFeature.of(try TimelineFixture.applyContext(response, &txn), step: step))
         model.context(response.indexes, start: response.edges.start.flatMap { ServerRoom.position(of: $0.rawValue) },
@@ -378,7 +366,6 @@ enum Fixture {
         }
     }
 
-    /// A fixture failure.
     static func failure(_ detail: String) -> StoreFailure {
         .constraint(ConstraintName(kind: .storeInvariant, detail: detail))
     }

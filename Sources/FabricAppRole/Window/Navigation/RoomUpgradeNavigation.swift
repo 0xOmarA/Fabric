@@ -27,13 +27,10 @@ internal import os
 nonisolated package struct RoomUpgradeNavigation: Sendable {
     /// The directory reader of the account's device: the successor's summary and a guest's state read.
     private let directory: DirectoryReader
-    /// The account's user.
     private let user: UserId
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
-    /// The account's commands.
     private let commands: any CommandSubmitter
 
     /// Navigation of the account of `user`, reading through `directory` and `readers`, joining through `commands` and
@@ -240,7 +237,6 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
 
 /// Which of a restricted successor's allowed rooms the user is in, and which the store can name.
 nonisolated private struct AllowedRoomStanding: Sendable {
-    /// Joined.
     let joined: Set<RoomId>
     /// Summarised.
     let named: Set<RoomId>
@@ -286,7 +282,6 @@ nonisolated package enum PredecessorOffer: Sendable, Equatable {
 
 /// Why the details offer no way into the conversation a room replaced.
 nonisolated package enum PredecessorRefusal: Sendable, Equatable {
-    /// The user is banned from it.
     case banned
     /// Only an invitation (or an accepted request) lets the user in.
     case needsInvitation

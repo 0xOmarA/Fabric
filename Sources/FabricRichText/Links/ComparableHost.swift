@@ -177,24 +177,17 @@ nonisolated package struct ComparableHost: Sendable, Hashable {
 nonisolated private enum HostScript: Hashable {
     /// Digits and the hyphen, which belong to every script.
     case common
-    /// Latin.
     case latin
-    /// Greek.
     case greek
-    /// Cyrillic.
     case cyrillic
-    /// Armenian.
     case armenian
-    /// Hebrew.
     case hebrew
-    /// Arabic.
     case arabic
     /// Han, Hiragana, Katakana, Bopomofo and Hangul.
     case eastAsian
     /// Another script, by its 256-code-point block.
     case other(UInt32)
 
-    /// The script of `scalar`.
     init?(_ scalar: Unicode.Scalar) {
         let value = scalar.value
         switch value {
@@ -333,7 +326,6 @@ nonisolated package enum Punycode {
         }
     }
 
-    /// The Punycode character of a digit value.
     private static func character(of digit: Int) -> UInt8 {
         digit < 26 ? UInt8(ascii: "a") + UInt8(digit) : UInt8(ascii: "0") + UInt8(digit - 26)
     }

@@ -12,9 +12,7 @@ package final class CallBandView: ProgrammaticView {
         case darkLeading
     }
 
-    /// The band's shade.
     let shade: Shade
-    /// The gradient.
     private let gradient = CAGradientLayer()
 
     /// Resolves the two colour roles of this band.

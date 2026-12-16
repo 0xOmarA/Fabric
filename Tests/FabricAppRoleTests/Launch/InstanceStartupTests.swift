@@ -200,7 +200,6 @@ struct InstanceStartupTests {
         #expect(milestones.milestones == [.activator(.signalledInBackground)])
     }
 
-    /// Whether `start` is an activator's.
     static func isActivator<Interface>(_ start: InstanceStart<Interface>) -> Bool {
         guard case .activator = start else {
             return false
@@ -228,7 +227,6 @@ final class RecordedPolicy: ActivationPolicyControl {
     /// How many times the policy was asked to turn regular once the app is active.
     private(set) var waitsForActivation = 0
 
-    /// Records `policy`.
     func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool {
         policies.append(policy)
         return true
@@ -246,7 +244,6 @@ private final class ShippingBundleMarker {}
 /// Records yields to the running UI; macOS accepts them, for the pid 4242.
 @MainActor
 final class RecordedYielder: InterfaceYielding {
-    /// The yields.
     private(set) var yields = 0
 
     private let onYield: () -> Void
@@ -255,7 +252,6 @@ final class RecordedYielder: InterfaceYielding {
         self.onYield = onYield
     }
 
-    /// Counts the yield.
     func yieldToRunningInterface() -> ActivatorOutcome {
         onYield()
         yields += 1

@@ -12,7 +12,6 @@ package import FabricStrings
 /// NSApp.mainMenu = bar.menu
 /// ```
 package enum MainMenuBuilder {
-    /// The menu bar.
     package static func build(resolver: L10nResolver = .main, bindings: ShortcutBindings = .shared) -> FabricMenuBar {
         let bar = FabricMenuBar(resolver: resolver, bindings: bindings)
         for spec in MenuLayout.menus {
@@ -124,13 +123,11 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     /// The identifier of View › Account ›.
     nonisolated package static let accountsIdentifier = NSUserInterfaceItemIdentifier("fabric.menu.accounts")
 
-    /// The menu bar.
     package let menu = NSMenu(title: "")
     /// The Services submenu (`NSApp.servicesMenu`).
     package let servicesMenu: NSMenu
     /// Conversation › Tags ›, whose items W14.4 fills from the submenu's own `menuNeedsUpdate(_:)`.
     package let tagsMenu: NSMenu
-    /// The menus by role.
     private var menus: [MenuRole: NSMenu] = [:]
     /// The subject and base title are fixed when the item is built. AppKit also validates menus on key events.
     private var gatedItems: [ObjectIdentifier: (subject: MenuBarItem, title: String)] = [:]

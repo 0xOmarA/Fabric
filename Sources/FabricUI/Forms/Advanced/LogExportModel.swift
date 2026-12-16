@@ -41,16 +41,11 @@ nonisolated package enum LogExportState: Sendable, Equatable {
 
 /// The model behind "Export Logs…" in Settings → Advanced and the File menu (ES 1.8.11, PN 1.14): the user picks a file,
 /// the log is written to it, and the export ends in a typed result, never in a spinner.
-///
-/// ```swift
-/// model.begin(chooser: PanelFileChooser(), on: window)
-/// ```
 package final class LogExportModel: StateModel<LogExportState> {
     /// How long an export may take before the form says so.
     package static let limit = Duration.seconds(300)
     /// How often the form reads how far the export has got.
     package static let readingStep = Duration.milliseconds(250)
-    /// The suggested name of the file.
     package static let suggestedName = "fabric-logs.txt"
 
     /// Writes the file.

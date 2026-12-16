@@ -205,7 +205,6 @@ struct SyncPresenceCapabilityTests {
 struct PresenceWatch {
     /// The member who watches.
     let account: TestAccount
-    /// The server.
     let server: CapabilityServer
     /// The position after the last read.
     var since: String

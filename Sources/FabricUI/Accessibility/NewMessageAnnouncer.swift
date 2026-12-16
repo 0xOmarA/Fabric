@@ -110,7 +110,6 @@ nonisolated package struct NewMessage: Sendable, Equatable {
     /// Its sender as the timeline shows them.
     package let sender: SenderLabel
 
-    /// A message from `sender`.
     package init(sender: SenderLabel) {
         self.sender = sender
     }
@@ -155,13 +154,11 @@ nonisolated private struct PendingMessages {
 nonisolated private enum LastAnnouncement {
     /// None yet.
     case never
-    /// At this instant.
     case at(ContinuousClock.Instant)
 }
 
 /// Whether a deferred announcement waits.
 nonisolated private enum DeferredAnnouncement {
-    /// None.
     case none
     /// One is scheduled.
     case scheduled

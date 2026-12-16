@@ -109,7 +109,6 @@ package final class PreparedTextCache {
 
 /// One cached prepared text with its estimated cost.
 private struct CachedPreparedText {
-    /// The text.
     let text: PreparedText
     /// Its estimated bytes.
     let cost: Int

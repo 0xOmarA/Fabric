@@ -18,7 +18,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct StickerLocationCompositionTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// Alice's message in it.
     nonisolated static let message = try! EventId("$m0-0:fabric.test")

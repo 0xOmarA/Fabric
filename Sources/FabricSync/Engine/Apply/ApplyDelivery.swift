@@ -30,7 +30,6 @@ package struct StreamResponse: Sendable, Equatable {
     package let issuedAtCommit: CommitSeq
     /// The homeserver's `Date` of the response.
     package let serverTime: Knowledge<ServerInstant>
-    /// The request's trace.
     package let trace: TraceID
     /// The response's machine receipt, stored with `nextBatch` (`MachineReceipt`, BB CR-W13-4).
     package let receipt: ReceiptStamp
@@ -77,7 +76,6 @@ package struct ResponseLedger: Sendable, Equatable {
 package struct UnitOutcome: Sendable {
     /// The ledger after the unit.
     package let ledger: ResponseLedger
-    /// Rooms quarantined by this unit.
     package let quarantined: [RoomId]
     /// What the to-device step did, when the unit carried head sections.
     package let toDevice: ToDeviceSummary?

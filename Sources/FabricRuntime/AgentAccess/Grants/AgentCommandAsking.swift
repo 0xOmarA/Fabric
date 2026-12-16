@@ -150,7 +150,6 @@ package struct AgentAskImportGate: AgentCommandGate {
 
 /// One account's sealing key as a source, for a reader that opens one account's grants.
 struct OneAccountSealing: AccountSealingSource {
-    /// The account.
     let account: AccountKey
     /// Its key.
     let sealing: any SealingKeyProvider

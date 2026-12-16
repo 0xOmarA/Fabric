@@ -26,7 +26,6 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     package var onRest: ((SenderTargetView, UserId?) -> Void)?
     /// The pointer's shape over it.
     package let pointerCursor = PointerCursor()
-    /// The cursor's tracking area.
     private var cursorTracking: NSTrackingArea?
     /// Whether a press began on it, so a release on it opens the profile.
     private var pressed = false

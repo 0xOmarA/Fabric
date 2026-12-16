@@ -19,7 +19,6 @@ package final class InputActivityMonitor {
 
     /// Called with each input event.
     private let onInput: @MainActor (NSEvent) -> Void
-    /// The installed monitor.
     private var monitor = InstalledMonitor.none
 
     /// A stopped monitor reporting to `onInput`.
@@ -57,9 +56,7 @@ package final class InputActivityMonitor {
     }
 }
 
-/// Whether a monitor is installed.
 nonisolated private enum InstalledMonitor {
-    /// None.
     case none
     /// This one, as AppKit returned it.
     case installed(Any)

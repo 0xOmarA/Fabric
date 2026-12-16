@@ -93,7 +93,6 @@ package struct SendSubmitter: Sendable {
 
 /// One submission of this process.
 struct SubmittedSend: Sendable, Equatable {
-    /// The command.
     let command: SendRoomEventCommand
     /// The order it was submitted in.
     let order: Int64

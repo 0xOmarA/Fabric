@@ -84,14 +84,12 @@ enum GatedSendStep: String, IntentStep {
 
 /// The payload of `GatedSendKind`: the room, the peers whose pins gate it and the reason it parks with.
 struct GatedSendPayload: IntentPayload {
-    /// The room.
     let room: RoomId
     /// The peers whose unsettled identity change parks it.
     let peers: [UserId]
     /// The reason it parks with: `blockedByPolicy` as DC's send, or another reason the release must leave alone.
     let reason: ParkReason
 
-    /// A payload from its parts.
     init(room: RoomId, peers: [UserId], reason: ParkReason) {
         self.room = room
         self.peers = peers

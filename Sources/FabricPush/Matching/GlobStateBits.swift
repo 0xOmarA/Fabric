@@ -4,7 +4,6 @@ protocol GlobStateBits: Sendable {
     init(width: Int)
     /// Whether no position is set.
     var isEmpty: Bool { get }
-    /// Whether `position` is set.
     func contains(_ position: Int) -> Bool
     /// The set with `position` added.
     func setting(_ position: Int) -> Self
@@ -47,7 +46,6 @@ extension UInt64: GlobStateBits {
 
 /// Any number of positions in a word array, least significant word first.
 struct WideBits: GlobStateBits {
-    /// The words.
     let words: [UInt64]
 
     /// An empty set of `width` positions.
@@ -55,7 +53,6 @@ struct WideBits: GlobStateBits {
         words = Array(repeating: 0, count: width / UInt64.bitWidth + 1)
     }
 
-    /// A set of the given words.
     private init(words: [UInt64]) {
         self.words = words
     }
@@ -63,7 +60,6 @@ struct WideBits: GlobStateBits {
     /// Whether no bit is set.
     var isEmpty: Bool { words.allSatisfy { $0 == 0 } }
 
-    /// Whether bit `position` is set.
     func contains(_ position: Int) -> Bool {
         let word = position / UInt64.bitWidth
         return words.indices.contains(word) && words[word].contains(position % UInt64.bitWidth)

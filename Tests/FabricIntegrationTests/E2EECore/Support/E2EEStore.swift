@@ -70,7 +70,6 @@ struct E2EEStore: Sendable {
 
 /// One fixed sealing key for the test store.
 final class TestSealingKey: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey
 
     /// A key derived from a fixed label.
@@ -82,7 +81,6 @@ final class TestSealingKey: SealingKeyProvider {
         self.key = key
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

@@ -60,7 +60,6 @@ package struct AccountReports: Sendable {
 
 /// Where `AccountReports` hands what it follows.
 package protocol AccountReportSink: Sendable {
-    /// An account's ownership state changed.
     func ownershipChanged(_ change: OwnershipChange) async
     /// An account's health is `snapshot.health`: shown at `open`, or changed since.
     func healthChanged(_ snapshot: HealthSnapshot) async

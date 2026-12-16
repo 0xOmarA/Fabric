@@ -67,7 +67,6 @@ nonisolated struct ComposerRun {
     let range: NSRange
     /// Its characters.
     let text: String
-    /// Its inline format.
     let format: InlineFormat
     /// The block of its paragraph and its list depth, when it carries one.
     let paragraph: ComposerParagraph?
@@ -77,11 +76,9 @@ nonisolated struct ComposerRun {
     var beforeCode: InlineFormat?
 }
 
-/// What attachment a run shows.
 nonisolated enum RunAttachment: Sendable, Hashable {
     /// None: the run is text.
     case none
-    /// A pill.
     case pill(PillValue)
     /// A custom emote.
     case emote(EmoteValue)
@@ -95,7 +92,6 @@ nonisolated enum RunAttachment: Sendable, Hashable {
 nonisolated struct PillValue: Sendable, Hashable {
     /// What the pill points at.
     let target: MentionTarget
-    /// The text it shows.
     let displayText: String
 
     /// The document inline the pill stands for.
@@ -133,7 +129,6 @@ extension AttributeScopes {
         let composerBeforeCode: ComposerBeforeCodeAttribute
     }
 
-    /// The composer's scope.
     nonisolated var composer: ComposerAttributes.Type { ComposerAttributes.self }
 }
 
@@ -155,17 +150,13 @@ nonisolated enum ComposerAttributeConversion: Error {
 nonisolated struct ComposerFontTraits: OptionSet, Sendable, Hashable {
     /// The raw bits.
     let rawValue: Int
-    /// Bold.
     static let bold = ComposerFontTraits(rawValue: 1)
-    /// Italic.
     static let italic = ComposerFontTraits(rawValue: 2)
 }
 
 /// `NSFont`, read as bold and italic traits.
 nonisolated enum ComposerFontAttribute: ObjectiveCConvertibleAttributedStringKey {
-    /// The traits.
     typealias Value = ComposerFontTraits
-    /// The font.
     typealias ObjectiveCValue = NSFont
     /// `NSFont`.
     static let name = NSAttributedString.Key.font.rawValue
@@ -205,7 +196,6 @@ nonisolated extension ComposerNumberAttribute {
 nonisolated enum ComposerUnderlineAttribute: ComposerNumberAttribute {
     /// The style bits.
     typealias Value = Int
-    /// Their number.
     typealias ObjectiveCValue = NSNumber
     /// `NSUnderline`.
     static let name = NSAttributedString.Key.underlineStyle.rawValue
@@ -215,7 +205,6 @@ nonisolated enum ComposerUnderlineAttribute: ComposerNumberAttribute {
 nonisolated enum ComposerStrikethroughAttribute: ComposerNumberAttribute {
     /// The style bits.
     typealias Value = Int
-    /// Their number.
     typealias ObjectiveCValue = NSNumber
     /// `NSStrikethrough`.
     static let name = NSAttributedString.Key.strikethroughStyle.rawValue
@@ -225,7 +214,6 @@ nonisolated enum ComposerStrikethroughAttribute: ComposerNumberAttribute {
 nonisolated enum ComposerSuperscriptAttribute: ComposerNumberAttribute {
     /// The shift: positive for superscript, negative for subscript.
     typealias Value = Int
-    /// Its number.
     typealias ObjectiveCValue = NSNumber
     /// `NSSuperScript`.
     static let name = NSAttributedString.Key.superscript.rawValue
@@ -235,7 +223,6 @@ nonisolated enum ComposerSuperscriptAttribute: ComposerNumberAttribute {
 nonisolated enum ComposerAttachmentAttribute: ObjectiveCConvertibleAttributedStringKey {
     /// The attachment's kind.
     typealias Value = RunAttachment
-    /// The attachment.
     typealias ObjectiveCValue = NSTextAttachment
     /// `NSAttachment`.
     static let name = NSAttributedString.Key.attachment.rawValue
@@ -293,12 +280,10 @@ nonisolated enum ComposerBlockAttribute: ObjectiveCConvertibleAttributedStringKe
     /// The attribute name, as `NSAttributedString.Key.composerBlock`.
     static let name = NSAttributedString.Key.composerBlock.rawValue
 
-    /// The marker of a paragraph.
     static func objectiveCValue(for value: ComposerParagraph) throws -> ComposerBlockMarker {
         ComposerBlockMarker(value)
     }
 
-    /// The paragraph of a marker.
     static func value(for object: ComposerBlockMarker) throws -> ComposerParagraph {
         object.paragraph
     }

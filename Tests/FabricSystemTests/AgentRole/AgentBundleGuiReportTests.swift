@@ -154,7 +154,6 @@ struct AgentFootprint: Sendable {
     /// loaded it.
     let mapsWebRTC: Bool
 
-    /// Measures `pid`.
     static func measure(_ pid: Int32) throws -> AgentFootprint {
         let report = try TestScratch.newFolder(named: "footprint").appending(path: "footprint.json")
         _ = try ToolRun.require("/usr/bin/footprint", ["-j", report.path(percentEncoded: false), "-v", "-f", "bytes", String(pid)])

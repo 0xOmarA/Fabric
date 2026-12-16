@@ -49,9 +49,7 @@ final class RigHost: HostEndpoint {
     let time: ManualTimeSource
     /// Its crash world, bound to the rig root.
     let scope: CrashScope
-    /// The files it holds.
     let files: MemberFiles
-    /// The rig's signal bus.
     private let bus: RigSignalBus
     /// The rig's time, told of every stimulus this member is given.
     private let timeline: RigTime
@@ -504,7 +502,6 @@ enum RigFailure: Error, Equatable {
 /// One member's exchanges at a moment (`RigHost.exchanges`): what its coordinator has on the wire and how many of its
 /// requests the rig's server holds unanswered.
 struct RigExchanges: Sendable, Equatable, CustomStringConvertible {
-    /// The member's name.
     let member: String
     /// The exchanges its coordinator has on the wire (`net.inFlight` of its census).
     let onTheWire: Int

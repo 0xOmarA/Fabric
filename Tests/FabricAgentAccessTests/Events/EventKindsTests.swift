@@ -314,7 +314,6 @@ struct EventKindsTests {
         state("m.room.member", target.rawValue, content, previous: previous)
     }
 
-    /// The parts of a state event.
     static func state(_ type: String, _ key: String, _ content: JSONObject, previous: JSONObject?) -> ArrivalEventParts {
         ArrivalEventParts(
             type: type, stateKey: key, content: .object(content), previousContent: previous.map(JSONValue.object), relation: nil, msgtype: nil, text: nil,
@@ -338,11 +337,8 @@ struct EventKindsTests {
 
 /// Alice's journal in memory, the stored events its rows name, and a hub of the production catalog over them.
 private final class EventWorld: Sendable {
-    /// The journal.
     let journal: MemoryJournal
-    /// The stored events' parts.
     let store: StoredParts
-    /// The hub.
     let hub: EventHub
 
     /// A world with an empty journal.
@@ -397,7 +393,6 @@ private final class EventWorld: Sendable {
 
 /// Stored events' parts by event, which a test writes before appending the row that names the event.
 private final class StoredParts: Sendable {
-    /// The parts.
     private let parts = Mutex<[EventId: ArrivalEventParts]>([:])
 
     /// Stores `value` as `event`'s parts.
@@ -431,12 +426,9 @@ private final class StoredParts: Sendable {
 
 /// The derivation reads over `StoredParts`.
 private struct StoredPartsReads: DerivationReads {
-    /// The account.
     let account: AccountKey
-    /// The stored parts.
     let store: StoredParts
 
-    /// The stored parts of `id`.
     func event(_ id: EventId) async throws(ToolError) -> ArrivalEventParts? {
         try store.get(id)
     }

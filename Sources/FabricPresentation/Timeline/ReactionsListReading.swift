@@ -15,7 +15,6 @@ internal import os
 /// if case .groups(let groups) = await reading.reactions(of: event) { list.show(groups) }
 /// ```
 nonisolated package struct ReactionsListReading: Sendable {
-    /// The room.
     let room: RoomId
     /// The account's own user, said as "You" by the list.
     let account: UserId
@@ -93,7 +92,6 @@ nonisolated package struct ReactionListGroup: Sendable, Equatable {
 
 /// One person who reacted with one key.
 nonisolated package struct ReactionListPerson: Sendable, Equatable {
-    /// The person.
     package let user: UserId
     /// Their name in the room, or their user ID while none is known.
     package let label: SenderLabel
@@ -137,11 +135,9 @@ nonisolated private let everyReactorQuery: some HotQuery<Int64, EveryReactorRow>
 
 /// One counted annotation.
 nonisolated struct EveryReactorRow: SQLRowDecodable, Sendable {
-    /// The grouping key.
     let groupingKey: String
     /// The key as sent.
     let key: String
-    /// The sender.
     let sender: UserId
     /// `origin_server_ts`.
     let timestamp: Int64

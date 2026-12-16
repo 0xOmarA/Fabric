@@ -115,19 +115,15 @@ package enum BundleState: Int64, PersistedCode, CaseIterable, Sendable {
 
 /// One received bundle, its file opened.
 package struct PendingBundle: Sendable, Hashable {
-    /// The room it is for.
     package let room: RoomNid
-    /// Its room's ID.
     package let roomId: RoomId
     /// The inviter who sent it.
     package let inviter: UserNid
-    /// The inviter's ID.
     package let inviterId: UserId
     /// Its `EncryptedFile` JSON, or that it was discarded.
     package let file: BundleFile
     /// When it arrived, by the homeserver's clock.
     package let receivedAt: ServerInstant
-    /// Its state.
     package let state: BundleState
 }
 
@@ -152,21 +148,15 @@ enum BundleFileForm: Int64, PersistedCode, CaseIterable, Sendable {
 
 /// One `pending_bundle` row with its file as stored.
 private struct StoredBundleRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
-    /// Its ID.
     let roomId: RoomId
-    /// The inviter.
     let inviter: UserNid
-    /// Its ID.
     let inviterId: UserId
     /// The file column as stored.
     let file: [UInt8]
     /// When it arrived.
     let receivedAt: ServerInstant
-    /// Its state.
     let state: BundleState
-    /// What `file` holds.
     let form: BundleFileForm
 
     /// Decodes `room_nid, room_id, inviter_nid, user_id, file, received_at, state, file_form`.
@@ -190,11 +180,8 @@ private struct StoredBundleRow: Sendable, SQLRowDecodable {
 
 /// One row whose file is still clear.
 private struct ClearFileRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
-    /// The inviter.
     let inviter: UserNid
-    /// The clear file.
     let file: [UInt8]
 
     /// Decodes `room_nid, inviter_nid, file`.
@@ -246,7 +233,6 @@ private let importingQuery: some StoreQuery<NoBindings, StoredBundleRow> = E2EEM
 
 /// Sets a bundle's state.
 private enum StateUpdate: E2EEStatement {
-    /// The update.
     case update
 
     /// State, room, inviter.
@@ -255,7 +241,6 @@ private enum StateUpdate: E2EEStatement {
     /// The bundle imported or expired: its file discarded with the state.
     case settle
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .update: "UPDATE pending_bundle SET state = ?1 WHERE room_nid = ?2 AND inviter_nid = ?3"

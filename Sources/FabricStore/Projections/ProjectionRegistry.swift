@@ -67,15 +67,11 @@ package struct ProjectionRegistry: Sendable {
 
 /// One registered projection with its static description read once.
 struct RegisteredProjection: Sendable {
-    /// The projection.
     let projection: any Projection
     /// Its name.
     let name: ProjectionName
-    /// Its stage.
     let stage: ProjectionStage
-    /// Its inputs.
     let inputs: Set<InputKind>
-    /// Its output kind.
     let output: InputKind
 
     /// Reads the static description of `projection`.

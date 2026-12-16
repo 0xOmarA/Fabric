@@ -19,7 +19,6 @@ enum CorpusFile {
     /// A 128-pixel sticker: one shape on a clear field.
     case sticker(seed: Int)
 
-    /// The bytes.
     func bytes() -> [UInt8] {
         switch self {
         case .photo(let seed, let width, let height): Self.picture(seed: seed, width: width, height: height, clear: false)
@@ -35,7 +34,6 @@ enum CorpusFile {
         }
     }
 
-    /// The MIME type.
     var mimeType: String {
         switch self {
         case .photo, .sticker: "image/png"
@@ -112,9 +110,7 @@ private struct CorpusShape {
 
 /// An image's size in pixels.
 struct CorpusPixelSize {
-    /// The width.
     let width: Int
-    /// The height.
     let height: Int
 }
 

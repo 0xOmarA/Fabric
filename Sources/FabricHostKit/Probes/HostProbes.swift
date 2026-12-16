@@ -190,7 +190,6 @@ enum HostProbes {
         ]
     }
 
-    /// The ownership row.
     private static func ownership(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         guard let row = try snapshot.query(ProbeSQL.ownership, NoBindings()).first else {
             return .null

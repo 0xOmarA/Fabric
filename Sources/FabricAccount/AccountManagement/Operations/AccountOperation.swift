@@ -43,7 +43,6 @@ package protocol AccountOperation: Sendable, Equatable, JSONCodable {
 }
 
 extension AccountOperation {
-    /// The attempt is the request.
     package func attempt(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(OperationAttemptFailure) {
         do {
             try await send(auth: auth, in: context, trace: trace)
@@ -118,9 +117,7 @@ package struct OperationContext: Sendable {
     package let sender: any RequestSender
     /// The account the requests are sent for.
     package let account: AccountKey
-    /// The account's user.
     package let user: UserId
-    /// The account's homeserver.
     package let homeserver: HomeserverURL
     /// The account's stored server facts.
     private let facts: any StoredServerFactsSource
@@ -149,7 +146,6 @@ package struct OperationContext: Sendable {
         ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account))
     }
 
-    /// The account's request scope.
     package var scope: RequestScope { .account(account) }
 
     /// The UIA context: the homeserver and the fully qualified user ID for the password stage.

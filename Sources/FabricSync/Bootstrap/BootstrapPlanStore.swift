@@ -93,7 +93,6 @@ package enum BootstrapPlanStore {
 
 /// A pending room with what sizes its chunk.
 package struct PlannedRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The skeleton's `m.joined_member_count` hint, when the server sent one.
     package let joinedCount: Int64?
@@ -101,7 +100,6 @@ package struct PlannedRoom: Sendable, Equatable {
 
 /// One pending plan row with its hint.
 private struct PendingPlanRow: Sendable, SQLRowDecodable {
-    /// The room ID.
     let roomId: String
     /// The joined-count hint.
     let joinedCount: Int64?
@@ -132,10 +130,8 @@ private enum PlanStateWrite: SyncStatement {
     /// Being fetched.
     case inFlight
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .done: "UPDATE bootstrap_plan SET state = 3 WHERE room_nid = ?1"

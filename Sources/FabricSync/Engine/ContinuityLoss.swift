@@ -12,10 +12,6 @@ internal import os
 /// is `skeleton(.afterContinuityLoss)` with receipts, whose `SyncPositionDigest` derives from the new epoch, so its
 /// catch-up episode is new even if an older skeleton's episode was never closed (attack R3-INTEGRITY-07). Every
 /// room's `room_epoch` moves on, so in-flight room work is discarded at its commit (backbone 6.3).
-///
-/// ```swift
-/// let epoch = try ContinuityLoss(crypto: ingest).apply(.positionRejected, in: &txn)
-/// ```
 package struct ContinuityLoss: Sendable {
     /// EI's ingest, which dirties every tracked device list.
     private let crypto: CryptoIngest
@@ -53,7 +49,6 @@ package enum ContinuityLossCause: Sendable, Equatable {
     /// A schema migration declared `requiresStreamReset`.
     case migrationRequiresReset
 
-    /// The case name for logs.
     package var logName: String {
         switch self {
         case .positionRejected: "positionRejected"

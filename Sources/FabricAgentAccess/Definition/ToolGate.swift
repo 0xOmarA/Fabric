@@ -103,15 +103,12 @@ package indirect enum ToolGate<Input: ToolInput>: Sendable {
 
 /// One gate that applies to a call, after `.when` and `.choice` are decided.
 package enum AppliedGate<Input: ToolInput>: Sendable {
-    /// An account fact.
     case account(AccountGate)
-    /// A room fact about the conversation `at` names.
     case room(RoomGate, at: any KeyPath<Input, ConversationRef> & Sendable)
 }
 
 /// A room gate and the argument it names.
 package struct RoomGateUse<Input: ToolInput>: Sendable {
-    /// The gate.
     package let gate: RoomGate
     /// The argument.
     package let argument: any KeyPath<Input, ConversationRef> & Sendable
@@ -129,7 +126,6 @@ package struct ChoiceGate<Input: ToolInput>: Sendable {
     /// The gate of the case `input` chose; `.always` stands in for a missing case, which the catalog refuses anyway.
     private let select: @Sendable (Input) -> ToolGate<Input>
 
-    /// A choice over `argument`'s cases.
     package init<Choice: SchemaEnum & Hashable>(
         _ argument: any KeyPath<Input, Choice> & Sendable, _ gates: [Choice: ToolGate<Input>]
     ) {
@@ -171,9 +167,7 @@ package enum AccountGate: Sendable, Hashable {
 /// stands in a room it is not in (`not_in_conversation`, `no_pending_invite`) and an operation's answer can still name
 /// the room it acted in; a read asks only for the memberships its tool reads.
 package enum OwnMembership: String, Sendable, Hashable, CaseIterable {
-    /// Joined.
     case joined
-    /// Invited.
     case invited
     /// Asking to join (a knock) with no answer yet: a room the user is not in, which no read tool reads (15.3).
     case knocked
@@ -294,7 +288,6 @@ package enum RoomGate: Sendable, Hashable {
     }
 }
 
-/// Whether a gate holds.
 package enum GateVerdict: Sendable, Hashable {
     /// It holds.
     case holds

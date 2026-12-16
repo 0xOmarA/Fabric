@@ -164,7 +164,6 @@ struct SendLimitFailureTests {
 
 /// Where a send of the tests stands.
 private enum SendStanding: Sendable {
-    /// Its row is `failed` with this failure.
     case failed(SendFailure)
     /// Its intent ended and the row is in another phase.
     case endedOtherwise

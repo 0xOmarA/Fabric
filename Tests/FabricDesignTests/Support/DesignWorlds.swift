@@ -63,7 +63,6 @@ final class DesignWorlds: Sendable {
 final class DesignWorld: Sendable {
     /// The server name (`example.org`).
     let name: String
-    /// The server.
     let server: MemoryHomeserver
     /// The stateful routes.
     let model: ServerModel
@@ -79,7 +78,6 @@ final class DesignWorld: Sendable {
         server.setLongPolls(.parkUntilAnswered)
     }
 
-    /// A world from its parts.
     private init(name: String, server: MemoryHomeserver, model: ServerModel, routes: DesignRoutes) {
         self.name = name
         self.server = server
@@ -123,7 +121,6 @@ final class DesignWire: HTTPTransport {
     /// The external wait of a request in flight: FabricNet's exchange wait, one only an answer ends.
     nonisolated static let parkedExchange = "net.exchange"
 
-    /// The worlds.
     private let worlds: DesignWorlds
     /// The scene's wake.
     private let wake: WakeSignal
@@ -186,7 +183,6 @@ final class DesignWire: HTTPTransport {
         held.count
     }
 
-    /// The request as the server reads it.
     private static func serverRequest(_ request: TransportRequest) -> ServerRequest {
         let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let body: ServerRequestBody =
@@ -269,7 +265,6 @@ private final class HeldByWorlds: Sendable {
 
 /// The uploads a wire's worlds have not answered yet, by server ticket.
 private final class UploadsInFlight: Sendable {
-    /// The uploads.
     private let state = Mutex<[ServerTicket: UploadInFlight]>([:])
 
     /// Records `upload`, sent under `ticket`.
@@ -298,7 +293,6 @@ private struct UploadInFlight: Sendable {
 
 /// Withdraws one exchange's request from its world; harmless once the request was answered.
 private struct DesignExchangeHandle: TransportHandle {
-    /// Withdraws the request.
     let withdraw: @Sendable () -> Void
 
     /// Withdraws the request.

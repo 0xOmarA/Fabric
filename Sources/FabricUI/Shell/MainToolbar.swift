@@ -19,21 +19,16 @@ internal import FabricStrings
 /// toolbar.history(ToolbarNavigation(back: .enabled, forward: .disabled))
 /// ```
 package final class MainToolbar: NSObject, NSToolbarDelegate {
-    /// The toolbar.
     package let toolbar: NSToolbar
-    /// The band's controls.
     package let band = ToolbarBandView()
-    /// The search field.
     package var searchField: BandSearchField {
         band.searchField
     }
-    /// The window the toolbar is in.
     package weak var window: NSWindow? {
         didSet {
             configureMountedBand()
         }
     }
-    /// What the toolbar shows.
     package private(set) var state = ToolbarState.shown
     /// Full screen draws the band inside the field, over the same background as the panes.
     private var bandInContent = false
@@ -125,7 +120,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         }
     }
 
-    /// Shows `state`.
     package func apply(_ state: ToolbarState) {
         self.state = state
         rebuild()
@@ -196,7 +190,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
 
     // MARK: NSToolbarDelegate
 
-    /// Builds the item of `itemIdentifier`.
     package func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier {
         case Self.bandItem:
@@ -221,13 +214,11 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         [Self.bandItem]
     }
 
-    /// The items of the state.
     package func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         Self.identifiers(for: state)
     }
 }
 
-/// What the toolbar shows.
 nonisolated package enum ToolbarState: Sendable, Equatable {
     /// Nothing: the store cannot open and the toolbar is hidden ([S31]).
     case hidden
@@ -237,9 +228,7 @@ nonisolated package enum ToolbarState: Sendable, Equatable {
 
 /// Whether Back and Forward have somewhere to go.
 nonisolated package struct ToolbarNavigation: Sendable, Equatable {
-    /// Back.
     package let back: ItemEnablement
-    /// Forward.
     package let forward: ItemEnablement
 
     /// Back and Forward as given.
@@ -253,7 +242,6 @@ nonisolated package struct ToolbarNavigation: Sendable, Equatable {
 nonisolated package enum ItemEnablement: Sendable, Hashable {
     /// Enabled.
     case enabled
-    /// Disabled.
     case disabled
 }
 

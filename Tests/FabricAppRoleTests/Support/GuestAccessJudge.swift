@@ -4,11 +4,9 @@ import Foundation
 
 /// One request as a guest's judge reads it: its method, its path as on the wire and its query.
 struct JudgedRequest: Sendable, Equatable {
-    /// The method.
     let method: HTTPMethod
     /// The path, percent-encoded as it went on the wire.
     let path: String
-    /// The query items.
     let query: [QueryItem]
 
     /// `METHOD path`.

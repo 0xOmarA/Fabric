@@ -24,10 +24,8 @@ package struct DeleteDevicesOperation: AccountOperation {
     /// A device the server does not know is already gone.
     package static let notFoundMeaning = RejectionMeaning.alreadyDone
 
-    /// The devices to delete.
     package let devices: [DeviceId]
 
-    /// Deletes `devices`.
     package init(devices: [DeviceId]) {
         self.devices = devices
     }
@@ -73,10 +71,6 @@ package struct DeleteDevicesOperation: AccountOperation {
 
 /// `account.renameDevice` (EI 1.34; `device_management.yaml`): sets a device's display name with
 /// `PUT /devices/{deviceId}`, the access token alone authenticating it.
-///
-/// ```swift
-/// let operation = RenameDeviceOperation(device: device, name: "Work laptop")
-/// ```
 package struct RenameDeviceOperation: AccountOperation {
     /// `account.renameDevice`.
     package static let kindID = IntentKindID("account.renameDevice")
@@ -86,12 +80,10 @@ package struct RenameDeviceOperation: AccountOperation {
     /// removal in `.serial(.accountSecurity)`.
     package static let lane = LaneKey.deviceRenames
 
-    /// The device.
     package let device: DeviceId
     /// Its new display name.
     package let name: String
 
-    /// Renames `device` to `name`.
     package init(device: DeviceId, name: String) {
         self.device = device
         self.name = name

@@ -12,10 +12,8 @@ package import Foundation
 /// bound is checked end to end. Resources: `fabric://protocol/blob/{bytes}` answers that many bytes of a fixed pattern
 /// as a blob, up to 4 MiB, so the chunked relay carries a reply near the outbound bound.
 package struct ProtocolOnlyHandler: MCPHandler {
-    /// The handler.
     package init() {}
 
-    /// The blob template.
     private static let blobTemplate = try? URITemplate("fabric://protocol/blob/{bytes}")
 
     /// The largest blob served.

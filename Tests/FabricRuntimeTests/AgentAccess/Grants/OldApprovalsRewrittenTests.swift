@@ -236,9 +236,7 @@ struct Build6Root {
 struct Build6Owner {
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
-    /// The inbox.
     let inbox: InboxWriter
     /// The membership kind.
     let kinds: IntentKindRegistry
@@ -251,7 +249,6 @@ struct Build6Owner {
             of: command, kind: MembershipCommand.kind, readers: readers, inbox: inbox)
     }
 
-    /// Whether `command` has an intent.
     func hasIntent(_ command: CommandID) async throws -> Bool {
         try await readers.read { snapshot throws(StoreFailure) -> Bool in
             if case .found = try IntentRecords.header(of: IntentID(command), in: snapshot) {
@@ -264,12 +261,9 @@ struct Build6Owner {
 
 /// Makes a join's intent, as the membership handler does for a join with no invite to share history for.
 private struct JoinIntentHandler: CommandHandler {
-    /// The payload.
     typealias Payload = MembershipCommand
-    /// Creates the intent.
     let creator: IntentCreator
 
-    /// Creates the intent.
     func handle(_ command: ImportedCommand<MembershipCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         _ = try creator.insert(NewIntent<MembershipKind>(command: command.context, payload: command.payload, dependencies: []), in: &txn)
     }

@@ -13,7 +13,6 @@ import Testing
 /// space's `m.space.child` in the same transaction, so a quit or a form that stopped waiting cannot lose the placement.
 @Suite(.scratchDirectory)
 struct RoomCreationPlacementTests {
-    /// The space the room is created in.
     static let space = try! RoomId("!space:example.org")
     /// The room the server created.
     static let created = try! RoomId("!created:example.org")

@@ -8,7 +8,6 @@ package import FabricJSON
 package struct BackupAuthData: JSONCodable, Sendable, Hashable {
     /// The Curve25519 public key sessions are encrypted to, as unpadded Base64.
     package var publicKey: String
-    /// The signatures over the object.
     package var signatures: Signatures?
     /// The bytes the object was received as; `nil` for an object Fabric built.
     package var received: RawJSON?
@@ -63,7 +62,6 @@ package struct BackupSessionData: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// Session data.
     package init(
         algorithm: EncryptionAlgorithm, forwardingChain: ForwardingChain? = nil, senderKey: String,
         senderClaimedKeys: AlgorithmKeyMap? = nil, sessionKey: String, sharedHistory: Bool? = nil,
@@ -106,14 +104,10 @@ package struct BackupSessionData: JSONCodable, Sendable, Hashable {
 /// One session of a key export file: session data with the session's identity (spec
 /// `megolm_export_session_data.yaml`).
 package struct ExportedSessionData: JSONCodable, Sendable, Hashable {
-    /// The session data.
     package var session: BackupSessionData
-    /// The room the session is for.
     package var roomId: RoomId
-    /// The session ID.
     package var sessionId: MegolmSessionId
 
-    /// An exported session.
     package init(session: BackupSessionData, roomId: RoomId, sessionId: MegolmSessionId) {
         self.session = session
         self.roomId = roomId
@@ -192,7 +186,6 @@ package struct RollbackMarker: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim so a newer build's additions survive an older one.
     package var extensions: JSONObject
 
-    /// A marker.
     package init(storeId: String, watermark: Int64, version: Int64 = 1, extensions: JSONObject = JSONObject()) {
         self.storeId = storeId
         self.watermark = watermark

@@ -23,10 +23,6 @@ internal import os
 ///
 /// The kind runs on `.serial(.identityGate)`, an automatic lane of its own, and never parks, so no parked
 /// account-security intent can stand in front of it (attack R1-IC-02).
-///
-/// ```swift
-/// try kinds.register(ConfirmIdentityKind(marker: markerEditor, retirements: registryRetirements))
-/// ```
 package struct ConfirmIdentityKind: IntentKind {
     /// `e2ee.confirmIdentity`.
     package static let id = IntentKindID("e2ee.confirmIdentity")

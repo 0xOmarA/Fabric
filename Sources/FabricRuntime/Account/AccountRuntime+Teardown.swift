@@ -160,7 +160,6 @@ enum LoopEnd: Sendable, Equatable {
     case teardownRequested
     /// The sync loop returned (its stop took effect).
     case syncEnded
-    /// The reconciler's loop ended.
     case reconcilerEnded
     /// A loop or helper stopped on request.
     case stopped
@@ -205,7 +204,6 @@ final class FenceFlag: Sendable {
 enum FenceStanding: Sendable, Equatable {
     /// Not fenced.
     case current
-    /// Fenced.
     case fenced
 }
 

@@ -17,7 +17,6 @@ package import Foundation
 /// sheet and engine the window builds times its waits on it, so a test that drives a manual clock drives them all.
 @MainActor
 package struct InterfaceParts {
-    /// Makes a window's frame source.
     package let frames: any FrameSourceMaking
     /// Whether windows, panels and sheets are ordered on screen or recorded off screen.
     package var presentation: SurfacePresentation
@@ -369,7 +368,6 @@ package final class SystemActivation: ApplicationActivating {
 package protocol ActivatableApplication: AnyObject {
     /// Whether the app is the active one.
     var isActive: Bool { get }
-    /// Activates the app.
     func activate()
     /// Bounces the Dock tile.
     func requestUserAttention(_ requestType: NSApplication.RequestUserAttentionType) -> Int

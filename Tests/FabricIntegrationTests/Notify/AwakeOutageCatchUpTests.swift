@@ -15,7 +15,6 @@ import Testing
 /// outage, its window measured by the owner's clocks and its ages by the server's, is `CatchUpRigTests`.
 @Suite(.scratchDirectory, .scenarioAudit)
 struct AwakeOutageCatchUpTests {
-    /// The room.
     static let room = try! RoomId("!outage:example.org")
     /// The sender.
     static let bob = try! UserId("@bob:example.org")
@@ -97,9 +96,7 @@ enum ReportedAges: String, Sendable, CaseIterable, RawValueTestArgument {
 
 /// One message of a test's response: its ID, body and reported age (none when the server leaves it out).
 struct OutageEvent: Sendable {
-    /// The ID.
     let id: String
-    /// The body.
     let body: String
     /// `unsigned.age`, absent when not reported.
     let age: Duration?

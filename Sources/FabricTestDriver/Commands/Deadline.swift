@@ -6,7 +6,6 @@ internal import Foundation
 /// LaunchServices completions and the Accessibility tree keep updating while a command waits; the channel ignores its
 /// poll timer while a command runs (`DriverChannel`), so a nested slice never starts a second command.
 struct Deadline {
-    /// The instant itself.
     let instant: ContinuousClock.Instant
     /// Where the deadline reads the time.
     let clock: DeadlineClock
@@ -16,7 +15,6 @@ struct Deadline {
         Deadline(instant: clock.now() + .milliseconds(milliseconds), clock: clock)
     }
 
-    /// Whether the deadline has passed.
     var hasPassed: Bool { clock.now() >= instant }
 
     /// A deadline that ends at `milliseconds` from now or at this one, whichever comes first, for a step that must

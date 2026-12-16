@@ -13,7 +13,6 @@ package import FabricWork
 /// switch try FirstMessageSends.reading(of: message, in: snapshot) { case .sent(let event): ... }
 /// ```
 package struct FirstMessageSends: Sendable {
-    /// Creates the send intents.
     let creator: IntentCreator
 
     /// Queues `message` in `room` as the import of its send would: one send intent on the room's lane, of the message's

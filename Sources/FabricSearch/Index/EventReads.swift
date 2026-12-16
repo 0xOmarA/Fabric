@@ -4,7 +4,6 @@ package import FabricStore
 /// One stored event as the classifier reads it, with its effective content pointer.
 /// FabricSearch queries the sync tables directly to keep the two modules independent (DC 1.3).
 package struct StoredSearchEvent: SQLRowDecodable, Sendable {
-    /// The room the event is stored in.
     package let room: RoomNid
     /// The sender used for message kinds in the search file.
     package let sender: UserNid
@@ -78,15 +77,12 @@ package enum EffectivePointer: Sendable, Equatable {
 /// Reads one event with its effective content pointer.
 /// Once per dirty event.
 package enum StoredSearchEventQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event.
     case byNid
 
-    /// The event.
     package typealias Bindings = EventNid
     /// The joined row.
     package typealias Row = StoredSearchEvent
 
-    /// The SQL.
     package var sql: StaticString {
         """
         SELECT e.room_nid, e.type, e.state_key IS NOT NULL, e.origin_ts, e.decode, e.redaction, e.timeline_entry, e.raw,

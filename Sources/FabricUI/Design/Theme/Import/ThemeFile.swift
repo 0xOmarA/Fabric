@@ -35,7 +35,6 @@ nonisolated package enum ThemeFile {
     /// The longest name or author, in characters.
     package static let maximumNameLength = 60
 
-    /// The keys a theme file has.
     private static let keys: Set<String> = ["$schema", "version", "name", "author", "light", "dark", "adjusted"]
 
     /// Reads `bytes`.

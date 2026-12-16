@@ -239,7 +239,6 @@ enum RecipientReading: Sendable, Equatable {
     /// Anything else.
     case other(String)
 
-    /// The reading of `knowledge`.
     init(_ knowledge: Knowledge<RecipientSet>) {
         switch knowledge {
         case .unknown(.partialData):
@@ -254,13 +253,9 @@ enum RecipientReading: Sendable, Equatable {
 
 /// A state event as JSON text, readable by the stream (without `room_id`) and by `GET /state` (with it).
 struct StateEventText: Sendable {
-    /// The event ID.
     let id: String
-    /// The type.
     let type: String
-    /// The state key.
     let key: String
-    /// The sender.
     let sender: String
     /// The content's JSON text.
     let content: String

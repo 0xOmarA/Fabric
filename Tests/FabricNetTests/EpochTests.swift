@@ -210,7 +210,6 @@ private struct EpochObservation: Sendable {
     let byteless: NetworkFailure?
     /// The endings of the flowing read and the send right after the wake.
     let others: [ScriptedEnding]
-    /// The flowing read's failure.
     let flowing: NetworkFailure?
     /// The send's failure.
     let sent: NetworkFailure?

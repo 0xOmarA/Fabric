@@ -39,7 +39,6 @@ struct FixedGrants: GrantDirectory {
 /// Gate facts fixed by the test: capabilities per account and capabilities per room ID, either the same for every
 /// account or what one account's resolver sees; an unknown room is not found.
 struct FixedFacts: AccountFactsSource {
-    /// Capabilities by account.
     let accounts: [AccountKey: AccountCapabilities]
     /// Capabilities by room, for an account with no entry in `roomsByAccount`.
     let rooms: [RoomId: RoomCapabilities]
@@ -98,7 +97,6 @@ enum AccessWorld {
         return AccessGrant(client: client, account: key, user: user, scope: scope, consentedClasses: classes, generation: 1)
     }
 
-    /// An approved standing with `grants`.
     static func approved(_ grants: [AccessGrant]) -> ClientStanding {
         guard let client = ApprovedClient(key: client, grants: grants, name: "Test Client") else {
             return .notApproved(client)

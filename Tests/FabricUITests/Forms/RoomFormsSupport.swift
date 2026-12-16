@@ -12,7 +12,6 @@ import Synchronization
 final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, RoomSettingsEditing, RoomDirectorySearching, SpaceBrowsing, Reporting, Sendable {
     /// What the gateways answer.
     struct Script: Sendable {
-        /// Creating a room.
         var create: @Sendable (CreateRoomSpec) async -> RoomCreationOutcome = { _ in .failed(.storage) }
         /// Inviting a person.
         var invite: @Sendable (UserId) async -> InviteOutcome = { _ in .invited }
@@ -67,12 +66,10 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         log.withLock { $0 }
     }
 
-    /// Records the call.
     private func record(_ text: String) {
         log.withLock { $0.append(text) }
     }
 
-    /// Creates a room.
     func create(_ spec: CreateRoomSpec) async -> RoomCreationOutcome {
         record("create \(spec.name)")
         let answer = await script.create(spec)
@@ -80,7 +77,6 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         return answer
     }
 
-    /// Invites a person.
     func invite(_ user: UserId, to room: RoomId) async -> InviteOutcome {
         record("invite \(user.rawValue)")
         let answer = await script.invite(user)
@@ -100,7 +96,6 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         return result
     }
 
-    /// Applies a setting.
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
         record("apply \(change)")
         let answer = await script.setting(change)
@@ -210,6 +205,5 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
 struct ScriptedReport: Sendable {
     /// What is reported.
     let target: ReportTarget
-    /// The reason.
     let reason: String
 }

@@ -24,9 +24,7 @@ nonisolated package struct InlineFlow {
     package struct Run: Equatable {
         /// The line, from 0.
         package let line: Int
-        /// The text.
         package let text: String
-        /// Its style.
         package let style: RowLineStyle
         /// Its start from the flow's leading edge.
         package let x: CGFloat
@@ -45,7 +43,6 @@ nonisolated package struct InlineFlow {
     private struct Token {
         /// The word or piece.
         let text: String
-        /// Its style.
         let style: RowLineStyle
         /// The space before it when it follows something on its line: a space of its font, a piece's gap, or none.
         let space: CGFloat

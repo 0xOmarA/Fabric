@@ -207,7 +207,6 @@ extension MainWindowController {
         return Self.menu(of: groups)
     }
 
-    /// Copy link for `room`.
     private func copyLinkItem(_ room: RoomId, session: AccountSession) -> NSMenuItem {
         identify(DetailsMenuItem(title: L10n.sidebarMenuCopyLink()) { [weak self, weak session] in
             guard let session else {
@@ -859,14 +858,11 @@ extension MainWindowController {
 /// A level of a sidebar row's notification section: the row's room, the level, and the room's level when the menu was
 /// built.
 final class RowLevelChoice {
-    /// The room.
     let room: RoomId
-    /// The level.
     let level: DetailsNotificationLevel
     /// The room's level when the menu was built.
     let current: DetailsNotificationLevel
 
-    /// A choice from its parts.
     init(room: RoomId, level: DetailsNotificationLevel, current: DetailsNotificationLevel) {
         self.room = room
         self.level = level

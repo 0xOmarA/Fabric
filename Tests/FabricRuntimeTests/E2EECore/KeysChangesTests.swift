@@ -32,7 +32,6 @@ struct KeysChangesTests {
 
     /// A store whose users are tracked with fresh lists, and the gap a restarted stream leaves.
     private struct Restart {
-        /// The store.
         let unit: CoreUnitStore
         /// Its tracked users.
         let people: People

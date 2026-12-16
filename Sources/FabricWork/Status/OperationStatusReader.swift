@@ -28,10 +28,8 @@ internal import os
 /// switch try await reader.status(of: id, kind: SendRoomEventCommand.kind, readers: pool, inbox: inbox) { case .found(let status): ... case .unknown: ... }
 /// ```
 package struct OperationStatusReader: Sendable {
-    /// The registered kinds.
     private let kinds: RegisteredKinds
 
-    /// A reader over `kinds`.
     package init(kinds: RegisteredKinds) {
         self.kinds = kinds
     }
@@ -52,7 +50,6 @@ package struct OperationStatusReader: Sendable {
 
 /// A command's status as found, or that nothing names it.
 package enum OperationLookup: Sendable, Hashable {
-    /// The status.
     case found(KindStatus)
     /// No intent, withdrawal or inbox row names the command.
     case unknown
@@ -85,9 +82,7 @@ extension InboxWriter: InboxPresence {
 /// The registered command kinds of one composition (agent access 6.3): the production kinds, plus the fixture kinds in
 /// the test host. A kind not registered here reads `unknown` for its live intents' kind status and `running` otherwise.
 package struct RegisteredKinds: Sendable {
-    /// The registrations by intent kind.
     let byIntentKind: [IntentKindID: any ErasedKindRegistration]
-    /// The registrations by command kind.
     private let byCommandKind: [CommandKindID: any ErasedKindRegistration]
 
     /// The kinds of `registrations`; a kind named twice is refused.
@@ -110,7 +105,6 @@ package struct RegisteredKinds: Sendable {
         byCommandKind = commands
     }
 
-    /// The command kinds registered.
     package var commandKinds: Set<CommandKindID> {
         Set(byCommandKind.keys)
     }
@@ -267,7 +261,6 @@ extension KindStatus {
 
 /// One kind's registration in a `RegisteredKinds` table.
 package struct KindRegistration: Sendable {
-    /// The erased registration.
     let box: any ErasedKindRegistration
 
     /// The registration of `payload`, whose imported commands become intents of `intentKinds`.
@@ -275,7 +268,6 @@ package struct KindRegistration: Sendable {
         box = TypedKindRegistration<Payload>(intentKinds: intentKinds)
     }
 
-    /// The command kind.
     package var commandKind: CommandKindID {
         box.commandKind
     }
@@ -296,7 +288,6 @@ package enum KindRegistrationError: Error, Sendable, Equatable {
 
 /// A registration with its payload type erased.
 protocol ErasedKindRegistration: Sendable {
-    /// The command kind.
     var commandKind: CommandKindID { get }
     /// The intent kinds its commands become.
     var intentKinds: Set<IntentKindID> { get }
@@ -322,7 +313,6 @@ protocol ErasedKindRegistration: Sendable {
 
 /// A registered success as an erased reading carries it.
 struct RegisteredSuccessValue: KindSuccess {
-    /// The registered success.
     let success: RegisteredSuccess
 
     /// Never decoded: erased readings are built in memory.

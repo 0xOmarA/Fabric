@@ -372,7 +372,6 @@ final class OwnerInterleaving: Sendable {
     private let writer: FencedWriter
     /// The keychain the owner's mirror writes.
     private let keychain: KeychainDouble
-    /// The item.
     private let item: KeychainItemName
     /// The fixture, for the item layout.
     private let fixture: CustodyFixture
@@ -444,7 +443,6 @@ final class ScriptedBindings: BindingSource {
 
 /// The script of `ScriptedBindings`.
 struct ScriptState {
-    /// Stale reads left.
     var staleLeft: Int
     /// Reads made.
     var reads: Int
@@ -467,7 +465,6 @@ enum DirectoryCopy {
 }
 
 extension CustodyVerdict {
-    /// Whether the verdict is `usable`.
     var isUsable: Bool {
         switch self {
         case .usable: true

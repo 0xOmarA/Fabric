@@ -226,7 +226,6 @@ enum RecoveryEvidence: Sendable, Equatable {
     case refusedAfterRetirementWithStoreUsable
     /// Ownership was refused with `schemaTooNew`.
     case ownershipRefusedAsTooNew
-    /// The custody check waits for the key.
     case custodyWaitsForKey
     /// The server answered 500.
     case serverAnswered500
@@ -243,7 +242,6 @@ enum ItemImage: Sendable, Equatable {
     /// No item.
     case absent
 
-    /// The image of `bytes`.
     static func bytes(_ bytes: [UInt8]?) -> ItemImage {
         bytes.map(ItemImage.bytes) ?? .absent
     }
@@ -279,9 +277,7 @@ enum StoreBytes {
 
 /// The fields of a sealing-key item Fabric can ever rewrite or check: the store it names and its watermark.
 struct ItemFields: Sendable, Equatable {
-    /// The store ID.
     let storeID: StoreID
-    /// The watermark.
     let watermark: CustodyWatermark
 }
 

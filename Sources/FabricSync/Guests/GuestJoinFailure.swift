@@ -99,16 +99,11 @@ nonisolated package enum KnownJoinRule: Sendable, Equatable {
 nonisolated package enum MemberJoinRefusal: Sendable, Equatable {
     /// Invitation only, without an invite.
     case invitationOnly
-    /// The user is banned.
     case banned
 }
 
 /// What the store knows of a room a guest tried to join (DC 9.10): its guest access from the room's state or an
 /// invite's stripped state, and whether its join rule or the account's own membership explains a refusal.
-///
-/// ```swift
-/// let knowledge = try GuestJoinKnowledge.read(room, account: me, in: snapshot)
-/// ```
 nonisolated package struct GuestJoinKnowledge: Sendable, Equatable {
     /// The room's guest access.
     package let guestAccess: KnownGuestAccess
@@ -226,7 +221,6 @@ nonisolated package struct FailedJoin: Sendable, Equatable {
     /// The account limit the server refused it for, when the intent kept one (C-303).
     package let limit: RefusalLimit?
 
-    /// A failed join from its parts.
     package init(intent: IntentID, reason: TerminalReason, limit: RefusalLimit? = nil) {
         self.intent = intent
         self.reason = reason

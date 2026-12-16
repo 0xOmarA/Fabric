@@ -56,7 +56,6 @@ package struct ShareHistoryKind: IndependentIntentKind {
     /// The bundle notice's event type.
     package static let bundleType = "m.room_key_bundle"
 
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
@@ -156,7 +155,6 @@ package struct ShareHistoryKind: IndependentIntentKind {
         }
     }
 
-    /// Records the step's response.
     package func record(
         _ step: ShareHistoryStep, _ response: ShareHistoryResponse, _ payload: ShareHistoryPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<ShareHistoryStep, ShareHistoryPayload> {
@@ -326,12 +324,7 @@ enum InviteeListReadiness: Sendable, Equatable {
 }
 
 /// Creates history shares (EI 1.30): DC's invite intent depends on the returned intent with `mustAttemptFirst`.
-///
-/// ```swift
-/// let share = try HistorySharing(creator: creator).share(room, with: bob, in: &txn)
-/// ```
 package struct HistorySharing: Sendable {
-    /// Creates the intents.
     private let creator: IntentCreator
 
     /// Shares created through `creator`, whose registry holds `ShareHistoryKind`.

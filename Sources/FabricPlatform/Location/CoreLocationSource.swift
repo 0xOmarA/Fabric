@@ -10,10 +10,6 @@ package import FabricRuntime
 ///
 /// Asking shows the system's permission prompt, so no automated test runs this adapter: tests and the test host inject
 /// `FixedLocationSource` instead, and this path is listed as not run.
-///
-/// ```swift
-/// let location = CoreLocationSource(time: environment.time)
-/// ```
 package struct CoreLocationSource: LocationSource {
     /// The manager and the request in flight, on the main actor where Core Location delivers.
     private let requests: CoreLocationRequests
@@ -190,7 +186,6 @@ enum CoreLocationStart: Sendable {
 private enum CoreLocationManager {
     /// Not yet.
     case notMade
-    /// This manager.
     case made(CLLocationManager)
 }
 

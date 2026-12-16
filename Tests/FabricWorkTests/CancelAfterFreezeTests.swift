@@ -206,12 +206,10 @@ struct HookedSendKind: IntentKind {
     /// What a refusal on the wire also does (the client's path drops).
     var refused: @Sendable () -> Void = {}
 
-    /// As `SendKind`.
     func placement(of step: SendStep) -> StepPlacement {
         send.placement(of: step)
     }
 
-    /// As `SendKind`.
     func lane(for payload: SendPayload) -> Lane {
         send.lane(for: payload)
     }
@@ -245,31 +243,26 @@ struct HookedSendKind: IntentKind {
         return try await send.runRemote(step, payload, trace: trace)
     }
 
-    /// As `SendKind`.
     func record(_ step: SendStep, _ response: String, _ payload: SendPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<SendStep, SendPayload>
     {
         try send.record(step, response, payload, in: &txn)
     }
 
-    /// As `SendKind`.
     func interpret(_ rejection: ErrorCode, at step: SendStep) -> RejectionMeaning {
         send.interpret(rejection, at: step)
     }
 
-    /// As `SendKind`.
     func verify(_ step: SendStep, _ payload: SendPayload, trace: TraceID) async -> VerificationOutcome<String> {
         await send.verify(step, payload, trace: trace)
     }
 
-    /// As `SendKind`.
     func isObserved(_ step: SendStep, _ payload: SendPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
         try send.isObserved(step, payload, in: snapshot)
     }
 
-    /// As `SendKind`.
     func resumption(of step: SendStep) -> Resumption<SendStep> {
         send.resumption(of: step)
     }

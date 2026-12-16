@@ -281,7 +281,6 @@ package final class SearchTokenFieldEditor: NSTextView {
         return NSPoint(x: origin.x + leadWidth, y: origin.y)
     }
 
-    /// The lead's width.
     private var leadWidth: CGFloat = 0
 
     /// Where the lead's top-left corner is drawn, in the editor's coordinates; nil while there is no lead or text.

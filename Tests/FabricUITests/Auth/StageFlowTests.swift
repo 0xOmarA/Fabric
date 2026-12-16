@@ -15,7 +15,6 @@ import Testing
 /// `Sources/` that asks the sheet for a flow that signals also tells it the flow ended.
 @MainActor
 struct StageFlowTests {
-    /// A password stage.
     private static let passwordStage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
 
     /// The repository root, derived from this file's location.

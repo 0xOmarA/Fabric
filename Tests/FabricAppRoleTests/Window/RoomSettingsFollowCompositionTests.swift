@@ -280,13 +280,11 @@ struct RoomSettingsFollowCompositionTests {
     /// The path of the account's `/sync`.
     static let syncPath = "/_matrix/client/v3/sync"
 
-    /// The path of the room's power levels.
     static let levelsPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.power_levels/"
 
     /// How long sync sleeps after its third consecutive empty poll with the same `next_batch` (DC 6.3 step 6).
     static let nonAdvancingGuard = Duration.seconds(1)
 
-    /// The path of the room's directory listing.
     static let listingPath = "/_matrix/client/v3/directory/list/room/!room0:fabric.test"
 
     /// The path of the room's `/messages`.
@@ -581,7 +579,6 @@ enum WriteStanding: Sendable, Equatable {
     case settled
     /// Its request was sent and its row is gone, but its echo row stays: it was withdrawn.
     case withdrawn
-    /// Its row is in this state.
     case row(IntentState)
     /// Its command was imported, but no row of it is stored and its request was never sent: the import stored none, or
     /// the row ended without the request.

@@ -166,9 +166,7 @@ private final class CountingProbe: SQLiteLiveCount {
 
 /// The opens and closes of a probe.
 private struct ProbeState {
-    /// Opens.
     var opens = 0
-    /// Closes.
     var closes = 0
 }
 

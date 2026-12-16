@@ -61,7 +61,6 @@ private let groupCandidateQuery: some StoreQuery<NoBindings, GroupCandidate> = S
 private struct GroupCandidate: Sendable, SQLRowDecodable {
     /// The room's integer.
     let room: RoomNid
-    /// The room's ID.
     let id: RoomId
 
     /// Decodes `room_nid, room_id`.

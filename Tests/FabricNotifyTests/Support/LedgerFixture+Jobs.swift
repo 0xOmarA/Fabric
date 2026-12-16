@@ -58,12 +58,10 @@ extension LedgerFixture {
         }
     }
 
-    /// The room's summary row.
     func summary(_ room: RoomId) async throws -> LedgerSummary? {
         try await read { snapshot throws(StoreFailure) in try LedgerInspection.summary(of: room, in: snapshot) }
     }
 
-    /// The room's quarantine alert.
     func quarantineAlert(_ room: RoomId) async throws -> LedgerAlert? {
         try await read { snapshot throws(StoreFailure) -> LedgerAlert? in
             guard case .interned(let nid) = try snapshot.lookup(room) else {
@@ -142,7 +140,6 @@ enum TestClockQuery: StoreQuery, NotifyStatement {
     /// The value.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .nextDecision: "SELECT next_decision_seq FROM notify_state WHERE id = 1"

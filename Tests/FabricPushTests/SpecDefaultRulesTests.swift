@@ -153,7 +153,6 @@ private enum SpecText {
         return try text[lower..<upper].matches(of: /```json\n(?<body>[\s\S]*?)```/).map { try canonical(String($0.output.body)) }
     }
 
-    /// The canonical JSON of a JSON text.
     static func canonical(_ json: String) throws -> String {
         String(decoding: try CanonicalJSON.encode(try PushFixtures.view(json).value()), as: UTF8.self)
     }

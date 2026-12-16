@@ -29,7 +29,6 @@ package final class InlineEditor {
     package let timeline: TimelineKey
     /// The edit composer.
     package let composer: ComposerController
-    /// Its view.
     package let view: InlineEditorView
     /// Called once when the edit ends, saved or cancelled.
     package var onEnd: @MainActor () -> Void = {}

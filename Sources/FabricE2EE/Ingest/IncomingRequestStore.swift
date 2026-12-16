@@ -97,7 +97,6 @@ package enum IncomingRequestKind: Int64, PersistedCode, CaseIterable, Sendable {
 package enum IncomingState: Int64, PersistedCode, CaseIterable, Sendable {
     /// Waiting for an answer.
     case open = 1
-    /// Answered.
     case answered = 2
     /// Refused by the sharing rules.
     case refused = 3
@@ -159,7 +158,6 @@ private let cancelledAnswer: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
 private struct AnsweringRow: Sendable, SQLRowDecodable {
     /// The requesting device.
     let requester: String
-    /// The request ID.
     let requestID: String
     /// The intent's ID bytes.
     let batch: [UInt8]
@@ -172,7 +170,6 @@ private struct AnsweringRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The answering requests.
 private let answeringRows: some StoreQuery<NoBindings, AnsweringRow> = E2EEModule.query(
     "SELECT requester, request_id, answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
 )

@@ -144,9 +144,7 @@ struct InactiveAppCommandsTests {
 /// never reaches the screen, so the delegate is told which it is).
 @MainActor
 struct InactiveApp {
-    /// The delegate.
     let delegate: AppDelegate
-    /// The window's menu bar.
     let bar: NSMenu
 
     /// The delegate of `open`'s composition.
@@ -201,8 +199,6 @@ struct InactiveApp {
 /// A menu item and the menu that holds it.
 @MainActor
 struct MenuPlace {
-    /// The menu.
     let menu: NSMenu
-    /// The item.
     let item: NSMenuItem
 }

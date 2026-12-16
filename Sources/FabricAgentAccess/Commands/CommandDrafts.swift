@@ -7,13 +7,11 @@ package import FabricWork
 /// engine's own payload with its kind, version, lane, class and submission rule, all taken from the kind's
 /// registration. It carries no identity and no origin: the gateway gives it both, after its checks.
 package struct PreparedCommand: Sendable, Equatable {
-    /// The kind.
     package let kind: CommandKindID
     /// The payload's current version.
     package let payloadVersion: PayloadVersion
     /// The import lane: the room's for a room effect, so an agent's send never reorders the user's.
     package let lane: Lane
-    /// The payload as JSON.
     package let payload: JSONValue
     /// The class the payload value declares (4.2 rule 1).
     package let actionClass: PayloadActionClass

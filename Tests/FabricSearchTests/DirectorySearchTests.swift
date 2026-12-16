@@ -142,7 +142,6 @@ struct DirectorySearchTests {
 
 /// A server side of people search whose answers a test sets.
 final class FakePeopleServer: PeopleDirectorySource {
-    /// The directory's people.
     private let directory: [DirectoryPerson]
     /// Whether directory searches fail.
     private let failing = Mutex(false)

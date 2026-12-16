@@ -116,7 +116,6 @@ struct SearchFileGenerationsTests {
 
 /// One `search_state` row, its value as text.
 private struct GenerationsStateRow: SQLRowDecodable, Sendable {
-    /// The key.
     let key: String
     /// The value: a blob in hex, an integer in decimal.
     let value: String

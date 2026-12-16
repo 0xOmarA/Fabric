@@ -183,7 +183,6 @@ struct AgentFilePosition: Sendable, Equatable {
 enum UIPosition: Sendable, Equatable {
     /// None: every request is newer.
     case none
-    /// The UI consumed this request.
     case consumed(AgentFilePosition)
 
     /// Whether `request` is newer than this position, so the UI opens it: any request of another file, or a later

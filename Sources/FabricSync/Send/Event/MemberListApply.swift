@@ -12,10 +12,6 @@ internal import FabricStore
 /// was planned and its member coverage was last written before then (`MemberCapture.admits`): a reset, a non-contiguous
 /// batch, another read that completed the list or a delta that showed it stale in between leaves the list as it is and
 /// the send plans again.
-///
-/// ```swift
-/// try MemberListApply.apply(events, room: room, fetch: fetch, in: &txn)
-/// ```
 enum MemberListApply {
     /// Writes `events` and completes the member list, when the room is still as the fetch captured it.
     static func apply(_ events: [ReceivedEvent], room: RoomId, fetch: MemberFetch, in txn: inout WriteTransaction) throws(StoreFailure) {

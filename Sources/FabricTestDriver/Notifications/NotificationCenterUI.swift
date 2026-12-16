@@ -206,7 +206,6 @@ enum NotificationCenterUI {
             .first { isButton($0, labelled: "Send") }
     }
 
-    /// Whether `node` is a button labelled `label`.
     static func isButton(_ node: AXNode, labelled label: String) -> Bool {
         node.role == "AXButton" && node.ownTexts.contains { TextMatch.equals($0, label) }
     }

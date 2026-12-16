@@ -179,7 +179,6 @@ final class StandInPreparation: QuitPreparing {
         self.questionShows = questionShows
     }
 
-    /// Whether the quit question shows.
     func bringQuitQuestionForward() -> Bool {
         questionShows
     }
@@ -206,7 +205,6 @@ final class StandInPreparation: QuitPreparing {
 
 /// A view that presents a Settings sheet (`FormSheet`) as SwiftUI presents it, attached to its window.
 struct SettingsSheetHost: View {
-    /// Whether the sheet shows.
     @State private var shown = true
 
     var body: some View {

@@ -140,7 +140,6 @@ package final class RemoteServerBreakers: Sendable {
         min(maximumPeriod, basePeriod * (1 << min(max(level, 0), 16)))
     }
 
-    /// Whether a state is open.
     private static func isOpen(_ state: BreakerState) -> Bool {
         if case .open = state {
             return true
@@ -192,7 +191,6 @@ package enum BreakerPass: Sendable, Hashable {
 
 /// The outcome of a request that depended on a remote server.
 package struct RemoteServerOutcome: Sendable, Hashable {
-    /// The server.
     package let server: ServerName
     /// What happened.
     package let result: RemoteResult
@@ -217,7 +215,6 @@ package enum RemoteResult: Sendable, Hashable {
 
 /// A breaker with the deadline of its outstanding probe, if one was admitted.
 private struct BreakerEntry: Sendable {
-    /// The breaker state.
     let state: BreakerState
     /// When a half-open breaker's admitted probe counts as lost; `nil` when no probe is outstanding.
     let probeDeadline: ClockReading?

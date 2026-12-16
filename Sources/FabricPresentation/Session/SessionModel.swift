@@ -17,7 +17,6 @@ internal import Observation
 /// if session.actions.contains(.reviewRetiredSession) { session.presentRetiredSessionSheet() }
 /// ```
 package final class SessionModel: Observable {
-    /// The account.
     package let account: AccountKey
     /// Where facts come from.
     private let facts: any SessionFactsSource
@@ -158,18 +157,15 @@ package final class SessionModel: Observable {
     }
 }
 
-/// What the session model shows.
 package enum SessionModelState: Equatable {
     /// The first read has not finished.
     case loading
-    /// The account's session state.
     case account(SessionPresentation)
     /// The registry holds no row: the account's logout finished.
     case notRegistered
     /// The registry cannot be read; nothing is concluded from that (C56).
     case registryUnreadable(StoreUnavailability)
 
-    /// The state of a lookup.
     init(_ lookup: SessionLookup) {
         switch lookup {
         case .registered(let facts): self = .account(SessionPresentation(facts))

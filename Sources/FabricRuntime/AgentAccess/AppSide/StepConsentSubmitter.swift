@@ -125,12 +125,9 @@ package enum StepConsentFailure: Error, Sendable, Equatable {
 /// A step as the app reads it (agent access 4.7): its row, and its body opened under the account's step key with the
 /// row's associated data, or damaged.
 package struct OpenedStep: Sendable, Hashable {
-    /// The row.
     package let row: AccessStepRow
-    /// The body.
     package let body: OpenedStepBody
 
-    /// A step from its parts.
     package init(row: AccessStepRow, body: OpenedStepBody) {
         self.row = row
         self.body = body

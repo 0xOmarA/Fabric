@@ -41,7 +41,6 @@ final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
         state.withLock { $0.reading }
     }
 
-    /// The input sample rate.
     var deviceInputSampleRate: Double { Double(Self.sampleRate) }
     /// One tick of input.
     var inputIOBufferDuration: TimeInterval { 0.01 }
@@ -49,7 +48,6 @@ final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
     var inputNumberOfChannels: Int { 1 }
     /// No input latency.
     var inputLatency: TimeInterval { 0 }
-    /// The output sample rate.
     var deviceOutputSampleRate: Double { Double(Self.sampleRate) }
     /// One tick of output.
     var outputIOBufferDuration: TimeInterval { 0.01 }
@@ -146,7 +144,6 @@ final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
         return true
     }
 
-    /// Stops recording.
     func stopRecording() -> Bool {
         state.withLock { $0.recording = .off }
         return true
@@ -213,9 +210,7 @@ package struct SilentAudioReading: Sendable, Equatable {
 private struct SilentAudioState {
     /// WebRTC's delegate, between `initialize(with:)` and `terminateDevice()`.
     var delegate: (any RTCAudioDeviceDelegate)?
-    /// Playout.
     var playout = SilentDirection.off
-    /// Recording.
     var recording = SilentDirection.off
     /// The sample time of the next tick, from the device's creation.
     var sampleTime: Int64 = 0
@@ -272,7 +267,6 @@ private struct SilentTick: Sendable {
     let playing: Bool
     /// Whether to deliver the tone.
     let recording: Bool
-    /// The tick's sample time.
     let sampleTime: Int64
     /// Tone samples delivered before this tick.
     let recordedFrames: Int

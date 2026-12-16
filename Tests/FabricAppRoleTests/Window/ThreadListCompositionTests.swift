@@ -19,7 +19,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadListCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
     /// The path of the room's thread list, as the wire sees it.
     static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"

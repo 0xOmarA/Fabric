@@ -2,7 +2,6 @@ public import AppKit
 
 /// Slack's filter pill (the Files tab's All, Files and Media): a 28 pt outlined choice whose chosen state fills it.
 nonisolated package enum FilterPillMetrics {
-    /// The pill's height.
     package static let height: CGFloat = 28
     /// The corner radius.
     package static let radius: CGFloat = 4
@@ -16,14 +15,12 @@ nonisolated package enum FilterPillMetrics {
 
 /// The colours of a filter pill in one state.
 package struct FilterPillColours {
-    /// The fill.
     package let fill: NSColor
     /// The inside edge.
     package let edge: NSColor
     /// The words.
     package let ink: NSColor
 
-    /// The colours from their parts.
     package init(fill: NSColor, edge: NSColor, ink: NSColor) {
         self.fill = fill
         self.edge = edge
@@ -41,9 +38,7 @@ package final class FilterPill: ActionButtonView {
             cell?.setAccessibilityValue(NSNumber(value: isChosen))
         }
     }
-    /// The words.
     private let words: String
-    /// The words' font.
     private let wordsFont: NSFont
     /// Resolves the colours for the appearance and whether the pill is chosen.
     private let colours: (NSAppearance, Bool) -> FilterPillColours

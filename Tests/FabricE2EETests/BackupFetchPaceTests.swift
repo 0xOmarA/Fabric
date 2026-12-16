@@ -138,7 +138,6 @@ struct BackupFetchPaceTests {
         return try (0..<count).map { WaitingFetch(session: try session($0), room: room, priority: priority) }
     }
 
-    /// A session ID for `index`.
     static func session(_ index: Int) throws -> MegolmSessionId {
         try MegolmSessionId(Data("session \(index)".utf8).base64EncodedString().replacingOccurrences(of: "=", with: ""))
     }

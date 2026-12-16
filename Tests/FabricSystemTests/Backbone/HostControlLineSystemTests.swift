@@ -411,9 +411,7 @@ struct HostControlLineSystemTests {
 
 /// An account store of a `HostRig` root, read by the system's `sqlite3` opened read-only.
 struct LineStore: Sendable {
-    /// The rig.
     let rig: HostRig
-    /// The account.
     let account: AccountKey
 
     /// The one-column rows of `query`, as text.
@@ -424,9 +422,7 @@ struct LineStore: Sendable {
 
 /// One lease of a member's census as its `leases` line answers it.
 struct LineLease: Sendable, Equatable {
-    /// The account.
     let account: String
-    /// The lease's generation.
     let generation: Int64
     /// `current` or `ended`.
     let state: String

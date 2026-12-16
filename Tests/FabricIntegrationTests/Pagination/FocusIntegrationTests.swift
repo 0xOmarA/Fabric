@@ -215,9 +215,7 @@ private func untilObservedFocus(_ done: @escaping @MainActor () -> Bool) async {
 
 /// What a focused window showed.
 private struct ShownFocus: Sendable {
-    /// The focus state.
     let focus: EventFocus
-    /// The window's anchor.
     let anchor: TimelineAnchor
     /// The text of the expected event's row.
     let text: RichDocument?
@@ -225,15 +223,12 @@ private struct ShownFocus: Sendable {
 
 /// A thread reply as its row showed it.
 private struct ShownReply: Sendable, Equatable {
-    /// The reply.
     let event: EventId
-    /// Its reactions.
     let reactions: [ShownReaction]
 }
 
 /// A reaction group as a row showed it.
 private struct ShownReaction: Sendable, Equatable {
-    /// The key.
     let key: String
     /// How many reacted.
     let count: Int64
@@ -241,7 +236,6 @@ private struct ShownReaction: Sendable, Equatable {
 
 /// The fixture's controller, with the first answer it gave a timeline, awaited by the test.
 private final class AnsweredPagination: PaginationRequesting {
-    /// The controller.
     private let controller: PaginationController
     /// The first answer, and the test waiting for it.
     private let answer = Mutex(FirstAnswer.pending([]))

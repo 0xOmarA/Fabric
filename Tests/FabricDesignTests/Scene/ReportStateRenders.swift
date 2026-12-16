@@ -116,12 +116,9 @@ enum ReportScript: Sendable {
 
 /// A reporter answering as its script says; a held call waits until `release()`.
 final class StagedReporter: Reporting {
-    /// The script.
     let script: ReportScript
-    /// The held calls.
     let held = HeldReportCalls()
 
-    /// A reporter for `script`.
     init(_ script: ReportScript) {
         self.script = script
     }
@@ -164,7 +161,6 @@ final class StagedReporter: Reporting {
 
 /// Calls held until released.
 actor HeldReportCalls {
-    /// The calls waiting.
     private var waiting: [CheckedContinuation<Void, Never>] = []
     /// Whether release came already.
     private var released = false

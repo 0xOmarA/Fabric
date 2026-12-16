@@ -21,7 +21,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct RoomLinksTests {
-    /// A room the account is joined to.
     static let joined = try! RoomId("!room1:fabric.test")
     /// A room the account is not in.
     static let elsewhere = try! RoomId("!elsewhere:fabric.test")

@@ -18,7 +18,6 @@ open class SetupSelectBoxView: FlippedProgrammaticView {
     }
     /// Resolves the field and select palette in the current appearance and look.
     private let colours: (SetupEditorLook, NSAppearance) -> SetupEditorPalette
-    /// The chevron.
     package let chevronImageView = NSImageView()
     /// The fill, edge and halo.
     private let layers: SetupEditorChrome

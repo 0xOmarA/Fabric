@@ -203,7 +203,6 @@ struct LedgerEvent: Codable, Sendable, Equatable {
     let transaction: String
     /// The event ID the server gave it.
     let eventId: String
-    /// The room ID.
     let room: String
     /// The event type (`m.room.encrypted` for an encrypted send).
     let type: String
@@ -215,7 +214,6 @@ struct LedgerEvent: Codable, Sendable, Equatable {
 struct LedgerToDevice: Codable, Sendable, Equatable {
     /// The request's transaction ID.
     let transaction: String
-    /// The event type.
     let type: String
     /// The recipient user.
     let user: String
@@ -295,8 +293,6 @@ enum BobsInbox {
 
 /// A device of the model as the script keeps it: its user and device IDs.
 struct ModelAccountRef: Sendable, Equatable {
-    /// The user ID.
     let user: String
-    /// The device ID.
     let device: String
 }

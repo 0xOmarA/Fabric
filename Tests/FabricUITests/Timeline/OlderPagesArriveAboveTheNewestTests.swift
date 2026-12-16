@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct OlderPagesArriveAboveTheNewestTests {
-    /// The room.
     static let room = try! RoomId("!pages:example.org")
     /// The first message's time.
     static let start: Int64 = 1_756_000_000_000

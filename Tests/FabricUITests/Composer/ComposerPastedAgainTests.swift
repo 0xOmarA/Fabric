@@ -7,7 +7,6 @@ import Testing
 /// the chip was removed or sent, where before a second paste of the same content did nothing and said nothing.
 @MainActor
 struct ComposerPastedAgainTests {
-    /// The pasted file.
     static let file = URL(filePath: "/Users/someone/Pictures/beach.jpg")
 
     /// Pasted, removed, pasted again from the same pasteboard content: the chip is back; pasted twice while it is there,

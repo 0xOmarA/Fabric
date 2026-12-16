@@ -68,7 +68,6 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
         }
     }
 
-    /// The document's lane.
     package func lane(for payload: SharedDocumentEditPayload) -> Lane {
         payload.edit.lane
     }

@@ -12,9 +12,7 @@ internal import FabricComponents
 nonisolated package enum LocalPaneCopy {
     /// Appearance › Text size.
     package static let textSize = "Text size"
-    /// Its description.
     package static let textSizeDescription = "Message text in conversations and threads."
-    /// Link previews.
     package static var linkPreviews: String { L10n.settingsLinkPreviews() }
     /// "Typing".
     package static var typing: String { L10n.settingsTyping() }
@@ -28,15 +26,12 @@ nonisolated package enum LocalPaneCopy {
     package static var showOneClickReactions: String { L10n.settingsShowOneClickReactions() }
     /// "Show link previews".
     package static var showLinkPreviews: String { L10n.settingsShowLinkPreviews() }
-    /// Its help.
     package static var showLinkPreviewsHelp: String { L10n.settingsShowLinkPreviewsHelp() }
     /// The line in place of the rows when no account's server offers previews.
     package static var linkPreviewsNotOffered: String { L10n.settingsLinkPreviewsNotOffered() }
-    /// Media.
     package static var media: String { L10n.settingsMedia() }
     /// The download limit's label.
     package static var downloadLabel: String { L10n.settingsDownloadLabel() }
-    /// Its help.
     package static var downloadHelp: String { L10n.settingsDownloadHelp() }
     /// Clear Media Cache….
     package static var clearMediaCache: String { L10n.settingsClearMediaCache() }
@@ -44,7 +39,6 @@ nonisolated package enum LocalPaneCopy {
     package static let camera = "Camera"
     /// The default camera.
     package static let systemDefault = "System default"
-    /// The camera's help.
     package static let cameraHelp = "The camera your next call uses. Microphone and speakers follow System Settings › Sound."
     /// Calls › Permissions.
     package static let permissions = "Permissions"
@@ -59,7 +53,6 @@ nonisolated package enum LocalPaneCopy {
         default: nil
         }
     }
-    /// Logs.
     package static let logs = "Logs"
 
     /// The download limit's items, in `SettingsLocalPanes.limits`' order: Never, then each limit in whole megabytes.
@@ -127,12 +120,10 @@ nonisolated package enum SettingsLocalPanes {
 struct AppearancePane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
-    /// The theme rows.
     let themes: ThemeSettingsModel
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The pane.
     var body: some View {
         let values = model.values
         PrefsSectionStack {
@@ -244,7 +235,6 @@ struct MessagesAndMediaPane: View {
     /// The picker shared with the other account-specific Settings panes.
     let accountPicker: SettingsAccountPopUp?
 
-    /// The pane.
     var body: some View {
         let values = model.values
         PrefsSectionStack {
@@ -331,7 +321,6 @@ struct CallsPane: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The pane.
     var body: some View {
         let facts = model.facts
         VStack(alignment: .leading, spacing: 0) {
@@ -403,7 +392,6 @@ struct AdvancedPane: View {
     /// The save panel.
     let chooser: any FileChoosing
 
-    /// The pane.
     var body: some View {
         PrefsSectionStack {
             PrefsSection(LocalPaneCopy.logs) {
@@ -437,7 +425,6 @@ struct ExampleHoverBar: View {
 
 /// Hosts the transcript's own hover bar showing `cells`.
 private struct ExampleHoverBarHost: NSViewRepresentable {
-    /// The cells.
     let cells: [TimelineHoverBar.Cell]
 
     /// The bar, out of what VoiceOver reads.

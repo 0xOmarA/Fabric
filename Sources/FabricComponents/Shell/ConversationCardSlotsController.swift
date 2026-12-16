@@ -92,7 +92,6 @@ open class ConversationCardSlotsController: ProgrammaticViewController {
         view.needsLayout = true
     }
 
-    /// A card over `pane`.
     package init(pane: NSViewController, headerHeight: CGFloat) {
         self.headerHeight = headerHeight
         self.pane = pane
@@ -183,7 +182,6 @@ package final class ContentPaneSlots {
     /// What each slot holds.
     private var filled: [ContentPaneSlot: NSViewController] = [:]
 
-    /// The slots of `card`.
     package init(card: ConversationCardSlotsController) {
         self.card = card
     }

@@ -19,7 +19,6 @@ struct RegistrationProbeTests {
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// A legacy server that takes passwords: its way to create an account is the legacy form.
     nonisolated private static let passwordServer = AuthFixtures.legacyProfile([LoginFlow(type: .password)])
-    /// The flows an open registration lists.
     nonisolated private static let openFlows = RegistrationOffer(flows: [UIAFlow(stages: [.registrationToken]), UIAFlow(stages: [.dummy])])
 
     /// A sheet over a backend whose discovery finds `profile` and whose registration probe answers through
@@ -286,6 +285,5 @@ struct RegistrationProbeTests {
 private struct RegistrationProbeHarness {
     /// The sheet.
     let model: SignInModel
-    /// The backend.
     let backend: ScriptedSignInBackend
 }

@@ -41,7 +41,6 @@ package final class FirstFrameGate: FrameClient {
         self.fired = fired
     }
 
-    /// Whether it fired.
     package var hasFired: Bool {
         if case .fired = state { true } else { false }
     }

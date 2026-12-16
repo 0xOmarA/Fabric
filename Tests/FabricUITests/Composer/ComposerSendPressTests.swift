@@ -13,7 +13,6 @@ struct ComposerSendPressTests {
     /// Counts the button's action and turns the button off in it, as the send that empties the box does.
     @MainActor
     final class TurnsOff: NSObject {
-        /// The button.
         weak var button: ComposerSendButton?
         /// How many times the action ran.
         var presses = 0

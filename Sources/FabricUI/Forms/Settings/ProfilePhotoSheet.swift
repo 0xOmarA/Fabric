@@ -13,7 +13,6 @@ package struct ProfilePhotoDraft: Equatable {
     /// it, so its size does not change the square).
     package let image: CGImage
 
-    /// A draft of its parts.
     package init(file: URL, image: CGImage) {
         self.file = file
         self.image = image
@@ -33,12 +32,9 @@ package struct ProfilePhotoDraft: Equatable {
 /// The picture of the account's photo as Account Information draws it: the photo it is of, so a picture of a photo the
 /// account no longer has is never drawn, and its image.
 package struct ProfilePhotoPicture: Equatable {
-    /// The photo.
     package let photo: MxcUri
-    /// Its image.
     package let image: CGImage
 
-    /// A picture of its parts.
     package init(photo: MxcUri, image: CGImage) {
         self.photo = photo
         self.image = image

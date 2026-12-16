@@ -13,7 +13,6 @@ package struct MutualRoomsPage: Sendable, Equatable {
     /// The token of the next page; absent on the last page.
     package let next: String?
 
-    /// A page from its parts.
     package init(rooms: [RoomId], total: Int64, next: String?) {
         self.rooms = rooms
         self.total = total
@@ -23,12 +22,10 @@ package struct MutualRoomsPage: Sendable, Equatable {
 
 /// A room two users share, with what vouches for it.
 package struct MutualRoom: Sendable, Hashable {
-    /// The room.
     package let room: RoomId
     /// Who knows it.
     package let source: MutualRoomSource
 
-    /// A shared room from its parts.
     package init(room: RoomId, source: MutualRoomSource) {
         self.room = room
         self.source = source
@@ -199,7 +196,6 @@ let sharedJoinedRoomsQuery: some StoreQuery<Parameters<UserNid, UserNid>, Shared
 
 /// One shared room's integer.
 struct SharedRoomRow: Sendable, Equatable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
 
     /// Decodes column 0.

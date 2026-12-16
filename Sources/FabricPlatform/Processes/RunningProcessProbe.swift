@@ -32,7 +32,6 @@ package struct RunningProcessProbe: HolderProbe {
         self.executable = (executable ?? started).resolvingSymlinksInPath()
     }
 
-    /// What process `pid` is.
     package func identify(pid: Int32) async -> ProbedProcess {
         guard pid > 0, let path = ProcessKernel.executablePath(of: pid), let arguments = ProcessKernel.arguments(of: pid) else {
             return Self.liveness(of: pid)
@@ -77,7 +76,6 @@ package struct RunningProcessProbe: HolderProbe {
 
 /// The running UI role an activator yields to.
 package enum InterfaceLookup: Sendable {
-    /// This application.
     case running(NSRunningApplication)
     /// No UI role of this bundle runs besides this process.
     case none

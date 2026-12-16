@@ -163,14 +163,11 @@ struct SentRow: Sendable, CustomTestStringConvertible {
     static let alice = try! UserId("@alice:example.org")
     /// A room alias to mention.
     static let lounge = try! RoomAlias("#lounge:example.org")
-    /// Shortcuts with headings on.
     static let headings = ShortcutSettings(formatAsYouType: .enabled, headings: .enabled)
 
-    /// What the row checks.
     let name: String
     /// The message box's document.
     let draft: RichDocument
-    /// The `body` sent.
     let body: String
     /// The `formatted_body` sent, nil for plain text.
     let html: String?

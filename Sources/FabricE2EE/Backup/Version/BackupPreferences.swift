@@ -11,10 +11,6 @@ internal import os
 /// version to be read, since another device that toggled backup may have created or replaced it. A value from a sync
 /// request issued before this process confirmed the user's own toggle is not applied when it differs: it may be the
 /// document as it was before that write (`BackupToggleConfirmations`, the audit's S-6).
-///
-/// ```swift
-/// try BackupPreferences(creator: creator).apply(content, in: &txn)
-/// ```
 package struct BackupPreferences: Sendable {
     /// Requests the version read.
     private let reads: BackupVersionReads

@@ -67,9 +67,7 @@ nonisolated package enum ActivityLineCopy {
 nonisolated package enum ActivityLineChoice: Int, Sendable, Hashable, CaseIterable {
     /// No override: Settings decides.
     case sameAsSettings
-    /// Always Show.
     case alwaysShow
-    /// Always Hide.
     case alwaysHide
 
     /// The choice an override (or none) is.
@@ -118,7 +116,6 @@ package final class ActivityLinesSettingsModel {
     /// Carries out an action.
     package let perform: (ActivityLinesSettingsAction) -> Void
 
-    /// A model over `facts`.
     package init(facts: ActivityLinesSectionFacts, perform: @escaping (ActivityLinesSettingsAction) -> Void) {
         self.facts = facts
         self.perform = perform
@@ -139,7 +136,6 @@ struct ActivityLinesSection: View {
     /// The account's section.
     let model: ActivityLinesSettingsModel
 
-    /// The section.
     var body: some View {
         switch model.facts {
         case .reading:

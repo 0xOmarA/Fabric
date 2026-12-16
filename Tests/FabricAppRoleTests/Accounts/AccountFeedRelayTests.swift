@@ -118,9 +118,7 @@ struct AccountFeedRelayTests {
 private struct RelayRig {
     /// The scene the account lives in.
     let scene: AppScene
-    /// The account.
     let account: AccountKey
-    /// Its store.
     let store: StoreLocation
     /// Its sealing key.
     let sealing: AccountSealingKey
@@ -130,7 +128,6 @@ private struct RelayRig {
     let feed: ChangeFeed
     /// The test's subscription to the UI feed.
     let ui: ChangeSubscription
-    /// The scripted ownership.
     let ownership: ScriptedOwnership
     /// The signals of the "other process".
     let signals: BroadcastSignals
@@ -221,10 +218,8 @@ private final class ScriptedOwnership: OwnerFeedSource {
     }
 }
 
-/// The scripted ownership's state.
 private struct ScriptedOwnershipState: Sendable {
     /// Whether this process owns.
     var owner = OwnerFeedLookup.notOwning
-    /// The subscribers of changes.
     var subscribers: [TrackedStream<OwnershipChange>.Continuation] = []
 }

@@ -275,7 +275,6 @@ package final class TimelineMediaInterest {
 
 /// The interest a row holds and the media it was registered for.
 private struct HeldMedia {
-    /// The interest.
     let token: MediaInterestToken
     /// The row's media when it was registered.
     let media: MediaMessage

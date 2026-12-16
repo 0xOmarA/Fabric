@@ -22,14 +22,12 @@ enum FixtureModerate: CommandTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
         /// The person the change names.
         let person: UserId
         /// The change.
         let action: FixtureModeration
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:person:action:), .account(\.account), .conversation(\.conversation),
             Field("person", \.person, doc: "The person the change names."), Field("action", \.action, doc: "The change to make."))
@@ -37,15 +35,12 @@ enum FixtureModerate: CommandTool {
 
     /// The membership that holds.
     struct Outcome: ToolOutput, Hashable {
-        /// The conversation.
         let conversation: RoomId
-        /// The person.
         let person: UserId
         /// The person's `m.room.member` value now: the one the allowed change led to, or for `alreadyDone` the one that
         /// already held (an unban or invite of a joined person is `join`).
         let membership: FixtureMembershipValue
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:person:membership:), Field("conversation", \.conversation, doc: "The conversation."),
             Field("person", \.person, doc: "The person."), Field("membership", \.membership, doc: "The person's membership now."))
@@ -53,12 +48,10 @@ enum FixtureModerate: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_moderate"
-    /// The title.
     static let title: StaticString = "Fixture Moderate"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: invites, removes, bans or lifts the ban of a person in a conversation, once the user allows it in Fabric."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// Every value targets another person.
     static let actionClass = ActionClass.moderation
@@ -121,11 +114,9 @@ enum FixtureModerate: CommandTool {
 /// The moderation values of `sync.membership` (agent access 7.4), one per `MembershipAction` case that targets another
 /// person.
 package enum FixtureModeration: String, SchemaEnum, Hashable {
-    /// Invite the person.
     case invite
     /// Remove the person.
     case kick
-    /// Ban the person.
     case ban
     /// Lift the person's ban.
     case unban

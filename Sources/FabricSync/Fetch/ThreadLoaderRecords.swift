@@ -6,13 +6,10 @@ package import FabricStore
 
 /// A thread gap as a fill sees it.
 struct ThreadGapTarget: Sendable, Equatable {
-    /// The gap.
     let gap: ThreadGapID
     /// The thread's root integer.
     let rootNid: EventNid
-    /// The root.
     let root: EventId
-    /// The room.
     let room: RoomId
     /// The newer side.
     let from: PaginationToken
@@ -105,7 +102,6 @@ enum ThreadPlacement {
         try txn.execute(threadGapDelete, target.gap.value, effect: marks)
     }
 
-    /// The marks a fill of `target` makes.
     static func fillMarks(of target: ThreadGapTarget) -> StatementEffect {
         StatementEffect.changes([
             .timeline: [.room(target.room), .thread(target.room, root: target.root)],
@@ -116,7 +112,6 @@ enum ThreadPlacement {
 
 /// One `thread_gap` row.
 private struct ThreadGapRow: Sendable, SQLRowDecodable {
-    /// The root.
     let root: EventNid
     /// `from_token`.
     let from: String
@@ -133,9 +128,7 @@ private struct ThreadGapRow: Sendable, SQLRowDecodable {
 
 /// A reply's slot in a thread.
 private struct ThreadSlot: Sendable, SQLRowDecodable {
-    /// The thread's root.
     let root: EventNid
-    /// The key.
     let key: OrderKey
 
     /// Decodes `root_nid, order_key`.

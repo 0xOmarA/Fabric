@@ -15,7 +15,6 @@ package import FabricComponents
 /// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it on
 /// the main thread, where the press runs.
 package nonisolated final class PressableElement: NSAccessibilityElement {
-    /// What a press does.
     private let press: @MainActor () -> Void
     /// The part's rectangle in the parent's own coordinates.
     private let rect: NSRect

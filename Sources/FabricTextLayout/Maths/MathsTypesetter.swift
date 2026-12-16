@@ -12,7 +12,6 @@ struct MathsTypesetter {
     /// The sheet's sizes and colours.
     let metrics: StyleMetrics
 
-    /// The box of `list` set in `style`.
     func box(of list: MathsList, in style: MathsStyle) -> MathsBox {
         var style = style
         var pieces: [MathsPiece] = []
@@ -241,7 +240,6 @@ struct MathsTypesetter {
 
 /// An item of a list being set: an atom's box with its class, or explicit space.
 enum MathsPiece {
-    /// A set atom.
     case atom(MathsSetAtom)
     /// Explicit space.
     case kern(Double)
@@ -259,7 +257,6 @@ enum MathsPiece {
 struct MathsSetAtom {
     /// Its class, after the binary rule.
     let kind: MathsAtomKind
-    /// Its box.
     let box: MathsBox
     /// The style it was set in, which decides the space before it.
     let style: MathsStyle
@@ -272,7 +269,6 @@ struct MathsSetAtom {
 
 /// A script box and how far it moves from the baseline.
 struct Placed {
-    /// The box.
     let box: MathsBox
     /// The distance from the nucleus' baseline: up for a superscript, down for a subscript.
     let shift: Double

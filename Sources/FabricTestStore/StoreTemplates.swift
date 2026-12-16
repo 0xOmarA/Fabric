@@ -71,7 +71,6 @@ package enum StoreTemplateFailure: Error, Sendable {
 struct TemplateKey: Hashable, Sendable {
     /// The account-store modules.
     let modules: SchemaModuleSet
-    /// The build the template is created by.
     let build: BuildNumber
 }
 

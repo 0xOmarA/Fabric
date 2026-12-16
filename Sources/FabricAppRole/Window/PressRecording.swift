@@ -27,7 +27,6 @@ nonisolated enum RecordedPress: String, Sendable, CaseIterable {
     case deleteMessage
     /// Try Again on an unsent message.
     case tryAgain
-    /// Delete Message on an unsent message.
     case deleteUnsent
     /// Block on a member.
     case block

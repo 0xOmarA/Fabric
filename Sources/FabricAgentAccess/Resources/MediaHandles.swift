@@ -28,7 +28,6 @@ package struct MediaReference: Sendable, Hashable, TokenState {
     /// Its expiry, as an offset from that start.
     package let expires: Duration
 
-    /// A reference.
     package init(event: EventId, file: MediaFile, approval: Int64, epoch: [UInt8], expires: Duration) {
         self.event = event
         self.file = file
@@ -108,7 +107,6 @@ package enum MediaHandle {
 /// The agent start and clock media handles are issued and checked on (agent access 4.7, 4.8): the confirmations' epoch,
 /// so no local instant leaves the process and every handle ends with the agent start that issued it.
 package struct MediaHandleClock: Sendable {
-    /// This agent start.
     package let epoch: AgentStartEpoch
     /// The clock the expiries run on.
     private let time: TimeSource
@@ -163,10 +161,8 @@ package actor MediaReadGate {
 
 /// A media resource URI as a result carries it (agent access 9, 15.4): `fabric://media/` and a sealed handle.
 package struct MediaURIText: SchemaValue, Hashable {
-    /// The URI.
     package let text: String
 
-    /// The URI of `handle`.
     package init(_ handle: String) {
         text = MediaHandle.uri(of: handle)
     }
@@ -189,7 +185,6 @@ package struct MediaURIText: SchemaValue, Hashable {
         self.init(text: text)
     }
 
-    /// The text.
     package func schemaJSON() -> JSONValue {
         .string(text)
     }

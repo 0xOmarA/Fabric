@@ -3,14 +3,12 @@ package import FabricJSON
 
 /// The content of an `m.room.join_rules` state event.
 package struct JoinRulesContent: JSONCodable, Sendable, Hashable {
-    /// The join rule.
     package var joinRule: JoinRule
     /// The conditions of a restricted or knock-restricted room.
     package var allow: [AllowCondition]?
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A join-rules content.
     package init(joinRule: JoinRule, allow: [AllowCondition]? = nil, extensions: JSONObject = JSONObject()) {
         self.joinRule = joinRule
         self.allow = allow
@@ -43,7 +41,6 @@ package struct AllowCondition: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A condition.
     package init(type: AllowConditionType, roomId: RoomId? = nil, extensions: JSONObject = JSONObject()) {
         self.type = type
         self.roomId = roomId
@@ -67,17 +64,14 @@ package struct AllowCondition: JSONCodable, Sendable, Hashable {
     }
 }
 
-/// The `type` of an allow condition.
 package enum AllowConditionType: OpenStringEnum {
     /// `m.room_membership`: membership of another room.
     case roomMembership
     /// A condition type a later spec adds.
     case unknown(String)
 
-    /// The known condition types.
     package static var knownCases: [AllowConditionType] { [.roomMembership] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .roomMembership: "m.room_membership"
@@ -103,12 +97,10 @@ package enum JoinRule: OpenStringEnum {
     /// A join rule a later spec adds.
     case unknown(String)
 
-    /// The known join rules.
     package static var knownCases: [JoinRule] {
         [.public, .knock, .invite, .private, .restricted, .knockRestricted]
     }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .public: "public"
@@ -129,7 +121,6 @@ package struct HistoryVisibilityContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A history-visibility content.
     package init(historyVisibility: HistoryVisibility, extensions: JSONObject = JSONObject()) {
         self.historyVisibility = historyVisibility
         self.extensions = extensions
@@ -163,10 +154,8 @@ package enum HistoryVisibility: OpenStringEnum {
     /// A value a later spec adds.
     case unknown(String)
 
-    /// The known visibilities.
     package static var knownCases: [HistoryVisibility] { [.invited, .joined, .shared, .worldReadable] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .invited: "invited"
@@ -185,7 +174,6 @@ package struct GuestAccessContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A guest-access content.
     package init(guestAccess: GuestAccess, extensions: JSONObject = JSONObject()) {
         self.guestAccess = guestAccess
         self.extensions = extensions
@@ -215,10 +203,8 @@ package enum GuestAccess: OpenStringEnum {
     /// A value a later spec adds.
     case unknown(String)
 
-    /// The known values.
     package static var knownCases: [GuestAccess] { [.canJoin, .forbidden] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .canJoin: "can_join"

@@ -31,9 +31,7 @@ enum LatestEventSQL {
     )
 }
 
-/// An event's slot.
 struct EventSlot: Sendable, SQLRowDecodable {
-    /// The sequence holding it.
     let sequence: SequenceID
     /// Its key.
     let order: OrderKey

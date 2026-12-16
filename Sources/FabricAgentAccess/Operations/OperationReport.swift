@@ -46,7 +46,6 @@ package struct OperationReport<Outcome: SchemaValue>: ToolOutput {
         self.approval = approval
     }
 
-    /// This report with `approval`.
     func with(approval: ApprovalReport) -> OperationReport {
         OperationReport(
             operation: operation, tool: tool, state: state, alreadyDone: alreadyDone, outcome: outcome, failure: failure, waiting: waiting,
@@ -93,13 +92,10 @@ package enum OperationState: String, SchemaEnum, Hashable {
 /// possession is never authorisation, because an operation is answered only for the client its command's origin
 /// names, read from the inbox, the import tombstone or the intent.
 package struct OperationHandle: SchemaValue, Hashable {
-    /// The prefix.
     private static let prefix = "op_"
 
-    /// The operation's command.
     package let command: CommandID
 
-    /// The handle of `command`.
     package init(_ command: CommandID) {
         self.command = command
     }
@@ -109,7 +105,6 @@ package struct OperationHandle: SchemaValue, Hashable {
         JSONSchema(["type": "string", "pattern": "^op_[A-Za-z0-9_-]{22}$", "description": "An operation handle Fabric gave this client."])
     }
 
-    /// The handle's text.
     package var text: String {
         Self.prefix + Base64URL.encode(Data(command.bytes))
     }
@@ -145,7 +140,6 @@ package struct OperationHandle: SchemaValue, Hashable {
 /// A snake_case code from an open set (a wait reason, an operation failure code), so a kind that registers a new one
 /// changes no tool's output schema (6.3). Built only from Fabric's registrations and constants.
 package struct OperationCode: SchemaValue, Hashable {
-    /// The code.
     package let rawValue: String
 
     /// A code from a registration or a Fabric constant.
@@ -169,7 +163,6 @@ package struct OperationCode: SchemaValue, Hashable {
         rawValue = text
     }
 
-    /// The code.
     package func schemaJSON() -> JSONValue {
         .string(rawValue)
     }
@@ -178,7 +171,6 @@ package struct OperationCode: SchemaValue, Hashable {
 /// A sentence Fabric wrote (an operation failure's message): a registered constant or a template filled with the user's
 /// own identifiers, numbers and facts only (10.2). Outputs only.
 package struct FabricSentence: SchemaValue, Hashable {
-    /// The text.
     package let text: String
 
     /// A sentence from Fabric's registrations and text table.
@@ -212,7 +204,6 @@ package struct OperationFailure: ToolOutput, Hashable {
     package let code: OperationCode
     /// Whether the same request may succeed later.
     package let retryable: Bool
-    /// Fabric's sentence.
     package let message: FabricSentence
     /// The server's error code for `server_refused` (`M_FORBIDDEN`), a labelled value: a code the specification
     /// defines, or one it does not that passed the code grammar (`RefusalCode`), never in `message` then.

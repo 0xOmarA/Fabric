@@ -132,7 +132,6 @@ package struct AgentSystem: Sendable {
 /// agent access's grant anchor read, the wire each episode's request coordinator sends over (built per episode over the
 /// episode's census), the system-wide input idle, this Mac's host identity and the App Nap assertions.
 package struct AgentEpisodeSystem: Sendable {
-    /// The Keychain.
     package let keychain: any KeychainBackend
     /// Builds an episode's wire over its census.
     package let transport: any EpisodeTransportMaking
@@ -202,7 +201,6 @@ package protocol AgentResponseInstalling: Sendable {
 
 /// The bundle's `UserNotificationPresenter`.
 struct PresenterResponses: AgentResponseInstalling {
-    /// The presenter.
     let presenter: UserNotificationPresenter
 
     /// Registers the base vocabulary's categories, then installs `delegate`.
@@ -215,7 +213,6 @@ struct PresenterResponses: AgentResponseInstalling {
 /// Agent access's listener (agent access 3.4) and the call that starts it once the server is composed, so no client
 /// connects to a server that is not there.
 package struct AgentAccessEndpoint: Sendable {
-    /// The listener.
     package let listener: any MCPListener
     /// Starts listening.
     package let start: @Sendable () -> Void

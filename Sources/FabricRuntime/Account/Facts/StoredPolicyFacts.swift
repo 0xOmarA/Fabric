@@ -13,7 +13,6 @@ internal import os
 /// let context = OperationContext(sender: sender, account: key, user: me, homeserver: homeserver, facts: StoredPolicyFacts(readers: readers, access: .member))
 /// ```
 package struct StoredPolicyFacts: StoredServerFactsSource {
-    /// The account's readers.
     private let readers: ReaderPool
     /// The account's access: a guest's token cannot read `/capabilities`.
     private let access: AccountAccess

@@ -19,7 +19,6 @@ package enum SearchQueryGap: Error, Sendable, Hashable {
 /// What `with:` stands for (Q table 2.3: in a direct conversation with the person, or in a thread they wrote in),
 /// read from the account store by the caller.
 package protocol SearchWithResolving: Sendable {
-    /// The direct conversations with `person`.
     func directConversations(with person: UserId) -> Set<RoomId>
     /// The roots of the threads `person` wrote in.
     func threads(writtenBy person: UserId) -> Set<EventId>

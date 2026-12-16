@@ -418,7 +418,6 @@ struct GuestWindowCompositionTests {
         SceneMessage.ownText(id, in: try! RoomId("!room0:fabric.test"), body: body, at: 1_700_000_100_000)
     }
 
-    /// Whether `item` is an own message.
     static func isOwnMessage(_ item: TimelineItem) -> Bool {
         guard case .message(let message) = item.content else {
             return false
@@ -431,10 +430,8 @@ struct GuestWindowCompositionTests {
 struct WindowAccess: Sendable, CustomTestStringConvertible {
     /// A full account.
     static let member = WindowAccess(token: .member)
-    /// A guest.
     static let guest = WindowAccess(token: .guest)
 
-    /// The token's access.
     let token: TokenAccess
 
     /// The access, for the test's name.
@@ -473,7 +470,6 @@ struct WindowExpectations {
     let forms: Int
     /// What the window told the user, in order.
     let told: [String]
-    /// A profile's buttons.
     let profile: Set<UserProfileButton>
     /// The attachment chips a pasted file makes.
     let attachments: Int

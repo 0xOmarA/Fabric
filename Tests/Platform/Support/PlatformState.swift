@@ -10,7 +10,6 @@ import Foundation
 /// holds it until the driver has quit, and PN-M8's first version left its once-per-machine record here. `TestDriverChecks` asserts that the driver reports this journal, and `scripts/test.sh` refuses a driver that
 /// reports another one.
 enum PlatformState {
-    /// The folder.
     static let folder = URL.applicationSupportDirectory.appending(path: "Fabric Test Driver", directoryHint: .isDirectory)
 
     /// The driver's settings journal.

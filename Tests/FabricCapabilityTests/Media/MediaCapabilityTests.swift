@@ -121,8 +121,6 @@ struct MediaCapabilityTests {
 
 /// An image's size in pixels.
 struct PixelSize: Sendable, Equatable {
-    /// The width.
     let width: Int
-    /// The height.
     let height: Int
 }

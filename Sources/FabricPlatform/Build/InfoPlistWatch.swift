@@ -41,7 +41,6 @@ final class InfoPlistWatch: Sendable {
     private let clock: OpenedClock
     /// The activity the retries are counted in.
     private let activity: Activity
-    /// The stream's continuation.
     private let continuation: TrackedStream<DiskBuildChange>.Continuation
     /// What the watch is doing.
     private let current: Mutex<WatchState>

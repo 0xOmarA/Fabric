@@ -66,7 +66,6 @@ struct RedactionScenario {
         return try await eventId(of: RawAdminRequest(method: .put, path: path, body: content))
     }
 
-    /// Joins `room` as the guest.
     func joinAsGuest(_ room: RoomId) async throws {
         let path = "/_matrix/client/v3/rooms/\(Self.segment(room.rawValue))/join"
         _ = try await instance.request(RawAdminRequest(method: .post, path: path, body: [:]), as: guest).requiring(status: 200..<300, path: path)
@@ -111,9 +110,7 @@ struct RedactionScenario {
 struct RedactionSubject: Sendable {
     /// What rule the event exercises.
     let label: String
-    /// The room.
     let room: RoomId
-    /// The event.
     let event: EventId
     /// The event as served before its redaction.
     let original: JSONDocument

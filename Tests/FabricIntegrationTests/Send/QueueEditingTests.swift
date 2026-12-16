@@ -150,7 +150,6 @@ struct QueueEditingTests {
         }
     }
 
-    /// A text content.
     private static func text(_ body: String) -> JSONObject {
         JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))])
     }

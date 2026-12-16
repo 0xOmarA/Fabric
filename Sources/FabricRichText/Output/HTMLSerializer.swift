@@ -17,7 +17,6 @@ internal import FabricProtocol
 /// HTMLSerializer.html(RichContent.document(html: "<b>a</b>"))   // "<strong>a</strong>"
 /// ```
 package enum HTMLSerializer {
-    /// The HTML of `document`.
     package static func html(_ document: RichDocument) -> String {
         var writer = HTMLWriter()
         writer.writeContainer(document.blocks)

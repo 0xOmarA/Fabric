@@ -174,7 +174,6 @@ private struct StartedThread {
     /// The root, usually `e21`.
     let root: EventId
 
-    /// The room.
     var room: RoomId {
         fixture.room.room
     }
@@ -189,7 +188,6 @@ private struct StartedThread {
         return StartedThread(fixture: fixture, root: try fixture.room.eventID(rootIndex))
     }
 
-    /// The ID of reply `index`.
     func replyID(_ index: Int) throws -> EventId {
         try EventId("$\(fixture.room.tag)-r\(index)")
     }
@@ -206,7 +204,6 @@ private struct StartedThread {
         event(id, type: "m.reaction", at: seconds * 1_000, content: ["m.relates_to": ["rel_type": "m.annotation", "event_id": .string(target.rawValue), "key": "👍"]])
     }
 
-    /// An edit `id` of `target`.
     func edit(_ id: EventId, of target: EventId) -> JSONValue {
         event(
             id, type: "m.room.message", at: 40_000,

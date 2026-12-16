@@ -9,7 +9,6 @@ package import FabricProtocol
 /// The service builds it from the store inside the transaction that applies the input, so a transition never
 /// reads anything that could change under it; tests build it directly.
 package struct VerificationContext: Sendable {
-    /// The flow.
     package let flow: FlowIdentity
     /// This device.
     package let own: OwnParty
@@ -22,7 +21,6 @@ package struct VerificationContext: Sendable {
     /// The verification methods this device supports.
     package let supportedMethods: [VerificationMethod]
 
-    /// A context from its parts.
     package init(
         flow: FlowIdentity, own: OwnParty, peer: PeerSnapshot, standing: OwnStanding, secrets: FlowSecrets,
         supportedMethods: [VerificationMethod]
@@ -56,20 +54,17 @@ package struct VerificationContext: Sendable {
 
 /// The identity of one flow and what is fixed about it so far.
 package struct FlowIdentity: Sendable, Equatable {
-    /// The flow ID.
     package let id: FlowID
     /// How its events travel.
     package let transport: FlowTransport
     /// Whether this device started it.
     package let role: FlowRole
-    /// The peer user.
     package let peerUser: UserId
     /// The peer device, once one answered (or the device a legacy start went to).
     package let peerDevice: DeviceId?
     /// The keys fixed when a method started.
     package let pinned: PinnedKeys?
 
-    /// An identity from its parts.
     package init(
         id: FlowID, transport: FlowTransport, role: FlowRole, peerUser: UserId, peerDevice: DeviceId?, pinned: PinnedKeys?
     ) {
@@ -153,14 +148,11 @@ package struct PinnedKeys: Sendable, Equatable, JSONCodable {
 
 /// This device as a flow party.
 package struct OwnParty: Sendable, Equatable {
-    /// The account's user.
     package let user: UserId
-    /// This device.
     package let device: DeviceId
     /// This device's Ed25519 key.
     package let deviceKey: Ed25519PublicKey
 
-    /// A party from its parts.
     package init(user: UserId, device: DeviceId, deviceKey: Ed25519PublicKey) {
         self.user = user
         self.device = device
@@ -180,7 +172,6 @@ package struct PeerSnapshot: Sendable, Equatable {
     /// Whether `devices` is the server's last answer for the peer or a query that may list more is due.
     package let listing: PeerListing
 
-    /// A snapshot from its parts.
     package init(devices: [DeviceId: PeerDevice], masterKey: Ed25519PublicKey?, crossSigningKeys: Set<String>, listing: PeerListing = .answered) {
         self.devices = devices
         self.masterKey = masterKey
@@ -210,7 +201,6 @@ package struct PeerDevice: Sendable, Equatable {
     /// Whether its owner's current self-signing key signed it.
     package let signing: PeerSigning
 
-    /// A device from its parts.
     package init(deviceKey: Ed25519PublicKey, signing: PeerSigning) {
         self.deviceKey = deviceKey
         self.signing = signing
@@ -236,7 +226,6 @@ package struct OwnStanding: Sendable, Equatable {
     /// Whether a key backup version is known (its key is then requested in self-verification).
     package let backup: BackupKnowledge
 
-    /// A standing from its parts.
     package init(ownMaster: OwnMasterStanding, selfSigning: KeyHolding, userSigning: KeyHolding, backup: BackupKnowledge) {
         self.ownMaster = ownMaster
         self.selfSigning = selfSigning

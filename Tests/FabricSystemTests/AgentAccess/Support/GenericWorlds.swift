@@ -91,7 +91,6 @@ struct GenericWorldKey: Hashable, Sendable {
 final class GenericWorld: Sendable {
     /// What it was started with.
     let key: GenericWorldKey
-    /// The scenario.
     let scenario: MCPScenario
     /// The tool cases it served.
     let served: Mutex<Set<String>>
@@ -199,7 +198,6 @@ final class WorldHandOver: Sendable {
     /// The continuation, until taken.
     private let stored = Mutex<CheckedContinuation<Result<GenericWorld, any Error>, Never>?>(nil)
 
-    /// Holds `continuation`.
     func hold(_ continuation: CheckedContinuation<Result<GenericWorld, any Error>, Never>) {
         stored.withLock { $0 = continuation }
     }

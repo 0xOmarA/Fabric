@@ -118,7 +118,6 @@ struct DecryptionCountTests {
 /// PN's notification relevance for the unit tests: the events a test marks are notify candidates, every other
 /// event is muted.
 final class UnitMarkedRelevance: NotificationRelevance {
-    /// The candidates.
     private let candidates = Mutex<Set<EventNid>>([])
 
     /// No candidates.

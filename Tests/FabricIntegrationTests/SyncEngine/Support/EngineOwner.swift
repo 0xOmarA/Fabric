@@ -16,13 +16,11 @@ import Synchronization
 /// One ownership of Alice's store: the writer (proof of ownership), readers, change feed, intent kinds, EI's ingest
 /// and DC's projections, and the sync engines built over them.
 struct EngineOwner: Sendable {
-    /// The fixture.
     let fixture: EngineFixture
     /// The fenced writer.
     let writer: FencedWriter
     /// Reader snapshots.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered intent kinds.
     let kinds: IntentKindRegistry
@@ -276,10 +274,8 @@ enum LiveIntentsOfKind: StoreQuery, WorkStatement {
 
     /// The `LIKE` pattern.
     typealias Bindings = String
-    /// The kind.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .live: "SELECT kind FROM intent WHERE kind LIKE ?1 AND state IN (1, 2)"

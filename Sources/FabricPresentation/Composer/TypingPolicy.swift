@@ -104,9 +104,7 @@ nonisolated package enum TypingDecision: Sendable, Equatable {
 
 /// A typing state sent to the server.
 nonisolated package enum TypingState: Sendable, Equatable {
-    /// The user is typing.
     case typing
-    /// The user stopped.
     case stopped
 }
 
@@ -122,7 +120,6 @@ nonisolated package enum TypingStopDeadline: Sendable, Equatable {
 nonisolated private enum TypingKeystroke: Sendable, Equatable {
     /// None yet.
     case none
-    /// At this instant.
     case at(ContinuousClock.Instant)
 }
 

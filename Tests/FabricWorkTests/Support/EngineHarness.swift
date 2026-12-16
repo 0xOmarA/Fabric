@@ -10,7 +10,6 @@ struct EngineHarness {
     let owner: Owner
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The conditions.
     let conditions: TestConditions
     /// The clocks.
     let time: TimeSource

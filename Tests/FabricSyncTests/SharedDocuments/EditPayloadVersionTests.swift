@@ -15,7 +15,6 @@ import Testing
 /// importing and running the edits it reads and holds only the ones it cannot, without losing them.
 @Suite(.scratchDirectory)
 struct EditPayloadVersionTests {
-    /// The room the room edits are of.
     static let room = try! RoomId("!design:example.org")
 
     /// The original pack with both images.
@@ -253,9 +252,7 @@ enum EditSamples {
 /// A build before the activity lines: it reads and writes the user's documents' edits and their command at version 1
 /// only, over the same store, inbox and server as the harness.
 private struct VersionOneBuild {
-    /// Its intent kinds.
     let kinds: IntentKindRegistry
-    /// Its importer.
     let importer: CommandImporter
     /// The harness it shares.
     let harness: DocumentHarness

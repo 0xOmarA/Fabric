@@ -34,7 +34,6 @@ package struct SendRoomEventPayload: IntentPayload {
     /// Inbox order for sends imported in the same store commit. Internally created and older sends have none.
     let inboxSequence: Int64?
 
-    /// A payload from its parts.
     package init(
         room: RoomId, lane: SendLane, transaction: TransactionId, eventType: EventType, target: SendTarget, media: SendMedia,
         stage: SendStage, confinement: SendConfinement = .anyRoom, inboxSequence: Int64? = nil
@@ -190,7 +189,6 @@ package struct MemberFetch: Sendable, Equatable, JSONCodable {
     /// `room_epoch` and `live_gap_seq` when the fetch was planned.
     package let capture: MemberCapture
 
-    /// A fetch from its parts.
     package init(at: SyncToken?, issuedAt: CommitSeq, capture: MemberCapture) {
         self.at = at
         self.issuedAt = issuedAt
@@ -216,7 +214,6 @@ package struct MemberFetch: Sendable, Equatable, JSONCodable {
 /// What `prepareShares` returned `ready` with (EI 1.17): the session `encrypt` must use, and the key-share
 /// intents that must have settled before it does.
 package struct PreparedShares: Sendable, Equatable, JSONCodable {
-    /// The prepared session.
     package let session: OutboundSessionRef
     /// The to-device intents the event waits for (`mustSucceedFirst` in EI's terms).
     package let dependencies: [IntentID]
@@ -251,7 +248,6 @@ package struct FrozenEvent: Sendable, Equatable, JSONCodable {
     /// Emoji to count on success, even if sync reconciles the outgoing row first. Absent in older payloads.
     let emoji: FrozenEmojiUses?
 
-    /// A frozen request from its parts.
     package init(wireType: EventType, content: JSONObject, custody: FrozenCustody) {
         self.init(wireType: wireType, content: content, custody: custody, emoji: nil)
     }

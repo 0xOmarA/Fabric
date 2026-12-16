@@ -64,7 +64,6 @@ package enum MatchEffect: Sendable, Hashable {
 /// (t : "budget" OR t : "\u{3}budget" OR t : "finance") AND (f : "s:@ann:example.org") NOT ((t : "draft"))
 /// ```
 package struct MatchPlan: Sendable, Hashable {
-    /// The MATCH expression.
     package let expression: String
     /// Phrase `i` of the expression.
     package let phrases: [MatchPhrase]

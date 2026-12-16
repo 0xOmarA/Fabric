@@ -145,11 +145,9 @@ struct UnreadBenchStore: Sendable {
 
 /// The staged event of one room.
 struct StagedEvent: Sendable {
-    /// The room.
     let room: RoomId
     /// Its integer.
     let roomNid: RoomNid
-    /// The event.
     let event: EventId
     /// Its integer.
     let nid: EventNid
@@ -157,9 +155,7 @@ struct StagedEvent: Sendable {
 
 /// The contiguous integers of the staged events.
 struct StagedRange: Sendable {
-    /// The first.
     let first: EventNid
-    /// The last.
     let last: EventNid
 }
 
@@ -171,7 +167,6 @@ enum BenchRollback {
 
 /// Identifiers and batches of the scenario.
 enum BenchIDs {
-    /// Room `index`.
     static func room(_ index: Int) throws(StoreFailure) -> RoomId {
         try identifier { () throws(IdentifierError) in try RoomId("!bench\(index):bench.example") }
     }
@@ -244,9 +239,7 @@ enum BenchIDs {
 
 /// A batch with its edges.
 struct BenchBatch: Sendable {
-    /// The batch.
     let batch: ServerOrderedBatch
-    /// Its edges.
     let edges: SyncTimelineEdges
 }
 
@@ -271,7 +264,6 @@ private let benchForeignReceipts: some StoreStatement<NoBindings> = SyncModule.s
 
 /// The scenario's users and account key.
 struct BenchUsers: Sendable {
-    /// The account.
     let account: UserId
     /// The sender of every message.
     let sender: UserId

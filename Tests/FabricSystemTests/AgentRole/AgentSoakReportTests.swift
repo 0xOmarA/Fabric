@@ -37,7 +37,6 @@ struct AgentSoakReportTests {
 /// the catch-up), then a last batch and, once its notifications are posted, the idle window measured by `ps` and the
 /// proxy's log (`IdleMeasurement`).
 enum AgentSoakReportRun {
-    /// Runs `plan` in `scenario`.
     static func run(_ plan: SoakPlan, scenario: SystemScenario) async throws -> AgentSoakReport {
         let agent = try await scenario.launch(.agent)
         let account = try await scenario.signIn("soak", through: agent)
@@ -74,7 +73,6 @@ enum AgentSoakReportRun {
     }
 }
 
-/// What the soak reports.
 struct AgentSoakReport: Sendable {
     /// The agent's footprint after each batch, in bytes.
     let footprints: [Int64]
@@ -127,9 +125,7 @@ struct SoakPlan: Sendable {
 /// The soak's traffic: a nio peer (`Tests/Peers/soak`) that created the rooms with the account's user invited and
 /// joined, and sends each batch through nio's own `room_send`, many messages per command line.
 struct SoakTraffic: Sendable {
-    /// The nio peer.
     let peer: NioPeer
-    /// The rooms.
     let rooms: [RoomId]
 
     /// Runs `body` with a peer that created `plan.rooms` rooms and joined `user` to each; stops the peer afterwards.
@@ -260,7 +256,6 @@ struct IdleMeasurement: Sendable {
 
 /// One request an idle agent made.
 struct IdleRequest: Sendable, Equatable {
-    /// The request path.
     let path: String
     /// Whether it is a `/sync` long poll (`timeout=30000`).
     let isLongPoll: Bool

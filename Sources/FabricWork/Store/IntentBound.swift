@@ -35,7 +35,6 @@ package struct IntentBoundMark: Sendable, Equatable {
     /// The wall clock at the mark; `nil` in a row of version 4.
     package let read: ServerInstant?
 
-    /// A mark from its parts.
     package init(since: ServerInstant, waited: Duration?, machine: BoundMachineTime?, read: ServerInstant?) {
         self.since = since
         self.waited = waited
@@ -119,7 +118,6 @@ package struct BoundWait: Sendable, Equatable {
     /// Which clock judged it.
     package let judge: BoundJudge
 
-    /// A wait from its parts.
     package init(waited: Duration, judge: BoundJudge) {
         self.waited = waited
         self.judge = judge
@@ -175,7 +173,6 @@ package struct BoundReading: Sendable, Equatable {
     /// This Mac's wall clock.
     package let wall: ServerInstant
 
-    /// A reading from its parts.
     package init(machine: BoundMachineTime?, wall: ServerInstant) {
         self.machine = machine
         self.wall = wall
@@ -227,7 +224,6 @@ package enum ConnectivityBound: Sendable, Hashable {
         }
     }
 
-    /// Whether it is a `drop` bound.
     package var isDrop: Bool {
         if case .drop = self { true } else { false }
     }
@@ -254,7 +250,6 @@ package struct IntentWallClock: Sendable {
     /// Produces the current reading.
     private let read: @Sendable () -> BoundReading
 
-    /// A clock reading `read`.
     package init(reading read: @escaping @Sendable () -> BoundReading) {
         self.read = read
     }
@@ -300,7 +295,6 @@ package enum IntentWallTime {
 
 /// One row of `intent_bound`.
 struct IntentBoundRow: Sendable, SQLRowDecodable {
-    /// The row's mark.
     let mark: IntentBoundMark
 
     /// Decodes `since_ms`, `waited_ms`, `boot`, `mono_ms`, `read_ms`.

@@ -18,11 +18,9 @@ import Foundation
 /// (`LifecycleMac.init(sharingServerOf:)`): the server's account and the account the app created for it, in an
 /// incarnation of the member's Mac that holds no runtime, as `GuestSeed` signs a guest in.
 struct MemberSeed: Sendable {
-    /// The member's Mac.
     let mac: LifecycleMac
     /// The member as the server registered them.
     let model: ModelAccount
-    /// The member's account.
     let key: AccountKey
 
     /// Registers `localpart` at `other`'s server and creates the account on a new Mac sharing that server.
@@ -46,12 +44,10 @@ struct MemberSeed: Sendable {
 struct OwnedAccount: Sendable {
     /// The process that owns the account.
     let process: LifecycleProcess
-    /// The account.
     let key: AccountKey
     /// The server's account of it (its user, device and first token).
     let model: ModelAccount
 
-    /// The account's user.
     var user: UserId {
         model.userId
     }
@@ -73,7 +69,6 @@ struct OwnedAccount: Sendable {
         try await submit(SharingPolicyCommand(.account(.crossSignedOrIdentityless)), lane: .independent)
     }
 
-    /// Joins `room` as the window's Join does.
     func join(_ room: RoomId) async throws {
         try await submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
     }

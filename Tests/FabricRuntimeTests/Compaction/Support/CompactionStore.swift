@@ -29,7 +29,6 @@ struct CompactionStore: Sendable {
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
-    /// The store's location.
     let store: StoreLocation
     /// The owner's writer.
     let writer: FencedWriter
@@ -348,7 +347,6 @@ struct CompactionStore: Sendable {
         try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(probe, NoBindings()).first ?? 0 }.value
     }
 
-    /// Whether `event` is interned.
     func isInterned(_ event: EventId) async throws -> Bool {
         try await readers.read { snapshot throws(StoreFailure) in
             if case .interned = try snapshot.lookup(event) {
@@ -407,11 +405,8 @@ struct CompactionStore: Sendable {
 
 /// One event a test places.
 struct TestEvent: Sendable {
-    /// Its ID.
     let id: String
-    /// Its sender.
     let sender: UserId
-    /// Its type.
     let type: String
     /// Its content object as JSON text.
     let content: String
@@ -472,7 +467,6 @@ enum CompactionStoreError: Error {
 
 /// Every event was visible to the account when it was sent.
 struct VisibleMembership: EventMembershipSource {
-    /// Visible.
     func membership(at event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<MembershipAtEvent>
     {
@@ -482,7 +476,6 @@ struct VisibleMembership: EventMembershipSource {
 
 /// No event would notify.
 struct MutedRelevance: NotificationRelevance {
-    /// Muted.
     func relevance(of event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<EventRelevance>
     {
@@ -498,7 +491,6 @@ struct MainItem: Sendable, Equatable, SQLRowDecodable {
     let event: String?
     /// The gap's ID, for a gap item.
     let gap: Int64?
-    /// The item's key.
     let key: [UInt8]
 
     /// Decodes `kind, event_id, gap_id, order_key`.
@@ -530,11 +522,8 @@ enum CountProbe: StoreQuery, SyncStatement {
     case eventReferences
     /// Search rows: documents and pending rows (every counted message has exactly one).
     case searchRows
-    /// Relation rows.
     case relations
-    /// Page boundaries.
     case boundaries
-    /// Fetch-by-ID records.
     case fetchRecords
     /// Interning-residue marks (`compaction.interning`): integers kept because a kept row named them.
     case residueMarks
@@ -547,10 +536,8 @@ enum CountProbe: StoreQuery, SyncStatement {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .events: "SELECT count(*) FROM event"
@@ -662,7 +649,6 @@ enum TestSingleNamingWrite: SyncStatement {
     /// Room, event.
     typealias Bindings = Parameters<RoomNid, EventNid>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .receipt:
@@ -698,7 +684,6 @@ enum TestPairedNamingWrite: SyncStatement {
     /// Room, named event, second event.
     typealias Bindings = Parameters<RoomNid, EventNid, EventNid>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .receiptThread:
@@ -725,13 +710,10 @@ enum TestPairedNamingWrite: SyncStatement {
 enum TestRoomWrite: SyncStatement {
     /// The account left the room.
     case left
-    /// The room is encrypted.
     case encrypted
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .left: "UPDATE room_meta SET own_membership = 4 WHERE room_nid = ?1"
@@ -749,21 +731,17 @@ enum TestRoomWrite: SyncStatement {
 enum RoomCountProbe: StoreQuery, SyncStatement {
     /// Non-state events.
     case messages
-    /// State events.
     case stateEvents
     /// Timeline items in any sequence.
     case items
-    /// Sequences.
     case sequences
     /// Search documents and pending rows of the room's events.
     case searchRows
 
     /// The room ID.
     typealias Bindings = String
-    /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .messages:

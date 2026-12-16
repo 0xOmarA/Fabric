@@ -147,7 +147,6 @@ private enum BoundFailure: Error {
 
 /// What the bounded-claim test saw.
 private struct BoundOutcome: Sendable {
-    /// The message sent at the bound.
     let sent: SentEvent
     /// The last wait the shares answered while the claim was held.
     let waitAtClaim: ShareWaitEntry?

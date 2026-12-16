@@ -28,7 +28,6 @@ package actor AuthorizationMonitor {
     /// The shortest interval between two reads before passes.
     package static let passReadInterval: Duration = .seconds(1)
 
-    /// The presenter.
     private let presenter: any NotificationPresenter
     /// Which role this process plays.
     private let role: AuthorizationRole
@@ -40,7 +39,6 @@ package actor AuthorizationMonitor {
     private let sink: (any AuthorizationSink)?
     /// Due requests, consumed by `run()`; a tracked stream, so the loop parks as a tracked wait (backbone 3.7).
     private let requests: TrackedStream<Void>
-    /// Feeds `requests`.
     private let requestFeed: TrackedStream<Void>.Continuation
     /// The last value read, and when.
     private var last: AuthorizationReading?

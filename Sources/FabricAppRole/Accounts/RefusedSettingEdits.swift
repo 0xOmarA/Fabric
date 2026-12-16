@@ -23,7 +23,6 @@ internal import Synchronization
 package final class RefusedSettingEdits {
     /// The account's store.
     private let readers: ReaderPool
-    /// The account's change feed.
     private let feed: ChangeFeed
     /// The edits a pane follows.
     private let followed: FollowedEdits
@@ -43,7 +42,6 @@ package final class RefusedSettingEdits {
         self.init(readers: surface.readers, feed: surface.feed, followed: surface.followedEdits, dismissal: FailedIntentDismissal(owner: surface.owner))
     }
 
-    /// A watcher of its parts.
     init(readers: ReaderPool, feed: ChangeFeed, followed: FollowedEdits, dismissal: FailedIntentDismissal) {
         self.readers = readers
         self.feed = feed
@@ -105,7 +103,6 @@ package final class RefusedSettingEdits {
 /// surface.followedEdits.release(IntentID(command.id))
 /// ```
 nonisolated package final class FollowedEdits: Sendable {
-    /// The intents followed.
     private let intents = Mutex<Set<IntentID>>([])
     /// Wakes the footer when a pane leaves a change whose refusal may already be in the store.
     private let releaseEvents = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -117,7 +114,6 @@ nonisolated package final class FollowedEdits: Sendable {
 
     deinit { releaseEvents.continuation.finish() }
 
-    /// A pane follows `intent`.
     package func follow(_ intent: IntentID) {
         _ = intents.withLock { $0.insert(intent) }
     }

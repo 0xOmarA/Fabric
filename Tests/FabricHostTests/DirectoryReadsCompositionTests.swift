@@ -23,7 +23,6 @@ import Testing
 /// finds a token only when the account's credentials were made readable in the episode's store.
 @Suite(.scratchDirectory)
 struct DirectoryReadsCompositionTests {
-    /// Alice.
     private static let alice = try! UserId("@alice:fabric.test")
     /// Every profile request.
     private static let profile = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/profile/")
@@ -118,7 +117,6 @@ private struct NonOwningProcess {
     let access: ProcessAccess
     /// Alice's account, provisioned with access token `token-a` and refresh token `refresh-a`.
     let account: AccountKey
-    /// A read grant of the account.
     let grant: AccessGrant
 
     /// The process over `host`, Alice's account provisioned in it.
@@ -177,15 +175,12 @@ private struct DirectoryAnswers: Equatable, Sendable {
 
 /// Whether a read the test started has ended.
 private final class ReadEnded: Sendable {
-    /// Whether it ended.
     private let ended = Mutex(false)
 
-    /// Whether it ended.
     var happened: Bool {
         ended.withLock { $0 }
     }
 
-    /// It ended.
     func mark() {
         ended.withLock { $0 = true }
     }

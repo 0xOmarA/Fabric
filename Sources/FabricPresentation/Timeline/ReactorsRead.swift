@@ -56,7 +56,6 @@ nonisolated private let reactorsQuery: some HotQuery<Parameters<Int64, String, I
 nonisolated struct ReactorRow: SQLRowDecodable, Sendable {
     /// The grouping key.
     let key: String
-    /// The reactor.
     let sender: UserId
 
     /// Decodes `key_norm, user_id`.

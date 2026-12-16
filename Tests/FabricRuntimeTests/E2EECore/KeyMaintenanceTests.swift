@@ -130,7 +130,6 @@ struct KeyMaintenanceTests {
         #expect(results == [.replenish, .replenish, .done, .done])
     }
 
-    /// A frozen upload of `purpose` with `body`.
     private static func frozen(_ purpose: UploadPurpose, body: JSONValue) -> UploadKeysPayload {
         UploadKeysPayload(purpose: purpose, stage: .frozen(FrozenUpload(batch: IntentID.random(), body: body, output: .noOutboundOutput)))
     }

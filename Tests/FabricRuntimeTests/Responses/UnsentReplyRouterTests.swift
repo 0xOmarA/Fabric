@@ -19,7 +19,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct UnsentReplyRouterTests {
-    /// The reply's account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// The notified conversation and event, as interned in the store.
     static let destination = NotificationDestination(account: account, target: .event(room: try! RoomNid(3), event: try! EventNid(12), threadRoot: nil))
@@ -158,7 +157,6 @@ private enum InboxBehaviour: Sendable {
 
 /// The account's inbox as the router reaches it.
 private final class Inboxes: ResponseSubmitters, CommandSubmitter {
-    /// What the inbox does.
     private let behaviour: InboxBehaviour
     /// The commands recorded.
     private let count = Mutex(0)
@@ -203,9 +201,7 @@ private final class Inboxes: ResponseSubmitters, CommandSubmitter {
 
 /// A store that knows the notified conversation and event.
 private struct OneRoom: DestinationResolving {
-    /// The room.
     func room(_ nid: RoomNid, of account: AccountKey) async -> Resolved<RoomId> { (try? RoomId("!room:fabric.test")).map { .found($0) } ?? .unresolvable }
-    /// The event.
     func event(_ nid: EventNid, of account: AccountKey) async -> Resolved<EventId> { (try? EventId("$reply")).map { .found($0) } ?? .unresolvable }
     /// Public receipts.
     func receiptKind(of account: AccountKey) async -> OwnReceiptKind? { .read }
@@ -231,7 +227,6 @@ private struct NoRoom: DestinationResolving {
 
 /// The background part's activation relay over a store of its own, its launches recorded instead of made.
 private struct BackgroundPart {
-    /// The relay.
     let relay: ActivationRelay
     /// The launches it asked for.
     let launches: RecordedLaunches

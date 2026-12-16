@@ -116,7 +116,6 @@ package struct StoredPreKey: Sendable, CustomReflectable {
 
 /// The public facts of one pre-key.
 package struct PreKeyRecord: Sendable, Equatable {
-    /// The key ID.
     package let id: PreKeyId
     /// One-time or fallback.
     package let kind: PreKeyKind
@@ -269,10 +268,8 @@ private enum BatchTransition: E2EEStatement {
     /// Generated or uploading to published; the batch is no longer recorded.
     case published
 
-    /// The batch.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .uploading: "UPDATE prekey SET state = 2 WHERE batch_id = ? AND state = 1"

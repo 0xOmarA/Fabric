@@ -19,7 +19,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SuiteRowsTests {
-    /// The room.
     static let room = try! RoomId("!rows:example.org")
 
     /// Alice's message `body` at `second` seconds past the base time.
@@ -274,6 +273,5 @@ struct SuiteRowsTests {
 /// A picture of rows for `aPictureOfRowsOverTheListReadsAsItsRows`.
 @MainActor
 private final class PictureOfRows: NSView, SuiteRowsPicture {
-    /// The rows it shows.
     var pictured: [[String: Any]] = []
 }

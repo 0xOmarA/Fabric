@@ -34,7 +34,6 @@ nonisolated package enum ServerProblem: Sendable, Equatable {
 
 /// What a running sign-in attempt does.
 nonisolated package enum SignInWork: Sendable, Equatable {
-    /// A password sign-in.
     case password
     /// A single sign-on session in the browser.
     case singleSignOn

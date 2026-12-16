@@ -29,7 +29,6 @@ package actor AccessServer: MCPHandler {
     private let limiter: AccessRateLimiter
     /// What `describe` sends.
     private let info: ServerInfo
-    /// The services a call's steps use.
     private let services: CallServices
     /// Step 2's unapproved half and step 16's recorder.
     private let records: AccessRecords
@@ -315,7 +314,6 @@ package actor AccessServer: MCPHandler {
         }
     }
 
-    /// The URIs of `uris` that `standing` shows.
     private func shownURIs(_ uris: [String], to standing: ClientStanding) async -> Set<String> {
         var shown: Set<String> = []
         for uri in uris where !(await hides(standing, uri: uri)) {
@@ -742,7 +740,6 @@ package actor AccessServer: MCPHandler {
 
 /// A resource URI matched to its catalog entry (agent access 9): the entry and the template's decoded values.
 private struct MatchedResource: Sendable {
-    /// The resource.
     let entry: CatalogResource
     /// The template's values, by variable name.
     let values: [String: String]
@@ -755,7 +752,6 @@ private enum ExecutionSlot {
     /// A wait: it holds none while pending (8.5), its own bounds being the hub's.
     case none
 
-    /// The slot a tool of `effect` takes.
     static func of(_ effect: ToolEffect) -> ExecutionSlot {
         switch effect {
         case .waits: .none
@@ -769,7 +765,6 @@ private enum ExecutionSlot {
 package struct AccessRecords: Sendable {
     /// The unapproved bucket and request recording.
     let unapproved: UnapprovedCalls
-    /// The activity recorder.
     let activity: any ActivityRecorder
 
     /// Records from their parts.

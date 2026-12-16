@@ -20,7 +20,6 @@ package enum TransportOutcome: Sendable {
 package struct TransportResponse: Sendable {
     /// The HTTP status code.
     package let status: Int
-    /// The response headers.
     package let headers: ResponseHeaders
     /// The body bytes.
     package let body: JSONBody

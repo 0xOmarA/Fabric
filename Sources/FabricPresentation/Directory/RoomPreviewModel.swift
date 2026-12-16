@@ -351,7 +351,6 @@ nonisolated package struct DirectoryReaderPreviews: RoomPreviewing {
     /// `timeout` of `peeking_events.yaml`'s example, so an idle room costs one request every half minute.
     package static let followWait = Duration.seconds(30)
 
-    /// The reader.
     private let reader: DirectoryReader
 
     /// A source over `reader`.
@@ -365,7 +364,6 @@ nonisolated package struct DirectoryReaderPreviews: RoomPreviewing {
         try await reader.previewSummary(of: target, via: via)
     }
 
-    /// The reader's peek.
     package func peek(_ room: RoomId) async throws(NetworkFailure) -> RoomPeek {
         try await reader.peek(room)
     }
@@ -382,7 +380,6 @@ package enum RoomPreviewState {
     case idle
     /// The summary of this target is on its way.
     case loading(RoomOrAlias)
-    /// A room's preview.
     case showing(UnjoinedRoomPreview)
     /// The summary could not be had.
     case failed(RoomOrAlias, RoomPreviewFailure)
@@ -390,7 +387,6 @@ package enum RoomPreviewState {
 
 /// One room's preview: its summary, what is known of its content, and what the user can do about joining it.
 package struct UnjoinedRoomPreview {
-    /// The summary.
     package let summary: RoomPreviewSummary
     /// The content below the summary.
     package let content: RoomPreviewContent
@@ -399,7 +395,6 @@ package struct UnjoinedRoomPreview {
     /// Whether the latest attempt to follow the message history failed.
     package let followFailed: Bool
 
-    /// A preview from its parts.
     package init(summary: RoomPreviewSummary, content: RoomPreviewContent, summaryFailure: RoomPreviewFailure? = nil, followFailed: Bool = false) {
         self.summary = summary
         self.content = content
@@ -413,7 +408,6 @@ package struct UnjoinedRoomPreview {
     }
 }
 
-/// What a preview shows of a room's content.
 package enum RoomPreviewContent {
     /// The room is not world-readable, so there is nothing to show before joining.
     case notPeekable
@@ -441,9 +435,7 @@ package enum RoomPreviewAction: Sendable, Equatable {
     case acceptInvite
     /// The room is by invitation only and the user holds none.
     case needsInvitation
-    /// The user is in the room already.
     case alreadyJoined
-    /// The user is banned from the room.
     case banned
 
     /// The action the summary allows. An absent join rule means a public room, as the specification says.

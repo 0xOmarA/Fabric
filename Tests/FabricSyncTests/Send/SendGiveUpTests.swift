@@ -161,7 +161,6 @@ struct SendGiveUpTests {
 
 /// What a give-up left in the store.
 struct GiveUpRead: Sendable {
-    /// The item's phase.
     let phase: OutgoingPhase
     /// Its intent's terminal reason.
     let terminal: ReasonColumn<TerminalReason>
@@ -219,7 +218,6 @@ struct ClockDriver: Sendable {
 
 /// Whether a `ClockDriver`'s engine slept once more than its budget, shared between the driver's task and the run's reads.
 final class OverrunFlag: Sendable {
-    /// The flag.
     private let state = Mutex(false)
 
     /// Whether it is set.

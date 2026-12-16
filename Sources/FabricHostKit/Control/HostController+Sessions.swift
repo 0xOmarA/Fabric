@@ -116,7 +116,6 @@ extension HostController {
 /// the same password would only be rejected again, and `OwnerOperations` asks every challenge the intent parks with,
 /// so the sign-out would resubmit without end.
 struct SignOutPasswordResponder: UIAResponder {
-    /// The password.
     let password: Passphrase
 
     /// The password for a password stage not yet refused; a refused one and anything else are cancelled.

@@ -14,7 +14,6 @@ import Testing
 /// and a bundle from anyone but the inviter, import nothing.
 @Suite(.scratchDirectory)
 struct InviteJoinBundleTests {
-    /// The room.
     static let room = try! RoomId("!bundle:example.org")
     /// The inviter.
     static let bob = try! UserId("@bob:example.org")
@@ -94,7 +93,6 @@ struct InviteJoinBundleTests {
         }
     }
 
-    /// The account's own invite from bob.
     private static let ownInvite = #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#
     /// The room's create event, as stripped state.
     private static let create = #"{"type":"m.room.create","state_key":"","sender":"@bob:example.org","content":{"room_version":"11"}}"#
@@ -122,12 +120,8 @@ struct InviteJoinBundleTests {
 
 /// What the store recorded for bob and carol after the join.
 private struct BundleOutcome: Sendable {
-    /// Bob's recorded join.
     let bobJoin: RecordedJoin
-    /// Carol's recorded join.
     let carolJoin: RecordedJoin
-    /// Bob's bundle's state.
     let bobBundle: BundleState?
-    /// Carol's bundle's state.
     let carolBundle: BundleState?
 }

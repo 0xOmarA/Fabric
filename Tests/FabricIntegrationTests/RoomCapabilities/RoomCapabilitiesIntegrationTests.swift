@@ -141,13 +141,10 @@ struct CapabilityAnswers: Sendable {
     let redactOthers: CapabilityVerdict
     /// Sending a message.
     let sendMessage: CapabilityVerdict
-    /// Alice's role.
     let aliceRole: Knowledge<RoomRole>
 
-    /// The type of a text message.
     static let message = try! EventType("m.room.message")
 
-    /// The answers of `capabilities`.
     init(_ capabilities: RoomCapabilities, carol: UserId, alice: UserId, moderator: UserId) {
         kickCarol = capabilities.kick(carol)
         banCarol = capabilities.ban(carol)
@@ -214,7 +211,6 @@ enum CapabilityRooms {
 
 /// An intent the test submitted for one room.
 struct IntentInRoom: Sendable {
-    /// The intent.
     let intent: IntentID
     /// The room its effect shows in.
     let room: RoomId

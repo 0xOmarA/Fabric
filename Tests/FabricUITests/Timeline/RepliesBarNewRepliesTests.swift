@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RepliesBarNewRepliesTests {
-    /// The room.
     static let room = try! RoomId("!bar:example.org")
 
     /// The account's message with Alice's reply in its thread, under twenty messages; the account answers in the thread
@@ -108,7 +107,6 @@ struct RepliesBarNewRepliesTests {
         return window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
     }
 
-    /// The replies bar of `event`'s row.
     static func bar(of event: EventId, in window: TimelineWindow) -> RepliesBarView? {
         var pending: [NSView] = rowView(of: event, in: window).map { [$0] } ?? []
         while let view = pending.popLast() {

@@ -51,7 +51,6 @@ extension FabricProtocolSuite {
 
         /// One message of the exchange.
         private struct Sent {
-            /// The event type.
             let type: String
             /// The content as nio wrote it.
             let content: JSONValue

@@ -48,7 +48,6 @@ package enum RequestBody: Sendable, Hashable {
 package enum ContentType: Sendable, Hashable {
     /// The request has no body and sends no header.
     case absent
-    /// The header value.
     case header(String)
 }
 
@@ -69,7 +68,6 @@ package struct FormBody: Sendable, Hashable {
     /// The fields in the order they are sent.
     package let fields: [QueryItem]
 
-    /// A body of `fields`.
     package init(fields: [QueryItem]) {
         self.fields = fields
     }
@@ -82,7 +80,6 @@ package struct FormBody: Sendable, Hashable {
 
 /// A file on disk that an upload streams from, with the length the `Content-Length` header states.
 package struct StagedFile: Sendable, Hashable {
-    /// The file.
     package let url: URL
     /// The exact byte count of the file, sent as `Content-Length`.
     package let byteCount: UInt64

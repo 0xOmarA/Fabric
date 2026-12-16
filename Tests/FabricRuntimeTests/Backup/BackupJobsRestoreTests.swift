@@ -125,7 +125,6 @@ private struct RestoreWaitLook: Equatable {
 
 /// A journal's account with its step as a number.
 private enum JournalStanding: Equatable {
-    /// Running at this step.
     case running(step: Int64)
     /// Ended this way.
     case ended(IdentityOperationEnd)

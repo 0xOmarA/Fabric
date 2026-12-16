@@ -85,7 +85,6 @@ package struct TokenRejection: Sendable, Hashable {
     /// The `soft_logout` flag of the rejection.
     package let softLogout: SoftLogout
 
-    /// A rejection of `generation` of `account`.
     package init(account: AccountKey, generation: CredentialGeneration, softLogout: SoftLogout) {
         self.account = account
         self.generation = generation

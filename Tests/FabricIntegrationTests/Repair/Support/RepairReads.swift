@@ -10,7 +10,6 @@ import Foundation
 /// health, its state keys beside the server's `/state`, its summary and counts, and the actions that drive a
 /// repair (receipts and account data written on the server, the production audit, the residue fault).
 extension RoomHistoryScenario {
-    /// The room's `quarantine` row.
     func quarantine(of room: RoomId) async throws -> QuarantineState {
         try await read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(room)) }
     }
@@ -20,17 +19,14 @@ extension RoomHistoryScenario {
         try await write { txn throws(StoreFailure) in try txn.quarantineItems(of: .room(room)).map(\.key.rawValue) }
     }
 
-    /// The room's health.
     func health(of room: RoomId) async throws -> RoomHealth {
         try await read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: room, in: snapshot) }
     }
 
-    /// The room's summary.
     func summary(of room: RoomId) async throws -> RoomSummaryLookup {
         try await read { snapshot throws(StoreFailure) in try RoomSummaryRead.summary(of: room, in: snapshot) }
     }
 
-    /// The room's unread counts.
     func unread(of room: RoomId) async throws -> RoomCountsReading {
         let me = alice
         return try await read { snapshot throws(StoreFailure) in try UnreadRead.counts(of: room, account: me, in: snapshot) }
@@ -143,7 +139,6 @@ extension HistoryFixture {
 
 /// An audit pacing that always admits.
 struct AlwaysAdmitted: AuditPacing {
-    /// Admitted.
     func admission() -> AuditAdmission {
         .admitted
     }
@@ -181,7 +176,6 @@ enum RoomCorruption: SyncStatement, CaseIterable {
     /// The room ID.
     typealias Bindings = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .nameState:

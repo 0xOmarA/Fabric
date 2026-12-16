@@ -12,7 +12,6 @@ enum ProbeModule: SchemaModule {
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes it.
     static let minWriterBuild = BuildFloor.anyBuild
-    /// The probe tables.
     static let creation: [StaticString] = [
         "CREATE TABLE probe_item (id INTEGER PRIMARY KEY, room TEXT NOT NULL, label TEXT NOT NULL, amount INTEGER NOT NULL) STRICT",
         "CREATE TABLE probe_total (room TEXT PRIMARY KEY, total INTEGER NOT NULL) STRICT, WITHOUT ROWID",
@@ -109,9 +108,7 @@ enum TestProbeSQL {
 
 /// A derived total row.
 struct ProbeTotalRow: SQLRowDecodable, Sendable, Equatable {
-    /// The room.
     let room: String
-    /// The total.
     let total: Int64
 
     /// Decodes `room, total`.
@@ -120,7 +117,6 @@ struct ProbeTotalRow: SQLRowDecodable, Sendable, Equatable {
         total = try row.int64(1)
     }
 
-    /// A row from its parts.
     init(room: String, total: Int64) {
         self.room = room
         self.total = total
@@ -129,7 +125,6 @@ struct ProbeTotalRow: SQLRowDecodable, Sendable, Equatable {
 
 /// Reads totals of one room.
 enum ProbeTotals: StoreQuery {
-    /// The stored total.
     case stored
     /// The total recomputed from the room's items.
     case computed
@@ -139,14 +134,12 @@ enum ProbeTotals: StoreQuery {
     /// One total.
     typealias Row = ProbeTotalRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .stored: "SELECT room, total FROM probe_total WHERE room = ?"
         case .computed: "SELECT room, sum(amount) FROM probe_item WHERE room = ? GROUP BY room"
         }
     }
-    /// The probe module.
     var module: SchemaModuleID { ProbeModule.id }
 }
 
@@ -156,7 +149,6 @@ struct RoomTotals: Projection {
     static let name = ProjectionName("ProbeRoomTotals")
     /// Per room.
     static let stage = ProjectionStage.perRoom
-    /// Items are timeline input.
     static let inputs: Set<InputKind> = [.timeline]
     /// Totals feed summaries.
     static let output = InputKind.summary
@@ -185,7 +177,6 @@ struct RoomTotals: Projection {
         return Self.digest(try snapshot.query(ProbeTotals.computed, room.rawValue))
     }
 
-    /// The digest of the stored total.
     func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> ProjectionDigest
     {
@@ -195,7 +186,6 @@ struct RoomTotals: Projection {
         return Self.digest(try snapshot.query(ProbeTotals.stored, room.rawValue))
     }
 
-    /// Digests total rows.
     private static func digest(_ rows: [ProbeTotalRow]) -> ProjectionDigest {
         var digester = ProjectionDigester()
         rows.forEach { row in
@@ -212,9 +202,7 @@ struct PerEventProbe: Projection {
     static let name = ProjectionName("ProbePerEvent")
     /// Per event.
     static let stage = ProjectionStage.perEvent
-    /// Timeline.
     static let inputs: Set<InputKind> = [.timeline]
-    /// Relations.
     static let output = InputKind.relations
 
     /// Writes nothing.
@@ -239,9 +227,7 @@ struct EarlierStageMarker: Projection {
     static let name = ProjectionName("ProbeEarlierStageMarker")
     /// Per room.
     static let stage = ProjectionStage.perRoom
-    /// Relations.
     static let inputs: Set<InputKind> = [.relations, .timeline]
-    /// Unread counts.
     static let output = InputKind.unreadCounts
 
     /// Inserts an item and declares a timeline change: a projection-order bug.
@@ -278,6 +264,5 @@ enum ProbeDependentModule: SchemaModule {
     static let creation: [StaticString] = ["CREATE TABLE probe_dependent (id INTEGER PRIMARY KEY) STRICT"]
     /// No steps.
     static let steps: [MigrationStep] = []
-    /// The probe module.
     static let requires = [ProbeModule.id]
 }

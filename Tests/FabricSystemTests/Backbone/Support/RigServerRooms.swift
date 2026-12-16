@@ -75,17 +75,13 @@ extension ProcessRig {
 
 /// One state event of a room's current state as the server returns it in `/state`.
 struct ServerStateEvent: Sendable, Equatable {
-    /// The event type.
     let type: String
-    /// The state key.
     let stateKey: String
-    /// The event ID.
     let event: String
 }
 
 /// One text message as the server returns it in `/messages`.
 struct ServerMessage: Sendable, Equatable {
-    /// The event ID.
     let event: String
     /// The sender's user ID.
     let sender: String

@@ -28,9 +28,7 @@ import Synchronization
 /// left, settles the registry and stops the peer, also when the body throws. The pump can be held, so a test decides
 /// when the peer's events reach Fabric (glare).
 struct CallRig {
-    /// Fabric's account.
     static let fabricUser = "@fabric:fabric.test"
-    /// The peer's account.
     static let peerUser = "@aiortc:fabric.test"
     /// The room of every call.
     static let roomText = "!call:fabric.test"
@@ -41,7 +39,6 @@ struct CallRig {
     let engineTime: ManualTimeSource
     /// The engine under test.
     let engine: WebRTCCallEngine
-    /// The session registry over it.
     let registry: CallSessionRegistry
     /// Fabric's signalling path to the peer.
     let sender: PipeSignalSender
@@ -49,7 +46,6 @@ struct CallRig {
     let peer: LinePeer
     /// Whether the peer's events are handed to the registry.
     let inbound: InboundGate
-    /// The room.
     let room: RoomId
     /// The room's sessions as the registry published them, and the waits for them.
     let sessions: CallLog
@@ -267,7 +263,6 @@ struct CallRig {
 enum PeerCallFilter: Sendable {
     /// Whichever call reaches the phase first.
     case any
-    /// The peer's side of this call.
     case call(CallKey)
 }
 
@@ -401,7 +396,6 @@ private struct CallLogWaiter: Sendable {
 }
 
 extension CallSessionPhase {
-    /// Whether the session ended.
     var isEnded: Bool {
         if case .ended = self { true } else { false }
     }

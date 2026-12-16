@@ -56,9 +56,7 @@ package struct SearchMoveConditions: Sendable, Equatable {
 
 /// The Mac's power, as the move reads it.
 package enum SearchMovePower: Sendable, Equatable {
-    /// On mains power.
     case mains
-    /// On battery.
     case battery
     /// Low Power Mode is on.
     case lowPower

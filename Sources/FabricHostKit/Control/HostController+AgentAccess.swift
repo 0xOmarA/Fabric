@@ -543,7 +543,6 @@ extension HostController {
         identity.key.hex == name || identity.displayName == name
     }
 
-    /// The `scope` argument.
     private static func scope(_ arguments: JSONView, of command: String) throws(ControlFailure) -> AccessScope {
         guard let scope = AccessScope(rawValue: try arguments.required(String.self, "scope", of: command)) else {
             throw .badRequest("\(command) scope is read or readAndSend")

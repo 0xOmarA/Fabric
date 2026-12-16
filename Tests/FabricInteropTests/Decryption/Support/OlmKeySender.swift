@@ -13,7 +13,6 @@ struct OlmKeySender: Sendable {
     let session: Int64
     /// Fabric's device keys.
     let fabric: CoreKeys
-    /// Fabric's user.
     let fabricUser: UserId
 
     /// Connects `device` to `target` over the target's published one-time key number `oneTimeKey`.

@@ -33,20 +33,13 @@ internal import os
 /// kept, never the passphrase, and it is never written anywhere; a backup operation still checks it against the server's
 /// default first (`concurrentRecoveryKeyChange` when another device changed it). Every action ends in a typed result;
 /// the pane's model bounds the wait with the action's deadline.
-///
-/// ```swift
-/// let actions = SecurityActionModel(account: key, gateway: SecurityGateway(...), stages: UIAStageModel(time: time), time: time)
-/// ```
 nonisolated package struct SecurityGateway: SecurityOperating {
-    /// This device.
     private let device: OwnDevice
-    /// The account's owner.
     private let owner: OwnerAccess
     /// The account's UI reader pool.
     private let readers: ReaderPool
     /// Follows the operations and answers their authentication.
     private let operations: OwnerOperations
-    /// The account's commands.
     private let commands: any CommandSubmitter
     /// Asks for a verification and returns its flow.
     private let verify: @Sendable (VerificationTarget) async -> VerificationRequestOutcome
@@ -500,7 +493,6 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         }
     }
 
-    /// The recovery input of `entry`.
     private static func input(_ entry: RecoveryEntry) -> RecoveryInput {
         switch entry {
         case .recoveryKey(let text): .recoveryKey(text)
@@ -703,7 +695,6 @@ nonisolated package struct SecurityGateway: SecurityOperating {
 
 /// How an action ends before its operation starts: secret storage could not be read, or the user's entry was refused.
 nonisolated private struct EarlyEnd: Error {
-    /// The result.
     let result: SecurityResult
 }
 

@@ -64,7 +64,6 @@ nonisolated struct ComposerBlockMarks: Equatable {
         }
     }
 
-    /// The line holding `location`.
     func line(at location: Int) -> ComposerBlockLine? {
         lines.last { $0.range.location <= location }
     }
@@ -131,7 +130,6 @@ nonisolated struct ComposerBlockMarks: Equatable {
 
     /// One level of the lists being counted.
     private struct ListLevel {
-        /// Its depth.
         let depth: Int
         /// Its kind.
         let block: ComposerBlock

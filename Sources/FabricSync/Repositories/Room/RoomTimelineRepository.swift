@@ -8,12 +8,10 @@ package import FabricStore
 /// let read = try await timeline.window(.latest(rows))
 /// ```
 package struct RoomTimelineRepository: AgentRoomReadable {
-    /// The room.
     package let room: VisibleRoom
     /// The account's readers.
     private let windows: ReaderPool
 
-    /// The timeline of `room` over `scope`.
     package init(scope: AccountReadScope, room: VisibleRoom) {
         self.room = room
         windows = scope.readers

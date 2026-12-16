@@ -63,7 +63,6 @@ package final class HoverTracker<Element: Hashable> {
     private let trace: HoverTrace
     /// The tracking area's owner.
     private let area = HoverArea()
-    /// The tracking area installed.
     private var installed: NSTrackingArea?
     /// The window and app notifications followed.
     private var observations: [NotificationObservation] = []
@@ -210,9 +209,7 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case directory
     /// The space browser's groups of rooms.
     case spaceBrowser
-    /// Search's results list.
     case searchResults
-    /// Search's suggestions panel.
     case searchSuggestions
     /// The sticker picker's scrolling grid.
     case stickerPicker
@@ -222,23 +219,17 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
 
 /// The kinds of element a hover may be on, named in the trace (never what the element shows).
 nonisolated package enum HoverElementKind: Sendable, Equatable {
-    /// None.
     case none
-    /// A list row.
     case row
     /// A section header of a list.
     case header
-    /// A message row.
     case message
     /// A message, through its hover bar.
     case bar
-    /// A cell of a message's hover bar.
     case barCell
-    /// A message's replies bar.
     case repliesBar
     /// A link or a pill in a message.
     case link
-    /// A link preview card.
     case previewCard
     /// A tile or a document row of the Files tab.
     case fileItem
@@ -291,7 +282,6 @@ final class HoverTrace {
     /// Changes not written since the last line.
     private var skipped = 0
 
-    /// A trace of `container`.
     init(container: HoverContainerKind, clock: any InstantClock) {
         self.container = container
         self.clock = clock

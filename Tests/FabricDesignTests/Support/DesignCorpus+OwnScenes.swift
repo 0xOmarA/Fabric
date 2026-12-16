@@ -124,8 +124,6 @@ extension DesignCorpus {
 
 /// Row 20's rooms and spaces.
 struct LargeAccount: Sendable {
-    /// The rooms.
     let rooms: [RoomId]
-    /// The spaces.
     let spaces: [RoomId]
 }

@@ -16,7 +16,6 @@ import Synchronization
 /// on its own clock (real, or virtual when a test must withhold an answer for 90 s). Network observations reach the
 /// coordinator through a `NetworkFeed`, as PN's system events will in the runtime.
 struct NetFixture: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy in front of it.
     let proxy: FaultProxy
@@ -192,12 +191,10 @@ struct NetFixture: Sendable {
 
 /// One account at one homeserver.
 struct SingleAccount: AccountEndpoints {
-    /// The account.
     let account: AccountKey
     /// Its homeserver (the proxy).
     let homeserver: HomeserverURL
 
-    /// The homeserver of the account.
     func homeserver(of account: AccountKey) async -> HomeserverLookup {
         account == self.account ? .found(homeserver) : .notRegistered
     }
@@ -205,7 +202,6 @@ struct SingleAccount: AccountEndpoints {
 
 /// A token that never changes.
 struct StaticToken: CredentialSource {
-    /// The token.
     let token: AccessToken
 
     /// The token at the initial generation.
@@ -235,7 +231,6 @@ func netOutcome<Value: Sendable>(_ body: () async throws(NetworkFailure) -> Valu
     }
 }
 
-/// The failure of a result.
 extension Result where Failure == NetworkFailure {
     /// The failure, `nil` for a success.
     var networkFailure: NetworkFailure? {

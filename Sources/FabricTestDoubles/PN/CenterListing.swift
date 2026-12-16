@@ -18,7 +18,6 @@ package struct CenterListing: Sendable, Equatable {
 
 /// One delivered notification as a presenter lists it.
 package struct ListedNotification: Sendable, Equatable {
-    /// The identifier.
     package let identifier: NotificationIdentifier
     /// Its marker (a health notice's tag).
     package let marker: NotificationMarker

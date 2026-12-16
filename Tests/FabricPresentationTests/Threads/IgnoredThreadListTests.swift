@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct IgnoredThreadListTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!ignored-threads:example.org")
 
     /// Bob's thread leaves the open list once he is ignored (only the ignore list changes) and comes back once he is
@@ -123,7 +122,6 @@ struct IgnoredThreadListTests {
         }
     }
 
-    /// The threads shown.
     static func items(of threads: ThreadListModel) -> [ThreadListItem] {
         guard case .loaded(let output) = threads.content else {
             return []
@@ -144,10 +142,8 @@ enum ThreadIgnoreWrite: SyncStatement {
     /// Removes the user.
     case delete
 
-    /// The user.
     typealias Bindings = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert: "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"

@@ -22,7 +22,6 @@ struct MentionsOnlyIntegrationTests {
         let label: String
         /// Whether Bob (power 100) sends it; Carol (power 0) sends the others.
         let fromBob: Bool
-        /// Its content.
         let content: JSONValue
     }
 

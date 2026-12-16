@@ -95,7 +95,6 @@ package enum HeldRooms {
         return .dropped
     }
 
-    /// The hold of `room` in `store`.
     static func hold<Store: RoomStateQuerying & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> RoomHold {
         guard let row = try store.query(heldRoomRowQuery, room).first else {
             return .notHeld
@@ -129,7 +128,6 @@ package struct HeldRoom: Sendable, Equatable, SQLRowDecodable {
     /// The reason the membership event states.
     package let reason: String?
 
-    /// A held room from its parts.
     package init(kind: HeldKind, sender: UserId, reason: String?) {
         self.kind = kind
         self.sender = sender
@@ -172,5 +170,4 @@ private let heldRoomUpsert: some StoreStatement<Parameters<RoomNid, HeldKind, Us
     """
 )
 
-/// Deletes a room's hold.
 private let heldRoomDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM held_room WHERE room_nid = ?")

@@ -15,7 +15,6 @@ package protocol ToDeviceArrivalSink: Sendable {
 package enum ToDeviceArrivalChannel: Sendable, Hashable {
     /// Olm-encrypted, then decrypted and checked.
     case olmEncrypted
-    /// In plaintext.
     case plaintext
 
     /// How an event that came over `channel` arrived.

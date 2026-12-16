@@ -257,7 +257,6 @@ package struct SearchOutboxDrain: Sendable {
         return SearchMessageKinds(kinds)
     }
 
-    /// The `msgtype` of a content object.
     private static func msgtype(_ content: JSONView?) -> String? {
         try? content?["msgtype"]?.string()
     }
@@ -426,7 +425,6 @@ package struct SearchDrainShape: Sendable, Hashable {
     /// Tasks that analyse one chunk at once.
     package let analysisLanes: Int
 
-    /// A shape from its parts.
     package init(rowsPerChunk: Int, aheadLimit: Int, analysisLanes: Int) {
         self.rowsPerChunk = max(1, rowsPerChunk)
         self.aheadLimit = aheadLimit
@@ -461,7 +459,6 @@ package actor SearchFileLiveIndex {
     let progress: SearchFileProgress
     /// How the work is cut.
     let shape: SearchDrainShape
-    /// The counters.
     package nonisolated let counters: SearchWriterCounters
     /// The newest commit applied ahead of order.
     private var aheadDone: Int64 = 0
@@ -1021,11 +1018,9 @@ package enum SearchFileFailure {
 
 /// The change set a drain chunk or a move batch writes, and what preparing it found.
 struct PreparedChanges: Sendable {
-    /// The changes.
     let changes: SearchFileChangeSet
     /// Messages the file holds at their version already.
     let skipped: Int64
-    /// Messages analysed.
     let analysed: Int
 }
 

@@ -6,7 +6,6 @@ nonisolated package struct SlackShortcutReference: Sendable {
     package let section: String
     /// How the source writes the key or gesture, including context and keyboard-layout alternatives.
     package let keys: String
-    /// What the shortcut does in Slack.
     package let title: String
     /// The implementing part of Fabric.
     package let owner: String

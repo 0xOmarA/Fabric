@@ -16,7 +16,6 @@ import Foundation
 /// fixture registers no kind for), leaves and rejoins, fills gaps with settled pages, and
 /// now and then reads everything. A failing case reproduces from its seed; `trace` says what each step did.
 struct WideUnreadScript {
-    /// The room.
     static let room = try! RoomId("!wide:example.org")
 
     /// The store.
@@ -53,7 +52,6 @@ struct WideUnreadScript {
         return script
     }
 
-    /// A script from its parts.
     private init(fixture: UnreadFixture, random: SplitMix64) {
         self.fixture = fixture
         self.random = random
@@ -100,7 +98,6 @@ struct WideUnreadScript {
         return index
     }
 
-    /// The event ID of `index`.
     static func id(_ index: Int) -> String {
         "$w\(index)"
     }
@@ -340,12 +337,9 @@ struct WideUnreadScript {
 enum WideSender: Sendable, Equatable {
     /// The account.
     case me
-    /// Alice.
     case alice
-    /// Bob.
     case bob
 
-    /// The user.
     var user: UserId {
         switch self {
         case .me: UnreadFixture.me
@@ -365,9 +359,7 @@ enum WideKind: Sendable, Equatable {
     case threadReply
     /// An encrypted message.
     case encrypted
-    /// An edit.
     case edit
-    /// A deletion.
     case deletion
     /// Anything else: notices, reactions, activity lines, a tombstone.
     case other
@@ -383,7 +375,6 @@ enum WideKind: Sendable, Equatable {
 
 /// One scripted event.
 struct WideEvent: Sendable {
-    /// Its index.
     let index: Int
     /// What it is.
     let kind: WideKind
@@ -421,9 +412,7 @@ enum WideOp: Sendable, CustomStringConvertible {
     case markUnread(Bool)
     /// Alice ignored, or no longer.
     case ignoreAlice(Bool)
-    /// The account leaves.
     case leave
-    /// The account rejoins.
     case rejoin
 
     /// Applies the write to `fixture`'s `room`.

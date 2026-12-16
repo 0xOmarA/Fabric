@@ -172,7 +172,6 @@ enum IndexingDeath: Sendable, CustomStringConvertible {
     /// Right after `COMMIT`.
     case afterCommit
 
-    /// The death as a case names it.
     var description: String {
         switch self {
         case .beforeCommit: "before its commit"

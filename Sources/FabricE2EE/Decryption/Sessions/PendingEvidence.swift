@@ -124,7 +124,6 @@ package enum PendingEvidence {
 private struct ListedOwner {
     /// `user_nid`.
     let nid: UserNid
-    /// The user ID.
     let user: UserId
 }
 

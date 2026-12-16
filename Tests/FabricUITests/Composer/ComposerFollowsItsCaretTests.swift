@@ -141,7 +141,6 @@ struct ComposerFollowsItsCaretTests {
         ComposerSurfaceTests.lay(surface)
     }
 
-    /// Performs the change.
     static func perform(_ change: Case, view: ComposerTextView, fixture: ComposerControllerFixture) {
         switch change {
         case .newLine, .bulletedItem, .numberedItem, .quoteLine, .codeLine, .leaveList:

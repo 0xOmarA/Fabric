@@ -5,7 +5,6 @@ internal import Synchronization
 
 /// One run of `SearchIndex.apply` over a transaction's marks.
 struct SearchIndexRun {
-    /// The classifier.
     let classifier: SearchClassifier
     /// The homeserver clock reading that bounds document timestamps.
     let receiveLimit: ServerInstant
@@ -134,13 +133,11 @@ struct SearchIndexRun {
 
 /// One re-examined event: its rows before and what it should become.
 private struct ExaminedEvent {
-    /// The event.
     let event: EventNid
     /// The room its coverage counts in when no row names one.
     let container: RoomNid
     /// The rows before (read outside the savepoint, so still true after it rolls back).
     let old: StoredStanding
-    /// The new classification.
     let classification: SearchClassification
 
     /// Newest message first, so the inline budget goes to the messages a search shows first; uncounted events
@@ -185,9 +182,7 @@ final class InlineIndexBudget: Sendable {
 
 /// The documents one commit has taken from the inline budget.
 private struct BudgetState: Sendable {
-    /// The commit.
     var commit: Int64
-    /// Documents taken.
     var taken: Int
 }
 

@@ -16,7 +16,6 @@ package struct SharedDocumentEditPayload: IntentPayload {
     /// The intent's own ID, the key of its `shared_document_pending` row, which the kind deletes when it
     /// settles the intent (a kind is never told the ID of the intent it runs).
     package let intent: IntentID
-    /// The edit.
     package let edit: KeyedDocumentEdit
     /// What a merge does with an entry it must change but cannot decode.
     package let policy: UndecodableEntryPolicy
@@ -36,7 +35,6 @@ package struct SharedDocumentEditPayload: IntentPayload {
         self.init(intent: intent, edit: edit, policy: .waitForUser, rounds: .none, stage: .unfetched)
     }
 
-    /// A payload from its parts.
     init(intent: IntentID, edit: KeyedDocumentEdit, policy: UndecodableEntryPolicy, rounds: MergeRounds, stage: SharedDocumentEditStage) {
         self.intent = intent
         self.edit = edit

@@ -12,7 +12,6 @@ internal import FabricVoIP
 /// re-evaluations its marks ask for, the reductions, rings and gaps. Then the account-wide steps run: the catch-up
 /// ranking of a final segment or a fetched page, summaries, and the presents.
 struct LedgerPass {
-    /// The configuration.
     let configuration: LedgerConfiguration
     /// The owner's memory.
     let memory: LedgerMemory
@@ -26,7 +25,6 @@ struct LedgerPass {
     let receivedAt: ContinuousClock.Instant
     /// The attention facts read at `BEGIN`.
     let attention: AttentionFacts
-    /// The account's state row.
     let state: LedgerStateRow
     /// The content builder at the account's privacy level.
     let builder: NotificationContentBuilder
@@ -36,7 +34,6 @@ struct LedgerPass {
     let own: UserNid?
     /// The catch-up episode of a sync response, when the response opens or continues one.
     var episode: EpisodeContext?
-    /// The decisions on presented rows.
     var decisions: PresentedDecisions
     /// Presents waiting for the sound decision.
     var drafts: [PresentDraft] = []
@@ -98,7 +95,6 @@ struct LedgerPass {
         episode = try EpisodeContext.open(for: self.origin, in: &txn)
     }
 
-    /// Runs the transaction's steps over `dirty`.
     mutating func run(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         let marks = LedgerMarks(dirty)
         for room in marks.rooms {
@@ -287,7 +283,6 @@ enum LedgerOrigin: Sendable, Equatable {
 enum StreamRequest: Sendable, Equatable {
     /// A request carrying `since`.
     case incremental
-    /// A skeleton after a continuity loss.
     case skeletonAfterContinuityLoss
 }
 
@@ -303,7 +298,6 @@ struct PlacementEvidence: Sendable, Equatable {
 struct PresentDraft {
     /// The request (its sound is decided at the end).
     let request: PresentationRequest
-    /// The lane.
     let lane: PresentLane
     /// What sound the present may take.
     let claim: SoundClaim
@@ -336,7 +330,6 @@ enum SoundClaim: Sendable, Equatable {
 struct FetchedCatchUp {
     /// The candidate's row, already stored as `pendingCatchUp`.
     let row: CandidateRow
-    /// The room.
     let roomId: RoomId
     /// The ranking view.
     let candidate: CatchUpCandidate

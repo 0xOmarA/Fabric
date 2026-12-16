@@ -124,7 +124,6 @@ final class FakeOutgoing: OutgoingMediaReader, Sendable {
         state.withLock { $0.imported }
     }
 
-    /// The staged file of `uri`.
     func stagedFile(for uri: MxcUri) async -> Knowledge<OwnUpload> {
         state.withLock { $0.staged[uri].map(Knowledge.known) ?? .confirmedAbsent }
     }
@@ -137,7 +136,6 @@ final class FakeOutgoing: OutgoingMediaReader, Sendable {
 
 /// The state of the fake reader.
 private struct OutgoingState {
-    /// Staged files by URI.
     var staged: [MxcUri: OwnUpload] = [:]
     /// Imports.
     var imported: [MxcUri] = []
@@ -214,12 +212,10 @@ func firstState(of subscription: MediaSubscription, where predicate: (MediaFetch
     return nil
 }
 
-/// Whether a state is ready.
 func isReady(_ state: MediaFetchState) -> Bool {
     if case .ready = state { true } else { false }
 }
 
-/// Whether a state is failed.
 func isFailed(_ state: MediaFetchState) -> Bool {
     if case .failed = state { true } else { false }
 }
@@ -250,10 +246,8 @@ struct FixtureBytes: JSONByteSource {
     /// The bytes.
     let data: Data
 
-    /// The count.
     var byteCount: Int { data.count }
 
-    /// A range.
     func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
         Array(data[range])
     }
@@ -264,7 +258,6 @@ final class OrderRecorder: Sendable {
     /// The labels.
     private let state = Mutex<[String]>([])
 
-    /// Appends a label.
     func append(_ label: String) {
         state.withLock { $0.append(label) }
     }

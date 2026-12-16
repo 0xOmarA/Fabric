@@ -15,7 +15,6 @@ import Testing
 /// `off`.
 @Suite(.scratchDirectory)
 struct HostAgentAccessOptionTests {
-    /// The options of an agent host with `extra`.
     private static func parse(_ extra: [String]) throws -> HostOptions {
         let root = try TestScratch.newFolder(named: "options").path(percentEncoded: false)
         return try HostOptions.parse(["--host-role", "agent", "--root", root] + extra)

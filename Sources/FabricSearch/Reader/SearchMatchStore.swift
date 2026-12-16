@@ -18,7 +18,6 @@ package struct MatchProbe: Sendable {
     /// The account's mention evidence, for a plan that asks for it.
     let mentions: (any SearchMentionMatching)?
 
-    /// A probe from its parts.
     package init(
         plan: MatchPlan, lowest: SearchDocKey, highest: SearchDocKey, newestFirst: Bool, limit: Int, mentions: (any SearchMentionMatching)? = nil
     ) {
@@ -76,7 +75,6 @@ package struct MatchBatch: Sendable, Hashable {
     /// Matching keys with no record.
     package let orphans: [SearchDocKey]
 
-    /// A batch from its parts.
     package init(rows: [MatchedRow], orphans: [SearchDocKey]) {
         self.rows = rows
         self.orphans = orphans
@@ -96,12 +94,10 @@ package struct MatchBatch: Sendable, Hashable {
 package struct FacetCount: Sendable, Hashable {
     /// The conversation.
     package let room: RoomId
-    /// The sender.
     package let sender: UserId
     /// The matches.
     package let count: Int
 
-    /// A count from its parts.
     package init(room: RoomId, sender: UserId, count: Int) {
         self.room = room
         self.sender = sender

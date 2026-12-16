@@ -252,7 +252,6 @@ struct EncryptedCreationOrderTests {
         return harness
     }
 
-    /// A text message into `room`.
     static func text(_ body: String, in room: RoomId) throws -> SendRoomEventCommand {
         SendRoomEventCommand(room: room, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content(body))
     }

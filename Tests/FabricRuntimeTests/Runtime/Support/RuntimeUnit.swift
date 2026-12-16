@@ -25,11 +25,9 @@ import Foundation
 final class RuntimeUnit: Sendable {
     /// The data root.
     let paths: FabricPaths
-    /// The Keychain.
     let keychain: GatedKeychain
     /// The Keychain namespace of the run.
     let namespace: KeychainNamespace
-    /// The custodian.
     let custodian: KeyCustodian
     /// The registry, opened as the app.
     let registry: AccountRegistry
@@ -37,9 +35,7 @@ final class RuntimeUnit: Sendable {
     let logouts: PendingServerLogouts
     /// The other processes' side of the signals.
     let platform: RecordedSignals
-    /// The homeserver.
     let server: SilentHomeserver
-    /// The presenter.
     let presenter: CountingPresenter
     /// The environment every runtime of the unit is built from.
     let environment: RuntimeEnvironment
@@ -130,7 +126,6 @@ final class RuntimeUnit: Sendable {
             environment: environment)
     }
 
-    /// A unit of its parts.
     private init(
         paths: FabricPaths, keychain: GatedKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry,
         logouts: PendingServerLogouts, platform: RecordedSignals, server: SilentHomeserver, presenter: CountingPresenter,
@@ -307,7 +302,6 @@ final class RuntimeUnit: Sendable {
         }
     }
 
-    /// Whether `account`'s store directory exists.
     func storeExists(_ account: AccountKey) -> Bool {
         FileManager.default.fileExists(atPath: StoreLocation(root: paths, account: account).paths.directory.path(percentEncoded: false))
     }
@@ -358,7 +352,6 @@ final class RuntimeUnit: Sendable {
 
 /// Which presenter a unit's environment uses.
 enum UnitPresenter: Sendable {
-    /// The unit's `CountingPresenter`.
     case counting
     /// This one; the unit's `CountingPresenter` then sees nothing.
     case given(any NotificationPresenter)

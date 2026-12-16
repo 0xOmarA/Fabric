@@ -33,9 +33,7 @@ nonisolated package struct MentionCandidates: Sendable {
     /// The word `@room` completes from.
     package static let roomWord = "room"
 
-    /// The account's readers.
     private let readers: ReaderPool
-    /// The account's own user.
     package let own: UserId
 
     /// Candidates of the account whose store `readers` read and whose user is `own`.
@@ -109,7 +107,6 @@ nonisolated package struct MentionCandidates: Sendable {
         }
     }
 
-    /// The members of `room` in `snapshot` matching `text`.
     static func members(of room: RoomId, matching text: String, limit: Int, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [MemberCandidate]
     {
@@ -263,7 +260,6 @@ nonisolated package struct MentionCandidates: Sendable {
 
 /// A member a mention completion offers.
 nonisolated package struct MemberCandidate: Sendable, Hashable {
-    /// The member.
     package let user: UserId
     /// The member's name in the room alone (`PersonName`), else the display name, else the user ID: the pill's text.
     package let name: String
@@ -278,7 +274,6 @@ extension MemberCandidate {
 
 /// A room a room-link completion offers.
 nonisolated package struct RoomCandidate: Sendable, Hashable {
-    /// The room.
     package let room: RoomId
     /// The room's name as the sidebar shows it.
     package let name: String
@@ -318,7 +313,6 @@ nonisolated private let mentionMemberQuery: some StoreQuery<Int64, MentionMember
 
 /// A person with active or pending membership.
 nonisolated struct MentionMemberRow: SQLRowDecodable, Sendable {
-    /// The member.
     let user: UserId
     /// The display name its member event sets, when any.
     let displayName: String?
@@ -362,7 +356,6 @@ nonisolated private let joinedRoomQuery: some StoreQuery<NoBindings, JoinedRoomR
 
 /// One user ID column.
 nonisolated struct MentionUserRow: SQLRowDecodable, Sendable {
-    /// The user.
     let user: UserId
 
     /// Decodes `user_id`; text that no longer parses is `corruptRow(.outOfRange)`.
@@ -376,7 +369,6 @@ nonisolated struct MentionUserRow: SQLRowDecodable, Sendable {
 
 /// A joined channel name and whether its aliases need to be checked.
 nonisolated struct JoinedRoomRow: SQLRowDecodable, Sendable {
-    /// The room.
     let room: RoomId
 
     /// The name the room list uses.

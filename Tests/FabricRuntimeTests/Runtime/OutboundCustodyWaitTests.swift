@@ -140,7 +140,6 @@ private final class AlwaysWritable: CustodyMirrorReading {
 /// A custody mirror that is unavailable until its state is first read: that read answers `unavailable`, and the mirror
 /// turns writable and announces it before the answer reaches the reader. It records every answer.
 private final class WritableAfterFirstRead: CustodyMirrorReading {
-    /// The state changes.
     private let changes = TrackedFanOut<MirrorState>(buffering: .unbounded)
     /// The answers so far.
     private let answered = Mutex<[MirrorState]>([])

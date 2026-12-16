@@ -19,7 +19,6 @@ package enum CommandOrigin: Sendable, Hashable, JSONCodable {
     /// A call of an approved agent-access client (agent access 6.3): its client, tool and argument digest.
     case agentAccess(AgentAccessOrigin)
 
-    /// The JSON object form.
     package func jsonValue() -> JSONValue {
         switch self {
         case .ui: ["type": "ui"]

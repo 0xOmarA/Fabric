@@ -213,7 +213,6 @@ import Testing
 
     /// A Base64 input and what was done to it.
     private struct SpelledInput {
-        /// What the input is.
         let label: String
         /// The text given to both implementations.
         let text: String

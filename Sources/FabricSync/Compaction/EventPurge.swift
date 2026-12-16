@@ -80,7 +80,6 @@ private let isRedaction: some StoreQuery<EventNid, Int64> = SyncModule.query(
 /// event (Law 11: the cost of one probe does not grow with the room).
 /// Runs once per deleted event of a chunk.
 enum EventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable {
-    /// A relation targets it.
     case relationTarget
     /// A receipt names it (`receipt_event`).
     case receipt
@@ -93,12 +92,10 @@ enum EventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable 
     /// A thread summary's latest reply is it (`thread_summary_latest`).
     case threadSummaryLatest
 
-    /// The event.
     typealias Bindings = EventNid
     /// A hit.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .relationTarget: "SELECT 1 FROM event_relation WHERE target_nid = ?1 LIMIT 1"
@@ -114,7 +111,6 @@ enum EventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable 
 /// Whether one deleted event's integer is still named by a row of its room.
 /// Runs once per deleted event of a chunk.
 enum RoomEventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable {
-    /// A fetch-by-ID record of the room names its ID.
     case fetchRecord
     /// A thread unread scope of the room is rooted at it.
     case unreadRoot
@@ -126,7 +122,6 @@ enum RoomEventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseItera
     /// A hit.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .fetchRecord:
@@ -139,13 +134,11 @@ enum RoomEventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseItera
 
 /// The deletions of one doomed event, in an order that never leaves a row naming a deleted one.
 enum EventPurgeStatement: SyncStatement, CaseIterable {
-    /// Its relation row.
     case relation
     /// What its relation was, when it was removed.
     case redactedRelation
     /// Reactions aggregated on it (every relating event goes with it).
     case aggregates
-    /// Its effective content.
     case effective
     /// Its thread assignment.
     case thread
@@ -169,10 +162,8 @@ enum EventPurgeStatement: SyncStatement, CaseIterable {
     /// The raw event.
     case event
 
-    /// The event.
     typealias Bindings = EventNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .relation: "DELETE FROM event_relation WHERE relating_nid = ?1"

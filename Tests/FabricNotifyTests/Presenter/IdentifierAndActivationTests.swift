@@ -11,9 +11,7 @@ struct IdentifierAndActivationTests {
     static let accounts = [try! AccountKey("0123456789abcdef0123456789abcdef"), try! AccountKey("0123456789abcdef0123456789abcde0")]
     /// Two store tags.
     static let tags = [try! StoreTag("a1b2c3d4"), try! StoreTag("00000000")]
-    /// A room.
     static let room = try! RoomNid(7)
-    /// An event.
     static let event = try! EventNid(42)
 
     /// One subject of each kind, generations included.

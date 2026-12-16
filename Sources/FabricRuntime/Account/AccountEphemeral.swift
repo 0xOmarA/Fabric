@@ -66,14 +66,12 @@ package final class AccountEphemeral: EphemeralReading {
 private enum EphemeralLease: Sendable {
     /// No lease runs in this process.
     case none
-    /// This lease's state.
     case running(EphemeralState)
 }
 
 /// The relays of every account of the process, made at first use: one per environment, shared by every copy, so the
 /// app's views and each lease's owner parts meet at the same relay.
 package final class EphemeralRelays: Sendable {
-    /// The relays by account.
     private let relays = Mutex<[AccountKey: AccountEphemeral]>([:])
 
     /// No relays yet.
@@ -109,7 +107,6 @@ package enum PresenceReadStanding: Sendable {
 /// _ = await presence.refresh(alice)
 /// ```
 package struct AccountPresenceReads: Sendable {
-    /// The account.
     private let account: AccountKey
     /// The process's ownership coordinator, for the lease.
     private let coordinator: OwnershipCoordinator

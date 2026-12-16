@@ -302,7 +302,6 @@ final class RecordingActivityHost: ProcessActivityHost {
 
 /// What a recording host saw.
 struct ActivityRecord {
-    /// The activities begun.
     var begun: [RecordedActivity] = []
     /// The indices of the activities ended.
     var ended: [Int] = []
@@ -310,9 +309,7 @@ struct ActivityRecord {
 
 /// One activity a recording host began.
 struct RecordedActivity: Equatable {
-    /// Its options.
     let options: ProcessInfo.ActivityOptions
-    /// Its reason.
     let reason: String
 }
 

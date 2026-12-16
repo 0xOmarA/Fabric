@@ -6,10 +6,6 @@
 /// same level and neither may import the other: FabricSync's `ServerNoticeRoom` asks it for the counts, PN's ledger,
 /// the timeline, the thread surfaces, the room-list preview and the pinned and active-notice reads, and FabricSearch's
 /// query asks it to hide a notice from local and server results outside the notices room (DC 14.2, CR-W6-15).
-///
-/// ```swift
-/// let isNoticeRoom = ServerNoticeRule.marksNoticeRoom(tagNames: content.tags?.map(\.name) ?? [])
-/// ```
 package enum ServerNoticeRule {
     /// The `msgtype` of a server notice.
     package static let messageType = "m.server_notice"

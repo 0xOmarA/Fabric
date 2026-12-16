@@ -31,7 +31,6 @@ struct GuestWorld: Sendable {
     static let authMetadata = RequestPattern(.get, "/_matrix/client/v1/auth_metadata")
     /// The process clocks, which also date the server's answers.
     let time: ManualTimeSource
-    /// The server.
     let server: MemoryHomeserver
     /// Its accounts, rooms, keys and syncs.
     let model: ServerModel
@@ -39,7 +38,6 @@ struct GuestWorld: Sendable {
     let guest: ModelAccount
     /// The process environment.
     let unit: RuntimeUnit
-    /// The guest's account.
     let key: AccountKey
 
     /// A guest of a process of `role` whose server advertises `versions` and answers an upgrade as `upgrade` says, on a
@@ -139,9 +137,7 @@ struct GuestWorld: Sendable {
 
 /// One process runtime of a `GuestWorld` that owns the guest.
 struct GuestLaunch: Sendable {
-    /// The world.
     let world: GuestWorld
-    /// The runtime.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>
@@ -176,7 +172,6 @@ struct GuestLaunch: Sendable {
         await world.settle()
     }
 
-    /// Joins `room` as the window's Join does.
     func join(_ room: RoomId) async throws {
         try await submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
     }
@@ -230,10 +225,8 @@ private enum GuestStoreCode: StoreQuery, AccountStatement {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The code.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .access: "SELECT access FROM credentials WHERE id = 1"
@@ -252,7 +245,6 @@ struct NoBrowserAvailable: WebAuthenticator {
 
 /// Answers every UIA stage with one scripted answer.
 struct ScriptedStageAnswer: UIAResponder {
-    /// The answer.
     let answer: UIAAnswer
 
     /// `answer`, whatever the stage.
@@ -267,7 +259,6 @@ struct GuestFactsReading: Sendable, Equatable {
     let versions: Knowledge<SupportedVersions>
     /// The media endpoints the guest's token uses.
     let generation: MediaEndpointGeneration
-    /// The capabilities.
     let capabilities: AccountCapabilities
 }
 

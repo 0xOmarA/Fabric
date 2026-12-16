@@ -40,7 +40,6 @@ struct HostSignInRequest: Sendable {
     let homeserver: String
     /// The user name or ID.
     let user: String
-    /// The password.
     let password: String
 }
 

@@ -23,7 +23,6 @@ import Testing
 struct CallsKeypadCapabilityTests {
     /// Bob's call, as nio places it.
     static let bobCall = "nio-tone-call"
-    /// Bob's party.
     static let bobParty = "NIOTONES"
     /// Bob's offer: one audio section with Opus and telephone events.
     static let toneOffer =

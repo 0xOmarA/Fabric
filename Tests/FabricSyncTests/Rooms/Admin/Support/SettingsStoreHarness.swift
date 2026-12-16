@@ -18,7 +18,6 @@ import Foundation
 /// let acl = try await store.read { snapshot throws(StoreFailure) in try RoomSettings.serverAcl(of: AdminHarness.room, in: snapshot) }
 /// ```
 struct SettingsStoreHarness {
-    /// The store.
     let schema: SchemaFixture
     /// The writer.
     let writer: FencedWriter

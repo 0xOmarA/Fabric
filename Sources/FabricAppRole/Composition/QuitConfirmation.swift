@@ -162,7 +162,6 @@ extension AppComposition: QuitPreparing {
 
 /// What reading the quit question's facts gave.
 enum PreparedQuitQuestion: Sendable {
-    /// A question to ask.
     case ask(QuitSheetModel)
     /// No account has a reason the person has not silenced.
     case nothingToAsk
@@ -203,7 +202,6 @@ enum BoundedWait {
 
 /// How the app goes on after the quit question.
 nonisolated package enum QuitConfirmation: Sendable, Equatable {
-    /// Quit.
     case quit
     /// Do not quit: the user chose to fix the reason.
     case stay
@@ -211,7 +209,6 @@ nonisolated package enum QuitConfirmation: Sendable, Equatable {
 
 /// How the quit dialog ended.
 nonisolated enum QuitAnswer: Sendable, Equatable {
-    /// The user decided.
     case decided(QuitDecision)
     /// An account it named left while it showed: it was taken down, to be asked again about the accounts that remain.
     case withdrawn

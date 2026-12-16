@@ -10,9 +10,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
     /// Runs once when the window closes (the person closed it, or its account left), so whoever keeps the controller
     /// lets it go with the event's text.
     package var closed: @MainActor () -> Void = {}
-    /// The event shown.
     package let event: String
-    /// The text shown.
     package var text: String {
         switch result {
         case .none: AppCopy.sourceReading

@@ -6,7 +6,6 @@ internal import FabricStore
 enum HostProbe: Sendable {
     /// The stream position.
     case position
-    /// The ownership row.
     case ownership
     /// A room's main sequence.
     case timeline(RoomId)
@@ -22,7 +21,6 @@ enum HostProbe: Sendable {
     case keyShares
     /// A room's members, coverage and health.
     case room(RoomId)
-    /// The bootstrap plan.
     case bootstrapPlan
     /// The device bootstrap checklist (EI 1.12).
     case deviceBootstrap
@@ -147,7 +145,6 @@ enum HostProbe: Sendable {
         return commands
     }
 
-    /// The room argument.
     private static func room(_ arguments: JSONView) throws(ControlFailure) -> RoomId {
         do {
             return try arguments.decode(RoomId.self, at: "room")

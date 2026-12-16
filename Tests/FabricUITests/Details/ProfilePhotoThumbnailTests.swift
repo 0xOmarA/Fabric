@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ProfilePhotoThumbnailTests {
-    /// The person's avatar.
     static let avatar = "bob-avatar"
 
     /// Opening the card twice: the first opening asks the server for the thumbnail once, the second asks nothing, and the
@@ -110,6 +109,5 @@ struct ProfilePhotoThumbnailTests {
 /// The photos a card drew, in order.
 @MainActor
 final class DrawnPhotos {
-    /// The images.
     var images: [CGImage] = []
 }

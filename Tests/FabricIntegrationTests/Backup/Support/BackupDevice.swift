@@ -22,15 +22,12 @@ import Synchronization
 /// The homeserver clock, the intent engine and the job drain run on the device's manual clocks (`time`), so no
 /// backoff or bound passes unless the test moves them.
 final class BackupDevice: Sendable {
-    /// The device.
     let own: OwnDevice
-    /// Its store.
     let store: E2EEStore
     /// The registered kinds.
     let kinds: IntentKindRegistry
     /// Creates intents in test transactions.
     let creator: IntentCreator
-    /// The ingest.
     let ingest: CryptoIngest
     /// The registered jobs.
     let jobs: DeferredJobRegistry
@@ -47,7 +44,6 @@ final class BackupDevice: Sendable {
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
-    /// A device from its parts.
     private init(parts: BackupDeviceParts) {
         own = parts.own
         store = parts.store
@@ -214,25 +210,16 @@ final class BackupDevice: Sendable {
 
 /// The parts of a device, gathered so the initialiser takes one value.
 private struct BackupDeviceParts {
-    /// The device.
     let own: OwnDevice
-    /// Its store.
     let store: E2EEStore
-    /// The kinds.
     let kinds: IntentKindRegistry
     /// The creator over every kind.
     let creator: IntentCreator
-    /// The ingest.
     let ingest: CryptoIngest
-    /// The jobs.
     let jobs: DeferredJobRegistry
-    /// The sender.
     let sender: any RequestSender
-    /// The homeserver clock.
     let clock: ObservedHomeserverClock
-    /// The export requests.
     let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
-    /// The import requests.
     let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
     /// The device's clocks.
     let time: ManualTimeSource
@@ -277,7 +264,6 @@ struct SharedHistoryFacts: RoomFactsSource {
 /// The bundle media of a test device that has no transfer sender: the authenticated download read through its request
 /// sender, as the account's locator of a v1.11 member gives it.
 struct AuthenticatedBundleMedia: BundleMedia {
-    /// The request sender.
     let sender: any RequestSender
     /// The device's scope.
     let scope: RequestScope

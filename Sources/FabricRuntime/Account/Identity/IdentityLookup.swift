@@ -17,7 +17,6 @@ internal import FabricJSON
 /// let found = try await IdentityLookup(session: runtime.identity).lookUp([alice], interaction: .user(sheet), trace: .random())
 /// ```
 package struct IdentityLookup: Sendable {
-    /// The account's identity session.
     private let session: IdentitySession
 
     /// Lookups through `session`.
@@ -84,7 +83,6 @@ package struct IdentityLookup: Sendable {
 
 /// One lookup's algorithm, pepper and the address each query stands for.
 private struct LookupPlan: Sendable {
-    /// The algorithm.
     let algorithm: IdentityLookupAlgorithm
     /// The pepper `/hash_details` gave.
     let pepper: String

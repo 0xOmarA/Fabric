@@ -22,7 +22,6 @@ package actor TuwunelInstance {
     package nonisolated var serverURL: URL {
         baseURL
     }
-    /// Server name of the instance.
     package nonisolated var serverName: String { server.configuration.serverName }
     /// The run folder holding the configuration, database and log.
     package nonisolated let directory: URL

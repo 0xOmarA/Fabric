@@ -794,7 +794,6 @@ package struct QueuedComposerSend: Equatable {
     /// The box's hold on its text, while the box still shows it (`ComposerController.holdForSend()`).
     let hold: Int?
 
-    /// A waiting send from its parts.
     package init(
         document: RichDocument, attachments: [ComposerAttachment], mode: ComposerMode, activityOccurrences: Set<String> = [], hold: Int? = nil
     ) {

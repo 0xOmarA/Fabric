@@ -5,10 +5,6 @@ internal import AppKit
 /// 20-unit icons at 0.8, in a 16 px box 8 px inside the link's pill, each stroke 1.5 units (1.2 pt) with round ends and
 /// joins. Each ink's size is the whole 20-unit square, so the box lands where Slack's does and the ink keeps its place
 /// in it; `SlackGlyph.image(scale:label:)` at `sectionIconScale` draws one at Slack's size.
-///
-/// ```swift
-/// icon.image = SlackGlyph.threadsLink.image(scale: SlackGlyph.sectionIconScale, label: "")
-/// ```
 nonisolated extension SlackGlyph {
     /// The square each link icon is drawn into, in Slack's units.
     static let linkSize = CGSize(width: 20, height: 20)

@@ -17,13 +17,10 @@ nonisolated package enum SetupPageArrangement: Sendable, Equatable {
 
 /// The kinds of row the column stacks, which decide the gaps between them (DESIGN 3.22.2).
 nonisolated package enum SetupRowKind: Equatable, Sendable {
-    /// The header.
     case header
     /// The first-run kicker.
     case kicker
-    /// The title.
     case title
-    /// The body.
     case body
     /// A text field.
     case field
@@ -35,7 +32,6 @@ nonisolated package enum SetupRowKind: Equatable, Sendable {
     case centredLink
     /// The "or" divider.
     case divider
-    /// A method button.
     case method
     /// Create Account… with its lead-in.
     case createAccount
@@ -57,7 +53,6 @@ nonisolated package enum SetupRowKind: Equatable, Sendable {
     case spinner
     /// A terms row or a checkbox.
     case checkbox
-    /// The recovery key.
     case recoveryKey
     /// The primary under the fields.
     case primary
@@ -88,13 +83,10 @@ nonisolated package enum SetupRowKind: Equatable, Sendable {
 /// One row of the column: its views, its height, the gap above it and how it places its views in a frame the column's
 /// width.
 package struct SetupRow {
-    /// What the row is.
     package let kind: SetupRowKind
     /// The gap above the row.
     package var gap: CGFloat = 0
-    /// The row's height.
     package fileprivate(set) var height: CGFloat
-    /// The row's views.
     package let views: [NSView]
     /// Frames the views in the row's frame.
     package let place: (CGRect) -> Void

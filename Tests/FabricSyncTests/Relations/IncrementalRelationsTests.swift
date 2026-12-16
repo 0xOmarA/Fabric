@@ -42,17 +42,13 @@ struct IncrementalRelationsTests {
 
 /// A seeded generator of relation-heavy commits.
 struct RelationsScenario {
-    /// The rooms.
     let rooms = ["a", "b", "c"].map(RoomID.make)
-    /// The users.
     private let users = [RelationsFixture.alice, RelationsFixture.bob, RelationsFixture.carol]
     /// Reaction keys, with and without variation selectors.
     private let keys = ["👍", "👍\u{FE0F}", "❤", "❤\u{FE0F}", "🎉"]
     /// The number of event names, so targets may name events that arrive later.
     private let names = 160
-    /// The generator.
     private var generator: SplitMix64
-    /// The next event name to create.
     private var next = 0
     /// The room each created event went to.
     private var roomOf: [Int: RoomId] = [:]
@@ -71,7 +67,6 @@ struct RelationsScenario {
     /// Sync batch names used for live appends.
     private var batches = 0
 
-    /// A scenario from `seed`.
     init(seed: UInt64) {
         generator = SplitMix64(seed: seed)
     }
@@ -210,7 +205,6 @@ struct RelationsScenario {
         "ev\(index)"
     }
 
-    /// The ID of event `index`.
     private static func id(_ index: Int) -> EventId {
         EventID.make(name(index))
     }
@@ -218,11 +212,8 @@ struct RelationsScenario {
 
 /// One queued outgoing item of the scenario.
 private struct QueuedItem {
-    /// Its transaction ID.
     let transaction: String
-    /// Its target.
     let target: EventId
-    /// Its room.
     let room: RoomId
 }
 

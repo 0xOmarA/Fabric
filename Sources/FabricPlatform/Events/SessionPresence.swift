@@ -70,9 +70,7 @@ enum SessionSwitch: Sendable, Equatable {
 
 /// Whether the screen is locked.
 enum ScreenLock: Sendable, Equatable {
-    /// Locked.
     case locked
-    /// Unlocked.
     case unlocked
 }
 

@@ -49,9 +49,7 @@ internal import Foundation
 /// runs; the others work in any host. `advanceClock`, `clock` and `settle` need `--clock manual`, `signal` needs
 /// `--signals relay`. Every answer states the coordinator's exchanges on the wire as `exchangesInFlight`.
 struct HostController: Sendable {
-    /// The environment.
     let environment: HostEnvironment
-    /// The runtime.
     let runtime: ProcessRuntime
     /// The process's accounts, whoever owns them: what the agent-access lines read grants and rooms through.
     let access: ProcessAccess

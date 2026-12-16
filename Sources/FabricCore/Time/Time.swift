@@ -126,7 +126,6 @@ package struct ContinuousReading: Sendable {
     /// Produces the current reading.
     private let read: @Sendable () -> ContinuousClock.Instant
 
-    /// A reading of `clock`.
     package init(_ clock: any Clock<Duration>) {
         if let stating = clock as? any ContinuousInstantClock {
             read = { stating.continuousInstant }
@@ -171,7 +170,6 @@ package struct MachineInstant: Sendable {
         return MachineInstant(nanosecondsSinceBoot: raw, continuous: ContinuousClock.now)
     }
 
-    /// A reading from its parts.
     private init(nanosecondsSinceBoot: Int64, continuous: ContinuousClock.Instant) {
         self.nanosecondsSinceBoot = nanosecondsSinceBoot
         self.continuous = continuous

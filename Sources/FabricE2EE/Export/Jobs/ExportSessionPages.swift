@@ -16,9 +16,7 @@ let exportPageQuery: some StoreQuery<Parameters<Int64, Int64>, ExportPageRow> = 
 struct ExportPageRow: Sendable, SQLRowDecodable {
     /// The session's internal number, the cursor.
     let nid: Int64
-    /// The session.
     let session: MegolmSessionId
-    /// Its room.
     let room: RoomId
 
     /// Decodes `session_nid, session_id, room_id`.

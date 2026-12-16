@@ -20,7 +20,6 @@ nonisolated enum MentionedPeople {
     /// The people one page names at most, so a page of messages naming many people reads a bounded number of names.
     static let limit = 64
 
-    /// The events of `rows`.
     static func events(of rows: [SourceRow]) -> [SourceEvent] {
         rows.compactMap { row in
             if case .event(let event) = row.content { event } else { nil }

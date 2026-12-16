@@ -33,7 +33,6 @@ package final class CardPopover {
     /// The cards shown, kept until they close.
     private static var shown: [ObjectIdentifier: CardPopover] = [:]
 
-    /// The content.
     package private(set) var content: NSViewController
     /// The frame drawn round it.
     package let frame: CardPopoverFrame
@@ -41,7 +40,6 @@ package final class CardPopover {
     package var onClose: (@MainActor () -> Void)?
     /// A nested page can handle Escape by returning to its parent in the same card.
     package var onEscape: (@MainActor () -> Bool)?
-    /// Whether it closed.
     package private(set) var isClosed = false
     /// The panel, while shown.
     package private(set) var panel: CardPopoverPanel?
@@ -96,7 +94,6 @@ package final class CardPopover {
         }
     }
 
-    /// The card's corner radius.
     package var cornerRadius: CGFloat {
         get { frame.cornerRadius }
         set { frame.cornerRadius = newValue }

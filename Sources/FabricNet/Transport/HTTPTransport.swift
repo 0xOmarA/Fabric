@@ -66,7 +66,6 @@ package enum TransportCompletion: Sendable {
 
 /// One request as the transport sends it.
 package struct TransportRequest: Sendable {
-    /// The HTTP method.
     package let method: HTTPMethod
     /// The absolute URL; never carries a token (lint L14).
     package let url: URL
@@ -74,7 +73,6 @@ package struct TransportRequest: Sendable {
     package let headers: [RequestHeader]
     /// The credential, inserted by `AuthorizationHeader.apply` only.
     package let authorization: RequestAuthorization
-    /// The body.
     package let body: TransportBody
     /// Which session carries it (ES 1.3.3).
     package let session: SessionKind
@@ -84,7 +82,6 @@ package struct TransportRequest: Sendable {
     /// Where the response body goes.
     package let destination: BodyDestination
 
-    /// A request.
     package init(
         method: HTTPMethod, url: URL, headers: [RequestHeader], authorization: RequestAuthorization,
         body: TransportBody, session: SessionKind, backstop: TransportBackstop, destination: BodyDestination
@@ -161,7 +158,6 @@ extension RateClass {
 
 /// Where a response body is collected.
 package enum BodyDestination: Sendable, Hashable {
-    /// In memory.
     case memory
     /// In memory up to `threshold` bytes, then in `partial`, renamed to `complete` when the body ends
     /// (`staging/spill/`, backbone 2.1).
@@ -211,7 +207,6 @@ package struct SpillPlan: Sendable, Hashable {
     package let threshold: Int
     /// The folder of both files.
     package let folder: AccountFolder
-    /// The spill file's name.
     package let name: SpillFileName
 
     /// A plan spilling to `name` in `folder`.

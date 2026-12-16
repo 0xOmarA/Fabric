@@ -197,7 +197,6 @@ final class PeerInbox: Sendable {
 
 /// How a wait for an answer ended.
 enum AnswerWait: Sendable {
-    /// The answer line arrived.
     case arrived(JSONLinePeer.Answer)
     /// The output ended without it.
     case ended

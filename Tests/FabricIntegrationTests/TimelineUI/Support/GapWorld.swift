@@ -27,7 +27,6 @@ import Foundation
 struct GapWorld: Sendable {
     /// The clock of the server, the coordinator and the controller.
     let time: ManualTimeSource
-    /// The server.
     let server: MemoryHomeserver
     /// Its accounts, rooms and history.
     let model: ServerModel

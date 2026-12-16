@@ -123,7 +123,6 @@ enum JournalRowsChange: E2EEStatement {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .touch: "UPDATE identity_operation SET step = step"

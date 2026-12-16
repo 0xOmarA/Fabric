@@ -19,7 +19,6 @@ struct SendRecording {
     /// The result type of every recording.
     typealias Result = StepResult<SendRoomEventStep, SendRoomEventPayload>
 
-    /// Records `response` of `step`.
     func record(_ step: SendRoomEventStep, _ response: SendResponse, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> Result
     {

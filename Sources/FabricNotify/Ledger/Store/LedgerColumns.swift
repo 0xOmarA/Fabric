@@ -3,7 +3,6 @@ internal import FabricStore
 /// Typed column readers the ledger's row decoders share: an interned integer that is not positive, or an
 /// identifier of the wrong length, is `corruptRow(.outOfRange)` at the column it was read from.
 extension RowCursor {
-    /// The room nid at `index`.
     func roomNid(_ index: Int32) throws(StoreFailure) -> RoomNid {
         let raw = try int64(index)
         do {
@@ -13,7 +12,6 @@ extension RowCursor {
         }
     }
 
-    /// The user nid at `index`.
     func userNid(_ index: Int32) throws(StoreFailure) -> UserNid {
         let raw = try int64(index)
         do {
@@ -35,7 +33,6 @@ extension RowCursor {
         }
     }
 
-    /// The intent ID at `index`.
     func intentID(_ index: Int32) throws(StoreFailure) -> IntentID {
         let bytes = try blob(index)
         do {

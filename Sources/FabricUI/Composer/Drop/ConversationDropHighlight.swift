@@ -10,10 +10,6 @@ internal import FabricTextLayout
 /// `metaText` where it is refused, and a Liquid Glass card in the middle says where the files go ("Upload to
 /// #design-review", "Files are added to your message, ready to send.") or why they can't go there. It never takes a
 /// click: the drag passes through it to the card under it.
-///
-/// ```swift
-/// highlight.show(.accepts(title: "Upload to #design-review"))
-/// ```
 package final class ConversationDropHighlight: ConversationDropSurface {
     /// What the highlight says.
     package enum Content: Equatable {
@@ -66,7 +62,6 @@ package final class ConversationDropHighlight: ConversationDropSurface {
         }
     }
 
-    /// What the highlight shows.
     package private(set) var content = Content.accepts(title: "")
     /// Resolves the composer and account roles for the kit's drag feedback.
     package init(frame: NSRect = .zero) {

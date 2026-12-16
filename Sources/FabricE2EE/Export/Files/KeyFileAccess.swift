@@ -134,7 +134,6 @@ package final class KeyFileReader: Sendable {
         }
     }
 
-    /// Closes the file.
     package func close() {
         try? handle.close()
     }
@@ -144,7 +143,6 @@ package final class KeyFileReader: Sendable {
 private enum KeyFilePiece {
     /// The bytes read; empty at the end of the file.
     case bytes([UInt8])
-    /// The read failed.
     case failed
 }
 
@@ -160,6 +158,5 @@ package enum KeyFileError: Error, Sendable, Equatable {
     case unreadable
     /// A write failed (disk full, the volume went away).
     case writeFailed
-    /// A read failed.
     case readFailed
 }

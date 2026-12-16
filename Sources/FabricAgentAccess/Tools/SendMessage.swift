@@ -23,9 +23,7 @@ enum SendMessage: CommandTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
-        /// The message as Markdown.
         let markdown: MessageText
         /// The message this one replies to.
         let replyTo: EventId?
@@ -34,7 +32,6 @@ enum SendMessage: CommandTool {
         /// How the message is sent.
         let style: MessageStyle
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:markdown:replyTo:threadRoot:style:), .account(\.account), .conversation(\.conversation),
             Field("markdown", \.markdown, doc: "The message, as Markdown, 1 to 32,000 characters.", rule: .length(1...32_000)),
@@ -45,14 +42,12 @@ enum SendMessage: CommandTool {
 
     /// The conversation and the sent event.
     struct Outcome: ToolOutput, Hashable {
-        /// The conversation.
         let conversation: RoomId
         /// The event the message became.
         let eventId: EventId
         /// A link to the message, the window's Copy Link's.
         let link: PermalinkText?
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:eventId:link:), Field("conversation", \.conversation, doc: "The conversation."),
             Field("event_id", \.eventId, doc: "The event the server accepted."), Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back. Absent when the message's or the conversation's ID is not well formed."))
@@ -60,18 +55,14 @@ enum SendMessage: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "send_message"
-    /// The title.
     static let title: StaticString = "Send Message"
     /// What the model reads.
     static let description: ToolDescription =
         "Send a message to a conversation as the user. Text is Markdown; mention a member by writing their full Matrix ID. Set reply_to to reply to a message, thread_root to post in a thread, style to notice for automated messages. Fabric encrypts it in encrypted conversations. Returns an operation: state succeeded means the server accepted the message. Pass the same client_request_id when retrying, so it is never sent twice."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
-    /// A message.
     static let actionClass = ActionClass.converse
     /// It adds an event.
     static let effect = ToolEffect.command(.adds)
-    /// The message.
     static let othersSee: Set<VisibleEffect> = [.sendsMessage]
     /// The account may send text, has joined, and may send `m.room.message`. Replying and posting in a thread are
     /// offered exactly where text is (ES 1.4.7 gives `reply` and `replyInThread` the rules of `sendText`), and a gate's

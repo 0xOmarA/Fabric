@@ -94,12 +94,10 @@ package struct LatestEventScanJob: DeferredJob {
 
 /// One `latestEventScan` mark: a room and the order key to continue below.
 package struct LatestScanMark: Sendable, Hashable {
-    /// The room.
     package let room: RoomNid
     /// The last item already read; the scan continues with older items.
     package let below: OrderKey
 
-    /// A mark from its parts.
     init(room: RoomNid, below: OrderKey) {
         self.room = room
         self.below = below

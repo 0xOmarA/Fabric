@@ -142,7 +142,6 @@ package enum ClearArrivalEncryption: Sendable, Equatable {
 
 /// An event's place in the room's order.
 package struct ClearArrivalPlace: Sendable, Equatable {
-    /// The sequence holding it.
     package let sequence: SequenceID
     /// Its key there.
     package let order: OrderKey

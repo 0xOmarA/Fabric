@@ -11,7 +11,6 @@ struct AlertSoundTests {
     static let alice = try! UserId("@alice:example.org")
     /// The peer who asks for verification.
     static let bob = try! UserId("@bob:example.org")
-    /// Bob's device.
     static let bobDevice = try! DeviceId("BOBDEV")
     /// The direct room of the user and Alice.
     static let room = try! RoomId("!direct:example.org")

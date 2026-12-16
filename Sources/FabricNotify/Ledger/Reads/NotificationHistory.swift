@@ -24,7 +24,6 @@ package enum NotificationHistory {
 
 /// A validated highlight. Keep reading every column to surface malformed history.
 struct StoredHistoryRecord: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The event, by ID: its integer may be released since (DC 16).
     let event: EventId

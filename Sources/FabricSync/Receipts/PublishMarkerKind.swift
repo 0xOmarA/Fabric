@@ -29,7 +29,6 @@ package struct PublishMarkerKind: IndependentIntentKind {
     /// It never waits for the user.
     package static let userParking = UserParking.never
 
-    /// The account's user.
     private let account: UserId
     /// The account the requests are sent for.
     private let accountKey: AccountKey

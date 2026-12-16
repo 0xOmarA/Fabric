@@ -142,7 +142,6 @@ enum TemplateManifest {
         }
     }
 
-    /// The manifest's file in template folder `folder`.
     static func file(in folder: URL) -> URL {
         folder.appending(path: "operator.json", directoryHint: .notDirectory)
     }

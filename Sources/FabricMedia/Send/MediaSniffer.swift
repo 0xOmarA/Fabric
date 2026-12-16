@@ -57,12 +57,10 @@ extension MediaSniffer {
 
 /// What sniffing found.
 enum SniffedAudioVisualMedia {
-    /// A video.
     case video(SniffedAudioVisual)
     /// Audio only.
     case audio(SniffedAudioVisual)
 
-    /// The type.
     var type: SniffedType {
         switch self {
         case .video(let media), .audio(let media): media.type
@@ -72,11 +70,9 @@ enum SniffedAudioVisualMedia {
 
 /// A sniffed video or audio file.
 struct SniffedAudioVisual {
-    /// Its type.
     let type: SniffedType
     /// Its displayed size (video only).
     let geometry: AttachmentGeometry
-    /// Its duration.
     let duration: AttachmentDuration
 }
 

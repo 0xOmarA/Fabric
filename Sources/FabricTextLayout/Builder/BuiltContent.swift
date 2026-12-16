@@ -87,7 +87,6 @@ struct ParagraphSpec {
 
 /// How a paragraph is placed: what it is, where its lines start, the space before it and its quote bars.
 struct ParagraphFormat: Hashable {
-    /// What the paragraph is.
     let role: ParagraphRole
     /// Where the first line starts, measured from the leading edge.
     let leadingIndent: Double
@@ -153,13 +152,11 @@ enum ParagraphRole: Hashable {
 struct AttributeRun {
     /// The UTF-16 range.
     var range: Range<Int>
-    /// The attributes.
     let attributes: TextAttributes
 }
 
 /// The character attributes of a run.
 struct TextAttributes: Hashable {
-    /// The font.
     let font: FontKey
     /// Where the colour comes from.
     let color: TextColor
@@ -204,7 +201,6 @@ enum UnderlineStyle: Hashable {
 
 /// A run's vertical shift.
 enum BaselineShift: Hashable {
-    /// On the baseline.
     case none
     /// Shifted up (positive) or down (negative) by this many points.
     case offset(Double)
@@ -212,7 +208,6 @@ enum BaselineShift: Hashable {
 
 /// Whether a run shows glyphs or reserves space for an object.
 enum RunContent: Hashable {
-    /// Glyphs of the run's text.
     case glyphs
     /// An inline image of this size on the baseline, through a run delegate.
     case object(LayoutSize)
@@ -228,16 +223,13 @@ struct Span {
     let kind: SpanKind
 }
 
-/// What a span is.
 enum SpanKind {
-    /// A link.
     case link(LinkTarget)
     /// A pill, with the action a `matrix:` URI asked for (`RichInline.mention`), so a click carries the intent.
     case mention(MentionTarget, action: MatrixURIAction?)
     /// The sender's words over a link to a message (`MentionShape.wordsAndPill`), drawn as link text before the
     /// message's pill and opening the message as the pill does.
     case mentionWords(MentionTarget, action: MatrixURIAction?)
-    /// A spoiler.
     case spoiler(SpoilerID)
     /// A `details` summary that opens or closes the block.
     case disclosure(DetailsID)

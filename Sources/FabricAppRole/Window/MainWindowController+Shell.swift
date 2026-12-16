@@ -1892,9 +1892,7 @@ final class ConversationWatch {
 /// What the shell reads of the shown conversation: the menu's facts, the header's, the summary's name and directness,
 /// its read state and how far the account trusts the one-to-one person.
 nonisolated package struct ShownConversationFacts: Sendable, Equatable {
-    /// The conversation read.
     package let room: RoomId
-    /// The Conversation menu's facts.
     package let menu: MenuConversation
     /// The header's facts, unless the store could not be read.
     package let header: StoredHeaderFacts?
@@ -1954,7 +1952,6 @@ nonisolated package struct ProfileMenuPresence: Sendable, Equatable {
     /// Whether the menu offers Status… and Show When I'm Online: false on a server that has presence switched off.
     package let offered: Bool
 
-    /// A presence from its parts.
     package init(line: String?, checked: Bool, isKnown: Bool, offered: Bool = true) {
         self.line = line
         self.checked = checked
@@ -1968,7 +1965,6 @@ private final class DockBarRemoval: NSObject, CAAnimationDelegate {
     /// The bar that left.
     private weak var bar: NSView?
 
-    /// The removal of `bar`.
     init(_ bar: NSView) {
         self.bar = bar
     }
@@ -1984,15 +1980,12 @@ private final class DockBarRemoval: NSObject, CAAnimationDelegate {
 /// Where the main window is, as the ring mirror's placement reads it (DESIGN.md 3.25.3); a nil fact is read from the
 /// window itself.
 package struct MainWindowPresence: Equatable {
-    /// Whether the window is minimised.
     package var minimised: Bool?
-    /// Whether the window is shown on the active Space.
     package var shownOnActiveSpace: Bool?
 
     /// Every fact read from the window.
     package static let unknown = MainWindowPresence(minimised: nil, shownOnActiveSpace: nil)
 
-    /// Presence from its facts.
     package init(minimised: Bool?, shownOnActiveSpace: Bool?) {
         self.minimised = minimised
         self.shownOnActiveSpace = shownOnActiveSpace

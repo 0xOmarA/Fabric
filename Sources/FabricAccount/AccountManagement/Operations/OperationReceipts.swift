@@ -56,7 +56,6 @@ package final class OperationReceipts: Sendable {
 private struct HeldReceipt: Sendable {
     /// The intent's trace.
     let trace: TraceID
-    /// The receipt.
     let receipt: OperationReceipt
 }
 

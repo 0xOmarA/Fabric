@@ -5,10 +5,6 @@ internal import FabricStore
 /// listed devices, minus this device and devices whose keys the server changed (never recipients, C64), each
 /// with the sharing policy's verdict; verification shares with every listed device of both users and never
 /// consults the policy.
-///
-/// ```swift
-/// let plan = try SharePlanner(own: own).plan(users, purpose: .roomEvent, policy: policy, unsettled: pending, in: txn)
-/// ```
 struct SharePlanner {
     /// This device; never a recipient of its own keys (it holds the session).
     let own: OwnDevice
@@ -70,17 +66,14 @@ struct SharePlan: Sendable {
 struct PlannedDevice: Sendable {
     /// Its owner.
     let user: UserNamed
-    /// The stored device.
     let device: StoredDevice
     /// Share or withhold.
     let verdict: DeviceVerdict
 
-    /// The device as a to-device recipient.
     var recipient: ToDeviceRecipient {
         ToDeviceRecipient(user: user.id, device: device)
     }
 
-    /// The device's address.
     var address: DeviceAddress {
         DeviceAddress(user: user.id, device: device.id)
     }

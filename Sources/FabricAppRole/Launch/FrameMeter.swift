@@ -76,7 +76,6 @@ nonisolated package enum RefreshPace: Sendable, Equatable {
 /// The time between two refreshes of a display a test stands in for: whole milliseconds, at least one, so dates always
 /// advance.
 nonisolated package struct RefreshPeriod: Sendable, Equatable {
-    /// The period in nanoseconds.
     package let nanoseconds: UInt64
 
     /// Validates a period of `milliseconds`.

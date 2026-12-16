@@ -14,7 +14,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SpaceListNamesAndRowsTests {
-    /// The space.
     static let space = "!space:fabric.test"
     /// A description of three lines with a long link, as the owner's had.
     static let longTopic = "Weekly planning for the whole team.\nNotes live at https://docs.example.org/a/very/long/path/that/goes/on/and/on/to/the/notes/page?with=query&and=more\nAsk in the thread before posting."

@@ -50,7 +50,6 @@ nonisolated package enum TraversalStep: Sendable, Equatable {
 
 /// Which rooms a step may land on.
 nonisolated package enum TraversalRooms: Sendable, Equatable {
-    /// Any room.
     case any
     /// Rooms with something unread.
     case unread
@@ -71,7 +70,6 @@ nonisolated package enum TraversalRooms: Sendable, Equatable {
 
 /// Where a step lands.
 nonisolated package enum TraversalTarget: Sendable, Equatable {
-    /// This room's row in this section.
     case room(RoomId, SidebarSectionID)
     /// Nowhere: no such room lies that way.
     case none

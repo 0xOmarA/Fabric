@@ -14,7 +14,6 @@ package final class PageHeaderView: FlippedProgrammaticView {
     /// The space a label leaves before its words, which its frame stands back by.
     private static let labelPadding: CGFloat = 2
 
-    /// The page's title.
     package let title: NSTextField
     /// Whether the header draws its bottom line; a page whose tab strip draws one leaves it out, as Slack's Drafts & sent.
     package var showsBottomLine = true {

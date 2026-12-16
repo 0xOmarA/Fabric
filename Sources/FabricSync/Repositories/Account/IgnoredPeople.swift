@@ -9,7 +9,6 @@ package import FabricStore
 /// if try await account.read(IgnoredPeople.self).ignores(carol) { throw .personBlocked }
 /// ```
 package struct IgnoredPeople: AgentReadable {
-    /// The account's readers.
     private let readers: ReaderPool
 
     /// The list over `scope`'s readers.
@@ -17,7 +16,6 @@ package struct IgnoredPeople: AgentReadable {
         readers = scope.readers
     }
 
-    /// Whether the user ignores `person`.
     package func ignores(_ person: UserId) async throws(StoreFailure) -> Bool {
         try await readers.read { snapshot throws(StoreFailure) in try IgnoredUsersReading.contains(person, in: snapshot) }.value
     }

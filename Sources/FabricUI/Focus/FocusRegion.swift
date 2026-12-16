@@ -10,7 +10,6 @@
 nonisolated package enum FocusRegion: Int, Sendable, Hashable, CaseIterable {
     /// The rail of account, view and create tiles, with the space column.
     case rail
-    /// The list pane.
     case list
     /// The keyboard handle of the sidebar divider.
     case sidebarDivider

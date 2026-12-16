@@ -176,7 +176,6 @@ package struct ConnectionSafety: Sendable, Equatable {
 
 /// Whether SQLite accepted a statement.
 package enum StatementPreparation: Sendable, Equatable {
-    /// It prepared.
     case prepared
     /// SQLite refused it with this message.
     case refused(String)
@@ -198,7 +197,6 @@ private struct TableAliases {
     /// Alias to table.
     private let tables: [String: String]
 
-    /// Reads the aliases of `sql`.
     init(sql: String) {
         let tokens = Self.tokens(of: sql)
         tables = tokens.indices.filter { Self.introducers.contains(tokens[$0].uppercased()) }

@@ -77,7 +77,6 @@ struct PrivacyPanePressTests {
         return false
     }
 
-    /// The account.
     static let account = SettingsAccount(
         key: try! AccountKey("0123456789abcdef0123456789abcdef"), userId: try! UserId("@noor:example.org"), displayName: UserText("Noor"), access: .member)
 }

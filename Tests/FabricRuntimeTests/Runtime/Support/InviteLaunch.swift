@@ -21,7 +21,6 @@ import FabricWork
 /// session to bundle. The server answers nothing on its own: every request parks until the test answers it, so the
 /// order in which the share's upload and the invite reach the server is the runtime's alone.
 struct InviteLaunch: Sendable {
-    /// The room the account invites to.
     static let room = try! RoomId("!invite:fabric.test")
     /// The member who created the room.
     static let carol = try! UserId("@carol:fabric.test")
@@ -39,7 +38,6 @@ struct InviteLaunch: Sendable {
             scope: .anonymous(try! HomeserverURL(validating: "https://memory.invalid"))
         ).path)
 
-    /// The homeserver.
     let server: MemoryHomeserver
     /// The process runtime and the account's runtime.
     let launch: PolicyLaunch
@@ -175,7 +173,6 @@ enum InviteLaunchError: Error {
 enum SharedRequest: Sendable, Equatable {
     /// The bundle's upload.
     case upload
-    /// The invite.
     case invite
 }
 
@@ -185,7 +182,6 @@ struct ImportedInvite: Sendable {
     let shares: [IntentID]
     /// The invite intent's state; absent when the import created none.
     let inviteState: IntentState?
-    /// The invite's dependencies.
     let dependencies: [LaunchDependency]
 }
 
@@ -196,7 +192,6 @@ struct LaunchDependency: Sendable, Equatable, SQLRowDecodable {
     /// `intent_dependency.kind` (1 mustSucceedFirst, 2 mustAttemptFirst).
     let kind: Int64
 
-    /// A dependency from its parts.
     init(target: IntentID, kind: Int64) {
         self.target = target
         self.kind = kind

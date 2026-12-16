@@ -10,7 +10,6 @@ package struct ImagePackContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// An image pack.
     package init(images: [ImagePackImage], pack: ImagePackInfo? = nil, extensions: JSONObject = JSONObject()) {
         self.images = images
         self.pack = pack
@@ -65,7 +64,6 @@ package struct ImagePackImage: Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// An image.
     package init(
         shortcode: String, url: MxcUri, body: String? = nil, info: MediaInfo? = nil,
         extensions: JSONObject = JSONObject()
@@ -97,13 +95,9 @@ package struct ImagePackImage: Sendable, Hashable {
     }
 }
 
-/// The `pack` object of an image pack.
 package struct ImagePackInfo: JSONCodable, Sendable, Hashable {
-    /// The name of the pack.
     package var displayName: String?
-    /// The pack's avatar.
     package var avatarUrl: MxcUri?
-    /// What the pack's images are used for.
     package var usage: [ImagePackUsage]?
     /// The credit for the pack's images.
     package var attribution: String?
@@ -143,7 +137,6 @@ package struct ImagePackInfo: JSONCodable, Sendable, Hashable {
     }
 }
 
-/// What an image pack is used for.
 package enum ImagePackUsage: OpenStringEnum {
     /// `emoticon`: custom emoji.
     case emoticon
@@ -152,10 +145,8 @@ package enum ImagePackUsage: OpenStringEnum {
     /// A usage a later spec adds.
     case unknown(String)
 
-    /// The known usages.
     package static var knownCases: [ImagePackUsage] { [.emoticon, .sticker] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .emoticon: "emoticon"

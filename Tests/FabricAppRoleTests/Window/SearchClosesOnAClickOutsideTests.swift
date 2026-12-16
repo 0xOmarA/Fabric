@@ -98,7 +98,6 @@ struct SearchClosesOnAClickOutsideTests {
 
     /// Where the click lands, in its window's coordinates, and the control there whose click does something.
     struct Target {
-        /// The point.
         let point: CGPoint
         /// What the click does there with search closed, if it does something.
         let control: Control?

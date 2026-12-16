@@ -6,7 +6,6 @@ import Testing
 /// Layout is total over the seeded 10,000-input corpus of ES 1.7.9 (C97 part), run in shards: every input lays out,
 /// and the result keeps the invariants drawing and hit-testing rely on.
 struct FuzzTests {
-    /// The corpus's seed.
     static let corpusSeed: UInt64 = 0xF022_7E57
     /// The corpus size of ES 1.7.9.
     static let corpusSize = 10_000
@@ -25,7 +24,6 @@ struct FuzzTests {
     /// Every case of the corpus, the shards then the bodies.
     static let corpusParts = shardParts + bodyParts
 
-    /// The corpus indices of `part`.
     static func indices(of part: LayoutCorpusPart) -> [Int] {
         switch part {
         case .shard(let shard): LayoutCorpus.dealt(shard, of: corpusShards, size: corpusSize).filter { !$0.isMultiple(of: corpusPeriod) }

@@ -11,7 +11,6 @@ internal import os
 /// see. The framework builds it after the dispatcher's checks, so a body sees only the account and rooms those checks
 /// resolved.
 package struct QueryContext: Sendable {
-    /// The approved client making the call.
     package let client: ApprovedClient
     /// Read-only device preferences of this Mac (`registry.sqlite`'s `device_preference`), by typed key, only for keys
     /// conforming to `AgentReadablePreference` (agent access 5.4, 6.0).
@@ -204,7 +203,6 @@ package struct AccountReads: Sendable, Hashable {
 /// guard await context.clock.sleep(for: .milliseconds(input.stepMilliseconds)) == .elapsed else { return partial }
 /// ```
 package struct QueryClock: Sendable {
-    /// The clock.
     private let clock: any Clock<Duration>
     /// The tracked activity the call's tasks belong to, so a test host's settle sees a body's own children.
     private let activity: Activity
@@ -326,15 +324,10 @@ package struct ResolvedMedia: Sendable, Hashable {
 /// conforming to `AgentReadablePreference`, an explicit list, so a body cannot read a value nobody chose to show an
 /// agent. These are this Mac's settings, not account data, and name no room, so no grant filters them. Preferences that
 /// cannot be read are an `internal_fault`, since no account is unavailable.
-///
-/// ```swift
-/// let delivery = try await context.device.value(BackgroundDeliveryPreference.self)
-/// ```
 package struct DeviceReads: Sendable {
     /// Where the preferences are read.
     private let source: any DevicePreferenceSource
 
-    /// Reads from `source`.
     package init(source: any DevicePreferenceSource) {
         self.source = source
     }
@@ -367,12 +360,10 @@ extension DevicePreferences: DevicePreferenceSource {
 /// A conversation a room gate resolved through the grant's resolver (4.10) and checked, with the capabilities read
 /// once for the check.
 package struct GatedRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// What the account may do there.
     package let capabilities: RoomCapabilities
 
-    /// A gated room.
     package init(room: RoomId, capabilities: RoomCapabilities) {
         self.room = room
         self.capabilities = capabilities
@@ -462,9 +453,7 @@ package struct RaisedCommands: Sendable {
 
 /// The gateway with a query call's parts.
 struct QuerySubmitter: Sendable {
-    /// The gateway.
     let gateway: CommandGateway
-    /// The call.
     let call: QuerySubmissionCall
 }
 
@@ -523,9 +512,7 @@ package struct CallProgress: Sendable {
 /// let result = try await context.events.wait(kinds: ["message"], includeMyOwn: false, after: input.after, timeout: .seconds(30))
 /// ```
 package struct EventReads: Sendable {
-    /// The hub.
     private let hub: EventHub
-    /// The client making the call.
     private let client: ClientKey
     /// The connection the call came on.
     private let connection: Int
@@ -590,7 +577,6 @@ package struct CallReapproval: Sendable {
 /// What a wait keeps (agent access 15.5): its kinds (refining kinds and `messages_missing` are added), whether the
 /// user's own events are included, and the accounts, conversations and senders it narrows to.
 package struct EventFilter: Sendable, Hashable {
-    /// The kinds named.
     package let kinds: Set<EventKindName>
     /// Whether the user's own events are included.
     package let includeMyOwn: Bool
@@ -603,7 +589,6 @@ package struct EventFilter: Sendable, Hashable {
     /// The most events one answer carries.
     package let maxEvents: Int
 
-    /// A filter from its parts.
     package init(
         kinds: Set<EventKindName>, includeMyOwn: Bool, accounts: Set<UserId>? = nil, conversations: Set<RoomId>? = nil, people: Set<UserId>? = nil,
         maxEvents: Int = EventHub.maximumEvents

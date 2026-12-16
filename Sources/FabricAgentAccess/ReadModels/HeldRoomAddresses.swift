@@ -13,7 +13,6 @@ package struct HeldRoomAddresses: AgentReadable {
     /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
-    /// The addresses over `scope`.
     package init(scope: AccountReadScope) {
         self.scope = scope
     }

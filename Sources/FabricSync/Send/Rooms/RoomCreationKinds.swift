@@ -8,10 +8,6 @@ package import FabricWork
 /// `sync.createRoom` (DC 12.1): creates a room the user composed, verified after an unknown outcome by its
 /// idempotency key (BB-A19). Independent of every lane; kept for display after success so the producer can read
 /// the room it made.
-///
-/// ```swift
-/// try kinds.register(CreateRoomKind(device: own, sender: coordinator, kinds: kinds))
-/// ```
 package struct CreateRoomKind: IndependentIntentKind {
     /// `sync.createRoom`.
     package static let id = IntentKindID("sync.createRoom")
@@ -210,7 +206,6 @@ package struct OpenDMKind: IndependentIntentKind {
 /// Imports `CreateRoomCommand`: one independent intent whose request carries a fresh idempotency key, and whose purpose
 /// names the space a room created inside one goes to.
 struct CreateRoomHandler: CommandHandler {
-    /// The payload.
     typealias Payload = CreateRoomCommand
     /// Creates the intent; its registry holds `CreateRoomKind`.
     let creator: IntentCreator
@@ -230,7 +225,6 @@ struct CreateRoomHandler: CommandHandler {
 
 /// Imports `OpenDMCommand`: one independent intent for the direct chat's creation.
 struct OpenDMHandler: CommandHandler {
-    /// The payload.
     typealias Payload = OpenDMCommand
     /// Creates the intent; its registry holds `OpenDMKind`.
     let creator: IntentCreator

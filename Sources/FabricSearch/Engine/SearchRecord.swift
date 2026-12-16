@@ -5,11 +5,9 @@ package import FabricCore
 package struct SearchRecord: Sendable, Equatable {
     /// The document key: message time order, the FTS5 rowid.
     package let key: SearchDocKey
-    /// The event.
     package let event: EventId
     /// Its conversation.
     package let room: RoomId
-    /// Its sender.
     package let sender: UserId
     /// The root of its thread, when it is in one.
     package let threadRoot: EventId?
@@ -20,7 +18,6 @@ package struct SearchRecord: Sendable, Equatable {
     /// The effective plain text (DC 14.2).
     package let text: UserText
 
-    /// A record from its parts.
     package init(
         key: SearchDocKey, event: EventId, room: RoomId, sender: UserId, threadRoot: EventId?, kinds: SearchMessageKinds,
         contentVersion: [UInt8], text: UserText

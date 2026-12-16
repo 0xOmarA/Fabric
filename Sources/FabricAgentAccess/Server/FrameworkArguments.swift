@@ -67,7 +67,6 @@ package struct CommandArguments: FrameworkArguments {
 /// A confirmation token as a client sends it back (4.7): a string of at most 4,096 characters, opened (never trusted)
 /// by the framework; one that does not open, or opens to another call's, confirms nothing.
 package struct ConfirmationArgument: SchemaValue, Hashable {
-    /// The text.
     let text: String
 
     /// `string` of at most 4,096 characters.
@@ -94,7 +93,6 @@ package struct ConfirmationArgument: SchemaValue, Hashable {
 
 /// A page cursor as a client sends it: a string of at most 4,096 characters, opened (never trusted) by the framework.
 package struct CursorArgument: SchemaValue, Hashable {
-    /// The text.
     let text: String
 
     /// `string` of at most 4,096 characters.

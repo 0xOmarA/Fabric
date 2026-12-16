@@ -10,7 +10,6 @@ extension CapabilityApp {
     enum DropPlace {
         /// The conversation card, over the transcript.
         case conversation
-        /// The message box's text.
         case messageBox
     }
 
@@ -39,6 +38,5 @@ extension CapabilityApp {
 /// Whether a drop was taken.
 @MainActor
 final class DropAnswer {
-    /// The answer.
     var value = false
 }

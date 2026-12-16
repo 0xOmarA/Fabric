@@ -24,7 +24,6 @@ nonisolated package enum DetailsMetrics {
     package static let sideInset = ConversationDetailsHeaderMetrics.inset
     /// The close and back buttons' side.
     package static let closeSide = ConversationDetailsHeaderMetrics.controlSide
-    /// The pills' height.
     package static let pillHeight = ConversationDetailsHeaderMetrics.pillHeight
     /// The pills' corner radius.
     package static let pillRadius = PillActionMetrics.compactRadius
@@ -53,7 +52,6 @@ nonisolated package enum DetailsMetrics {
     package static let row = DetailsRowMetrics.row
     /// A subtitle row with one line of subtitle: the title's line, an 18 pt subtitle line and the padding.
     package static let subtitleRowOne = DetailsRowMetrics.subtitleRowOne
-    /// The Name row's avatar.
     package static let identityAvatar = DetailsRowMetrics.identityAvatar
     /// The title row's avatar for a group or a space.
     package static let titleAvatar = ConversationDetailsHeaderMetrics.avatarSide
@@ -65,7 +63,6 @@ nonisolated package enum DetailsMetrics {
     package static let memberAvatar = DetailsMemberRowMetrics.picture
     /// A conversation row's height (Shared Conversations, Add Conversations…).
     package static let conversationRow = DetailsRowMetrics.conversationRow
-    /// A conversation row's avatar.
     package static let conversationAvatar = DetailsRowMetrics.conversationAvatar
     /// The initial size of the profile pane before the host supplies its viewport.
     static let profilePanelInitialSize = CGSize(width: 400, height: 700)

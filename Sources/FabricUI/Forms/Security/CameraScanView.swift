@@ -82,7 +82,6 @@ final class CameraQRScan: NSObject, QRCodeScan, AVCaptureMetadataOutputObjectsDe
         self.found = found
     }
 
-    /// Stops the camera.
     func stop() {
         session?.stopRunning()
         found = nil

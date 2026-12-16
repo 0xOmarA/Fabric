@@ -190,7 +190,6 @@ struct RelationFormulas {
         return newContent?.kind == .object ? .valid : .invalid(.missingNewContent)
     }
 
-    /// The row kind of a relation.
     private static func kind(of relation: EventRelation) -> RelationRowKind {
         switch relation {
         case .annotation(_, let key): .annotation(AnnotationKey(sent: key))

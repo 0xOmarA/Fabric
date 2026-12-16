@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct OlderRowsKeepPlaceTests {
-    /// The room.
     static let room = try! RoomId("!older:example.org")
 
     /// 1,200 messages of one day, opened at the newest and scrolled to the top four times: each time the window grows by a

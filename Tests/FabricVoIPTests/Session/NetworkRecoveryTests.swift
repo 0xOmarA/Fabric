@@ -12,7 +12,6 @@ import Testing
     private let room = TestIDs.room("network")
     /// The call of every test.
     private var call: CallKey { CallKey(room: room, call: TestIDs.call("c1")) }
-    /// Bob's negotiate answer.
     private let bobAnswer = NegotiationContent.negotiate(
         "c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "sendrecv"))
     /// Bob's negotiate offer: his own ICE restart.

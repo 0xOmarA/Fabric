@@ -16,7 +16,6 @@ import Testing
 /// with its text before the grace.
 @Suite(.scratchDirectory)
 struct HeldPlaceholderUpdateDeadlineTests {
-    /// The room.
     static let room = try! RoomId("!late:fabric.test")
     /// The sender whose list waits for a query.
     static let carol = try! UserId("@carol:fabric.test")

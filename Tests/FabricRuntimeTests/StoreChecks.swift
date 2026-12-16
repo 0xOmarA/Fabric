@@ -18,7 +18,6 @@ let liveIntentCountByKind: some StoreQuery<String, Int64> = WorkModule.query(
 /// Counts pending and parked intents of all kinds, plus those awaiting observation.
 let allLiveIntentCount: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE state IN (1, 2, 3)")
 
-/// Counts the backup's held copies.
 let heldCopyCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
 
 /// Removes the intents queued by setup so a test sees only its own work.

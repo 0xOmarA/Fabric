@@ -34,7 +34,6 @@ internal import Foundation
 ///     stages: UIAStageModel(time: time), time: time)
 /// ```
 nonisolated package struct DeviceSessions: DeviceManaging {
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender

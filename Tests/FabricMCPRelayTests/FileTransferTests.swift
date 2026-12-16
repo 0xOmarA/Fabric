@@ -168,7 +168,6 @@ extension FabricMCPRelaySuite {
 /// The write end of a FIFO, opened only when a test that timed out has to free a reader blocked in `open`: a writer
 /// lets every waiting and later open of the FIFO return, so a run whose open wrongly waits still ends.
 final class FIFOWriter: Sendable {
-    /// The FIFO.
     private let fifo: URL
     /// The write end, once opened.
     private let handle = Mutex<FileHandle?>(nil)

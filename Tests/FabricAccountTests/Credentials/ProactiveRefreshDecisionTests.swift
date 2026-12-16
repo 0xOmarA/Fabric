@@ -33,7 +33,6 @@ struct ProactiveRefreshDecisionTests {
 
 /// One awake row of the decision table.
 struct DecisionRow: Sendable, CustomTestStringConvertible {
-    /// What the row checks.
     let name: String
     /// The first segment.
     let segment: RefreshSegment
@@ -41,7 +40,6 @@ struct DecisionRow: Sendable, CustomTestStringConvertible {
     let path: RefreshPathHistory
     /// The pause after a failure.
     let pause: RefreshPause
-    /// The token's phase.
     let phase: TokenPhase
     /// The decision EI 1.10 asks for.
     let decision: RefreshTimerDecision

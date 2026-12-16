@@ -115,7 +115,6 @@ enum MigrationDeath: Sendable, CustomStringConvertible {
     /// Right after `COMMIT`.
     case afterCommit
 
-    /// The death as a case names it.
     var description: String {
         switch self {
         case .beforeCommit: "before its commit"
@@ -185,7 +184,6 @@ struct LedgerRecovery: Sendable {
 struct LedgerSnapshot: Sendable, Equatable {
     /// The catalog version rows.
     let version: [Int64]
-    /// The total rows.
     let total: [Int64]
     /// The ledger's index names.
     let indexes: [String]
@@ -344,7 +342,6 @@ struct DigestSeed: Sendable {
 struct DigestResult: Sendable {
     /// Every digest row.
     let rows: [DigestRow]
-    /// The job's row.
     let job: MigrationJobLookup
 }
 

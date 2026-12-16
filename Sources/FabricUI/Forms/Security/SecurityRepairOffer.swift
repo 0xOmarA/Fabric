@@ -12,7 +12,6 @@ package import FabricProtocol
 /// if case .storeHeldSecrets = offer { actions.begin(offer.storeHeldSecrets(with: entry)) }
 /// ```
 nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
-    /// Nothing to repair.
     case nothing
     /// The configuration is still loading.
     case waitForData
@@ -38,7 +37,6 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
     /// journal resumes by itself at the next acquisition, and a parked one waits for the answer its own prompt asks for).
     case notYetAvailable(ConfigurationRepair)
 
-    /// The offer of `repair`.
     package init(_ repair: ConfigurationRepair) {
         switch repair {
         case .none: self = .nothing

@@ -61,7 +61,6 @@ enum RulesState: CaseIterable, Sendable, CustomTestStringConvertible {
     /// Everything is known and the account may redact its own events.
     case knownAllowed
 
-    /// The row's rules in this state.
     func rules() throws -> RowRoomCapabilities {
         let me = DeleteWaitsForKnownRulesTests.me
         switch self {

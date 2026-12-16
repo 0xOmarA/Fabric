@@ -9,7 +9,6 @@ import Testing
 /// extensible events; the question and the answers under `org.matrix.msc1767.text`; the kind and the selection limit the
 /// editor chose; a text fallback of the question and the numbered answers; the relation of the place it is written in.
 struct PollStartCommandTests {
-    /// The room.
     static let room = try! RoomId("!polls:example.org")
 
     /// The content of `command` as a poll start reads it back.

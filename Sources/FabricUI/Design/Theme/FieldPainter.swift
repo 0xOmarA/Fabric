@@ -69,7 +69,6 @@ nonisolated package struct FieldPainter: Sendable {
 
     /// The theme drawn.
     package let theme: FabricTheme
-    /// The window's size.
     package let size: CGSize
     /// The appearance, settings, key state and direction.
     package let conditions: FieldConditions
@@ -352,7 +351,6 @@ nonisolated package struct GradientLine: Sendable, Hashable {
 
 /// A lift placed in a window: centre and radii in window points, its colour veiled where the window is not key.
 nonisolated package struct PlacedLift: Sendable {
-    /// The centre.
     package let centre: CGPoint
     /// The horizontal and vertical radii.
     package let radii: CGSize

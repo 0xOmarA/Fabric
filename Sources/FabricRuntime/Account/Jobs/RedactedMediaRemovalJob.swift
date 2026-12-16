@@ -15,10 +15,6 @@ internal import os
 /// Each chunk removes the files of up to `chunk` URIs (`MediaCacheFiles`, without the cache's index, which only the app
 /// opens; a row left without its file is deleted at its next lookup or by the app's launch sweep) and deletes their
 /// marks.
-///
-/// ```swift
-/// try jobs.register(RedactedMediaRemovalJob(cacheFolder: context.store.paths.mediaCache))
-/// ```
 package struct RedactedMediaRemovalJob: DeferredJob {
     /// `media.redactedRemoval`.
     package static let name = RedactedMedia.job
@@ -65,6 +61,5 @@ package struct RedactedMediaRemovalJob: DeferredJob {
 package struct RemovedMedia: Sendable, Equatable {
     /// The marks it drained.
     package let marks: [JobMark]
-    /// The files it removed.
     package let files: Int
 }

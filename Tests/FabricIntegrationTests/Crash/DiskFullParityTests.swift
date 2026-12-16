@@ -73,7 +73,6 @@ private struct ParityProbeStore {
     /// The bulk transaction's labels: 400 rows of 2,500 characters, about a megabyte of log.
     static let bulk = (0..<400).map { "bulk \($0) " + String(repeating: "x", count: 2_500) }
 
-    /// The store.
     let store: StoreLocation
     /// Its writer.
     let writer: FencedWriter
@@ -164,7 +163,6 @@ private struct ParityProbeReading: Equatable {
 /// The volume's last free blocks: a file created while the volume still has room (creating one on a full volume can
 /// fail), then written in 4 KB pieces once `DiskImage.exhaustSpace` stopped at its first 256 KB write that did not fit.
 private struct VolumeRemainder {
-    /// The file.
     let file: URL
     /// Its handle, open from before the volume filled.
     let handle: FileHandle
@@ -202,7 +200,6 @@ private enum ParityProbeModule: SchemaModule {
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes it.
     static let minWriterBuild = BuildFloor.anyBuild
-    /// The table.
     static let creation: [StaticString] = ["CREATE TABLE parity_row (id INTEGER PRIMARY KEY, label TEXT NOT NULL) STRICT"]
     /// No steps.
     static let steps: [MigrationStep] = []

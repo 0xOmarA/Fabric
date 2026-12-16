@@ -117,7 +117,6 @@ package enum NotificationScope: String, Codable, Equatable, Sendable {
 
 /// An application whose presence is reported.
 package struct PresenceTarget: Codable, Equatable, Sendable {
-    /// Its bundle identifier.
     package let bundleIdentifier: String
     /// Its bundle folder, which tells this copy's processes and Dock tiles from other copies'.
     package let bundlePath: String
@@ -131,7 +130,6 @@ package struct PresenceTarget: Codable, Equatable, Sendable {
 
 /// A mouse gesture `pointer` posts.
 package struct PointerGesture: Codable, Equatable, Sendable {
-    /// What the gesture is.
     package let kind: PointerKind
     /// Where it starts, in screen points from the main display's left edge.
     package let x: Double
@@ -413,7 +411,6 @@ package enum AccessibilityTrust: String, Codable, Equatable, Sendable {
 
 /// Whether the driver may capture the screen with ScreenCaptureKit.
 package enum ScreenRecordingTrust: String, Codable, Equatable, Sendable {
-    /// Granted.
     case granted
     /// Not granted.
     case notGranted
@@ -474,7 +471,6 @@ package struct ActionOutcome: Codable, Equatable, Sendable {
 
 /// A running application.
 package struct RunningIdentity: Codable, Equatable, Sendable {
-    /// Its pid.
     package let pid: Int32
     /// Its bundle identifier, absent for a process without one.
     package let bundleIdentifier: String?
@@ -488,9 +484,7 @@ package struct RunningIdentity: Codable, Equatable, Sendable {
 
 /// An answered permission prompt.
 package struct PromptOutcome: Codable, Equatable, Sendable {
-    /// The answer given.
     package let answer: PermissionAnswer
-    /// The prompt's texts.
     package let texts: [String]
 
     /// Preserves the prompt text alongside the answer for the caller to check.
@@ -502,13 +496,10 @@ package struct PromptOutcome: Codable, Equatable, Sendable {
 
 /// A row of "Allow in the Background".
 package struct LoginItemObservation: Codable, Equatable, Sendable {
-    /// The name of `names` that matched.
     package let matchedName: String
     /// Every text of the row (name, subtitle).
     package let texts: [String]
-    /// The row's icon.
     package let icon: IconObservation
-    /// The switch's state.
     package let state: SwitchState
 
     /// Records which name matched together with the icon and switch observed on that row.
@@ -542,7 +533,6 @@ package struct SettingChange: Codable, Equatable, Sendable {
     }
 }
 
-/// A setting with its value.
 package enum SettingValue: Codable, Equatable, Sendable {
     /// A Login Items row.
     case loginItem(name: String, state: SwitchState)
@@ -667,7 +657,6 @@ package struct PresenceReport: Codable, Equatable, Sendable {
 
 /// One process of a watched bundle.
 package struct ProcessPresence: Codable, Equatable, Sendable {
-    /// Its pid.
     package let pid: Int32
     /// Its activation policy as `NSRunningApplication` reports it; a regular application has a switcher entry.
     package let policy: PolicyObservation
@@ -756,7 +745,6 @@ package struct DialogWindow: Codable, Equatable, Sendable {
     package let ownerName: String
     /// The owning process.
     package let pid: Int32
-    /// The window layer.
     package let layer: Int
     /// The window server's number of the window, unique while it exists: a check compares it with the dialogs that
     /// were on screen before it started, which it cannot have caused.

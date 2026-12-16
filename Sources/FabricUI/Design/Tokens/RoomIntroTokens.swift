@@ -10,13 +10,11 @@ nonisolated package enum RoomIntroTokens {
     package static let top: CGFloat = 88
     /// Shrinks whitespace before the introduction when a narrow conversation needs more wrapped lines.
     package static func top(at width: CGFloat) -> CGFloat { width < 620 ? 28 : top }
-    /// The title's line.
     package static let titleLine: CGFloat = 35
     /// The title's baseline under its line's top.
     package static let titleBaseline: CGFloat = 28.5
     /// The title's line to the sentence's first line.
     package static let titleToSentence: CGFloat = 8
-    /// The sentence's line.
     package static let sentenceLine: CGFloat = 26.4
     /// The sentence's baseline under its line's top.
     package static let sentenceBaseline: CGFloat = 20.5

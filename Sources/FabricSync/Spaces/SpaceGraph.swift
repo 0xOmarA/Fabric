@@ -17,11 +17,9 @@ package import FabricStore
 package struct SpaceGraph: Projection {
     /// `SpaceGraph`.
     package static let name = ProjectionName("SpaceGraph")
-    /// Cross-room.
     package static let stage = ProjectionStage.crossRoom
     /// The inputs of DC 4.2.
     package static let inputs: Set<InputKind> = [.roomState, .accountData, .summary]
-    /// The space graph.
     package static let output = InputKind.spaceGraph
     /// The deepest level a closure records (DC 9.6).
     package static let depthLimit: Int64 = 16

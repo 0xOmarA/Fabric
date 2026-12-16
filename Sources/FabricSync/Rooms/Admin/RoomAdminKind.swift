@@ -34,7 +34,6 @@ package struct RoomAdminKind: IndependentIntentKind {
     package static let id = IntentKindID("sync.roomAdmin")
     /// The user sees it.
     package static let profile = RetryProfile.userVisible
-    /// The request.
     package static let initialStep = RoomAdminStep.request
     /// Only the hour without a connection waits for the user: an act made offline that waited an hour is held, never
     /// done by itself (audit row 14, DESIGN 3.12.3).
@@ -46,7 +45,6 @@ package struct RoomAdminKind: IndependentIntentKind {
     /// Kept so the producer can read the replacement room of an upgrade after its handle resolved.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 
-    /// The requests.
     private let requests: RoomAdminRequests
     /// Creates the settings migration of an upgrade.
     private let creator: IntentCreator
@@ -141,7 +139,6 @@ package struct RoomAdminKind: IndependentIntentKind {
 
 /// The steps of `sync.roomAdmin`.
 package enum RoomAdminStep: String, IntentStep {
-    /// The request.
     case request
     /// An upgrade's migration and the wait for the new room.
     case settle
@@ -206,7 +203,6 @@ package struct RoomAdminPayload: IntentPayload {
     /// Whether an upgrade was answered.
     package let stage: RoomAdminStage
 
-    /// A payload from its parts.
     package init(command: RoomAdminCommand, stage: RoomAdminStage) {
         self.command = command
         self.stage = stage
@@ -238,7 +234,6 @@ package struct RoomAdminPayload: IntentPayload {
 
 /// Imports `RoomAdminCommand`: one independent intent.
 struct RoomAdminHandler: CommandHandler {
-    /// The payload.
     typealias Payload = RoomAdminCommand
     /// Creates the intent; its registry holds `RoomAdminKind`.
     let creator: IntentCreator

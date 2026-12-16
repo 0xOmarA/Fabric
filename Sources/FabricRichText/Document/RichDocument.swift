@@ -17,7 +17,6 @@ package struct RichDocument: Sendable, Hashable {
     /// Top-level blocks.
     package let blocks: [RichBlock]
 
-    /// A document of `blocks`.
     package init(blocks: [RichBlock]) {
         self.blocks = blocks
     }
@@ -29,7 +28,6 @@ package struct RichDocument: Sendable, Hashable {
 
 /// Block content.
 package indirect enum RichBlock: Sendable, Hashable {
-    /// A paragraph.
     case paragraph([RichInline])
     /// `h1` to `h6`.
     case heading(HeadingLevel, [RichInline])

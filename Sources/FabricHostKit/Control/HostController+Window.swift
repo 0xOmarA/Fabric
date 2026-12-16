@@ -222,9 +222,7 @@ extension HostController {
 private struct KeyFileLine {
     /// The account's owner in this host.
     let owner: AccountRuntime
-    /// The file.
     let file: URL
-    /// The passphrase.
     let passphrase: Passphrase
 
     /// The parts of `arguments` for `command`, run by `controller`'s owner of the account.

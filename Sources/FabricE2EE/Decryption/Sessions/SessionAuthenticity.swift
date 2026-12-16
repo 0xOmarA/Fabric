@@ -10,10 +10,6 @@ internal import FabricStore
 /// scope in the same transaction, so every surface showing the session's events re-reads the better provenance
 /// (element-web#14323). `InboundMegolmStore.upgradeProvenance` writes the same columns as bookkeeping, which would
 /// leave a shield computed from the old provenance on screen.
-///
-/// ```swift
-/// try SessionAuthenticity.upgrade(id, to: .direct(evidence), owner: stored.sender.user, in: &txn)
-/// ```
 enum SessionAuthenticity {
     /// Records `provenance` as the most authentic provenance of session `id`, owned by `owner`, marking `trust` at
     /// the owner's scope (at account scope if the owner's integer is not interned, which the store never shows).

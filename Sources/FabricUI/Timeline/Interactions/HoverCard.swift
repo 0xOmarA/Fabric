@@ -56,7 +56,6 @@ nonisolated package struct TooltipPlacement: Sendable, Equatable {
         case belowTrailing
     }
 
-    /// The side.
     package var side: Side
     /// Extra room between the control and the card.
     package var distance: CGFloat
@@ -299,7 +298,6 @@ package enum HoverCards {
 /// The panel the hover card shows in: borderless, clear outside the card, never key or main, and it lets every click
 /// through to the window under it.
 final class HoverCardPanel: NSPanel {
-    /// The card it holds.
     let card = MessageHoverCardView(content: .tip(""), style: .init(font: { role in
         switch role {
         case .emoji: FabricFont.emoji(size: role.pointSize)

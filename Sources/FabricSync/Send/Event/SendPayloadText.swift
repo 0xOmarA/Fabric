@@ -34,7 +34,6 @@ enum SendWatermark {
         return CustodyWatermark(value)
     }
 
-    /// The watermark as JSON.
     static func json(_ watermark: CustodyWatermark) -> JSONValue {
         .number(JSONNumber(Int64(clamping: watermark.value)))
     }

@@ -60,7 +60,6 @@ package struct SyncLivenessModel: Sendable, Equatable {
         lastStallProgress = .zero
     }
 
-    /// The path changed at `reading`.
     package mutating func pathChanged(_ availability: PathAvailability, at reading: Duration) {
         path.change(to: availability, at: reading)
     }
@@ -133,7 +132,6 @@ package struct SyncLivenessModel: Sendable, Equatable {
         lastProgress = now
     }
 
-    /// The verdict at `reading`.
     package func verdict(at reading: Duration) -> LivenessVerdict {
         let now = path.satisfied(at: reading)
         let restart: RestartDecision =
@@ -240,7 +238,6 @@ package enum WatchedHealth: Sendable, Equatable {
 
 /// Whether the network path lets requests through (`SystemEvent.path`).
 package enum PathAvailability: Sendable, Equatable {
-    /// Satisfied.
     case satisfied
     /// Unsatisfied: time does not count.
     case unsatisfied
@@ -260,12 +257,10 @@ private struct PathClock: Sendable, Equatable {
         unsatisfiedSince == nil
     }
 
-    /// A clock opened at `reading`.
     init(openedAt reading: Duration) {
         openedAt = reading
     }
 
-    /// Records a change at `reading`.
     mutating func change(to availability: PathAvailability, at reading: Duration) {
         switch (availability, unsatisfiedSince) {
         case (.unsatisfied, .none):
@@ -303,7 +298,6 @@ private struct WaitingRequest: Sendable, Equatable {
     let kind: WatchedRequestKind
     /// When it started, in satisfied time.
     let startedAt: Duration
-    /// Its first-byte deadline.
     let firstByteDeadline: Duration
     /// Its idle deadline once bytes flow.
     let idleDeadline: Duration
@@ -311,7 +305,6 @@ private struct WaitingRequest: Sendable, Equatable {
 
 /// A response receiving bytes.
 private struct ReceivingResponse: Sendable, Equatable {
-    /// Its idle deadline.
     let idleDeadline: Duration
     /// When its first byte arrived, in satisfied time.
     let since: Duration

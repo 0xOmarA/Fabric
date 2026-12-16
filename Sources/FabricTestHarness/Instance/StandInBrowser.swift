@@ -106,7 +106,6 @@ package final class StandInBrowser: Sendable {
 
     // MARK: Pages
 
-    /// The marker of the stand-in provider's pages.
     private static let standInMarker = #"<meta name="fabric-stand-in" content="identity-provider">"#
     /// The headings of tuwunel's approval pages: the OAuth authorisation's, and the device grant's (RFC 8628), which the
     /// person reaches from the code's verification address on their other device. Both are one form of hidden fields
@@ -260,7 +259,6 @@ package enum ProviderChoice: Sendable, Equatable {
 
 /// The person's choice on tuwunel's OAuth approval page.
 package enum ApprovalChoice: Sendable, Equatable {
-    /// Approve.
     case approve
     /// Deny: tuwunel shows its refusal page and never redirects to the app.
     case deny

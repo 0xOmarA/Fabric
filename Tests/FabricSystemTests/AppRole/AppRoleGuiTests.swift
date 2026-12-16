@@ -85,7 +85,6 @@ struct AppRoleGuiTests {
 
 /// What ES-S5 observed.
 struct CallObservation: Sendable {
-    /// The room of the call.
     let room: String
     /// Fabric's audio frames the peer had heard when it reported hearing them (`MatrixCallPeer.heardAudio()`).
     let audioFrames: Int64

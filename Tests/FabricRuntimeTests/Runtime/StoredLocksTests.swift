@@ -62,9 +62,7 @@ struct StoredLocksTests {
 
 /// A registry in a scratch folder with one active account.
 private struct LockRig {
-    /// The registry.
     let registry: AccountRegistry
-    /// The account.
     let account: AccountKey
 
     /// A registry with an active account.

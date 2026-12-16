@@ -41,7 +41,6 @@ extension FakeRequestSender: SingleAttemptRequestSender {
             trace: RequestTrace(id: options.trace, attempt: 1))
     }
 
-    /// The fake's method of an HTTP method.
     private static func method(of method: HTTPMethod) -> FakeMethod {
         switch method {
         case .get: .get

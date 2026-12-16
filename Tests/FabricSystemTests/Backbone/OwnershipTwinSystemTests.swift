@@ -142,9 +142,7 @@ struct OwnershipTwinSystemTests {
 
 /// Which host a lease's holder record names.
 enum TwinHolder: Sendable, Equatable {
-    /// The agent.
     case agent
-    /// The app.
     case app
     /// Neither: the recorded pid.
     case other(Int64)
@@ -164,7 +162,6 @@ struct StoppedOwnerScenario: Sendable {
     /// The moves of the clocks while the agent is stopped, each settled.
     let steps: [TwinClockStep]
 
-    /// Runs the scenario on `rig`.
     func run<Rig: TwinRig>(on rig: Rig) async throws -> StoppedOwnerOutcome {
         let agent = try await rig.launch(.agent, arguments: [])
         let alice = try await rig.user("alice")
@@ -234,7 +231,6 @@ struct StoppedOwnerObservation: Sendable, Equatable {
 struct StoppedOwnerOutcome: Sendable {
     /// The rig.
     let kind: TwinKind
-    /// What it observed.
     let observed: StoppedOwnerObservation
 
     /// A field of the observation.
@@ -245,7 +241,6 @@ struct StoppedOwnerOutcome: Sendable {
 
 /// The steps of the message-while-stopped twin.
 struct MessageWhileStoppedScenario: Sendable {
-    /// Runs the scenario on `rig`.
     func run<Rig: TwinRig>(on rig: Rig) async throws -> MessageWhileStoppedOutcome {
         let bob = try await rig.user("bob")
         let alice = try await rig.user("alice")
@@ -298,7 +293,6 @@ struct MessageWhileStoppedObservation: Sendable, Equatable {
 struct MessageWhileStoppedOutcome: Sendable {
     /// The rig.
     let kind: TwinKind
-    /// What it observed.
     let observed: MessageWhileStoppedObservation
 
     /// A field of the observation.
@@ -309,7 +303,6 @@ struct MessageWhileStoppedOutcome: Sendable {
 
 /// The steps of the ignored-yields twin.
 struct IgnoredYieldsScenario: Sendable {
-    /// Runs the scenario on `rig`.
     func run<Rig: TwinRig>(on rig: Rig) async throws -> IgnoredYieldsOutcome {
         let agent = try await rig.launch(.agent, arguments: ["--ignore-yields", "true"])
         let user = try await rig.user("escalation")
@@ -361,7 +354,6 @@ struct IgnoredYieldsObservation: Sendable, Equatable {
 struct IgnoredYieldsOutcome: Sendable {
     /// The rig.
     let kind: TwinKind
-    /// What it observed.
     let observed: IgnoredYieldsObservation
 
     /// A field of the observation.
@@ -372,7 +364,6 @@ struct IgnoredYieldsOutcome: Sendable {
 
 /// The steps of the quit-and-yield cycle twin.
 struct QuitAndYieldCycleScenario: Sendable {
-    /// Runs the scenario on `rig`.
     func run<Rig: TwinRig>(on rig: Rig) async throws -> QuitAndYieldCycleOutcome {
         let bob = try await rig.user("bob")
         let alice = try await rig.user("alice")
@@ -423,7 +414,6 @@ struct QuitAndYieldCycleObservation: Sendable, Equatable {
 struct QuitAndYieldCycleOutcome: Sendable {
     /// The rig.
     let kind: TwinKind
-    /// What it observed.
     let observed: QuitAndYieldCycleObservation
 
     /// A field of the observation.

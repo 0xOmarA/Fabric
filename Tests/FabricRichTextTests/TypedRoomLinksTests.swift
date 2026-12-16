@@ -48,7 +48,6 @@ struct TypedRoomLinksTests {
         #expect(try Self.linked(inlines) == RichDocument(blocks: [.paragraph(inlines)]))
     }
 
-    /// A code block keeps its text.
     @Test func aCodeBlockKeepsItsText() throws {
         let rooms = try Self.rooms()
         let document = RichDocument(blocks: [.codeBlock(.unspecified, UserText("#design"))])

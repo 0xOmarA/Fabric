@@ -14,7 +14,6 @@ final class MediaHoverButtons: FlippedProgrammaticView {
         static let inset: CGFloat = 8
         /// Each plate's corners.
         static let radius: CGFloat = 4
-        /// The glyph's side.
         static let glyph: CGFloat = 18
         /// The pair's width.
         static var width: CGFloat { 2 * side + gap }

@@ -42,14 +42,12 @@ extension AgentStatusStore {
 
 /// One operation of the index.
 package struct AccessOperationEntry: Sendable, Hashable {
-    /// The operation's command.
     package let command: CommandID
     /// The account it acts on.
     package let account: AccountKey
     /// The tool that started it.
     package let tool: CommandTag
 
-    /// An entry from its parts.
     package init(command: CommandID, account: AccountKey, tool: CommandTag) {
         self.command = command
         self.account = account

@@ -24,9 +24,7 @@ package final class RoomListModel: Observable {
     /// The rows a page grows by.
     package static let pageRows = 60
 
-    /// The account.
     package let account: AccountKey
-    /// The live query.
     private let query: LiveQuery<RoomListDefinition>
     /// The freshness reports.
     private let board: FreshnessBoard
@@ -52,7 +50,6 @@ package final class RoomListModel: Observable {
     private var storedFreshness: StreamFreshness
     /// The standing the freshness comes from.
     private var storedStanding: StreamStanding
-    /// The standing of the room snapshots.
     private var storedBootstrap: SnapshotStanding
 
     /// The list of `own`'s account, read through `reader` and refreshed by `feed`'s commits at `scheduler`'s frames.
@@ -83,7 +80,6 @@ package final class RoomListModel: Observable {
         }
     }
 
-    /// What the list shows.
     package var content: RoomListContent {
         registrar.access(self, keyPath: \.content)
         return storedContent
@@ -333,7 +329,6 @@ private struct OpeningRead {
     }
 }
 
-/// What the room list shows.
 package enum RoomListContent {
     /// The first read has not finished.
     case loading

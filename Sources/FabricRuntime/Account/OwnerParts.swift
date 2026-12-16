@@ -14,19 +14,16 @@ internal import os
 /// The owner components of one lease (PN 1.3.5; backbone 3.4): built from the writer after acquisition, destroyed
 /// before it closes, none outliving its generation.
 struct OwnerParts: Sendable {
-    /// The account's context.
     let context: AccountContext
     /// The process's environment.
     let environment: RuntimeEnvironment
     /// The fenced writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The writer's change feed.
     let feed: ChangeFeed
     /// Kinds, handlers, jobs and crypto services.
     let assembly: OwnerAssembly
-    /// The custody mirror.
     let mirror: CustodyMirror
     /// The outbound custody.
     let custody: GateCustody
@@ -49,15 +46,12 @@ struct OwnerParts: Sendable {
     let refresher: RefresherStanding
     /// The cleanup pass of the account's staged media (DC 12.5).
     let stagedSweep: StagedMediaSweep
-    /// The account's inbox submitter.
     let submitter: InboxCommandSubmitter
-    /// The importer.
     let importer: CommandImporter
     /// This process's submissions, forwarded to the importer.
     let importTrigger: ImportTrigger
     /// The importer's wakeups.
     let importWakeups: TrackedFanOut<Void>
-    /// The drain's wakeups.
     let drainWakeups: TrackedFanOut<Void>
     /// The gate of the intent engine's requests on the wire, one for every engine of the lease: a retirement's teardown
     /// closes it and lets the requests already out record their answers (EI 1.34).
@@ -373,7 +367,6 @@ struct OwnerParts: Sendable {
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
-    /// The inbox's modules.
     private static func inboxModules() throws(StoreFailure) -> SchemaModuleSet {
         do {
             return try SchemaModuleSet.inbox
@@ -584,7 +577,6 @@ enum FirstSegment: Sendable {
 
 /// The owner's token refresher, or why there is none.
 package enum RefresherStanding: Sendable {
-    /// Running.
     case running(TokenRefresher)
     /// The store holds no credentials (a test store, or creation unfinished): requests use whatever the credential
     /// source answers and nothing is refreshed by this owner.

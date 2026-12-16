@@ -23,10 +23,6 @@ package import FabricWork
 /// wait before them (backbone 4.4: a readiness wait writes nothing and parks nothing); they freeze nothing, and
 /// `editability` keeps every step before `transmit` editable in place: an item is frozen exactly when `encrypt`
 /// or `freeze` committed (DC 12.7, attack R2-INTEGRITY-09).
-///
-/// ```swift
-/// try kinds.register(SendRoomEventKind(context: context))
-/// ```
 package struct SendRoomEventKind: ReplayableIntentKind {
     /// `sync.sendRoomEvent`.
     package static let id = IntentKindID("sync.sendRoomEvent")
@@ -94,7 +90,6 @@ package struct SendRoomEventKind: ReplayableIntentKind {
         payload.lane.lane(in: payload.room)
     }
 
-    /// Runs a local step.
     package func runLocal(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<SendRoomEventStep, SendRoomEventPayload>
     {

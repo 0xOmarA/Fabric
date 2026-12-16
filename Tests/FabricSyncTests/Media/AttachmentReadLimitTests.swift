@@ -39,7 +39,6 @@ private final class CuttingSender: SingleAttemptRequestSender {
     /// The limits asked for.
     private let asked = Mutex<[AnswerLimit]>([])
 
-    /// A sender cutting at `cut`.
     init(cut: Int) {
         self.cut = cut
     }

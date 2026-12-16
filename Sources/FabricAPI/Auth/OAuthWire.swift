@@ -43,7 +43,6 @@ package enum OAuthErrorCode: OpenStringEnum {
         ]
     }
 
-    /// The wire value of the case.
     package var wireValue: String {
         switch self {
         case .invalidRequest: "invalid_request"
@@ -66,14 +65,12 @@ package enum OAuthErrorCode: OpenStringEnum {
 
 /// The error body of an OAuth endpoint: `{"error": ..., "error_description": ...}`.
 package struct OAuthErrorBody: JSONCodable, Sendable, Equatable {
-    /// The error code.
     package let error: OAuthErrorCode
     /// The human-readable description, when present; server text, never shown raw.
     package let description: ServerMessage?
     /// Members other than `error` and `error_description`.
     package let extensions: JSONObject
 
-    /// A body.
     package init(error: OAuthErrorCode, description: ServerMessage? = nil, extensions: JSONObject = JSONObject()) {
         self.error = error
         self.description = description
@@ -208,14 +205,12 @@ package enum SSOCallbackQuery {
 
 /// What dynamic registration answers: the client ID to use in every later request.
 package struct OAuthClientRegistration: JSONCodable, Sendable, Equatable {
-    /// The client ID.
     package let clientId: String
     /// A client secret, when the server issues one (it does not for `token_endpoint_auth_method: none`).
     package let clientSecret: OAuthClientSecret?
     /// Members the specification does not define here, kept verbatim.
     package let extensions: JSONObject
 
-    /// A registration.
     package init(clientId: String, clientSecret: OAuthClientSecret? = nil, extensions: JSONObject = JSONObject()) {
         self.clientId = clientId
         self.clientSecret = clientSecret
@@ -240,7 +235,6 @@ package struct OAuthClientRegistration: JSONCodable, Sendable, Equatable {
 
 /// The token endpoint's success answer.
 package struct OAuthTokenResponse: JSONCodable, Sendable, Equatable {
-    /// The access token.
     package let accessToken: AccessToken
     /// The token type (`Bearer`).
     package let tokenType: String
@@ -253,7 +247,6 @@ package struct OAuthTokenResponse: JSONCodable, Sendable, Equatable {
     /// Members the specification does not define here, kept verbatim.
     package let extensions: JSONObject
 
-    /// A response.
     package init(
         accessToken: AccessToken, tokenType: String, expiresIn: Int64? = nil, refreshToken: RefreshToken? = nil,
         scope: String? = nil, extensions: JSONObject = JSONObject()

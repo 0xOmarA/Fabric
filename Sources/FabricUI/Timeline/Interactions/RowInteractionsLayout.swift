@@ -128,12 +128,10 @@ nonisolated package enum RowInteractionsLayout {
 /// What a row may do with reactions (DESIGN.md C49's two facts): add one, and take back its own, each allowed, denied, or
 /// not known yet (which disables the paths, a temporary state).
 nonisolated package struct ReactionGating: Sendable, Hashable {
-    /// Adding a reaction.
     package let adding: ReactionPermission
     /// Taking back the account's own confirmed reaction.
     package let takingBack: ReactionPermission
 
-    /// The gating from its facts.
     package init(adding: ReactionPermission, takingBack: ReactionPermission) {
         self.adding = adding
         self.takingBack = takingBack

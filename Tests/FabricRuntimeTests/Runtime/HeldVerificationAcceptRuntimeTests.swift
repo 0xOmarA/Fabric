@@ -24,7 +24,6 @@ import Testing
 struct HeldVerificationAcceptRuntimeTests {
     /// Bob, whose device starts the verification.
     static let bob = try! UserId("@bob:fabric.test")
-    /// Bob's laptop.
     static let bobLaptop = try! DeviceId("BOBLAPTOP")
     /// `POST /keys/query`.
     static let query = RequestPattern(.post, "/_matrix/client/v3/keys/query")

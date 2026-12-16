@@ -105,8 +105,6 @@ enum RestoreFixture {
 
 /// What the store holds of one case's session.
 private struct HeldCopy: Sendable, Equatable {
-    /// Its provenance kind.
     let provenance: SessionProvenanceKind
-    /// Its shared-history flag.
     let sharedHistory: SharedHistory
 }

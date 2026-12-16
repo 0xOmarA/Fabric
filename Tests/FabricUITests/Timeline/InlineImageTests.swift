@@ -26,7 +26,6 @@ struct InlineImageTests {
     static let emoteSource = "mxc://s/a"
     /// An `img` whose source is a web URL, which Fabric must never fetch.
     static let webImageHTML = #" and <img src="https://evil.test/x.png" alt="x">"#
-    /// An inline picture with alt text.
     static let pictureHTML = #"look <img src="mxc://s/p" alt="a photo of the bay" width="40" height="20">"#
     /// A second, different inline picture.
     static let secondPictureHTML = #" <img src="mxc://s/p" alt="p" width="40" height="20">"#
@@ -276,7 +275,6 @@ final class RecordingInlineImages: InlineImageSource {
     private(set) var subscribed: [InlineImage] = []
     /// The pixel sizes asked for, in order.
     private(set) var pixels: [Int] = []
-    /// The tokens released.
     private(set) var released: [MediaInterestToken] = []
     /// Where each subscription delivers.
     private var deliveries: [(CGImage) -> Void] = []

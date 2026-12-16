@@ -212,7 +212,6 @@ private enum LoadedJob: Sendable {
     case current
     /// The newer copy's.
     case replacement
-    /// None.
     case none
 }
 
@@ -222,7 +221,6 @@ struct BundleProbe: HolderProbe {
     /// The copy.
     let app: URL
 
-    /// What `pid` is.
     func identify(pid: Int32) async -> ProbedProcess {
         await RunningProcessProbe(executable: app.appending(path: "Contents/MacOS/Fabric")).identify(pid: pid)
     }

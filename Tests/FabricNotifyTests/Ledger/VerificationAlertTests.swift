@@ -13,7 +13,6 @@ struct VerificationAlertTests {
     static let alice = try! UserId("@alice:example.org")
     /// Another member.
     static let bob = try! UserId("@bob:example.org")
-    /// The room.
     static let room = try! RoomId("!group:example.org")
     /// The homeserver's time of the request.
     static let start = ServerInstant(milliseconds: 1_700_000_000_000)

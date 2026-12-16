@@ -16,7 +16,6 @@ package struct StickerContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A sticker.
     package init(
         body: String,
         info: MediaInfo? = nil,

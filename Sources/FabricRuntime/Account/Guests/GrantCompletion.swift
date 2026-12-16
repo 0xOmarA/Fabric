@@ -18,7 +18,6 @@ internal import os
 /// let account = try await completion.complete(.member(session))
 /// ```
 package struct GrantCompletion: Sendable {
-    /// The creation.
     private let creation: AccountCreation
     /// The registry the stored guests are read from.
     private let registry: AccountRegistry

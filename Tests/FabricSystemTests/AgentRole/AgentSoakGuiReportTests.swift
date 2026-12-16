@@ -158,7 +158,6 @@ enum SoakScale {
 struct FootprintSample: Sendable {
     /// Where on the measure the sample was taken.
     let at: Duration
-    /// The footprint in bytes.
     let bytes: Int64
 
     /// The least-squares slope of `samples` in bytes per hour of the measure.

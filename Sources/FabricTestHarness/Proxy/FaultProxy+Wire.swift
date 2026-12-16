@@ -43,7 +43,6 @@ package struct WireRequest: Sendable, Equatable {
     /// The body's bytes.
     package let body: [UInt8]
 
-    /// A request from its parts.
     package init(index: Int, method: String, target: String, version: String, headers: [WireHeader], body: [UInt8]) {
         self.index = index
         self.method = method

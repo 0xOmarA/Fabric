@@ -8,9 +8,7 @@ import FabricTestTime
 /// One side of a simulated verification: its identity, keys and standing, and its flow state, driven only through
 /// the pure machine (`VerificationFlowState.applying`), as the service drives it, without a store.
 struct MachineParty {
-    /// The user.
     let user: UserId
-    /// The device.
     let device: DeviceId
     /// The device's Ed25519 key.
     let deviceKey: Ed25519PublicKey
@@ -20,11 +18,9 @@ struct MachineParty {
     let secrets: FlowSecrets
     /// The flow as fixed so far.
     var identity: FlowIdentity
-    /// The machine state.
     var state: VerificationFlowState
     /// What the party knows about the peer; a test changes it as a `/keys/query` answer would.
     var peer: PeerSnapshot
-    /// What the party holds.
     let standing: OwnStanding
 
     /// The context of the next transition.
@@ -78,13 +74,9 @@ extension VerificationBody {
 
 /// The keys of one simulated user and device.
 struct PartyKeys {
-    /// The user.
     let user: UserId
-    /// The device.
     let device: DeviceId
-    /// The device key.
     let deviceKey: Ed25519PrivateKey
-    /// The master key.
     let master: Ed25519PrivateKey
 
     /// Keys from their parts.

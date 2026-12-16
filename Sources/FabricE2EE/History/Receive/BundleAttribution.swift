@@ -146,9 +146,7 @@ final class BundleHeldCopies: Sendable {
 
 /// The key of a held bundle: its room and inviter, as `pending_bundle`'s.
 private struct HeldBundleKey: Hashable, Sendable {
-    /// The room.
     let room: RoomNid
-    /// The inviter.
     let inviter: UserNid
 
     /// The key of `bundle`.

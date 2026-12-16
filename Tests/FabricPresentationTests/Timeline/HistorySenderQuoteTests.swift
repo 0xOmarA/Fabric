@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct HistorySenderQuoteTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!quotes:example.org")
     /// A person known only from a page of older history.
     nonisolated static let dana = try! UserId("@dana:example.org")

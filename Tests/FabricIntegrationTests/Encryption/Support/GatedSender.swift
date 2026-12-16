@@ -17,7 +17,6 @@ final class GatedSender: SingleAttemptRequestSender {
     private let counts = Mutex<[OperationID: CountWaiters]>([:])
     /// Fires once when the stopped request arrived.
     let stopped: AsyncStream<Void>
-    /// The continuation of `stopped`.
     private let stoppedContinuation: AsyncStream<Void>.Continuation
 
     /// A sender forwarding to `upstream`.
@@ -90,7 +89,6 @@ final class GatedSender: SingleAttemptRequestSender {
 
 /// One forwarded request.
 struct GatedRequest: Sendable, Equatable {
-    /// The operation.
     let operation: OperationID
     /// The request target (path and query).
     let target: String

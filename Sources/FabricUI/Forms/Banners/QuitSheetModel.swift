@@ -5,7 +5,6 @@ package import FabricRuntime
 /// An account whose notifications would stop if Fabric quit now (PN 1.10.4): the account, how the sheet names it, its
 /// `EffectiveNotificationState` before quitting, and whether the agent registration has a finding yet.
 nonisolated package struct QuitConcern: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// How the sheet names the account (its user ID, shown as an identifier, not as user text).
     package let name: String
@@ -14,7 +13,6 @@ nonisolated package struct QuitConcern: Sendable, Equatable {
     /// Whether the registrar has finished starting or checking the background item.
     package let registration: RegistrationProgress
 
-    /// A concern about `account`.
     package init(account: AccountKey, name: String, state: EffectiveNotificationState, registration: RegistrationProgress = .settled) {
         self.account = account
         self.name = name
@@ -69,7 +67,6 @@ nonisolated package struct QuitReason: Sendable, Equatable {
     }
 }
 
-/// What the quit sheet shows.
 nonisolated package struct QuitSheetContent: Sendable, Equatable {
     /// The reasons, most important first (PN 1.10.1's order).
     package let reasons: [QuitReason]
@@ -90,7 +87,6 @@ nonisolated package enum QuitDecision: Sendable, Equatable {
 
 /// Where the quit sheet stands.
 nonisolated package enum QuitSheetState: Sendable, Equatable {
-    /// The sheet is shown.
     case asking(QuitSheetContent)
     /// The user decided; the sheet closes.
     case decided(QuitDecision)
@@ -112,7 +108,6 @@ package final class QuitSheetModel: StateModel<QuitSheetState> {
     /// The task root.
     private let tasks = ModelTasks()
 
-    /// The sheet for `content`.
     private init(content: QuitSheetContent, signedInAccountCount: Int, suppression: any QuitPromptSuppression) {
         self.signedInAccountCount = signedInAccountCount
         self.suppression = suppression

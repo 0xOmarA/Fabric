@@ -8,7 +8,6 @@ internal import FabricStore
 struct ProcessParts: Sendable {
     /// The process's path and wakes.
     let conditions: ProcessConditions
-    /// The ownership coordinator.
     let coordinator: OwnershipCoordinator
     /// Each account's readers and inbox.
     let accounts: ProcessAccounts
@@ -73,7 +72,6 @@ struct ProcessParts: Sendable {
 enum ProcessHealthNotices: Sendable {
     /// No notices in this process.
     case none
-    /// The agent's noticer.
     case agent(HealthNoticer)
 
     /// Asks for a pass, if this process shows notices.

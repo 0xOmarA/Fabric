@@ -3,7 +3,6 @@ internal import FabricStore
 /// A step number of an operation's journal (EI 1.28's table numbers, 1 to 99): what `identity_operation.step`
 /// records while the operation runs and what the crash point `e2ee.afterIdentityStep(k)` is indexed by.
 package struct JournalStepNumber: Sendable, Hashable, Comparable {
-    /// The number.
     package let number: Int64
 
     /// The first step of every operation.
@@ -38,7 +37,6 @@ package struct JournalStepNumber: Sendable, Hashable, Comparable {
 /// Codes: a running step is its number (1 to 99); compensation step k is 100 + k; an end is 1000 + the end's
 /// code. A code in none of these ranges is a corrupt row, never a default.
 package enum JournalStepCode: Sendable, Hashable {
-    /// Running at this journal step.
     case running(JournalStepNumber)
     /// Running this compensation step (1 based).
     case compensating(Int64)

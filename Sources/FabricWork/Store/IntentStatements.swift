@@ -127,7 +127,6 @@ enum IntentStateStatement: WorkStatement {
     /// The intent ID.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .succeeded:
@@ -145,7 +144,6 @@ enum IntentStateStatement: WorkStatement {
 
 /// Deletes one intent row or resets its attempts.
 enum IntentRowStatement: WorkStatement {
-    /// Deletes the row.
     case delete
     /// Resets the attempt count (path recovery, wake, acquisition; at most once per minute, backbone 4.6).
     case resetAttempts
@@ -153,7 +151,6 @@ enum IntentRowStatement: WorkStatement {
     /// The intent ID.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .delete: "DELETE FROM intent WHERE intent_id = ?"
@@ -172,7 +169,6 @@ enum DependencyDeleteStatement: WorkStatement {
     /// The intent ID.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .onTarget: "DELETE FROM intent_dependency WHERE depends_on = ?"

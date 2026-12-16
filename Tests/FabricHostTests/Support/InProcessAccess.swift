@@ -12,7 +12,6 @@ import Synchronization
 /// makes on it (the next connection, the next frame) is a tracked wait, so the host's manual clocks settle while the
 /// server waits for the test.
 final class TrackedAccessListener: MCPListener {
-    /// The connections the test opened.
     private let opened = TrackedStream<any MCPConnection>.makeStream()
 
     /// A listener with no connection yet.
@@ -43,7 +42,6 @@ final class TrackedAccessConnection: MCPConnection {
     /// Why the server closed the connection, once it did.
     private let closedWith = Mutex<CloseReason?>(nil)
 
-    /// A connection of `clientName`.
     init(clientName: String) {
         self.clientName = clientName
     }
@@ -97,7 +95,6 @@ final class TrackedAccessConnection: MCPConnection {
 
 /// The test's side of one connection: a bridge that sends JSON-RPC lines and reads the server's.
 final class InProcessClient: Sendable {
-    /// The connection.
     let connection: TrackedAccessConnection
     /// The server's frames.
     private let reader: TrackedReader<AgentFrame>
@@ -173,10 +170,8 @@ final class InProcessClient: Sendable {
 /// Reads a tracked stream from whichever task calls `next()`: the server's tracked tasks park on it, and the untracked
 /// test task waits on it for the server's lines.
 actor TrackedReader<Element: Sendable> {
-    /// The stream's iterator.
     private var iterator: TrackedStream<Element>.Iterator
 
-    /// A reader of `stream`.
     init(_ stream: TrackedStream<Element>) {
         iterator = stream.makeAsyncIterator()
     }

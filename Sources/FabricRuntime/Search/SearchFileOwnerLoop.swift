@@ -5,9 +5,7 @@ internal import Foundation
 
 /// What the owner's search file loop runs with: the process's `SearchFileOwner` and the owner's parts it works over.
 struct SearchFileOwnerLoopParts: Sendable {
-    /// The owner's side of the search file.
     let owner: SearchFileOwner
-    /// The owner's search file.
     let handle: SearchFileHandle
     /// The account store's readers.
     let readers: ReaderPool
@@ -19,7 +17,6 @@ struct SearchFileOwnerLoopParts: Sendable {
     let clock: any SearchReceiveClock
     /// What the move's pace reads.
     let world: any SearchMoveWorld
-    /// The owner's activity.
     let activity: Activity
 }
 
@@ -54,7 +51,6 @@ struct OwnerSearchMoveWorld: SearchMoveWorld {
     /// How often held conditions are read again.
     static let recheck = Duration.seconds(30)
 
-    /// The account.
     let account: AccountKey
     /// The process's attention facts.
     let attention: AttentionSource

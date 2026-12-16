@@ -86,7 +86,6 @@ struct AgentsPanePressTests {
         #expect(run.value.sheet == Self.code)
     }
 
-    /// The request's code.
     static let code = "K7Q-42F"
 
     /// The waiting request's row as the card lists it.
@@ -156,7 +155,6 @@ struct AgentsPanePressTests {
 /// The actions a hosted pane performed, in order.
 @MainActor
 final class PerformedActions {
-    /// The actions.
     var actions: [AgentsAction] = []
 }
 

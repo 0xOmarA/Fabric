@@ -12,13 +12,10 @@ internal import FabricStore
 /// the same position in the same class with the next attempt's longer deadline: a long poll stays a long poll for
 /// epochs, yields and health (attacks R2-PERFORMANCE-01, R3-PERFORMANCE-01).
 struct RequestPlan: Sendable, Equatable {
-    /// The position the request is planned from.
     let planned: PlannedPosition
     /// Which request of the stream it is.
     let kind: RequestKind
-    /// The filter.
     let filter: SyncFilter
-    /// The `timeout` parameter.
     let serverTimeout: Duration
     /// The deadlines.
     let profile: TimeoutProfile

@@ -5,10 +5,6 @@ package import FabricStore
 
 /// The file name of a stored message's attachment, read at display time (agent access 11: the activity log holds the
 /// message's reference and the size a media read returned, never the name, so a deleted message's name is not shown).
-///
-/// ```swift
-/// let name = try AttachmentNames.name(of: event, account: account, in: snapshot)
-/// ```
 package enum AttachmentNames {
     /// The attachment's file name, `nil` when the store does not hold the message, it was deleted, it cannot be read
     /// (not decrypted, or sent from a device its owner has not verified), or it names no file.

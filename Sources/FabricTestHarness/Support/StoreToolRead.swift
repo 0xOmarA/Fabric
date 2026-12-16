@@ -11,16 +11,11 @@ internal import Foundation
 /// to `lockWait`; a read that took longer than `reportedWait` says so on standard error, with how long, since a lock
 /// that long is the app's to explain; and a read the tool could not make fails with the tool's own words, never as no
 /// rows.
-///
-/// ```swift
-/// let total = try StoreToolRead.values(of: "SELECT total FROM migration_job", in: storePath)
-/// ```
 package enum StoreToolRead {
     /// The longest the tool waits for a lock (`.timeout`).
     package static let lockWait = Duration.seconds(5)
     /// A read that took longer than this is reported with its time.
     package static let reportedWait = Duration.seconds(1)
-    /// The tool.
     private static let tool = URL(filePath: "/usr/bin/sqlite3")
 
     /// The arguments of a read of `query` in the store at `path`: read-only, waiting up to `lockWait` for a lock.

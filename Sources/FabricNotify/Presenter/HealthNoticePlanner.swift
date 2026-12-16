@@ -102,7 +102,6 @@ package enum HealthNoticePlanner {
 
 /// What the agent does to its health notices.
 package struct HealthNoticePlan: Sendable, Equatable {
-    /// Notices to add.
     package let adds: [HealthNoticeAdd]
     /// Notices to remove.
     package let removals: [NotificationIdentifier]
@@ -112,7 +111,6 @@ package struct HealthNoticePlan: Sendable, Equatable {
 
 /// One notice to add.
 package struct HealthNoticeAdd: Sendable, Equatable {
-    /// The notice.
     package let notice: HealthNotice
     /// With a banner and sound, or quietly.
     package let alerting: HealthNoticeAlerting
@@ -120,14 +118,12 @@ package struct HealthNoticeAdd: Sendable, Equatable {
 
 /// One `health_notice` row (PN 1.10.2).
 package struct HealthNoticeRecord: Sendable, Equatable {
-    /// The scope.
     package let scope: HealthScope
     /// The problem last shown.
     package let problem: HealthProblemCode
     /// Whether it is shown.
     package let state: HealthNoticeState
 
-    /// A record from its parts.
     package init(scope: HealthScope, problem: HealthProblemCode, state: HealthNoticeState) {
         self.scope = scope
         self.problem = problem

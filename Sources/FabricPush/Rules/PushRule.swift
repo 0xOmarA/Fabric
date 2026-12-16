@@ -10,7 +10,6 @@ package struct PushRule: Sendable, Equatable {
     package let enablement: RuleEnablement
     /// The rule's conditions in order (predefined for room, sender and content kinds).
     package let conditions: [PushCondition]
-    /// The rule's actions.
     package let actions: PushActions
 
     /// A rule with the given parts.

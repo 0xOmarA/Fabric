@@ -512,7 +512,6 @@ enum FormsRenderFixtures {
 
     /// A space whose hierarchy is `children`, one page; joins succeed.
     struct Space: SpaceBrowsing {
-        /// The children.
         let children: [SpaceChild]
 
         /// One page.

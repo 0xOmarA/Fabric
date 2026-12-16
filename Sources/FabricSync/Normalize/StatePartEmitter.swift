@@ -17,9 +17,7 @@ internal import FabricProtocol
 /// scope from the whole block and every part and the final part use it. Memory holds one part of member events
 /// at a time plus the non-member events.
 struct StatePartEmitter {
-    /// The room.
     private let material: RoomMaterial
-    /// The account.
     private let account: UserId
     /// The part bounds.
     private let budget: SegmentBudget
@@ -35,7 +33,6 @@ struct StatePartEmitter {
     private var receiptGroups: [[Decoded<ReceiptEntry>]]
     /// The own receipts, for the final part.
     private let ownReceipts: [Decoded<ReceiptEntry>]
-    /// The index of the next part.
     private var nextIndex = 0
     /// Whether the final part was emitted.
     private var finished = false
@@ -168,7 +165,6 @@ struct StatePartEmitter {
         }
     }
 
-    /// Whether a receipt is the account's own.
     private static func isOwn(_ receipt: Decoded<ReceiptEntry>, account: UserId) -> Bool {
         guard case .valid(let entry, _) = receipt else {
             return false
@@ -179,9 +175,7 @@ struct StatePartEmitter {
 
 /// What the emitter yields.
 enum PartOutput {
-    /// A state part.
     case part(StatePartUnit)
-    /// The final part.
     case final(RoomUnit)
 }
 
@@ -205,7 +199,6 @@ private enum MemberSource {
 private struct BlockCollection {
     /// Non-member state events, in block order.
     var nonMembers: [Decoded<TimelineEvent>] = []
-    /// The account's own member events.
     var ownMembers: [Decoded<TimelineEvent>] = []
     /// Whether the block carries the room's `m.room.create`.
     var carriesCreate = false
@@ -259,9 +252,7 @@ enum StateEventRole: Equatable {
 
 /// The type and state key of a state event.
 private struct StateIdentity {
-    /// The type.
     let type: String
-    /// The state key.
     let stateKey: String
 
     /// The identity of a malformed envelope, when both fields read as strings.

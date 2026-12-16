@@ -4,9 +4,7 @@ package import AppKit
 package final class RoomPreviewMessageList: NSStackView {
     /// A sender and body displayed as one accessible line.
     package struct Message {
-        /// Name of the sender.
         package let sender: String
-        /// Message body.
         package let body: String
         /// The full description read by assistive technology.
         package let spoken: String
@@ -52,11 +50,8 @@ package final class RoomPreviewMessageList: NSStackView {
     /// Each message's ordinary text and its stable noninteractive label: the sender's line, and the body under it in a
     /// transcript row (nil where the sender and body share one line).
     private let rows: [(message: Message, label: NSTextField, body: NSTextField?)]
-    /// Font for the sender.
     private let senderFont: NSFont
-    /// Font for the body.
     private let bodyFont: NSFont
-    /// Font for a row's time.
     private let timeFont: NSFont
     /// The appearance's subdued but readable sender and body inks.
     private let ink: (NSAppearance) -> (sender: NSColor, body: NSColor)

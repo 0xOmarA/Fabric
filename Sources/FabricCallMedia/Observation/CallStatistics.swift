@@ -13,7 +13,6 @@ package struct CallStatistics: Sendable, Equatable {
     package let audioIn: InboundAudio
     /// Received video.
     package let videoIn: InboundVideo
-    /// Sent audio packets.
     package let audioPacketsSent: UInt64
     /// Sent video.
     package let videoOut: OutboundVideo
@@ -87,7 +86,6 @@ package enum AudioLevel: Sendable, Equatable {
 /// The loss ratio over everything received so far and the worst inbound jitter decide it: under 2 % loss and
 /// 30 ms jitter is good, under 10 % and 100 ms degraded, anything worse, or nothing received at all, poor.
 enum QualityEstimate {
-    /// The quality a report shows.
     static func quality(of report: RTCStatisticsReport) -> CallQuality {
         let inbound = report.statistics.values.filter { $0.type == "inbound-rtp" }
         let received = inbound.reduce(0.0) { $0 + ($1.number("packetsReceived")?.doubleValue ?? 0) }

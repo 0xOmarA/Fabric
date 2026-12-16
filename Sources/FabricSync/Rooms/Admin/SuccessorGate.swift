@@ -115,7 +115,6 @@ package enum RoomJoinConditions: Sendable, Equatable {
 
 /// What Go to New Room's gate reads besides the tombstone.
 package struct SuccessorFacts: Sendable, Equatable {
-    /// The account's token access.
     package let access: TokenAccess
     /// The user's own server, which the room-version caption names.
     package let server: ServerName
@@ -125,7 +124,6 @@ package struct SuccessorFacts: Sendable, Equatable {
     package let roomVersions: Knowledge<ServerRoomVersions>
     /// A full account's read of the successor's summary.
     package let summary: SuccessorSummary
-    /// A guest's read of the successor's guest access.
     package let guestAccess: SuccessorGuestAccess
     /// The rooms the store shows the user joined to, among the successor's allowed rooms.
     package let joinedRooms: Set<RoomId>

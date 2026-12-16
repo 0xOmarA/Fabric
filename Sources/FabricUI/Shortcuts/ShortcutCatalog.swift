@@ -8,7 +8,6 @@ package enum ShortcutCatalog {
     package struct Row: Identifiable, Equatable {
         /// Stable row identity.
         package let id: String
-        /// Section shown over the row.
         package let section: String
         /// The command or documented action.
         package let title: String

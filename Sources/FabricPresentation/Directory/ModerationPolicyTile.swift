@@ -27,7 +27,6 @@ nonisolated package struct ModerationPolicyTile: Sendable, Equatable {
     /// Why, in the list owner's words, when they gave a reason.
     package let reason: UserText?
 
-    /// A tile from its parts.
     package init(target: PolicyRuleTarget, entity: UserText, recommendation: PolicyAction, reason: UserText?) {
         self.target = target
         self.entity = entity

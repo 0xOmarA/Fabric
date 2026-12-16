@@ -76,13 +76,11 @@ import Testing
 struct HeldUploadKind: IntentKind {
     /// `test.heldUpload`.
     static let id = IntentKindID("test.heldUpload")
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = LaneRemoteStep.send
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
 
     /// Where the request waits.
@@ -203,7 +201,6 @@ enum HeldRequestEnd: Sendable, Equatable {
     case cancelled
 }
 
-/// The state of a `HeldRequest`.
 private struct HeldRequestState {
     /// The requests waiting, by ticket.
     var waiting: [Int: TrackedResumer<HeldRequestEnd, Never>] = [:]

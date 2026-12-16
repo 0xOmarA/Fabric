@@ -99,15 +99,11 @@ enum RowPresence: Sendable, Equatable {
 
 /// One decrypted event as stored. Unloggable: it holds the payload.
 package struct StoredDecryptedEvent: Sendable, CustomReflectable {
-    /// The event.
     package let event: EventNid
     /// Its container room.
     package let room: RoomNid
-    /// The session it used.
     package let session: FabricCore.MegolmSessionId
-    /// The message index it used.
     package let index: MessageIndex
-    /// The payload.
     package let payload: DecryptedPayload
     /// The sender as recorded at decryption.
     package let sender: RecordedSender
@@ -120,15 +116,11 @@ package struct StoredDecryptedEvent: Sendable, CustomReflectable {
 
 /// A decryption to store.
 struct NewDecryptedEvent: Sendable {
-    /// The event.
     let event: EventNid
     /// Its container room.
     let room: RoomNid
-    /// The session.
     let session: FabricCore.MegolmSessionId
-    /// The index.
     let index: MessageIndex
-    /// The payload.
     let payload: DecryptedPayload
     /// The sender as established now.
     let sender: RecordedSender
@@ -136,9 +128,7 @@ struct NewDecryptedEvent: Sendable {
 
 /// One decrypted event's recorded sender.
 struct EventSender: SQLRowDecodable, Sendable {
-    /// The event.
     let event: EventNid
-    /// Its recorded sender.
     let sender: RecordedSender
 
     /// Decodes `event_nid, sender_evidence`.
@@ -160,7 +150,6 @@ struct EventSender: SQLRowDecodable, Sendable {
 struct SessionIndex: SQLRowDecodable, Sendable, Hashable {
     /// The session ID text.
     let session: String
-    /// The index.
     let index: Int64
 
     /// Decodes `session_id, message_index`.

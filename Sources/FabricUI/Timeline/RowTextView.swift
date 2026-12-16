@@ -7,9 +7,7 @@ package typealias RowTextView = TranscriptInkView<RowLine, RowMark>
 
 /// One short text of a row and where it goes.
 nonisolated package struct RowLine: TranscriptInkLine {
-    /// The text.
     package let text: String
-    /// Its frame in the row.
     package let frame: NSRect
     /// How it looks.
     package let style: RowLineStyle
@@ -28,7 +26,6 @@ nonisolated package struct RowLine: TranscriptInkLine {
     /// The ink width, before padding, when fitting the line already measured it.
     let measuredWidth: CGFloat?
 
-    /// A line from its parts.
     package init(
         text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading,
         baseline: CGFloat? = nil, font: NSFont? = nil, measuredWidth: CGFloat? = nil
@@ -104,7 +101,6 @@ nonisolated package enum RowLineStyle: Equatable {
     /// The person who created the room, named in that sentence as Slack's member mention: the sentence's size and
     /// weight in the link colour, on the mention pill.
     case roomIntroMention
-    /// A file card's name.
     case fileTitle
     /// A removed message's sentence, in the body's size and `metaText` (Slack's tombstone, `messages/020`).
     case tombstone
@@ -127,7 +123,6 @@ nonisolated package enum RowLineStyle: Equatable {
     /// The line that says the user's vote was not sent, in the failure colour at the hint's size.
     case pollFailure
 
-    /// The font.
     package var font: NSFont {
         switch self {
         case .sender: FabricFont.font(.senderName)
@@ -217,12 +212,9 @@ nonisolated package struct RowMark: TranscriptInkMark {
         case trash(side: CGFloat, colour: ColourRole)
     }
 
-    /// The mark's frame in the row.
     package let frame: NSRect
-    /// The mark.
     package let shape: Shape
 
-    /// A mark from its parts.
     package init(frame: NSRect, shape: Shape) {
         self.frame = frame
         self.shape = shape

@@ -9,15 +9,10 @@ internal import Foundation
 /// transceiver and is left out. A section whose track has no stream (no `a=msid`, or the stream ID `-`) is
 /// streamless, which the spec says to ignore (`voip_events.md` line 210). Directions follow `SendingMedia`: the
 /// section's attribute, else the session-level one, else `sendrecv`, and port 0 never sends.
-///
-/// ```swift
-/// let sections = RemoteSections(sdp: peerConnection.remoteDescription?.sdp ?? "").sections
-/// ```
 struct RemoteSections: Sendable, Equatable {
     /// The sections in description order.
     let sections: [RemoteSection]
 
-    /// The sections of `sdp`.
     init(sdp: String) {
         let lines = sdp.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         let sessionSending = Self.sending(in: lines.prefix { !$0.hasPrefix("m=") }) ?? .sends
@@ -97,7 +92,6 @@ enum SectionSending: Sendable, Equatable {
 
 /// The stream a section's track belongs to.
 enum SectionStream: Sendable, Equatable {
-    /// The stream with this ID.
     case stream(MediaStreamID)
     /// No stream: the track is ignored.
     case streamless

@@ -18,10 +18,8 @@ internal import os
 struct SessionSharing {
     /// The facts, policy, clocks and wait registry.
     let context: EncryptionContext
-    /// Creates the intents.
     let creator: IntentCreator
 
-    /// The share context of `session` in `room`.
     func shareContext(of session: StoredOutboundSession, room: RoomId) throws(StoreFailure) -> ShareContext {
         ShareContext(
             room: room, session: try SessionText.of(session.sessionId), nextIndex: session.state.nextIndex.value,

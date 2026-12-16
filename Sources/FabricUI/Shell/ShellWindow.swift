@@ -515,13 +515,9 @@ nonisolated package enum KeyEquivalentAnswer: Sendable, Equatable {
 nonisolated package enum ShellIdentifier {
     /// The field.
     package static let field = NSUserInterfaceItemIdentifier("fabric.design.field")
-    /// The rail.
     package static let rail = NSUserInterfaceItemIdentifier("fabric.design.rail")
-    /// The list pane.
     package static let listPane = NSUserInterfaceItemIdentifier("fabric.design.list-pane")
-    /// The conversation card.
     package static let conversationCard = NSUserInterfaceItemIdentifier("fabric.design.card")
-    /// The right card.
     package static let rightCard = NSUserInterfaceItemIdentifier("fabric.design.card fabric.part.right-card")
     /// The conversation header's title and tab rows.
     package static let conversationHeader = NSUserInterfaceItemIdentifier("fabric.design.conversation-header")

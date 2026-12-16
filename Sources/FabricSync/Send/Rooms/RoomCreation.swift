@@ -344,7 +344,6 @@ package struct RoomCreationPayload: IntentPayload {
     package let thirdParty: [ThirdPartyInvitee]
     /// The idempotency key's text.
     package let key: String
-    /// What the room is for.
     package let purpose: RoomCreationPurpose
     /// Whether the room exists yet.
     package let stage: RoomCreationStage
@@ -373,7 +372,6 @@ package struct RoomCreationPayload: IntentPayload {
             key: key, thirdParty: thirdParty, purpose: purpose, stage: .requested, firstMessage: firstMessage, checksInvitee: checksInvitee)
     }
 
-    /// A payload from its parts.
     private init(
         request: CreateRoomRequest, key: String, thirdParty: [ThirdPartyInvitee], purpose: RoomCreationPurpose, stage: RoomCreationStage,
         firstMessage: FirstMessage?, checksInvitee: Bool

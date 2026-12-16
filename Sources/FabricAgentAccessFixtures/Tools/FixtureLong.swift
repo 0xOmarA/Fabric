@@ -14,7 +14,6 @@ enum FixtureLong: QueryTool {
         /// Each step's length in milliseconds.
         let stepMilliseconds: Int64
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(steps:stepMilliseconds:), Field("steps", \.steps, doc: "How many steps the operation holds.", rule: .range(1...20)),
             Field("step_ms", \.stepMilliseconds, doc: "How long each step lasts, in milliseconds.", rule: .range(0...900)))
@@ -25,13 +24,11 @@ enum FixtureLong: QueryTool {
         /// How many steps were held.
         let steps: Int64
 
-        /// The shape.
         static let shape = ObjectShape(Output.init(steps:), Field("steps", \.steps, doc: "How many steps were held."))
     }
 
     /// The wire name.
     static let name: ToolName = "fixture_long"
-    /// The title.
     static let title: StaticString = "Fixture Long"
     /// What the model reads.
     static let description: ToolDescription = "Test fixture: holds a number of timed steps within the call, reporting progress after each."

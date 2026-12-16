@@ -95,7 +95,6 @@ package struct KeyReRequestJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.anyOwner
     /// Background maintenance.
     package static let priority = JobPriority.normal
-    /// This device.
     private let device: OwnDevice
     /// Opens the requests.
     private let requests: KeyRequests
@@ -193,7 +192,6 @@ package struct KeyReRequestLimits: Sendable, Equatable {
 
 /// One unreadable session no request covers.
 struct UnaskedSession: SQLRowDecodable, Sendable {
-    /// The session ID.
     let session: String
     /// A room it was used in.
     let room: RoomNid

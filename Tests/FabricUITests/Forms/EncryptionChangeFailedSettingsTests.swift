@@ -12,7 +12,6 @@ import Testing
 /// choice; a room whose change did not fail shows neither.
 @MainActor
 struct EncryptionChangeFailedSettingsTests {
-    /// The room.
     nonisolated private static let room = try! RoomId("!held:example.org")
     /// Settings of a room whose change failed.
     nonisolated private static let failed = RoomSettings(
@@ -49,7 +48,6 @@ struct EncryptionChangeFailedSettingsTests {
         #expect(gateways.asked == ["apply \(change)"])
     }
 
-    /// A Settings tab over `settings`.
     private static func tab(_ settings: RoomSettings, editor: ScriptedRoomGateways) -> RoomSettingsTabController {
         let tab = RoomSettingsTabController(model: RoomSettingsModel(room: room, settings: settings, editor: editor, time: ManualTimeSource().timeSource))
         _ = tab.view

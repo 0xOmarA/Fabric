@@ -16,7 +16,6 @@ struct HeaderPointerTests {
         return header
     }
 
-    /// The tab button for `tab`.
     static func tab(_ tab: HeaderTab, of header: ConversationHeaderView) throws -> HeaderTabButton {
         try #require(zip(header.tabs, HeaderTab.allCases).first { $0.1 == tab }?.0 as? HeaderTabButton)
     }

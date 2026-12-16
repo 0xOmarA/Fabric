@@ -23,7 +23,6 @@ import Testing
 struct JoinLinkCompositionTests {
     /// The room the links name, on another server.
     static let room = "!elsewhere:a.example"
-    /// Its summary paths.
     static let unstablePath = "/_matrix/client/unstable/im.nheko.summary/summary/!elsewhere:a.example"
     static let stablePath = "/_matrix/client/v1/room_summary/!elsewhere:a.example"
     /// Its join and knock paths.

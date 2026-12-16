@@ -27,7 +27,6 @@ extension GenerationTests {
         return Set(view.nids.values)
     }
 
-    /// The presented rows of the events in `events`.
     static func eventRows(_ rows: [PresentedNotification], of events: Set<EventNid>) -> [PresentedNotification] {
         rows.filter { row in
             guard case .event(_, let event)? = try? row.row.identifier.parts.subject else {

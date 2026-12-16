@@ -21,12 +21,10 @@ package import FabricStore
 /// group.addTask { await signals.forwardPlatform(platform) }
 /// ```
 package final class LoopbackSignals: ProcessSignals {
-    /// The platform's signals.
     private let platform: any ProcessSignals
     /// This process's subscribers.
     private let local = TrackedFanOut<ProcessSignal>(buffering: .bufferingNewest(64))
 
-    /// A loopback over `platform`.
     package init(platform: any ProcessSignals) {
         self.platform = platform
     }

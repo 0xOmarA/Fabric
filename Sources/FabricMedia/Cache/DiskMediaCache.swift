@@ -416,7 +416,6 @@ package struct SweepReport: Sendable, Equatable {
     /// Files in `tmp/` no import of this process was writing.
     package let importFiles: Int
 
-    /// A report.
     package init(orphanFiles: Int, orphanRows: Int, partialFiles: Int, importFiles: Int = 0) {
         self.orphanFiles = orphanFiles
         self.orphanRows = orphanRows
@@ -436,7 +435,6 @@ private enum CacheEntry {
     /// Anything else: a partial download's resume record, a name the cache never writes.
     case other
 
-    /// The entry named `name`.
     init(_ name: String) {
         if name == "tmp" {
             self = .importFolder
@@ -461,13 +459,11 @@ private enum CacheEntry {
 private enum IndexState {
     /// Not opened yet, or the last open failed.
     case closed
-    /// Open.
     case open(MediaIndex)
 }
 
 /// A partial download in the cache folder.
 private struct PartialFile {
-    /// The file name.
     let name: String
     /// Its size, or that it could not be read.
     let size: PartialSize

@@ -22,7 +22,6 @@ package struct CatalogSummary: Sendable, Hashable {
     /// Every tool, in the catalog's listing order.
     package let tools: [CatalogSummaryTool]
 
-    /// A summary from its parts.
     package init(digest: CatalogDigest, build: BuildStamp, tools: [CatalogSummaryTool]) {
         self.digest = digest
         self.build = build
@@ -97,7 +96,6 @@ package struct CatalogSummaryTool: Sendable, Hashable {
 /// Whether a summary's tool submits commands (agent access 4.3): the activity pane lists a command tool's calls one
 /// by one and counts the others.
 package enum CatalogToolKind: Int64, Sendable, Hashable, CaseIterable {
-    /// A `CommandTool`.
     case command = 1
     /// A query, paged or operation tool.
     case query = 2

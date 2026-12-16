@@ -103,7 +103,6 @@ struct HierarchyFixture {
         try await net.proxy.finishedLog { $0.path.contains("/hierarchy") }.map(\.status)
     }
 
-    /// Creates a room with `body` as `account`.
     private func createRoom(_ body: JSONValue, as account: TestAccount) async throws -> RoomId {
         let response = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: account)
             .requiring(status: 200..<300, path: "createRoom")
@@ -119,7 +118,6 @@ struct HierarchyFixture {
 
 /// One cached row as the tests read it.
 struct StoredHierarchyPage: Equatable {
-    /// The page number.
     let number: Int64
     /// The rooms the stored body lists.
     let rooms: [RoomId]
@@ -131,7 +129,6 @@ struct StoredHierarchyPage: Equatable {
 private struct HierarchyStore {
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
 
     /// Creates the store in a folder of the test's scratch scope and acquires it as the app.
@@ -157,7 +154,6 @@ private let hierarchyTestPages: some StoreQuery<RoomId, HierarchyTestRow> = Sync
 
 /// One cached row's number and bytes.
 private struct HierarchyTestRow: Sendable, SQLRowDecodable {
-    /// The page number.
     let page: Int64
     /// The stored bytes.
     let body: [UInt8]

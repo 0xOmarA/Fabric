@@ -75,7 +75,6 @@ package actor DeferredAccounts: ResponseSubmitters, AccountReaders {
 private enum DeferredState {
     /// Not yet; these calls wait, each a tracked wait the composition's `resolve` or `fail` ends (backbone 3.7).
     case waiting([TrackedResumer<DeferredOutcome, Never>])
-    /// Known.
     case known(DeferredOutcome)
 }
 

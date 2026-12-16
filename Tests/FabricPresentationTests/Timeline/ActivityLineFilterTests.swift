@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ActivityLineFilterTests {
-    /// The room.
     static let room = try! RoomId("!activity:example.org")
     /// One day in milliseconds.
     static let day: Int64 = 86_400_000

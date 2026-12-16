@@ -151,7 +151,6 @@ package struct FileStat: Sendable, Hashable, Codable {
     package let resolvedPath: String
     /// The file system's device number.
     package let device: Int64
-    /// The inode.
     package let inode: UInt64
     /// The size in bytes.
     package let size: Int64

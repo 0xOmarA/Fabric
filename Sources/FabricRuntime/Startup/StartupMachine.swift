@@ -273,7 +273,6 @@ package protocol AgentStartupSteps: Sendable {
 package enum InstanceLockOutcome: Sendable, Equatable {
     /// Held by this process.
     case acquired
-    /// Another instance holds it.
     case heldByAnotherInstance
     /// The file could not be opened or locked.
     case failed(StoreFailure)
@@ -311,7 +310,6 @@ package protocol StartupProgressSink: Sendable {
     func entered(_ phase: StartupPhase) async
     /// A phase exceeded its bound.
     func timedOut(_ phase: StartupPhase) async
-    /// The app reached its milestone.
     func reached(_ milestone: StartupMilestone) async
 }
 

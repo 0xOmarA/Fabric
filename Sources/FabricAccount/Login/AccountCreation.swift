@@ -169,7 +169,6 @@ package protocol AccountStoreCreating: Sendable {
 
 /// Everything the store step needs.
 package struct StoreCreationRequest: Sendable {
-    /// The new account.
     package let account: AccountKey
     /// The store ID the sealing key embeds; the store must be created with it.
     package let storeID: StoreID
@@ -183,7 +182,6 @@ package struct StoreCreationRequest: Sendable {
 private enum CreationAttemptResult {
     /// Every step ran.
     case created
-    /// A step failed.
     case failed(AccountCreationFailure)
 }
 

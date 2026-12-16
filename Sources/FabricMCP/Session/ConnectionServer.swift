@@ -284,9 +284,7 @@ package actor ConnectionServer {
 /// Whether a measured peer is served (agent access 3.4, 12.2): the handler's side decides, from the measurement,
 /// whether agent access is on and whether the connection bounds allow it.
 package enum ConnectionAdmission: Sendable {
-    /// Serve the connection.
     case serve
-    /// Close it with this reason.
     case close(CloseReason)
 
     /// A connection past a connection bound (12.2), for handlers that do not link the bridge's frames.
@@ -309,7 +307,6 @@ enum ConnectionWork: Sendable {
     case listen(RPCID, ChangeInterest, CancelSignal, ResumeAnnouncement)
     /// A legacy session's feed.
     case legacyFeed(ProtocolRevision, CancelSignal, ResumeAnnouncement)
-    /// Close the connection.
     case close(CloseReason)
 }
 

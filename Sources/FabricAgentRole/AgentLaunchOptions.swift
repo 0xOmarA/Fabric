@@ -103,7 +103,6 @@ package struct AgentLaunchOptions: Sendable {
         }
     }
 
-    /// The Keychain namespace.
     package var namespace: KeychainNamespace {
         switch keychain {
         case .channel: .channel(BuildIdentity.channel)

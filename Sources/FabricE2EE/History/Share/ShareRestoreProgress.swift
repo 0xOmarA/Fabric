@@ -15,7 +15,6 @@ package struct ShareRestore: Sendable, Equatable {
     /// Where the restore stands.
     package let position: ShareRestorePosition
 
-    /// A restore from its parts.
     package init(counts: RestoreRoomCounts, position: ShareRestorePosition) {
         self.counts = counts
         self.position = position

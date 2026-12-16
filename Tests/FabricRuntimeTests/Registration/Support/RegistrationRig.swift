@@ -45,7 +45,6 @@ struct RegistrationRig {
         return RegistrationRig(paths: paths, signals: signals, registry: registry, preferences: preferences, agentStore: agentStore)
     }
 
-    /// A rig of its parts.
     private init(
         paths: FabricPaths, signals: RecordedSignals, registry: AccountRegistry, preferences: DevicePreferences, agentStore: AgentStatusStore
     ) {
@@ -58,7 +57,6 @@ struct RegistrationRig {
 
     /// The build of the copy under test.
     static let build = BuildStamp(bytes: Array(repeating: 7, count: 16))
-    /// An older build.
     static let olderBuild = BuildStamp(bytes: Array(repeating: 6, count: 16))
     /// The copy under test.
     static let path = BundlePath(stored: "/Applications/Fabric.app")
@@ -208,7 +206,6 @@ final class LaunchdStandIn: AgentRegistration {
     private let stamps = Mutex<[StampReading]>([])
     /// The standings the started agents read, in order.
     private let standings = Mutex<[StandingRead]>([])
-    /// What the agent does.
     private let agent: StandInAgent
     /// The root.
     private let rig: RegistrationRig
@@ -335,7 +332,6 @@ final class LaunchdStandIn: AgentRegistration {
 /// The process probe: the stand-in agent's pid is this bundle's headless role, the dead pid is gone, anything else is
 /// unconfirmed.
 final class ScriptedProbe: HolderProbe {
-    /// What `pid` is.
     func identify(pid: Int32) async -> ProbedProcess {
         switch pid {
         case LaunchdStandIn.agentPid: .headlessRole

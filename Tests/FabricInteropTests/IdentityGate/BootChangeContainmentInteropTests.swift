@@ -71,6 +71,5 @@ struct BootChangeContainmentInteropTests {
 struct SessionIndex: Hashable, Sendable {
     /// The Megolm session ID.
     let session: String
-    /// The message index.
     let index: Int64
 }

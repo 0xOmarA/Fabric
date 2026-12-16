@@ -14,11 +14,8 @@ import Synchronization
 
 /// Identifiers the composer tests share.
 enum ComposerFixture {
-    /// The account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// The room.
     static let room = try! RoomId("!composer:example.org")
-    /// Alice.
     static let alice = try! UserId("@alice:example.org")
     /// The draft key of the room's main timeline.
     static let draftKey = TimelineKey(account: account, room: room, thread: .main)
@@ -87,9 +84,7 @@ final class ComposerGate: Sendable {
     }
 }
 
-/// The gate's state.
 private struct ComposerGateState {
-    /// Whether the gate is open.
     var isOpen = false
     /// Tasks waiting to pass.
     var waiting: [CheckedContinuation<Void, Never>] = []
@@ -103,7 +98,6 @@ private struct ComposerGateWatcher {
     let id: UUID
     /// The number awaited.
     let count: Int
-    /// The test's continuation.
     let continuation: CheckedContinuation<Void, Never>
 }
 
@@ -113,7 +107,6 @@ final class GatedSender: MessageSending {
     private let failure: CommandSubmitFailure?
     /// Where sends wait, if anywhere.
     let gate: ComposerGate
-    /// The sends received.
     private let received = Mutex<[SendRoomEventCommand]>([])
 
     /// A sender failing with `failure` (or succeeding when nil) once `gate` opens.
@@ -236,7 +229,6 @@ final class RecordingDrafts: DraftStoring {
 
 /// What the recording drafts hold.
 private struct RecordedDrafts {
-    /// The drafts.
     var stored: [TimelineKey: RichDocument]
     /// The transaction of the send each draft began, while it still holds what that send took.
     var sending: [TimelineKey: TransactionId] = [:]
@@ -254,7 +246,6 @@ private struct SaveWatcher {
     let id: UUID
     /// The number awaited.
     let count: Int
-    /// The test's continuation.
     let continuation: CheckedContinuation<Void, Never>
 }
 
@@ -266,7 +257,6 @@ final class ListSuggestions: AutocompleteSource {
     private let gate: ClockFreeLatch
     /// Whether any request ran on the main thread.
     private let ranOnMain = Mutex(false)
-    /// The number of requests.
     private let requests = Mutex(0)
 
     /// Suggestions of `names`, each request answered once `gate` is open (at once by default).
@@ -287,7 +277,6 @@ final class ListSuggestions: AutocompleteSource {
         ranOnMain.withLock { $0 }
     }
 
-    /// The number of requests made.
     var requestCount: Int {
         requests.withLock { $0 }
     }
@@ -415,19 +404,14 @@ final class ScriptedComposerPrompts: ComposerPrompting {
 /// A composer controller over doubles, with the pieces a test inspects.
 @MainActor
 struct ComposerControllerFixture {
-    /// The controller.
     let controller: ComposerController
-    /// The sender.
     let sender: GatedSender
-    /// The drafts.
     let drafts: RecordingDrafts
     /// The clocks the draft saves wait on and composing signals are measured with.
     let time: ManualTimeSource
     /// Where the autocomplete popup is recorded instead of ordered on screen.
     let surfaces = SurfaceRecorder()
-    /// The host.
     let host = RecordingComposerHost()
-    /// The prompts.
     let prompts = ScriptedComposerPrompts()
 
     /// A controller whose sends end with `failure` once `sendGate` opens (open by default), waiting for draft saves
@@ -506,7 +490,6 @@ final class RecordingSignalSink: ComposingSignalSink {
 
 /// One idle deadline a composer reported and its room.
 struct RoomDeadline: Equatable {
-    /// The room.
     let room: RoomId
     /// When the room's idle stop falls due.
     let deadline: TypingStopDeadline
@@ -514,9 +497,7 @@ struct RoomDeadline: Equatable {
 
 /// One composing signal and its room.
 struct RoomSignal: Equatable {
-    /// The room.
     let room: RoomId
-    /// The signal.
     let signal: ComposingSignal
 }
 
@@ -525,7 +506,6 @@ struct ComposerBenchKey: SealingKeyProvider {
     /// The key: 32 fixed bytes.
     private let key = try! SealingKey(SecretBytes(Array(repeating: 9, count: 32)))
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

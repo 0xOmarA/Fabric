@@ -50,7 +50,6 @@ struct RetiredSalvageSourcesTests {
 
     /// The user every row belongs to.
     private static let user = try! UserId("@alice:fabric.test")
-    /// Their homeserver.
     private static let homeserver = "https://silent.invalid"
     /// Every retirement reason a transition writes, by name.
     private static let reasons: [(String, RetirementReason)] = [

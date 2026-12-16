@@ -12,7 +12,6 @@ import Testing
 struct MigrationChunkTests {
     /// The sender.
     static let alice = try! UserId("@alice:example.org")
-    /// The room.
     static let room = try! RoomId("!migrating:example.org")
 
     /// The batches of the scenario: five live batches of three events, every third one mentioning the user.
@@ -146,7 +145,6 @@ struct ReorderedEventBytes: DataMigration {
 
 /// One event's bytes.
 struct TestEventBytes: Sendable, SQLRowDecodable {
-    /// The event.
     let nid: Int64
     /// Its bytes.
     let raw: [UInt8]
@@ -184,7 +182,6 @@ enum TestRewrittenQuery: StoreQuery, SyncStatement {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .count: "SELECT count(*) FROM event WHERE substr(raw, 1, 10) = CAST('{\"unsigned' AS BLOB) OR substr(raw, 1, 9) = CAST('{\"content' AS BLOB)"

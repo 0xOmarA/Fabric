@@ -21,12 +21,10 @@ enum FixtureUpload: CommandTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The file.
         let file: FileInput
         /// The conversation to send it to; staged only when absent.
         let sendTo: ConversationRef?
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:file:sendTo:), .account(\.account), Field("file", \.file, doc: "The file to stage."),
             Field("send_to", \.sendTo, doc: "A conversation to send the file to; without it the file is only staged."))
@@ -49,7 +47,6 @@ enum FixtureUpload: CommandTool {
         /// The message's event, when sent.
         let event: EventId?
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(digest:size:width:height:thumbnailSize:conversation:event:),
             Field("digest", \.digest, doc: "The staged file's SHA-256."), Field("size", \.size, doc: "The prepared file's size in bytes."),
@@ -61,12 +58,10 @@ enum FixtureUpload: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_upload"
-    /// The title.
     static let title: StaticString = "Fixture Upload"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: stages a file the way a file tool does, and with send_to sends it to a conversation; check it later with get_operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// Files go in `converse`.
     static let actionClass = ActionClass.converse
@@ -140,7 +135,6 @@ enum FixtureUpload: CommandTool {
 
 /// The facts of a prepared attachment that `fixture.access.stage` records.
 extension PreparedAttachment {
-    /// An image's width.
     fileprivate var width: Int64? {
         guard case .pixels(let size) = geometry else {
             return nil
@@ -148,7 +142,6 @@ extension PreparedAttachment {
         return Int64(size.width)
     }
 
-    /// An image's height.
     fileprivate var height: Int64? {
         guard case .pixels(let size) = geometry else {
             return nil
@@ -168,7 +161,6 @@ extension PreparedAttachment {
 /// A staged file's SHA-256 as `fixture_upload` reports it: 43 characters of unpadded base64, as an attachment's
 /// `hashes.sha256`.
 struct FixtureDigest: SchemaValue, Hashable {
-    /// The text.
     let text: String
 
     /// `string` of 43 base64 characters.
@@ -176,7 +168,6 @@ struct FixtureDigest: SchemaValue, Hashable {
         JSONSchema(["type": "string", "pattern": "^[A-Za-z0-9+/]{43}$"])
     }
 
-    /// A digest's text.
     init(text: String) {
         self.text = text
     }

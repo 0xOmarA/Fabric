@@ -27,7 +27,6 @@ package struct RoomStateIngest: Sendable {
     /// The account's own user, whose member events drive the own-membership machine.
     package let account: UserId
 
-    /// An ingest for `account`.
     package init(account: UserId) {
         self.account = account
     }
@@ -485,7 +484,6 @@ package struct RoomStateIngest: Sendable {
 private struct WriteTally {
     /// Member index changes in order.
     var memberChanges: [MemberChange] = []
-    /// Skipped events.
     var skipped: [StateSkipReason] = []
     /// Keys kept for the stream.
     var kept = 0
@@ -531,7 +529,6 @@ extension RoomPresence {
 
 /// The membership group a section belongs to.
 extension MembershipSection {
-    /// The membership group of the section.
     var group: MembershipGroup {
         switch self {
         case .join: .join

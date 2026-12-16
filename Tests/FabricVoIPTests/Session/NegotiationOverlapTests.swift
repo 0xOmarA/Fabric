@@ -13,7 +13,6 @@ import Testing
     private let room = TestIDs.room("overlap")
     /// The camera an upgrade turns on: generated frames, no device.
     private static let camera = CameraSource.synthetic(.frameCounter)
-    /// The screen a share shows.
     private static let screen = ScreenShareSelection(contentID: "display-1")
 
     /// A hold whose offer is still being made when its 90 s lifetime passes is undone at once (the tracks come back);

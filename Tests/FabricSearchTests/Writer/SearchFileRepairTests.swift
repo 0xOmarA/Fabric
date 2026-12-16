@@ -9,7 +9,6 @@ import Testing
 /// removes the records nothing in the store vouches for any more.
 @Suite(.scratchDirectory)
 struct SearchFileRepairTests {
-    /// The room.
     static let room = TestIDs.room("repair")
 
     /// Three refused hits: one whose record is stale (its event was edited after the record was written, with no drain

@@ -25,13 +25,10 @@ package struct FrozenKeysUpload: SpecEndpoint, Equatable {
     package static let rateClass = RateClass.keys
     /// `/_matrix/client/v3`.
     package static let base = APIBase.clientV3
-    /// The spec's path.
     package static let pathTemplate = "/keys/upload"
 
-    /// The frozen body.
     package let frozenBody: JSONValue
 
-    /// An upload of `body`.
     package init(body: JSONValue) {
         frozenBody = body
     }

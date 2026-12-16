@@ -45,14 +45,12 @@ final class StepTrace: Sendable {
 final class MemoryOperations: AccountOperations {
     /// The state behind one lock.
     private struct State {
-        /// The records by command.
         var records: [CommandID: OperationRecord] = [:]
         /// The statuses submitted commands of each kind take at once, as the account's owner importing them answers, in
         /// order, the last one for every later command; a kind not named stays `queued`.
         var imports: [CommandKindID: [KindStatus]] = [:]
         /// The commands submitted, in order.
         var submitted: [Command] = []
-        /// The senders of events.
         var senders: [EventId: UserId] = [:]
         /// The change subscribers.
         var subscribers: [TrackedStream<Void>.Continuation] = []
@@ -74,25 +72,20 @@ final class MemoryOperations: AccountOperations {
 
     /// One waiter for a count.
     private struct CountWaiter {
-        /// What it counts.
         let counting: Counted
         /// The count it waits for.
         let count: Int
-        /// Its continuation.
         let resume: CheckedContinuation<Void, Never>
     }
 
     /// What a waiter counts.
     private enum Counted {
-        /// Submissions.
         case submissions
         /// Change subscribers.
         case subscribers
     }
 
-    /// The trace.
     private let trace: StepTrace
-    /// The state.
     private let state = Mutex(State())
 
     /// Operations recording into `trace`.
@@ -319,9 +312,7 @@ struct MemoryOperationsSource: OperationsSource {
 
 /// The operation index in memory.
 actor MemoryIndex: OperationIndex {
-    /// The trace.
     private let trace: StepTrace
-    /// The entries by command.
     private(set) var entries: [CommandID: AccessOperationEntry] = [:]
 
     /// An index recording into `trace`.
@@ -337,7 +328,6 @@ actor MemoryIndex: OperationIndex {
         }
     }
 
-    /// The entry of `command`.
     func entry(of command: CommandID) async throws(StoreFailure) -> AccessOperationEntry? {
         entries[command]
     }
@@ -361,10 +351,8 @@ struct FixedKeys: AccessKeySource {
 
 /// Activity assertions that record their begins and ends in the trace.
 struct RecordingActivity: ActivityAssertions {
-    /// The trace.
     let trace: StepTrace
 
-    /// Records the begin.
     func begin(_ work: AssertedWork) -> any HeldActivity {
         trace.record("begin \(work)")
         return RecordedHold(trace: trace, work: work)
@@ -373,12 +361,9 @@ struct RecordingActivity: ActivityAssertions {
 
 /// One recorded assertion.
 private struct RecordedHold: HeldActivity {
-    /// The trace.
     let trace: StepTrace
-    /// The work.
     let work: AssertedWork
 
-    /// Records the end.
     func end() {
         trace.record("end \(work)")
     }
@@ -388,7 +373,6 @@ private struct RecordedHold: HeldActivity {
 struct TracingFacts: AccountFactsSource {
     /// The facts.
     let facts: FixedFacts
-    /// The trace.
     let trace: StepTrace
 
     /// Records the read and answers.
@@ -452,7 +436,6 @@ final class RecordingDemandSink: AccessDemandSink {
         sets.withLock { $0.append(demanded) }
     }
 
-    /// The sets published.
     var published: [Set<AccountKey>] {
         sets.withLock { $0 }
     }
@@ -467,7 +450,6 @@ final class MemoryDemandOperations: DemandOperationsSource {
     /// Reads per account.
     private let reads = Mutex<[AccountKey: Int]>([:])
 
-    /// The statuses of `account`.
     func statuses(of account: AccountKey) async throws(StoreFailure) -> [KindStatus] {
         reads.withLock { $0[account, default: 0] += 1 }
         return statuses.withLock { $0[account] ?? [] }
@@ -499,7 +481,6 @@ final class MemoryDemandOperations: DemandOperationsSource {
 struct CommandWorld {
     /// The clock.
     let time: ManualTimeSource
-    /// The trace.
     let trace = StepTrace()
     /// Alice's first account's command side.
     let alice: MemoryOperations
@@ -507,11 +488,8 @@ struct CommandWorld {
     let aliceWork: MemoryOperations
     /// Bob's account's command side.
     let bob: MemoryOperations
-    /// The index.
     let index: MemoryIndex
-    /// The limiter.
     let limiter: AccessRateLimiter
-    /// The demand.
     let demand: AccessDemand
     /// The demanded sets published.
     let demandSink = RecordingDemandSink()

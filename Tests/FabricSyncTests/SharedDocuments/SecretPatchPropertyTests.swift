@@ -138,7 +138,6 @@ private struct RacingDevices {
 
 /// The server's one document and its write counter.
 private struct RaceServer {
-    /// The document.
     var document: JSONObject
     /// Writes so far.
     var version = 0
@@ -148,7 +147,6 @@ private struct RaceServer {
 private struct RaceDevice {
     /// Which device.
     let index: Int
-    /// Its edits.
     let edits: [KeyedDocumentEdit]
     /// The edit it works on.
     var current = 0

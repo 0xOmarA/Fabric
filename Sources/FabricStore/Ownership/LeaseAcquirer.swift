@@ -44,14 +44,11 @@ package enum HolderRecord: Sendable, Equatable {
 package struct HolderIdentity: Sendable, Equatable {
     /// The holder's process ID.
     package let pid: Int32
-    /// The holder's role.
     package let role: ProcessRole
-    /// The holder's build.
     package let build: BuildNumber
     /// The holder's instance, which tells two runs that reused a pid apart.
     package let instance: ProcessInstanceID
 
-    /// An identity from its parts.
     package init(pid: Int32, role: ProcessRole, build: BuildNumber, instance: ProcessInstanceID) {
         self.pid = pid
         self.role = role
@@ -89,7 +86,6 @@ package struct HolderIdentity: Sendable, Equatable {
 
 /// Sixteen random bytes naming one run of a process.
 package struct ProcessInstanceID: Sendable, Hashable {
-    /// The bytes.
     package let bytes: [UInt8]
 
     /// The instance of this process, drawn once at first use: the instance of `ProcessIdentity.current`.

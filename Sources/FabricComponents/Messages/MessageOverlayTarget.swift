@@ -9,7 +9,6 @@ package protocol MessageTargetTracking: AnyObject {
     func attach(to view: NSView)
     /// Refreshes the target's pointer tracking area.
     func install(on view: NSView)
-    /// Records a press in the target.
     func press(_ event: NSEvent, in view: NSView)
     /// Runs the action when the press was released inside the target.
     func release(_ event: NSEvent, in view: NSView, perform: () -> Void)

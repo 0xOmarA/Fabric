@@ -19,7 +19,6 @@ import Testing
 /// poll's sender or a member who may remove other people's messages.
 @MainActor
 struct PollCardTests {
-    /// The poll's event.
     static let event = try! EventId("$poll:example.org")
     /// The account.
     static let me = try! UserId("@me:example.org")

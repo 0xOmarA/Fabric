@@ -162,7 +162,6 @@ struct RenderRequest {
     let key: RenderKey
     /// The display options injected into Fabric's drawing.
     let displayOptions: DesignDisplayOptions
-    /// The transcript text size.
     let transcriptTextSize: Double
 
     init(key: RenderKey, displayOptions: DesignDisplayOptions? = nil, transcriptTextSize: Double = 15) {
@@ -179,11 +178,8 @@ struct RenderRequest {
 
 /// What a render wrote.
 struct RenderOutput {
-    /// The PNG.
     let png: URL
-    /// The sidecar's file.
     let sidecarURL: URL
-    /// The sidecar.
     let sidecar: RenderSidecar
     /// The plain pass's pixels, what AppKit drew before the critic pass's corrections: the pixel audits read these
     /// (DESIGN.md 5.4 step 5).
@@ -262,7 +258,6 @@ enum OverlayScrollers {
 
 /// The `NSAppearance` names of the four render appearances.
 enum RenderAppearance {
-    /// The appearance name for `appearance` at `contrast`.
     static func name(for appearance: SnapshotAppearance, contrast: DesignContrast) -> NSAppearance.Name {
         switch (appearance, contrast) {
         case (.dark, .standard): .darkAqua

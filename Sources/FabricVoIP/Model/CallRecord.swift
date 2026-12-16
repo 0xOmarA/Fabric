@@ -15,7 +15,6 @@ package import FabricStore
 package struct CallRecord: Sendable, Equatable {
     /// Room and call.
     package let call: CallKey
-    /// The invite event.
     package let invite: EventId
     /// Incoming or outgoing for this account.
     package let direction: CallDirection
@@ -128,9 +127,7 @@ package enum CallDirection: Int64, PersistedCode, CaseIterable {
 package enum InviteeScope: Int64, PersistedCode, CaseIterable {
     /// No `invitee`: any member but the sender.
     case anyMember = 1
-    /// The own user.
     case ownUser = 2
-    /// Another user.
     case anotherUser = 3
 }
 
@@ -144,13 +141,9 @@ package enum CallMedia: Int64, PersistedCode, CaseIterable {
 
 /// `call.phase` codes (ES 1.6.3).
 enum CallRecordPhaseCode: Int64, PersistedCode, CaseIterable {
-    /// Invited.
     case invited = 1
-    /// Answered.
     case answered = 2
-    /// Rejected.
     case rejected = 3
-    /// Hung up.
     case hungUp = 4
     /// The other party left the room.
     case otherPartyLeft = 5

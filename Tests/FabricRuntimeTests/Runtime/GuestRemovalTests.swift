@@ -176,7 +176,6 @@ enum GuestRemovalSteps {
         try await world.unit.registry.accounts().first { $0.key == world.key }
     }
 
-    /// Whether the guest's account directory exists.
     static func directoryExists(of world: GuestWorld) -> Bool {
         FileManager.default.fileExists(atPath: StoreLocation(root: world.unit.paths, account: world.key).paths.directory.path(percentEncoded: false))
     }

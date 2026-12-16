@@ -418,7 +418,6 @@ struct SetupWindowRenders {
 
 /// One render of the setup window.
 struct SetupRender {
-    /// The state's name.
     let state: String
     /// The page drawn.
     let page: SetupPage
@@ -428,7 +427,6 @@ struct SetupRender {
 
 /// The setup window's pages for the renders, each worked out by `SetupPages` from a sign-in state over a fixture server.
 enum SetupRenderPages {
-    /// The homeserver of the renders.
     static let homeserver = try! HomeserverURL(validating: "https://example.org")
     /// Versions the fixture servers speak.
     static let versions = SupportedVersions(versions: ["v1.1", "v1.11"])
@@ -670,7 +668,6 @@ enum SetupRenderFailure: Error {
 
 /// One render of a sheet.
 struct SheetRender {
-    /// The state's name.
     let state: String
     /// The title the sheet's page draws.
     let title: String

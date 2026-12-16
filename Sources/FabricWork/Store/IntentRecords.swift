@@ -14,7 +14,6 @@ package enum IntentRecords {
         try IntentTransmission.state(of: id, in: snapshot) == .clear
     }
 
-    /// The header of an intent in a snapshot.
     package static func header(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
     {

@@ -79,7 +79,6 @@ package struct DeviceStanding: Sendable, Hashable {
     /// Whether the device carries a valid signature by the owner's self-signing key.
     package let crossSigning: DeviceSigning
 
-    /// A standing from its parts.
     package init(identity: UserIdentityStanding, crossSigning: DeviceSigning) {
         self.identity = identity
         self.crossSigning = crossSigning
@@ -104,11 +103,9 @@ package enum IdentityPinStanding: Sendable, Hashable {
     case unpinned
     /// Pinned on first sight.
     case pinned
-    /// Verified by this account.
     case verified
     /// The pinned (unverified) identity changed and the change is not acknowledged.
     case changedUnacknowledged
-    /// A verified identity changed.
     case verifiedThenChanged
 }
 
@@ -148,7 +145,6 @@ package struct FixedSharingPolicy: SharingPolicySource {
         fixed = policy
     }
 
-    /// The fixed policy.
     package func policy(for room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SharingPolicy {
         fixed
     }
@@ -196,7 +192,6 @@ package struct WithheldDevice: Sendable, Hashable, JSONCodable {
     /// The withheld code sent.
     package let code: WithheldCode
 
-    /// A withheld device from its parts.
     package init(user: UserId, target: DeviceTarget, code: WithheldCode) {
         self.user = user
         self.target = target

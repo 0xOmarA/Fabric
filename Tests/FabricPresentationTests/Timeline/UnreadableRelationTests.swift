@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct UnreadableRelationTests {
-    /// The room.
     static let room = try! RoomId("!unreadable:example.org")
 
     /// Bob's message in the clear, then his reaction, edit, poll answer and thread reply, encrypted with a session this

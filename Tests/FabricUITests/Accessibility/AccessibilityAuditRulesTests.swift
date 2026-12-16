@@ -17,7 +17,6 @@ enum PlantedRule: String, CaseIterable, Sendable {
     case noRole
     /// An image with no name.
     case unnamedImage
-    /// An image read by its symbol's words.
     case symbolWords
     /// A radio button outside a named group.
     case looseRadio
@@ -278,7 +277,6 @@ struct AccessibilityAuditRulesTests {
 /// Two radio buttons and a plain button; in the fixed form the radio buttons sit in a `VoiceOverGroup` named "Views".
 @MainActor
 final class RadioHost: ProgrammaticView {
-    /// The radio buttons.
     let radios = [NSButton(radioButtonWithTitle: "Home", target: nil, action: nil), NSButton(radioButtonWithTitle: "DMs", target: nil, action: nil)]
     /// The group, in the fixed form.
     private var group: VoiceOverGroup?

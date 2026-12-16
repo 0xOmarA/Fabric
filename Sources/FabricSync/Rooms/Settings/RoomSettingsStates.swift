@@ -15,7 +15,6 @@ package import FabricWork
 /// let command = try settings.nameCommand(name)
 /// ```
 package struct RoomSettingsStates: AgentRoomReadable {
-    /// The room.
     package let room: VisibleRoom
     /// Its stored facts.
     private let facts: RoomFactsRepository

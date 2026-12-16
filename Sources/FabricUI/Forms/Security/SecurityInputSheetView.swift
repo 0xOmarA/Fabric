@@ -67,7 +67,6 @@ package struct SecurityInputSheetView: View {
     let actions: SecurityActionModel
     /// Picks files.
     let chooser: any FileChoosing
-    /// Closes the sheet.
     let close: () -> Void
     /// The secret typed or the recovery key pasted.
     @State private var secret = ""
@@ -100,7 +99,6 @@ package struct SecurityInputSheetView: View {
     /// These two forms can grow while the user changes the method or fixes a validation line.
     private var needsRefitting: Bool { sheet == .setUpRecovery || sheet == .changeRecoveryKey }
 
-    /// The sheet.
     package var body: some View {
         FormSheet(
             SecurityInputSheet.title(of: sheet), bodyFit: needsRefitting ? .settingsReview : .fitted,

@@ -473,7 +473,6 @@ enum DarkInk {
 /// A sidecar with the dark-text mistake planted, and how many text runs the plant changed, so a test can tell a plant
 /// that found no run (and so proves nothing) from one that did.
 struct PlantedInk {
-    /// The sidecar with the planted ink.
     let sidecar: RenderSidecar
     /// The text runs the plant changed.
     let changed: Int

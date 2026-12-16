@@ -142,10 +142,8 @@ final class DesignPushRules: Sendable {
         return rules.firstIndex { $0.objectValue?["rule_id"] != .string(".m.rule.master") } ?? rules.count
     }
 
-    /// The push-rule kinds.
     private static let kinds = ["override", "content", "room", "sender", "underride"]
 
-    /// The defaults of `user` as an object.
     private static func defaults(of user: String) -> JSONObject {
         DesignRoutes.pushRules(of: user).objectValue ?? JSONObject()
     }

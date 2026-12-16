@@ -21,7 +21,6 @@ package struct RoomCreateContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A create content.
     package init(
         creator: UserId? = nil,
         federate: Bool? = nil,
@@ -74,7 +73,6 @@ package struct RoomPredecessor: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A predecessor.
     package init(roomId: RoomId, eventId: EventId? = nil, extensions: JSONObject = JSONObject()) {
         self.roomId = roomId
         self.eventId = eventId
@@ -98,17 +96,14 @@ package struct RoomPredecessor: JSONCodable, Sendable, Hashable {
     }
 }
 
-/// The `type` of a room.
 package enum RoomType: OpenStringEnum {
     /// `m.space`: a space.
     case space
     /// A room type Fabric does not know.
     case unknown(String)
 
-    /// The known room types.
     package static var knownCases: [RoomType] { [.space] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .space: "m.space"

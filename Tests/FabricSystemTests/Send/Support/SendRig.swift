@@ -14,7 +14,6 @@ import Foundation
 /// so `settle()` returns once the whole rig, the server's routes included, has done everything the last stimulus asked
 /// for, with no wall-clock wait, and the rig's self-check finds any work after it.
 struct SendRig: Sendable {
-    /// The rig.
     let rig: HostRig
     /// The app member that owns Alice's account.
     let app: RigHost
@@ -35,7 +34,6 @@ struct SendRig: Sendable {
     /// The server's stateful routes.
     var model: ServerModel { rig.model }
 
-    /// The server.
     var server: MemoryHomeserver { rig.server }
 
     /// Returns once the rig settled after the last stimulus (`RigTime.settle()`): Alice's host and the server at one
@@ -210,7 +208,6 @@ actor InteropDevice {
 
 /// nio's verdict on one encrypted event.
 struct OracleMessage: Sendable, Equatable, JSONDecodable {
-    /// The event.
     let eventId: String
     /// Whether nio opened it.
     let decrypted: Bool

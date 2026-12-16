@@ -42,7 +42,6 @@ struct CoverageRow: SQLRowDecodable, Sendable, Equatable {
     /// `HistoryReach` code.
     let reach: Int64
 
-    /// A row from its values.
     init(indexed: Int64, pending: Int64, undecryptable: Int64, unindexable: Int64, reach: Int64) {
         self.indexed = indexed
         self.pending = pending
@@ -72,7 +71,6 @@ private let rowCountQuery: some StoreQuery<NoBindings, Int64> = SearchModule.que
 
 /// One reason's pending count.
 struct PendingCount: SQLRowDecodable, Sendable {
-    /// The reason code.
     let reason: Int64
     /// Its rows.
     let count: Int64

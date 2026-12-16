@@ -34,9 +34,7 @@ package struct LayoutRect: Sendable, Hashable {
     package let x: Double
     /// Top edge.
     package let y: Double
-    /// Width.
     package let width: Double
-    /// Height.
     package let height: Double
 
     /// The right edge.

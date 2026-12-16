@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EncryptionRightCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
 
     /// The room needs 50 for state and gives the account 0: Turn On is refused with that level, and no change is queued.

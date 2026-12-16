@@ -65,7 +65,6 @@ package final class MemoryKeychain: Sendable {
         state.withLock { $0.dropped }
     }
 
-    /// Reads an item.
     package func read(_ item: MemoryKeychainItem) -> MemoryKeychainRead {
         beforeRead(item)
         return call { state in
@@ -97,7 +96,6 @@ package final class MemoryKeychain: Sendable {
         } refused: { $0 }
     }
 
-    /// Deletes an item.
     package func delete(_ item: MemoryKeychainItem) -> MemoryKeychainStatus {
         call { state in
             state.items.removeValue(forKey: item) == nil ? .itemNotFound : .success
@@ -167,9 +165,7 @@ package enum MemoryKeychainLock: Sendable, Equatable {
 
 /// The mutable part of a `MemoryKeychain`.
 private struct MemoryKeychainState: Sendable {
-    /// Item values.
     var items: [MemoryKeychainItem: SecretBytes] = [:]
-    /// The lock.
     var lock = MemoryKeychainLock.unlocked
     /// Calls dropped because their incarnation was dead.
     var dropped = 0

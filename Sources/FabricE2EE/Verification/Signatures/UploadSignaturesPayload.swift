@@ -16,7 +16,6 @@ package struct UploadSignaturesPayload: IntentPayload {
     /// Read-backs that did not find the signatures so far.
     package let misses: Int
 
-    /// A payload from its parts.
     package init(subject: SignatureSubject, stage: SignatureStage, misses: Int) {
         self.subject = subject
         self.stage = stage

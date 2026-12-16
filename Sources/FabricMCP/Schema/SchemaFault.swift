@@ -8,7 +8,6 @@ package enum SchemaFault: Error, Sendable, Hashable {
     /// A member whose value breaks a rule.
     case invalid(JSONPointer, SchemaRule)
 
-    /// The path.
     package var path: JSONPointer {
         switch self {
         case .missing(let path), .unknown(let path), .invalid(let path, _): path
@@ -83,10 +82,8 @@ package struct JSONPointer: Sendable, Hashable, CustomStringConvertible {
     /// The steps from the root.
     package let components: [Component]
 
-    /// The document root.
     package static let root = JSONPointer(components: [])
 
-    /// A pointer.
     package init(components: [Component]) {
         self.components = components
     }

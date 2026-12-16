@@ -57,6 +57,5 @@ extension MainWindowController {
 /// Hands the sheet's Save Changes to the window, which exists only once the model it builds is made.
 @MainActor
 private final class ActivitySaveRelay {
-    /// The window's save.
     var save: (([ActivityLineKind: ActivityLineOverride?]) -> Void)?
 }

@@ -21,7 +21,6 @@ package struct ArrivalPage: Sendable, Hashable {
     /// The newest sequence a reader may read now (the settled watermark).
     package let watermark: Int64
 
-    /// A page.
     package init(arrivals: [JournalArrival], watermark: Int64) {
         self.arrivals = arrivals
         self.watermark = watermark
@@ -59,7 +58,6 @@ extension AgentAccessGrants: EventVisibility {
 /// One `wait_for_events` call as the mechanism takes it (agent access 8.5): the tool resolves the accounts, the kinds
 /// and the applied timeout (W12.8's body); the hub does the rest.
 package struct EventWaitRequest: Sendable {
-    /// The client.
     package let client: ClientKey
     /// The connection, for the per-connection bound.
     package let connection: Int
@@ -81,7 +79,6 @@ package struct EventWaitRequest: Sendable {
     /// The most events one answer carries, at most `EventHub.maximumEvents`; the cursor stops at the last one returned.
     package let maxEvents: Int
 
-    /// A request.
     package init(
         client: ClientKey, connection: Int, accounts: [AccessGrant], kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration,
         conversations: Set<RoomId>? = nil, people: Set<UserId>? = nil, maxEvents: Int = EventHub.maximumEvents
@@ -132,7 +129,6 @@ package struct EventWaitResult: Sendable, Hashable {
     /// decided by the events found, before any fold: a fold that counts several arrivals as one event never hides them.
     package let more: Bool
 
-    /// A result from its parts.
     package init(events: [AccessEvent], cursor: String, skippedEvents: Int64, end: EventWaitEnd = .answered, more: Bool = false) {
         self.events = events
         self.cursor = cursor
@@ -153,7 +149,6 @@ package enum EventWaitEnd: Sendable, Hashable {
 /// What one push pass found for an account (agent access 8.6, 8.7): each event's touched resources and whether it
 /// changed the conversation list, with the room it happened in for the grant view, and what a channel push of it needs.
 package struct PushedChange: Sendable, Hashable {
-    /// The account.
     package let account: AccountKey
     /// The room, when the event has one.
     package let room: RoomId?
@@ -205,7 +200,6 @@ package actor EventHub {
     private let kinds: [AnyEventKind]
     /// The catalog, for the filters' expansion.
     private let catalog: AccessCatalog
-    /// The journals.
     private let journal: any ArrivalJournalSource
     /// The ignore lists.
     private let ignored: any IgnoredSenders
@@ -219,9 +213,7 @@ package actor EventHub {
     private let clock: OpenedClock
     /// Moved by every journal change.
     private let changed = WakeSignal()
-    /// The pending waits.
     private var pending: [Int: PendingWait] = [:]
-    /// The next wait's number.
     private var nextWait = 0
     /// Each account's derived arrivals by sequence, so a burst read by several waiters is derived once.
     private var derived: [AccountKey: [Int64: DerivedArrival]] = [:]
@@ -672,7 +664,6 @@ package actor EventHub {
 private struct NarrowedWait: Sendable {
     /// The request with only the covered accounts.
     let request: EventWaitRequest
-    /// Their positions.
     let positions: [AccountKey: EventPosition]
     /// The gathered events still shown.
     let found: [CollectedEvent]
@@ -689,9 +680,7 @@ extension EventWaitRequest {
 
 /// A pending wait's owner, for the bounds.
 private struct PendingWait: Sendable {
-    /// The client.
     let client: ClientKey
-    /// The connection.
     let connection: Int
 }
 
@@ -705,9 +694,7 @@ struct CollectedEvent: Sendable {
 
 /// What folded events share: the account, the kind and the kind's key.
 private struct FoldIdentity: Sendable, Hashable {
-    /// The account.
     let account: AccountKey
-    /// The kind.
     let kind: EventKindName
     /// The kind's key.
     let key: EventFoldKey
@@ -717,7 +704,6 @@ private struct FoldIdentity: Sendable, Hashable {
 private struct DerivedArrival: Sendable {
     /// The kind that claimed it, `nil` for none.
     let kind: EventKindName?
-    /// Its payload.
     let payload: DerivedPayload?
 }
 
@@ -725,7 +711,6 @@ private struct DerivedArrival: Sendable {
 private struct CollectedPass: Sendable {
     /// The events, before folding.
     let events: [CollectedEvent]
-    /// The positions.
     let positions: [AccountKey: EventPosition]
     /// Whether the pass filled its room and more events of the wait were waiting after it.
     let more: Bool

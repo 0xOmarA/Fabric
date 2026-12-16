@@ -319,7 +319,6 @@ private final class CountedLock: WorldHeldLock {
     }
 }
 
-/// What a `CountedLock` holds.
 private struct CountedLockState {
     /// Whether nobody released it yet.
     var held = true

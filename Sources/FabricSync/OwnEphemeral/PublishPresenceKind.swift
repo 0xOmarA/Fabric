@@ -20,14 +20,12 @@ package import FabricWork
 package struct PublishPresenceKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.presence`.
     package static let id = IntentKindID("sync.presence")
-    /// Presence is best effort.
     package static let profile = RetryProfile.bestEffort
     /// The first step.
     package static let initialStep = PublishPresenceStep.prepare
     /// It never waits for the user.
     package static let userParking = UserParking.never
 
-    /// The account's user.
     private let account: UserId
     /// The account the requests are sent for.
     private let accountKey: AccountKey
@@ -120,7 +118,6 @@ package struct PublishPresencePayload: IntentPayload {
     /// The frozen request, after `prepare`.
     package let request: PresenceRequest
 
-    /// A payload from its request.
     package init(request: PresenceRequest) {
         self.request = request
     }
@@ -156,12 +153,10 @@ package enum PresenceRequest: Sendable, Hashable {
 package struct FrozenPresence: Sendable, Hashable, JSONCodable {
     /// The choice.
     package let presence: OwnPresence
-    /// What it does to the status message.
     package let status: PresenceStatusChoice
     /// The revision of `presence_outbox` it was read at.
     package let revision: OutboxRevision
 
-    /// A frozen choice from its parts.
     package init(presence: OwnPresence, status: PresenceStatusChoice, revision: OutboxRevision) {
         self.presence = presence
         self.status = status

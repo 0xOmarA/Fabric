@@ -17,11 +17,9 @@ package import FabricProtocol
 /// if case .resize(let corrected) = MediaReservation.correction(of: box, decoded: image.pixelSize) { ... }
 /// ```
 package enum MediaReservation {
-    /// The largest box.
     package static let largest = DisplayBox(width: 400, height: 320)
     /// The box of a missing or unusable declaration.
     package static let fallback = DisplayBox(width: 320, height: 240)
-    /// The smallest side.
     package static let smallestSide = 48
     /// The aspect difference above which a decode corrects the reservation.
     package static let correctionThreshold = 0.02

@@ -44,7 +44,6 @@ extension OutgoingRepository: EchoSource {
         try await items(in: room)
     }
 
-    /// The events the store placed `transactions` as.
     nonisolated package func placed(_ transactions: Set<TransactionId>, in room: RoomId) async throws(StoreFailure) -> PlacedSends {
         let read = try await placedEvents(of: transactions)
         return PlacedSends(events: read.value, version: read.version)

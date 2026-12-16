@@ -63,7 +63,6 @@ extension SearchFileLiveIndex {
 /// file whose salt is `salt`: the state from the file's rows and the store's `moved`, the first transaction, and one
 /// batch at a time, and the completion stamp once a checkpoint has made the finish durable.
 package struct SearchFileMoveWriter: SearchMoveWriting {
-    /// The live index.
     let live: SearchFileLiveIndex
     /// The store's readers, for `moved`.
     let readers: ReaderPool

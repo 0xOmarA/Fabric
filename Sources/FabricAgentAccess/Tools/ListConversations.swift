@@ -23,7 +23,6 @@ enum ListConversations: PagedTool {
         /// Whether to include the latest message's preview.
         let includePreview: Bool
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:filter:query:includePreview:), .account(\.account),
             Field("filter", \.filter, doc: "Which conversations: all (the default), unread, direct, groups, invites, favourites or low_priority.", default: ConversationFilter.all),
@@ -31,21 +30,17 @@ enum ListConversations: PagedTool {
             Field("include_preview", \.includePreview, doc: "Whether to include the latest message's preview; true by default.", default: true))
     }
 
-    /// The item.
     typealias Item = ListedConversation
-    /// The position.
     typealias Position = ConversationListPosition
 
     /// The wire name.
     static let name: ToolName = "list_conversations"
-    /// The title.
     static let title: StaticString = "List Conversations"
     /// What the model reads.
     static let description: ToolDescription =
         "List the user's conversations, joined ones and invitations waiting for an answer, in the order Fabric's sidebar shows them, with unread counts. Use filter to narrow and next_cursor for more; a conversation can move between pages, so rely on its id. Use the id with read_messages, get_conversation or send_message."
     /// Read Only.
     static let scope = ScopeRule<Input>.read
-    /// Reads conversations.
     static let effect = ToolEffect.reads
     /// Thirty a page unless the call asks, at most a hundred.
     static let pageSize = PageSize(standard: 30, maximum: 100)
@@ -112,7 +107,6 @@ extension ConversationFilter: SchemaEnumValue {}
 
 /// One conversation of `list_conversations`.
 struct ListedConversation: PageItem, ToolOutput, Hashable {
-    /// The room.
     let id: RoomId
     /// Its name as the sidebar shows it.
     let name: UntrustedText
@@ -120,9 +114,7 @@ struct ListedConversation: PageItem, ToolOutput, Hashable {
     let kind: ConversationKindValue
     /// Joined, or an invitation.
     let membership: ListedMembership
-    /// Whether it is encrypted.
     let encrypted: Bool
-    /// Its unread counts.
     let unread: UnreadCounts
     /// When it last had activity, in milliseconds since 1970 on its server's clock.
     let lastActivityAt: Int64?
@@ -132,12 +124,9 @@ struct ListedConversation: PageItem, ToolOutput, Hashable {
     let directWith: UserId?
     /// Who sent the invitation.
     let invitedBy: UserId?
-    /// Its tags.
     let tags: [UntrustedText]
 
-    /// The page member.
     static let pageMember: FieldName = "conversations"
-    /// The shape.
     static let shape = ObjectShape(
         ListedConversation.init(id:name:kind:membership:encrypted:unread:lastActivityAt:lastMessage:directWith:invitedBy:tags:),
         Field("id", \.id, doc: "The room ID; pass it as conversation to other tools."),
@@ -150,32 +139,24 @@ struct ListedConversation: PageItem, ToolOutput, Hashable {
         Field("invited_by", \.invitedBy, doc: "Who invited you, for an invitation."), Field("tags", \.tags, doc: "The conversation's tags."))
 }
 
-/// A conversation's kind.
 enum ConversationKindValue: String, SchemaEnumValue {
     /// A direct chat.
     case direct
-    /// A group conversation.
     case group
-    /// A space.
     case space
 }
 
 /// The account's membership of a listed conversation.
 enum ListedMembership: String, SchemaEnumValue {
-    /// Joined.
     case joined
-    /// Invited.
     case invited
 }
 
 /// A conversation's unread counts.
 struct UnreadCounts: ToolOutput, Hashable {
-    /// Unread messages.
     let messages: Int64
-    /// Unread mentions of the user.
     let mentions: Int64
 
-    /// The shape.
     static let shape = ObjectShape(
         UnreadCounts.init(messages:mentions:), Field("messages", \.messages, doc: "Unread messages."),
         Field("mentions", \.mentions, doc: "Unread messages that mention the user."))
@@ -183,7 +164,6 @@ struct UnreadCounts: ToolOutput, Hashable {
 
 /// The preview of a conversation's latest message.
 struct LastMessage: ToolOutput, Hashable {
-    /// The message.
     let event: EventId?
     /// A matrix.to link to it, the window's Copy Link's.
     let link: PermalinkText?
@@ -196,7 +176,6 @@ struct LastMessage: ToolOutput, Hashable {
     /// Why there is no text.
     let decryption: DecryptionValue?
 
-    /// The shape.
     static let shape = ObjectShape(
         LastMessage.init(event:link:sender:textPreview:at:decryption:), Field("event_id", \.event, doc: "The message's event ID."),
         Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back."),
@@ -222,7 +201,6 @@ struct ConversationListPosition: TokenState, Hashable {
     /// The sort key's bytes.
     let sortKey: [UInt8]
 
-    /// A position.
     init(sortKey: [UInt8]) {
         self.sortKey = sortKey
     }

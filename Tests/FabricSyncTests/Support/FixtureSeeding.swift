@@ -117,7 +117,6 @@ enum FixtureInsert: StoreStatement, CaseIterable {
         }
     }
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .storeIdentity:

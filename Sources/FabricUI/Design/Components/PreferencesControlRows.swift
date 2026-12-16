@@ -4,7 +4,6 @@ package import SwiftUI
 
 /// One choice of a radio group (C69): its title in `prefsBody` and an optional help line under it.
 package struct PrefsRadioOption: Hashable, Sendable {
-    /// The title.
     package let title: String
     /// The help line, indented to the title.
     package let help: String?
@@ -30,7 +29,6 @@ package struct PrefsRadioGroup: View {
     /// Whether the group sits in a sheet, whose gaps replace the pane gap under it.
     @Environment(\.isInSheetBody) private var inSheet
 
-    /// A group of `options`.
     package init(_ label: String? = nil, options: [PrefsRadioOption], selection: Binding<Int>) {
         self.label = label
         self.options = options
@@ -40,7 +38,6 @@ package struct PrefsRadioGroup: View {
     /// The gap between one radio's last line and the next radio (C69).
     package static let spacing: CGFloat = 4
 
-    /// The group.
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let label {
@@ -68,7 +65,6 @@ nonisolated package struct PrefsFieldDraft: Sendable, Hashable {
     /// What the field shows.
     package var text: String
 
-    /// A draft showing `stored`.
     package init(stored: String) {
         self.stored = stored
         text = stored
@@ -138,9 +134,7 @@ package struct PrefsEmptyQuestion {
 /// see): Save writes it, Cancel puts the stored text back; leaving the field keeps both and the draft. Save writes what
 /// everyone sees, so it refuses a click that only brings Fabric forward; Cancel takes it.
 struct PrefsDraftButtons: View {
-    /// Save.
     let save: () -> Void
-    /// Cancel.
     let cancel: () -> Void
 
     /// The two buttons, Cancel first, the primary trailing.
@@ -155,11 +149,9 @@ struct PrefsDraftButtons: View {
 
 /// The question under a field before an empty text is saved, with Cancel and the confirming button.
 struct PrefsEmptyQuestionLine: View {
-    /// The question.
     let question: PrefsEmptyQuestion
     /// The confirming button's action.
     let confirm: () -> Void
-    /// Cancel's action.
     let cancel: () -> Void
 
     /// The sentence and the buttons. The form row separates this group from the field.
@@ -244,7 +236,6 @@ package struct PrefsFieldRow: View {
         _draft = State(initialValue: start)
     }
 
-    /// The row.
     package var body: some View {
         LabeledFormRow(
             style: .field, label: PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText)),
@@ -319,7 +310,6 @@ package struct PrefsButtonRow: View {
     /// The gap between buttons (C69).
     package static let spacing = SettingsControlRowMetrics.actionGap
 
-    /// The row.
     package var body: some View {
         SettingsActionGroup(standalone: standalone) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
@@ -346,13 +336,11 @@ nonisolated package enum PrefsButtonKind: Sendable, Hashable {
 /// 2026-11-13), with the pointing hand over it (`PrefsPointer`); disabled, the primary is Slack's `primaryDisabledFill`
 /// under a `primaryDisabledText` title, the others dim, and none reacts to the pointer. Content, never glass.
 package struct PrefsButtonStyle: ButtonStyle {
-    /// The button's height.
     package static let height = SettingsButtonGeometry.textHeight
     /// The title's padding at each side.
     package static let padding = SettingsButtonGeometry.textPadding
     /// The corner radius.
     package static let radius = SettingsButtonGeometry.text.radius
-    /// The kind.
     let kind: PrefsButtonKind
     /// The least width: 0, or a question's footer button's 80 pt (`dialog`).
     let minimumWidth: CGFloat
@@ -434,7 +422,6 @@ package struct PrefsTextSizeRow: View {
         self.itemTitle = itemTitle
     }
 
-    /// The row.
     package var body: some View {
         SectionPopUpRow(
             label: label, items: TranscriptScale.allCases.map(itemTitle),
@@ -452,7 +439,6 @@ package struct PrefsTextSizeRow: View {
 /// A banner row (C69): a [C37] banner as wide as the measure at the top of the section it concerns, one sentence and at
 /// most one button, content and never glass (3.24).
 package struct PrefsBannerRow: View {
-    /// The kind.
     let kind: BannerKind
     /// The words.
     let text: BannerText
@@ -476,14 +462,12 @@ package struct PrefsBannerRow: View {
 
 /// C37's `BannerCardView` in SwiftUI, made in the environment's colour scheme and contrast.
 struct PrefsBanner: NSViewRepresentable {
-    /// The kind.
     let kind: BannerKind
     /// The words.
     let text: BannerText
     /// The one button.
     let action: StateAction?
 
-    /// The banner card.
     func makeNSView(context: Context) -> BannerCardView {
         make(colorScheme: context.environment.colorScheme, contrast: context.environment.fabricContrast)
     }

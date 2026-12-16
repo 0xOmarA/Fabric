@@ -8,11 +8,9 @@ import Testing
 /// V4 of ES 1.6: a call is never tied to the interface, and every phase reaches `ended` with everything
 /// released, whatever order user actions, remote events, engine events, failures and time arrive in.
 @Suite struct RandomCallSequenceTests {
-    /// The number of random sequences.
     static let sequenceCount = 1_000
     /// The shards the sequences run in, each a case of its own of 50 sequences.
     static let sequenceShards = 20
-    /// The seed of sequence `index`.
     static func seed(_ index: Int) -> UInt64 {
         UInt64(index) &* 0x2545_F491_4F6C_DD1D &+ 7
     }
@@ -67,7 +65,6 @@ private final class RandomCallRun {
     /// The changes the run asked for, collected once everything is hung up.
     private var requests: [ChangeRequest] = []
 
-    /// A run for `seed`.
     init(seed: UInt64) {
         self.seed = seed
     }
@@ -247,7 +244,6 @@ private final class RandomCallRun {
         ]
     }
 
-    /// A phase's case name.
     private static func name(of phase: CallSessionPhase) -> String {
         switch phase {
         case .preparingInvite: "preparingInvite"

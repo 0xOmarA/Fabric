@@ -51,7 +51,6 @@ nonisolated package enum PasswordResetNotice: Sendable, Equatable {
     case tooManyAttempts
     /// The server asked for the code to go to a host it does not run; nothing was sent.
     case untrustedServer
-    /// The new password field is empty.
     case passwordEmpty
     /// The new password misses these parts of the strength rule (`PasswordStrength`); nothing was sent.
     case passwordWeak(PasswordShortfall)

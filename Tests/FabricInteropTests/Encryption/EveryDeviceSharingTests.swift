@@ -217,7 +217,6 @@ struct EveryDeviceSharingTests {
     }
 }
 
-/// The marks of the catch-up.
 private let catchUpMarkCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM share_catch_up")
 
 /// The share completions queued.

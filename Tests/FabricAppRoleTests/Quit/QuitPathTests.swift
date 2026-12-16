@@ -45,7 +45,6 @@ enum QuitChild {
     static let scenarioVariable = "FABRIC_QUIT_CHILD_SCENARIO"
     /// The environment value naming the folder the child writes its result into.
     static let folderVariable = "FABRIC_QUIT_CHILD_FOLDER"
-    /// The result file's name.
     static let resultName = "result.json"
 
     /// Runs `scenario` in a child process and returns its result once it exited.

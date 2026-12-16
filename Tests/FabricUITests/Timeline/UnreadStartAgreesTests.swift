@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct UnreadStartAgreesTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!start:example.org")
 
     @Test(arguments: StartCase.all)

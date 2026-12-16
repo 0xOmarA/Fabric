@@ -41,7 +41,6 @@ package enum BenchCommand: Sendable, Equatable {
 
 /// Where a run's report goes.
 package enum ReportDestination: Sendable, Equatable {
-    /// Standard output.
     case standardOutput
     /// A file, replaced if it exists.
     case file(URL)

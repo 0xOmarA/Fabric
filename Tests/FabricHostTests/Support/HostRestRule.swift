@@ -118,7 +118,6 @@ struct RestBreach: Sendable, Equatable {
 
 /// The breaches a composed host found, oldest first, for the tests of the rule (`RestBreachReporting.kept`).
 final class RestBreaches: Sendable {
-    /// The breaches.
     private let state = Mutex<[RestBreach]>([])
 
     /// None yet.

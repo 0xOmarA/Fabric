@@ -55,13 +55,11 @@ enum UntrustedPosition: String, Sendable, CaseIterable, Hashable {
     case invitationReason
     /// The name of a file bob sent to the plain room.
     case fileName
-    /// The scratch rooms' names.
     case scratchRoomName
     /// Alice's own display name, which another agent of hers may have set (4.9 counts the user's own name as untrusted).
     case ownDisplayName
     /// The name of a public room bob published in the directory, which a directory search lists.
     case publicRoomName
-    /// That room's topic.
     case publicRoomTopic
     /// That room's canonical alias's localpart.
     case publicRoomAlias

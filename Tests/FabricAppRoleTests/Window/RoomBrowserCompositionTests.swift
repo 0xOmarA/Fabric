@@ -26,7 +26,6 @@ struct RoomBrowserCompositionTests {
     private static let joinPath = "/_matrix/client/v3/join/" + id
     /// The knock request counted by the tests.
     private static let knockPath = "/_matrix/client/v3/knock/" + id
-    /// The account's sync.
     private static let syncPath = "/_matrix/client/v3/sync"
     /// The sync that records the account's join, as the server sends it after the join request.
     private static let joinedSync: String = {

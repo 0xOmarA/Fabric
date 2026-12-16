@@ -109,7 +109,6 @@ final class CenterJournalWatch: Sendable {
     private let wakes: AsyncStream<JournalWake>
     /// Where the source and the deadlines yield.
     private let continuation: AsyncStream<JournalWake>.Continuation
-    /// The file-system source on the journal.
     private let source: any DispatchSourceFileSystemObject
     /// How long one wait may take.
     private let limit: Duration

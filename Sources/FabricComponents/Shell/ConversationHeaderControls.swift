@@ -193,9 +193,7 @@ package final class HeaderPrivacyBadge: ProgrammaticView {
     package var material: @MainActor (NSAppearance) -> HeaderBadgeMaterial {
         didSet { needsDisplay = true }
     }
-    /// The words.
     private let words: NSTextField
-    /// The shield.
     private let shield = NSImageView()
 
     /// Creates the passive badge from localized text and a decorative shield.

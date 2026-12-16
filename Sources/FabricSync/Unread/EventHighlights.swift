@@ -242,7 +242,6 @@ package struct KeywordHighlights: Sendable, Equatable {
 package struct HighlightCandidate: Sendable {
     /// The event's integer.
     package let nid: EventNid
-    /// The sender.
     package let sender: UserId
     /// The outer type.
     package let type: EventType

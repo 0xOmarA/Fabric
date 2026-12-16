@@ -13,7 +13,6 @@ enum MismatchedDevicePreference: QueryTool {
     struct Output: ToolOutput {
         /// Listed as the fixture's value, written as no value it lists.
         let backgroundDelivery: OffSchemaDelivery
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(backgroundDelivery:),
             Field("background_delivery", \.backgroundDelivery, doc: "Whether Fabric keeps delivering in the background on this Mac."))
@@ -21,7 +20,6 @@ enum MismatchedDevicePreference: QueryTool {
 
     /// The wire name: the fixture's.
     static let name: ToolName = "fixture_device_preference"
-    /// The title.
     static let title: StaticString = "Fixture Device Preference"
     /// What the model reads.
     static let description: ToolDescription =

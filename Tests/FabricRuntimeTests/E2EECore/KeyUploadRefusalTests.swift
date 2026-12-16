@@ -175,7 +175,6 @@ struct KeyUploadRefusalTests {
 
 /// The next batch a refusal planned.
 struct PlannedNext: Equatable {
-    /// Its purpose.
     let purpose: UploadPurpose
     /// The refusals counted so far.
     let refusals: Int

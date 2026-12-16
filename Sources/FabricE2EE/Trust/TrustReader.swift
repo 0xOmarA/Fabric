@@ -14,7 +14,6 @@ internal import FabricProtocol
 /// let shield = try reader.authenticity(of: eventNid, sentBy: sender, in: snapshot)
 /// ```
 package struct TrustReader: Sendable {
-    /// This device.
     private let device: OwnDevice
 
     /// A reader for `device`'s account.
@@ -22,14 +21,12 @@ package struct TrustReader: Sendable {
         self.device = device
     }
 
-    /// This account's own identity state.
     package func ownIdentity(secretStorage: SecretStorageState, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> OwnIdentityState
     {
         try TrustGraph.ownIdentity(of: device, secretStorage: secretStorage, in: snapshot)
     }
 
-    /// The identity state of `user`.
     package func userIdentity(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserIdentityState {
         try TrustGraph.userIdentity(of: user, in: snapshot)
     }
@@ -125,7 +122,6 @@ package enum AuthenticityRead: Sendable, Equatable {
 
 /// A device and the name its owner gave it, as the server shares it.
 package struct NamedDevice: Sendable, Equatable {
-    /// The device.
     package let id: DeviceId
     /// Its name, nil where the server shares none.
     package let name: String?

@@ -15,7 +15,6 @@ import Testing
 @Suite(.scratchDirectory) struct AttachmentPreparerCensusTests {
     /// The cipher's meter.
     private static let chunks = CensusName("crypto.attachmentChunks")
-    /// Open files.
     private static let openFiles = CensusMeasure.live(CensusName("files.open"))
 
     /// A 3 MiB file is staged chunk by chunk: the meter peaks at one plaintext chunk and the ciphertext made of it

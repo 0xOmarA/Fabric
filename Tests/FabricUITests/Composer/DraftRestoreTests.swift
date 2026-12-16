@@ -13,10 +13,8 @@ import Testing
 struct DraftRestoreTests {
     /// A sealing key of fixed bytes.
     struct FixedKey: SealingKeyProvider {
-        /// The key's byte.
         let byte: UInt8
 
-        /// The key.
         func currentSealingKey() -> SealingKeyRead {
             .available(try! SealingKey(SecretBytes(Array(repeating: byte, count: 32))))
         }

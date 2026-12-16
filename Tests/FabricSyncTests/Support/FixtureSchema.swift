@@ -177,7 +177,6 @@ struct ModuleSchemas {
 
 /// The objects one module creates at its current version.
 struct ModuleSchema: Sendable {
-    /// The module.
     let id: SchemaModuleID
     /// This build's version of it.
     let version: SchemaVersion

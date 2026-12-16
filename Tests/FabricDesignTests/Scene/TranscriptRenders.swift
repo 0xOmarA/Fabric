@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TranscriptRenders {
-    /// The conversations the transcript's renders show.
     nonisolated static let conversations: [TranscriptConversation] = [
         TranscriptConversation(parts: [.designReview(.conversation)], room: .designReview, anchor: .liveEnd, state: "design-review"),
         TranscriptConversation(parts: [.designReview(.relations)], room: .designReview, anchor: .threadRoot, state: "design-review-relations"),
@@ -183,7 +182,6 @@ struct TranscriptRenders {
 struct TranscriptConversation: Sendable, CustomTestStringConvertible {
     /// The parts the scene seeds.
     let parts: [CorpusPart]
-    /// The room shown.
     let room: CorpusRoom
     /// Where the transcript opens.
     let anchor: CorpusAnchor
@@ -200,14 +198,11 @@ struct TranscriptConversation: Sendable, CustomTestStringConvertible {
 
 /// What a transcript run produced.
 struct TranscriptRun {
-    /// The renders.
     let outputs: [RenderOutput]
     /// Whether each render showed a run's avatar.
     let avatars: [Bool]
     /// The number of shields on each shown row of each render.
     let shields: [[Int]]
-    /// The corpus's manifest.
     let manifest: CorpusManifest
-    /// The media the window read.
     let mediaReads: [MediaRead]
 }

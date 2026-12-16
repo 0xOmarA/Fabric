@@ -461,7 +461,6 @@ struct MediaViewerWindowTests {
         window.timeline.displayed.firstIndex { if case .media(let media) = $0.content { media.header.event.rawValue == event } else { false } }
     }
 
-    /// Whether the row at `index` draws its picture.
     static func drawsPicture(at index: Int, in window: MainWindowController) -> Bool {
         window.timeline.table.layoutSubtreeIfNeeded()
         return (window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView)?.mediaFrame != nil

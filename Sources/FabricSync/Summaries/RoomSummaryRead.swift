@@ -14,7 +14,6 @@ package import FabricStore
 /// }
 /// ```
 package enum RoomSummaryRead {
-    /// The summary of `room`.
     package static func summary(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomSummaryLookup {
         guard case .interned(let nid) = try snapshot.lookup(room),
             let value = try snapshot.query(RoomSummarySQL.byRoom, nid).first?.value(in: snapshot)
@@ -216,9 +215,7 @@ private let memberAvatarQuery: some HotQuery<Parameters<RoomNid, UserNid>, Strin
     "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL"
 )
 
-/// Whether a room has a summary.
 package enum RoomSummaryLookup: Sendable, Equatable {
-    /// The summary.
     case summarised(RoomSummaryRecord)
     /// The room has no summary row (unknown, or not summarised yet).
     case notSummarised
@@ -244,15 +241,12 @@ package struct RoomSummaryRecord: Sendable, Equatable {
     package let directness: Directness
     /// The encryption state as the list shows it.
     package let encryption: EncryptionDisplay
-    /// The latest item.
     package let latest: LatestItemRecord
-    /// What the preview shows.
     package let preview: SummaryPreview
     /// The activity key.
     package let activity: ActivityKey
     /// The room's outgoing state.
     package let sendQueue: SendQueueState
-    /// The room's tags.
     package let tags: RoomTags
     /// The room `m.room.create` names as its predecessor.
     package let predecessor: RoomId?

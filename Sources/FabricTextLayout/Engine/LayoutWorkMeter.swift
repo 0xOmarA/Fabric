@@ -71,7 +71,6 @@ nonisolated package struct LayoutWorkSnapshot: Sendable, Equatable {
     /// The count of each kind recorded at least once.
     private let counts: [LayoutWork: Int]
 
-    /// A snapshot of `counts`.
     init(counts: [LayoutWork: Int]) {
         self.counts = counts
     }

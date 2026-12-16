@@ -27,7 +27,6 @@ enum SendQueueQuery: StoreQuery, SyncStatement, HotStatement {
     /// The state.
     typealias Row = SendQueueRow
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase IN (?2, ?3) AND NOT (kind = 5 AND phase = ?3))
@@ -37,7 +36,6 @@ enum SendQueueQuery: StoreQuery, SyncStatement, HotStatement {
         """
     }
 
-    /// The bindings for `room`.
     static func bindings(_ room: RoomNid) -> Bindings {
         Parameters(room, OutgoingPhaseCode.blocked, OutgoingPhaseCode.failed)
     }

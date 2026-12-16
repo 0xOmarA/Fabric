@@ -80,9 +80,7 @@ struct AgentAsksWindowTests {
 /// One ask checkbox as a test reads it.
 @MainActor
 struct AskBox {
-    /// Its title.
     let title: String
-    /// Its state.
     let state: NSControl.StateValue
     /// The checkbox.
     let button: NSButton

@@ -17,10 +17,6 @@ package import FabricJSON
 ///
 /// Anything else is a leak: a `body`, a file's `url`, any other content member, a relation's other member, or an event of
 /// any other type.
-///
-/// ```swift
-/// #expect(ClearEnvelope.leaks(type: event.type, content: event.content).isEmpty)
-/// ```
 package enum ClearEnvelope {
     /// The members of `m.room.encrypted` content the server may read.
     static let envelope: Set<String> = ["algorithm", "ciphertext", "session_id", "sender_key", "device_id", "m.relates_to"]

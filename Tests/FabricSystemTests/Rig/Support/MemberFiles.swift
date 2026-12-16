@@ -18,7 +18,6 @@ import FabricCore
 struct MemberFiles: Sendable {
     /// The member's crash world, which records its lock files.
     let scope: CrashScope
-    /// The member's census.
     let census: ResourceCensus
 
     /// The lock files the member holds now.

@@ -13,10 +13,6 @@ internal import FabricProtocol
 /// model, so no file here reads its text. The new password is a `StrongPassword`, so the settings form (and any later
 /// caller) judges the typed text with `PasswordStrength` and shows its shortfall before an operation can exist; a
 /// server whose own policy refuses it ends the intent with `M_WEAK_PASSWORD`, which `PasswordChangeFailure` names.
-///
-/// ```swift
-/// let operation = ChangePasswordOperation(newPassword: try StrongPassword(typed), otherSessions: .keep)
-/// ```
 package struct ChangePasswordOperation: AccountOperation {
     /// `account.changePassword`.
     package static let kindID = IntentKindID("account.changePassword")
@@ -347,7 +343,6 @@ package enum AdministrativeContactOperation: AccountOperation {
         return credentials
     }
 
-    /// The refusal of `code`.
     private static func refusal(_ code: String) throws(OperationAttemptFailure) -> OperationAttemptFailure {
         guard let errorCode = try? ErrorCode(code) else {
             throw .network(.localFault(.unclassifiedTransportOutcome))

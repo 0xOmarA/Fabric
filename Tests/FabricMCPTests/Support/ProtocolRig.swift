@@ -77,7 +77,6 @@ final class FakeConnection: MCPConnection, Sendable {
 struct RecordedCall: Sendable {
     /// The tool name.
     let name: String
-    /// The era of the request.
     let era: MCPEra
     /// The keys of the input responses passed in.
     let responseKeys: [String]
@@ -107,7 +106,6 @@ final class FakeHandler: MCPHandler, Sendable {
     /// others.
     private let describeHold: DescribeHold?
 
-    /// A handler.
     init(
         tools: [ToolDescriptor] = FakeHandler.sampleTools, describeHold: DescribeHold? = nil,
         call: @escaping @Sendable (ToolCall) async -> CallOutcome = FakeHandler.echo
@@ -279,7 +277,6 @@ final class DescribeHold: Sendable {
 
 /// One answer line the server wrote, with the frames that came before it.
 struct ServerLine: Sendable {
-    /// The line's bytes.
     let bytes: [UInt8]
     /// The request it settled, if any.
     let settles: LineSequence?
@@ -291,7 +288,6 @@ struct ServerLine: Sendable {
         }
     }
 
-    /// The line as text.
     var text: String {
         String(decoding: bytes, as: UTF8.self)
     }
@@ -299,11 +295,8 @@ struct ServerLine: Sendable {
 
 /// A test bridge talking to a `ConnectionServer` over a fake connection, used by one test task.
 final class RigClient {
-    /// The connection.
     let connection = FakeConnection()
-    /// The handler.
     let handler: FakeHandler
-    /// The server.
     let server: ConnectionServer
     /// The next line number.
     private var nextSeq: UInt64 = 1

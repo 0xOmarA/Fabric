@@ -28,10 +28,6 @@ internal import os
 ///
 /// A failure ends the intent as the owner's: it leaves the room's lane rather than holding the room's messages behind
 /// a photo nobody can retry, and the sweep deletes its staged file (DC 12.5, 16).
-///
-/// ```swift
-/// try kinds.register(SetRoomPhotoKind(context: context, creator: IntentCreator(kinds: kinds)))
-/// ```
 package struct SetRoomPhotoKind: ReplayableIntentKind {
     /// `sync.setRoomPhoto`.
     package static let id = IntentKindID("sync.setRoomPhoto")
@@ -46,7 +42,6 @@ package struct SetRoomPhotoKind: ReplayableIntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.personsAct
     }
-    /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
 
     /// The send pipeline's dependencies.
@@ -65,7 +60,6 @@ package struct SetRoomPhotoKind: ReplayableIntentKind {
         }
     }
 
-    /// The room's lane.
     package func lane(for payload: SetRoomPhotoPayload) -> Lane {
         .serial(.room(payload.command.room))
     }
@@ -228,10 +222,8 @@ package enum RoomPhotoResponse: Sendable {
 package struct SetRoomPhotoPayload: IntentPayload {
     /// What to set.
     package let command: SetRoomPhotoCommand
-    /// The image's upload.
     package let upload: FileUpload
 
-    /// A payload from its parts.
     package init(command: SetRoomPhotoCommand, upload: FileUpload) {
         self.command = command
         self.upload = upload
@@ -264,14 +256,12 @@ package struct SetRoomPhotoCommand: CommandPayload {
     /// `sync.setRoomPhoto`.
     package static let kind = CommandKindID("sync.setRoomPhoto")
 
-    /// The room.
     package let room: RoomId
     /// The staged image, with its MIME type and plaintext size.
     package let image: StagedUpload
     /// Its size in pixels.
     package let dimensions: PhotoDimensions
 
-    /// A command from its parts.
     package init(room: RoomId, image: StagedUpload, dimensions: PhotoDimensions) {
         self.room = room
         self.image = image
@@ -321,7 +311,6 @@ package enum PhotoDimensions: Sendable, Hashable {
 
 /// Imports `SetRoomPhotoCommand`: one intent on the room's lane.
 struct SetRoomPhotoHandler: CommandHandler {
-    /// The payload.
     typealias Payload = SetRoomPhotoCommand
     /// Creates the intent; its registry holds `SetRoomPhotoKind`.
     let creator: IntentCreator

@@ -4,7 +4,6 @@ package import FabricStore
 
 /// What every key write of one application shares.
 package struct StateWriteContext: Sendable {
-    /// The room.
     package let room: RoomId
     /// Its integer.
     package let nid: RoomNid
@@ -50,7 +49,6 @@ package enum StateEventArrival: Sendable, Hashable {
         }
     }
 
-    /// The arrival of a sync batch of `kind`.
     package init(_ kind: SyncBatchKind) {
         switch kind {
         case .skeleton: self = .snapshot
@@ -83,7 +81,6 @@ package struct KeyWrite: Sendable, Hashable {
 /// A change of one member's indexed membership: the input of EI's tracking (`CryptoIngest.applyMembershipChanges`,
 /// EI 1.14).
 package struct MemberChange: Sendable, Hashable {
-    /// The member.
     package let user: UserId
     /// The index row before.
     package let before: MemberIndexState
@@ -116,7 +113,6 @@ enum MemberReading {
     /// A member event of `user`, with its content when it decodes.
     case member(UserId, MemberContent?)
 
-    /// The reading of `item`.
     init(_ item: StateItem) {
         guard item.isMember else {
             self = .notMember

@@ -4,7 +4,6 @@ public import AppKit
 /// 4 pt corners in the message box, 28 pt with 8 pt corners in headers and panes, 32 pt with 8 pt corners on a
 /// message's actions, 36 pt with 8 pt corners for a dialog's close, and a circle. The plate fills the button's bounds.
 nonisolated package struct IconButtonShape: Sendable, Equatable {
-    /// The button's side.
     package var side: CGFloat
     /// The plate's corner radius; a circle has half its side.
     package var radius: CGFloat

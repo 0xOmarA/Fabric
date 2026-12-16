@@ -4,7 +4,6 @@ internal import FabricCore
 struct LinkScan {
     /// The scanned text.
     let text: String
-    /// Its scalars.
     let scalars: [Unicode.Scalar]
     /// The string index of each scalar, plus the end index.
     let indices: [String.Index]
@@ -12,7 +11,6 @@ struct LinkScan {
     /// within a small multiple of the text's length because the scan is linear (C98).
     let reads = ScalarReads()
 
-    /// A scan of `text`.
     init(_ text: String) {
         self.text = text
         scalars = Array(text.unicodeScalars)
@@ -46,7 +44,6 @@ struct LinkScan {
         let start: Int
         /// The scalar after the last.
         let end: Int
-        /// What it links to.
         let kind: LinkMatchKind
     }
 
@@ -304,7 +301,6 @@ struct LinkScan {
         0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000,
     ]
 
-    /// Whether `scalar` ends a URL.
     private static func endsURL(_ scalar: Unicode.Scalar) -> Bool {
         scalar.value < 0x20 || scalar.value == 0x7F || whitespace.contains(scalar.value) || scalar == "<" || scalar == ">"
             || scalar == "\""

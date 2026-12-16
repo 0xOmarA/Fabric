@@ -35,7 +35,6 @@ package actor CrossProcessCommitWatcher {
     private let activity: Activity
     /// Explicit check requests.
     private let pokes: TrackedStream<Void>
-    /// Their continuation.
     private let pokeContinuation: TrackedStream<Void>.Continuation
     /// The version the last check saw.
     private var last: StoreVersion

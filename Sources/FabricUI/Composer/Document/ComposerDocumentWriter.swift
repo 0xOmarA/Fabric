@@ -146,7 +146,6 @@ struct ComposerDocumentWriter {
 private struct WrittenLine {
     /// Its block kind.
     let kind: ComposerLineKind
-    /// Its pieces.
     var pieces: [WrittenPiece]
     /// A list item's nesting depth.
     var depth = 0
@@ -156,13 +155,11 @@ private struct WrittenLine {
 
 /// A piece of a line.
 private enum WrittenPiece {
-    /// Text in a format.
     case text(String, InlineFormat)
     /// A pill and its display text.
     case pill(MentionTarget, String)
     /// A custom emote.
     case emote(EmoteValue)
-    /// A link chip.
     case linkChip(LinkURL)
     /// A line break (split off before writing).
     case lineBreak

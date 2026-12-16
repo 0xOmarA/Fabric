@@ -189,11 +189,9 @@ enum RuleDefaults: String, Sendable, CaseIterable, RawValueTestArgument {
 
 /// The kinds of message PN-S25 sends.
 enum MentionKind: String, Sendable, CaseIterable, Hashable {
-    /// A plain message.
     case plain
     /// An intentional mention of the user.
     case mention
-    /// A message containing the keyword.
     case keyword
     /// An `@room` from the creator, who may notify the room.
     case moderatorRoom

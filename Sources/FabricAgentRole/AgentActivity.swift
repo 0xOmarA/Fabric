@@ -6,10 +6,6 @@ internal import Synchronization
 /// `ProcessInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason:)` around each sync batch and each
 /// reconciler pass, ended with `endActivity(_:)` when the work returns. The agent is no application and has no window,
 /// so the system may otherwise throttle it in the middle of a batch; the option still lets an idle Mac sleep.
-///
-/// ```swift
-/// let environment = RuntimeEnvironment(..., activity: ProcessActivityAssertions())
-/// ```
 package struct ProcessActivityAssertions: ActivityAssertions {
     /// The options every activity is begun with: user-initiated work that still lets an idle Mac sleep.
     package static let options: ProcessInfo.ActivityOptions = .userInitiatedAllowingIdleSystemSleep
@@ -22,7 +18,6 @@ package struct ProcessActivityAssertions: ActivityAssertions {
         self.host = host
     }
 
-    /// Begins a process activity for `work`.
     package func begin(_ work: AssertedWork) -> any HeldActivity {
         ProcessActivity(token: host.beginActivity(options: Self.options, reason: work.reason), host: host)
     }
@@ -69,6 +64,5 @@ extension ProcessInfo: ProcessActivityHost {}
 private enum ProcessActivityState {
     /// Held, with the token `beginActivity` returned.
     case held(any NSObjectProtocol)
-    /// Ended.
     case ended
 }

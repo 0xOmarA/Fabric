@@ -163,7 +163,6 @@ private struct StoredEventRow: Sendable, Equatable, SQLRowDecodable {
     /// `event.raw`.
     let raw: [UInt8]
 
-    /// A row from its values.
     init(redaction: RedactionState, redactedBy: String?, raw: [UInt8]) {
         self.redaction = redaction
         self.redactedBy = redactedBy

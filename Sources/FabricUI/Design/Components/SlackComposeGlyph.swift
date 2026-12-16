@@ -5,10 +5,6 @@ internal import AppKit
 /// Its ink is 17 x 17 pt of 1.5 pt strokes with round ends and joins: a square with round corners, open at its top
 /// trailing corner, and an outlined pencil lying on the diagonal through that opening, its round end out past the
 /// corner and its point inside the square.
-///
-/// ```swift
-/// newMessage.image = SlackGlyph.compose.image(label: "")
-/// ```
 nonisolated extension SlackGlyph {
     /// The compose glyph's ink.
     static let composeSize = CGSize(width: 20, height: 20)

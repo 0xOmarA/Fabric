@@ -17,9 +17,7 @@ import Testing
 struct ThreadCardEntryCompositionTests {
     /// The thread's root, Alice's.
     nonisolated static let root = ThreadCardCompositionTests.root
-    /// The thread's reply.
     nonisolated static let reply = ThreadCardCompositionTests.reply
-    /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
 
     /// Launches over two rooms, the first holding Alice's root and one thread reply with `content`, placed in the
@@ -37,7 +35,6 @@ struct ThreadCardEntryCompositionTests {
         }
     }
 
-    /// A text reply in the thread.
     static let textReply =
         #"{"msgtype":"m.text","body":"the cafe","m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}"#
 

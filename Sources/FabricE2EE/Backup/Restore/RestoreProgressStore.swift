@@ -98,7 +98,6 @@ package enum RestoreProgressStore {
 package struct PendingRestoreRoom: Sendable, Hashable, SQLRowDecodable {
     /// Its integer.
     package let room: RoomNid
-    /// Its ID.
     package let roomId: RoomId
     /// The counts its row held when it was read: the restore job compares them with what its last commit
     /// wrote to learn whether that commit happened.

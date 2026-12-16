@@ -2,9 +2,7 @@ public import AppKit
 
 /// The native choice values in DESIGN C69.
 nonisolated package enum ChoiceMarkKind: Sendable, Hashable {
-    /// A checkbox.
     case checkbox
-    /// A radio.
     case radio
 }
 

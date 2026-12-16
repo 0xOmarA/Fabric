@@ -103,7 +103,6 @@ final class GatedSyncServer: SingleAttemptRequestSender {
 
 /// The server's state.
 private struct GatedSyncState {
-    /// The request waiting for its answer.
     var waiting: CheckedContinuation<GatedAnswer, Never>?
     /// Answers released before their request arrived.
     var queued: [GatedAnswer] = []
@@ -117,7 +116,6 @@ private struct GatedSyncState {
 private struct GatedArrivalWaiter {
     /// The count it waits for.
     let count: Int
-    /// Its continuation.
     let continuation: CheckedContinuation<Void, Never>
 }
 

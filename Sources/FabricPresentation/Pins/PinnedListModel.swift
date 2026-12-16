@@ -27,15 +27,12 @@ internal import Observation
 /// header.pinCount = pins.content.output?.count
 /// ```
 package final class PinnedListModel: Observable {
-    /// The room.
     package let room: RoomId
-    /// The live query.
     private let query: LiveQuery<PinnedListDefinition>
     /// The fetches of the pins the store lacks.
     private let fetches: MissingEventFetches
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// What the list shows.
     private var stored: PinnedListContent = .loading
 
     /// The pins of `room`, read through `reader` as `own`'s account sees them, fetching the ones the store lacks
@@ -54,7 +51,6 @@ package final class PinnedListModel: Observable {
         }
     }
 
-    /// What the list shows.
     package var content: PinnedListContent {
         registrar.access(self, keyPath: \.content)
         return stored
@@ -154,7 +150,6 @@ nonisolated package enum PinnedListItem: Sendable, Equatable {
     /// The store lacks it and the fetch by ID has not answered for good.
     case resolving(EventId)
 
-    /// The pinned event.
     package var event: EventId {
         switch self {
         case .shown(let event, _), .resolving(let event): event
@@ -242,9 +237,7 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
 
 /// What the pinned list reads: a room, its times formatted by a formatter.
 nonisolated package struct PinnedListParameters: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
-    /// The formatter of times.
     package let formatter: TimeFormatter
 }
 
@@ -260,7 +253,6 @@ nonisolated package struct PinnedListPage: Sendable {
 
 /// One pin with what the snapshot holds of its event.
 nonisolated struct PinnedSource: Sendable {
-    /// The pinned event.
     let event: EventId
     /// What the snapshot holds of it.
     let source: ReferencedSource

@@ -11,9 +11,7 @@ import Testing
 /// reason never twice, also after the operation waited for another reason or ran in between, another reason again, an
 /// account no longer granted not at all, and an operation whose client no verified record names (revoked) not at all.
 struct AttentionNoticesTests {
-    /// The account.
     private static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-    /// The client.
     private static let client = try! ClientKey(bytes: Array(repeating: 7, count: 16))
     /// The operation.
     private static let command = CommandID.random()
@@ -210,7 +208,6 @@ private final class GrantChangingNames: ClientNames {
 
 /// Operations waiting for the user, set by the test; each change wakes the account's listeners.
 private final class WaitingOperations: NeedsUserOperationsSource {
-    /// The state.
     private let state = Mutex(WaitingState())
 
     /// Replaces the waiting operations of `account`, among the live ones `live` names besides them, and wakes its
@@ -242,7 +239,6 @@ private final class WaitingOperations: NeedsUserOperationsSource {
 private struct WaitingState: Sendable {
     /// The operations.
     var waiting: [AccountKey: NeedsUserReading] = [:]
-    /// The listeners.
     var listeners: [AccountKey: [TrackedStream<Void>.Continuation]] = [:]
 }
 
@@ -251,7 +247,6 @@ private struct FixedNames: ClientNames {
     /// The names.
     let names: [ClientKey: String]
 
-    /// The name of `client`.
     func name(of client: ClientKey) async -> String? {
         names[client]
     }

@@ -10,12 +10,7 @@ package import FabricRichText
 /// formatted) or else the file name, `m.mentions` the caption's (an empty object without one, `mentions.md` 51 to 54),
 /// and `info` with the MIME type, the size, the dimensions, the duration and the thumbnail's info; the send adds `url` or
 /// `file` (and the thumbnail's) once the uploads finished, by the event's one encryption decision (C94).
-///
-/// ```swift
-/// let content = AttachmentContent.content(of: prepared, caption: .text(composerText.sent(by: own)))
-/// ```
 package enum AttachmentContent {
-    /// The content of `prepared` with `caption`.
     package static func content(of prepared: PreparedAttachment, caption: AttachmentCaption) -> JSONObject {
         var info = JSONObject(members: [
             JSONObject.Member(key: "mimetype", value: .string(prepared.mimeType.rawValue)),
@@ -68,7 +63,6 @@ package enum AttachmentContent {
 package enum AttachmentCaption: Sendable, Hashable {
     /// No caption: `body` is the file name.
     case none
-    /// This text.
     case text(OutgoingText)
 
     /// The caption as `own` sends it: its `m.mentions` never name `own`.

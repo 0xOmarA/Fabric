@@ -127,7 +127,6 @@ package struct IntentKindRegistry: Sendable {
 
 /// One registered kind with its validated payload versions.
 struct RegisteredKind: Sendable {
-    /// The erased kind.
     let behaviour: any ErasedIntentKind
     /// The versions it reads and writes.
     let versions: PayloadVersionRange

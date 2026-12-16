@@ -215,12 +215,10 @@ package actor ContextLoader {
 package struct FocusPlacement: Sendable, Equatable {
     /// The event to centre on: the event asked for, or the original when it asked for an edit.
     package let event: EventId
-    /// The sequence holding it.
     package let sequence: SequenceID
     /// Main, or an island not yet joined to main.
     package let role: SequenceRole
 
-    /// The placement of `event` in `sequence` of `role`.
     package init(event: EventId, sequence: SequenceID, role: SequenceRole) {
         self.event = event
         self.sequence = sequence
@@ -286,7 +284,6 @@ private enum EditResolution: Hashable, Sendable {
 
 /// What the store holds of a focused event.
 private enum StoredFocus: Sendable {
-    /// It is placed here.
     case placed(FocusPlacement)
     /// It edits this event of the room, which is focused instead.
     case edit(of: EventId)
@@ -297,9 +294,7 @@ private enum StoredFocus: Sendable {
 /// One opening: a room, an event, and whether an edit resolves to its original (a link's opening and a jump's place
 /// different events for the same edit, so they never share an answer).
 private struct FocusKey: Hashable, Sendable {
-    /// The room.
     let room: RoomId
-    /// The event.
     let event: EventId
     /// Whether an edit resolves.
     let edits: EditResolution

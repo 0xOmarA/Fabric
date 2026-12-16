@@ -13,7 +13,6 @@ package struct EventKindName: Sendable, Hashable, Comparable, ExpressibleByStrin
         rawValue = value
     }
 
-    /// A name from text.
     package init(_ text: String) {
         rawValue = text
     }
@@ -121,14 +120,11 @@ package enum ArrivalDiscriminatorForm: Sendable, Hashable, CaseIterable {
 /// The journal rows a kind is built from (agent access 8.3): sources, event types (empty for a source whose rows carry
 /// none, a gap) and a discriminator. A pure value, so the catalog checks that kinds do not overlap.
 package struct ArrivalFilter: Sendable, Hashable {
-    /// The sources.
     package let sources: Set<ArrivalSource>
     /// The event types; empty matches every type of the sources.
     package let types: Set<String>
-    /// The discriminator.
     package let discriminator: ArrivalDiscriminator
 
-    /// A filter of its parts.
     package init(sources: Set<ArrivalSource>, types: Set<String>, discriminator: ArrivalDiscriminator = .any) {
         self.sources = sources
         self.types = types
@@ -148,12 +144,10 @@ package struct ArrivalFilter: Sendable, Hashable {
     /// Gaps placed after the horizon.
     package static let gap = ArrivalFilter(sources: [.gap], types: [])
 
-    /// To-device events of `types`.
     package static func toDevice(_ types: Set<String>) -> ArrivalFilter {
         ArrivalFilter(sources: [.toDevice], types: types)
     }
 
-    /// Account-data documents of `types`.
     package static func accountData(_ types: Set<String>) -> ArrivalFilter {
         ArrivalFilter(sources: [.accountData], types: types)
     }
@@ -170,7 +164,6 @@ package struct ArrivalFilter: Sendable, Hashable {
         return !discriminator.isDisjoint(from: other.discriminator)
     }
 
-    /// Whether `arrival` matches.
     package func matches(_ arrival: JournalArrival) -> Bool {
         guard let source = arrival.source, sources.contains(source) else {
             return false
@@ -192,7 +185,6 @@ package struct ArrivalFilter: Sendable, Hashable {
 package struct ArrivalFacts: Sendable, Hashable {
     /// What an `m.room.member` event changed.
     package let memberChange: MemberChange?
-    /// The event's relation.
     package let relation: EventRelation?
     /// An `m.room.message` event's `msgtype`.
     package let msgtype: String?
@@ -266,20 +258,15 @@ package struct JournalArrival: Sendable, Hashable {
     package let source: ArrivalSource?
     /// Its event type (empty for a gap).
     package let type: String
-    /// Its room.
     package let room: RoomId?
-    /// Its event.
     package let event: EventId?
-    /// Its sender.
     package let sender: UserId?
-    /// Its flags.
     package let flags: ArrivalFlags
     /// The facts the discriminators read.
     package let facts: ArrivalFacts
     /// When it arrived on the account's homeserver clock, when known.
     package let at: ServerInstant?
 
-    /// An arrival from its parts.
     package init(
         account: AccountKey, seq: Int64, source: ArrivalSource?, type: String, room: RoomId?, event: EventId?, sender: UserId?, flags: ArrivalFlags,
         facts: ArrivalFacts = .unknown, at: ServerInstant? = nil
@@ -306,7 +293,6 @@ package struct JournalArrival: Sendable, Hashable {
 
 /// Which version of an event an event reports (agent access 8.3): as placed, or as decrypted from a settle row.
 package enum EventRevision: String, Sendable, Hashable {
-    /// As placed.
     case placed
     /// Derived from a settle row after a late decryption.
     case decrypted
@@ -315,7 +301,6 @@ package enum EventRevision: String, Sendable, Hashable {
 /// One event as every route carries it (agent access 8.3): the common fields and the kind's payload. Built only by the
 /// hub; identifiers are the account's own or the arrival's, and the payload is the kind's typed output.
 package struct AccessEvent: Sendable, Hashable {
-    /// The kind.
     package let kind: EventKindName
     /// The account, by its user ID.
     package let account: UserId

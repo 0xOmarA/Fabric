@@ -9,7 +9,6 @@ import Testing
 /// page counts it ("1 message is too long to search to its end."); a message under every limit is not.
 @Suite(.scratchDirectory)
 struct SearchFileCutTests {
-    /// The room.
     static let room = TestIDs.room("cut")
 
     /// Past the cap the record carries `cut` and its field token, once; under it neither; an edit that brings the

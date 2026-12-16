@@ -25,7 +25,6 @@ struct CallStatesCompositionTests {
 
     /// What the window shows for the account's calls.
     struct Reading: Equatable, CustomStringConvertible {
-        /// The header's call button.
         let header: CallToolbarItem?
         /// The toolbar's items: the band alone in every state.
         let toolbar: [NSToolbarItem.Identifier]

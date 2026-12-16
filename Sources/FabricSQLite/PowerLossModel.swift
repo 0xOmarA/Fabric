@@ -39,7 +39,6 @@ package enum PowerLossFailure: Error, Sendable, Equatable {
 struct UnsyncedChange: Sendable {
     /// The file's absolute path.
     let path: String
-    /// The change.
     let kind: UnsyncedChangeKind
     /// The file's size before the change.
     let sizeBefore: Int64
@@ -58,10 +57,8 @@ enum UnsyncedChangeKind: Sendable {
 
 /// The unsynced changes of a world in the order they happened, across its files.
 struct UnsyncedChanges: Sendable {
-    /// The changes.
     private(set) var changes: [UnsyncedChange] = []
 
-    /// Records `change`.
     mutating func record(_ change: UnsyncedChange) {
         changes.append(change)
     }
@@ -251,7 +248,6 @@ enum ChangeFate: Sendable, Hashable {
 
 /// A small seeded generator (SplitMix64): the same seed gives the same power cut on every run and machine.
 struct SplitMix64 {
-    /// The state.
     private var state: UInt64
 
     /// A generator starting from `seed`.
@@ -259,7 +255,6 @@ struct SplitMix64 {
         state = seed
     }
 
-    /// The next value.
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var mixed = state

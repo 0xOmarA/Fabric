@@ -87,7 +87,6 @@ struct UnreadPropertyTests {
 
 /// One step whose counts disagreed with the ground truth.
 struct StepMismatch: Sendable, CustomStringConvertible {
-    /// The step.
     let step: Int
     /// What the store reported.
     let stored: ShapeSet
@@ -102,7 +101,6 @@ struct StepMismatch: Sendable, CustomStringConvertible {
 
 /// One step where the ledger stub and the counts disagreed.
 struct LedgerDisagreement: Sendable, CustomStringConvertible {
-    /// The step.
     let step: Int
     /// Open candidates per timeline key.
     let open: [Int: Int]
@@ -117,7 +115,6 @@ struct LedgerDisagreement: Sendable, CustomStringConvertible {
 
 /// The timeline a candidate belongs to, keyed by its root index (`-1` for main in the comparison maps).
 enum LedgerScope: Sendable, Hashable {
-    /// Main.
     case main
     /// A thread by root index.
     case thread(Int)

@@ -15,7 +15,6 @@ internal import Foundation
 /// thumbnail`); any other file over it is `too_large` with its size. Nothing reaches a file on disk and nothing here can
 /// send or change anything: a media read takes `read_messages`' Read scope and rate class.
 struct MediaReads: Sendable {
-    /// The services of the call.
     let services: CallServices
     /// One read at a time per process.
     let gate: MediaReadGate
@@ -113,7 +112,6 @@ struct MediaReads: Sendable {
 
 /// A media handle opened for a client: the grant it was sealed under and what it names.
 struct OpenedMedia: Sendable {
-    /// The grant.
     let grant: AccessGrant
     /// What the handle names.
     let reference: MediaReference
@@ -143,11 +141,9 @@ enum MediaVariant: String, Sendable, Hashable {
 struct MediaRead: Sendable {
     /// The plaintext, at most 4 MiB.
     let bytes: [UInt8]
-    /// Its MIME type.
     let mimeType: String
     /// The original or a thumbnail.
     let variant: MediaVariant
-    /// The account.
     let account: AccountKey
     /// The message's conversation.
     let room: RoomId

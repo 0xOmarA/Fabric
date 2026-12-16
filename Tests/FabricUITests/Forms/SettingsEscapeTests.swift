@@ -46,7 +46,6 @@ struct SettingsEscapeTests {
         }
     }
 
-    /// Escape closes Settings.
     @Test func escapeClosesSettings() throws {
         let fixture = Fixture()
 

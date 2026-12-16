@@ -15,13 +15,10 @@ import Synchronization
 /// sections to the ingest in one transaction, as DC's batch applier will (backbone 2.2 steps 2 and 3). The engine and
 /// the store run on the scenario's test clocks, so a backoff or deadline of the engine never passes on its own.
 final class E2EEDevice: Sendable {
-    /// The device.
     let own: OwnDevice
-    /// Its store.
     let store: E2EEStore
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The ingest.
     let ingest: CryptoIngest
     /// Creates intents in test transactions.
     let creator: IntentCreator
@@ -30,7 +27,6 @@ final class E2EEDevice: Sendable {
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
-    /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, creator: IntentCreator,
         sender: any RequestSender
@@ -143,7 +139,6 @@ final class E2EEDevice: Sendable {
 
 /// What one test sync applied.
 struct SyncApplication: Sendable {
-    /// The to-device step's summary.
     let summary: ToDeviceSummary
     /// The response's `Date`.
     let serverTime: Knowledge<ServerInstant>
@@ -199,9 +194,7 @@ let liveIntentProbe: some StoreQuery<NoBindings, LiveIntent> = WorkModule.query(
 
 /// One live intent.
 struct LiveIntent: Sendable, SQLRowDecodable {
-    /// Its ID.
     let id: IntentID
-    /// Its kind.
     let kind: String
 
     /// Decodes `intent_id, kind`.

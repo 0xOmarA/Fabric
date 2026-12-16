@@ -129,7 +129,6 @@ extension HostController {
 private enum IdentityRequest {
     /// How the account's last noted operation ended.
     case status
-    /// A new operation.
     case start(IdentityLineOperation)
 
     /// The request of an `operation` value.
@@ -169,9 +168,7 @@ enum IdentityLineOperation: String, Sendable {
 /// One identity operation in the owner: its start, the answers to its challenges, its end, and the store reads around
 /// it. `answerUIA` (agent access 17.3) answers a parked identity operation's challenge through the same `answer`.
 struct IdentityRun: Sendable {
-    /// The owner.
     let owner: AccountRuntime
-    /// The account's device.
     let device: OwnDevice
     /// The commit context of the line's writes.
     let context: CommitContext
@@ -368,7 +365,6 @@ private enum IntentStanding: Sendable {
     /// Stopped this way.
     case stopped(IntentStop)
 
-    /// The standing of `header`.
     init(_ header: IntentHeader) {
         switch header.state {
         case .pending, .awaitingObservation:
@@ -422,7 +418,6 @@ enum OperationEndReading: Sendable {
 /// "outcome"}` once a line saw the journal end. Only the account's owner writes them, and every write is one whole line,
 /// so the hosts of one root read each other's notes.
 struct RecoveryKeyNotes: Sendable {
-    /// The file.
     let file: URL
 
     /// Serializes this process's appends.
@@ -531,13 +526,10 @@ private enum NoteLine {
 
 /// One noted operation.
 struct NotedOperation: Sendable {
-    /// The user.
     let user: UserId
     /// The account (device) it ran in.
     let account: AccountKey
-    /// The operation's ID.
     let operation: IntentID
-    /// The operation.
     let kind: IdentityLineOperation
     /// The key its sheet showed.
     let key: NotedKey

@@ -21,7 +21,6 @@ package import FabricStore
 /// }
 /// ```
 package struct DecryptedPayloadReader: Sendable {
-    /// The reader.
     package init() {}
 
     /// The decryption state of `event` in a reader snapshot.
@@ -72,9 +71,7 @@ package struct DecryptedPayloadReader: Sendable {
 
 /// The decryption state of one event.
 package enum DecryptedRead: Sendable {
-    /// Decrypted.
     case decrypted(DecryptedEvent)
-    /// Undecryptable for this reason.
     case undecryptable(UndecryptableReason)
     /// No decryption record: not encrypted, redacted (its rows were deleted), or not processed yet.
     case noRecord
@@ -82,11 +79,8 @@ package enum DecryptedRead: Sendable {
 
 /// A decrypted event as readers see it. Unloggable: it holds the payload.
 package struct DecryptedEvent: Sendable, CustomReflectable {
-    /// The payload.
     package let payload: DecryptedPayload
-    /// The session it used.
     package let session: FabricCore.MegolmSessionId
-    /// The message index it used.
     package let index: MessageIndex
     /// The session's most authentic provenance, which authenticity derives from.
     package let provenance: SessionProvenance

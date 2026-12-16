@@ -230,12 +230,10 @@ package struct UnignoreMembershipKind: IndependentIntentKind, ReplayableIntentKi
 
 /// A room a refetch may go to, with the event it pages back to.
 package struct RefetchCandidate: Sendable, Hashable, JSONCodable {
-    /// The room.
     package let room: RoomId
     /// The refetch's stop (`UnignoreRefetchPayload.stop`).
     package let stop: EventId
 
-    /// A candidate from its parts.
     package init(room: RoomId, stop: EventId) {
         self.room = room
         self.stop = stop
@@ -265,7 +263,6 @@ package struct UnignoreMembershipPayload: IntentPayload {
     /// The rooms still to decide, in order.
     package let candidates: [RefetchCandidate]
 
-    /// A payload from its parts.
     package init(intent: IntentID, user: UserId, candidates: [RefetchCandidate]) {
         self.intent = intent
         self.user = user

@@ -69,7 +69,6 @@ package final class LivenessReporter: Sendable {
     /// Woken by every unit.
     private let signal = WakeSignal()
 
-    /// A reporter for `loop`.
     package init(loop: LoopName) {
         self.loop = loop
     }

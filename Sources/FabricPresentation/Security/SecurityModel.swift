@@ -23,7 +23,6 @@ internal import Observation
 /// if case .loaded(let overview) = security.content, case .identityChanged = overview.identity { showBanner() }
 /// ```
 package final class SecurityModel: Observable {
-    /// The live query.
     private let query: LiveQuery<SecurityDefinition>
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
@@ -131,10 +130,8 @@ package final class SecurityModel: Observable {
 
 /// The security overview's live query.
 nonisolated package struct SecurityDefinition: LiveQueryDefinition {
-    /// This device.
     package let device: OwnDevice
 
-    /// A definition for `device`.
     package init(device: OwnDevice) {
         self.device = device
     }
@@ -266,7 +263,6 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// The default recovery key has a well-formed encrypted backup-key copy. The entered key still has to open it.
     package let backupKeyInDefaultStorage: Bool
 
-    /// An overview from its parts.
     package init(
         identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
         backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
@@ -346,7 +342,6 @@ nonisolated package enum ServerKeyBackup: Sendable, Equatable {
 package enum SecurityContent {
     /// The first read has not finished.
     case loading
-    /// The overview.
     case loaded(SecurityOverview)
     /// The last read failed; the overview before stays shown.
     case failedKeeping(SecurityOverview, StoreFailure)

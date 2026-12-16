@@ -72,7 +72,6 @@ private struct TagIndex: Sendable, Equatable {
 
 /// Whether a room's summary tags (`room_summary.tags`, the synced `m.tag`) name a tag.
 private enum SummaryTagsProbe: StoreQuery, SyncStatement {
-    /// By room ID.
     case ofRoom
 
     /// The room ID.
@@ -80,7 +79,6 @@ private enum SummaryTagsProbe: StoreQuery, SyncStatement {
     /// The encoded tags.
     typealias Row = [UInt8]
 
-    /// The SQL.
     var sql: StaticString { "SELECT s.tags FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1" }
 
     /// Whether the stored tags of `room` contain `name` as a JSON string.

@@ -460,7 +460,6 @@ final class OpenedPages: Sendable {
         state.withLock { $0 }
     }
 
-    /// Records `url`.
     func record(_ url: URL) {
         state.withLock { $0.append(url) }
     }

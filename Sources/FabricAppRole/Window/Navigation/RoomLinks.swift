@@ -20,13 +20,10 @@ internal import os
 nonisolated package struct RoomLinks: Sendable {
     /// The directory reader of the account's device.
     package let directory: DirectoryReader
-    /// The account's user.
     private let user: UserId
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
-    /// The account's commands.
     private let commands: any CommandSubmitter
 
     /// Links of the account of `user`, resolved through `directory`, read through `readers` and `feed`, joined through
@@ -292,7 +289,6 @@ nonisolated package enum LinkedRoomState: Sendable, Equatable {
 
 /// The direct chat with a person that starting one reuses (New Message, Message, a `chat` link).
 nonisolated package enum DirectChatLookup: Sendable, Equatable {
-    /// The existing chat with the user.
     case existing(RoomId)
     /// None exists: one may be created.
     case none
@@ -324,7 +320,6 @@ nonisolated package enum LinkJoin: Sendable, Equatable {
 nonisolated package enum LocalLinkState: Sendable, Equatable {
     /// The account is in the room.
     case joined(RoomId)
-    /// The account is invited to it.
     case invited(RoomId)
     /// Someone refused the account's request to join it.
     case requestRefused(RoomId)
@@ -358,9 +353,7 @@ nonisolated package enum LinkOrigin: Sendable, Equatable {
 
 /// What a link would do once the person agreed, as its question says.
 nonisolated package enum LinkAction: Sendable, Equatable {
-    /// Open the conversation.
     case openConversation
-    /// Open a message in it.
     case openMessage
     /// Ask to join it (`action=join`); nothing is joined without its own question.
     case join

@@ -13,7 +13,6 @@ import Testing
 /// and Verify This Mac asks how before anything reaches the account's other devices (C-77, C-231).
 @MainActor
 struct PrivacyPaneReadingTests {
-    /// The account.
     static func account() throws -> SettingsAccount {
         SettingsAccount(key: try AccountKey(String(repeating: "b", count: 32)), userId: try UserId("@ava:example.org"), displayName: nil, access: .member)
     }
@@ -126,9 +125,7 @@ struct RecoveryKeyLastGroupLabelTests {
 /// A view hosted in a window of its own that is never shown, read as VoiceOver reads it.
 @MainActor
 private struct Hosted {
-    /// The window.
     let window: NSWindow
-    /// The view's host.
     let host: NSView
     /// The most main-queue turns a read waits for SwiftUI to draw the state it expects.
     static let turns = 200
@@ -192,7 +189,6 @@ private struct Hosted {
         nodes().first { $0.subrole == "AXSecureTextField" }?.set("AXValue", to: text) ?? false
     }
 
-    /// Closes the window.
     func close() {
         window.close()
     }

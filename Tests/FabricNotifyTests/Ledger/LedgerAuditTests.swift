@@ -9,7 +9,6 @@ import Testing
 struct LedgerAuditTests {
     /// The sender.
     static let alice = try! UserId("@alice:example.org")
-    /// The room.
     static let room = try! RoomId("!audited:example.org")
 
     /// The ledger's mismatches of an audit of the room.

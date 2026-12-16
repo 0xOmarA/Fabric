@@ -31,7 +31,6 @@ package struct NotificationTextRenderer: Sendable {
     /// The translations in use.
     package let resolver: L10nResolver
 
-    /// A renderer over `resolver`.
     package init(resolver: L10nResolver) {
         self.resolver = resolver
     }
@@ -133,7 +132,6 @@ package struct NotificationTextRenderer: Sendable {
         return RenderedNotificationText(title: RoomLabelText.title(room), subtitle: subtitle, body: body)
     }
 
-    /// A text titled with its room.
     private func roomTitled(_ room: RoomLabel, body: String) -> RenderedNotificationText {
         RenderedNotificationText(title: RoomLabelText.title(room), subtitle: nil, body: body)
     }
@@ -152,7 +150,6 @@ package struct NotificationTextRenderer: Sendable {
         return count.more == .unfilledGap ? headline + "\n" + L10n.roomSummaryMoreMessages(resolver: resolver) : headline
     }
 
-    /// The body of a message preview.
     private func body(of preview: MessagePreview, sender: SenderLabel) -> String {
         switch preview {
         case .text(let text): Self.isolated(text)
@@ -183,7 +180,6 @@ package struct RenderedNotificationText: Sendable, Equatable {
     /// `body`.
     package let body: String
 
-    /// A text from its parts.
     package init(title: String, subtitle: String?, body: String) {
         self.title = title
         self.subtitle = subtitle

@@ -34,11 +34,9 @@ struct PosterFixture: Sendable {
     /// Another account's key.
     static let otherAccount = try! AccountKey("fedcba9876543210fedcba9876543210")
 
-    /// The store.
     let store: StoreLocation
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The readers' sealing keys, which count every payload a reader opens.
     let readerKeys: PosterKeys
@@ -48,9 +46,7 @@ struct PosterFixture: Sendable {
     let ledger: NotificationLedger
     /// Decrypted payloads (none: every event here is clear).
     let plaintext: PosterPlaintext
-    /// The homeserver clock.
     let homeserver: PosterHomeserverClock
-    /// The shared notification center.
     let center: SharedNotificationCenter
     /// This owner's presenter.
     let presenter: RecordingPresenter
@@ -60,7 +56,6 @@ struct PosterFixture: Sendable {
     let idle: PosterIdle
     /// The permission monitor.
     let authorization: AuthorizationMonitor
-    /// The reconciler.
     let reconciler: PresentationReconciler
     /// The `now` of every job transaction that changed ledger rows.
     let jobs: JobCommitProbe
@@ -208,7 +203,6 @@ final class PosterPlaintext: RelationPlaintextSource, CallPlaintextSource {
     }
 }
 
-/// A homeserver clock the test sets.
 final class PosterHomeserverClock: HomeserverClock {
     /// The current time, unknown until set.
     private let current = Mutex<Knowledge<ServerInstant>>(.unknown(.notYetLoaded))
@@ -248,7 +242,6 @@ final class PosterIdle: InputIdleSource {
 
 /// A sealing key source holding one fixed key, counting how often it is asked for it (once per seal or unseal).
 final class PosterKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey?
     /// The reads so far.
     private let reads = Mutex(0)
@@ -263,7 +256,6 @@ final class PosterKeys: SealingKeyProvider {
         reads.withLock { $0 }
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         reads.withLock { $0 += 1 }
         guard let key else {

@@ -11,7 +11,6 @@ package struct GrantAnchorEntry: Sendable, Hashable {
     /// The set being written; `nil` once promoted.
     package let next: AccessMAC?
 
-    /// An entry.
     package init(current: AccessMAC?, next: AccessMAC?) {
         self.current = current
         self.next = next
@@ -46,7 +45,6 @@ package enum GrantAnchorFailure: Error, Sendable, Hashable {
 /// tests and the fixture host read an anchor without the login Keychain; FabricPlatform's `KeychainGrantAnchor`
 /// implements it over EI's Keychain backend.
 package protocol GrantAnchorReading: Sendable {
-    /// The item's contents.
     func contents() async throws(GrantAnchorFailure) -> GrantAnchorContents
 }
 

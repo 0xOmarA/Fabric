@@ -7,7 +7,6 @@ package struct RoomKeyContent: JSONCodable, Sendable, Hashable {
     package var algorithm: EncryptionAlgorithm
     /// The room the session is for.
     package var roomId: RoomId
-    /// The session ID.
     package var sessionId: MegolmSessionId
     /// The session key as unpadded Base64.
     package var sessionKey: String
@@ -61,7 +60,6 @@ package struct ForwardedRoomKeyContent: JSONCodable, Sendable, Hashable {
     package var roomId: RoomId
     /// The Curve25519 key of the device that created the session.
     package var senderKey: String
-    /// The session ID.
     package var sessionId: MegolmSessionId
     /// The session key as unpadded Base64.
     package var sessionKey: String
@@ -235,12 +233,10 @@ package enum WithheldCode: OpenStringEnum {
     /// A code a later spec adds.
     case unknown(String)
 
-    /// The known codes.
     package static var knownCases: [WithheldCode] {
         [.blacklisted, .unverified, .unauthorised, .unavailable, .noOlm, .historyNotShared]
     }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .blacklisted: "m.blacklisted"

@@ -10,7 +10,6 @@ package import FabricTextLayout
 /// focus coordinator and the composer (W11.3); tests record the calls, which is how the audit checks that performing
 /// Reply through accessibility reaches the reply composer.
 package protocol TimelineActionHandling: AnyObject {
-    /// Performs `action` on `item` of `timeline`.
     func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey)
     /// Opens a link, pill or disclosure activated in `timeline`.
     func open(_ target: RegionTarget, in timeline: TimelineKey)

@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct SelectionAcrossMessagesTests {
-    /// The room.
     static let room = try! RoomId("!select:example.org")
 
     /// Three messages from Alice: a drag from the second word of the first to the middle of the third selects the first

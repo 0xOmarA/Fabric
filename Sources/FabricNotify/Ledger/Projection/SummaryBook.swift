@@ -137,8 +137,6 @@ struct SummaryBook {
 private struct SummaryJoin {
     /// The candidate's subject in the room it joins.
     let subject: Int64
-    /// The room.
     let roomId: RoomId
-    /// Whether it highlights.
     let highlight: HighlightTweak
 }

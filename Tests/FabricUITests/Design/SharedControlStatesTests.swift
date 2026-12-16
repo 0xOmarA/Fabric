@@ -254,7 +254,6 @@ enum SharedButtonKind: CaseIterable, CustomStringConvertible {
         }
     }
 
-    /// A button of the kind.
     @MainActor
     func make() -> NSButton {
         switch self {
@@ -269,7 +268,6 @@ enum SharedButtonKind: CaseIterable, CustomStringConvertible {
         }
     }
 
-    /// The button's hand.
     @MainActor
     static func hand(of button: NSButton) -> PointerHand? {
         switch button {

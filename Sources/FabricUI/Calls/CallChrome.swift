@@ -106,14 +106,9 @@ package final class CallControlCircle: CallSplitControl {
 /// A labelled call button drawn flat in Slack's huddle language (DESIGN.md 3.25.3, 3.25.4): a filled rounded rectangle
 /// with an optional glyph and its words, Leave's Slack red, the ring mirror's white Join and translucent Decline, the
 /// ended window's Close and Call Back, the docked bar's Leave.
-///
-/// ```swift
-/// let leave = CallFlatButton(state: hangUp, look: .leave(radius: 8), words: CallStrings.leave)
-/// ```
 package final class CallFlatButton: CallControlButton {
     /// How the button is drawn.
     package struct Look: Equatable {
-        /// The fill.
         package let fill: ColourRole
         /// The glyph's and the words' colour.
         package let ink: ColourRole
@@ -147,7 +142,6 @@ package final class CallFlatButton: CallControlButton {
             fill: .primaryGreen, ink: .onPrimary, radius: CallButtonMetrics.radius, size: CallButtonMetrics.titleSize, weight: .bold)
     }
 
-    /// The look.
     package let look: Look
     /// The glyph, if any: Slack's outlined headphones for `.headphones`, else the SF Symbol.
     package private(set) var glyphName: SymbolName?
@@ -171,7 +165,6 @@ package final class CallFlatButton: CallControlButton {
         nil
     }
 
-    /// The words shown.
     package var words: String {
         attributedTitle.string.trimmingCharacters(in: .whitespaces)
     }

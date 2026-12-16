@@ -16,7 +16,6 @@ import Testing
 /// lay.
 @Suite(.scratchDirectory)
 struct RemovalLeavesTheDiskTests {
-    /// The room.
     static let room = try! RoomId("!removal:example.org")
     /// A short message's marker: it fits in its b-tree page.
     static let short = "MARKERSHORTWORDS"

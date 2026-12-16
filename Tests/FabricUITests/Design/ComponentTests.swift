@@ -340,7 +340,6 @@ struct ComponentTests {
 /// An opaque view of one colour, for cut-out renders.
 @MainActor
 final class SurfaceHost: ProgrammaticView {
-    /// The colour.
     let colour: SRGBValue
 
     /// A host of `colour` and `size`.
@@ -373,7 +372,6 @@ struct JumpReading: Equatable {
         self.init(label: capsule.button.accessibilityLabel(), title: capsule.title.stringValue, toolTip: capsule.button.toolTip, width: capsule.frame.width)
     }
 
-    /// A reading of these values.
     init(label: String?, title: String, toolTip: String?, width: CGFloat) {
         self.label = label
         self.title = title

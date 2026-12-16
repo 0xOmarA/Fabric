@@ -24,9 +24,7 @@ private let serverPeopleCountQuery: some StoreQuery<RoomNid, ServerPeopleCounts>
 
 /// `m.joined_member_count` and `m.invited_member_count`, when sent.
 private struct ServerPeopleCounts: Sendable, SQLRowDecodable {
-    /// Joined.
     let joined: Int64?
-    /// Invited.
     let invited: Int64?
 
     /// Decodes `joined_count, invited_count`.

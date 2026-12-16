@@ -27,7 +27,6 @@ package protocol WindowSheets: AnyObject {
     func begin(_ sheet: SheetWindow, on window: NSWindow)
     /// Begins `sheet` on `window`, queued the same way; `ended` hears the response it ended with.
     func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void)
-    /// What holds `window`'s sheets.
     func holder(of window: NSWindow) -> any SheetHolding
 }
 
@@ -36,7 +35,6 @@ package final class AppKitSheets: WindowSheets {
     /// The running app's sheets.
     package init() {}
 
-    /// Begins `sheet` on `window`.
     package func begin(_ sheet: SheetWindow, on window: NSWindow) {
         sheet.begin(on: window)
     }
@@ -46,7 +44,6 @@ package final class AppKitSheets: WindowSheets {
         sheet.begin(on: window, ended: ended)
     }
 
-    /// The window itself.
     package func holder(of window: NSWindow) -> any SheetHolding {
         window
     }

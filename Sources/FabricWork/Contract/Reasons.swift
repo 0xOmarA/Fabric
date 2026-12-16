@@ -14,7 +14,6 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
     /// when the restriction lifts (a request succeeding after a lock, a probe succeeding after a suspension) or
     /// the user retries.
     case accountRestricted
-    /// A dependency failed.
     case dependencyFailed(IntentID)
     /// The store cannot be written (corruption); resumes after repair.
     case storageUnavailable
@@ -214,7 +213,6 @@ package enum IntentState: Int64, Sendable, Hashable, CaseIterable, PersistedCode
     case succeeded = 4
     /// Failed for good; kept until the user acts.
     case failed = 5
-    /// Cancelled.
     case cancelled = 6
 }
 

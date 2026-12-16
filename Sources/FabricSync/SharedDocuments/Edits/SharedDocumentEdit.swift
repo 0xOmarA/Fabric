@@ -52,7 +52,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case topic(RoomId, TopicPatch)
     /// One push rule.
     case pushRule(PushRuleTarget, PushRulePatch)
-    /// A room's tags.
     case roomTags(RoomId, TagPatch)
     /// `m.identity_server`.
     case identityServer(IdentityServerPatch)
@@ -239,9 +238,7 @@ package struct ElevatedCreators: Sendable, Hashable, JSONCodable {
 /// An edit with its document key, validated together, which is what every step, lane and pending row uses
 /// (the key cannot disagree with the patch).
 package struct KeyedDocumentEdit: Sendable, Hashable, JSONCodable {
-    /// The document.
     package let key: SharedDocumentKey
-    /// The edit.
     package let edit: SharedDocumentEdit
 
     /// The edit with its key.

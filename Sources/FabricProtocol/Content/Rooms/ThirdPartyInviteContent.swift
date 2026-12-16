@@ -16,7 +16,6 @@ package struct ThirdPartyInviteContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A third-party invite.
     package init(
         displayName: String, keyValidityUrl: String, publicKey: String,
         publicKeys: [ThirdPartyPublicKey]? = nil, extensions: JSONObject = JSONObject()

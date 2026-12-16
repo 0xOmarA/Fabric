@@ -18,19 +18,16 @@ import Foundation
 /// and the commit stamps run on `time`, which nothing advances: every sender here answers without real time, so a
 /// backoff or a deadline left armed is a failure, never something to wait out.
 struct CoreDevice: Sendable {
-    /// The device.
     let own: OwnDevice
     /// The fenced writer.
     let writer: FencedWriter
     /// Reader snapshots.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
     /// Creates intents in test transactions.
     let creator: IntentCreator
-    /// The ingest.
     let ingest: CryptoIngest
     /// The clocks of the engine and the commit stamps.
     let time: ManualTimeSource
@@ -171,7 +168,6 @@ enum CoreDeviceError: Error {
 
 /// One fixed sealing key.
 final class CoreSealingKey: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey
 
     /// A key derived from a fixed label.
@@ -183,7 +179,6 @@ final class CoreSealingKey: SealingKeyProvider {
         self.key = key
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }
@@ -221,9 +216,7 @@ private let coreLiveIntents: some StoreQuery<NoBindings, CoreIntent> = WorkModul
 
 /// One live intent.
 struct CoreIntent: Sendable, SQLRowDecodable {
-    /// Its ID.
     let id: IntentID
-    /// Its kind.
     let kind: String
 
     /// Decodes `intent_id, kind`.

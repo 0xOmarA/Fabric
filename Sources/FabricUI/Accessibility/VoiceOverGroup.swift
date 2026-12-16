@@ -72,7 +72,6 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
         return gathered
     }
 
-    /// The group is an element.
     override package func isAccessibilityElement() -> Bool {
         true
     }

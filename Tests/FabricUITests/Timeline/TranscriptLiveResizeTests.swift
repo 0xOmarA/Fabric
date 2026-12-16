@@ -42,7 +42,6 @@ struct TranscriptLiveResizeTests {
 
     /// Where the person is in the conversation.
     enum Place: String, CaseIterable, Sendable {
-        /// At its end.
         case atEnd
         /// Reading in its middle.
         case reading

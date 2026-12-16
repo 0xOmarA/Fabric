@@ -37,7 +37,6 @@ package enum LinkDisclosure: Sendable, Hashable {
         }
     }
 
-    /// The disclosure of a link to `url` showing `visibleText`.
     static func of(url: LinkURL, visibleText: String) -> LinkDisclosure {
         let shown = ShownHost.of(visibleText.trimmingASCIIWhitespace())
         guard case .web(_, let host) = url.destination, let real = ComparableHost(host.name) else {
@@ -164,7 +163,6 @@ package struct LinkURL: Sendable, Hashable {
         rawValue = trimmed
     }
 
-    /// The scheme.
     package var scheme: LinkScheme {
         destination.scheme
     }
@@ -226,7 +224,6 @@ package enum LinkDestination: Sendable, Hashable {
         }
     }
 
-    /// The scheme of the destination.
     var scheme: LinkScheme {
         switch self {
         case .web(.https, _): .https
@@ -264,7 +261,6 @@ package enum WebScheme: Sendable, Hashable {
 
 /// The host of a web URL, lower-cased ASCII as written (no IDNA conversion).
 package struct LinkHost: Sendable, Hashable {
-    /// The host name.
     package let name: String
 
     /// The host of an authority (`userinfo@host:port`), ending at the first `/`, `?` or `#`; `nil` when

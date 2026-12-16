@@ -17,9 +17,7 @@ import Testing
 /// lost the room's history.
 @Suite(.scratchDirectory)
 struct BundleDownloadRefusalTests {
-    /// The bundle's room.
     static let room = try! RoomId("!history:fabric.test")
-    /// The inviter.
     static let inviter = try! UserId("@alice:fabric.test")
 
     /// The media server refuses the download as forbidden: the chunk fails, and the bundle is still `importing`, to be
@@ -99,7 +97,6 @@ struct BundleDownloadRefusalTests {
 
 /// Bundle media whose every download fails with `failure`.
 private struct RefusingMedia: BundleMedia {
-    /// The failure.
     let failure: NetworkFailure
 
     /// Fails.

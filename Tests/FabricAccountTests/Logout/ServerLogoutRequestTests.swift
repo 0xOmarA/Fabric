@@ -152,7 +152,6 @@ struct ServerLogoutRequestTests {
         #expect(sender.requests(.refresh).allSatisfy { $0.scope == .anonymous(Self.homeserver) && $0.text == #"{"refresh_token":"refresh-1"}"# })
     }
 
-    /// The homeserver of the tests.
     private static let homeserver = try! HomeserverURL(validating: "https://example.org")
 
     /// The persisted revocation endpoint.
@@ -195,7 +194,6 @@ enum LegacyAnswer: Sendable, CaseIterable, CustomTestStringConvertible {
     /// 401: the token was already dead.
     case deadToken
 
-    /// The scripted answer.
     var answer: ScriptedAnswer {
         switch self {
         case .success: .value(JSONObject())

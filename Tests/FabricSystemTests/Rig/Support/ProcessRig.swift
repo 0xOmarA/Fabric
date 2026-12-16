@@ -258,10 +258,8 @@ protocol ProcessRigServer: Sendable {
     /// virtual clock the rig's timeline moves.
     func hostListener() async throws -> FaultProxy
 
-    /// Registers a new user at the server.
     func registerUser(prefix: String) async throws -> TestAccount
 
-    /// The name of the rig's report file.
     var reportName: String { get }
 }
 

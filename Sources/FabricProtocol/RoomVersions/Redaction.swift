@@ -156,7 +156,6 @@ struct RedactedContentRule {
         self.init(keptKeys: .listed(keptKeys), nestedKeys: nestedKeys)
     }
 
-    /// A rule from its parts.
     private init(keptKeys: KeptContentKeys, nestedKeys: [JSONKey: Set<JSONKey>]) {
         self.keptKeys = keptKeys
         self.nestedKeys = nestedKeys
@@ -184,7 +183,6 @@ enum KeptContentKeys {
 
 /// What redaction does to one content member.
 enum ContentKeyTreatment {
-    /// Removed.
     case removed
     /// Kept with its whole value.
     case kept

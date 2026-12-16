@@ -13,7 +13,6 @@ import Testing
 /// that reading does not clear).
 @Suite(.scratchDirectory)
 struct UnreadWideHistoryTests {
-    /// Seeds of the histories.
     static let seeds: [UInt64] = Array(1...32)
     /// Steps per history.
     static let steps = 50

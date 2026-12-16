@@ -69,7 +69,6 @@ nonisolated package enum ComposingSignal: Sendable, Equatable {
 /// root. The account's sink also times pauses (`TypingLedger`): after each committed keystroke the composer tells it
 /// when its room's idle stop falls due.
 package protocol ComposingSignalSink: AnyObject {
-    /// Delivers `signal` for `room`.
     func deliver(_ signal: ComposingSignal, in room: RoomId)
     /// `composer` of `room` was typed in: its idle stop falls due at `deadline` unless it is typed in again.
     func typed(in room: RoomId, by composer: any TypingComposer, stopsAt deadline: TypingStopDeadline)

@@ -91,7 +91,6 @@ package enum MCPNotificationMethod: Sendable, Hashable, CaseIterable {
     /// Anything else, a vendor notification included; logged with no bytes of its name.
     case unknownNotification
 
-    /// The notification a method names.
     package init(name: String) {
         self =
             switch name {

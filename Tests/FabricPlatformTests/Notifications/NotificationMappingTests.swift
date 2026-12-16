@@ -313,7 +313,6 @@ final class PermissionCenter: NotificationPermissionCenter, Sendable {
         return standingAuthorization
     }
 
-    /// Records the read of the badge setting.
     func badgeSetting() async -> BadgeSetting {
         state.withLock { $0.calls.append("badge") }
         return badge

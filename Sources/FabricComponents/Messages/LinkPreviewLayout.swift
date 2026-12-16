@@ -2,7 +2,6 @@ package import AppKit
 
 /// The exact type used to measure and draw the text on a link preview.
 nonisolated package struct LinkPreviewType {
-    /// The font used on the card.
     package let font: NSFont
     /// The baseline pitch, in points.
     package let lineHeight: CGFloat
@@ -72,7 +71,6 @@ nonisolated package struct LinkPreviewLayout: Equatable {
     private static let lineGap: CGFloat = 2
     /// The maximum side of a leading or trailing thumbnail.
     private static let thumbnailSide: CGFloat = 80
-    /// The gap from an image to the text.
     private static let imageGap: CGFloat = 8
     /// The hit size of Hide Preview.
     private static let hideSide: CGFloat = 20

@@ -54,9 +54,7 @@ nonisolated package enum NavigationRecord: Sendable, Equatable {
     case room(AccountKey, RoomId)
     /// An event of a room, in its main timeline or a thread.
     case event(AccountKey, RoomId, EventId)
-    /// A Settings pane.
     case settings(String)
-    /// A user's profile of an account.
     case profile(AccountKey, UserId)
     /// The window as it was (no destination this build can open offline).
     case lastState
@@ -64,7 +62,6 @@ nonisolated package enum NavigationRecord: Sendable, Equatable {
 
 /// How a self-test ended.
 nonisolated package enum SelfTestOutcome: Sendable, Equatable {
-    /// The check passed.
     case passed
     /// The check failed for this reason.
     case failed(String)
@@ -94,7 +91,6 @@ nonisolated package protocol LaunchRecording: Sendable {
 
 /// Production: milestones are only logged.
 nonisolated package struct LoggedLaunchRecording: LaunchRecording {
-    /// The recording.
     package init() {}
 
     /// Logs the milestone's kind (never an identifier, backbone 7.3).
@@ -107,7 +103,6 @@ nonisolated package struct LoggedLaunchRecording: LaunchRecording {
 /// happens, so a `gui` test reads what the real app did without attaching to it. It names rooms and events because it
 /// exists only in bundles assembled for a test suite, on a scratch account.
 nonisolated package final class SuiteReportFile: LaunchRecording {
-    /// The file.
     private let url: URL
     /// Serialises appends.
     private let lock = Mutex(())

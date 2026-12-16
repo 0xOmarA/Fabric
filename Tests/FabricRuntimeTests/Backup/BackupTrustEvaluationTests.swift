@@ -147,7 +147,6 @@ struct BackupTrustEvaluationTests {
 
 /// One signer of an `auth_data`.
 private struct TrustSigner {
-    /// Its key.
     let key: Ed25519PrivateKey
     /// The identifier of its key ID (`ed25519:<id>`).
     let id: String
@@ -155,7 +154,6 @@ private struct TrustSigner {
 
 /// A bound store with alice's identity, a cross-signed and an uncross-signed device of hers, and a backup key.
 private struct TrustFixture {
-    /// The store.
     let bound: BoundStore
     /// Alice's identity.
     let identity: UnitCrossSigning
@@ -165,7 +163,6 @@ private struct TrustFixture {
     let untrustedDevice: OlmAccountSecrets
     /// The backup key.
     let key: BackupPrivateKey
-    /// This device.
     let own: OwnDevice
 
     /// The fixture with everything installed; with `trustedDeviceForgedBy` the "trusted" device's cross-signature is

@@ -365,7 +365,6 @@ package enum AttachmentPreparationFailure: Error, Sendable, Equatable {
         }
     }
 
-    /// The preparation failure of a staging failure.
     package init(_ failure: StagingFailure) {
         switch failure {
         case .cipher: self = .cipher
@@ -379,7 +378,6 @@ package enum AttachmentPreparationFailure: Error, Sendable, Equatable {
 /// A source opened for ImageIO: the user's file by URL, staged ciphertext through a decrypting provider after its hash
 /// matched.
 private struct OpenedSource {
-    /// The source.
     let source: PreparationSource
     /// ImageIO's view of the plaintext.
     let imageSource: CGImageSource
@@ -449,7 +447,6 @@ private struct OpenedSource {
 
 /// A picture written for sending, before its check.
 private struct Candidate {
-    /// Its staged file.
     let staged: StagedCiphertext
     /// Whether that file is the preparation's own source (an agent's staged original), which only its owner deletes.
     let isSource: Bool
@@ -463,7 +460,6 @@ private struct StagedPlaintext: JSONByteSource {
     /// The plaintext's length.
     var byteCount: Int { reader.byteCount }
 
-    /// The plaintext of `range`.
     func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
         do {
             return try reader.plaintext(range)
@@ -475,7 +471,6 @@ private struct StagedPlaintext: JSONByteSource {
 
 /// How an opened source's plaintext is read directly.
 private enum StagedReader {
-    /// The user's file.
     case plaintextFile(URL)
     /// Staged ciphertext, decrypted by range.
     case ciphertext(AttachmentRangeReader)

@@ -9,10 +9,8 @@ enum ConformanceCorpus {
         .deletingLastPathComponent()
         .appending(path: "Fixtures", directoryHint: .isDirectory)
 
-    /// The tokenizer tests' folder.
     static let tokenizerFolder = fixtures.appending(path: "html5lib-tokenizer", directoryHint: .isDirectory)
 
-    /// The tree construction tests' folder.
     static let treeFolder = fixtures.appending(path: "wpt-tree-construction", directoryHint: .isDirectory)
 
     /// The known outcome of every case that is not an exact match, one line per case.
@@ -41,9 +39,7 @@ enum ConformanceCorpus {
 enum ConformanceToken: Hashable, CustomStringConvertible {
     /// A start tag with its attributes, the first of duplicate names kept.
     case startTag(String, [String: String])
-    /// An end tag.
     case endTag(String)
-    /// Text.
     case text(String)
 
     var description: String {
@@ -220,11 +216,9 @@ struct TreeCase: Sendable {
 indirect enum RawNode: Sendable, Equatable {
     /// An element: its namespace prefix (`svg`, `math`) or nil for HTML, its name, attributes and children.
     case element(namespace: String?, name: String, attributes: [String: String], children: [RawNode])
-    /// Text.
     case text(String)
     /// A comment, a doctype or a processing instruction.
     case other
-    /// A template's contents.
     case templateContents([RawNode])
 
     /// The nodes of a `#document` dump: one `| `-prefixed line per node, two spaces of indent per level, text

@@ -28,7 +28,6 @@ package final class SearchPageModel: Observable {
     package let calendar: Calendar
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The page tasks.
     private let tasks: ModelTasks
     private var firstPageTask: ModelTask?
     /// The newest search's sequence.
@@ -36,13 +35,9 @@ package final class SearchPageModel: Observable {
     /// A commit during a page read needs one more snapshot once those rows are in place.
     private var indexChanged = false
     private var readingIndex: UInt64?
-    /// The text.
     private var storedText = SearchFilterText("")
-    /// The kind.
     private var storedKind = SearchResultKind.messages
-    /// The sort.
     private var storedSort = SearchPageSort.relevance
-    /// What the page shows.
     private var storedState = SearchPageState.idle
     /// What was searched.
     private var storedCoverage = SearchCoverageFacts.complete
@@ -98,7 +93,6 @@ package final class SearchPageModel: Observable {
         return storedSort
     }
 
-    /// What the page shows.
     package var state: SearchPageState {
         registrar.access(self, keyPath: \.state)
         return storedState
@@ -304,7 +298,6 @@ package final class SearchPageModel: Observable {
         }
     }
 
-    /// The modifiers of dates.
     private static let dateModifiers: [SearchModifier] = [.before, .after, .on, .during]
 
     /// The clause `preset` writes today; none for Any Time.
@@ -751,7 +744,6 @@ package enum SearchPageState {
     case idle
     /// The first page of this request is on its way; the counts already known for the same text stay.
     case loading(SearchPageRequest, counts: [SearchResultKind: SearchCount])
-    /// A page is shown.
     case shown(SearchPageShown)
     /// The index could not answer this request (Try Again).
     case failed(SearchPageRequest)

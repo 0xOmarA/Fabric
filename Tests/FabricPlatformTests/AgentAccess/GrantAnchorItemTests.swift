@@ -10,14 +10,12 @@ import Testing
 /// next to current; a foreign value reads as unreadable; deleting removes the item. The writer's changes are what the
 /// agent's reader reads.
 struct GrantAnchorItemTests {
-    /// Alice's account.
     private static let alice = try! AccountKey("11111111111111111111111111111111")
     /// Two MACs.
     private static let first = try! AccessMAC(bytes: Array(repeating: 1, count: 32))
     /// The second.
     private static let second = try! AccessMAC(bytes: Array(repeating: 2, count: 32))
 
-    /// The item's name.
     private static let item = KeychainNamespace.testRun("anchor").grantAnchorItem
 
     /// Stage, promote and stage again: the entry moves next to current and keeps current while the next is staged.
@@ -62,7 +60,6 @@ struct GrantAnchorItemTests {
 
 /// A Keychain in memory, or one whose every call answers `failing`.
 private final class DictionaryItems: KeychainBackend {
-    /// The items' values.
     private let items = Mutex<[KeychainItemName: [UInt8]]>([:])
     /// The status every call answers, when set.
     private let failing: KeychainStatus?
@@ -83,7 +80,6 @@ private final class DictionaryItems: KeychainBackend {
         return .found(SecretBytes(value))
     }
 
-    /// Adds.
     func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
         if let failing {
             return failing
@@ -98,7 +94,6 @@ private final class DictionaryItems: KeychainBackend {
         }
     }
 
-    /// Updates.
     func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
         if let failing {
             return failing
@@ -113,7 +108,6 @@ private final class DictionaryItems: KeychainBackend {
         }
     }
 
-    /// Deletes.
     func delete(_ item: KeychainItemName) -> KeychainStatus {
         if let failing {
             return failing

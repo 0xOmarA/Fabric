@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LateMentionNameTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!latemention:example.org")
     /// The person mentioned, whom the Mac knows nothing of.
     nonisolated static let erin = try! UserId("@erin:example.org")

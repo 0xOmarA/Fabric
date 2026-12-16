@@ -26,12 +26,10 @@ struct GatedSendKind: IntentKind {
     /// The freezes that committed or were attempted.
     let freezes: StepCounter
 
-    /// As `SendKind`.
     func placement(of step: SendStep) -> StepPlacement {
         send.placement(of: step)
     }
 
-    /// As `SendKind`.
     func lane(for payload: SendPayload) -> Lane {
         send.lane(for: payload)
     }
@@ -46,36 +44,30 @@ struct GatedSendKind: IntentKind {
         return try send.runLocal(step, payload, in: &txn)
     }
 
-    /// As `SendKind`.
     func runRemote(_ step: SendStep, _ payload: SendPayload, trace: TraceID) async throws(RemoteFailure) -> String {
         try await send.runRemote(step, payload, trace: trace)
     }
 
-    /// As `SendKind`.
     func record(_ step: SendStep, _ response: String, _ payload: SendPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<SendStep, SendPayload>
     {
         try send.record(step, response, payload, in: &txn)
     }
 
-    /// As `SendKind`.
     func interpret(_ rejection: ErrorCode, at step: SendStep) -> RejectionMeaning {
         send.interpret(rejection, at: step)
     }
 
-    /// As `SendKind`.
     func verify(_ step: SendStep, _ payload: SendPayload, trace: TraceID) async -> VerificationOutcome<String> {
         await send.verify(step, payload, trace: trace)
     }
 
-    /// As `SendKind`.
     func isObserved(_ step: SendStep, _ payload: SendPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
         try send.isObserved(step, payload, in: snapshot)
     }
 
-    /// As `SendKind`.
     func resumption(of step: SendStep) -> Resumption<SendStep> {
         send.resumption(of: step)
     }
@@ -168,13 +160,11 @@ final class ReadinessGate: Sendable {
 private enum GateState {
     /// Closed, with these callers waiting by arrival ticket, and the next ticket.
     case closed(waiters: [Int: TrackedResumer<Void, Never>], next: Int)
-    /// Open.
     case open
 }
 
 /// A count a kind's steps bump, read by the test.
 final class StepCounter: Sendable {
-    /// The count.
     private let count = Mutex(0)
 
     /// The count now.

@@ -128,11 +128,9 @@ struct SearchFileRealFileTests {
 struct RealSearchFile {
     /// The store, its writer holding the parts' stage.
     let store: SearchStore
-    /// The opened search file.
     let opened: SearchFileOpening.Opened
     /// The writer's connection, `search` attached for writing.
     let connection: SearchFileConnection
-    /// The live index.
     let live: SearchFileLiveIndex
     /// The analyser, the reader's stand-in.
     let analyzer = StandInAnalyzer()
@@ -227,7 +225,6 @@ enum RealFileProbe: StoreQuery, SearchFileStatement {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .records: "SELECT count(*) FROM search.search_record"

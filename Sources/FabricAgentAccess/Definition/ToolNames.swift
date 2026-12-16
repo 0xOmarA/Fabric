@@ -40,7 +40,6 @@ package struct ToolDescription: Sendable, Hashable, ExpressibleByStringLiteral {
     /// The longest description the catalog accepts.
     package static let maximumCharacters = 1_200
 
-    /// The text.
     package let text: String
 
     /// A description from a literal.
@@ -74,6 +73,5 @@ package enum LatencyClass: String, Sendable, Hashable, CaseIterable {
     case homeserverRead
     /// A command up to its arrival in the inbox.
     case commandToInbox
-    /// A wait.
     case wait
 }

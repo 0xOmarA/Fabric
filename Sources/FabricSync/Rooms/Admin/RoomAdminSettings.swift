@@ -154,7 +154,6 @@ package struct PolicyServerNaming: Sendable, Equatable {
     /// Whether it is in use.
     package let usage: PolicyServerUsage
 
-    /// A naming of its parts.
     package init(server: ServerName, ed25519Key: String, usage: PolicyServerUsage) {
         self.server = server
         self.ed25519Key = ed25519Key
@@ -162,7 +161,6 @@ package struct PolicyServerNaming: Sendable, Equatable {
     }
 }
 
-/// Whether a named policy server is in use.
 package enum PolicyServerUsage: Sendable, Equatable {
     /// A user of the server has joined the room.
     case inUse

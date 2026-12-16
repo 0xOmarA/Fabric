@@ -8,7 +8,6 @@ import Testing
 /// dismissed by the user, then removed it. The delivered list reports such an add until the center lists it, for at
 /// most `UnlistedAdds.grace`.
 struct UnlistedAddsTests {
-    /// Notification `n`.
     static func entry(_ n: Int) throws -> DeliveredNotification {
         DeliveredNotification(identifier: try NotificationIdentifier("fab1.unlisted.\(n)"), marker: .plain)
     }

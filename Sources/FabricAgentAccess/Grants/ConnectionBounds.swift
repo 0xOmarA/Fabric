@@ -28,7 +28,6 @@ package actor ConnectionBounds {
     private let grants: any GrantDirectory
     /// The slot of every served connection, by its number in this process.
     private var slots: [Int: Slot] = [:]
-    /// Connections per client.
     private var perClient: [ClientKey: Int] = [:]
     /// Connections whose client was not approved when they opened.
     private var unapproved = 0
@@ -85,14 +84,12 @@ package actor ConnectionBounds {
 
 /// What `ConnectionBounds` holds (12.2), for the bounds' tests: nothing is kept for a connection that ended.
 package struct ConnectionCounts: Sendable, Hashable {
-    /// Connections served.
     package let served: Int
     /// Of them, the ones counted as unapproved.
     package let unapproved: Int
     /// Clients with at least one connection.
     package let clients: Int
 
-    /// Counts.
     package init(served: Int, unapproved: Int, clients: Int) {
         self.served = served
         self.unapproved = unapproved

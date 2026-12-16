@@ -21,7 +21,6 @@ package enum ApprovalEvent: String, Sendable, Hashable, CaseIterable {
 
 /// One observed event: the client, the event and the accounts it concerns.
 package struct ObservedApproval: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
     /// What happened.
     package let event: ApprovalEvent
@@ -30,7 +29,6 @@ package struct ObservedApproval: Sendable, Hashable {
     /// The client's access after it, while it holds a grant: the widest scope of its grants.
     package let scope: AccessScope?
 
-    /// An event of its parts.
     init(client: ClientKey, event: ApprovalEvent, accounts: Set<AccountKey>, scope: AccessScope? = nil) {
         self.client = client
         self.event = event
@@ -122,7 +120,6 @@ package actor ApprovalEventRecorder {
         return await anyTime()
     }
 
-    /// The approvals of a verified set.
     private static func states(of set: VerifiedGrantSet) -> [ClientKey: ClientApprovalState] {
         var states: [ClientKey: ClientApprovalState] = [:]
         for (key, record) in set.clients {
@@ -202,7 +199,6 @@ package actor ApprovalEventRecorder {
 
 /// One client's approval as a verified reading shows it.
 enum ClientApprovalState: Sendable, Hashable {
-    /// Approved with these grants.
     case approved([AccountKey: GrantShape])
     /// Denied.
     case denied
@@ -210,7 +206,6 @@ enum ClientApprovalState: Sendable, Hashable {
 
 /// What an approval event compares of one grant.
 struct GrantShape: Sendable, Hashable {
-    /// The scope.
     let scope: AccessScope
     /// The consented classes.
     let classes: Set<ActionClass>

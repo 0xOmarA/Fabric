@@ -27,12 +27,10 @@ enum SyntheticSync {
         return #""\#(id)":{\#(summary)"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(timeline.joined(separator: ","))],"limited":\#(limited),"prev_batch":"p_\#(id)"}}"#
     }
 
-    /// A state event.
     static func state(_ id: String, type: String, key: String, sender: String, content: String) -> String {
         #"{"event_id":"\#(id)","type":"\#(type)","state_key":"\#(key)","sender":"\#(sender)","origin_server_ts":1000,"content":\#(content)}"#
     }
 
-    /// A message event.
     static func message(_ id: String, sender: String, body: String, ts: Int = 2_000) -> String {
         #"{"event_id":"\#(id)","type":"m.room.message","sender":"\#(sender)","origin_server_ts":\#(ts),"content":{"msgtype":"m.text","body":"\#(body)"}}"#
     }
@@ -62,7 +60,6 @@ enum SyntheticSync {
         }
     }
 
-    /// The account's own join of `room`.
     static func ownJoin(of room: String, user: String) -> String {
         let tag = room.replacingOccurrences(of: "!", with: "").replacingOccurrences(of: ":", with: "_")
         return state("$own_\(tag)", type: "m.room.member", key: user, sender: user, content: #"{"membership":"join"}"#)

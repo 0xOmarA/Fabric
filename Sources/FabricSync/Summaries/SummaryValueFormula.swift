@@ -4,7 +4,6 @@ internal import FabricStore
 /// Assembles a room's summary row from its description, latest item and activity key, and the degraded row of
 /// a room whose inputs are damaged (DC 10.1, C88).
 enum SummaryValueFormula {
-    /// The row of `room`.
     static func value<Store: SummaryReading & ~Copyable>(
         _ room: SummaryRoom, names: MemberNameSource, latest: LatestResolution, activity: ActivityKey, in store: borrowing Store
     ) throws(StoreFailure) -> SummaryRowValue {
@@ -90,7 +89,6 @@ enum SummaryDigest {
         return digester.finish()
     }
 
-    /// Adds the latest item.
     private static func add(_ latest: LatestItem, to digester: inout ProjectionDigester) {
         digester.add(latest.kind.rawValue)
         switch latest {

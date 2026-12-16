@@ -12,7 +12,6 @@ package enum FixtureRegistrations {
     /// which the fixture composition records as opening custom-scheme URLs (`InteractionQuirks`, 7.4).
     package static let claudeCodeIdentity = "com.anthropic.claude-code"
 
-    /// The additions of `--registrations fixtures`.
     package static let additions = RegistrationAdditions(
         name: "fixtures", accessKinds: accessKinds,
         kinds: { registry, lease throws(IntentRegistrationError) in

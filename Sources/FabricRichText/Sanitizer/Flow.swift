@@ -2,7 +2,6 @@ internal import FabricCore
 
 /// Content in document order before it is grouped into blocks: inline runs become paragraphs.
 enum FlowItem: Sendable, Hashable {
-    /// Inline content.
     case inline(RichInline)
     /// A complete block.
     case block(RichBlock)

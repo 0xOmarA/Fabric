@@ -66,7 +66,6 @@ enum FirstKeyUpload: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The listener answers it 500 without forwarding it, once; the owner's retry reaches the server.
     case failsOnce
 
-    /// The path of a key upload.
     static let path = "/_matrix/client/v3/keys/upload"
 
     /// Arms the failure, if any, at `listener` before the owner signs in.

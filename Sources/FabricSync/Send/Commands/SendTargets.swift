@@ -183,6 +183,5 @@ extension OutgoingKind {
         return kind
     }
 
-    /// The code as JSON.
     var json: JSONValue { .number(JSONNumber(rawValue)) }
 }

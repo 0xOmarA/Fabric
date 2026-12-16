@@ -7,20 +7,14 @@ package import FabricWork
 /// 11): the composer submits it on its first committed keystroke, every 20 s while the user keeps typing, and with
 /// the stop on send or clear. The import keeps only the newest state per room, so a burst of commands queued while
 /// the owner was busy or offline sends one request.
-///
-/// ```swift
-/// let command = try Command(SetTypingCommand(room: room, typing: .typing), lane: .independent, origin: .ui)
-/// ```
 package struct SetTypingCommand: CommandPayload {
     /// `sync.setTyping`.
     package static let kind = CommandKindID("sync.setTyping")
 
     /// The room the user types in.
     package let room: RoomId
-    /// Whether the user is typing.
     package let typing: OwnTyping
 
-    /// A command from its parts.
     package init(room: RoomId, typing: OwnTyping) {
         self.room = room
         self.typing = typing

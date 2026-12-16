@@ -133,7 +133,6 @@ struct FixtureNumbersToolTests {
 /// One `tools/list` response line as the server wrote it: how many tools it lists and whether it carries a
 /// `nextCursor`.
 struct ListedPage: Sendable, Equatable {
-    /// The tools on the page.
     let tools: Int
     /// Whether a next page follows.
     let hasCursor: Bool

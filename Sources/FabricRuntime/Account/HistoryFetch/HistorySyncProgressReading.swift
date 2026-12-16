@@ -92,7 +92,6 @@ package struct ConversationFacts: Sendable {
     let created: Int64?
     /// Its latest activity, if known.
     let latest: Int64?
-    /// Whether a page of it is in flight.
     let inFlight: Bool
     /// The sync's failure of it in this process, if it failed six times in a row.
     let failed: HistorySyncFailure?
@@ -114,7 +113,6 @@ package struct ConversationFacts: Sendable {
         self.threadsPending = threadsPending
     }
 
-    /// Its progress.
     package func progress(of room: RoomId) -> ConversationSyncProgress {
         let covered: ServerInstant?
         switch searched {
@@ -177,7 +175,6 @@ package struct ConversationFacts: Sendable {
 struct JoinedConversationRow: SQLRowDecodable, Sendable {
     /// The room's integer.
     let nid: Int64
-    /// The room ID.
     let room: String
     /// `room_summary.bump_ts`.
     let latest: Int64?

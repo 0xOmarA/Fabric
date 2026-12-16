@@ -32,7 +32,6 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
     /// Writes of check-guarded patches that a read-back found overwritten, each sending the operation back to
     /// its check (at most five, DC 13.2's bound).
     var overwriteRounds: Int64 = 0
-    /// Backup facts.
     var backup = BackupFacts()
     /// The end compensation leads to.
     var pendingEnd: IdentityOperationEnd?
@@ -125,7 +124,6 @@ struct GeneratedIdentity: Sendable, Equatable, JSONCodable {
     /// The `POST /keys/device_signing/upload` body without `auth`.
     let upload: JSONObject
 
-    /// An identity from its parts.
     init(master: String, selfSigning: String, userSigning: String, upload: JSONObject) {
         self.master = master
         self.selfSigning = selfSigning
@@ -149,7 +147,6 @@ struct GeneratedIdentity: Sendable, Equatable, JSONCodable {
 
 /// A new secret-storage key's ID and the description written for it.
 struct NewKeyFacts: Sendable, Equatable, JSONCodable {
-    /// The key ID.
     let id: SecretStorageKeyId
     /// The `m.secret_storage.key.<id>` content.
     let description: JSONObject

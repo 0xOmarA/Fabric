@@ -125,9 +125,7 @@ extension AccountRuntime {
 
 /// One lease as the census reports it.
 package struct LeaseRecord: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
-    /// The lease's generation.
     package let generation: OwnershipGeneration
     /// Whether the lease still runs.
     package let standing: LeaseStanding
@@ -145,9 +143,7 @@ package enum LeaseStanding: Sendable, Equatable {
 
 /// One lease the census watches.
 struct CensusLease: Sendable {
-    /// The account.
     let account: AccountKey
-    /// The lease's generation.
     let generation: OwnershipGeneration
     /// Its components, held weakly.
     let components: [CensusComponent]

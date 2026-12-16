@@ -106,7 +106,6 @@ extension ComposerTextView {
         layout.invalidateLayout(for: range)
     }
 
-    /// Whether `line` is a code block's.
     private static func isCode(_ line: ComposerBlockLine) -> Bool {
         line.paragraph?.block.isSameKind(as: .codeBlock(.unspecified)) == true
     }

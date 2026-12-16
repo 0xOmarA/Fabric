@@ -60,7 +60,6 @@ private enum FileIntakeCode: Int64 {
     /// It takes none.
     case noFiles = 2
 
-    /// The code of `intake`.
     init(_ intake: FileIntake) {
         switch intake {
         case .takesFiles: self = .takesFiles

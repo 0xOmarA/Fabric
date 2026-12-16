@@ -381,7 +381,6 @@ struct SettingsColumn<Content: View>: View {
         self.content = content()
     }
 
-    /// The column.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).padding(.leading, 32).frame(height: 52)

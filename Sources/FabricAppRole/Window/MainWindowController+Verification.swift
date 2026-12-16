@@ -220,7 +220,6 @@ extension MainWindowController {
 
 /// The verification sheet the window shows.
 package enum VerificationSheetPresence {
-    /// None.
     case none
     /// The sheet of this model, in this window, registered with the scope of its flow's account.
     case shown(VerificationSheetModel, NSWindow, AccountPresentation)

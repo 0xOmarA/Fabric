@@ -13,7 +13,6 @@ struct OwnOtherDevice: Sendable {
     /// The account's secrets (the signing key signs the device keys).
     let secrets: OlmAccountSecrets
 
-    /// A new device `device` of `user` in `oracle`.
     static func create(_ oracle: Vodozemac, user: UserId, device: DeviceId) async throws -> OwnOtherDevice {
         let secrets = try OlmAccountSecrets.generate()
         let twin = try await oracle.twinAccount(of: secrets, oneTimeKeys: [])
@@ -53,14 +52,12 @@ struct OwnOtherDevice: Sendable {
 
 /// An account's cross-signing identity: a master key and a self-signing key it signed.
 struct CrossSigningIdentity: Sendable {
-    /// The user.
     let user: UserId
     /// The master key.
     let master: Ed25519PrivateKey
     /// The self-signing key.
     let selfSigning: Ed25519PrivateKey
 
-    /// A new identity of `user`.
     static func create(for user: UserId) throws -> CrossSigningIdentity {
         CrossSigningIdentity(user: user, master: try Ed25519PrivateKey.generate(), selfSigning: try Ed25519PrivateKey.generate())
     }

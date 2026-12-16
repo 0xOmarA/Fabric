@@ -14,7 +14,6 @@ package struct JSONDecodingError: Error, Sendable, Equatable {
         self.failure = failure
     }
 
-    /// An error at a path.
     package init(path: [JSONPathComponent], failure: JSONDecodingFailure) {
         self.path = path
         self.failure = failure
@@ -61,7 +60,6 @@ package struct JSONConstraintViolation: Sendable, Hashable {
     /// The stable dotted name of the rule.
     package let rule: String
 
-    /// A violation of `rule`.
     package init(rule: String) {
         self.rule = rule
     }

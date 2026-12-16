@@ -66,13 +66,10 @@ enum SentPreviewLine {
 
     /// The looks an inline carries from the styles around it.
     private struct Style {
-        /// Bold.
         var bold = false
-        /// Italic.
         var italic = false
         /// Struck through.
         var struck = false
-        /// Underlined.
         var underlined = false
         /// Inline code.
         var code = false
@@ -82,9 +79,7 @@ enum SentPreviewLine {
     private struct Writer {
         /// The pills' names.
         let names: any MentionNameLookup
-        /// The row's font.
         let font: NSFont
-        /// The row's colour.
         let colour: NSColor
         /// The text so far.
         let output = NSMutableAttributedString()
@@ -175,7 +170,6 @@ enum SentPreviewLine {
             }
         }
 
-        /// Appends `text` in `style`.
         mutating func append(_ text: String, style: Style) {
             guard !text.isEmpty else { return }
             var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: colour, .font: font]

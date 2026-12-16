@@ -103,13 +103,10 @@ extension AgentStatusStore {
 
 /// One `access_step` row (agent access 4.3).
 package struct AccessStepRow: Sendable, Hashable {
-    /// The step.
     package let id: StepID
-    /// The client that made it.
     package let client: ClientKey
     /// The account it acts on.
     package let account: AccountKey
-    /// The step's kind.
     package let kind: StepKindName
     /// The tool whose call made it.
     package let tool: CommandTag
@@ -124,7 +121,6 @@ package struct AccessStepRow: Sendable, Hashable {
     /// When the step expires, on the account's homeserver clock.
     package let expiresAt: ServerInstant
 
-    /// A row from its parts.
     package init(
         id: StepID, client: ClientKey, account: AccountKey, kind: StepKindName, tool: CommandTag, arguments: ArgumentDigest, command: CommandID,
         state: StepState, body: SealedStepBody, expiresAt: ServerInstant
@@ -150,7 +146,6 @@ package struct AccessStepRow: Sendable, Hashable {
 
 /// A step body as sealed: opaque bytes the agent writes and the app's step sheet opens (agent access 4.3, 4.7).
 package struct SealedStepBody: Sendable, Hashable {
-    /// The sealed bytes.
     package let bytes: [UInt8]
 
     /// Wraps sealed bytes.
@@ -235,10 +230,8 @@ enum AccessStepQuery: StoreQuery, AgentStatement {
 
     /// The key.
     typealias Bindings = [UInt8]
-    /// The row.
     typealias Row = AccessStepStoredRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .byID:

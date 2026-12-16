@@ -17,7 +17,6 @@ import Testing
 struct PhoneSignInTests {
     /// The account the scripted completion would create.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// The password server.
     nonisolated private static let passwordServer = AuthFixtures.legacyProfile([LoginFlow(type: .password)])
     /// A Mac set to the United States.
     nonisolated private static let unitedStates = PhoneRegion(code: "US")
@@ -160,6 +159,5 @@ struct PhoneSignInTests {
 private struct PhoneHarness {
     /// The sheet.
     let model: SignInModel
-    /// The backend.
     let backend: ScriptedSignInBackend
 }

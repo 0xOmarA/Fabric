@@ -12,7 +12,6 @@ internal import os
 /// `access_seq` is a counter, not a clock, so LRU order needs no wall time. Not `Sendable`: the cache actor
 /// owns its one connection.
 final class MediaIndex {
-    /// The connection.
     private let connection: SQLiteConnection
     /// The next access sequence number to hand out.
     private(set) var nextSequence: Int64
@@ -259,7 +258,6 @@ final class MediaIndex {
 struct IndexedEntry: Sendable, Equatable {
     /// The resource's digest.
     let key: MediaKeyDigest
-    /// Its pool.
     let pool: CachePool
     /// The file's size.
     let bytes: Int64

@@ -61,10 +61,8 @@ struct LeaseThreadListDecryptionTests {
 /// A shared-history room Alice and Bob joined, and the thread-list page of it: Bob's root encrypted by a Megolm session
 /// Alice never received, with Bob's plaintext reply bundled in its `unsigned.m.relations`.
 private struct ThreadListHistory: Sendable {
-    /// Bob.
     static let bob = try! UserId("@bob:fabric.test")
 
-    /// The room.
     let room: RoomId
     /// The account's user.
     let owner: UserId
@@ -190,7 +188,6 @@ private enum RootPlacement: Sendable, Equatable {
 
 /// Counts a root's `event` rows and `timeline_item` rows.
 private enum RootRowProbe: StoreQuery, SyncStatement {
-    /// Its `event` rows.
     case events
     /// The timeline items that place it.
     case items
@@ -200,7 +197,6 @@ private enum RootRowProbe: StoreQuery, SyncStatement {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .events: "SELECT count(*) FROM event WHERE event_nid = ?1"
@@ -211,7 +207,6 @@ private enum RootRowProbe: StoreQuery, SyncStatement {
 
 /// A homeserver that answers every `/threads` request with one scripted page and refuses everything else.
 private final class ThreadListServer: SingleAttemptRequestSender {
-    /// The page.
     private let page: JSONValue
     /// The `/threads` requests answered.
     private let answered = Mutex(0)

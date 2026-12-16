@@ -8,9 +8,7 @@ internal import os
 /// removal, a report): it belongs to that conversation of its account.
 @MainActor
 struct ConversationPrompt {
-    /// The conversation it is about.
     let room: RoomId
-    /// Its account.
     let account: AccountKey
     /// Whether the open details of the conversation keep it too (a person's removal asked from a space's details).
     let details: Bool

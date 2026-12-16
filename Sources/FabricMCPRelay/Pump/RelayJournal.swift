@@ -6,7 +6,6 @@ package import Foundation
 package struct RelayJournal: Sendable {
     /// One inbound line forwarded or held but not yet acknowledged.
     package struct Unacknowledged: Sendable, Hashable {
-        /// The line.
         package let seq: LineSequence
         /// Its bytes so far, or none once it outgrew what may be kept.
         package var kept: Kept
@@ -24,7 +23,6 @@ package struct RelayJournal: Sendable {
 
     /// One retained line.
     package struct Retained: Sendable, Hashable {
-        /// The line.
         package let seq: LineSequence
         /// Its bytes, as the agent sent them back.
         package let bytes: Data

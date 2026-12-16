@@ -30,10 +30,6 @@ internal import os
 /// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by
 /// `bound`, while the main thread serves the main queue; blocking the main thread for it, as the role once did,
 /// deadlocked every run.
-///
-/// ```swift
-/// let status = await SelfTest.media.run(recording: recording, time: time)
-/// ```
 enum SelfTest: Sendable {
     /// ES-S2.
     case webrtc

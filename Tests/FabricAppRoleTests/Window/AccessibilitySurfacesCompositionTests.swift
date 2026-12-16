@@ -54,7 +54,6 @@ struct SurfaceSweep {
     /// The surfaces that had no window.
     private(set) var missing: [String] = []
 
-    /// Audits `window` as the surface `name`.
     mutating func audit(_ name: String, _ window: NSWindow?) {
         visited.append(name)
         guard let window else {

@@ -75,7 +75,6 @@ enum LargeCatchUpReportRun {
     }
 }
 
-/// What the large catch-up reports.
 struct LargeCatchUpReport: Sendable {
     /// The agent's lifetime maximum footprint through the catch-up, in bytes.
     let peakFootprint: Int64

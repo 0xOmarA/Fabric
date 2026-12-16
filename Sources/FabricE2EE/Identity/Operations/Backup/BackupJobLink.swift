@@ -28,7 +28,6 @@ package protocol BackupVersionRecording: Sendable {
 package struct AdoptedBackupVersion: Sendable, Equatable {
     /// The version.
     package let version: BackupVersionID
-    /// Its auth data.
     package let authData: JSONObject
 }
 

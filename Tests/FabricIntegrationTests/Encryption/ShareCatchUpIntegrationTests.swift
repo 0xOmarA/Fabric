@@ -305,15 +305,12 @@ struct ShareCatchUpIntegrationTests {
 
 /// Bob's devices and the room.
 private struct People: Sendable {
-    /// Bob.
     let bob: UserId
     /// His laptop, signed.
     let laptop: NioPeer
     /// His phone, unsigned.
     let phone: NioPeer
-    /// The phone's device ID.
     let phoneDevice: DeviceId
-    /// The room.
     let room: RoomId
 
     /// Stops both peers.

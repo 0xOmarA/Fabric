@@ -19,7 +19,6 @@ package struct SendToDevicePayload: IntentPayload {
     /// Whether the request is frozen.
     package let stage: ToDeviceStage
 
-    /// A payload from its parts.
     package init(batch: IntentID, trace: TraceID, message: ToDeviceMessage, stage: ToDeviceStage) {
         self.batch = batch
         self.trace = trace
@@ -100,14 +99,10 @@ package enum ToDeviceMessage: Sendable, Hashable, JSONCodable {
 
 /// One plaintext to-device event for one device, or for every device of a user.
 package struct PlaintextToDevice: Sendable, Hashable, JSONCodable {
-    /// The user.
     package let user: UserId
-    /// The device.
     package let target: DeviceTarget
-    /// The event content.
     package let content: JSONValue
 
-    /// A message from its parts.
     package init(user: UserId, target: DeviceTarget, content: JSONValue) {
         self.user = user
         self.target = target
@@ -146,7 +141,6 @@ package enum DeviceTarget: Sendable, Hashable {
         self = .device(device)
     }
 
-    /// The wire form.
     var wire: String {
         switch self {
         case .device(let device): device.rawValue
@@ -174,7 +168,6 @@ package struct FrozenToDevice: Sendable, Hashable, JSONCodable {
     /// The custody watermark the request waits for when it carries Olm output.
     package let output: OutputWatermark
 
-    /// A frozen request from its parts.
     package init(eventType: EventType, transaction: TransactionId, body: JSONValue, output: OutputWatermark) {
         self.eventType = eventType
         self.transaction = transaction

@@ -8,10 +8,6 @@ internal import FabricStrings
 
 /// The sentences of the room forms: create room, invite, room settings, directory, space explorer and report
 /// (ES 1.8.1), each chosen by an exhaustive switch over the form's typed state.
-///
-/// ```swift
-/// Text(RoomCopy.problem(.addressMissing))
-/// ```
 nonisolated package enum RoomCopy {
     /// Common: the cancel button.
     package static let cancel = "Cancel"
@@ -27,15 +23,12 @@ nonisolated package enum RoomCopy {
     // MARK: Create room
     /// Label of the name field.
     package static let nameField = "Name"
-    /// Label of the topic field.
     package static let topicField = "Topic (optional)"
     /// The private choice.
     package static let privateRoom = "Invited people only"
     /// The public choice.
     package static let publicRoom = "Anyone, listed in the directory"
-    /// Label of the address field.
     package static let addressField = "Address"
-    /// The create button.
     package static let createButton = "Create"
     /// Progress text while the room is created.
     package static let creating = "Creating the room…"
@@ -73,9 +66,7 @@ nonisolated package enum RoomCopy {
 
     // MARK: Invite
 
-    /// Title of the invite form.
     package static let inviteTitle = "Invite People"
-    /// Label of the people field.
     package static let peopleField = "Matrix IDs, separated by commas or spaces"
 
     /// The label of one suggested person: the display name and the Matrix ID, or the ID alone.
@@ -142,14 +133,11 @@ nonisolated package enum RoomCopy {
 
     // MARK: Room settings
 
-    /// Title of the room settings form.
     package static let settingsTitle = "Room Settings"
-    /// The save button.
     package static let saveButton = "Save"
     /// A read-only switch that is off.
     package static let settingOff = "Off"
 
-    /// The label of a join rule.
     package static func joinRule(_ rule: RoomJoinRule) -> String {
         switch rule {
         case .invite: "Invited people only"
@@ -182,7 +170,6 @@ nonisolated package enum RoomCopy {
         }
     }
 
-    /// The name of a change.
     private static func change(_ change: RoomSettingChange) -> String {
         switch change {
         case .name: "Name"
@@ -217,13 +204,10 @@ nonisolated package enum RoomCopy {
     }
 
     // MARK: Directory and spaces
-    /// Label of the search field.
     package static let searchField = "Search public rooms"
     /// Label of the server field.
     package static let serverField = "Server (blank for yours)"
-    /// The join button.
     package static let joinButton = "Join"
-    /// Shown for a room joined from the list.
     package static let joined = "Joined"
     /// The knock button of a room whose join rule lets anyone ask (DESIGN [C14]).
     package static let askToJoinButton = "Ask to Join"
@@ -233,12 +217,10 @@ nonisolated package enum RoomCopy {
     package static let needsInvitation = "You need an invitation to join this conversation"
     /// Shown when a `knock_restricted` room refused the restricted join and the user can still ask to join.
     package static let knockOffered = "You can't join this conversation directly, but you can ask to join."
-    /// The more button.
     package static let moreButton = "Show More"
     /// Shown when nothing matches.
     package static let nothingFound = "No public rooms found."
 
-    /// The member count of a room.
     package static func members(_ count: Int) -> String {
         count == 1 ? "1 member" : "\(count) members"
     }
@@ -286,7 +268,6 @@ nonisolated package enum RoomCopy {
 
     // MARK: Report
 
-    /// Label of the reason field.
     package static let reasonField = "Reason (Optional)"
     /// The message report's question above its reasons (C-161).
     package static let reportReasonQuestion = "Why are you reporting this message?"

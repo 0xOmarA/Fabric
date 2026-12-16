@@ -14,7 +14,6 @@ import Foundation
 /// are made with Fabric's own Megolm and delivered as a key-sharing channel delivers them; the interop suite checks the
 /// cryptography against vodozemac, these tests check what the timeline makes of the stored results.
 struct PresentationCrypto: Sendable {
-    /// The store.
     let store: PresentationStore
     /// EI's ingest.
     let ingest: CryptoIngest
@@ -84,7 +83,6 @@ struct PresentationCrypto: Sendable {
 struct SessionCreator: Sendable {
     /// The owner.
     let user: UserId
-    /// The device.
     let device: DeviceId
     /// The device's Olm secrets.
     let secrets: OlmAccountSecrets
@@ -112,14 +110,12 @@ struct SessionCreator: Sendable {
 
 /// A user's cross-signing identity, built and signed here and stored as a `/keys/query` answer would store it.
 struct CrossSigningIdentity: Sendable {
-    /// The user.
     let user: UserId
     /// The master key.
     let master: Ed25519PrivateKey
     /// The self-signing key.
     let selfSigning: Ed25519PrivateKey
 
-    /// A new identity of `user`.
     static func create(for user: UserId) throws -> CrossSigningIdentity {
         CrossSigningIdentity(user: user, master: try Ed25519PrivateKey.generate(), selfSigning: try Ed25519PrivateKey.generate())
     }

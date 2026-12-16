@@ -14,12 +14,10 @@ internal import os
 /// #expect(report.mismatches.isEmpty)
 /// ```
 package struct ProjectionAudit: Sendable {
-    /// The projections to audit.
     private let registry: ProjectionRegistry
     /// The readers the digests are computed on, off the writer.
     private let readers: ReaderPool
 
-    /// An audit of `registry` over `readers`.
     package init(registry: ProjectionRegistry, readers: ReaderPool) {
         self.registry = registry
         self.readers = readers
@@ -76,11 +74,8 @@ package struct ProjectionAuditReport: Sendable, Equatable {
 
 /// One projection scope whose stored rows differ from a rebuild from primary data.
 package struct ProjectionMismatch: Sendable, Hashable {
-    /// The projection.
     package let projection: ProjectionName
-    /// The scope.
     package let scope: DirtyScope
-    /// The digest of the stored rows.
     package let stored: ProjectionDigest
     /// The digest of a rebuild.
     package let rebuilt: ProjectionDigest

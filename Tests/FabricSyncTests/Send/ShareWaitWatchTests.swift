@@ -299,7 +299,6 @@ struct ShareWaitWatchTests {
 
 /// A readiness wait a test started: its task and when it ended.
 private struct StartedWait {
-    /// The wait's task.
     let task: Task<Void, Never>
     /// When it ended.
     let end: WaitEnd

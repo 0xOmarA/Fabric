@@ -15,7 +15,6 @@ import Testing
 /// message keep no row (they were messages, and show as removed).
 @Suite(.scratchDirectory)
 struct RemovedRelationRowTests {
-    /// The room.
     static let room = RoomID.make("removed")
 
     /// After the removal the row holds the type only, pointing at the removal, and a rebuild, a repair and a rebuild from
@@ -118,7 +117,6 @@ struct KeptRelationRow: Sendable, Equatable, SQLRowDecodable {
     /// `order_ts`.
     let time: Int64
 
-    /// A row from its values.
     init(type: Int64, rawType: String, key: String?, normalizedKey: String?, validity: Int64, target: String, time: Int64) {
         self.type = type
         self.rawType = rawType

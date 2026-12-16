@@ -44,7 +44,6 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
     /// status and the JSON answer), never through the app's listener: the app's own request stays the one open exchange
     /// its settle sees, so the app is not taken for at rest while tuwunel is still answering the stand-in.
     private let direct: @Sendable (String, String, JSONValue) async -> (status: Int, body: JSONValue?)
-    /// The state.
     private let state: Mutex<StandInState>
 
     /// The code every validation session accepts.
@@ -361,19 +360,16 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
 struct StandInAddress: Sendable, Hashable {
     /// `email` or `msisdn`.
     let medium: String
-    /// The address.
     let address: String
 }
 
 /// One terms policy of the stand-in, in English.
 struct StandInPolicy: Sendable, Hashable {
-    /// The policy's ID.
     let id: String
     /// Its version.
     let version: String
     /// Its name.
     let name: String
-    /// Its URL.
     let url: String
 }
 
@@ -381,7 +377,6 @@ struct StandInPolicy: Sendable, Hashable {
 struct StandInInvitation: Sendable, Equatable {
     /// The invited address.
     let address: StandInAddress
-    /// The room.
     let room: String
     /// The inviter.
     let sender: String
@@ -391,7 +386,6 @@ struct StandInInvitation: Sendable, Equatable {
     let displayName: String
 }
 
-/// The stand-in's state.
 private struct StandInState: Sendable {
     /// The pepper of every lookup.
     static let pepper = "standinpepper"
@@ -448,7 +442,6 @@ private struct StandInState: Sendable {
         return sid
     }
 
-    /// Submits `code` for `sid`.
     mutating func submit(sid: String, code: String) -> Bool {
         guard var session = sessions[sid], code == IdentityServerStandIn.code else {
             return false
@@ -467,7 +460,6 @@ private struct StandInState: Sendable {
         return true
     }
 
-    /// Stores an invitation of `address` to `room` by `sender`.
     mutating func storeInvite(_ address: StandInAddress, room: String, sender: String) -> StandInInvitation {
         serial += 1
         let local = address.address.split(separator: "@").first.map(String.init) ?? address.address
@@ -480,12 +472,9 @@ private struct StandInState: Sendable {
 
 /// One answer of the stand-in.
 private struct StandInAnswer: Sendable {
-    /// The status.
     let status: Int
-    /// The JSON body.
     let body: JSONValue
 
-    /// An answer of `status` with `body`.
     init(_ status: Int, _ body: JSONValue) {
         self.status = status
         self.body = body
@@ -502,7 +491,6 @@ private struct StandInHandle: TransportHandle {
     /// The answering task.
     let task: Task<Void, Never>?
 
-    /// Cancels it.
     func cancel() {
         task?.cancel()
     }

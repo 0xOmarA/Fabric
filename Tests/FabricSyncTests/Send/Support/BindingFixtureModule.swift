@@ -90,7 +90,6 @@ enum BindingFixtureEdit: StoreStatement {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .danglingUser: "UPDATE identity_binding SET user_nid = (SELECT COALESCE(MAX(user_nid), 0) + 1000 FROM user_ref) WHERE id = 1"

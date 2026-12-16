@@ -28,7 +28,6 @@ package final class SettingsModel: Observable {
     private var storedAccounts: [SettingsAccount] = []
     /// Whether the list of accounts could be read the last time it was asked for.
     private var storedReadable = true
-    /// The sign-out notices.
     private var storedNotices: [SignOutNotice] = []
     /// The account last chosen in the pane list or a pop-up.
     private var storedChosen: AccountKey?
@@ -186,7 +185,6 @@ package final class SettingsModel: Observable {
         show(pane)
     }
 
-    /// Shows `pane`.
     private func show(_ pane: SettingsPane) {
         if case .account(let account, let tab) = pane {
             memory.remember(tab, of: account)
@@ -341,16 +339,13 @@ package final class SettingsModel: Observable {
 /// One signed-in account's row in the pane list (3.24): its key, user ID, display name and access, in the registry's
 /// order. A guest's second line reads "Guest" in place of the user ID.
 nonisolated package struct SettingsAccount: Sendable, Equatable {
-    /// The account.
     package let key: AccountKey
-    /// Its user ID.
     package let userId: UserId
     /// Its display name, when it has one.
     package let displayName: UserText?
     /// Whether it is a full account or a guest.
     package let access: AccountAccess
 
-    /// A row of its parts.
     package init(key: AccountKey, userId: UserId, displayName: UserText?, access: AccountAccess) {
         self.key = key
         self.userId = userId
@@ -409,9 +404,7 @@ nonisolated package enum SettingsFocus: Sendable, Equatable {
 
 /// Whether the Settings window is open.
 package enum SettingsPresence: Equatable {
-    /// Closed.
     case closed
-    /// Open.
     case open
 }
 
@@ -477,7 +470,6 @@ nonisolated package enum SettingsMemoryCode {
         return SettingsPaneKind.allCases.first { self.code(of: $0) == code }.map(SettingsPaneRow.pane)
     }
 
-    /// The code of `tab`.
     package static func code(of tab: AccountSettingsTab) -> String {
         switch tab {
         case .accountInformation: "accountInformation"
@@ -491,7 +483,6 @@ nonisolated package enum SettingsMemoryCode {
         AccountSettingsTab.allCases.first { self.code(of: $0) == code }
     }
 
-    /// The code of a pane of the list.
     private static func code(of kind: SettingsPaneKind) -> String {
         switch kind {
         case .notifications: "notifications"

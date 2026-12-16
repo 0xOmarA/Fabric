@@ -9,9 +9,7 @@ package import FabricStore
 /// let applied = try await sharing.settings().effective
 /// ```
 package struct RoomSharingRepository: AgentRoomReadable {
-    /// The room.
     package let room: VisibleRoom
-    /// The account's readers.
     private let readers: ReaderPool
 
     /// The sharing settings of `room` over `scope`'s readers.

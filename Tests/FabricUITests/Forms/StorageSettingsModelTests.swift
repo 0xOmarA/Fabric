@@ -141,7 +141,6 @@ private final class ScriptedDamagedAccess: DamagedUIStateAccess, Sendable {
         self.salvageGate = salvageGate
     }
 
-    /// The names of the files removed.
     var removed: [String] {
         log.withLock { $0 }
     }

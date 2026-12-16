@@ -70,7 +70,6 @@ struct DocumentFixture {
             feed: feed, kinds: kinds, submitter: submitter, importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: net.clocks.timeSource))
     }
 
-    /// Alice's user ID.
     var alice: UserId { net.alice.userID }
 
     /// Submits `edit` as the UI does, imports it, and returns its intent.
@@ -160,9 +159,7 @@ struct DocumentFixture {
 
 /// An intent engine running in a task, stopped by cancelling it as a killed owner stops.
 struct RunningEngine {
-    /// The engine.
     let engine: IntentEngine
-    /// The task running it.
     let task: Task<Void, any Error>
 
     /// Cancels the engine and waits until it stopped.

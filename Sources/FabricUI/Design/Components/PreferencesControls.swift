@@ -39,7 +39,6 @@ struct PrefsChoiceButton: NSViewRepresentable {
     /// The person pressed the mark.
     let press: () -> Void
 
-    /// The button.
     func makeNSView(context: Context) -> PrefsChoiceMarkButton {
         let button = PrefsChoiceMarkButton(kind: kind, isOn: isOn, label: title)
         button.target = context.coordinator
@@ -59,7 +58,6 @@ struct PrefsChoiceButton: NSViewRepresentable {
         context.coordinator.press = press
     }
 
-    /// The mark's size.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: PrefsChoiceMarkButton, context: Context) -> CGSize? {
         CGSize(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side)
     }
@@ -72,7 +70,6 @@ struct PrefsChoiceButton: NSViewRepresentable {
     /// Reports the person's press.
     @MainActor
     final class Coordinator: NSObject {
-        /// The press.
         var press: () -> Void
 
         /// A coordinator running `press`.
@@ -80,7 +77,6 @@ struct PrefsChoiceButton: NSViewRepresentable {
             self.press = press
         }
 
-        /// The person pressed the button.
         @objc func pressed(_ sender: NSButton) {
             press()
         }
@@ -171,11 +167,8 @@ package struct PrefsFieldChrome: ViewModifier {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The field's height.
     package static let height = TextFieldChromeVariant.lineHeight
-    /// The text's inset.
     package static let inset = TextFieldChromeVariant.inset
-    /// The radius.
     package static let radius = TextFieldChromeVariant.radius
     /// The focus halo's width.
     package static var halo: CGFloat { SlackFocus.halo }
@@ -203,7 +196,6 @@ extension View {
 package struct PrefsTextInput: View {
     /// The placeholder and accessibility label.
     let label: String
-    /// The text.
     @Binding var text: String
 
     /// An optional action for Escape while the field is being edited.
@@ -233,7 +225,6 @@ package struct PrefsTextInput: View {
 package struct PrefsFillableInput: View {
     /// The accessibility label.
     let label: String
-    /// The text.
     @Binding var text: String
 
     /// A field for `text`, labelled `label`.
@@ -285,7 +276,6 @@ final class PrefsAreaField: AccessibleTextField {
 package struct PrefsTextArea: View {
     /// The placeholder and accessibility label.
     let label: String
-    /// The text.
     @Binding var text: String
     /// The fewest lines it shows.
     let lines: Int
@@ -314,12 +304,10 @@ package struct PrefsTextArea: View {
         self.focusChanged = focusChanged
     }
 
-    /// The text's inset at the sides.
     package static let sideInset = TextFieldChromeVariant.inset
     /// The text's inset at the top and bottom: Lato's 18 pt line at 15 pt in a 44 pt area.
     package static let verticalInset = TextFieldChromeVariant.areaInset
 
-    /// The area.
     package var body: some View {
         PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused, lines: lines...maxLines, submit: commit)
             .modifier(
@@ -341,7 +329,6 @@ package struct PrefsTextArea: View {
 package struct PrefsSecureInput: View {
     /// The accessibility label.
     let label: String
-    /// The text.
     @Binding var text: String
     /// The content type: `.password` for a current password, `.newPassword` where the system offers a strong one.
     let content: NSTextContentType?
@@ -380,7 +367,6 @@ struct PrefsSecureField: NSViewRepresentable {
 
     /// What VoiceOver reads it as.
     let label: String
-    /// The text.
     @Binding var text: String
     /// The content type the system's password suggestions read.
     let content: NSTextContentType?
@@ -451,7 +437,6 @@ package struct PrefsTextField: NSViewRepresentable {
     let label: String
     /// What it shows while empty.
     let placeholder: String
-    /// The text.
     @Binding var text: String
     /// Whether the field is being edited, which draws the chrome's focus look; nil when nothing reads it.
     let focused: Binding<Bool>?
@@ -490,7 +475,6 @@ package struct PrefsTextField: NSViewRepresentable {
     static var font: NSFont { FabricFont.font(.prefsBody) }
     /// The large chrome's font, Slack's status field text.
     static var largeFont: NSFont { FabricFont.font(size: 18, weight: .regular, design: .standard) }
-    /// This field's font.
     private var font: NSFont { large ? Self.largeFont : Self.font }
 
     /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
@@ -644,7 +628,6 @@ struct PrefsChoiceTile<Mark: View>: View {
     let title: String
     /// Whether this is the current choice.
     let chosen: Bool
-    /// The layout.
     let layout: Layout
     /// The person chose the tile.
     let choose: () -> Void
@@ -660,7 +643,6 @@ struct PrefsChoiceTile<Mark: View>: View {
         self.mark = mark()
     }
 
-    /// The tile.
     var body: some View {
         Button(action: choose) {
             HStack(spacing: layout == .centred ? 8 : 12) {
@@ -714,7 +696,6 @@ private struct PrefsChoiceTileStyle: ButtonStyle {
 /// A Settings button's body that knows whether the pointer is over it (`PrefsPointer`) and whether it is pressed, and
 /// draws `content` for that state: pressed over hovered over rest.
 struct PrefsStatefulButton<Content: View>: View {
-    /// The style's configuration.
     let configuration: ButtonStyleConfiguration
     /// The look in a state.
     let content: (ContentButtonState, ContrastSetting) -> Content

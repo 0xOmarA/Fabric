@@ -90,10 +90,8 @@ private struct ReceiptCoalescer {
 
 /// The coalescing key of a receipt.
 private struct ReceiptKey: Hashable {
-    /// The user.
     let user: UserId
     /// The receipt type's wire value.
     let type: String
-    /// The thread.
     let thread: ReceiptThread
 }

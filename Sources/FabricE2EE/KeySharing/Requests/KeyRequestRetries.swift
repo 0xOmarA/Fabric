@@ -31,7 +31,6 @@ package actor KeyRequestRetries {
     /// The commits after which the settled requests are read again.
     private static let interest: Set<InputKind> = [.decryption]
 
-    /// This device.
     private let device: OwnDevice
     /// Opens the requests again.
     private let requests: KeyRequests
@@ -191,9 +190,7 @@ package actor KeyRequestRetries {
 
 /// One settled request of a session still unreadable for a reason another device's answer can cure.
 private struct SettledRequest: SQLRowDecodable, Sendable {
-    /// The session ID.
     let session: String
-    /// The request's room.
     let room: RoomNid
     /// How many times the pace asked again.
     let asks: Int64

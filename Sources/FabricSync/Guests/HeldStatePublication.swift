@@ -10,10 +10,6 @@ internal import os
 /// position is ahead of what was sent and for every room whose stored `m.marked_unread` is true (a guest's server holds
 /// no such document), and an `m.direct` edit queued for every `direct_held` row, which is then deleted. Each publication
 /// goes through the normal kind, so the newest value per key is sent once.
-///
-/// ```swift
-/// try HeldStatePublication(kinds: kinds).publish(in: &txn)
-/// ```
 package struct HeldStatePublication: Sendable {
     /// Creates the marker intents.
     private let creator: IntentCreator
@@ -91,9 +87,7 @@ package struct HeldStatePublication: Sendable {
 
 /// One outbox row whose desired position is ahead of what was sent.
 private struct HeldOutboxRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
-    /// The marker kind.
     let kind: OwnMarkerKind
     /// The thread kind.
     let thread: FabricStore.ReceiptThread

@@ -32,7 +32,6 @@ open class FormSwitchControl: NSButton {
     private let palette: FormSwitchPalette
     /// The pill's size (Slack's 54 by 30 pt, `gallery-2026-11/03…/02-create-channel/05`).
     package static let size = NSSize(width: 54, height: 30)
-    /// The knob's side.
     package static let knob: CGFloat = 22
 
     /// A toggle, off.

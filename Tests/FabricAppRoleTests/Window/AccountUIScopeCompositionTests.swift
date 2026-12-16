@@ -368,7 +368,6 @@ struct AccountUIScopeCompositionTests {
         ]
     }
 
-    /// The accounts `sheet` names.
     static func named(by sheet: QuitSheetModel) -> [AccountKey] {
         guard case .asking(let content) = sheet.state else {
             return []
@@ -571,6 +570,5 @@ struct AccountUIScopeCompositionTests {
 /// How many times the second account's surface opened.
 @MainActor
 private final class SurfaceOpens {
-    /// The count.
     var count = 0
 }

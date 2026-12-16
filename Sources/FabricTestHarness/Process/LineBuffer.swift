@@ -57,7 +57,6 @@ package final class LineBuffer: Sendable {
         state.withLock { $0.lines }
     }
 
-    /// The lines from `index` on.
     package func lines(from index: Int) -> [String] {
         state.withLock { Array($0.lines.dropFirst(index)) }
     }

@@ -634,7 +634,6 @@ struct RoomLinksCompositionTests {
         }
     }
 
-    /// Whether `item` is the message `event`.
     static func isMessage(_ item: TimelineItem, _ event: EventId) -> Bool {
         guard case .message(let message) = item.content else {
             return false
@@ -651,7 +650,6 @@ struct LinkMark {
     let milestones: Int
     /// The questions asked.
     let questions: Int
-    /// The notices given.
     let notices: Int
     /// The join questions whose answer ended (`MainWindowStatistics.linkJoinAnswers`).
     let answers: Int

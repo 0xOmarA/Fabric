@@ -7,7 +7,6 @@ internal import os
 struct RingEndRow: Sendable, SQLRowDecodable {
     /// The room nid.
     let room: Int64
-    /// The call.
     let callId: String
     /// The end on the homeserver's clock, absent when its basis is unknown (the ring then ends at once).
     let endsAt: ServerInstant?

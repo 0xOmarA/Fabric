@@ -16,7 +16,6 @@ struct SchemaCase: Sendable {
     let name: String
     /// The schema file under `data/event-schemas/schema`.
     let schema: String
-    /// The event to check.
     let event: JSONValue
     /// What the schema must say.
     let expectation: Expectation

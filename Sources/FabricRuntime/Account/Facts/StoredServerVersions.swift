@@ -11,12 +11,7 @@ internal import os
 /// nothing; the directory reader then asks the server, and a join takes the spec-minimum `server_name`.
 ///
 /// Every role composes it over its own reader pool: the window's surface, and the owner's send context.
-///
-/// ```swift
-/// let directory = DirectoryReader(device: device, sender: sender, versions: .recorded(StoredServerVersions(readers: readers)))
-/// ```
 package struct StoredServerVersions: SupportedVersionsReading {
-    /// The account's reader pool.
     private let readers: ReaderPool
 
     /// The versions `readers`' store records.

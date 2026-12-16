@@ -276,6 +276,5 @@ struct ComposerButtonStateTests {
 /// The pointer shapes a view showed, in order.
 @MainActor
 final class ComposerShapeRecord {
-    /// The shapes.
     var shown: [PointerShape] = []
 }

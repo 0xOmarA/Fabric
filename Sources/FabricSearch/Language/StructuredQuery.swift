@@ -17,7 +17,6 @@ package struct StructuredQuery: Sendable, Hashable {
     /// What a message must meet: every requirement.
     package let requirements: [QueryRequirement]
 
-    /// A query of these requirements.
     package init(requirements: [QueryRequirement]) {
         self.requirements = requirements
     }
@@ -36,7 +35,6 @@ package struct QueryRequirement: Sendable, Hashable {
     /// The conditions, at least one, each once, in the order typed.
     package let anyOf: [QueryCondition]
 
-    /// A requirement.
     package init(anyOf: [QueryCondition]) {
         self.anyOf = anyOf
     }
@@ -49,7 +47,6 @@ package struct QueryCondition: Sendable, Hashable {
     /// What is tested.
     package let test: QueryTest
 
-    /// A condition.
     package init(excluded: Bool, test: QueryTest) {
         self.excluded = excluded
         self.test = test
@@ -88,19 +85,13 @@ package enum QueryTest: Sendable, Hashable {
 
 /// The kinds `has:` names, beside reactions.
 package enum MessageFeature: String, Sendable, Hashable, CaseIterable {
-    /// Holds a link in its text.
     case link
     /// Is a file, image, video or audio message.
     case file
-    /// Is an image.
     case image
-    /// Is a video.
     case video
-    /// Is audio.
     case audio
-    /// Is a poll.
     case poll
-    /// Is a location.
     case location
     /// Is pinned in its conversation now.
     case pin
@@ -110,7 +101,6 @@ package enum MessageFeature: String, Sendable, Hashable, CaseIterable {
 
 /// One entry of `type:` once read.
 package enum FileTypeChoice: Sendable, Hashable {
-    /// A kind of file.
     case kind(FileKind)
     /// A file name extension, lowercase, without its dot.
     case fileExtension(String)
@@ -168,7 +158,6 @@ extension ResolvedSearchQuery {
         }
     }
 
-    /// What a filter tests.
     private func test(of filter: SearchFilter, at index: SearchClauseIndex) -> QueryTest? {
         switch filter {
         case .from:

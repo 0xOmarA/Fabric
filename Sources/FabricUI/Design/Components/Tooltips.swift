@@ -36,7 +36,6 @@ nonisolated package struct SlackTooltip: Sendable, Equatable {
         self.init(lines.first ?? text, subtitle: lines.count > 1 ? lines[1] : nil)
     }
 
-    /// What the card shows.
     var content: HoverCardContent {
         subtitle == nil && keys.isEmpty && dot == nil ? .tip(title) : .control(title: title, subtitle: subtitle, keys: keys, dot: dot)
     }

@@ -51,7 +51,6 @@ open class AccountReminderView: FlippedProgrammaticView {
     package let sentenceLabel = NSTextField(labelWithString: "")
     /// The remedy's shared control instance.
     package let actionButton: NSButton
-    /// The dismiss control instance.
     package let dismissButton: NSButton
     /// Queries the design colors and updates the supplied controls for the current appearance.
     private let look: (NSAppearance) -> AccountReminderLook

@@ -30,7 +30,6 @@ package struct AccountCryptoConfiguration: Sendable, Equatable {
     /// `m.key_backup`.
     package let preference: BackupPreferenceRead
 
-    /// A configuration from its parts.
     package init(
         load: ConfigurationLoad, secretStorage: SecretStorageContents, published: [CrossSigningRole: [UInt8]],
         held: [PrivateKeyUsage: [UInt8]], unpublished: UnpublishedIdentity, backup: BackupConfiguration, preference: BackupPreferenceRead

@@ -12,9 +12,7 @@ import Testing
 /// mention gets a highlight record and nothing else: no candidate, no notification, so it never notifies.
 @Suite(.scratchDirectory)
 struct HistoryMentionTests {
-    /// Bob.
     static let bob = try! UserId("@bob:example.org")
-    /// The room.
     static let room = try! RoomId("!secret:example.org")
 
     /// The content of a message that mentions the user by `m.mentions`.
@@ -263,7 +261,6 @@ enum KeyArrival: CaseIterable, Sendable, CustomTestStringConvertible {
     /// From another device, in a sync batch.
     case anotherDevice
 
-    /// The commit origin.
     var origin: CommitOrigin {
         switch self {
         case .backup: .job(JobName("e2ee.backupRestore"), .random())
@@ -288,7 +285,6 @@ enum PageKind: CaseIterable, Sendable, CustomTestStringConvertible {
     /// A page for the unread count or search.
     case otherPagination
 
-    /// The commit origin for `room`.
     func origin(_ room: RoomId) -> CommitOrigin {
         switch self {
         case .scrolledBack: LedgerOrigins.visibleGap(room)

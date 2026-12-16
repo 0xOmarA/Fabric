@@ -15,7 +15,6 @@ package import FabricStore
 /// try VerificationFlowStore.save(flow, own: own, in: &txn)
 /// ```
 package enum VerificationFlowStore {
-    /// The flow with `id`.
     package static func flow<Source: TrustSource & ~Copyable>(_ id: FlowID, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> FlowLookup
     {
@@ -158,7 +157,6 @@ package struct StoredFlow: Sendable, CustomReflectable {
     /// Its secrets.
     package let secrets: FlowSecrets
 
-    /// A flow from its parts.
     package init(identity: FlowIdentity, state: VerificationFlowState, startedAt: ServerInstant, expiresAt: ServerInstant, secrets: FlowSecrets) {
         self.identity = identity
         self.state = state

@@ -9,9 +9,7 @@ import Testing
 @MainActor
 @Suite
 struct TypingLedgerTests {
-    /// Room A.
     static let roomA = try! RoomId("!a:example.org")
-    /// Room B.
     static let roomB = try! RoomId("!b:example.org")
     /// Room C, never typed in.
     static let roomC = try! RoomId("!c:example.org")
@@ -107,7 +105,6 @@ struct TypingLedgerTests {
 /// A composer of the ledger's tests: a real typing policy read on the test's clock.
 @MainActor
 final class PolicyComposer: TypingComposer {
-    /// The policy.
     private var policy = TypingPolicy()
     /// The clocks.
     private let time: TimeSource
@@ -123,12 +120,10 @@ final class PolicyComposer: TypingComposer {
         policy.keystroke(at: time.continuousNow) == .send(.typing) ? .typing : .stopped
     }
 
-    /// The policy's idle decision.
     func typingIdle(at now: ContinuousClock.Instant) -> TypingDecision {
         policy.idle(at: now)
     }
 
-    /// The policy's deadline.
     var typingStopDeadline: TypingStopDeadline {
         policy.stopDeadline
     }
@@ -142,7 +137,6 @@ final class PolicyComposer: TypingComposer {
 /// What a ledger sent, in order.
 @MainActor
 final class SentTyping {
-    /// The notices.
     private(set) var notices: [TypingNotice] = []
 
     /// Records one notice.
@@ -153,12 +147,9 @@ final class SentTyping {
 
 /// One typing notice a ledger sent.
 struct TypingNotice: Equatable {
-    /// The room.
     let room: RoomId
-    /// The state.
     let state: TypingState
 
-    /// A notice of `state` for `room`.
     init(_ room: RoomId, _ state: TypingState) {
         self.room = room
         self.state = state

@@ -5,9 +5,7 @@ import FabricE2EE
 /// The conformance FabricRuntime gives `GateRetirementSink`: FabricAccount's `AccountRetirement`, with the
 /// marker's reasons as the registry's `RetirementReason`.
 struct RegistryRetirements: GateRetirementSink {
-    /// The registry.
     let registry: AccountRegistry
-    /// The account.
     let account: AccountKey
 
     /// Retires the account; an account already retired counts as recorded.
@@ -29,7 +27,6 @@ struct RegistryRetirements: GateRetirementSink {
 /// The owner's `OutboundCustody` as FabricRuntime composes it: the identity gate's wait, then the custody
 /// mirror for each output's watermark (EI 1.7).
 struct GateCustody: OutboundCustody {
-    /// The gate.
     let gate: IdentityGateObserver
     /// The lease's mirror.
     let mirror: CustodyMirror

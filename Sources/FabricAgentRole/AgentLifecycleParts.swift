@@ -78,7 +78,6 @@ package protocol AgentBuildSource: Sendable {
     func onDisk() -> DiskBuildReading
 }
 
-/// The build on disk as read.
 package enum DiskBuildReading: Sendable, Equatable {
     /// The disk's `FabricBuildID`.
     case read(BuildStamp)

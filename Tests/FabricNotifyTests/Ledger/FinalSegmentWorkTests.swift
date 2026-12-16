@@ -15,7 +15,6 @@ struct FinalSegmentWorkTests {
     static let alice = try! UserId("@alice:example.org")
     /// The third member of every room, so no room is a two-member room.
     static let bob = try! UserId("@bob:example.org")
-    /// Rooms of the response.
     static let rooms = 15
     /// Rooms per segment; the third segment is the final one.
     static let roomsPerSegment = 5

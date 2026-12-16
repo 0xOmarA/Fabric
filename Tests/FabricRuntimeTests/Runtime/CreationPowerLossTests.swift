@@ -286,7 +286,6 @@ private final class CreationTally: Sendable {
     var whole: Int { counts.withLock { $0.whole } }
 }
 
-/// The counts of a creation tally.
 private struct CreationTallyCounts {
     /// Readings with no account.
     var undone = 0

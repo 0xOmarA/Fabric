@@ -67,7 +67,6 @@ enum HeroQuery: StoreQuery, SyncStatement, HotStatement {
     /// One member.
     typealias Row = HeroRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .present:

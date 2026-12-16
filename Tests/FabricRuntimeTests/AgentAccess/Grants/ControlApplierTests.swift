@@ -12,7 +12,6 @@ import Testing
 /// saying so, dated on a registered account's homeserver clock.
 @Suite(.scratchDirectory)
 struct ControlApplierTests {
-    /// The client.
     private static let client = GrantWorld.claude.key
     /// A homeserver instant.
     private static let noon = ServerInstant(milliseconds: 20_000 * 86_400_000 + 43_200_000)
@@ -204,8 +203,6 @@ private struct ApplierWorld {
     let grants: GrantWorld
     /// `agent.sqlite`.
     let store: AgentStatusStore
-    /// The applier.
     let applier: AccessControlApplier
-    /// The applier's signals.
     let signals: RecordedSignals
 }

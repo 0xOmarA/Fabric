@@ -8,7 +8,6 @@ import Foundation
 
 /// One root's thread summary as the store holds it.
 struct StoredThreadSummary: Sendable, Equatable {
-    /// The root.
     let root: EventId
     /// The summary's latest reply, absent when the store knows no reply.
     let latest: EventId?

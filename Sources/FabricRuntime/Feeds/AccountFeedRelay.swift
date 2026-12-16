@@ -27,7 +27,6 @@ internal import os
 /// group.addTask { await relay.run() }
 /// ```
 package actor AccountFeedRelay {
-    /// The account.
     private let account: AccountKey
     /// The process's ownership, for the owner's feed.
     private let ownership: any OwnerFeedSource
@@ -211,7 +210,6 @@ nonisolated package struct OwnerFeed: Sendable {
     /// The ownership generation of the writer.
     package let generation: OwnershipGeneration
 
-    /// An owner feed from its parts.
     package init(feed: ChangeFeed, generation: OwnershipGeneration) {
         self.feed = feed
         self.generation = generation

@@ -9,7 +9,6 @@ package struct JSONStreamParts {
     private var source: PartSource
     /// The bound of one part.
     private let budget: PartBudget
-    /// The index of the next part.
     private var nextIndex = 0
 
     /// Parts of `source` within `budget`.

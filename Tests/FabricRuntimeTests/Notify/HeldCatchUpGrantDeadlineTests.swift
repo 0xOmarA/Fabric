@@ -13,7 +13,6 @@ import Testing
 /// grant until its answer or the 30 s context deadline. The notification includes the message text in each case.
 @Suite(.scratchDirectory)
 struct HeldCatchUpGrantDeadlineTests {
-    /// The room.
     static let room = HeldPlaceholderUpdateDeadlineTests.room
     /// The sender whose list waits for a query.
     static let carol = HeldPlaceholderUpdateDeadlineTests.carol

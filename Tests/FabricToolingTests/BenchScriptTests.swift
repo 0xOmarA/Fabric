@@ -317,17 +317,14 @@ private enum FixtureStatistic: String {
 private struct MilestoneReport: Decodable {
     /// The host folder's name.
     let host: String
-    /// The milestone's name.
     let milestone: String
     /// When it was recorded.
     let recordedAt: String
-    /// Figures by scenario.
     let scenarios: [String: MilestoneFigure]
 }
 
 /// One scenario's recorded figure, as far as the tests compare it.
 private struct MilestoneFigure: Decodable, Equatable {
-    /// The unit of the figures.
     let unit: String
     /// Runs aggregated.
     let runs: Int

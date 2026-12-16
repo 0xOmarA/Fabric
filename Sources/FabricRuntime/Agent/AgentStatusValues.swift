@@ -52,12 +52,10 @@ package struct AgentStatus: Sendable, Equatable {
     package let pid: Int32
     /// Sixteen random bytes per process start, which the holder record echoes.
     package let instance: [UInt8]
-    /// The phase.
     package let phase: AgentPhaseCode
     /// The permission the agent last read.
     package let authorization: PresenterAuthorization
 
-    /// A status from its parts.
     package init(build: BuildStamp, diskBuild: BuildStamp, pid: Int32, instance: [UInt8], phase: AgentPhaseCode, authorization: PresenterAuthorization) {
         self.build = build
         self.diskBuild = diskBuild
@@ -72,7 +70,6 @@ package struct AgentStatus: Sendable, Equatable {
 package enum AgentStatusRead: Sendable, Equatable {
     /// No agent has written a status into this file.
     case notReported
-    /// The row.
     case reported(AgentStatusRow)
 }
 
@@ -138,13 +135,9 @@ package enum AgentPhaseReading: Sendable, Equatable {
 
 /// `agent_account.ownership` (backbone 3.3 `OwnershipState`).
 package enum OwnershipCode: Int64, Sendable, Equatable, CaseIterable {
-    /// Observing.
     case observing = 1
-    /// Acquiring.
     case acquiring = 2
-    /// Owning.
     case owning = 3
-    /// Yielding.
     case yielding = 4
 }
 
@@ -187,7 +180,6 @@ package struct ActivationSequence: Sendable, Hashable, Comparable {
 package struct ActivationRow: Sendable, Equatable, SQLRowDecodable {
     /// Its sequence number.
     package let seq: ActivationSequence
-    /// The URL text.
     package let url: String
 
     /// Decodes `seq, url`.

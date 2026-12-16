@@ -13,7 +13,6 @@ import Testing
 /// notifications permission problem is Slack's banner along the window's foot, not a footer line.
 @MainActor
 struct HealthSurfacesTests {
-    /// The account's wording.
     static let wording = HealthWording(server: "example.org", user: "@you:example.org")
 
     /// A footer line's action on the list pane is Slack's sidebar link: borderless, 12.5 pt Lato Bold, underlined, in the

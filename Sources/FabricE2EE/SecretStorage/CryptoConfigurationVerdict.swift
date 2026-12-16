@@ -60,7 +60,6 @@ package enum CryptoConfigurationVerdict: Sendable, Equatable {
         }
     }
 
-    /// Judges `configuration`.
     package static func judge(_ configuration: AccountCryptoConfiguration) -> CryptoConfigurationVerdict {
         guard case .loaded = configuration.load else {
             return .loading

@@ -14,7 +14,6 @@ nonisolated package struct DetailsRequestAnswers: Sendable, Hashable {
     /// Decline is offered.
     package let decline: Bool
 
-    /// The answers from their parts.
     package init(approve: Bool, decline: Bool) {
         self.approve = approve
         self.decline = decline
@@ -59,9 +58,7 @@ package final class DetailsRequestButtons: ProgrammaticView {
         addSubview(actions)
         return (approve, decline, actions)
     }()
-    /// Decline.
     package var decline: DetailsPillButton { controls.decline }
-    /// Approve.
     package var approve: DetailsPillButton { controls.approve }
     /// What a press does: true for Approve.
     var onAnswer: @MainActor (Bool) -> Void = { _ in }
@@ -98,12 +95,10 @@ package final class DetailsRequestButtons: ProgrammaticView {
         return placed.minX - DetailsMemberRowMetrics.gutter
     }
 
-    /// Approve.
     @objc private func approvePressed() {
         onAnswer(true)
     }
 
-    /// Decline.
     @objc private func declinePressed() {
         onAnswer(false)
     }

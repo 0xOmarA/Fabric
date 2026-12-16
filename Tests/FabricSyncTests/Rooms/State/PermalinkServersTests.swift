@@ -11,7 +11,6 @@ import Testing
 struct PermalinkServersTests {
     /// One case of the recommendation.
     struct Case: Sendable, CustomTestStringConvertible {
-        /// The rule the case shows.
         let rule: String
         /// The joined members.
         let joined: [String]

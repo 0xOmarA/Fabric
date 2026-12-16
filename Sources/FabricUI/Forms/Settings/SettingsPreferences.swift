@@ -5,7 +5,6 @@ internal import SwiftUI
 
 /// A capture permission as Settings › Calls reads it, without ever asking (E5).
 nonisolated package enum CapturePermissionState: Sendable, Hashable {
-    /// Allowed.
     case allowed
     /// Refused or restricted.
     case notAllowed
@@ -117,9 +116,7 @@ nonisolated package struct SettingsMachineFacts: Sendable, Equatable {
 
 /// A capture permission's pane in System Settings › Privacy & Security.
 nonisolated package enum CapturePrivacyPane: Sendable, Hashable {
-    /// Camera.
     case camera
-    /// Microphone.
     case microphone
 }
 
@@ -203,7 +200,6 @@ package final class SettingsLocalModel {
     package private(set) var values: SettingsPreferenceValues
     /// This Mac's facts.
     package private(set) var facts: SettingsMachineFacts
-    /// The actions.
     package let actions: SettingsLocalActions
 
     /// A model over `values` acting through `actions`.
@@ -249,7 +245,6 @@ package final class SettingsLocalModel {
 /// period, and Try Again where asking again can help: a system push button at the regular size (24 pt) with
 /// `arrow.clockwise` leading its title, 8 pt after the sentence when it fits, else under the sentence's leading edge.
 struct PrefsErrorLine: View {
-    /// The sentence.
     let sentence: String
     /// Try Again's action, where the failure can be retried.
     let retry: (() -> Void)?

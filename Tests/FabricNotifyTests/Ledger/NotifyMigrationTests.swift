@@ -151,7 +151,6 @@ enum NotifySchemaQuery: StoreQuery, NotifyStatement {
     /// One line.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .objects:

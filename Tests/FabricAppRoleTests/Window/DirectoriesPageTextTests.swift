@@ -139,7 +139,6 @@ struct DirectoriesPageTextTests {
         #expect(!DirectoriesRoomFilter().narrows)
     }
 
-    /// A public room of these parts.
     private static func room(
         _ id: String, name: String?, alias: String? = nil, topic: String? = nil, members: Int = 3, rule: JoinRule? = nil
     ) throws -> PublicRoomSummary {

@@ -24,7 +24,6 @@ struct HostActivity: ActivityAssertions {
         return ReportedActivity(output: output, work: work)
     }
 
-    /// The event data of `work` in `state`.
     static func data(_ work: AssertedWork, state: String) -> JSONObject {
         JSONObject(members: [
             JSONObject.Member(key: "work", value: .string(name(of: work))), JSONObject.Member(key: "state", value: .string(state)),

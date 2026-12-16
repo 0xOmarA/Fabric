@@ -14,7 +14,6 @@ struct UnreadDeletionInAPageTests {
     /// The room, as the wide histories name it.
     static let room = try! RoomId("!wide:example.org")
 
-    /// A message event from `sender` with `content`.
     static func event(_ id: String, _ sender: UserId, type: String = "m.room.message", _ content: String) -> UnreadEvent {
         UnreadEvent(id: try! EventId(id), sender: sender, type: type, stateKey: nil, content: content)
     }

@@ -3,7 +3,6 @@ package import Foundation
 /// A `FabricHost --mcp-protocol-only` process (agent access 17.3): the protocol layer over the loopback listener with
 /// the protocol-only handler, on a reserved port. It exits when its stdin closes, which is the harness's lifeline.
 package struct ProtocolOnlyHostProcess: Sendable {
-    /// The host process.
     package let peer: JSONLinePeer
     /// The access port.
     package let port: UInt16
@@ -40,7 +39,6 @@ package struct ProtocolOnlyHostProcess: Sendable {
         peer.process.processIdentifier
     }
 
-    /// Stops the host.
     package func stop() async {
         await peer.stop()
     }

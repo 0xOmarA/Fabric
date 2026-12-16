@@ -12,7 +12,6 @@ internal import FabricTestChannel
 enum DisplaySettingsUI {
     /// Accessibility > Display.
     static let displayPane = "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Display"
-    /// Appearance.
     static let appearancePane = "x-apple.systempreferences:com.apple.Appearance-Settings.extension"
     /// The tint slider's description.
     static let glassTintDescription = "Liquid Glass Tint Amount"
@@ -210,7 +209,6 @@ private struct TintSlider {
         abs(current - earlier) > DisplaySettingsUI.tintTolerance / 10 ? current : nil
     }
 
-    /// The slider value of `tint`.
     func value(of tint: GlassTint) -> Double {
         switch tint {
         case .clear: minimum

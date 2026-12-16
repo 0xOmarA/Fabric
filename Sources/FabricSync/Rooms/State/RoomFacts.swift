@@ -23,7 +23,6 @@ package struct RoomFacts: Sendable {
     /// The account's own user.
     package let account: UserId
 
-    /// Facts read for `account`.
     package init(account: UserId) {
         self.account = account
     }
@@ -283,7 +282,6 @@ package struct MemberSet: Sendable, Equatable {
     /// Whether the index is the complete member list.
     package let completeness: Completeness
 
-    /// A member set from its parts.
     package init(members: [MemberRecord], completeness: Completeness) {
         self.members = members
         self.completeness = completeness
@@ -299,7 +297,6 @@ package struct RecipientSet: Sendable, Equatable {
     /// Why the invited members are, or are not, included.
     package let invitedPolicy: InvitedRecipients
 
-    /// A recipient set from its parts.
     package init(joined: [UserId], invited: [UserId], invitedPolicy: InvitedRecipients) {
         self.joined = joined
         self.invited = invited
@@ -330,15 +327,12 @@ package enum InvitedRecipients: Sendable, Equatable {
 
 /// The user's own membership as EI reads it (EI D1 "own membership with the inviter").
 package enum OwnMembershipFact: Sendable, Equatable {
-    /// Joined.
     case joined
     /// Invited, by the inviter the stripped state named.
     case invited(inviter: InviterFact)
-    /// Knocked.
     case knocked
     /// Left, kicked or rejected.
     case left
-    /// Banned.
     case banned
     /// Never joined: a public room read without joining because anyone may read its history.
     case outsider

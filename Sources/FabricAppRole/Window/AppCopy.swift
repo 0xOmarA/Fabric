@@ -13,7 +13,6 @@ internal import FabricUI
 /// Like the copies of FabricUI's forms they are base-language text in one place; they carry no user content, so no
 /// placeholder can disagree with a translation.
 nonisolated package enum AppCopy {
-    /// The window title.
     package static let windowTitle = "Fabric"
     /// The question Quit asks, attached on top of a sheet that holds work, before AppKit may terminate
     /// (`FabricApplication`, DESIGN.md 3.30.4).
@@ -72,7 +71,6 @@ nonisolated package enum AppCopy {
     package static let loadingRooms = "Loading rooms…"
     /// The title of the Export Logs sheet's close button.
     package static let done = "Done"
-    /// The title of the Settings window.
     package static let settingsTitle = "Settings"
     /// The title of the button that closes a message.
     package static let ok = "OK"
@@ -131,11 +129,9 @@ nonisolated package enum AppCopy {
     /// The root could not be read or written on this Mac.
     package static let threadRootStoreUnavailable = "Fabric couldn't read this message on this Mac"
 
-    /// The question of a row's Delete.
     package static let deleteQuestion = "Delete this message?"
     /// Pin to Conversation or Unpin from Conversation that the room's power levels refuse (DESIGN.md 3.8.5).
     package static let pinRefused = "You can't change the pinned messages of this conversation."
-    /// What a row's Delete does.
     package static let deleteDetail = "It is removed for everyone in the room. This can't be undone."
     /// The confirming button of a row's Delete.
     package static let deleteConfirm = "Delete"

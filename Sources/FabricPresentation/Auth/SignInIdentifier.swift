@@ -52,7 +52,6 @@ nonisolated package enum SignInIdentifier {
         return false
     }
 
-    /// What `text` reads as.
     static func reading(of text: String) -> FieldReading {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("@") {

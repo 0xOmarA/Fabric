@@ -79,7 +79,6 @@ private enum ProbeKind: String, CaseIterable {
     /// The next 60.
     case secondSlidingPage = "sliding_second_page"
 
-    /// The request.
     var request: RawAdminRequest {
         switch self {
         case .classicSkeleton:

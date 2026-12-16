@@ -226,7 +226,6 @@ struct TableCellAuditTests {
             1
         }
 
-        /// The row view.
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
             Row(asElement: asElement)
         }
@@ -359,7 +358,6 @@ private protocol ClientRequestSelectors {
 /// An outside client's requests to an element.
 @MainActor
 enum ClientRequests {
-    /// The client reads `attribute`.
     static func value(_ element: AnyObject, _ attribute: String) -> Any? {
         element.clientValue?(attribute) ?? nil
     }
@@ -369,7 +367,6 @@ enum ClientRequests {
         element.clientMaySet?(attribute) ?? false
     }
 
-    /// The client sets `attribute` to `value`.
     static func set(_ element: AnyObject, _ value: Any, _ attribute: String) {
         element.clientSet?(value, attribute)
     }

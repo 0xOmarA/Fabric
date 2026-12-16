@@ -11,9 +11,7 @@ import Testing
 /// which the edit decrypts, the record's text and tokens are replaced, so the old wording stops being found then.
 @Suite(.scratchDirectory)
 struct SearchFileUndecryptedEditTests {
-    /// The room.
     static let room = TestIDs.room("undecrypted-edit")
-    /// The original.
     static let original = TestEvent.text("plan", "meeting on tuesday", at: 1_700_000_000_000)
     /// Its edit, encrypted, its relation in clear.
     static let edit = TestEvent(

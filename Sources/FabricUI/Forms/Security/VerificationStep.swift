@@ -5,7 +5,6 @@ internal import FabricProtocol
 /// One symbol of the emoji comparison: the emoji and its name in the user's language from the spec's generated table
 /// (EI 1.24, ES 1.8.11).
 nonisolated package struct VerificationSymbol: Sendable, Equatable {
-    /// The emoji.
     package let emoji: String
     /// Its name, in the first of the user's languages that has a translation, else English.
     package let name: String
@@ -108,7 +107,6 @@ nonisolated package enum RequestAnswer: Sendable, Equatable {
     /// Accept (`acceptVerification`).
     case accept
 
-    /// The action the answer records.
     package var action: VerificationAction {
         switch self {
         case .decline: .cancel

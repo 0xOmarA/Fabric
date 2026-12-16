@@ -53,10 +53,8 @@ private enum IgnoredUserRowWrite: SyncStatement {
     /// Removes the user.
     case delete
 
-    /// The user.
     typealias Bindings = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert: "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"

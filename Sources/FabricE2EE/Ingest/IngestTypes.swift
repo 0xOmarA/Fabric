@@ -4,10 +4,6 @@ package import FabricProtocol
 package import FabricStore
 
 /// What `CryptoIngest` needs to know about the sync response a segment belongs to (EI 1.13, 1.14, 1.16).
-///
-/// ```swift
-/// let context = IngestContext(segment: segment, serverTime: received.serverDate, toDeviceCount: head.toDevice.count)
-/// ```
 package struct IngestContext: Sendable, Equatable {
     /// How the request relates to the stored stream: a restart without `since` changes device tracking.
     package let continuity: SyncContinuity
@@ -22,7 +18,6 @@ package struct IngestContext: Sendable, Equatable {
     /// To-device events the whole response carried; fewer than 100 means the backlog is drained (EI 1.13).
     package let toDeviceCount: Int
 
-    /// A context from its parts.
     package init(
         continuity: SyncContinuity, nextBatch: SyncToken, issuedAtCommit: CommitSeq, serverTime: Knowledge<ServerInstant>,
         toDeviceCount: Int
@@ -123,12 +118,9 @@ package enum RoomEncryptionKnowledge: Sendable, Equatable {
 package struct MembershipTransition: Sendable, Equatable {
     /// The member.
     package let user: UserId
-    /// Before.
     package let before: MemberPresence
-    /// After.
     package let after: MemberPresence
 
-    /// A transition from its parts.
     package init(user: UserId, before: MemberPresence, after: MemberPresence) {
         self.user = user
         self.before = before
@@ -164,9 +156,7 @@ package enum TimelineContinuity: Sendable, Equatable {
 package struct IngestedToDevice: Sendable, Equatable {
     /// The (inner) event type.
     package let type: EventType
-    /// The sender.
     package let sender: UserId
-    /// The content.
     package let content: JSONValue
     /// How it arrived.
     package let channel: ToDeviceChannel

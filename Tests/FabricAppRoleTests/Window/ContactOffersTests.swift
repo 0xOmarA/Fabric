@@ -32,7 +32,6 @@ struct ContactOfferCase: Sendable, CustomTestStringConvertible {
         /// An OAuth server with an account page that lists `org.matrix.profile`, whose `m.3pid_changes` is this flag.
         case oauth(Bool?)
 
-        /// The policy of the server's facts.
         func policy() throws -> AccountManagementPolicy {
             let flag: Bool?
             let metadata: Knowledge<AuthServerMetadata>
@@ -56,9 +55,7 @@ struct ContactOfferCase: Sendable, CustomTestStringConvertible {
 
     /// The case's name.
     let name: String
-    /// The server.
     let server: Server
-    /// The account's access.
     let access: AccountAccess
     /// The identity server choice; none when it cannot be read.
     let selection: IdentityServerSelection?

@@ -14,7 +14,6 @@ package struct ManagedPack: Equatable {
     /// How the store shows it.
     package let state: ManagedPackState
 
-    /// A row from its parts.
     package init(id: ImagePackID, state: ManagedPackState) {
         self.id = id
         self.state = state
@@ -51,7 +50,6 @@ package enum ManagedPackRead {
 package final class ManagePacksViewController: ProgrammaticViewController {
     /// The sheet's width.
     package static let width = ComposerPackManagement.width
-    /// A row's height.
     package static let rowHeight = ComposerPackManagement.rowHeight
     /// The available width within the modal's C67 edges.
     private static let contentWidth = width - 2 * FabricMetric.sheetPadding
@@ -245,19 +243,16 @@ package final class ManagePacksViewController: ProgrammaticViewController {
 
 /// One row of the packs sheet: the pack's 28 pt avatar (its image, else a monogram), its name and its room, and Remove.
 package final class ManagedPackRow: ProgrammaticView {
-    /// The pack.
     package let pack: ManagedPack
     /// The pack's image, when it has one.
     package let picture = StickerImageView()
     /// The monogram, when it has none.
     private let monogram: AvatarView
-    /// The pack's name.
     package let name = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPackManagement.nameSize, weight: .regular, design: .standard), ink: FabricColor.color(.bodyText))
     /// The room's name, or the room ID of an unavailable pack.
     package let room = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPickerText.detailSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText))
-    /// Remove.
     package let remove = ComposerPackManagement.action(L10n.managePacksRemove())
     /// Where the avatar is read.
     private let images: any InlineImageSource

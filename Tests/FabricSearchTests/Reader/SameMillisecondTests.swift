@@ -82,7 +82,6 @@ struct CancelledSearchTests {
 
 /// Counts how often the reader asked whether it was given up.
 final class AskCounter: Sendable {
-    /// The count.
     private let count = Mutex(0)
 
     /// Counts one more question and returns the count.

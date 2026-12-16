@@ -126,7 +126,6 @@ struct GatedMigration: DataMigration {
 
 /// Where a chunk ran.
 enum ChunkThread: Sendable, Equatable {
-    /// On the main thread.
     case main
     /// Anywhere else.
     case offMain

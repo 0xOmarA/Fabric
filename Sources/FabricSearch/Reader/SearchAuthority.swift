@@ -41,7 +41,6 @@ package struct AuthorityAnswer: Sendable, Equatable {
     /// Point reads of the account store.
     package let reads: Int64
 
-    /// An answer from its parts.
     package init(standings: [HitStanding], reads: Int64) {
         self.standings = standings
         self.reads = reads
@@ -60,7 +59,6 @@ package protocol SearchAuthority: ~Copyable {
 /// only when that row is `current`, in the record's conversation, at the record's version. At most two reads a hit,
 /// about sixty a page of thirty.
 package enum StoreSearchAuthority {
-    /// The standings of `records` in `snapshot`.
     package static func standing(of records: [SearchRecord], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> AuthorityAnswer {
         var reads: Int64 = 0
         var rooms: [RoomId: RoomVerdict] = [:]
@@ -129,7 +127,6 @@ package enum StoreSearchAuthority {
             && kept.contentVersion == SearchModule.keptVersion(record.contentVersion)
     }
 
-    /// A hit's event verdict from its row.
     private static func verdict(of record: SearchRecord, event: EventStanding?) -> Result<MessageHitStanding.Event, Refusal> {
         guard let event else {
             return .success(.evicted)
@@ -157,7 +154,6 @@ private enum RoomVerdict {
 
 /// Why an event's hit is refused.
 private struct Refusal: Error {
-    /// The reason.
     let reason: WithheldReason
 }
 

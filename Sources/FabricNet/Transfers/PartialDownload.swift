@@ -130,7 +130,6 @@ struct PartialDownload: Sendable {
 
 /// Where a download request starts.
 enum ResumePoint: Sendable, Equatable {
-    /// The whole body.
     case wholeBody
     /// The bytes after `offset`, provided the representation still has `validator`.
     case continuing(offset: Int64, validator: DownloadValidator)

@@ -251,12 +251,10 @@ package struct ServedSignals: Sendable, Equatable {
 package struct CapabilityReceipt: Sendable, Equatable {
     /// The reader.
     package let user: UserId
-    /// The event read.
     package let event: EventId
     /// The thread it was sent for (`main` or a root), none when unthreaded.
     package let thread: String?
 
-    /// A receipt from its parts.
     package init(user: UserId, event: EventId, thread: String?) {
         self.user = user
         self.event = event
@@ -266,11 +264,8 @@ package struct CapabilityReceipt: Sendable, Equatable {
 
 /// One message as a counterpart received it, with the users its `m.mentions` names.
 package struct CapabilityMention: Sendable, Equatable {
-    /// The event.
     package let event: EventId
-    /// Its sender.
     package let sender: UserId
-    /// Its `body`.
     package let body: String?
     /// The users of its `m.mentions`, none when it has no `m.mentions`.
     package let mentioned: [UserId]

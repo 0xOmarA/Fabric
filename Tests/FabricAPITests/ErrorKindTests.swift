@@ -144,7 +144,6 @@ struct ErrorKindTests {
         "M_RESOURCE_LIMIT_EXCEEDED": ",\"admin_contact\":\"mailto:a@example.org\"",
     ]
 
-    /// Reads an error body from text.
     private static func body(_ text: String, retryAfterHeader: Duration? = nil) throws -> MatrixErrorBody {
         try MatrixErrorBody(json: try JSONDocument.parse(Array(text.utf8)).root, retryAfterHeader: retryAfterHeader)
     }

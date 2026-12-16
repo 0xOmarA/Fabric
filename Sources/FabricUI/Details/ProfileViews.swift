@@ -16,7 +16,6 @@ package final class ProfileBodyView: ProfileDocument {
     package private(set) var buttons: [NSButton] = []
     /// The call split button, where the content has one.
     package private(set) var callSplit: DetailsCallSplitButton?
-    /// The cards.
     package private(set) var cardViews: [DetailsCardView] = []
     /// Upload Photo over the user's own photo.
     private lazy var uploadPhoto: SidebarOutlinedButton = {
@@ -61,7 +60,6 @@ package final class ProfileBodyView: ProfileDocument {
         show(content)
     }
 
-    /// Shows `content`.
     package func show(_ content: ProfileContent) {
         let previous = self.content
         self.content = content
@@ -165,7 +163,6 @@ package final class ProfileBodyView: ProfileDocument {
         presence.shortText
     }
 
-    /// The body's height at `width`.
     package func height(forWidth width: CGFloat) -> CGFloat {
         prepareIdentity()
         return layoutProfile(width: width, apply: false)
@@ -244,12 +241,10 @@ package final class ProfileBodyView: ProfileDocument {
         needsLayout = true
     }
 
-    /// Message.
     @objc private func messageClicked(_ sender: Any?) {
         command(.message)
     }
 
-    /// Set a status.
     @objc private func setStatusClicked(_ sender: Any?) {
         command(.setStatus)
     }
@@ -281,9 +276,7 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
     package let back: IconButton
     /// Close dismisses the panel.
     package let close: IconButton
-    /// What Close does.
     var onClose: (@MainActor () -> Void)?
-    /// What Back does.
     var onBack: (@MainActor () -> Void)?
 
     /// Installs the native actions in the measured pane heading.
@@ -346,9 +339,7 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
 /// inspector.show(.profile(user), controller: panel)
 /// ```
 package final class ProfilePanelController: ProgrammaticViewController {
-    /// What the panel shows.
     package private(set) var content: ProfileContent
-    /// The header.
     package let header = ProfilePanelHeaderView()
     /// The header as a controller for the right card's header slot.
     package private(set) lazy var headerController: NSViewController = {
@@ -363,7 +354,6 @@ package final class ProfilePanelController: ProgrammaticViewController {
     /// The scroll view of the body, which keeps the body as wide as its clip view through every change of width, the
     /// scroller style's included.
     package let scrollView: NSScrollView
-    /// The body.
     package let body: ProfileBodyView
     /// Shows that the profile continues below the viewport.
     private let moreBelow = WindowFieldSurface.EdgeFade(edge: .bottom)
@@ -444,7 +434,6 @@ package final class ProfilePanelController: ProgrammaticViewController {
         view = container
     }
 
-    /// Shows `content`.
     package func show(_ content: ProfileContent) {
         self.content = content
         body.show(content)

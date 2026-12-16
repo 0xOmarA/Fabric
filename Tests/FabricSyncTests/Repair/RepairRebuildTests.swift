@@ -74,9 +74,7 @@ final class ChunkProbe: ChunkedRoomRebuild {
     static let name = ProjectionName("ChunkProbe")
     /// Per-room.
     static let stage = ProjectionStage.perRoom
-    /// Room state.
     static let inputs: Set<InputKind> = [.roomState]
-    /// Summaries.
     static let output = InputKind.summary
 
     /// Chunks per rebuild.
@@ -140,9 +138,7 @@ final class ChunkProbe: ChunkedRoomRebuild {
 final class WholeProbe: Projection {
     /// `WholeProbe`.
     static let name = ProjectionName("WholeProbe")
-    /// Cross-room.
     static let stage = ProjectionStage.crossRoom
-    /// Summaries.
     static let inputs: Set<InputKind> = [.summary]
     /// Room-list order.
     static let output = InputKind.roomListOrder

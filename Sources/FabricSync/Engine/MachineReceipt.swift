@@ -19,7 +19,6 @@ package struct MachineReceipt: Sendable, Hashable {
     /// The machine's continuous clock since boot at the receipt, in nanoseconds (`received_ns`).
     package let nanoseconds: Int64
 
-    /// A receipt from its parts.
     package init(bootSession: [UInt8], nanoseconds: Int64) {
         self.bootSession = bootSession
         self.nanoseconds = nanoseconds
@@ -58,7 +57,6 @@ package enum ReceiptStamp: Sendable, Hashable {
 /// let manual = MachineClock.manual(epoch: MachineEpoch(nanosecondsSinceBoot: 5_000_000_000, origin: time.continuousNow), bootSession: boot)
 /// ```
 package struct MachineClock: Sendable {
-    /// The stamp of an instant.
     private let stamping: @Sendable (ContinuousClock.Instant) -> ReceiptStamp
 
     /// A clock over a stamping function (tests).
@@ -88,7 +86,6 @@ package struct MachineClock: Sendable {
         }
     }
 
-    /// The stamp of `instant`.
     package func stamp(_ instant: ContinuousClock.Instant) -> ReceiptStamp {
         stamping(instant)
     }

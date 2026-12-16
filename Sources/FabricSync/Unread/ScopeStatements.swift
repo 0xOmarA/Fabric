@@ -6,10 +6,8 @@ internal import FabricStore
 /// The newest items of a main sequence, with the event each event item holds.
 /// Runs per scanned scope and per batch (the tail check).
 enum MainItemsNewestQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The newest items.
     case page
 
-    /// The sequence.
     typealias Bindings = SequenceID
     /// One item.
     typealias Row = ScopeItemRow
@@ -17,7 +15,6 @@ enum MainItemsNewestQuery: StoreQuery, SyncStatement, HotStatement {
     /// Rows per page, as in the SQL (a bound `LIMIT` makes SQLite re-prepare the statement at every rebinding).
     static let pageSize = 128
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,

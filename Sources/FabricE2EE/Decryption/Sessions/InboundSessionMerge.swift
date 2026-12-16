@@ -176,7 +176,6 @@ package struct InboundCopy: Sendable, CustomReflectable {
     /// Whether its keys may be shared with later joiners.
     package let sharedHistory: SharedHistory
 
-    /// A copy from its parts.
     package init(
         state: MegolmInboundState, room: RoomNid, sender: InboundSender, provenance: SessionProvenance,
         sharedHistory: SharedHistory
@@ -239,7 +238,6 @@ private enum InboundSessionWrites {
         try setSharedHistory(copy.sharedHistory, of: copy.state.sessionId, in: &txn)
     }
 
-    /// Sets the session's shared-history flag.
     static func setSharedHistory(
         _ flag: SharedHistory, of session: FabricCrypto.MegolmSessionId, in txn: inout WriteTransaction
     ) throws(StoreFailure) {

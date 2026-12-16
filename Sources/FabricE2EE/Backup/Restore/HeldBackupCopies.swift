@@ -74,7 +74,6 @@ struct HeldBackupCopy: Sendable {
 private struct HeldCopyRow: SQLRowDecodable {
     /// The version.
     let version: String
-    /// The room.
     let room: RoomNid
     /// The encoded copy.
     let data: [UInt8]
@@ -105,7 +104,6 @@ private let heldCopyQuery: some HotQuery<String, HeldCopyRow> = E2EEModule.hotQu
 /// Binds the session.
 private let heldCopyDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM backup_held_copy WHERE session_id = ?")
 
-/// Counts the held copies.
 private let heldCopyCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
 
 /// Drops the copies of every version but one.

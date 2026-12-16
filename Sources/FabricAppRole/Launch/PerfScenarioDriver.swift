@@ -765,7 +765,6 @@ final class MediaScrollRun: FrameClient {
     private let meter: FrameMeter
     /// The timeline's scroll view.
     private let scrollView: NSScrollView
-    /// The timeline.
     private let timeline: TimelineViewController
     /// The timeline's media interest.
     private let interest: WindowMediaInterest
@@ -868,7 +867,6 @@ private struct WindowEnds {
     /// Whether nothing more is stored before the window's first row (a boundary, an unfillable gap offline, or no
     /// stored history at all).
     let holdsOldest: Bool
-    /// Whether the window ends at the live end.
     let reachesLiveEnd: Bool
 
     /// The ends of `content` (none while it loads).

@@ -16,9 +16,7 @@ struct RelayScenario: Sendable {
 
     /// The clocks.
     let time: ManualTimeSource
-    /// The relay.
     let relay: ToDeviceRelay
-    /// The oracle.
     let oracle: SasOracle
     /// Fabric's device.
     let device: VerificationDevice
@@ -117,11 +115,8 @@ struct RelayScenario: Sendable {
 /// A SAS between Fabric's device and a driver, run step by step over the relay: every driver message is delivered, then
 /// Fabric syncs once and settles, so each step's outcome is in the store and the outbox before the next.
 struct RelaySas: Sendable {
-    /// The scenario.
     let scenario: RelayScenario
-    /// The driver.
     let driver: RelayDriver
-    /// The flow.
     let flow: FlowID
     /// The driver's shared secret.
     let established: OracleEstablished
@@ -259,6 +254,5 @@ struct RelaySas: Sendable {
 enum SasStarter: Sendable {
     /// Fabric's device.
     case fabric
-    /// The driver.
     case driver
 }

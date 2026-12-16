@@ -18,7 +18,6 @@ package import FabricStore
 /// let command = try plan.command(to: .serverDefault, creators: .carried)
 /// ```
 package struct RoomUpgradePlan: Sendable, Equatable {
-    /// The room to upgrade.
     package let room: RoomId
     /// The account that upgrades it, which becomes the new room's creator.
     package let upgrader: UserId
@@ -31,7 +30,6 @@ package struct RoomUpgradePlan: Sendable, Equatable {
     /// The user's right to send the room's `m.room.tombstone`.
     package let tombstone: CapabilityVerdict
 
-    /// A plan from its parts.
     package init(
         room: RoomId, upgrader: UserId, advice: RoomVersionAdvice, versions: ServerRoomVersions, creators: Knowledge<RoomCreators>,
         tombstone: CapabilityVerdict
@@ -145,7 +143,6 @@ package struct RoomUpgradePlan: Sendable, Equatable {
 
 /// What reading a room's upgrade plan found.
 package enum RoomUpgradePlanReading: Sendable, Equatable {
-    /// The plan.
     case plan(RoomUpgradePlan)
     /// A fact the plan needs is not known yet.
     case unknown(UpgradePlanGap)

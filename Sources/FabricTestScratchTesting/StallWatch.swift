@@ -246,7 +246,6 @@ package struct StallUsage: Equatable, Sendable {
         return processors > 0 && load >= Double(processors) ? .starved(self, runningThreads: runningThreads) : .slow(self, runningThreads: runningThreads)
     }
 
-    /// The usage in words.
     var words: String {
         let share = seconds > 0 ? Int((processorSeconds / seconds * 100).rounded()) : 0
         let machine = load < 0 ? "the machine's load could not be read" : "the machine's load was \(Self.tenths(load)) on \(processors) processors"
@@ -293,7 +292,6 @@ package enum StallVerdict: Equatable, Sendable, CustomStringConvertible {
 
 /// The lines a file gained since the last read, each once: a line without its newline yet waits for the next read.
 package struct StreamTail {
-    /// The file.
     package let file: URL
     /// How many bytes were read.
     private var offset: UInt64 = 0
@@ -352,7 +350,6 @@ nonisolated func reportUnfinishedTestRun() -> Bool {
 /// The font warm-up every test process makes as its bundle loads (FabricTestBeeps' `FabricTestStall.h`): the process's
 /// first font requests, one at a time, finished before any main-actor test runs.
 package enum FontWarmUp {
-    /// Whether the warm-up finished.
     package static var finished: Bool {
         fabric_test_fonts_warmed() == 1
     }

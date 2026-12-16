@@ -11,7 +11,6 @@ package enum AttachmentKind: Sendable, Hashable {
     /// `m.file`.
     case file
 
-    /// The `msgtype` of the kind.
     package var msgtype: String {
         switch self {
         case .image: "m.image"
@@ -32,7 +31,6 @@ package enum AttachmentGeometry: Sendable, Hashable {
 
 /// The duration of audio or video.
 package enum AttachmentDuration: Sendable, Hashable {
-    /// Measured from the file.
     case measured(MediaDuration)
     /// Not audio or video, or not measurable.
     case none

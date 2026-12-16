@@ -240,11 +240,8 @@ struct AttendanceRig {
     let harness: EphemeralHarness
     /// The clocks.
     var time: ManualTimeSource { harness.time }
-    /// The server.
     var server: ScriptedEphemeralServer { harness.server }
-    /// The person's input.
     let input: ClockedInput
-    /// The attendance.
     let attendance: PresenceAttendance
     /// The account's presence reports.
     let ephemeral: EphemeralState
@@ -320,7 +317,6 @@ struct AttendanceRig {
 
 /// The person's input as the test makes it: the time since the last `touch()` on the test's manual clock.
 final class ClockedInput: InputIdleSource {
-    /// The clock.
     private let clock: ManualClock
     /// The instant of the last input.
     private let last: Mutex<ManualClock.Instant>

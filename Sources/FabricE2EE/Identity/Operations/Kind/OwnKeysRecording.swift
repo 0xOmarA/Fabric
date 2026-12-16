@@ -13,10 +13,6 @@ internal import os
 ///
 /// The callers store after holding the operation's private keys, so a master this Mac made or adopted is pinned as
 /// verified, not as a change.
-///
-/// ```swift
-/// try OwnKeysRecording.store(keys, of: own, issuedAt: payload.facts.ownListGeneration, in: &txn)
-/// ```
 enum OwnKeysRecording {
     /// Stores the own keys of `keys` and observes the pin, unless a later answer holds the own list; returns whether it
     /// stored them. Without a recorded generation (a payload from before it was recorded) the keys are stored.

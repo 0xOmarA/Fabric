@@ -5,7 +5,6 @@ package import FabricCore
 /// The quick switcher and the room filter are gone: the sidebar's search field replaces both. The thread composer of
 /// the inspector is the overlay composer of the reply overlay [C27]; edit in place [C26] has a field of its own.
 nonisolated package enum FocusOwner: Sendable, Hashable {
-    /// A room's main composer.
     case mainComposer(RoomId)
     /// The composer of the reply overlay, replying to `root` or in its thread.
     case overlayComposer(RoomId, root: EventId)
@@ -33,9 +32,7 @@ nonisolated package enum FocusOwner: Sendable, Hashable {
 
 /// The sheets and popovers that take focus while they show and give it back when dismissed.
 nonisolated package enum TransientSurface: Sendable, Hashable {
-    /// The emoji picker.
     case emojiPicker
-    /// The reaction picker of a message.
     case reactionPicker
     /// A sheet of the window (settings pane, verification, create room, invite, report).
     case sheet

@@ -82,9 +82,7 @@ extension VerificationSendOrderTests {
 
 /// One queued plaintext to-device message: its intent, its event type and the intents it waits for the attempt of.
 private struct QueuedMessage: Sendable {
-    /// The intent.
     let id: IntentID
-    /// The event type.
     let type: String
     /// The intents whose attempt it waits for.
     let after: [IntentID]
@@ -98,7 +96,6 @@ private let sendIntents: some StoreQuery<String, SendIntentRow> = WorkModule.que
 
 /// One intent ID.
 private struct SendIntentRow: Sendable, SQLRowDecodable {
-    /// The ID.
     let id: IntentID
 
     /// Decodes `intent_id`.
@@ -122,7 +119,6 @@ private let sendDependencies: some StoreQuery<[UInt8], SendDependencyRow> = Work
 private struct SendDependencyRow: Sendable, SQLRowDecodable {
     /// The intent waited for.
     let target: IntentID
-    /// Its kind code.
     let kind: Int64
 
     /// Decodes `depends_on, kind`.

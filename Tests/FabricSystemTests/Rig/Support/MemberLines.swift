@@ -172,7 +172,6 @@ enum LineArrival: Sendable {
 
 /// A wait for an event.
 private struct EventWaiter: Sendable {
-    /// The event name.
     let name: String
     /// The first position that counts.
     let from: Int

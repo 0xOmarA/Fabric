@@ -22,7 +22,6 @@ import Testing
 struct DetailsPointerTests {
     /// The commands a view sent, in order.
     final class Sent {
-        /// The commands.
         var commands: [DetailsCommand] = []
     }
 
@@ -614,6 +613,5 @@ extension DetailsPointerTests {
 /// The pointer shapes a view showed, in order.
 @MainActor
 final class ShapeRecord {
-    /// The shapes.
     var shown: [PointerShape] = []
 }

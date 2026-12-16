@@ -154,9 +154,7 @@ private struct ScriptedState {
     let end: ActivityWaitEnd
     /// Its settles so far.
     var settles = 0
-    /// Its quiescence count.
     var quiescences = 0
-    /// Whether it is settled.
     var state = RigParticipantState.settled
 }
 

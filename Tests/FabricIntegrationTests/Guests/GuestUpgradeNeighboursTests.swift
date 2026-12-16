@@ -135,7 +135,6 @@ struct MessagesAcrossUpgrade: Sendable {
 
     /// The devices of the guest's user that the key share of Bob's first message reached, one entry per share.
     let sharesBeforeUpgrade: [String]
-    /// The upgrade's outcome.
     let outcome: GuestUpgradeOutcome
     /// The guest's decryption of Bob's first message before the upgrade.
     let decryptedBeforeUpgrade: String?
@@ -215,7 +214,6 @@ struct HeldVerificationsAcrossUpgrade: Sendable {
     let signingUploadsAsGuest: [String]
     /// The guest's pin of Carol after her reset.
     let carolPinAfterReset: PinState?
-    /// The upgrade's outcome.
     let outcome: GuestUpgradeOutcome
     /// Whether Bob's master key on the server carries a valid signature by the upgraded user's current user-signing key.
     let bobSignedByUserSigningKey: Bool

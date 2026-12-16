@@ -18,7 +18,6 @@ package struct MessageLinkServers: AgentReadable {
     /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
-    /// The servers over `scope`.
     package init(scope: AccountReadScope) {
         self.scope = scope
     }
@@ -76,7 +75,6 @@ package struct LinkedMessageFacts: AgentReadable {
     /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
-    /// The facts over `scope`.
     package init(scope: AccountReadScope) {
         self.scope = scope
     }

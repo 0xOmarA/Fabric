@@ -5,7 +5,6 @@ package import AppKit
 /// and Mark as read are native buttons, so a click, the keyboard and VoiceOver reach them alike; the host supplies the
 /// words, the symbols, the ink and what each does.
 package final class UnreadGroupHeaderView: FlippedProgrammaticView {
-    /// The header's height in the list.
     package static let height = UnreadGroupMetrics.headerHeight
 
     /// Opens or collapses the group.
@@ -20,7 +19,6 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
     package let markRead = ActionButtonView()
     /// What the caret does.
     package var onToggle: () -> Void = {}
-    /// What Mark as read does.
     package var onMarkRead: () -> Void = {}
 
     /// A header with the host's words, symbols and ink.

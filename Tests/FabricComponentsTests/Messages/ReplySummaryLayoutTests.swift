@@ -123,7 +123,6 @@ enum ReplySummarySample: CaseIterable, Sendable {
     case bar
     /// The bar's hover cue.
     case hovered
-    /// A new reply.
     case unread
     /// An unread mention.
     case mention

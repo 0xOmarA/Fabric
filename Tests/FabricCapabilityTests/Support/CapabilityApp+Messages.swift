@@ -125,9 +125,7 @@ extension CapabilityApp {
 
 /// Which of the window's timelines an action is taken in.
 enum ShownTimeline: Equatable {
-    /// The conversation's.
     case conversation
-    /// The thread card's.
     case threadCard
 }
 

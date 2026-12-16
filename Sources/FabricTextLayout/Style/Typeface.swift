@@ -217,7 +217,6 @@ nonisolated package enum LatoWeight: Int, Sendable, Hashable, CaseIterable, Comp
 
 /// Upright or italic.
 nonisolated package enum LatoSlant: Sendable, Hashable, CaseIterable {
-    /// Upright.
     case upright
     /// Italic: Lato's Italic for the weights below bold and its Bold Italic from bold up.
     case italic
@@ -225,21 +224,13 @@ nonisolated package enum LatoSlant: Sendable, Hashable, CaseIterable {
 
 /// One Lato face file Fabric ships.
 nonisolated package enum LatoFace: String, Sendable, Hashable, CaseIterable {
-    /// Lato Regular.
     case regular = "Lato-Regular"
-    /// Lato Italic.
     case italic = "Lato-Italic"
-    /// Lato Medium.
     case medium = "Lato-Medium"
-    /// Lato Semibold.
     case semibold = "Lato-Semibold"
-    /// Lato Bold.
     case bold = "Lato-Bold"
-    /// Lato Bold Italic.
     case boldItalic = "Lato-BoldItalic"
-    /// Lato Heavy.
     case heavy = "Lato-Heavy"
-    /// Lato Black.
     case black = "Lato-Black"
 
     /// The face for `weight` and `slant`: italics come in two weights, Italic below bold and Bold Italic from bold up.
@@ -256,7 +247,6 @@ nonisolated package enum LatoFace: String, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The face's PostScript name.
     package var postScriptName: String {
         rawValue
     }

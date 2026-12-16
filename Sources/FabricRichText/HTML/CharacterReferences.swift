@@ -7,9 +7,7 @@
 enum CharacterReferences {
     /// Where a reference appears, which changes how legacy names without `;` are read.
     enum Context {
-        /// Text content.
         case text
-        /// An attribute value.
         case attribute
     }
 

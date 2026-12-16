@@ -67,7 +67,6 @@ final class ScreenWatch {
 /// Where a test's renders go: under `FABRIC_DESIGN_RENDERS` when `scripts/design-renders.sh` set it (the folder the
 /// critic reads), else in the test's scratch folder.
 enum DesignRenders {
-    /// The run folder for renders of `name`.
     static func folder(named name: String) throws -> RenderRunFolder {
         if let root = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !root.isEmpty {
             return RenderRunFolder(url: URL(filePath: root, directoryHint: .isDirectory))

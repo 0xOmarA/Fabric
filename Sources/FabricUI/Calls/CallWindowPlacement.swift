@@ -63,7 +63,6 @@ package struct CallWindowPlacement {
 package protocol CallWindowFrames: AnyObject {
     /// The frame saved for windows of `layout`, nil when none is saved.
     func frame(of layout: CallLayout) -> CGRect?
-    /// Saves `window`'s frame for windows of `layout`.
     func save(_ window: NSWindow, as layout: CallLayout)
 }
 

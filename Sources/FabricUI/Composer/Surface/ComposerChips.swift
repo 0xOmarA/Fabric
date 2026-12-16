@@ -22,7 +22,6 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     /// Whether the thumbnail is a video's, which carries its length.
     package let isVideo: Bool
 
-    /// A chip from its parts.
     package init(
         name: String, detail: String, byteCount: String = "", bytes: Int64? = nil,
         kind: ComposerFileKind = .generic, isVisual: Bool, isVideo: Bool = false
@@ -70,12 +69,10 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
         visualExtensions.contains(url.pathExtension.lowercased())
     }
 
-    /// Whether `url` names a video.
     package static func isVideo(_ url: URL) -> Bool {
         videoExtensions.contains(url.pathExtension.lowercased())
     }
 
-    /// The chip's size.
     package var size: CGSize {
         isVisual ? CGSize(width: ComposerLayout.chipHeight, height: ComposerLayout.chipHeight) : CGSize(width: ComposerAttachmentMetrics.fileWidth, height: ComposerLayout.chipHeight)
     }

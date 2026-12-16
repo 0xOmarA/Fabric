@@ -96,7 +96,6 @@ package struct OSLogExporter: Sendable {
         }
     }
 
-    /// The store of `scope`.
     private static func store(_ scope: LogScope) throws(LogExportError) -> OSLogStore {
         do {
             switch scope {
@@ -127,7 +126,6 @@ package struct LogExportSummary: Sendable, Equatable {
     /// The number of lines.
     package let entries: Int
 
-    /// A summary from its parts.
     package init(scope: LogScope, entries: Int) {
         self.scope = scope
         self.entries = entries
@@ -146,12 +144,10 @@ package struct LogExportEntry: Sendable, Equatable {
     package let process: String
     /// The logger's category.
     package let category: String
-    /// The entry's level.
     package let level: LogExportLevel
     /// The composed message, secrets not yet replaced.
     package let message: String
 
-    /// An entry from its fields.
     package init(date: Date, processIdentifier: Int32, process: String, category: String, level: LogExportLevel, message: String) {
         self.date = date
         self.processIdentifier = processIdentifier

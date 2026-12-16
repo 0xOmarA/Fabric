@@ -24,7 +24,6 @@ internal import os
 nonisolated package struct ActivityLinesBackend: Sendable {
     /// The account's UI reader pool.
     private let readers: ReaderPool
-    /// The account's command submitter.
     private let commands: any CommandSubmitter
     /// Follows a recorded edit to its end.
     private let follower: IntentFollower
@@ -157,7 +156,6 @@ nonisolated package struct ActivityLinesBackend: Sendable {
 
 /// A conversation's overrides with the Settings they fall back to.
 nonisolated package struct ConversationChoices: Sendable, Hashable {
-    /// Settings' choices.
     package let settings: ActivityLineSettings
     /// The conversation's overrides.
     package let conversation: ConversationActivityLines
@@ -186,7 +184,6 @@ nonisolated package enum ActivityLinesRefusal: Sendable, Equatable {
 
 /// A recorded activity line edit.
 nonisolated package struct QueuedActivityLines: Sendable, Equatable {
-    /// The edit.
     let edit: KeyedDocumentEdit
     /// The command receipt's identity in the inbox.
     let command: CommandID
@@ -200,7 +197,6 @@ nonisolated package struct QueuedActivityLines: Sendable, Equatable {
 /// row, or sync stores the server's copy showing the edit (`AccountDataEchoes`), as `StateDocumentEditLanded` reads a
 /// state document's.
 nonisolated struct AccountDocumentEditLanded: CommandEffect {
-    /// The edit.
     let edit: KeyedDocumentEdit
     /// Its command, whose withdrawal marker or intent echo distinguishes a withdrawal from settlement.
     let command: CommandID

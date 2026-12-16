@@ -29,7 +29,6 @@ package enum Signposts {
     package static let intents = make(.intents)
     /// Olm, Megolm, keys.
     package static let crypto = make(.crypto)
-    /// Verification.
     package static let verification = make(.verification)
     /// Backup and secret storage.
     package static let backup = make(.backup)
@@ -51,7 +50,6 @@ package enum Signposts {
     package static let platform = make(.platform)
     /// Views and view models.
     package static let ui = make(.ui)
-    /// Agent access.
     package static let agentAccess = make(.agentAccess)
     /// Hover (no intervals of its own today; one signposter per category).
     package static let hover = make(.hover)
@@ -124,7 +122,6 @@ package enum Signposts {
 
 /// An interval begun by `Signposts.begin`; `end()` closes it on every category it was begun on.
 package struct ActiveSignpost: Sendable {
-    /// The interval's name.
     package let interval: SignpostInterval
     /// The category signposter.
     private let signposter: OSSignposter

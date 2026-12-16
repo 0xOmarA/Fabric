@@ -18,7 +18,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct GalleryContentTests {
-    /// The room.
     static let room = GalleryIDs.room("content")
 
     /// A gallery model over `store`, driven on `frames`.

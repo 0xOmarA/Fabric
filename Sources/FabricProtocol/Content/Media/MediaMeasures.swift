@@ -48,7 +48,6 @@ package struct MediaDuration: Sendable, Hashable, Comparable {
     /// The longest accepted duration in milliseconds.
     package static let maximumMilliseconds: Int64 = 86_400_000
 
-    /// The duration in milliseconds.
     package let milliseconds: Int64
 
     /// A duration within `0...maximumMilliseconds`.

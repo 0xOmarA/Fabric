@@ -30,7 +30,6 @@ struct CatalogGuaranteeTests {
     /// the catalog does not build, which `productionCatalogBuildsWithItsTools` reports.
     static let toolNames: [String] = ((try? AccessCatalog(entries: AccessCatalog.productionEntries))?.descriptors ?? []).map(\.name.rawValue)
 
-    /// The descriptor of `tool`.
     private static func descriptor(_ tool: String) throws -> AccessToolDescriptor {
         try #require(try catalog().descriptors.first { $0.name.rawValue == tool })
     }

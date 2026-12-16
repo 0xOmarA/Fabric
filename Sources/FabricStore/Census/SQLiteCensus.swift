@@ -77,7 +77,6 @@ final class CensusStatementTexts: SQLiteStatementCacheCount {
 /// A census counter as the count a connection reports to: FabricSQLite sits below FabricCore and names only its own
 /// protocol.
 private struct CensusSQLiteCount: SQLiteLiveCount {
-    /// The census counter.
     let counter: LiveCounter
 
     /// One more connection or statement.
@@ -94,7 +93,6 @@ private struct CensusSQLiteCount: SQLiteLiveCount {
 /// A census tally as the run log a connection reports to: FabricSQLite sits below FabricCore and names only its own
 /// protocol.
 private struct CensusSQLiteRuns: SQLiteRunLog {
-    /// The census tally.
     let tally: RunTally
 
     /// One run of the statement began.

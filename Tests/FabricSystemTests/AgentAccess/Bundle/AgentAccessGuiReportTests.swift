@@ -148,7 +148,6 @@ enum BridgeLines {
 /// The bundled bridge started by the test process as a client app starts it: lines written to its stdin, its stdout
 /// cut into lines on a dispatch thread, its exit reported by its termination handler.
 final class BundledBridge: Sendable {
-    /// The bridge.
     private let process: Process
     /// Its stdin.
     private let input: FileHandle
@@ -198,7 +197,6 @@ final class BundledBridge: Sendable {
         }
     }
 
-    /// The bridge's pid.
     var pid: Int32 {
         process.processIdentifier
     }
@@ -239,7 +237,6 @@ private final class LineFeed: Sendable {
     /// The lines not taken, the waiting reader and whether the stream ended.
     private let state = Mutex(FeedState())
 
-    /// What the feed holds.
     private struct FeedState {
         /// Lines not taken yet.
         var lines: [Data] = []

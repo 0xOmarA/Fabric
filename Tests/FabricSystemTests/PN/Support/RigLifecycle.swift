@@ -334,7 +334,6 @@ extension [CenterNotification] {
 
 /// Where PN-S57's responses are delivered.
 enum ResponsePlace: String, Sendable, CaseIterable, RawValueTestArgument {
-    /// The UI role.
     case uiRole
     /// The headless role while the UI runs.
     case headlessWithUI
@@ -371,11 +370,8 @@ enum ResponsePlace: String, Sendable, CaseIterable, RawValueTestArgument {
 
 /// The router's outcome of each PN-S57 response, as the `respond` line answers it (`ResponseOutcome`'s description).
 struct ResponseOutcomes: Sendable, CustomStringConvertible {
-    /// The click.
     let click: String
-    /// The reply.
     let reply: String
-    /// Mark as Read.
     let markRead: String
     /// Decline on the ring.
     let decline: String
@@ -432,7 +428,6 @@ extension [CenterNotification] {
 /// An account of a rig root signed in through a member, with a direct room bob made, which the account's other
 /// device joined: the accounts of PN-S41's sweep, several to a root.
 struct RigPairedAccount: Sendable {
-    /// The account.
     let account: RigAccount
     /// The account's direct room with bob.
     let room: RoomId
@@ -464,7 +459,6 @@ enum RigTimeline {
         return found
     }
 
-    /// The events of `events` of `type`.
     static func events(of events: [ModelEvent], type: String) -> [ModelEvent] {
         var found: [ModelEvent] = []
         for event in events where event.type == type {

@@ -30,7 +30,6 @@ package final class RoomPreviewPageController: ProgrammaticViewController {
     package var join: ((UnjoinedRoomPreview) -> Void)?
     /// Asks to join the previewed room with the typed message.
     package var askToJoin: ((UnjoinedRoomPreview, String) -> Void)?
-    /// Closes the page.
     package var close: (() -> Void)?
     /// Shows Ask to Join's popover under the footer's button; tests replace it to hold the popover instead.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
@@ -79,7 +78,6 @@ package final class RoomPreviewPageController: ProgrammaticViewController {
         FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
     }
 
-    /// The header's title.
     private let titleLabel = FormKit.label("", font: FabricFont.font(.headerTitle), ink: .nameText)
     /// The header's second row: the topic.
     private let subtitle = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
@@ -90,7 +88,6 @@ package final class RoomPreviewPageController: ProgrammaticViewController {
     /// The address the person asked for when the preview reads the room by the ID it resolved to (a link by alias), shown
     /// when the lookup fails (C-299).
     package var requestedAddress: String?
-    /// The card's avatar.
     private let avatar = AvatarView(side: 48, surface: .card)
     /// The picture subscription, released when the page goes or the room changes.
     private var photo: (uri: MxcUri, token: MediaInterestToken)?
@@ -195,7 +192,6 @@ package final class RoomPreviewPageController: ProgrammaticViewController {
         return header
     }
 
-    /// Draws `state`.
     private func draw(_ state: RoomPreviewState) {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var views: [NSView] = []
@@ -542,13 +538,10 @@ nonisolated package struct RoomPreviewOffers: Sendable, Equatable {
 
 /// What a preview's footer offers.
 nonisolated package enum RoomPreviewOffer: Sendable, Equatable {
-    /// Join.
     case join
-    /// Ask to Join.
     case askToJoin
     /// A caption saying why neither is offered.
     case caption(String)
-    /// Nothing.
     case nothing
 }
 

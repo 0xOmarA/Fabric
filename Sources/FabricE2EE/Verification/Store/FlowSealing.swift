@@ -13,7 +13,6 @@ struct SealedFlow: CryptoStateValue {
     /// The flow's secrets.
     let secrets: FlowSecrets
 
-    /// A value from its parts.
     init(json: [UInt8], secrets: FlowSecrets) {
         self.json = json
         self.secrets = secrets

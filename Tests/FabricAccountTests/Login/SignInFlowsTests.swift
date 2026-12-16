@@ -1386,7 +1386,6 @@ struct SignInFlowsTests {
             time: time.timeSource)
     }
 
-    /// The homeserver of the tests.
     private static let homeserver = try! HomeserverURL(validating: "https://example.org")
     /// The hosts a validation code may go to on `homeserver`, which declares no identity server and delegates to no
     /// authorisation server: `example.org` alone.
@@ -1459,13 +1458,11 @@ private struct ResponderState {
 
 /// A presenter that records the prompts it was given.
 final class RecordingPresenter: DeviceGrantPresenter {
-    /// The prompts shown.
     private let shown = Mutex<[DeviceGrantPrompt]>([])
 
     /// No prompts yet.
     init() {}
 
-    /// The prompts shown.
     var prompts: [DeviceGrantPrompt] {
         shown.withLock { $0 }
     }

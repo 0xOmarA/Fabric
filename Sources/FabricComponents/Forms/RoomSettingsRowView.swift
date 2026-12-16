@@ -92,7 +92,6 @@ package final class RoomSettingsRowView: ProgrammaticView {
         applyTint()
     }
 
-    /// Shows the row's hover.
     package func showRowHover(_ on: Bool) {
         guard let rowAction, on != rowHovered else { return }
         rowHovered = on

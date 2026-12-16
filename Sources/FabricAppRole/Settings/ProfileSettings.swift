@@ -315,11 +315,8 @@ nonisolated package struct ProfileSettingsStatistics: Sendable, Equatable {
 nonisolated package struct ProfileParts: Sendable {
     /// The request coordinator.
     package let sender: any RequestSender
-    /// The account.
     package let account: AccountKey
-    /// Its user.
     package let user: UserId
-    /// Its operations in the owner.
     package let operations: OwnerOperations
     /// What its server allows.
     package let permissions: ServerAccountPermissions
@@ -381,7 +378,6 @@ nonisolated package struct OwnProfile: Sendable, Equatable {
     /// `m.tz`.
     package let timeZone: SharedTimeZone
 
-    /// A profile of its fields.
     package init(displayName: String?, avatar: MxcUri?, timeZone: SharedTimeZone) {
         self.displayName = displayName
         self.avatar = avatar
@@ -395,7 +391,6 @@ nonisolated package enum OwnProfileState: Sendable, Equatable {
     case notLoaded
     /// Read.
     case loaded(OwnProfile)
-    /// The read failed.
     case failed(ConnectionNotice)
 }
 
@@ -451,7 +446,6 @@ nonisolated package enum ProfileEditOutcome: Sendable, Equatable {
     case unreadableImage
     /// A guest's token may change only the display name (`guest_access.md`; ES 1.4.7): nothing was sent.
     case needsFullAccount
-    /// It failed.
     case failed(ConnectionNotice)
 
     /// The outcome of running the change in the owner.

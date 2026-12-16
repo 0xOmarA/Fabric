@@ -200,7 +200,6 @@ extension ComposerPasteboard {
         return [image]
     }
 
-    /// Whether `url` names a folder.
     private static func isFolder(_ url: URL) -> Bool {
         url.hasDirectoryPath || (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
     }

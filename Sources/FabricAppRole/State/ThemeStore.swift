@@ -76,12 +76,10 @@ nonisolated package struct StoredThemes: Sendable, Equatable {
 
 /// One stored theme: its id and its file.
 nonisolated package struct StoredTheme: Sendable, Equatable {
-    /// The id.
     package let id: Int64
     /// The file, as Fabric writes it.
     package let file: String
 
-    /// A stored theme of its parts.
     package init(id: Int64, file: String) {
         self.id = id
         self.file = file

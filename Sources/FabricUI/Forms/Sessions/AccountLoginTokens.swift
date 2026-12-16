@@ -21,9 +21,7 @@ internal import os
 /// let model = LoginTokenModel(issuer: tokens, stages: stages)
 /// ```
 nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
-    /// The account.
     private let account: AccountKey
-    /// Its homeserver.
     private let homeserver: HomeserverURL
     /// Its user, named in the authentication's password stage.
     private let user: UserId

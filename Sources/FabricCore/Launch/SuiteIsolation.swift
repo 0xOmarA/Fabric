@@ -12,7 +12,6 @@ nonisolated package enum SuiteMark: Sendable, Equatable {
     /// The `Info.plist` key.
     package static let key = "FabricTestSuite"
 
-    /// The mark of `bundle`.
     package init(bundle: Bundle) {
         self.init(value: bundle.object(forInfoDictionaryKey: Self.key) as? String)
     }
@@ -163,9 +162,7 @@ nonisolated package enum ProcessIsolation: Sendable, Equatable {
 /// let isolation = try ProcessIsolation.of(mark: SuiteMark(bundle: .main), environment: environment)
 /// ```
 nonisolated package struct SuiteIsolation: Sendable, Equatable {
-    /// The data root variable.
     package static let dataRootVariable = "FABRIC_DATA_ROOT"
-    /// The keychain run variable.
     package static let keychainRunVariable = "FABRIC_KEYCHAIN_RUN"
     /// The most symbolic links one data root may pass through, as the kernel's `MAXSYMLINKS`.
     static let linkLimit = 32

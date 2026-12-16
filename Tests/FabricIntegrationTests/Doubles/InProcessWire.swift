@@ -10,13 +10,11 @@ import FabricTestTime
 /// token never changes. The production composition of a component that takes a `RequestSender`, for tests whose
 /// subject is how Fabric reads an answer rather than what a real server answers.
 struct InProcessWire: Sendable {
-    /// The server.
     let server: MemoryHomeserver
     /// The clocks of the coordinator and the server, which only the test moves.
     let time: ManualTimeSource
     /// The coordinator under test.
     let coordinator: RequestCoordinator
-    /// The account.
     let account: AccountKey
 
     /// A fresh server, clock and coordinator.
@@ -31,7 +29,6 @@ struct InProcessWire: Sendable {
         return InProcessWire(server: server, time: time, coordinator: coordinator, account: account)
     }
 
-    /// The account's scope.
     var scope: RequestScope { .account(account) }
 
     /// Makes the server answer every request of `pattern` with the Matrix error `errcode` and HTTP `status`.

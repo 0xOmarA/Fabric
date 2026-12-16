@@ -109,7 +109,6 @@ struct FailurePolicyHealthTests {
 
 /// The health a decision carries, for comparison.
 enum ReportedHealth: Equatable {
-    /// None.
     case none
     /// This one.
     case reported(SyncHealth)
@@ -121,6 +120,5 @@ enum ReportedBlocker: Equatable {
     case none
     /// No usable path.
     case offline
-    /// Storage.
     case storage(StorageHealth)
 }

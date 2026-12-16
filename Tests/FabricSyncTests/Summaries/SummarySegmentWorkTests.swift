@@ -74,7 +74,6 @@ struct SummarySegmentWorkTests {
         #expect(summary?.preview == .text(UserText("part 99 message 1")))
     }
 
-    /// The rooms of a segment of `count` rooms.
     static func rooms(_ count: Int) -> [RoomId] {
         (0..<count).map { RoomID.make("work\($0)") }
     }

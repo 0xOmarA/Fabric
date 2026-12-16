@@ -192,6 +192,5 @@ struct SelfVerificationRelayTests {
 struct SecretAsk: Sendable, Equatable {
     /// The secret's name.
     let name: String
-    /// The request ID.
     let id: String
 }

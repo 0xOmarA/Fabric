@@ -10,7 +10,6 @@ package struct CommitContext: Sendable, Equatable {
     /// When the response this transaction applies was received.
     package let receivedAt: ContinuousClock.Instant
 
-    /// A context from its parts.
     package init(attention: AttentionFacts, now: ContinuousClock.Instant, receivedAt: ContinuousClock.Instant) {
         self.attention = attention
         self.now = now
@@ -53,7 +52,6 @@ package struct Versioned<Value: Sendable>: Sendable {
 package struct Committed<Value: Sendable>: Sendable {
     /// The body's result.
     package let value: Value
-    /// The commit.
     package let record: CommitRecord
 }
 
@@ -68,7 +66,6 @@ package struct CommitRecord: Sendable, Equatable {
     /// Every input and derived kind it changed, by scope.
     package let changes: DirtySet
 
-    /// A record from its parts.
     package init(commitSeq: CommitSeq, generation: OwnershipGeneration, origin: CommitOrigin, changes: DirtySet) {
         self.commitSeq = commitSeq
         self.generation = generation
@@ -84,7 +81,6 @@ package struct CommitRecord: Sendable, Equatable {
 
 /// What a statement does to derived values. Every write states it; there is no default (backbone 2.3).
 package enum StatementEffect: Sendable, Equatable {
-    /// The statement changes inputs of these kinds at these scopes.
     case changes([InputKind: Set<DirtyScope>])
     /// The statement writes only bookkeeping no projection reads (intent attempts, quarantine).
     case bookkeeping

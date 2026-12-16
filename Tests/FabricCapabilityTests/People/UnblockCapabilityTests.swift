@@ -227,7 +227,6 @@ struct UnblockCapabilityTests {
         }
     }
 
-    /// The name of the hold on the skeleton.
     private static let skeleton = "skeleton"
 
     /// 503 without reaching the server: the snapshot's and the refetch's requests are asked again after their backoffs
@@ -276,7 +275,6 @@ enum BlockSide {
 /// Plans (Bob, Carol, Alice) and Lunch (Carol, Alice), with Bob and Carol as nio counterparts.
 @MainActor
 struct BlockedConversation {
-    /// The scenario.
     let scenario: CapabilityScenario
     /// Bob, whom Alice blocks.
     let bob: CapabilityCounterpart

@@ -44,10 +44,6 @@ nonisolated package struct UnknownTranscriptDay: TranscriptDayReading {
 /// frame that asks, and observable: when the system says the calendar day, the time zone or the clock changed
 /// (`NSCalendarDayChanged`, `NSSystemTimeZoneDidChange`, `NSSystemClockDidChange`) it reads the day again and tells observers, so the timeline
 /// asks for a frame and its dividers turn "Today" into "Yesterday" at midnight without a timer of their own.
-///
-/// ```swift
-/// TimelineEnvironment(..., today: ClockTranscriptDay())
-/// ```
 package final class ClockTranscriptDay: TranscriptDayReading, Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()

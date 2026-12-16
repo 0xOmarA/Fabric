@@ -156,7 +156,6 @@ extension SyncObserver {
 
 /// An observer that discards everything.
 package struct SilentSyncObserver: SyncObserver {
-    /// The observer.
     package init() {}
 
     /// Discards the activity.

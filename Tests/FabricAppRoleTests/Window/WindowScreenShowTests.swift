@@ -71,7 +71,6 @@ struct WindowScreenShowTests {
     static let farBuiltin = PlacementScreen(
         frame: CGRect(x: -57440, y: -60000, width: 1512, height: 982), visibleFrame: CGRect(x: -57440, y: -59940, width: 1512, height: 889),
         isBuiltin: true)
-    /// `onExternal` on the far external display.
     static let farOnExternal = CGRect(x: -59120, y: -59600, width: 800, height: 615)
     /// `onBuiltin` on the far built-in display.
     static let farOnBuiltin = CGRect(x: -57084, y: -59803, width: 800, height: 615)

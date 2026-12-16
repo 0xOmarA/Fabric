@@ -58,7 +58,6 @@ struct RoomAccountDataEditorTests {
         }
     }
 
-    /// The canonical text of `object`.
     private static func canonical(_ object: JSONObject) throws -> String {
         String(decoding: try CanonicalJSON.encode(.object(object)), as: UTF8.self)
     }

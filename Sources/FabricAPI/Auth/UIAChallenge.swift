@@ -31,7 +31,6 @@ package enum AuthStageType: OpenStringEnum {
         [.password, .recaptcha, .sso, .emailIdentity, .msisdn, .dummy, .registrationToken, .terms, .oauth]
     }
 
-    /// The wire value of the case.
     package var wireValue: String {
         switch self {
         case .password: "m.login.password"
@@ -82,7 +81,6 @@ package struct UIAFlow: JSONCodable, Sendable, Hashable {
     /// Members the specification does not define, kept verbatim.
     package let extensions: JSONObject
 
-    /// A flow of `stages`.
     package init(stages: [AuthStageType], extensions: JSONObject = JSONObject()) {
         self.stages = stages
         self.extensions = extensions
@@ -362,7 +360,6 @@ package struct UIAChallenge: JSONCodable, Sendable, Hashable {
     /// Members the specification does not define here (the error members among them), kept verbatim.
     package let extensions: JSONObject
 
-    /// A challenge.
     package init(
         session: UIASessionID?, flows: [UIAFlow], completed: [AuthStageType] = [], params: UIAParams = UIAParams(),
         stageError: StageError = .none, extensions: JSONObject = JSONObject()

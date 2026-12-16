@@ -7,14 +7,11 @@ package import FabricWork
 ///
 /// JSON form `{"room": id, "target": <MarkerTarget>, "frozen"?: <FrozenMarker>}`.
 package struct PublishMarkerPayload: IntentPayload {
-    /// The room.
     package let room: RoomId
-    /// The marker.
     package let target: MarkerTarget
     /// The frozen request, after `prepare`.
     package let request: MarkerRequest
 
-    /// A payload from its parts.
     package init(room: RoomId, target: MarkerTarget, request: MarkerRequest) {
         self.room = room
         self.target = target
@@ -111,7 +108,6 @@ package enum MarkerRequest: Sendable, Hashable {
 package enum FrozenMarker: Sendable, Hashable, JSONCodable {
     /// A receipt or the fully-read marker at this event.
     case event(EventId)
-    /// The marked-unread flag.
     case flag(MarkedUnreadValue)
     /// The marked-unread flag set from this message (Mark Unread from Here).
     case unreadFrom(EventId)

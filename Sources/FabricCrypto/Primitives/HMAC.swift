@@ -11,10 +11,6 @@ package import FabricCore
 ///
 /// Keys derived by HMAC (Olm chain and message keys, Megolm ratchet parts) stay `SecretBytes`; tags that go
 /// on the wire are plain bytes and are checked in constant time.
-///
-/// ```swift
-/// let next = HMACSHA256.derive(key: chainKey, message: [0x02])
-/// ```
 package enum HMACSHA256 {
     /// The output length in bytes.
     package static let length = 32

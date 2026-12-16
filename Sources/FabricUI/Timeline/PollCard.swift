@@ -33,13 +33,11 @@ nonisolated package struct PollCard: Equatable {
     package static let widest: CGFloat = 420
     /// The padding inside the card.
     static let padding: CGFloat = 12
-    /// A question line.
     static let questionLine: CGFloat = 20
     /// The hint and footer lines.
     static let metaLine: CGFloat = 16
     /// Between two answer rows.
     static let optionGap: CGFloat = 4
-    /// The mark's side.
     static let markSide: CGFloat = 16
     /// A voter's face.
     package static let faceSide = PollResultSpacing.portrait
@@ -48,7 +46,6 @@ nonisolated package struct PollCard: Equatable {
     /// Between the last face and the count.
     static let faceToCount = PollResultSpacing.countGap
 
-    /// The poll.
     package let item: PollItem
     /// Whether the user may vote.
     package let voting: PollVoting

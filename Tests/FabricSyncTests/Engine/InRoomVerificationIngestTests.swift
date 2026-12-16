@@ -16,7 +16,6 @@ import Testing
 /// encrypted path, with a nio peer, is `InRoomVerificationTests` in the integration suite.
 @Suite(.scratchDirectory)
 struct InRoomVerificationIngestTests {
-    /// The room.
     static let room = "!verify:example.org"
     /// The peer.
     static let bob = "@bob:example.org"
@@ -205,7 +204,6 @@ struct InRoomVerificationIngestTests {
         return request.buffered
     }
 
-    /// The engine's own device.
     private static func own(_ local: LocalEngine) throws -> OwnDevice {
         OwnDevice(user: LocalEngine.me, device: try DeviceId("LOCALDEVICE"), account: local.fixture.store.account)
     }

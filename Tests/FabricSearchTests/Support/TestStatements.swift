@@ -137,13 +137,10 @@ enum TestTimelineSQL {
 
 /// Deletes an event's rows as eviction does.
 enum EventEviction: SyncStatement {
-    /// The event row.
     case event
     /// The effective content pointer.
     case effective
-    /// The event.
     typealias Bindings = EventNid
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .event: "DELETE FROM event WHERE event_nid = ?"
@@ -158,17 +155,14 @@ enum TimelineWrite: SyncStatement {
     case clearItems
     /// Removes the gap records left behind by those items.
     case clearGaps
-    /// Creates the main sequence.
     case mainSequence
     /// Creates one gap row.
     case gap
     /// Puts the gap first.
     case gapItem
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .clearItems:
@@ -200,7 +194,6 @@ enum MainItemWrite: SyncStatement {
     /// sequence, order key, the item's integer.
     typealias Bindings = Parameters<RoomNid, [UInt8], Int64>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .event:

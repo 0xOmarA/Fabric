@@ -27,11 +27,9 @@ open class ConversationDropSurface: FlippedProgrammaticView {
     private static let cardRadius: CGFloat = 16
     /// The frame reserves this much horizontal room outside the card.
     private static let outsideSpace: CGFloat = 48
-    /// The vertical card inset.
     private static let verticalInset: CGFloat = 20
     /// The horizontal card inset.
     private static let textInset: CGFloat = 16
-    /// The glyph's visual slot.
     private static let glyphSlot: CGFloat = 32
     /// The gap from the glyph to the heading.
     private static let titleGap: CGFloat = 10

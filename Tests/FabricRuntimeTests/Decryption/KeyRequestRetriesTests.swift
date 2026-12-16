@@ -182,19 +182,16 @@ private final class RetryWorld: Sendable {
     let unit: DecryptionUnit
     /// The clock.
     let time: ManualTimeSource
-    /// The reader pool.
     let readers: ReaderPool
     /// Event IDs handed out.
     private let events = Mutex<Int64>(9_000)
 
-    /// A world from its parts.
     private init(unit: DecryptionUnit, time: ManualTimeSource, readers: ReaderPool) {
         self.unit = unit
         self.time = time
         self.readers = readers
     }
 
-    /// A new world.
     static func make() async throws -> RetryWorld {
         let unit = try await KeySharingTests.ownDevices()
         return RetryWorld(unit: unit, time: ManualTimeSource(), readers: try unit.unit.bound.fixture.readers())
@@ -245,7 +242,6 @@ private final class RetryWorld: Sendable {
         try await unit.write { txn throws(StoreFailure) in try txn.execute(markSentStatement, session.rawValue, effect: .bookkeeping) }
     }
 
-    /// The stored request of `session`.
     func request(_ session: FabricCore.MegolmSessionId) async throws -> StoredAsks {
         try await unit.read { snapshot throws(StoreFailure) in
             guard let row = try snapshot.query(asksQuery, session.rawValue).first else {
@@ -296,7 +292,6 @@ private struct FollowingHomeserver: HomeserverClock {
 
 /// A running timer and what it asked.
 private final class RetryTimer: Sendable {
-    /// The timer's task.
     let task = Mutex<Task<Void, Never>?>(nil)
     /// Each tick's asks, in order.
     let recorded = Mutex<[[FabricCore.MegolmSessionId]]>([])

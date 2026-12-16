@@ -10,7 +10,6 @@ nonisolated package enum CallWindowMetrics {
     package static let videoMinimum = CGSize(width: 480, height: 300)
     /// The large window's title band.
     package static let titleBand: CGFloat = 36
-    /// The small window's title band.
     package static let smallTitleBand: CGFloat = 30
     /// The large window's control band.
     package static let controlBand: CGFloat = 60
@@ -48,7 +47,6 @@ nonisolated package enum CallWindowMetrics {
     package static let tileGap: CGFloat = 18
     /// The space between the small window's tiles.
     package static let smallTileGap: CGFloat = 8
-    /// The small window's tile.
     package static let smallTile: CGFloat = 78
     /// The large tiles' share of the stage's height.
     package static let tileShare: CGFloat = 0.66

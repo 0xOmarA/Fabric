@@ -11,7 +11,6 @@ import Testing
 /// answer replaces the user's rows, and untracking the user forgets them.
 @Suite(.scratchDirectory)
 struct WrongListingTests {
-    /// Bob.
     static let bob = try! UserId("@bob:fabric.test")
     /// His real laptop.
     static let laptop = try! DeviceId("LAPTOP")

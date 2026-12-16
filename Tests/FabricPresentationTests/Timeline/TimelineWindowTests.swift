@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TimelineModelWindowTests {
-    /// The room.
     static let room = try! RoomId("!timeline:example.org")
     /// Midnight UTC of 15 November 2023, in milliseconds.
     static let dayTwo: Int64 = 1_700_006_400_000
@@ -466,7 +465,6 @@ struct TimelineModelWindowTests {
 
 /// A message row as a test compares it: its event and the count of each reaction group.
 private struct ShownMessage: Equatable {
-    /// The event ID.
     let event: String
     /// The reaction groups' counts, in order.
     let counts: [Int64]
@@ -479,10 +477,8 @@ private enum IgnoredUserWrite: SyncStatement {
     /// Removes the user.
     case delete
 
-    /// The user.
     typealias Bindings = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert: "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"

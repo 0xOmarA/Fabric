@@ -12,7 +12,6 @@ package struct ReceiptContent: JSONCodable, Sendable, Hashable {
     /// Members that are not valid entries, kept verbatim.
     package var extensions: JSONObject
 
-    /// A receipt content.
     package init(events: [ReceiptedEvent], extensions: JSONObject = JSONObject()) {
         self.events = events
         self.extensions = extensions
@@ -87,14 +86,12 @@ package struct ReceiptedEvent: JSONEncodable, Sendable, Hashable {
 
 /// The receipts of one type for one event.
 package struct ReceiptGroup: JSONEncodable, Sendable, Hashable {
-    /// The receipt type.
     package var type: ReceiptType
     /// The users and their receipts, in the order the event lists them.
     package var users: [UserReceipt]
     /// Members whose key is not a user ID, kept verbatim.
     package var extensions: JSONObject
 
-    /// A receipt group.
     package init(type: ReceiptType, users: [UserReceipt], extensions: JSONObject = JSONObject()) {
         self.type = type
         self.users = users
@@ -138,7 +135,6 @@ package struct UserReceipt: JSONEncodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A receipt.
     package init(
         userId: UserId, timestamp: Int64? = nil, threadId: String? = nil, extensions: JSONObject = JSONObject()
     ) {
@@ -166,7 +162,6 @@ package struct UserReceipt: JSONEncodable, Sendable, Hashable {
     }
 }
 
-/// A receipt type.
 package enum ReceiptType: OpenStringEnum {
     /// `m.read`: a public read receipt.
     case read
@@ -177,10 +172,8 @@ package enum ReceiptType: OpenStringEnum {
     /// A type a later spec adds.
     case unknown(String)
 
-    /// The known receipt types.
     package static var knownCases: [ReceiptType] { [.read, .readPrivate, .fullyRead] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .read: "m.read"

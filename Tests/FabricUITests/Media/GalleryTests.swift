@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct GalleryTests {
-    /// The room.
     static let room = GalleryIDs.room("gallery")
 
     /// Times in UTC with the POSIX locale, so nothing depends on the machine.

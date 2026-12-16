@@ -12,7 +12,6 @@ import Testing
 /// An unverified message keeps its text, with the trust mark beside its timestamp.
 @MainActor
 struct UnverifiedDeviceRowTests {
-    /// The held message.
     static let held = try! EventId("$held:example.org")
 
     /// A message row of `event` whose content decrypted with `authenticity`.

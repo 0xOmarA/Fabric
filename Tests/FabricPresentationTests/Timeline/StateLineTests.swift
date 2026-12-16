@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct StateLineTests {
-    /// The room.
     static let room = try! RoomId("!state:example.org")
 
     /// `deny` gains evil.example over the previous ACL: the line names it as no longer allowed, and nothing else changed.

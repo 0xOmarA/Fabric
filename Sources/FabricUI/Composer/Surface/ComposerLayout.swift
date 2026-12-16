@@ -54,10 +54,6 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
 /// and the owner's `02-dm-composer-dark`): a rounded rectangle with a 1 pt edge; the formatting bar on top; the text with
 /// 8 pt above and 9 pt below; the tool row at the bottom with + first, then Aa, Emoji and Mention, a rule, Commands, and
 /// Send at the far right.
-///
-/// ```swift
-/// let height = ComposerLayout.glassHeight(lines: 3, fillRows: [.formatting], chipRows: 0, cardHeight: 700)
-/// ```
 nonisolated package enum ComposerLayout {
     /// The box's corner radius, Slack's 8 pt.
     package static let radius: CGFloat = ComposerFieldMetrics.radius
@@ -123,7 +119,6 @@ nonisolated package enum ComposerLayout {
     package static let labelPadding: CGFloat = ComposerFieldMetrics.placeholderInset
     /// The × the + shows while its menu is open, drawn at Slack's size.
     package static let addMenuCloseSide: CGFloat = 16
-    /// A chip's height.
     package static let chipHeight = ComposerAttachmentMetrics.height
     /// Between chips.
     package static let chipGap = ComposerAttachmentMetrics.gap
@@ -241,7 +236,6 @@ nonisolated package struct ComposerHeight: Sendable, Equatable {
     /// The text lines shown before the text area scrolls.
     package let visibleLines: Int
 
-    /// A height from its parts.
     package init(glass: CGFloat, visibleLines: Int) {
         self.glass = glass
         self.visibleLines = visibleLines

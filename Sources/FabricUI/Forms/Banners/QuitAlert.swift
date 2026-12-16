@@ -194,7 +194,6 @@ package final class QuitAlert: FormSheetController {
 
 /// One delivery warning, with an outlined repair button and a labelled suppression control.
 package final class QuitReasonRow: FlippedProgrammaticView {
-    /// The sentence.
     package let sentence: NSTextField
     /// The fix, when the reason has one.
     package let fix: FormButton?
@@ -227,7 +226,6 @@ package final class QuitReasonRow: FlippedProgrammaticView {
 package final class QuitCheckbox: ProgrammaticView {
     /// The square.
     package let box: DetailsCheckbox
-    /// The words.
     package let words: NSTextField
     /// Told after each turn.
     package var onToggle: () -> Void = {}

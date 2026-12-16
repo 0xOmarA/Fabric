@@ -21,7 +21,6 @@ package import FabricPresentation
 package final class MediaViewing {
     /// Fetches the original.
     private let opener: MediaOpener
-    /// Quick Look.
     private let quickLook: QuickLookPresenter
     /// The video and audio windows.
     private let players: AVMediaViewers
@@ -121,7 +120,6 @@ package final class MediaViewing {
     package enum Viewer: Sendable, Equatable {
         /// `AVPlayerView` in its own window.
         case player
-        /// The Quick Look panel.
         case quickLook
     }
 }

@@ -12,7 +12,6 @@ package struct QueryKeysPayload: IntentPayload {
     /// Where the intent stands.
     package let phase: QueryKeysPhase
 
-    /// A payload in `phase`.
     package init(phase: QueryKeysPhase) {
         self.phase = phase
     }

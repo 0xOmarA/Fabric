@@ -90,7 +90,6 @@ private struct AbsentBrowser: WebAuthenticator {
 
 /// Answers a UIA stage with a registration token; the refusing server asks for none.
 private struct TokenResponder: UIAResponder {
-    /// The answer of `request`.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         .registrationToken("unused")
     }

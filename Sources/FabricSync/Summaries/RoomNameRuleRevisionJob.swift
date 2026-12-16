@@ -14,10 +14,6 @@ package import FabricWork
 /// The stamp and the names are `job_mark`s of this job, as `UnreadRuleRevisionJob` keeps its own (the stamp's item is
 /// `revision`, its priority the revision; a room's item is its integer, eight bytes big-endian, at priority 0, so rooms
 /// drain first): no table and no store version.
-///
-/// ```swift
-/// try registry.register(RoomNameRuleRevisionJob())
-/// ```
 package struct RoomNameRuleRevisionJob: DeferredJob {
     /// `roomNameRule`.
     package static let name = JobName("roomNameRule")
@@ -29,12 +25,10 @@ package struct RoomNameRuleRevisionJob: DeferredJob {
     /// The naming rule's revision: 1, people who left an empty room named by their last display name, never their user ID.
     package static let revision: Int64 = 1
 
-    /// The stamp's item.
     static let stampItem = Array("revision".utf8)
     /// Rooms named again per chunk: a handful of point reads each.
     private static let roomsPerChunk = 8
 
-    /// The job.
     package init() {}
 
     /// What one chunk does.

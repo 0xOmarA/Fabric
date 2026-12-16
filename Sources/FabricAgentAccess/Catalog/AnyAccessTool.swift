@@ -73,7 +73,6 @@ package struct AnyAccessTool: Sendable {
             reporter: reporter)
     }
 
-    /// A tool from its parts.
     private init(
         descriptor: AccessToolDescriptor, declarationFailure: CatalogFailure?, listingGate: @escaping @Sendable (AccountCapabilities) -> Bool,
         invoke: @escaping @Sendable (ToolInvocation) async -> CallOutcome, reporter: OperationReporter?
@@ -88,11 +87,9 @@ package struct AnyAccessTool: Sendable {
 
 /// What every kind of tool declares, read once: the descriptor, the first failed typed check and the listing gate.
 private struct Declarations {
-    /// The descriptor.
     let descriptor: AccessToolDescriptor
     /// The first typed check that failed.
     let failure: CatalogFailure?
-    /// The listing gate.
     let listingGate: @Sendable (AccountCapabilities) -> Bool
 
     /// The declarations of `Tool`, a tool of `kind` whose framework adds `framework`'s arguments.
@@ -174,13 +171,11 @@ private struct Declarations {
 package struct ToolInvocation: Sendable {
     /// The raw `arguments` object, absent when the request carried none.
     let arguments: JSONView?
-    /// The approved client.
     let client: ApprovedClient
     /// The grants step 3 passed: they hold the tool's base scope and classes, never empty.
     let holding: [AccessGrant]
     /// Where gate facts are read.
     let facts: any AccountFactsSource
-    /// The request's progress reporter.
     let progress: ProgressReporter?
     /// What this request declared, which chooses the interaction route.
     let peer: RequestPeer
@@ -251,7 +246,6 @@ enum CallGrants {
 /// conversation resolved through the grant's one resolver with its `RoomCapabilities`. The agent's implementation reads
 /// the account stores; a room the grant hides resolves exactly like an unknown one (`conversation_not_found`).
 package protocol AccountFactsSource: Sendable {
-    /// The account's capabilities.
     func capabilities(of grant: AccessGrant) async throws(ToolError) -> AccountCapabilities
     /// The conversation `reference` names, resolved through `grant`'s resolver, with its capabilities.
     func room(_ reference: ConversationRef, under grant: AccessGrant) async throws(ToolError) -> GatedRoom

@@ -23,7 +23,6 @@ internal import os
 package final class AccountServerNotices: Observable {
     /// The account's UI reader pool.
     private let readers: ReaderPool
-    /// The account's change feed.
     private let feed: ChangeFeed
     /// Fetches the missing pins.
     private let fetches: MissingEventFetches
@@ -35,7 +34,6 @@ package final class AccountServerNotices: Observable {
     private let tasks: ModelTasks
     /// Whether `start` ran.
     private var started = WatchStart.notStarted
-    /// The notices shown.
     private var stored = ActiveServerNotices.none
     /// The store version of the last read.
     private var storedRead = NoticesRead.notRead
@@ -140,6 +138,5 @@ package enum NoticesRead: Sendable, Equatable {
 private enum WatchStart {
     /// Not yet.
     case notStarted
-    /// Started.
     case started
 }

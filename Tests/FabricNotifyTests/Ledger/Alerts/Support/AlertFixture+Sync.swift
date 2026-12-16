@@ -60,6 +60,5 @@ extension TestFlow {
 struct PresentedSound: Sendable, Equatable {
     /// A message or an alert.
     let category: NotificationCategory
-    /// Its sound.
     let sound: NotificationSound
 }

@@ -127,7 +127,6 @@ struct ConversationHeaderReadsTests {
         #expect(heldProfile.name == "Alice")
     }
 
-    /// Alice's picture.
     static let alicePicture = "mxc://example.org/alice"
     /// Alice's member event: joined, named, with her picture.
     static let aliceMember = #"{"membership":"join","displayname":"Alice","avatar_url":"\#(alicePicture)"}"#

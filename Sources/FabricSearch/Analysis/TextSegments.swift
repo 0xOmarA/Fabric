@@ -34,7 +34,6 @@ struct TextSegments {
 
     /// The units, in text order; positions never decrease.
     let units: [Unit]
-    /// The number of positions used.
     let positionCount: Int32
     /// Whether the units stopped at the position limit, leaving the rest of the text out.
     let stoppedAtPositionLimit: Bool

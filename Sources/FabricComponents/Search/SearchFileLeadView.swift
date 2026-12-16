@@ -103,7 +103,6 @@ package final class SearchFileLeadView: ProgrammaticView {
         if case .tile = content { true } else { false }
     }
 
-    /// Whether a picture is shown.
     package var showsPicture: Bool {
         if case .picture = content { true } else { false }
     }

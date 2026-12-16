@@ -79,11 +79,8 @@ package enum NewerStoreFinding: Sendable, Equatable {
     case newer(NewerStoreFile, SchemaVersion)
 }
 
-/// A file `NewerStoreCheck` reads.
 package enum NewerStoreFile: Sendable, Equatable {
-    /// An account's store.
     case accountStore(AccountKey)
-    /// An account's command inbox.
     case inbox(AccountKey)
     /// `registry.sqlite`.
     case registry

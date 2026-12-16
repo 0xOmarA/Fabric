@@ -17,7 +17,6 @@ import Testing
 /// which leaves the member who joined without the key, is seen.
 @Suite(.scratchDirectory)
 struct LaggingStateAfterShareRuntimeTests {
-    /// The room.
     static let room = try! RoomId("!lagging:fabric.test")
     /// The member the account shares with.
     static let bob = try! UserId("@bob:fabric.test")

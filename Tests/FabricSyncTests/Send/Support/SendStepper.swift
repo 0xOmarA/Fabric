@@ -14,11 +14,9 @@ import FabricWork
 /// let frozen = try await stepper.run(until: .transmit)
 /// ```
 struct SendStepper {
-    /// The harness.
     let harness: SendHarness
     /// The kind, over the harness's context.
     let kind: SendRoomEventKind
-    /// The send's intent.
     let intent: IntentID
 
     /// The most steps a send takes before the one a test stops at: every step once, an expired media ID and a re-plan.

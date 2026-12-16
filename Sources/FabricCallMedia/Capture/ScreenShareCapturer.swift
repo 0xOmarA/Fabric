@@ -162,7 +162,6 @@ struct ScreenContentGeometry: Sendable, Equatable {
     /// Pixels per point.
     let scale: Double
 
-    /// The geometry from its parts.
     init(rect: CGRect, scale: Double) {
         self.rect = rect
         self.scale = scale
@@ -201,7 +200,6 @@ enum ScreenCaptureStreams {
 /// `SCStream` as a `ScreenCaptureStream`.
 @MainActor
 private final class SystemCaptureStream: ScreenCaptureStream {
-    /// The stream.
     private let stream: SCStream
 
     /// A wrapper of `stream`, its frames going to `output` on the main queue.
@@ -225,7 +223,6 @@ private final class SystemCaptureStream: ScreenCaptureStream {
         try await stream.stopCapture()
     }
 
-    /// Captures `filter` with `configuration`.
     func update(_ filter: SCContentFilter, configuration: SCStreamConfiguration) {
         stream.updateConfiguration(configuration) { error in
             if let error {

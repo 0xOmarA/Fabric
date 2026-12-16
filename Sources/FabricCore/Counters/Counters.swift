@@ -35,7 +35,6 @@ package struct CommitSeq: Sendable, Hashable, Comparable, CustomStringConvertibl
 /// The fencing generation of one account store: bumped by every ownership acquisition and checked by
 /// every write transaction (backbone 3.2). Logged `.public` (7.2).
 package struct OwnershipGeneration: Sendable, Hashable, Comparable, CustomStringConvertible {
-    /// The generation value.
     package let value: Int64
 
     /// Validates a generation read from storage; negative values are refused.
@@ -80,7 +79,6 @@ package struct TraceID: Sendable, Hashable, PublicLogValue {
         self.bytes = bytes
     }
 
-    /// A new random trace ID.
     package static func random() -> TraceID {
         var generator = SystemRandomNumberGenerator()
         return TraceID(validated: (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })

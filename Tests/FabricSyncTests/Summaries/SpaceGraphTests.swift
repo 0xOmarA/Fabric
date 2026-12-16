@@ -118,9 +118,7 @@ struct SpaceParentTests {
 
 /// A summary store with three rooms for space tests.
 private struct SpaceTestRooms {
-    /// The store.
     let store: SummaryFixture
-    /// The rooms.
     let rooms: SpaceRooms
 
     /// A fresh store.
@@ -185,9 +183,7 @@ private struct CountedWalk: Sendable {
 
 /// The rooms of the cycle test.
 private struct SpaceRooms {
-    /// Space A.
     let a: RoomId
-    /// Space B.
     let b: RoomId
     /// A room under A.
     let c: RoomId

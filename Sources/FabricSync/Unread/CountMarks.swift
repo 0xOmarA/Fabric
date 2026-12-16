@@ -159,7 +159,6 @@ enum AccountDataTypes {
 /// marks, so a stale entry is never read. A transaction that rolls back leaves an entry for facts it read
 /// before any write of its own, which is still what the store holds.
 final class CountingFactsCache: Sendable {
-    /// The entry.
     private let entry = Mutex<CachedFacts?>(nil)
     private let decoder = StoredPushRules()
 

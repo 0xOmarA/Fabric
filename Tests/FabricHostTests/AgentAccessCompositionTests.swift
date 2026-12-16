@@ -406,11 +406,9 @@ extension JSONValue {
 /// is known), with the host's control lines over its `ProcessAccess` and agent access composed from the host's own parts
 /// (`HostAgentAccessServer.parts`, `AgentAccess.compose`) over a tracked listener the test opens connections on.
 struct CompositionWorld {
-    /// The host.
     let host: ComposedHost
     /// Its manual clocks.
     let manual: ManualTimeSource
-    /// The runtime.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>
@@ -505,7 +503,6 @@ struct CompositionWorld {
         await host.settleAfterQuit(sourceLocation: sourceLocation)
     }
 
-    /// Provisions `user` on `device` in `host`.
     private static func provision(_ host: ComposedHost, user: String, device: String) async throws -> AccountKey {
         try await HostProvisioner(environment: host.environment).provision(
             ProvisionRequest(
@@ -519,7 +516,6 @@ struct CompositionWorld {
 
 /// One episode of a `CompositionWorld`: its runtime and its run.
 struct Episode {
-    /// The runtime.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>
@@ -629,7 +625,6 @@ extension CompositionWorld {
 
 /// A connection of an approved client and the client's key.
 struct ApprovedConnection {
-    /// The connection.
     let client: InProcessClient
     /// The client's key.
     let key: ClientKey

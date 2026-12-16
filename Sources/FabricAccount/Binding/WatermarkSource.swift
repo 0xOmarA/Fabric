@@ -21,15 +21,10 @@ package enum WatermarkReading: Sendable, Equatable {
 }
 
 /// Reads `identity_binding.watermark` through a reader pool of the account's store.
-///
-/// ```swift
-/// let mirror = CustodyMirror(lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: custodian.maintainer)
-/// ```
 package struct StoreWatermarkSource: WatermarkSource {
     /// The owner's readers.
     private let readers: ReaderPool
 
-    /// A source over `readers`.
     package init(readers: ReaderPool) {
         self.readers = readers
     }

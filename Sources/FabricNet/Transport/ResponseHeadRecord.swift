@@ -41,10 +41,8 @@ package final class ResponseHeadRecord: Sendable, Hashable {
 package struct ResponseHead: Sendable {
     /// The HTTP status.
     package let status: Int
-    /// The headers.
     package let headers: ResponseHeaders
 
-    /// A head of `status` with `headers`.
     package init(status: Int, headers: ResponseHeaders) {
         self.status = status
         self.headers = headers

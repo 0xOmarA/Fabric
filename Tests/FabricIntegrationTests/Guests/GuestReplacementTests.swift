@@ -308,7 +308,6 @@ struct ReplacingSignInRound: Sendable {
     let directUnderBob: [String]
     /// The old sessions of this Mac the pane listed, as `device listed|unlisted`.
     let offeredOldSessions: [String]
-    /// The sign-out's outcome.
     let signOut: DeviceManagementOutcome
     /// The device lists the server's authenticated `delete_devices` removed.
     let deletedDevices: [[String]]
@@ -438,7 +437,6 @@ final class DeviceDeletions: Sendable {
         removed.withLock { $0.append(devices) }
     }
 
-    /// The deletion route.
     var routes: [MemoryRoute] {
         [deletion]
     }
@@ -475,7 +473,6 @@ final class DeviceDeletions: Sendable {
 
 /// The user's answer to a sign-out's interactive authentication, as the sessions pane's sheet gives it: the password.
 struct PasswordAnswer: UIAResponder {
-    /// The password.
     let password: Passphrase
 
     /// The password, whatever the stage.

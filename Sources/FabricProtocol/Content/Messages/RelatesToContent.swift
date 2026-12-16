@@ -21,7 +21,6 @@ package struct RelatesToContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A relation.
     package init(
         relationType: RelationType? = nil,
         eventId: EventId? = nil,
@@ -102,10 +101,8 @@ package enum RelationType: OpenStringEnum {
     /// A relation type Fabric does not know.
     case unknown(String)
 
-    /// The known relation types.
     package static var knownCases: [RelationType] { [.annotation, .reference, .replace, .thread] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .annotation: "m.annotation"
@@ -126,7 +123,6 @@ package struct MentionsContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A mentions object.
     package init(userIds: [UserId]? = nil, room: Bool? = nil, extensions: JSONObject = JSONObject()) {
         self.userIds = userIds
         self.room = room

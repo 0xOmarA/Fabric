@@ -45,7 +45,6 @@ package actor BackupFetchRetries {
     private let activity: Activity
     /// Told of every ask (tests).
     private let observer: (@Sendable ([MegolmSessionId]) -> Void)?
-    /// The pace.
     private var pace = BackupFetchPace()
 
     /// A timer starting fetches through `creator`, committing through `writer`, reading through `readers`, woken by

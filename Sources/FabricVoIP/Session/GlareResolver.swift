@@ -26,7 +26,6 @@ enum GlareStage: Sendable, Equatable {
     case ownInviteSent
 }
 
-/// The outcome of glare.
 enum GlareOutcome: Sendable, Equatable {
     /// Abandon or hang up the own call and answer the incoming one.
     case answerIncoming

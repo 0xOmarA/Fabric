@@ -113,15 +113,12 @@ final class PipeSignalSender: CallSignalSender {
 
 /// One event Fabric submitted.
 struct SentSignal: Sendable {
-    /// The event type.
     let type: String
-    /// The content.
     let content: JSONValue
 }
 
 /// A submission waiting behind the gate.
 private struct QueuedSignal: Sendable {
-    /// The room.
     let room: String
     /// The event.
     let signal: SentSignal
@@ -137,11 +134,9 @@ private enum SenderGate: Sendable {
     case held
 }
 
-/// The sender's state.
 private struct SenderState: Sendable {
     /// Every submission.
     var sent: [SentSignal] = []
-    /// The gate.
     var gate = SenderGate.open
     /// Submissions behind the gate.
     var queue: [QueuedSignal] = []

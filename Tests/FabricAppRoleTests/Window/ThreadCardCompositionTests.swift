@@ -449,7 +449,6 @@ struct ThreadCardCompositionTests {
             content: #"{"msgtype":"m.text","body":"sure","m.relates_to":{"m.in_reply_to":{"event_id":"\#(target)"}}}"#, timestamp: timestamp)
     }
 
-    /// The row view of `event` in `timeline`.
     static func rowView(of event: String, in timeline: TimelineViewController) throws -> TimelineRowView {
         let id = TimelineRowID.item(.event(try EventId(event)))
         let index = try #require(timeline.displayed.firstIndex { $0.id == id })

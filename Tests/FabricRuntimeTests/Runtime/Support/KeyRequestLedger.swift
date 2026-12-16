@@ -36,7 +36,6 @@ enum KeyRequestLedger {
 struct KeyRequestLedgerReading: Sendable, Equatable {
     /// The rows of `key_request`, one per session ever requested.
     let rows: Int64
-    /// The session's request.
     let session: SessionKeyRequest
 }
 

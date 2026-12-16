@@ -155,7 +155,6 @@ extension RequestCoordinator {
 
 /// What one exchange produced for one caller.
 struct WireResult: Sendable {
-    /// The outcome.
     let outcome: TransportOutcome
     /// Whether this caller started the exchange or joined it.
     let role: ExchangeRole

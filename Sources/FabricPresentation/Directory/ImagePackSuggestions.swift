@@ -9,10 +9,6 @@ package import FabricSync
 /// display name, so the user can tell `cat_wave/my_pack` from `cat_wave/other`. A shortcode that breaks the
 /// grammar is still offered (the specification asks clients to render such images so people can fix them) and is
 /// marked.
-///
-/// ```swift
-/// let found = ImagePackSuggestions.matching("cat", in: packs, as: .emoticon)
-/// ```
 nonisolated package enum ImagePackSuggestions {
     /// The most suggestions one query returns, so a pack of thousands never builds a thousand-row popup.
     package static let limit = 50
@@ -95,11 +91,8 @@ nonisolated package enum ImagePackSuggestions {
 
 /// One image the emote picker offers.
 nonisolated package struct ImageSuggestion: Sendable, Equatable {
-    /// The pack the image is in.
     package let pack: ImagePackID
-    /// The image's shortcode.
     package let shortcode: String
-    /// The image.
     package let image: ImagePackImage
     /// The slug of the pack's name, present when another pack has the same shortcode and the suggestion needs
     /// something to tell them apart.

@@ -486,9 +486,7 @@ extension MainWindowController {
 
 /// The pinned messages the window follows: the shown conversation's, in its account.
 struct ShownPins {
-    /// The account.
     let account: AccountKey
-    /// The pins.
     let model: PinnedListModel
 }
 

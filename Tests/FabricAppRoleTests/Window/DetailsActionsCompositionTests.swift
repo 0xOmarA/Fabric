@@ -59,7 +59,6 @@ struct DetailsActionsCompositionTests {
         return open
     }
 
-    /// The value of the label row `label` of `cards`.
     static func label(_ label: String, in cards: [DetailsCard]) -> String? {
         for row in cards.flatMap(\.rows) {
             if case .label(let found) = row, found.label == label {

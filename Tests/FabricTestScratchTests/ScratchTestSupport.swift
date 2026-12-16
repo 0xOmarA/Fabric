@@ -73,7 +73,6 @@ actor Latch {
     private var missing: Int
     /// Tasks waiting for the last arrival, by arrival number.
     private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
-    /// Numbers the arrivals.
     private var arrivals = 0
 
     /// A latch that opens after `count` arrivals.

@@ -224,7 +224,6 @@ extension PreviewIntegrationTests {
         return body
     }
 
-    /// The `type` of an event.
     static func type(_ received: ReceivedEvent) -> String {
         guard case .object(let event) = received.jsonValue(), case .string(let type)? = event["type"] else {
             return ""

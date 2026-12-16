@@ -72,7 +72,6 @@ private enum AttentionReading {
         return .app(AppAttention(window: window, session: session, lastInput: input, timeline: timeline))
     }
 
-    /// The visible timeline of `shown`.
     private static func visible(_ shown: JSONView, now: ContinuousClock.Instant) throws(ControlFailure) -> VisibleTimeline {
         let room = try shown.required(RoomId.self, "room", of: "attention timeline")
         let thread: ThreadSelection = try shown.optional(EventId.self, "thread", of: "attention timeline").map { .thread(root: $0) } ?? .main

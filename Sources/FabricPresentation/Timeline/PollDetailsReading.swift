@@ -15,7 +15,6 @@ internal import os
 /// if case .details(let details) = await reading.details(of: poll) { popover.show(details) }
 /// ```
 nonisolated package struct PollDetailsReading: Sendable {
-    /// The room.
     let room: RoomId
     /// The account, whose queued vote counts as the card shows it.
     let account: UserId
@@ -94,7 +93,6 @@ nonisolated package struct PollDetailsList: Sendable, Equatable {
     /// `PollDetailsReading.noVotesLimit` joined members; nil otherwise, and the list leaves "No Votes" out.
     package let noVotes: [PollDetailsPerson]?
 
-    /// A list from its parts.
     package init(voters: [String: [PollDetailsPerson]], noVotes: [PollDetailsPerson]?) {
         self.voters = voters
         self.noVotes = noVotes
@@ -103,7 +101,6 @@ nonisolated package struct PollDetailsList: Sendable, Equatable {
 
 /// One person of Poll Details.
 nonisolated package struct PollDetailsPerson: Sendable, Equatable {
-    /// The person.
     package let user: UserId
     /// Their disambiguated name, when the summary projection names them.
     package let name: MemberNameLookup

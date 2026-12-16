@@ -349,7 +349,6 @@ enum PayloadJSON {
         try json.map { view throws(JSONDecodingError) in try requiredEvent(view) }
     }
 
-    /// A room nid.
     static func requiredRoom(_ json: JSONView) throws(JSONDecodingError) -> RoomNid {
         guard let room = try? RoomNid(try json.int64()) else {
             throw violation("roomNid")
@@ -357,7 +356,6 @@ enum PayloadJSON {
         return room
     }
 
-    /// An event nid.
     static func requiredEvent(_ json: JSONView) throws(JSONDecodingError) -> EventNid {
         guard let event = try? EventNid(try json.int64()) else {
             throw violation("eventNid")

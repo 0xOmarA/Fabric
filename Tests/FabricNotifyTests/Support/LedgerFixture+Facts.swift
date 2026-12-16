@@ -88,15 +88,12 @@ private let testHintWrite: some StoreStatement<Parameters<RoomNid, Int64>> = Syn
 
 /// Writes sender lookups.
 enum TestLookupWrite: SyncStatement {
-    /// A pending lookup.
     case pending
-    /// A resolved lookup.
     case resolved
 
     /// Room and user.
     typealias Bindings = Parameters<RoomNid, UserNid>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .pending:

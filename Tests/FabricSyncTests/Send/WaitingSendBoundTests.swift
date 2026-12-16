@@ -446,13 +446,10 @@ struct WaitingSendBoundTests {
 /// One act a person makes in a room that waits for the network: what it is, how the test submits it and what the
 /// server received of it.
 enum HeldAct: String, CaseIterable, Sendable, RawValueTestArgument {
-    /// A message.
     case message
     /// A reaction to the own message `target`.
     case reaction
-    /// An edit of it.
     case edit
-    /// Its deletion.
     case deletion
 
     /// The own message the reaction, edit and deletion act on.
@@ -510,17 +507,13 @@ enum HeldAct: String, CaseIterable, Sendable, RawValueTestArgument {
 
 /// An act's transaction and intent.
 struct SubmittedAct: Sendable {
-    /// Its transaction ID.
     let transaction: TransactionId
-    /// Its intent.
     let intent: IntentID
 }
 
 /// An intent engine on a harness's store whose network path the test switches, starting offline.
 struct PathRun {
-    /// The engine.
     let engine: IntentEngine
-    /// Its path.
     let path: SwitchedPath
     /// The server whose held requests `stop()` releases.
     let server: ScriptedSendServer
@@ -556,7 +549,6 @@ struct PathRun {
 
 /// The engine's path as a test switches it: every engine run gets its own event stream.
 final class SwitchedPath: WorkConditions {
-    /// The path.
     private let path: Mutex<PathStatus>
     /// The live streams.
     private let streams = TrackedFanOut<WorkConditionEvent>(buffering: .unbounded)
@@ -600,7 +592,6 @@ extension IntentLookup<IntentHeader> {
         return OutgoingHeld.isHeld(header)
     }
 
-    /// Whether the row is gone.
     var isGone: Bool {
         if case .noRow = self { true } else { false }
     }

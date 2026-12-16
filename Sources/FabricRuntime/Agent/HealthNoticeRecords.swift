@@ -84,7 +84,6 @@ private struct HealthNoticeBindings: Sendable {
 
 /// `health_notice.scope`.
 private enum HealthNoticeScopeCode: Int64 {
-    /// The agent itself.
     case agent = 1
     /// One account.
     case account = 2

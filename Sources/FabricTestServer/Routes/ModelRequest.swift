@@ -29,12 +29,10 @@ struct ModelRequest {
         segments = decoded
     }
 
-    /// The method.
     var method: HTTPMethod {
         request.method
     }
 
-    /// The value of the query item `name`.
     func query(_ name: String) -> String? {
         request.queryValue(name)
     }

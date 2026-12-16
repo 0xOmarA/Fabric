@@ -63,7 +63,6 @@ package enum OlmEnvelope {
 
 /// This device's public keys as its Olm payloads name them.
 package struct OwnDeviceKeys: Sendable {
-    /// The device.
     package let device: OwnDevice
     /// The identity key.
     package let curve25519: Curve25519PublicKey

@@ -184,7 +184,6 @@ package enum OlmOutboundResult: Sendable {
 package struct OlmOutbound: Sendable {
     /// The message to release only after the transaction commits.
     package let message: FabricCrypto.OlmCiphertext
-    /// The session used.
     package let session: OlmSessionId
     /// The custody watermark the message's request must see mirrored (EI 1.7).
     package let watermark: CustodyWatermark
@@ -200,7 +199,6 @@ package enum OlmEstablishment: Sendable {
 
 /// A newly created outbound session.
 package struct OlmOutboundSession: Sendable, Equatable {
-    /// Its ID.
     package let session: OlmSessionId
     /// The watermark the transaction advanced to.
     package let watermark: CustodyWatermark

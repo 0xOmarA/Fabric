@@ -26,9 +26,7 @@ struct AccountPolicyRun: Sendable {
     let user: TestAccount
     /// The server's administrator when that is not `user`.
     let administrator: TestAccount?
-    /// The account.
     let account: AccountKey
-    /// The account's runtime in the owner.
     let owner: AccountRuntime
 
     /// The settings' runner of account operations over the owner.
@@ -82,13 +80,11 @@ struct AccountPolicyRun: Sendable {
         ServerPeopleDirectory(account: account, user: user.userID, sender: scenario.coordinator)
     }
 
-    /// The owner's access.
     private var access: OwnerAccess {
         OwnerAccess(
             account: account, coordinator: runtimeCoordinator, attention: scenario.environment.attention, time: scenario.environment.time, feed: owner.feed)
     }
 
-    /// The runtime's ownership coordinator.
     let runtimeCoordinator: OwnershipCoordinator
     /// The runtime's logout journal.
     let journal: RegistryJournalRunner
@@ -142,7 +138,6 @@ struct AccountPolicyRun: Sendable {
         try await scenario.proxy.log().filter(matching)
     }
 
-    /// The proxy's entries of `method` requests to a profile field `field`.
     func profileRequests(_ method: String, field: String) async throws -> [ProxyLogEntry] {
         try await requests { $0.method == method && $0.path.contains("/profile/") && $0.path.hasSuffix("/" + field) }
     }
@@ -199,7 +194,6 @@ final class MacTimeZone: Sendable {
     /// The zone now.
     private let zone: Mutex<TimeZone>
 
-    /// The Mac in `identifier`.
     init(_ identifier: String) throws {
         guard let zone = TimeZone(identifier: identifier) else {
             throw AccountPolicyRunFailure.unknownZone(identifier)

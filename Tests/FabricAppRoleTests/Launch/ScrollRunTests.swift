@@ -95,7 +95,6 @@ struct ScrollRunTests {
 /// A frame client reading the meter's date at each of `count` refreshes.
 @MainActor
 private final class RefreshDates: FrameClient {
-    /// The meter read.
     private let meter: FrameMeter
     /// Where frames come from.
     private let scheduler: FrameScheduler

@@ -92,17 +92,14 @@ struct ThreadPanelKeepsWhatWasClickedTests {
     struct Reading {
         /// The root's top below the visible top.
         let rootTop: CGFloat
-        /// The root's height.
         let rootHeight: CGFloat
         /// The replies line's top below the visible top.
         let barTop: CGFloat
         /// Whether the replies line says "N replies" with no new-replies mark.
         let barSaysSeen: Bool
-        /// The visible height.
         let visibleHeight: CGFloat
         /// The root's top in the list.
         let rootY: CGFloat
-        /// The list's height.
         let listHeight: CGFloat
         /// Every row on screen: its identity, its top below the visible top and its height, rounded to a tenth.
         let rows: [String]
@@ -141,7 +138,6 @@ struct ThreadPanelKeepsWhatWasClickedTests {
     /// drawing, as the display cycle lays the window out first.
     @MainActor
     final class TurnReader {
-        /// The reading of that turn.
         private(set) var reading: Reading?
         /// The observer on the main run loop.
         private var observer: CFRunLoopObserver?

@@ -121,7 +121,6 @@ nonisolated package enum VerificationDisplayMethod: Hashable, Sendable {
 
 /// One visible emoji and its spoken caption.
 nonisolated package struct VerificationCodeSymbol: Sendable {
-    /// The emoji.
     let emoji: String
     /// The localized name of the emoji.
     let name: String

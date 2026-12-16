@@ -51,9 +51,7 @@ struct DamagedSearchFileTests {
 
 /// The plain search file whose reads fail with `failure` once `afterReads` of them have answered.
 final class FailingStore: SearchMatchStore {
-    /// The file read.
     let file: PlainSearchFile
-    /// The failure.
     let failure: StoreFailure
     /// How many reads answer before the failure.
     let afterReads: Int

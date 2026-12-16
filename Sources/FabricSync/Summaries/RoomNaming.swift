@@ -18,7 +18,6 @@ package enum RoomNaming {
     /// The most heroes a name lists (spec: up to five).
     package static let heroLimit = 5
 
-    /// The display name of a room with `facts`.
     package static func displayName(_ facts: RoomNameFacts) -> RoomDisplayName {
         resolve(facts).displayName
     }

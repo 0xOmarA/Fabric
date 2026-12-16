@@ -23,7 +23,6 @@ package protocol RelayFileReader: Sendable {
     func close()
 }
 
-/// The answer to a stat.
 package enum FileStatAnswer: Sendable, Hashable {
     /// A regular file.
     case found(FileStat)
@@ -66,7 +65,6 @@ struct FileWorker: Sendable {
     /// Where the calls run, in order.
     private let queue = DispatchQueue(label: "fabric-mcp.files")
 
-    /// A worker over `files`.
     init(files: any RelayFiles) {
         self.files = files
     }

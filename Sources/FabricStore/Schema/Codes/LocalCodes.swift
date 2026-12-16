@@ -24,9 +24,7 @@ package enum ReceiptThread: Int64, PersistedCode, CaseIterable {
 
 /// `account_data.scope`: whether a row is global or belongs to a room (`room_nid` is `-1` for global rows).
 package enum AccountDataScopeKind: Int64, PersistedCode, CaseIterable {
-    /// Global account data.
     case global = 1
-    /// Room account data.
     case room = 2
 }
 
@@ -42,25 +40,16 @@ package enum DirectEntryValidity: Int64, PersistedCode, CaseIterable {
 
 /// `outgoing.kind`: what an outgoing item sends (DC 12.1).
 package enum OutgoingKind: Int64, PersistedCode, CaseIterable {
-    /// A message.
     case message = 1
-    /// A media message.
     case media = 2
-    /// A reaction.
     case reaction = 3
-    /// An edit.
     case edit = 4
-    /// A redaction.
     case redaction = 5
-    /// A sticker.
     case sticker = 6
-    /// A poll.
     case poll = 7
-    /// A state change.
     case stateChange = 8
     /// A call signalling event.
     case callSignal = 9
-    /// A location.
     case location = 10
     /// An in-room verification event of a flow with another user (EI 1.24): sent on the room's verification lane
     /// and never shown as an echo row or a preview, since the flow itself is what the user sees.
@@ -94,7 +83,6 @@ package enum OwnMarkerKind: Int64, PersistedCode, CaseIterable {
 
 /// `typing_outbox.desired`: the typing state the user's composer last announced in a room (DC 12.1 `sync.typing`).
 package enum OwnTyping: Int64, PersistedCode, CaseIterable {
-    /// The user is typing.
     case typing = 1
     /// The user stopped (sent or cleared the message).
     case stopped = 2
@@ -102,7 +90,6 @@ package enum OwnTyping: Int64, PersistedCode, CaseIterable {
 
 /// `presence_outbox.desired`: the presence the user chose for the account (DC 12.1 `sync.presence`, `presence.md`).
 package enum OwnPresence: Int64, PersistedCode, CaseIterable {
-    /// Online.
     case online = 1
     /// Away (`unavailable`).
     case unavailable = 2
@@ -112,7 +99,6 @@ package enum OwnPresence: Int64, PersistedCode, CaseIterable {
 
 /// `event_fetch.outcome`: the cached result of a fetch by ID, negative ones included (DC 8.8).
 package enum FetchOutcome: Int64, PersistedCode, CaseIterable {
-    /// The event is stored.
     case stored = 1
     /// The server answered not found.
     case notFound = 2

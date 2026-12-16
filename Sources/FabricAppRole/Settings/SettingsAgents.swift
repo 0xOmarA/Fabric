@@ -161,12 +161,10 @@ nonisolated package struct AgentAppsReader: Sendable {
     let agentStore: AgentStatusStore
     /// The data root, whose registry holds the agent access module.
     let paths: FabricPaths
-    /// The grant anchor's reader.
     let anchor: any GrantAnchorReading
     /// The accounts' sealing keys.
     let sealing: any AccountSealingSource
 
-    /// A reader of their parts.
     package init(agentStore: AgentStatusStore, paths: FabricPaths, anchor: any GrantAnchorReading, sealing: any AccountSealingSource) {
         self.agentStore = agentStore
         self.paths = paths
@@ -361,7 +359,6 @@ nonisolated package struct CustodianAccessSealing: AccountSealingSource {
     /// The process's custodian.
     let custodian: KeyCustodian
 
-    /// Sealing over `custodian`.
     package init(custodian: KeyCustodian) {
         self.custodian = custodian
     }
@@ -836,9 +833,7 @@ nonisolated package struct AgentApprovals: Sendable {
 
 /// The measured client's part of an approval sheet (agent access 4.5).
 nonisolated struct MeasuredSheet: Sendable {
-    /// The icon.
     let icon: AgentAppIcon
-    /// The title.
     let title: String
     /// The secondary lines.
     let lines: [String]

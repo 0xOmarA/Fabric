@@ -491,7 +491,6 @@ struct BrowserSignInCapabilityTests {
         }
     }
 
-    /// The query item `name` of `url`.
     private static func query(_ name: String, of url: URL) -> String? {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
     }
@@ -512,8 +511,6 @@ struct BrowserSignInCapabilityTests {
 
 /// A user and device as `whoami` names them.
 private struct Owner: Equatable {
-    /// The user ID.
     let user: String
-    /// The device ID.
     let device: String
 }

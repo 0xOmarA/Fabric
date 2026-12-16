@@ -2,7 +2,6 @@ internal import FabricStore
 
 /// One event of the batch with where it is placed.
 struct BatchEntry {
-    /// The event.
     let event: BatchEvent
     /// Its interned integer.
     let nid: EventNid
@@ -39,9 +38,7 @@ enum RunSite {
 
 /// A place between two keys of a sequence where new items go.
 struct Insertion {
-    /// The sequence.
     let sequence: SequenceID
-    /// Its role.
     let role: SequenceRole
     /// The lower bound.
     let lower: KeyBound

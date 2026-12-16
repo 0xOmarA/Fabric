@@ -125,22 +125,16 @@ nonisolated package enum MediaViewerAction: Sendable, Equatable {
 ///
 /// While it shows, the field lists only the viewer to assistive applications (`FieldView.accessibilityChildren()`), and
 /// no key reaches the window behind it except the menus' key equivalents it does not take itself.
-///
-/// ```swift
-/// MediaViewer.show(sequence, in: window, source: self)
-/// ```
 @MainActor
 package final class MediaViewer {
     /// The viewer showing in each window.
     private static var shown: [ObjectIdentifier: MediaViewer] = [:]
 
-    /// The view.
     package let view: MediaViewerView
     /// The pictures and the shown one.
     package private(set) var sequence: MediaViewerSequence
     /// What the window gives.
     private weak var source: (any MediaViewerSource)?
-    /// The window.
     private weak var window: NSWindow?
     /// The viewer follows the account window's effective autoplay setting.
     private var animationRegistration: DisplayOptionsRegistration?
@@ -193,7 +187,6 @@ package final class MediaViewer {
     /// The conversation whose member records name the senders' photos.
     private let room: RoomId?
 
-    /// A viewer of `sequence` in `window`.
     private init(
         sequence: MediaViewerSequence, window: NSWindow, source: any MediaViewerSource, avatars: (any RoomAvatarImages)?, room: RoomId?,
         onClose: @escaping () -> Void
@@ -945,7 +938,6 @@ package protocol MediaViewerPlayer: AnyObject {
     func stopWatchingReadiness()
     /// Starts playing.
     func play()
-    /// Pauses.
     func pause()
 }
 
@@ -960,7 +952,6 @@ extension MediaViewerPlayer {
 /// The system's player of a video file, with the file's own sound.
 @MainActor
 final class SystemVideoPlayer: MediaViewerPlayer {
-    /// The player.
     let player: AVPlayer
     /// The readiness observation for the current item, before it appears in the viewer.
     private var readiness: NSKeyValueObservation?
@@ -970,7 +961,6 @@ final class SystemVideoPlayer: MediaViewerPlayer {
         player = AVPlayer(url: url)
     }
 
-    /// The player.
     var avPlayer: AVPlayer? {
         player
     }
@@ -1005,12 +995,10 @@ final class SystemVideoPlayer: MediaViewerPlayer {
         readiness = nil
     }
 
-    /// Plays.
     func play() {
         player.play()
     }
 
-    /// Pauses.
     func pause() {
         player.pause()
     }
@@ -1018,10 +1006,8 @@ final class SystemVideoPlayer: MediaViewerPlayer {
 
 /// A More menu item's choice.
 private final class MoreChoice: NSObject {
-    /// The action.
     let action: MediaViewerAction
 
-    /// A choice of `action`.
     init(action: MediaViewerAction) {
         self.action = action
     }

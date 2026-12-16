@@ -7,11 +7,9 @@ internal import FabricTextLayout
 
 /// The sender and excerpt of a message shown in a report or delete confirmation (C68).
 nonisolated package struct MessagePreview: Sendable, Equatable {
-    /// The sender's name as the row shows it.
     package let sender: String
     /// The sender's user ID, which picks their default avatar.
     package let senderID: String
-    /// The time the row shows.
     package let time: String
     /// The time with its day in Slack's card words ("Today at 3:05 PM"), as the confirmation card shows it.
     package let dated: String
@@ -169,9 +167,7 @@ package final class DeleteMessageModal {
 
     /// The dimmed window behind the card.
     package let scrim: ModalScrimView
-    /// The card.
     package let card: DeleteMessageCardView
-    /// The window it shows in.
     private weak var window: NSWindow?
     /// The keyboard monitor.
     private var monitor: Any?
@@ -180,7 +176,6 @@ package final class DeleteMessageModal {
     /// The responder that had the keyboard before the modal took it, given back when it closes.
     private weak var previousResponder: NSResponder?
 
-    /// A modal of `preview` in `window`.
     private init(preview: MessagePreview, words: MessageConfirmationWords, window: NSWindow, answer: @escaping (Bool) -> Void) {
         scrim = ModalScrimView()
         card = DeleteMessageCardView(preview: preview, words: words)
@@ -472,16 +467,13 @@ package final class ModalScrimView: AppKitFormSurface {
 /// The modal's card.
 @MainActor
 package final class DeleteMessageCardView: FlippedProgrammaticView {
-    /// The card's width.
     package static let width = AppKitConfirmationLayout.width
 
-    /// The preview shown.
     package let preview: MessagePreview
     /// The heading, question and confirming button.
     package let words: MessageConfirmationWords
     /// Delete, or the words' confirming button.
     package let deleteButton: SlackModalButton
-    /// Cancel.
     package let cancelButton: SlackModalButton
     /// ✕.
     package let closeButton = IconButton(
@@ -537,7 +529,6 @@ package final class DeleteMessageCardView: FlippedProgrammaticView {
 
     /// Slack's fonts.
     static var titleFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.headingSize, weight: .black, design: .standard) }
-    /// The body's font.
     static var bodyFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard) }
     /// The measured geometry used by drawing, controls and VoiceOver.
     package var parts: AppKitConfirmationLayout {
@@ -553,7 +544,6 @@ package final class DeleteMessageCardView: FlippedProgrammaticView {
         )
     }
 
-    /// The card's size.
     package override var fittingSize: NSSize {
         NSSize(width: Self.width, height: parts(forWidth: Self.width).height)
     }

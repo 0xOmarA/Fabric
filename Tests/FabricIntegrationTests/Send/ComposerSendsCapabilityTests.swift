@@ -302,9 +302,7 @@ struct ComposerSendsCapabilityTests {
 
 /// An event as the server serves it.
 struct ServedEvent: Sendable {
-    /// Its type.
     let type: String
-    /// Its content.
     let content: JSONObject
 
     /// Its `m.relates_to`, when it has one.

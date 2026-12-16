@@ -18,12 +18,9 @@ package import FabricRuntime
 /// let contents = try await anchor.contents()
 /// ```
 package struct KeychainGrantAnchor: GrantAnchorReading {
-    /// The Keychain.
     private let backend: any KeychainBackend
-    /// The item.
     private let item: KeychainItemName
 
-    /// The anchor `item` in `backend`.
     package init(backend: any KeychainBackend, item: KeychainItemName) {
         self.backend = backend
         self.item = item

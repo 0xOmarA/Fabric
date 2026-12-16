@@ -101,7 +101,6 @@ package final class ShareCatchUp: Sendable {
 
 /// One mark.
 private struct CatchUpMarkRow: SQLRowDecodable, Sendable {
-    /// The user.
     let user: UserNid
     /// The commit that marked it.
     let seq: Int64
@@ -117,7 +116,6 @@ private struct CatchUpMarkRow: SQLRowDecodable, Sendable {
 private struct CatchUpSessionRow: SQLRowDecodable, Sendable {
     /// `session_id`.
     let session: String
-    /// The room's ID.
     let room: String
 
     /// Decodes `session_id, room_id`.

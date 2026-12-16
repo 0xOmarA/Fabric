@@ -10,7 +10,6 @@ import Synchronization
 /// JournalArrival journals in memory, one per account: rows appended by the test, a settled watermark the test can hold back,
 /// and every read's limit recorded for the journal-read bound.
 final class MemoryJournal: ArrivalJournalSource {
-    /// The journals.
     private let state = Mutex<[AccountKey: JournalTable]>([:])
     /// Every read's limit, in order.
     private let limits = Mutex<[Int]>([])
@@ -100,17 +99,14 @@ final class MemoryJournal: ArrivalJournalSource {
 
 /// One memory journal.
 private struct JournalTable: Sendable {
-    /// The epoch.
     let epoch: ArrivalEpoch
     /// The oldest sequence kept.
     var oldest: Int64
-    /// The rows.
     var rows: [JournalArrival]
 }
 
 /// Ignore lists set by the test.
 final class MemoryIgnored: IgnoredSenders {
-    /// The lists.
     private let lists = Mutex<[AccountKey: Set<UserId>]>([:])
 
     /// `account` ignores `users`.
@@ -141,7 +137,6 @@ final class MemoryVisibility: EventVisibility {
         uncovered.withLock { _ = $0.insert(account) }
     }
 
-    /// Whether `room` is visible.
     func roomVisible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool {
         !hidden.withLock { $0.contains(room) } && !uncovered.withLock { $0.contains(account) }
     }
@@ -154,18 +149,15 @@ final class MemoryVisibility: EventVisibility {
 
 /// The reads a derivation makes: the account only.
 struct NoDerivationReads: DerivationReads {
-    /// The account.
     let account: AccountKey
 }
 
 /// Derivations recorded by the probe kinds, so a test sees which arrivals reached any kind.
 final class DerivationLog: Sendable {
-    /// The shared log.
     static let shared = DerivationLog()
     /// The derived sequences by account.
     private let seen = Mutex<[String: [Int64]]>([:])
 
-    /// Records a derivation of `arrival`.
     func record(_ arrival: JournalArrival) {
         seen.withLock { $0[arrival.account.rawValue, default: []].append(arrival.seq) }
     }
@@ -178,11 +170,9 @@ final class DerivationLog: Sendable {
 
 /// A probe `message` kind: every `m.room.message`.
 enum ProbeMessage: AccessEventKind {
-    /// The payload.
     struct Payload: ToolOutput {
         /// The arrival's sequence.
         let seq: Int64
-        /// The shape.
         static let shape = ObjectShape(Payload.init(seq:), Field("seq", \.seq, doc: "The arrival's sequence."))
     }
 
@@ -205,11 +195,9 @@ enum ProbeMessage: AccessEventKind {
 
 /// A probe `mention` kind refining `message`: a message flagged `mentions_me`.
 enum ProbeMention: AccessEventKind {
-    /// The payload.
     struct Payload: ToolOutput {
         /// Whether the user is mentioned.
         let mentionsMe: Bool
-        /// The shape.
         static let shape = ObjectShape(Payload.init(mentionsMe:), Field("mentions_me", \.mentionsMe, doc: "Whether the user is mentioned."))
     }
 
@@ -305,7 +293,6 @@ extension CommandWorld {
 /// The new display names the rename probe reads, by event: the test writes one before appending its arrival, standing in
 /// for the store read a real `display_name_changed` makes.
 final class ProbeNames: Sendable {
-    /// The shared table.
     static let shared = ProbeNames()
     /// The names by event ID.
     private let names = Mutex<[String: Int64]>([:])
@@ -315,7 +302,6 @@ final class ProbeNames: Sendable {
         names.withLock { $0[event.rawValue] = name }
     }
 
-    /// The name `event` set.
     func name(of event: EventId) -> Int64? {
         names.withLock { $0[event.rawValue] }
     }
@@ -323,7 +309,6 @@ final class ProbeNames: Sendable {
 
 /// A probe `display_name_changed` kind (8.3): an `m.room.member` display name change, folded by person and new name.
 enum ProbeRename: AccessEventKind {
-    /// The payload.
     struct Payload: ToolOutput {
         /// Who renamed.
         let person: UserId
@@ -331,7 +316,6 @@ enum ProbeRename: AccessEventKind {
         let newName: Int64
         /// How many conversations the folded event covers.
         let conversationsAffected: Int64
-        /// The shape.
         static let shape = ObjectShape(
             Payload.init(person:newName:conversationsAffected:), Field("person", \.person, doc: "Who renamed."),
             Field("new_name", \.newName, doc: "The new name's number."),

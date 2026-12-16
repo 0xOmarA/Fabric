@@ -286,7 +286,6 @@ enum RowReadStep: CaseIterable, Sendable {
 
 /// A fault in the account store's files.
 private enum StoreFault {
-    /// None.
     case none
     /// The first counted write, truncate, sync or delete of the store's folder after launch fails with its I/O error.
     case ioErrorAtFirstWrite
@@ -362,11 +361,8 @@ private struct RetryRig {
 
     /// Every clock of the process.
     let time: ManualTimeSource
-    /// The unit.
     let unit: RuntimeUnit
-    /// The account.
     let account: AccountKey
-    /// The runtime.
     let runtime: ProcessRuntime
     /// The runtime's run.
     let running: Task<Void, Never>

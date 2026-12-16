@@ -23,7 +23,6 @@ struct InvitationFloodTests {
     /// The account's ignore list's path.
     static let ignoreList = "/_matrix/client/v3/user/@me:fabric.test/account_data/m.ignored_user_list"
 
-    /// The invitation's stripped state from `inviter`.
     static func stripped(from inviter: String, name: String) -> [String] {
         [
             #"{"type":"m.room.name","state_key":"","sender":"\#(inviter)","content":{"name":"\#(name)"}}"#,

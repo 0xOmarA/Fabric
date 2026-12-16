@@ -14,10 +14,6 @@ package import FabricWork
 /// The stamp and the names are `job_mark`s of this job (the stamp's item is `revision`, its priority the revision; a
 /// room's item is its integer, eight bytes big-endian, at priority 0, so rooms drain first), as `ProjectionAuditJob`
 /// keeps its cursor: no table and no store version.
-///
-/// ```swift
-/// try registry.register(UnreadRuleRevisionJob(counts: counts, relations: relations))
-/// ```
 package struct UnreadRuleRevisionJob: DeferredJob {
     /// `unreadRule`.
     package static let name = JobName("unreadRule")
@@ -31,7 +27,6 @@ package struct UnreadRuleRevisionJob: DeferredJob {
     /// user, in any thread (R18, as Slack counts a channel: reading the conversation clears its count).
     package static let revision: Int64 = 3
 
-    /// The stamp's item.
     static let stampItem = Array("revision".utf8)
     /// Rooms recounted per chunk, as `UnreadRecountJob` does, well under the 50 ms chunk budget.
     private static let roomsPerChunk = 4

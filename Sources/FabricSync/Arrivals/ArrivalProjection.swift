@@ -7,10 +7,6 @@ package import FabricStore
 ///
 /// The journal is a log of arrivals, not a function of primary data: `rebuild` writes nothing and both digests are of
 /// nothing, so the projection audit never "repairs" it.
-///
-/// ```swift
-/// let registry = try ProjectionRegistry([relations, summary, counts, ledger, ArrivalProjection(journal: journal)])
-/// ```
 package struct ArrivalProjection: Projection {
     /// `ArrivalJournal`.
     package static let name = ProjectionName("ArrivalJournal")
@@ -18,13 +14,11 @@ package struct ArrivalProjection: Projection {
     package static let stage = ProjectionStage.deferredMarks
     /// Account data (its rows) and the timeline (so a commit of an account whose grant went deletes the journal).
     package static let inputs: Set<InputKind> = [.accountData, .timeline]
-    /// The journal.
     package static let output = InputKind.arrivalJournal
 
     /// The journal it writes.
     private let journal: ArrivalJournal
 
-    /// The projection of `journal`.
     package init(journal: ArrivalJournal) {
         self.journal = journal
     }
@@ -69,7 +63,6 @@ private let arrivalAccountDataQuery: some StoreQuery<NoBindings, ArrivalAccountD
 private struct ArrivalAccountData: Sendable, SQLRowDecodable {
     /// Its room; absent for a global document (stored with the `-1` placeholder, DC 3.5).
     let room: RoomNid?
-    /// Its type.
     let type: String
 
     /// Decodes `room_nid, type`.

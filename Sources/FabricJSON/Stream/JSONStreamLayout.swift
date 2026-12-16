@@ -13,7 +13,6 @@ package struct JSONStreamLayout: Sendable {
     /// The largest array part.
     package let partBudget: PartBudget
 
-    /// A layout.
     package init(fanOutKey: JSONKey, partitionPaths: [[JSONKey]], partBudget: PartBudget) {
         self.fanOutKey = fanOutKey
         self.partitionPaths = partitionPaths

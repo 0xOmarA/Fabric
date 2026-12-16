@@ -226,7 +226,6 @@ package enum GroupRoomsSetting: Sendable, Equatable {
 package enum SettingSwitch: Sendable, Equatable {
     /// On.
     case on
-    /// Off.
     case off
 }
 
@@ -238,6 +237,5 @@ package enum RoomNotificationSetting: Sendable, Equatable {
     case mentionsAndKeywords
     /// Nothing.
     case mute
-    /// The account's defaults.
     case defaultSetting
 }

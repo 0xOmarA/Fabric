@@ -492,7 +492,6 @@ struct AgentRegistrarTests {
 enum UpdatingCase: Sendable, CustomTestStringConvertible {
     /// An older build of this copy, replaced in place.
     case updateInPlace
-    /// Another copy of another build.
     case anotherCopy
     /// This build, moved from another path.
     case movedBundle
@@ -583,7 +582,6 @@ enum ServingCase: CaseIterable, Sendable {
         }
     }
 
-    /// The background-delivery preference.
     var delivery: BackgroundDeliveryPreference {
         switch self {
         case .noAccounts: .on

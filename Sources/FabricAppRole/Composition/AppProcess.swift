@@ -211,7 +211,6 @@ nonisolated package struct AppProcess: Sendable {
 
 /// Where each account's requests go: the homeserver of its registry row (`AccountEndpoints`).
 nonisolated package struct RegistryHomeservers: AccountEndpoints {
-    /// The registry.
     private let registry: AccountRegistry
 
     /// Endpoints over `registry`.

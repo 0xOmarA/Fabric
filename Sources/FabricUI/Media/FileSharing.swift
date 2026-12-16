@@ -114,12 +114,9 @@ package enum SharedFileState {
 /// A produced file: its local URL and how to remove it (a decrypted temporary copy is deleted; a cache file stays).
 @MainActor
 package struct ProducedFile {
-    /// The file.
     package let url: URL
-    /// Removes it.
     package let remove: @MainActor () -> Void
 
-    /// A file at `url` that `remove` removes.
     package init(url: URL, remove: @escaping @MainActor () -> Void) {
         self.url = url
         self.remove = remove
@@ -130,10 +127,8 @@ package struct ProducedFile {
 /// produced only when the chosen service loads it; the shared file ends when the service reports it shared or failed
 /// (a cancel is a failure), or the picker reports that no service was chosen.
 package struct SystemFileSharing: FileSharing {
-    /// The system's sharing.
     package init() {}
 
-    /// The system's Share item over `file`.
     package func shareMenuItem(for file: SharedFile) -> NSMenuItem {
         let session = ShareSession(file: file)
         let item = session.picker.standardShareMenuItem
@@ -145,14 +140,12 @@ package struct SystemFileSharing: FileSharing {
 /// One Share menu's picker and the delegate of its services: it holds the shared file until the service ends.
 @MainActor
 package final class ShareSession: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDelegate {
-    /// The shared file.
     package let file: SharedFile
     /// The item provider the services load the file from.
     package let provider: NSItemProvider
     /// The picker that makes the submenu.
     package let picker: NSSharingServicePicker
 
-    /// A session over `file`.
     package init(file: SharedFile) {
         self.file = file
         let provider = NSItemProvider()

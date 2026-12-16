@@ -197,7 +197,6 @@ package final class ModelTasks {
 
 /// One task of a `ModelTasks` root, which its spawner may cancel alone.
 nonisolated package struct ModelTask: Sendable {
-    /// The task.
     fileprivate let task: Task<Void, Never>
 
     /// Asks the task to stop; its root counts it until its operation returns.
@@ -218,7 +217,6 @@ nonisolated package enum TasksWaitEnd: Sendable, Equatable {
 private struct CountFallWaiter {
     /// The most tasks that may still run.
     let limit: Int
-    /// Ends the wait.
     let resumer: TrackedResumer<TasksWaitEnd, Never>
 }
 

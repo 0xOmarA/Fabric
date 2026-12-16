@@ -5,14 +5,12 @@ internal import FabricSync
 /// One voter a poll answer's faces show (DESIGN.md C44, as the replies bar's repliers): who, their name in the room and
 /// their picture there.
 nonisolated package struct PollVoter: Sendable, Hashable {
-    /// The voter.
     package let user: UserId
     /// Their name in the room, when the member is named.
     package let name: UserText?
     /// Their picture in the room, which the face shows once decoded (C28).
     package let avatar: MxcUri?
 
-    /// A voter from their parts.
     package init(user: UserId, name: UserText?, avatar: MxcUri? = nil) {
         self.user = user
         self.name = name

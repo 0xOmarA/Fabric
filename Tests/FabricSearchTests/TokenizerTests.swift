@@ -175,7 +175,6 @@ private struct SubstringCase {
 
     /// Where a generated piece lies.
     enum Place {
-        /// At a word's beginning.
         case wordBeginning
         /// Inside a word of an alphabet written with spaces.
         case insideWord
@@ -186,7 +185,6 @@ private struct SubstringCase {
 
 /// A sealing key provider over fixed bytes, for deriving keys in tests.
 private struct SealingKeyHolder: SealingKeyProvider {
-    /// The key.
     let key: SealingKey
 
     /// A provider of `secret`.
@@ -194,7 +192,6 @@ private struct SealingKeyHolder: SealingKeyProvider {
         key = try SealingKey(SecretBytes(secret))
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

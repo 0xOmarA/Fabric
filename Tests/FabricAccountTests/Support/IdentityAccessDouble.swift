@@ -5,7 +5,6 @@ import Synchronization
 /// An identity session that answers `credentials` as scripted and records each call: a server and token, or a refusal.
 /// The account operations take only these from it (EI 1.37); the session itself is tested in FabricRuntimeTests.
 final class IdentityAccessDouble: IdentityAccess, Sendable {
-    /// The answer to `credentials`.
     private let answer: Mutex<Result<IdentityServerCredentials, IdentityAccessFailure>>
     /// How many times `credentials` was asked.
     private let calls = Mutex(0)

@@ -59,7 +59,6 @@ import Testing
 
     /// One flow's inputs.
     private struct SasRun: Sendable {
-        /// The flow ID.
         let flowId: String
         /// Whether Fabric sent the start message.
         let fabricStarts: Bool
@@ -73,9 +72,7 @@ import Testing
 
     /// A device taking part.
     private struct SasDevice: Sendable {
-        /// Its user.
         let user: UserId
-        /// Its device ID.
         let device: DeviceId
 
         /// Parses the identifiers.
@@ -99,7 +96,6 @@ import Testing
     private struct SasObservation: Sendable {
         /// Fabric's emoji indices and decimals per agreement protocol, as one list each.
         let fabricCodes: [[Int]]
-        /// vodozemac's.
         let vodozemacCodes: [[Int]]
         /// Fabric's MACs as sender, per method: device key, master key, key list.
         let fabricMacs: [String]

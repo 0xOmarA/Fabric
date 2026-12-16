@@ -7,11 +7,9 @@ import FabricProtocol
 /// A vodozemac account standing in for another user's device, with what Fabric needs to address it and what
 /// it needs to send to Fabric: Olm-encrypted to-device events whose payloads follow the spec's layout.
 struct VodozemacDevice: Sendable {
-    /// The oracle.
     let oracle: Vodozemac
     /// The owner.
     let user: UserId
-    /// The device ID.
     let device: DeviceId
     /// The account handle.
     let account: Int64

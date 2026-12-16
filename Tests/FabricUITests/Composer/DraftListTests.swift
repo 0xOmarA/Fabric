@@ -119,7 +119,6 @@ private struct FailingSaves: DraftStoring {
         throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "test")))
     }
 
-    /// The file's draft.
     func draft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
         try await store.draft(for: key)
     }
@@ -129,7 +128,6 @@ private struct FailingSaves: DraftStoring {
         try await store.delete(key)
     }
 
-    /// The file's drafts.
     func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] {
         try await store.drafts(of: account)
     }

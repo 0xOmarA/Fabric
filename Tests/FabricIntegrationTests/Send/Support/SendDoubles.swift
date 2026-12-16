@@ -126,7 +126,6 @@ private struct CustodyState: Sendable {
     var locked = false
     /// Whether `awaitMirrored` is held.
     var held = false
-    /// The watermarks asked for.
     var asked: [CustodyWatermark] = []
     /// Parked waits.
     var waiters: [UUID: CustodyWaiter] = [:]
@@ -136,14 +135,12 @@ private struct CustodyState: Sendable {
 private struct CustodyWaiter: Sendable {
     /// When it may resume.
     let condition: @Sendable (CustodyState) -> Bool
-    /// Its continuation.
     let continuation: CheckedContinuation<Void, Never>
 }
 
 /// The engine's path as a test switches it (backbone 4.6 `waitForConnectivity`): every engine run gets its own
 /// event stream, and a switch reaches every live stream.
 final class SwitchedConditions: WorkConditions {
-    /// The path.
     private let path = Mutex(PathStatus.satisfied)
     /// The live streams.
     private let streams = TrackedFanOut<WorkConditionEvent>(buffering: .unbounded)
@@ -170,10 +167,8 @@ final class SwitchedConditions: WorkConditions {
 
 /// The server's upload limit as a test sets it.
 struct FixedUploadLimit: UploadLimitSource {
-    /// The limit.
     let limit: UploadLimit
 
-    /// The limit.
     func uploadLimit(in txn: borrowing WriteTransaction) -> UploadLimit {
         limit
     }
@@ -295,7 +290,6 @@ private struct SendLog: Sendable {
     var puts: [RecordedPut] = []
     /// The transactions of the `PUT`s that came back, in the order they did.
     var cameBack: [TransactionId] = []
-    /// The member reads.
     var memberReads = 0
 }
 
@@ -309,7 +303,6 @@ private struct PutReading: Sendable {
 
 /// One room-event `PUT` attempt.
 struct RecordedPut: Sendable, Equatable {
-    /// Its transaction ID.
     let transaction: TransactionId
     /// The wire type.
     let eventType: EventType

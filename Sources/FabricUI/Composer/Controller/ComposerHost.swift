@@ -42,13 +42,11 @@ extension ComposerHost {
 nonisolated package enum EditableMessageLookup: Sendable, Equatable {
     /// No own message to edit.
     case none
-    /// This message.
     case message(EditableMessage)
 }
 
 /// An own message loaded for editing.
 nonisolated package struct EditableMessage: Sendable, Equatable {
-    /// The message.
     package let event: EventId
     /// Its content as the composer edits it (Fabric's subset round-trips losslessly, RENDER-04).
     package let document: RichDocument
@@ -68,7 +66,6 @@ nonisolated package struct EditableMessage: Sendable, Equatable {
         self.init(event: message.header.event, document: message.editingDocument, mentions: message.mentions, body: message.editingBody, kind: kind)
     }
 
-    /// A message from its parts.
     package init(event: EventId, document: RichDocument, mentions: DocumentMentions, body: UserText? = nil, kind: TextMsgtype = .text) {
         self.event = event
         self.document = document
@@ -90,7 +87,6 @@ package protocol ComposerPrompting: AnyObject {
 
 /// A yes-or-no answer.
 nonisolated package enum PromptAnswer: Sendable, Equatable {
-    /// The user confirmed.
     case confirmed
     /// The user cancelled.
     case cancelled

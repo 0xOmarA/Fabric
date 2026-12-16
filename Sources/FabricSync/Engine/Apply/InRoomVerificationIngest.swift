@@ -16,10 +16,6 @@ internal import FabricStore
 /// any request EI would answer. The content of an encrypted event is its decrypted content with the envelope's
 /// cleartext `m.relates_to`, which is the authoritative relation (spec "Mixing encrypted and unencrypted
 /// relations"; the stored plaintext drops its own copy, EI 1.20).
-///
-/// ```swift
-/// try InRoomVerificationIngest(flows: verification).handOver(events, merge: merge, room: room, delivery: delivery, in: &txn)
-/// ```
 struct InRoomVerificationIngest {
     /// EI's verification flows.
     let flows: VerificationService

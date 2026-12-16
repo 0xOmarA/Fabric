@@ -69,11 +69,9 @@ final class AppScene {
     let temporary: TemporaryPlaintextRoot
     /// Every folder the process listed under `temporary`, through its listing seam.
     let listings: TemporaryListings
-    /// The Keychain.
     let keychain: MemoryKeychain
     /// Delays individual reads to simulate a stalled keychain.
     private let reads = SceneReadGate()
-    /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
     /// The scene's one clock: every clock of the process reads it and its activity counts the composition's tasks.
     let time: ManualTimeSource
@@ -85,7 +83,6 @@ final class AppScene {
     let wire: SceneWire
     /// The launch milestones.
     let milestones: RecordedMilestones
-    /// The window's frames.
     let frames: HandFrames
     /// The queue's requests to bring the app forward.
     let activations = RecordedActivations()
@@ -1209,7 +1206,6 @@ struct SceneAnswer: Sendable {
         }
     }
 
-    /// Scripts the answer on `wire`.
     func script(on wire: HeldTransport) {
         switch reply {
         case .fixed(.exact(let path), let status, let body): wire.answer(method, path, status: status, body: body)
@@ -1268,7 +1264,6 @@ final class SceneOutcome<Value: Sendable> {
 /// A composition driving a benchmark scenario.
 @MainActor
 struct ScenarioLaunch {
-    /// The composition.
     let composition: AppComposition
     /// Where its result goes.
     let recording: PerfScenarioRecording
@@ -1303,7 +1298,6 @@ private let intentStatesOfKind: some StoreQuery<String, Int64> = WorkModule.quer
 
 /// A room a scene joins.
 struct SceneRoom: Sendable {
-    /// The room.
     let room: RoomId
     /// Its name.
     let name: String
@@ -1345,7 +1339,6 @@ enum SceneSyncHistory: Sendable {
 
 /// One further state event of a scene room, with an empty state key unless a test names one (a member's own event).
 struct SceneState: Sendable {
-    /// Its event type.
     let type: String
     /// Its content as JSON text.
     let content: String
@@ -1368,17 +1361,13 @@ struct SceneState: Sendable {
 
 /// One message a scene places.
 struct SceneMessage: Sendable {
-    /// Its room.
     let room: RoomId
-    /// Its ID.
     let id: String
-    /// Its event type.
     let type: String
     /// Its content as JSON text.
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
-    /// Its sender.
     var sender: UserId = AppScene.alice
     /// Its state key, for a state event placed in the timeline (a member event).
     var stateKey: String? = nil
@@ -1472,7 +1461,6 @@ struct UnreachableServer: RequestSender {
 
 /// Outbound crypto may always run (the scene writes the account as login does).
 struct OpenCustody: OutboundCustody {
-    /// Allowed.
     func awaitOutboundAllowed() async {}
 
     /// Every watermark is mirrored.
@@ -1488,7 +1476,6 @@ final class SceneClockReadings: PerfReadings {
     /// The scene's continuous clock.
     private let clock: ManualClock
 
-    /// Readings of `clock`.
     init(_ clock: ManualClock) {
         self.clock = clock
     }
@@ -1514,7 +1501,6 @@ final class TemporaryListings: Sendable {
     /// Nothing listed.
     init() {}
 
-    /// Records a listing of `folder`.
     func record(_ folder: URL) {
         state.withLock { $0.append(folder.standardizedFileURL) }
     }

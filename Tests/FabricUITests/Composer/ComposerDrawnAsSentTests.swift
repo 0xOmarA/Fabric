@@ -351,7 +351,6 @@ extension AttributeScopes {
         let listItemPrefix: ListItemPrefixAttribute
     }
 
-    /// The scope.
     nonisolated var listItemAccessibility: ListItemAccessibilityAttributes.Type {
         ListItemAccessibilityAttributes.self
     }

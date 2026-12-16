@@ -33,8 +33,6 @@ extension LatestEvent {
 
 /// A room's latest item with its preview.
 package struct LatestSelection: Sendable, Equatable {
-    /// The latest item.
     package let latest: LatestItemRecord
-    /// Its preview.
     package let preview: SummaryPreview
 }

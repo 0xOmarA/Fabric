@@ -29,17 +29,14 @@ struct WindowBench {
     /// The foreign holder of the account's lease, until released.
     private let holder: HeldHolder
 
-    /// The window.
     var window: MainWindowController {
         open.window
     }
 
-    /// The shown account's session.
     var session: AccountSession {
         open.session
     }
 
-    /// The scene.
     var scene: AppScene {
         open.scene
     }

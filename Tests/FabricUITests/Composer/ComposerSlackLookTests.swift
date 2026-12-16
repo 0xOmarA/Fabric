@@ -16,7 +16,6 @@ struct ComposerSlackLookTests {
     static let tab = NSEvent.keyEvent(
         with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\t", charactersIgnoringModifiers: "\t",
         isARepeat: false, keyCode: 48)
-    /// A click.
     static let click = NSEvent.mouseEvent(
         with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
 
@@ -253,7 +252,6 @@ struct ComposerSlackLookTests {
 
 /// A view filled with one colour, behind what a test draws.
 private final class Backdrop: NSView {
-    /// The fill.
     var fill = NSColor.white
 
     /// Fills the bounds.

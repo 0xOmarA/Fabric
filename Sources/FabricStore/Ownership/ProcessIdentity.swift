@@ -18,7 +18,6 @@ package struct ProcessIdentity: Sendable, Hashable {
     /// The run's instance, which tells two runs with the same pid apart.
     package let instance: ProcessInstanceID
 
-    /// An identity from its parts.
     package init(pid: Int32, instance: ProcessInstanceID) {
         self.pid = pid
         self.instance = instance

@@ -17,7 +17,6 @@ package protocol EdgeIdentifier: SchemaValue, Hashable {
     static var pattern: StaticString { get }
     /// Parses the identifier with FabricCore's grammar.
     init(edgeText: String) throws(IdentifierError)
-    /// The identifier's text.
     var edgeText: String { get }
 }
 
@@ -64,7 +63,6 @@ extension UserId: EdgeIdentifier {
         try self.init(edgeText)
     }
 
-    /// The ID text.
     package var edgeText: String { rawValue }
 }
 
@@ -80,13 +78,11 @@ extension RoomId: EdgeIdentifier {
         try self.init(edgeText)
     }
 
-    /// The ID text.
     package var edgeText: String { rawValue }
 }
 
 /// A server name crosses the edge as `matrix-server-name` (`join_conversation`'s `via`, a directory's server, an account's homeserver).
 extension ServerName: EdgeIdentifier {
-    /// The format name.
     package static var format: StaticString { "matrix-server-name" }
     /// A host name, an IPv4 address or a bracketed IPv6 address, with an optional port (the spec's server name grammar).
     package static var pattern: StaticString { "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?$" }
@@ -112,14 +108,12 @@ extension EventId: EdgeIdentifier {
         try self.init(edgeText)
     }
 
-    /// The ID text.
     package var edgeText: String { rawValue }
 }
 
 /// The account a call acts on, as the client names it: the account's own user ID (agent access 5.1, 5.6). Listing
 /// narrows its schema to an `enum` of the accounts a client's grants offer the tool on.
 package struct AccountRef: SchemaValue, Hashable {
-    /// The account's user ID.
     package let user: UserId
 
     /// A reference to `user`'s account.
@@ -146,7 +140,6 @@ package struct AccountRef: SchemaValue, Hashable {
 /// A conversation as a client names it: a room ID or an alias, one `pattern` with two alternatives, never `oneOf`
 /// (5.2). Inputs only; the framework resolves it through the grant's resolver (4.10).
 package enum ConversationRef: SchemaValue, Hashable {
-    /// A room ID.
     case room(RoomId)
     /// An alias the server resolves.
     case alias(RoomAlias)
@@ -213,6 +206,5 @@ extension DeviceId: EdgeIdentifier {
         try self.init(edgeText)
     }
 
-    /// The ID text.
     package var edgeText: String { rawValue }
 }

@@ -30,7 +30,6 @@ nonisolated struct StateEnvelope {
         return previous
     }
 
-    /// The `content` object.
     var content: JSONView? {
         guard let content = root?["content"], content.kind == .object else {
             return nil

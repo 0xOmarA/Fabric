@@ -38,7 +38,6 @@ struct HeaderShownAgainTests {
         #expect(pile == pileAfter)
     }
 
-    /// The header's drawing.
     static func drawing(of view: NSView) -> ProbePixels {
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) ?? NSBitmapImageRep()
         view.cacheDisplay(in: view.bounds, to: bitmap)

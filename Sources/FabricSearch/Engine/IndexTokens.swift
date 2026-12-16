@@ -11,7 +11,6 @@ package struct AnalyzerRevision: Sendable, Hashable, Codable {
     /// The system build whose word splitter and word forms were used (`ProcessInfo` operating system build).
     package let systemBuild: String
 
-    /// A revision from its parts.
     package init(fabric: Int64, systemBuild: String) {
         self.fabric = fabric
         self.systemBuild = systemBuild
@@ -63,7 +62,6 @@ package struct IndexToken: Sendable, Hashable {
     /// The token text, normalised, without the mark's prefix.
     package let text: String
 
-    /// A token from its parts.
     package init(position: Int32, mark: TokenMark, text: String) {
         self.position = position
         self.mark = mark
@@ -83,7 +81,6 @@ package struct TermAlternative: Sendable, Hashable {
     /// The grade a match through this alternative earns.
     package let grade: MatchGrade
 
-    /// An alternative from its parts.
     package init(token: IndexToken, beginning: Bool, grade: MatchGrade) {
         self.token = token
         self.beginning = beginning
@@ -102,7 +99,6 @@ package struct AnalyzedTerm: Sendable, Hashable {
     /// Whether this term was typed as one complete compound.
     package let wholeCompound: Bool
 
-    /// A term from its parts.
     package init(alternatives: [TermAlternative], parts: [[TermAlternative]], wholeCompound: Bool = false) {
         self.alternatives = alternatives
         self.parts = parts
@@ -151,7 +147,6 @@ package struct AnalyzedDocument: Sendable, Hashable {
     /// Where the analysis stopped or shortened; empty for a whole message.
     package let cut: Set<DocumentCut>
 
-    /// A document from its parts.
     package init(tokens: [IndexToken], cut: Set<DocumentCut>) {
         self.tokens = tokens
         self.cut = cut
@@ -161,9 +156,7 @@ package struct AnalyzedDocument: Sendable, Hashable {
 /// A field token: what `in:`, `from:`, `has:`, `is:` and a thread match inside the index (column `f` of
 /// `search_text`), so a filter intersects instead of filtering a ranked list.
 package enum FieldToken: Sendable, Hashable {
-    /// The message's conversation.
     case conversation(RoomId)
-    /// The message's sender.
     case sender(UserId)
     /// One of the message's kinds.
     case kind(SearchMessageKind)

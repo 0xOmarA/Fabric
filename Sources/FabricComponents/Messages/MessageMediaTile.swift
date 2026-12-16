@@ -23,7 +23,6 @@ package enum MessageMediaTile {
     private static let rowGap: CGFloat = 6
     /// The video badge margin.
     private static let videoInset: CGFloat = 6
-    /// The video badge height.
     private static let videoBadgeHeight: CGFloat = 18
     /// The horizontal padding in a video badge.
     private static let videoBadgePadding: CGFloat = 12
@@ -31,7 +30,6 @@ package enum MessageMediaTile {
     private static let animationInset: CGFloat = 6
     /// The photo placeholder glyph.
     package static let photoGlyph: CGFloat = 20
-    /// The failure glyph.
     package static let failureGlyph: CGFloat = 18
     /// The glyph inside Load or Try Again.
     package static let actionGlyph: CGFloat = 11

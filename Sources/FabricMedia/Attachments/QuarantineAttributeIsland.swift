@@ -16,7 +16,6 @@ internal import Foundation
 /// Safety: the path and the value are Swift values converted for the call alone (a C string and the array's own bytes,
 /// with its count), and nothing keeps a pointer after `setxattr` returns.
 nonisolated enum QuarantineAttributeIsland {
-    /// The attribute's name.
     static let name = "com.apple.quarantine"
 
     /// Writes `value` as the file's quarantine attribute, replacing any it had, without following a symbolic link;

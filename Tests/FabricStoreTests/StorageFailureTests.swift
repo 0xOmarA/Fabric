@@ -96,7 +96,6 @@ private struct MatrixStore {
 
     /// The world over the store's root.
     let world: SQLiteTestWorld
-    /// The store.
     let fixture: StoreFixture
     /// Its writer.
     let writer: FencedWriter
@@ -174,7 +173,6 @@ private struct MatrixStore {
         }
     }
 
-    /// Whether `operation` is a sync.
     static func isSync(_ operation: SQLiteIOOperation) -> Bool {
         if case .sync = operation { true } else { false }
     }

@@ -96,12 +96,10 @@ extension GlassKind {
 
 /// A sidecar's views by parent, for the audits that look down the tree.
 struct SidecarTree: Sendable {
-    /// The sidecar.
     let sidecar: RenderSidecar
     /// Each view's children's indices.
     private let children: [Int: [Int]]
 
-    /// The tree of `sidecar`.
     init(_ sidecar: RenderSidecar) {
         self.sidecar = sidecar
         var children: [Int: [Int]] = [:]

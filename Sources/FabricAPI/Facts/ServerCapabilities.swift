@@ -100,7 +100,6 @@ package struct BooleanCapability: JSONCodable, Sendable, Equatable {
     /// Members the specification does not define, kept verbatim.
     package let extensions: JSONObject
 
-    /// A capability.
     package init(enabled: Bool, extensions: JSONObject = JSONObject()) {
         self.enabled = enabled
         self.extensions = extensions
@@ -187,7 +186,6 @@ package enum RoomVersionStability: OpenStringEnum {
     /// Every case except `unknown`.
     package static var knownCases: [RoomVersionStability] { [.stable, .unstable] }
 
-    /// The wire value of the case.
     package var wireValue: String {
         switch self {
         case .stable: "stable"
@@ -208,7 +206,6 @@ package struct ProfileFieldsCapability: JSONCodable, Sendable, Equatable {
     /// Members the specification does not define, kept verbatim.
     package let extensions: JSONObject
 
-    /// A profile-fields capability.
     package init(enabled: Bool, allowed: [String]? = nil, disallowed: [String]? = nil, extensions: JSONObject = JSONObject()) {
         self.enabled = enabled
         self.allowed = allowed
@@ -243,7 +240,6 @@ package struct AccountModerationCapability: JSONCodable, Sendable, Equatable {
     /// Members the specification does not define, kept verbatim.
     package let extensions: JSONObject
 
-    /// An account-moderation capability.
     package init(suspend: Bool? = nil, lock: Bool? = nil, extensions: JSONObject = JSONObject()) {
         self.suspend = suspend
         self.lock = lock

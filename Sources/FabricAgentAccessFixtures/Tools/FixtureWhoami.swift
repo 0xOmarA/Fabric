@@ -17,7 +17,6 @@ enum FixtureWhoami: QueryTool {
         /// Whether to read the account's profile from its server; false when absent.
         let fromServer: Bool?
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:fromServer:), .account(\.account),
             Field("from_server", \.fromServer, doc: "Also read the account's display name from its server."))
@@ -25,12 +24,10 @@ enum FixtureWhoami: QueryTool {
 
     /// The resolved account, and its display name when the server was asked.
     struct Output: ToolOutput {
-        /// The account's user ID.
         let account: UserId
         /// The display name the server holds, when `from_server` asked for it and the account has one.
         let displayName: UntrustedText?
 
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(account:displayName:), Field("account", \.account, doc: "The account the call acted as, by its user ID."),
             Field("display_name", \.displayName, doc: "The account's display name as its server holds it; absent unless from_server, or when it has none."))
@@ -38,7 +35,6 @@ enum FixtureWhoami: QueryTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_whoami"
-    /// The title.
     static let title: StaticString = "Fixture Who Am I"
     /// What the model reads.
     static let description: ToolDescription =
@@ -47,9 +43,7 @@ enum FixtureWhoami: QueryTool {
     static let scope = ScopeRule<Input>.read
     /// Reads the grant the call resolved, and with `from_server` the account's profile from its server.
     static let effect = ToolEffect.reads
-    /// A homeserver read.
     static let rate = AccessRateClass.homeserverRead
-    /// A homeserver read.
     static let latency = LatencyClass.homeserverRead
     /// A directory lookup's bound (6.2).
     static let deadline = ToolDeadline.seconds(8)

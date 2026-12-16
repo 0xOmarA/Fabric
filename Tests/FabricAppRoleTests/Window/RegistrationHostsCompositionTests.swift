@@ -135,7 +135,6 @@ struct RegistrationHostsCompositionTests {
         transport.answer(.post, path(of: submitURL), status: 200, body: #"{"success":true}"#)
     }
 
-    /// The URL path of `url`.
     static func path(of url: String) -> String {
         URLComponents(string: url)?.path ?? url
     }

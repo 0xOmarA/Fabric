@@ -57,10 +57,8 @@ package struct ClientWellKnown: JSONCodable, Sendable, Hashable {
 
 /// The `{"base_url": ...}` object of the well-known document.
 private struct BaseURLObject: JSONCodable {
-    /// The base URL text.
     let baseURL: String
 
-    /// An object of `baseURL`.
     init(baseURL: String) {
         self.baseURL = baseURL
     }

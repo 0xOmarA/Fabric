@@ -257,7 +257,6 @@ struct ConfirmationTests {
         /// A 2025-11-25 session that declared form elicitation (the legacy adapter's `elicitation/create`).
         case legacy
 
-        /// The request's peer.
         var request: RequestPeer {
             switch self {
             case .modern: AccessWorld.modernEliciting

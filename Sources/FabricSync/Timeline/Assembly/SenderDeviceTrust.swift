@@ -76,7 +76,6 @@ package struct SenderDeviceTrust: Sendable {
 
 /// Who sent a stored event and when, and whether its sending device is one its owner has not cross-signed.
 package struct SentEventFacts: Sendable, Hashable {
-    /// The sender.
     package let sender: UserId
     /// When it was sent, on its server's clock.
     package let at: ServerInstant

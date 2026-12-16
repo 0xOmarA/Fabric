@@ -8,12 +8,7 @@ internal import os
 
 /// Receives `m.secret.send` over Olm from the own device asked. A cross-signing key must derive the
 /// published key for its role. A backup key also requires current device trust and a fresh version check.
-///
-/// ```swift
-/// let outcome = try receipt.accept(content, from: event.sender, channel: event.channel, in: &txn)
-/// ```
 package struct SecretReceipt: Sendable {
-    /// This device.
     private let device: OwnDevice
     /// The request bookkeeping.
     private let requests: SecretRequests

@@ -15,7 +15,6 @@ internal import os
 /// try SharedDocumentImport(kinds: kinds).register(into: &handlers)
 /// ```
 package struct SharedDocumentImport: Sendable {
-    /// Creates the intents.
     private let creator: IntentCreator
     /// Amends and reopens parked edits.
     private let control: IntentControl
@@ -77,7 +76,6 @@ package struct NewEditIntent: Sendable {
     package let id: IntentID
     /// Where it comes from.
     package let source: IntentSource
-    /// Its trace.
     package let trace: TraceID
 
     /// The intent of an imported command: the command's ID, origin and trace.
@@ -85,7 +83,6 @@ package struct NewEditIntent: Sendable {
         self.init(id: IntentID(command.id), source: .command(command.origin), trace: command.trace)
     }
 
-    /// An intent from its parts.
     package init(id: IntentID, source: IntentSource, trace: TraceID) {
         self.id = id
         self.source = source
@@ -103,9 +100,7 @@ package struct NewEditIntent: Sendable {
 
 /// Imports `EditSharedDocumentCommand`.
 struct EditSharedDocumentHandler: CommandHandler {
-    /// The payload.
     typealias Payload = EditSharedDocumentCommand
-    /// The shared import.
     let documents: SharedDocumentImport
 
     /// Queues the edit.
@@ -116,9 +111,7 @@ struct EditSharedDocumentHandler: CommandHandler {
 
 /// Imports `ReplaceUndecodableEntryCommand`.
 struct ReplaceUndecodableEntryHandler: CommandHandler {
-    /// The payload.
     typealias Payload = ReplaceUndecodableEntryCommand
-    /// The shared import.
     let documents: SharedDocumentImport
 
     /// Amends and reopens the parked edit.

@@ -231,10 +231,8 @@ nonisolated package struct UndecryptableRemedies: Sendable, Hashable {
 nonisolated package struct HistoryKeysLine: Sendable, Hashable {
     /// The row that draws the line under its own.
     package let row: TimelineRowID
-    /// The fix it names.
     package let fix: UnreadableFix
 
-    /// A line from its parts.
     package init(row: TimelineRowID, fix: UnreadableFix) {
         self.row = row
         self.fix = fix
@@ -256,7 +254,6 @@ nonisolated package struct HistoryKeysLine: Sendable, Hashable {
         return HistoryKeysLine(row: newest.id, fix: fix)
     }
 
-    /// The words of the line.
     package var words: String {
         switch fix {
         case .restoreFromRecoveryKey: L10n.timelineHistoryKeysInBackup()

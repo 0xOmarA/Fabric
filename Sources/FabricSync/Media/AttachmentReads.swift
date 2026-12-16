@@ -22,9 +22,7 @@ package struct AttachmentReads: Sendable {
     /// The largest attachment one read returns: 4 MiB (AA 9).
     package static let limit = 4 << 20
 
-    /// The account's request sender.
     private let sender: any RequestSender
-    /// The account's scope.
     private let scope: RequestScope
     /// The endpoint generation the account's locator uses now.
     private let generation: @Sendable () async -> MediaEndpointGeneration
@@ -138,7 +136,6 @@ package enum AttachmentReadFailure: Error, Sendable {
 
 /// Bytes in memory read by range, for the attachment cipher.
 private struct InMemoryBytes: JSONByteSource {
-    /// The bytes.
     let bytes: [UInt8]
 
     /// The number of bytes.

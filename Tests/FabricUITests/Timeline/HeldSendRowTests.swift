@@ -375,9 +375,7 @@ struct HeldSendRowTests {
 
 /// An outgoing repository stand-in holding one message in its room that the queue held for want of a connection.
 private struct HeldEcho: EchoSource {
-    /// The room.
     let room: RoomId
-    /// The message's transaction.
     let transaction = try! TransactionId("held-echo")
 
     /// The message, in its room only.
@@ -392,9 +390,7 @@ private struct HeldEcho: EchoSource {
 
 /// An outgoing repository stand-in holding one room act held in its room.
 private struct HeldActEcho: EchoSource {
-    /// The room.
     let room: RoomId
-    /// The act.
     let act: HeldAct
 
     /// The act, in its room only.
@@ -405,9 +401,7 @@ private struct HeldActEcho: EchoSource {
 
 /// An outgoing repository stand-in holding one message in its room still waiting to be sent, which nothing of it left.
 private struct WaitingEcho: EchoSource {
-    /// The room.
     let room: RoomId
-    /// The message's transaction.
     let transaction = try! TransactionId("waiting-echo")
 
     /// The message, in its room only.

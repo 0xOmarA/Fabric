@@ -414,7 +414,6 @@ private enum OutboundLine {
 
 /// How one lookup raced against the window ended.
 private enum Lookup: Sendable {
-    /// A session.
     case session(any RelaySession)
     /// The upstream answered with a failure.
     case failed(RelayConnectFailure)
@@ -426,7 +425,6 @@ private enum Lookup: Sendable {
 
 /// How a reconnect ended.
 private enum ReconnectOutcome {
-    /// A new session.
     case session(any RelaySession)
     /// The window passed with no agent.
     case gaveUp

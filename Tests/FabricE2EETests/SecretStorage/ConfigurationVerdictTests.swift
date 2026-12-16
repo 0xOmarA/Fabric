@@ -83,14 +83,10 @@ struct ConfigurationVerdictTests {
 
 /// One row: a configuration, its verdict and its repair.
 private struct VerdictCase {
-    /// The configuration.
     let configuration: AccountCryptoConfiguration
-    /// The verdict.
     let verdict: CryptoConfigurationVerdict
-    /// The repair.
     let repair: ConfigurationRepair
 
-    /// A row from its parts.
     init(_ configuration: AccountCryptoConfiguration, _ verdict: CryptoConfigurationVerdict, _ repair: ConfigurationRepair) {
         self.configuration = configuration
         self.verdict = verdict
@@ -106,7 +102,6 @@ private struct VerdictFixture {
     let old: SecretStorageKeyId
     /// A public key no held key matches.
     let otherKey: [UInt8]
-    /// An operation ID.
     let operation: IntentID
     /// A version whose `auth_data` Fabric cannot read (the audit's Y-1).
     let unusable: BackupVersionID
@@ -148,7 +143,6 @@ private struct VerdictFixture {
 
 /// Changed copies of a configuration.
 extension AccountCryptoConfiguration {
-    /// With `load`.
     fileprivate func with(load: ConfigurationLoad) -> AccountCryptoConfiguration {
         AccountCryptoConfiguration(
             load: load, secretStorage: secretStorage, published: published, held: held, unpublished: unpublished, backup: backup, preference: preference)

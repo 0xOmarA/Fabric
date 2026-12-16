@@ -34,7 +34,6 @@ package struct StoreFenceCheck: BenchScenario {
     /// The readers over the store, opened by `prepare`.
     private let state = PreparedFence()
 
-    /// Fence checks per run.
     static let checksPerRun = 1_000
 
     /// The scenario with its budget.
@@ -81,7 +80,6 @@ package struct StoreFenceCheck: BenchScenario {
 
 /// A new account store with one reader, the generation its `ownership` row starts with.
 struct FenceBenchStore: Sendable {
-    /// The reader.
     let readers: ReaderPool
     /// The generation a fence check compares with: the creation's 0.
     let generation: Int64
@@ -133,13 +131,11 @@ private let fenceProbe: some StoreQuery<NoBindings, Int64> = CoreModule.query("S
 
 /// The prepared store of the scenario, set once by `prepare`.
 private final class PreparedFence: Sendable {
-    /// The store.
     private let store = Mutex<FenceBenchStore?>(nil)
 
     /// An empty holder.
     init() {}
 
-    /// Sets the store.
     func set(_ value: FenceBenchStore) {
         store.withLock { $0 = value }
     }

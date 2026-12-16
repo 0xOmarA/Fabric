@@ -61,7 +61,6 @@ enum OlmPayloadChecks {
 
 /// The resolved sender of a decrypted payload.
 struct SenderResolution {
-    /// The evidence.
     let evidence: SenderEvidence
     /// Whether the sender's list must be queried to upgrade a pending evidence.
     let listNeeded: ListNeed

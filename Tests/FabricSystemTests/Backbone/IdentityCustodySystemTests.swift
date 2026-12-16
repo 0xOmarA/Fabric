@@ -117,11 +117,9 @@ struct CustodyRig: Sendable {
     /// `POST /keys/upload`.
     static let keysUpload = RequestPattern(.post, "/_matrix/client/v3/keys/upload")
 
-    /// The rig.
     let rig: HostRig
     /// The agent that owns the account.
     let owner: RigHost
-    /// The account.
     let account: RigAccount
     /// Bob, at the server.
     let bob: InProcessPeer

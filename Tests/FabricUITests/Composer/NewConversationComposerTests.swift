@@ -219,7 +219,6 @@ private final class RecordingStarter: ConversationStarting {
         proceed()
     }
 
-    /// The answer.
     let answer: ConversationStart
     /// Where a start waits before it answers, if anywhere.
     let gate: ComposerGate?
@@ -248,11 +247,8 @@ private final class RecordingStarter: ConversationStarting {
 /// New Message's composer over a recording starter.
 @MainActor
 private final class StarterScene {
-    /// The composer.
     let controller: ComposerController
-    /// The starter.
     let starter: RecordingStarter
-    /// The host.
     let host = RecordingComposerHost()
     /// How often the composer reported a send.
     private(set) var sent = 0

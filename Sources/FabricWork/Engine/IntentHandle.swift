@@ -10,7 +10,6 @@ internal import Synchronization
 /// let outcome = await engine.handle(for: intentID).outcome()
 /// ```
 package struct IntentHandle: Sendable {
-    /// The intent.
     package let id: IntentID
     /// The engine that resolves it.
     let engine: IntentEngine
@@ -30,7 +29,6 @@ package struct IntentHandle: Sendable {
 /// #expect(await watch.outcome() == .cancelled)
 /// ```
 package struct IntentWatch: Sendable {
-    /// The intent.
     package let id: IntentID
     /// Where the engine puts the outcome.
     private let slot: OutcomeSlot
@@ -112,7 +110,6 @@ private enum OutcomeSlotState: Sendable {
 
 /// How an intent settled, as a handle reports it.
 package enum IntentOutcome: Sendable, Equatable {
-    /// The intent succeeded.
     case succeeded
     /// The intent waits for the user or for repair.
     case parked(ParkReason)

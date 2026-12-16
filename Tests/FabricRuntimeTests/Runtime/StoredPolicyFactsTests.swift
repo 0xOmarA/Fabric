@@ -78,7 +78,6 @@ struct StoredPolicyFactsTests {
 struct PolicyStore {
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
 
     /// A fresh store.

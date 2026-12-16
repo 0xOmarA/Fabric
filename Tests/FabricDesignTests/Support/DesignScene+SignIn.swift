@@ -167,7 +167,6 @@ extension DesignScene {
 
 /// One identity provider row 21's single sign-on lists: its ID, the name the form shows and its brand.
 struct SignOnProvider: Sendable {
-    /// The provider's ID.
     let id: String
     /// The name the form shows.
     let name: String

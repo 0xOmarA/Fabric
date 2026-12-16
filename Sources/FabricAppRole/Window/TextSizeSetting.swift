@@ -44,7 +44,6 @@ nonisolated package enum TextSizeDirection: Sendable, Equatable {
 
 /// Where a text size step lands.
 nonisolated package enum TextSizeStep: Sendable, Equatable {
-    /// This size.
     case size(TextSize)
     /// The size is already the largest or smallest step.
     case atLimit
@@ -157,7 +156,6 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     private static let textSizeKey = "FabricTextSize"
     /// The key of the right card's preferred width, in points.
     private static let rightCardWidthKey = "FabricRightCardWidth"
-    /// The defaults.
     private let defaults: UserDefaults
 
     /// Preferences in `defaults`. The value an older build kept for "Also in encrypted conversations" is dropped:
@@ -395,7 +393,6 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var animatedImagePreference = AnimatedImagePreference.system
     /// Settings › Appearance's color mode.
     package var appearance = AppAppearancePreference.auto
-    /// The size.
     package var textSize: TextSize
     /// The right card's preferred width.
     package var rightCardWidth: CGFloat?
@@ -403,9 +400,7 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The closed encryption reminders, kept as long as these preferences.
     package let closedReminders: any ClosedReminders = MemoryClosedReminders()
-    /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
-    /// Whether the formatting bar shows.
     package var formattingBarShown = false
     /// Whether the hover bar draws one-click reactions.
     package var showsOneClickReactions = false
@@ -419,9 +414,7 @@ package final class MemoryWindowPreferences: WindowPreferences {
     /// The sticker picker's Recents.
     package var recentStickers: [[String]] = []
 
-    /// The pinned camera.
     package var pinnedCamera: String?
-    /// The link preview settings.
     package var linkPreviewSettings = LinkPreviewSettings.standard
     /// The hidden link previews' digests.
     package var hiddenLinkPreviewKeys: [String] = []

@@ -88,7 +88,6 @@ struct FixtureAccessHost: Sendable {
         .relay(host: executable, port: port, identity: identity)
     }
 
-    /// Stops the host.
     func stop() async {
         await peer.stop()
     }
@@ -96,7 +95,6 @@ struct FixtureAccessHost: Sendable {
 
 /// A stdio server the MCP peer starts itself for `raw` (agent access 17.2).
 struct RawServer: Sendable {
-    /// The executable.
     let executable: URL
     /// Its arguments.
     let arguments: [String]
@@ -273,7 +271,6 @@ enum RPCLines {
         legacy(id, "initialize", #""protocolVersion":"\#(version)","capabilities":{},"clientInfo":{"name":"raw-interop","version":"1"}"#)
     }
 
-    /// A notification.
     static func notification(_ method: String) -> String {
         #"{"jsonrpc":"2.0","method":"\#(method)"}"#
     }
@@ -307,7 +304,6 @@ struct Answered: Sendable, Equatable, CustomStringConvertible {
     /// Its error code.
     let code: Int64?
 
-    /// An answer as read.
     init(_ label: String, _ answer: JSONView) {
         self.label = label
         id = RPCAnswer.id(answer)

@@ -31,13 +31,11 @@ struct CallSession: Sendable {
     /// goes on over the connection it has.
     static let restartPatience = Duration.seconds(15)
 
-    /// The account's user.
     let ownUser: UserId
     /// This device's party for the session's calls.
     let party: CallPartyID
     /// The room and current call; glare can move the session to the other side's call.
     private(set) var call: CallKey
-    /// The phase.
     private(set) var phase: CallSessionPhase
     /// Local candidate batching.
     var batcher = CandidateBatcher()

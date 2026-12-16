@@ -53,7 +53,6 @@ struct MarkerHarness {
         return MarkerHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer, time: time)
     }
 
-    /// Submits a command and imports it.
     func submitAndImport<Payload: CommandPayload>(_ payload: Payload) async throws {
         _ = try await submitter.submit(try Command(payload, lane: .independent, origin: .ui))
         _ = try await importer.importPending()
@@ -192,7 +191,6 @@ struct ReceivedMarkerRequest: Sendable, Equatable {
     /// The compact JSON body, or `nil` for a request without one.
     let body: String?
 
-    /// A record from its parts.
     init(path: String, body: String?) {
         self.path = path
         self.body = body
@@ -239,7 +237,6 @@ let markerIntentsProbe: some StoreQuery<NoBindings, IntentStateRow> = WorkModule
 
 /// One intent state.
 struct IntentStateRow: Sendable, SQLRowDecodable {
-    /// The state.
     let state: IntentState
 
     /// Decodes column 0.

@@ -50,7 +50,6 @@ package final class WebRTCCallEngine {
     private var factory: FactoryState = .notCreated
     /// Live media sessions.
     var sessions: [MediaSessionID: MediaSession] = [:]
-    /// The number of the next session.
     private var nextSession = MediaSessionID(1)
     /// Streams created by `prepare` and not yet taken by `events(_:)`; read without the main actor.
     private nonisolated let pendingStreams = Mutex<[MediaSessionID: TrackedStream<CallMediaEvent>]>([:])

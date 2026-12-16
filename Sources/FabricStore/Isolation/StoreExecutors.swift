@@ -10,7 +10,6 @@ internal import Foundation
 /// Safety: an `UnownedSerialExecutor` does not keep its queue alive, so each store actor holds its `StoreQueue` in a
 /// stored constant for its whole life, and the queue holds its dispatch queue.
 final class StoreQueue: Sendable {
-    /// The queue.
     private let queue: DispatchSerialQueue
 
     /// A queue named for the actor it runs.

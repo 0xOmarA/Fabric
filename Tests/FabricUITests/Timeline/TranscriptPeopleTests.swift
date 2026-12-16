@@ -18,11 +18,8 @@ import Testing
 /// narrow column and a group's intro; a rich reply's badge slot; and quiet rows that wrap rather than cut off.
 @MainActor
 struct TranscriptPeopleTests {
-    /// The table's width.
     static let width: CGFloat = 900
-    /// Alice.
     static let alice = try! UserId("@alice:fabric.test")
-    /// Alice's picture.
     static let picture = try! MxcUri("mxc://fabric.test/alice")
     /// A decoded picture: a 1 × 1 PNG.
     static let image: CGImage = try! RoomListAvatarTests.image()
@@ -258,7 +255,6 @@ struct TranscriptPeopleTests {
         return rooted
     }
 
-    /// A text message of `header`.
     static func message(_ header: EventHeader) -> TimelineItem {
         let item = MessageItem(
             header: header, style: .text, document: RichContent.document(plainBody: "text"), mentions: DocumentMentions(users: [], room: .absent), reply: .none,

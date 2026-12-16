@@ -14,7 +14,6 @@ internal import os
 /// let appended = try await inbox.append(command)
 /// ```
 package struct InboxWriter: Sendable {
-    /// The inbox database.
     package let database: SharedDatabase
 
     /// Opens (creating the file if missing) the inbox of an account with this build's inbox modules. The account

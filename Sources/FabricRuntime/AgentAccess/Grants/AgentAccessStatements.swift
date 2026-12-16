@@ -112,11 +112,9 @@ struct AccessClientRow: Sendable, SQLRowDecodable {
     let kind: String
     /// The display name.
     let displayName: String
-    /// The icon path.
     let iconPath: String?
     /// The decision code.
     let state: Int64
-    /// The generation.
     let generation: Int64
 
     /// Decodes `client_key, code, host_kind, display_name, icon_path, state, generation`.
@@ -133,15 +131,12 @@ struct AccessClientRow: Sendable, SQLRowDecodable {
 
 /// Deletes of one client's rows.
 enum AccessClientDelete: AgentAccessStatement {
-    /// The client's row.
     case client
-    /// Its grants.
     case grants
 
     /// The client key.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .client: "DELETE FROM access_client WHERE client_key = ?"
@@ -152,15 +147,12 @@ enum AccessClientDelete: AgentAccessStatement {
 
 /// Deletes every row of the module but the generation (Forget All Apps).
 enum AccessModuleClear: AgentAccessStatement {
-    /// The clients.
     case clients
-    /// The grants.
     case grants
 
     /// None.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .clients: "DELETE FROM access_client"
@@ -190,11 +182,8 @@ struct AccessGrantStoredRow: Sendable, SQLRowDecodable {
 
 /// One `access_control` row as stored, with one of its MACs (a row per MAC, or one with none).
 struct AccessControlStoredRow: Sendable, SQLRowDecodable {
-    /// The request id.
     let id: [UInt8]
-    /// The kind code.
     let kind: Int64
-    /// The generation.
     let generation: Int64
     /// The step (kind 1).
     let step: [UInt8]?
@@ -208,7 +197,6 @@ struct AccessControlStoredRow: Sendable, SQLRowDecodable {
     let client: [UInt8]?
     /// One MAC's account, when the row has MACs.
     let account: [UInt8]?
-    /// That MAC.
     let mac: [UInt8]?
 
     /// Decodes `request_id, kind, generation, step_id, answer, agent_file, before_seq, client_key, account_key, mac`.
@@ -236,7 +224,6 @@ enum AccessControlTrim: AgentAccessStatement {
     /// `stepAnswers`: the count kept; `requestsOfKind`: the kind.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .stepAnswers:
@@ -257,7 +244,6 @@ enum AccessControlForgetTrim: AgentAccessStatement {
     /// `ofClient`: the client's key; `keepNewest`: the count kept.
     typealias Bindings = AccessControlForgetTrimBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .ofClient:
@@ -268,14 +254,11 @@ enum AccessControlForgetTrim: AgentAccessStatement {
     }
 }
 
-/// The bindings of `AccessControlForgetTrim`.
 enum AccessControlForgetTrimBindings: SQLBindable {
     /// A client's key.
     case client([UInt8])
-    /// A count.
     case count(Int64)
 
-    /// Binds the value.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         switch self {
         case .client(let key): try key.bind(to: &cursor)

@@ -9,11 +9,8 @@ import Testing
 /// before the next one exists, so every assertion is about exactly one response.
 @Suite(.scratchDirectory)
 struct EphemeralTypingTests {
-    /// Room A.
     static let roomA = "!a:example.org"
-    /// Room B.
     static let roomB = "!b:example.org"
-    /// Alice's avatar.
     static let avatar = "mxc://example.org/alice"
 
     /// The spec's REPLACE rule: each response's `m.typing` list replaces the room's whole list (Alice is gone once a list

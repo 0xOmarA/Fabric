@@ -96,7 +96,6 @@ struct CountingBits: GlobStateBits {
         counter = GlobOperationCounter.current
     }
 
-    /// A set of `word` counting on `counter`.
     private init(word: UInt64, counter: GlobOperationCounter) {
         self.word = word
         self.counter = counter

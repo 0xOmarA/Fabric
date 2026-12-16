@@ -338,7 +338,6 @@ struct AccountPolicyCompositionTests {
     /// Carol, a user of the account's server.
     static let carol = try! UserId("@carol:fabric.test")
 
-    /// Carol's lock.
     static let carolLockPath = "/_matrix/client/v1/admin/lock/@carol:fabric.test"
 
     /// The account's own profile path.

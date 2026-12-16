@@ -250,7 +250,6 @@ enum AnswerOrder: CaseIterable, Sendable {
 enum DepartureReaction: Sendable, Equatable {
     /// It sleeps on the clock, waiting for the run's own answer.
     case waitsForTheAnswer
-    /// It cancels the run.
     case cancelsTheRun
 }
 
@@ -259,15 +258,12 @@ enum DepartureReaction: Sendable, Equatable {
 final class LateRecordingRunner: DepartureRunner {
     /// Yields once when the operation started.
     private let starts: AsyncStream<Void>
-    /// The continuation of `starts`.
     private let start: AsyncStream<Void>.Continuation
     /// Yields once the owner recorded the success.
     private let records: AsyncStream<Void>
-    /// The continuation of `records`.
     private let record: AsyncStream<Void>.Continuation
     /// Yields once the run was cancelled before the success was recorded.
     private let cancellations: AsyncStream<Void>
-    /// The continuation of `cancellations`.
     private let cancellation: AsyncStream<Void>.Continuation
     /// Whether the run ended by cancellation.
     private let cancelledFlag = Mutex(false)

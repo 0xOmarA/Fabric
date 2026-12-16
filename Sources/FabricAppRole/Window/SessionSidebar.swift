@@ -5,12 +5,7 @@ package import FabricUI
 
 /// The list pane's content for a shown account (ES 1.8.2, DESIGN.md 3.3.3): the room list. The spaces moved to the
 /// window's rail (`RailView`), outside the list pane, so collapsing the pane leaves them.
-///
-/// ```swift
-/// sidebar.show(SessionSidebarController(list: session.list))
-/// ```
 package final class SessionSidebarController: ProgrammaticViewController {
-    /// The room list.
     package let list: RoomListViewController
     /// The view shown in the list's place (the Mentions list, DESIGN.md 3.5.6), or nil while the room list shows.
     package private(set) var replacement: NSViewController?

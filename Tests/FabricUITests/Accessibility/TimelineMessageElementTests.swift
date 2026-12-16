@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TimelineMessageElementTests {
-    /// The room.
     static let room = try! RoomId("!parts:example.org")
 
     /// An event at `second` seconds past the base time.
@@ -27,7 +26,6 @@ struct TimelineMessageElementTests {
         ListsMessage(id, in: room, from: sender, type: type, content: content, at: 1_700_000_100_000 + second * 1_000)
     }
 
-    /// The row of `event`.
     static func row(_ event: String) -> TimelineRowID {
         .item(.event(try! EventId(event)))
     }

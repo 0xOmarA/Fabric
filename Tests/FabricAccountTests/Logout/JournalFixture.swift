@@ -96,10 +96,8 @@ struct JournalFixture {
         return WritingJournalFixture(fixture: fixture, writer: open.writer)
     }
 
-    /// The account.
     var account: AccountKey { custody.account }
 
-    /// The keychain.
     var keychain: KeychainDouble { custody.keychain }
 
     /// The pending-logout item's name.
@@ -107,7 +105,6 @@ struct JournalFixture {
         KeychainNamespace.testRun("unit").pendingLogoutItem(account)
     }
 
-    /// The account directory.
     var directory: URL { custody.store.paths.directory }
 
     /// The user's confirmation of the logout.
@@ -153,7 +150,6 @@ enum JournalCredentials: Sendable {
 
 /// A journal fixture whose store's setup writer still holds the store (`JournalFixture.writing`).
 struct WritingJournalFixture {
-    /// The fixture.
     let fixture: JournalFixture
     /// The writer holding the store; the test releases it.
     let writer: FencedWriter
@@ -161,7 +157,6 @@ struct WritingJournalFixture {
 
 /// What the journal's collaborators saw, in order.
 final class JournalEvents: Sendable {
-    /// The events.
     private let log = Mutex<[JournalEvent]>([])
 
     /// No events yet.
@@ -192,7 +187,6 @@ enum JournalEvent: Sendable, Equatable {
 
 /// Whether the lease was held at an event.
 enum LeaseHolding: Sendable, Equatable {
-    /// Held.
     case held
     /// Not held.
     case free
@@ -202,7 +196,6 @@ enum LeaseHolding: Sendable, Equatable {
 enum DirectoryState: Sendable, Equatable {
     /// At its path.
     case present
-    /// Gone.
     case gone
 }
 
@@ -274,18 +267,15 @@ private struct LeaseState {
     var refusal: WipeLeaseFailure?
     /// The armed retirement that comes before an `alreadyWiped`.
     var retire: (@Sendable () throws -> Void)?
-    /// Whether a lease is out.
     var out = false
 }
 
 /// A lease that records its release.
 struct RecordedLease: WipeLease {
-    /// The account.
     let account: AccountKey
     /// What releasing does.
     let release: @Sendable () -> Void
 
-    /// Releases.
     func release() async {
         release()
     }
@@ -297,7 +287,6 @@ struct RecordingNotifications: NotificationWiping {
     let events: JournalEvents
     /// The lease provider, to tell whether a lease is out.
     let leases: RecordingLeases
-    /// The account directory.
     let directory: URL
     /// How every removal ends.
     let end: NotificationWipeEnd
@@ -317,7 +306,6 @@ final class RelaySignals: ProcessSignals {
     private let delivered: TrackedStream<FabricStore.ProcessSignal>
     /// Feeds `delivered`.
     private let deliver: TrackedStream<FabricStore.ProcessSignal>.Continuation
-    /// This process's posts.
     let posts: AsyncStream<FabricStore.ProcessSignal>
     /// Feeds `posts`.
     private let post: AsyncStream<FabricStore.ProcessSignal>.Continuation
@@ -335,7 +323,6 @@ final class RelaySignals: ProcessSignals {
         deliver.yield(signal)
     }
 
-    /// Records this process's post.
     func post(_ signal: FabricStore.ProcessSignal) {
         post.yield(signal)
     }

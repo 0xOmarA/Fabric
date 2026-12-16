@@ -119,6 +119,5 @@ package struct IdentityValidationSession: Sendable, Equatable {
 package enum IdentityValidationTarget: Sendable, Equatable {
     /// An email address, as the user typed it.
     case email(String)
-    /// A phone number.
     case phone(PhoneNumber)
 }

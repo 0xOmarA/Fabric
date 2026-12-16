@@ -5,9 +5,7 @@ internal import FabricWork
 /// `before`/`after`; the read-back checks placement (DC 13.3). The document object is the global ruleset,
 /// whose arrays per kind hold the rules in priority order.
 struct PushRuleRule: DocumentRule {
-    /// The rule.
     let target: PushRuleTarget
-    /// The patch.
     let patch: PushRulePatch
 
     /// The rule shows the patch's state (and, for an added rule, its body and place).

@@ -13,7 +13,6 @@ struct LinkDisclosureTests {
     struct Case: CustomTestStringConvertible, Sendable {
         /// The visible text.
         let text: String
-        /// The `href`.
         let href: String
         /// Whether the link is marked.
         let differs: Bool

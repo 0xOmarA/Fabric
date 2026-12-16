@@ -33,7 +33,6 @@ internal import os
 ///     .run(DeleteDevicesOperation(devices: [old]), responder: sheet)
 /// ```
 package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
-    /// The account's owner.
     private let owner: OwnerAccess
     /// The account's UI reader pool.
     private let readers: ReaderPool
@@ -502,7 +501,6 @@ private enum IntentReading: Sendable, Equatable {
     case running(OperationProgress)
     /// It waits for the user's answer to this challenge.
     case waitingForUser(UIAChallenge)
-    /// It ended.
     case ended(OperationIntentEnd)
     /// The store could not be read.
     case unreadable(StoreFailure)
@@ -518,12 +516,10 @@ private struct NoUserAnswers: UIAResponder {
 
 /// Tells a run's progress to its listener, each change once.
 private final class ProgressReport: Sendable {
-    /// The listener.
     private let listener: @Sendable (OperationProgress) -> Void
     /// The progress told last.
     private let told = Mutex<OperationProgress?>(nil)
 
-    /// A report to `listener`.
     init(_ listener: @escaping @Sendable (OperationProgress) -> Void) {
         self.listener = listener
     }

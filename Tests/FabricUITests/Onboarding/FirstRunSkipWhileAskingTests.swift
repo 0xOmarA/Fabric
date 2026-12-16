@@ -91,7 +91,6 @@ final class RecordingFirstRun: FirstRunHandling {
     /// The calls, by name.
     private(set) var calls: [String] = []
 
-    /// Records Use Another Device.
     func verifyWithAnotherDevice() { calls.append("verifyWithAnotherDevice") }
     /// Records a skip while asking.
     func skippedWhileAsking() { calls.append("skippedWhileAsking") }
@@ -101,13 +100,11 @@ final class RecordingFirstRun: FirstRunHandling {
     func enterRecovery(_ typed: String) { calls.append("enterRecovery") }
     /// Records Set Up Recovery.
     func makeRecoveryKey() { calls.append("makeRecoveryKey") }
-    /// Records Copy.
     func copy(_ key: String) { calls.append("copy") }
     /// Records Save to File….
     func save(_ key: String) { calls.append("save") }
     /// Records the key page's Continue.
     func recoveryKeySaved(_ key: String) { calls.append("recoveryKeySaved") }
-    /// Records Turn On Notifications.
     func turnOnNotifications() { calls.append("turnOnNotifications") }
     /// Records the background item's Continue.
     func allowBackgroundItem() { calls.append("allowBackgroundItem") }

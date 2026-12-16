@@ -248,13 +248,10 @@ package struct NoAgentGrants: AgentGrantPresence {
 
 /// One placement the ledger records.
 package struct ArrivalPlacement: Sendable {
-    /// The room.
     package let room: RoomNid
     /// The event; absent for an invitation known only from stripped state.
     package let event: EventNid?
-    /// The event type.
     package let type: String
-    /// The sender.
     package let sender: UserNid?
     /// The state key of a state event.
     package let stateKey: String?
@@ -267,7 +264,6 @@ package struct ArrivalPlacement: Sendable {
     /// The server's timestamp of the event, used only while the homeserver's time is unknown.
     package let serverTimestamp: Int64?
 
-    /// A placement from its parts.
     package init(
         room: RoomNid, event: EventNid?, type: String, sender: UserNid?, stateKey: String?, ownMembership: Bool, flags: ArrivalFlags,
         mention: ArrivalMention, serverTimestamp: Int64?
@@ -304,7 +300,6 @@ package enum ArrivalSource: Int64, PersistedCode, CaseIterable, Sendable {
     case gap = 4
     /// A to-device event outside EI's key-material list.
     case toDevice = 5
-    /// An account-data document.
     case accountData = 6
 }
 
@@ -325,7 +320,6 @@ package enum ArrivalFlag: Int64, CaseIterable, Sendable {
     /// A to-device event that arrived Olm-encrypted.
     case encrypted = 6
 
-    /// The flag's bit.
     package var bit: Int64 {
         Int64(1) << rawValue
     }
@@ -341,7 +335,6 @@ package struct ArrivalFlags: Sendable, Hashable {
         rawValue = 0
     }
 
-    /// The facts `flags` name.
     package init(_ flags: [ArrivalFlag]) {
         rawValue = flags.reduce(0) { $0 | $1.bit }
     }
@@ -351,12 +344,10 @@ package struct ArrivalFlags: Sendable, Hashable {
         self.rawValue = rawValue
     }
 
-    /// Whether `flag` holds.
     package func contains(_ flag: ArrivalFlag) -> Bool {
         rawValue & flag.bit != 0
     }
 
-    /// Sets `flag`.
     package mutating func insert(_ flag: ArrivalFlag) {
         rawValue |= flag.bit
     }
@@ -370,7 +361,6 @@ package struct ArrivalFlags: Sendable, Hashable {
 /// A journal epoch (agent access 8.2): 16 random bytes, replaced when the journal restarts; a cursor of another epoch is
 /// `cursor_expired`.
 package struct ArrivalEpoch: Sendable, Hashable {
-    /// The bytes.
     package let bytes: [UInt8]
 
     /// An epoch of `bytes`.
@@ -378,7 +368,6 @@ package struct ArrivalEpoch: Sendable, Hashable {
         self.bytes = bytes
     }
 
-    /// A new random epoch.
     static func random() -> ArrivalEpoch {
         var generator = SystemRandomNumberGenerator()
         return ArrivalEpoch(bytes: (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
@@ -387,21 +376,13 @@ package struct ArrivalEpoch: Sendable, Hashable {
 
 /// A row to append.
 struct ArrivalRow {
-    /// Its source.
     let source: ArrivalSource
-    /// Its type.
     let type: String
-    /// Its room.
     let room: RoomNid?
-    /// Its event.
     let event: EventNid?
-    /// Its sender.
     let sender: UserNid?
-    /// Its state key.
     let stateKey: String?
-    /// The row it settles.
     let settles: Int64?
-    /// Its flags.
     let flags: ArrivalFlags
     /// A time it states, used only while the homeserver's is unknown.
     let arrivedMilliseconds: Int64?

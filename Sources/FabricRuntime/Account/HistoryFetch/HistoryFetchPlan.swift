@@ -5,7 +5,6 @@ package import FabricSync
 
 /// One joined conversation whose main timeline still has a gap, as the history fetch plans it.
 package struct HistoryFetchCandidate: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// How far back search covers it now (`SearchedHistory`, never `.all` for a candidate).
     package let searched: SearchedHistory
@@ -19,7 +18,6 @@ package struct HistoryFetchCandidate: Sendable, Equatable {
     /// request still goes first, as does a retry after a page failed.
     package let awaitingNotificationPage: Bool
 
-    /// A candidate from its parts.
     package init(
         room: RoomId, searched: SearchedHistory, opened: ServerInstant?, direct: Bool = false, latest: ServerInstant? = nil,
         awaitingNotificationPage: Bool = false
@@ -109,7 +107,6 @@ enum GapFillCode {
 
 /// One gap of a joined room's main sequence.
 struct MainGapRow: SQLRowDecodable, Sendable {
-    /// The room ID.
     let room: String
     /// The gap item's order key.
     let key: [UInt8]

@@ -48,7 +48,6 @@ package struct LeftUpload: Sendable, Hashable, JSONCodable {
     /// Whether what reached it is ciphertext whose key was never sent.
     package let protection: LeftProtection
 
-    /// A record from its parts.
     package init(reach: UploadReach, protection: LeftProtection) {
         self.reach = reach
         self.protection = protection
@@ -297,7 +296,6 @@ extension SendFailure {
 
 /// The columns one phase occupies: `phase`, `progress`, `failure` (the detail) and `event_nid`'s event.
 struct PhaseColumns: Sendable, Equatable {
-    /// The code.
     let code: OutgoingPhaseCode
     /// Uploaded bytes, present iff uploading.
     let progress: Int64?
@@ -306,7 +304,6 @@ struct PhaseColumns: Sendable, Equatable {
     /// The event, present iff sent.
     let event: EventId?
 
-    /// The columns of `phase`.
     init(_ phase: OutgoingPhase) {
         switch phase {
         case .queued:
@@ -375,7 +372,6 @@ enum SendText {
         JSONDecodingError(.constraint(JSONConstraintViolation(rule: rule)))
     }
 
-    /// The compact text of `value`.
     static func compact(_ value: JSONValue) -> String {
         String(decoding: value.encoded(), as: UTF8.self)
     }

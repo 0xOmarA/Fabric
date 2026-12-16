@@ -105,12 +105,10 @@ package enum SasKeyAgreement: Sendable, Equatable, CaseIterable {
 package struct SasParty: Sendable, Equatable {
     /// The user who owns the device.
     package let userId: UserId
-    /// The device.
     package let deviceId: DeviceId
     /// The ephemeral public key the device sent.
     package let ephemeralKey: Curve25519PublicKey
 
-    /// A party.
     package init(userId: UserId, deviceId: DeviceId, ephemeralKey: Curve25519PublicKey) {
         self.userId = userId
         self.deviceId = deviceId
@@ -129,7 +127,6 @@ package struct SasExchange: Sendable, Equatable {
     /// The flow ID as sent on the wire.
     package let flowId: String
 
-    /// An exchange.
     package init(starter: SasParty, accepter: SasParty, flowId: String) {
         self.starter = starter
         self.accepter = accepter
@@ -185,7 +182,6 @@ package struct SasDecimalCode: Sendable, Hashable {
     package let first: Int
     /// The second number.
     package let second: Int
-    /// The third number.
     package let third: Int
 
     /// The numbers from five bytes B0 to B4: the first 39 of their 40 bits in three groups of 13, most

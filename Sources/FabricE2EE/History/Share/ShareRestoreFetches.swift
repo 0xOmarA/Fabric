@@ -18,7 +18,6 @@ internal import Synchronization
 /// fetches.release(id)                                   // the step that merged the last batch
 /// ```
 final class ShareRestoreFetches: Sendable {
-    /// The held fetches by ID.
     private let held = Mutex<[ShareFetchID: [RestoredSession]]>([:])
 
     /// An empty store.

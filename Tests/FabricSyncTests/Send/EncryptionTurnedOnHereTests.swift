@@ -128,19 +128,13 @@ enum ServerHolds: String, CaseIterable, Sendable, RawValueTestArgument {
 
 /// One kind sent at once after Turn On.
 enum TurnedOnKind: String, CaseIterable, Sendable, RawValueTestArgument {
-    /// A text message.
     case text
-    /// A reply.
     case reply
-    /// A reaction.
     case reaction
-    /// A sticker.
     case sticker
-    /// A location.
     case location
     /// An answer to a poll.
     case pollResponse
-    /// A file.
     case file
     /// A picture with its thumbnail.
     case image

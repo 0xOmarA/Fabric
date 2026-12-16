@@ -65,7 +65,6 @@ package final class AppComposition {
     /// Starts each opened account's feed relay and call work inside the running task group; a tracked wait (backbone
     /// 3.7), so the loop that starts them is idle between sessions.
     private let helpers: TrackedStream<AccountHelpers>
-    /// Its continuation.
     private let helperStarts: TrackedStream<AccountHelpers>.Continuation
     /// The sessions opened for accounts, by key.
     private var sessions: [AccountKey: AccountSession] = [:]
@@ -1317,7 +1316,6 @@ package final class AppComposition {
 /// The work of an opened account that runs beside the runtime: its feed relay, its calls and its media repository, until
 /// the account leaves (`stop`) or the app quits.
 nonisolated private struct AccountHelpers: Sendable {
-    /// The account's feed relay.
     let relay: AccountFeedRelay
     /// The account's call work.
     let calls: AccountCallRunner
@@ -1465,7 +1463,6 @@ nonisolated package enum AppRunEnd: Sendable, Equatable {
 
 /// The account-independent parts every account session's Settings, health banner and re-authentication share.
 private struct SessionParts {
-    /// The Settings panes' parts.
     let settings: SettingsContext
     /// The health banners' facts.
     let health: HealthInputs

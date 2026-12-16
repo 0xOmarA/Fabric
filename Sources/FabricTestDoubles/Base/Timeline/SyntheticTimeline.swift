@@ -14,10 +14,8 @@ internal import FabricTestTime
 /// let newest = try timeline.room(at: 0)
 /// ```
 package struct SyntheticTimeline: Sendable, Equatable {
-    /// What the timeline is made from.
     package let spec: SyntheticTimelineSpec
 
-    /// The timeline of `spec`.
     package init(_ spec: SyntheticTimelineSpec) {
         self.spec = spec
     }
@@ -73,7 +71,6 @@ package struct SyntheticTimeline: Sendable, Equatable {
 package struct SyntheticTimelineSpec: Sendable, Equatable {
     /// Fixes every identifier, timestamp and message.
     package let seed: UInt64
-    /// The number of rooms.
     package let roomCount: Int
     /// Messages in each room.
     package let eventsPerRoom: Int
@@ -109,7 +106,6 @@ package struct SyntheticTimelineSpec: Sendable, Equatable {
 package struct SyntheticRoom: Sendable, Equatable {
     /// The room's place in the timeline, `0` first.
     package let index: Int
-    /// The room ID.
     package let roomId: RoomId
     /// The display name.
     package let name: String
@@ -126,9 +122,7 @@ package struct SyntheticRoom: Sendable, Equatable {
 package struct SyntheticEvent: Sendable, Equatable {
     /// The message's place in its room, `0` oldest.
     package let position: Int
-    /// The event ID.
     package let eventId: EventId
-    /// The sender.
     package let sender: UserId
     /// The `origin_server_ts`.
     package let originServerTimestamp: Int64

@@ -10,14 +10,12 @@ import FabricWork
 struct DocumentKind: IndependentIntentKind {
     /// `test.document`.
     static let id = IntentKindID("test.document")
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The first step.
     static let initialStep = DocumentStep.fetchLatest
     /// A `put` the server answers with "needs the user" (interactive auth) parks.
     static let userParking = UserParking.mayPark
 
-    /// The server.
     let server: FakeServer
     /// Storage failures thrown by the transactions recording a `put` response.
     let putRecordFaults: StoreFaults
@@ -127,7 +125,6 @@ struct DocumentPayload: IntentPayload {
         self.init(patch: patch, base: .notFetched, frozen: nil)
     }
 
-    /// A payload from its parts.
     private init(patch: String, base: DocumentBase, frozen: String?) {
         self.patch = patch
         self.base = base
@@ -183,7 +180,6 @@ struct CheckedWriteKind: IndependentIntentKind {
     /// It never parks on the user.
     static let userParking = UserParking.never
 
-    /// The server.
     let server: FakeServer
 
     /// Two remote steps.

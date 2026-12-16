@@ -13,7 +13,6 @@ import Testing
 struct RoomCreationRequestTests {
     /// The account's server.
     static let server = try! ServerName("fabric.test")
-    /// A space.
     static let space = try! RoomId("!space:fabric.test")
 
     /// One kind of room New Room creates.

@@ -29,11 +29,9 @@ final class IdentityServerPane {
     private var checkingChoice: IdentityServerSwitch?
     /// The visible state of the address check under the current selection.
     private var addressCheck: IdentityAddressCheck = .idle
-    /// The account's form.
     private let form: () -> AccountFormModel?
     /// The pane's background work.
     private let tasks: ModelTasks
-    /// Redraws the form.
     private let redraw: () -> Void
     /// The check that runs, which Cancel stops.
     private var check: ModelTask?
@@ -303,7 +301,6 @@ final class IdentityServerPane {
 
 /// A choice of the pop-up that leaves the server in use.
 private enum IdentityServerSwitch {
-    /// None.
     case none
     /// The homeserver's suggestion.
     case suggested

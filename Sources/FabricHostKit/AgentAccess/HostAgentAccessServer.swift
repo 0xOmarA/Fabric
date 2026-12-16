@@ -156,7 +156,6 @@ enum HostAccessComposition {
 /// The demanded accounts go to the host's standing (agent access 2.4), as the agent's lifecycle hands them to
 /// `ServingStanding`.
 struct HostDemandSink: AccessDemandSink {
-    /// The host's demand.
     let demand: HostDemand
 
     /// Replaces the demanded set.

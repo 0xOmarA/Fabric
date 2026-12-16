@@ -109,7 +109,6 @@ private let firstFormBody: some StoreStatement<FirstFormBodyBindings> = AgentAcc
     "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ?"
 )
 
-/// The parameters of `FirstFormBody`.
 private struct FirstFormBodyBindings: SQLBindable {
     /// The sealed body.
     let body: [UInt8]

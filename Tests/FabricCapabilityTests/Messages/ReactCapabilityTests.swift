@@ -85,7 +85,6 @@ struct ReactCapabilityTests {
 
 /// One reaction pill as a row shows it: the key, how many reacted, and whether the account did.
 struct ShownReaction: Equatable {
-    /// The key.
     let key: String
     /// How many reacted.
     let count: Int64

@@ -265,7 +265,6 @@ package struct SystemEventState: Sendable {
 package enum ObservedChange: Sendable {
     /// A workspace notification that maps to one event.
     case event(SystemEvent)
-    /// A change of the session's state.
     case session(SessionChange)
     /// A path monitor update.
     case path(PathStatusReading)
@@ -286,7 +285,6 @@ package enum ObservedChange: Sendable {
 
 /// One registered observer and the center it is registered with.
 struct ObserverRegistration {
-    /// The center.
     let center: ObservedCenter
     /// The token `addObserver(forName:object:queue:using:)` returned.
     let token: any NSObjectProtocol
@@ -304,13 +302,11 @@ struct ObserverRegistration {
 enum ObservedCenter {
     /// An in-process center.
     case local(NotificationCenter)
-    /// The distributed center.
     case distributed(DistributedNotificationCenter)
 }
 
 /// The last connection cost the path monitor reported, shared by its update handler and the history sync's reads.
 private final class NetworkCostBox: Sendable {
-    /// The cost.
     private let value = Mutex(NetworkCost.normal)
 
     /// The cost now.

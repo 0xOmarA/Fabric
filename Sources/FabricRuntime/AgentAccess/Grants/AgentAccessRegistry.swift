@@ -18,7 +18,6 @@ package actor AgentAccessRegistry {
     /// How many step answers the module keeps (the agent trims its closed steps past the same count).
     package static let retainedStepAnswers = 1_024
 
-    /// The database.
     let database: SharedDatabase
 
     /// Opens (creating the module's tables if missing) `registry.sqlite` under `paths`.
@@ -323,11 +322,8 @@ package struct AccessRegistrySnapshot: Sendable, Hashable {
 
 /// The key a grant body is sealed for: its client, account and generation (agent access 4.3).
 struct StoredGrantRowKey: Sendable {
-    /// The client.
     let client: ClientKey
-    /// The account.
     let account: AccountKey
-    /// The generation.
     let generation: Int64
 
     /// The row key of the body's associated data.

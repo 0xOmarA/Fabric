@@ -162,7 +162,6 @@ nonisolated package enum ReservedShortcuts {
 
     /// A reserved shortcut and the only action it may be bound to, if any.
     package struct Entry: Sendable {
-        /// The shortcut.
         package let shortcut: MenuKeyEquivalent
         /// The system action that may carry it, by selector name; `nil` when no menu item may use it.
         package let allowedAction: String?
@@ -207,7 +206,6 @@ nonisolated package enum ReservedShortcuts {
 
     /// A standard shortcut and its standard action.
     package struct StandardBinding: Sendable {
-        /// The shortcut.
         package let shortcut: MenuKeyEquivalent
         /// The action's selector name.
         package let action: String

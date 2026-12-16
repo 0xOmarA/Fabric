@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct FooterPointerTests {
-    /// The account's wording.
     static let wording = HealthWording(server: "example.org", user: "@you:example.org")
     /// A line with a link and no close ✕.
     static let loginItems = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: wording)

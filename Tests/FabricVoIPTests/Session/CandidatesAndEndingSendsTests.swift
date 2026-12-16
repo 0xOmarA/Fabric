@@ -16,7 +16,6 @@ import Testing
         SignallingPayload(IceCandidate(candidate: "candidate:\(index) 1 udp 1 192.0.2.\(index) 5000 typ host", sdpMid: "0", sdpMLineIndex: 0))
     }
 
-    /// Bob's negotiate offer.
     private static let bobOffer = NegotiationContent.negotiate(
         "c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv"))
 

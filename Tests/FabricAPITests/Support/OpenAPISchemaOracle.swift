@@ -3,7 +3,6 @@ import Foundation
 
 /// One JSON value to put in front of the schema an OpenAPI operation gives its request or response.
 struct OpenAPICase {
-    /// The spec `operationId`.
     let operationId: String
     /// `request` or `response`.
     let kind: String

@@ -19,10 +19,6 @@ internal import os
 /// page, follows its Continue link, and hands back the first address of the request's callback scheme, as the system
 /// session does. A page it cannot go on from (an error, a provider without the account) ends the session as the person
 /// closing it would; a session whose completion is the dismissal ends that way at once.
-///
-/// ```swift
-/// let parts = InterfaceParts.production(recording: recording, frames: frames, time: time, devices: options.devices, browser: options.browser)
-/// ```
 package final class LoopbackBrowser: WebAuthSessionStarting {
     /// The most loads one session makes.
     private static let loadLimit = 24
@@ -136,7 +132,6 @@ package final class LoopbackBrowser: WebAuthSessionStarting {
         }
     }
 
-    /// The `Cookie` header for `url`.
     private func cookieHeader(for url: URL) -> String? {
         let host = url.host(percentEncoded: false)?.lowercased() ?? ""
         let path = url.path().isEmpty ? "/" : url.path()
@@ -174,7 +169,6 @@ nonisolated package struct LoopbackFormField: Sendable, Equatable {
     /// The value.
     package let value: String
 
-    /// A field of these parts.
     package init(name: String, value: String) {
         self.name = name
         self.value = value

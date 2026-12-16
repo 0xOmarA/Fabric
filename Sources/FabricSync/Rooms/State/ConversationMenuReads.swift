@@ -313,14 +313,12 @@ package struct StoredHeaderFacts: Sendable, Equatable {
 
 /// A member as the header draws them: the display name and picture their member event states.
 package struct StoredHeaderMember: Sendable, Equatable {
-    /// The member.
     package let user: UserId
     /// `displayname`, unless empty or absent.
     package let name: String?
     /// `avatar_url`, when it is an `mxc:` URI.
     package let avatar: MxcUri?
 
-    /// A member from its parts.
     package init(user: UserId, name: String?, avatar: MxcUri?) {
         self.user = user
         self.name = name
@@ -330,7 +328,6 @@ package struct StoredHeaderMember: Sendable, Equatable {
 
 /// A tagged room with its order under the tag, if it has one.
 package struct OrderedTaggedRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Its order under the tag.
     package let order: Double?
@@ -364,7 +361,6 @@ private let tagDocumentsQuery: some StoreQuery<NoBindings, TagDocumentRow> = Syn
 
 /// One room's `m.tag` document.
 struct TagDocumentRow: Sendable, SQLRowDecodable {
-    /// The room ID.
     let room: String
     /// The document's bytes.
     let content: [UInt8]
@@ -386,12 +382,9 @@ package enum StoredHeaderEncryption: Sendable, Equatable {
     case settling
 }
 
-/// A room's stored tags.
 package struct StoredRoomTags: Sendable, Equatable {
-    /// The tag names.
     package let names: Set<TagName>
 
-    /// Tags of `names`.
     package init(names: Set<TagName>) {
         self.names = names
     }

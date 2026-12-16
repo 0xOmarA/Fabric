@@ -45,7 +45,6 @@ package struct AccessRequestFields: Sendable, Hashable {
     package let teamName: String?
     /// The `clientInfo` name the client declared, for display only.
     package let declaredName: String?
-    /// The request code.
     package let code: RequestCode
     /// SHA-256 of the newest request notice's activation token (4.4 step 4), 32 bytes.
     package let activationHash: [UInt8]
@@ -120,7 +119,6 @@ package struct VerifiedAccessRequest: Sendable, Hashable {
     package let teamName: String?
     /// The declared name, for "Calls itself".
     package let declaredName: String?
-    /// The request code.
     package let code: RequestCode
     /// The accounts whose MAC verified: the only ones Allow may grant.
     package let verifiedAccounts: Set<AccountKey>

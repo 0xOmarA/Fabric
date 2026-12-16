@@ -8,9 +8,7 @@ import Testing
 /// "Catching up on a slow connection" line appeared for a frame and went, again and again): new facts show once they
 /// have held 2 s, shown facts stay at least 5 s, and facts that come and go sooner never show.
 struct DeliveryNoticeHoldTests {
-    /// Catching up on a slow link.
     static let catchingUp = DeliveryNoticeFacts(health: .catchingUp(.slowLink), delivery: .catchingUp(.slowLink), problems: [], catchingUp: .slowLink)
-    /// Sync stalled.
     static let stalled = DeliveryNoticeFacts(health: .degraded(.syncStalled), delivery: .degraded(.syncStalled), problems: [.syncStalled], catchingUp: nil)
 
     /// The owner's flip-flop: 428 times the health turns to catching up and back 1 ms later, at intervals from 0.13 s

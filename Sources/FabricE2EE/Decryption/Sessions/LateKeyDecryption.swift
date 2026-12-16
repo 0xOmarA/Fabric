@@ -101,7 +101,6 @@ extension DecryptionService {
 
 /// The sessions one transaction delivered, in delivery order without repeats.
 struct WaitingSessions: Sendable {
-    /// The sessions.
     private(set) var sessions: [FabricCore.MegolmSessionId] = []
     /// The sessions already noted.
     private var seen: Set<FabricCore.MegolmSessionId> = []
@@ -128,7 +127,6 @@ package struct LateKeySummary: Sendable, Equatable {
     /// An empty summary.
     package init() {}
 
-    /// A summary from its parts.
     init(attempted: Int, decrypted: Int, deferredSessions: Int, unapplied: Int = 0) {
         self.attempted = attempted
         self.decrypted = decrypted
@@ -147,7 +145,6 @@ struct WaitingRun {
 
 /// The counts of one run.
 struct WaitingRunSummary {
-    /// Events attempted.
     var attempted = 0
     /// Events decrypted.
     var decrypted = 0
@@ -155,8 +152,6 @@ struct WaitingRunSummary {
 
 /// One waiting event considered for a run.
 private struct WaitingCandidate {
-    /// Its session.
     let session: FabricCore.MegolmSessionId
-    /// Its row.
     let row: WaitingEvent
 }

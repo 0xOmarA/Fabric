@@ -83,7 +83,6 @@ struct CatalogRuleTests {
 
 /// The schema a probe field declares and the name of the probe tool that carries it.
 private protocol ProbeSchema: Sendable {
-    /// The probe tool's name.
     static var tool: ToolName { get }
     /// The field's schema.
     static var schema: JSONValue { get }
@@ -109,7 +108,6 @@ private enum SchemaProbe<Schema: ProbeSchema>: QueryTool {
     struct Input: ToolInput {
         /// The probed value.
         let value: ProbeValue<Schema>
-        /// The shape.
         static var shape: ObjectShape<Input> {
             ObjectShape(Input.init(value:), Field("value", \.value, doc: "The probed value."))
         }
@@ -193,11 +191,9 @@ private enum PropertyNameSchema: ProbeSchema {
 private enum UnknownArgumentRaise: QueryTool {
     /// The account and nothing else.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// Always true, and no field.
         var always: Bool { true }
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 
@@ -214,15 +210,12 @@ private enum UnknownArgumentRaise: QueryTool {
     }
 }
 
-/// Two fields named `account`.
 private enum TwoAccountFields: QueryTool {
     /// Two accounts.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// Another account.
         let other: AccountRef?
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:other:), .account(\.account), .account(\.other))
     }
 
@@ -241,11 +234,8 @@ private enum TwoAccountFields: QueryTool {
 
 /// The account and one Boolean `flag`, for the descriptor probes that need a field.
 private struct FlagInput: ToolInput {
-    /// The account.
     let account: AccountRef?
-    /// The flag.
     let flag: Bool
-    /// The shape.
     static let shape = ObjectShape(FlagInput.init(account:flag:), .account(\.account), Field("flag", \.flag, doc: "A flag.", default: false))
 }
 
@@ -269,9 +259,7 @@ private enum RaiseBelowBase: QueryTool {
 private enum BadFieldName: QueryTool {
     /// One badly named field.
     struct Input: ToolInput {
-        /// The flag.
         let flag: Bool
-        /// The shape.
         static let shape = ObjectShape(Input.init(flag:), Field("Flag", \.flag, doc: "A flag.", default: false))
     }
 
@@ -292,9 +280,7 @@ private enum BadFieldName: QueryTool {
 private enum UndocumentedField: QueryTool {
     /// One undocumented field.
     struct Input: ToolInput {
-        /// The flag.
         let flag: Bool
-        /// The shape.
         static let shape = ObjectShape(Input.init(flag:), Field("flag", \.flag, doc: "", default: false))
     }
 
@@ -319,7 +305,6 @@ private enum DuplicateField: QueryTool {
         let first: Bool
         /// The second flag.
         let second: Bool
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(first:second:), Field("flag", \.first, doc: "A flag.", default: false), Field("flag", \.second, doc: "A flag.", default: false))
     }
@@ -337,7 +322,6 @@ private enum DuplicateField: QueryTool {
     }
 }
 
-/// An empty description.
 private enum EmptyDescription: QueryTool {
     typealias Input = NoArguments.Input
     typealias Output = NoArguments.Output
@@ -462,7 +446,6 @@ private enum SendingQuery: QueryTool {
 
 /// `already_pinned`, registered once.
 private enum PinFailure: ToolDomainFailure {
-    /// The message is pinned already.
     case alreadyPinned
 
     /// The registration both pinning tools share.
@@ -473,7 +456,6 @@ private enum PinFailure: ToolDomainFailure {
 
 /// `already_pinned` declared by a second type, with a registration identical to `PinFailure`'s.
 private enum ClashingPinFailure: ToolDomainFailure {
-    /// The message is pinned already.
     case alreadyPinned
 
     /// The same code, flag and sentence as `PinFailure`'s.
@@ -484,7 +466,6 @@ private enum ClashingPinFailure: ToolDomainFailure {
 
 /// One type giving `already_pinned` to two cases.
 private enum DoublePinFailure: ToolDomainFailure {
-    /// The message is pinned already.
     case alreadyPinned
     /// The message was pinned by someone else.
     case pinnedByOthers

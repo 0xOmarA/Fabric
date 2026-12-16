@@ -22,10 +22,8 @@ package import FabricUI
 /// item.isHidden = rules.appearance(of: .action(.togglePin)) == .absent
 /// ```
 package struct ConversationMenuRules {
-    /// The window's facts.
     package let facts: WindowMenuFacts
 
-    /// The rules over `facts`.
     package init(facts: WindowMenuFacts) {
         self.facts = facts
     }
@@ -224,11 +222,8 @@ package struct ConversationMenuRules {
 
 /// What the window knows when a menu opens.
 package struct WindowMenuFacts {
-    /// The account's capabilities.
     package let capabilities: AccountCapabilities
-    /// The shown conversation.
     package let conversation: MenuConversation
-    /// The account's calls.
     package let calls: AccountCallActivity
     /// Whether the account is online.
     package let connection: MenuConnection
@@ -248,7 +243,6 @@ package struct WindowMenuFacts {
     /// What the window's panes show, which View › Show Sidebar and Show Details are titled by.
     package let panes: MenuPanes
 
-    /// Facts of a window.
     package init(
         capabilities: AccountCapabilities, conversation: MenuConversation, calls: AccountCallActivity, connection: MenuConnection,
         callHasVideo: Bool = false, panes: MenuPanes = MenuPanes(), read: ShownReadState = .unknown,
@@ -315,7 +309,6 @@ nonisolated package struct MenuPanes: Sendable, Equatable {
 nonisolated package enum MenuConversation: Sendable, Equatable {
     /// None is selected (or its facts are not read yet).
     case none
-    /// A joined conversation.
     case joined(JoinedConversationFacts)
     /// An invite: the user may still join.
     case invited
@@ -323,9 +316,7 @@ nonisolated package enum MenuConversation: Sendable, Equatable {
     case held
 }
 
-/// The facts of a joined conversation.
 nonisolated package struct JoinedConversationFacts: Sendable, Equatable {
-    /// Its stored tags.
     package let tags: StoredRoomTags
     /// Whether a call can be placed there.
     package let placing: CallPlacing
@@ -335,7 +326,6 @@ nonisolated package struct JoinedConversationFacts: Sendable, Equatable {
     /// notification level menu of (DESIGN.md 3.13.4); nil before the first read.
     package let notifications: RoomNotificationState?
 
-    /// The facts of a joined conversation.
     package init(tags: StoredRoomTags, placing: CallPlacing, alerts: AlertsReading, notifications: RoomNotificationState? = nil) {
         self.tags = tags
         self.placing = placing
@@ -356,7 +346,6 @@ nonisolated package enum AlertsReading: Sendable, Equatable {
 nonisolated package enum AlertsSetting: Sendable, Equatable {
     /// Its rule mutes it.
     case muted
-    /// It alerts.
     case alerting
 }
 
@@ -364,7 +353,6 @@ nonisolated package enum AlertsSetting: Sendable, Equatable {
 nonisolated package enum AccountCallActivity: Sendable, Equatable {
     /// No call rings, connects or is live.
     case none
-    /// A call of the shown conversation.
     case inThisConversation(ShownCallState)
     /// A call of another conversation.
     case elsewhere
@@ -382,6 +370,5 @@ nonisolated package enum ShownCallState: Sendable, Equatable {
 nonisolated package enum MenuConnection: Sendable, Equatable {
     /// Online, or not known to be offline.
     case online
-    /// Offline.
     case offline
 }

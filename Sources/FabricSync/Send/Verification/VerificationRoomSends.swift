@@ -18,10 +18,6 @@ package import FabricWork
 /// goes into a room not yet confirmed in room state (element-web#23819). The send's recording hands the
 /// request's event ID to EI (`VerificationService.recordInRoomRequest`), which creates the flow; a send that
 /// fails for good is handed to EI instead (`VerificationLaneFailures`), so it never blocks the lane.
-///
-/// ```swift
-/// let flows = VerificationService(device: own, creator: creator, clock: clock, room: VerificationRoomSends(account: me, creator: creator))
-/// ```
 package struct VerificationRoomSends: VerificationRoomTransport {
     /// The `body` of a request, read by clients without in-room verification (the spec's fallback text).
     static let fallbackBody = "This device is requesting to verify your keys, but your client does not support in-room verification."

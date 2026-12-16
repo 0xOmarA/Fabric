@@ -57,7 +57,6 @@ package final class HeldSignInDevices: SignInDeviceMemory {
 /// write that fails is logged: the IDs are then kept in memory for this run, and the cost of losing one is the leftover
 /// session it was kept to replace.
 package final class FileSignInDevices: SignInDeviceMemory {
-    /// The file.
     private let file: URL
     /// The kept IDs by server, read from the file on first use.
     private let kept = Mutex<[String: DeviceId]?>(nil)

@@ -13,7 +13,6 @@ package struct ProcessArrivalJournals: ArrivalJournalSource {
     /// The process's accounts.
     private let access: ProcessAccess
 
-    /// Journals over `access`.
     package init(access: ProcessAccess) {
         self.access = access
     }
@@ -87,10 +86,8 @@ package struct ProcessIgnoredSenders: IgnoredSenders {
 package struct AccountDerivationReads: DerivationReads {
     /// The account the arrival belongs to.
     package let account: AccountKey
-    /// The process's accounts.
     private let access: ProcessAccess
 
-    /// The reads of `account` over `access`.
     package init(account: AccountKey, access: ProcessAccess) {
         self.account = account
         self.access = access
@@ -157,9 +154,7 @@ package struct AccountDerivationReads: DerivationReads {
 /// 4 for unsigned clients. A capped request is still recorded, so Settings > Agents lists it; no notice is posted while
 /// agent access is off (2.7).
 package struct NoticedRequests: AccessRequestSink {
-    /// The request rows.
     private let requests: AgentStoreRequests
-    /// The notices.
     private let notices: any AgentAccessNotices
     /// The prompt caps.
     private let caps: RequestNoticeCaps
@@ -222,7 +217,6 @@ package struct NoticedRequests: AccessRequestSink {
 
 /// The prompt caps of agent access 12.1 for request notices, counted over the last 24 hours on the continuous clock.
 actor RequestNoticeCaps {
-    /// The window the caps count in.
     static let window = Duration.seconds(24 * 60 * 60)
     /// Notices per client in the window.
     static let perClient = 3
@@ -231,12 +225,10 @@ actor RequestNoticeCaps {
     /// Of which for unsigned clients.
     static let unsigned = 4
 
-    /// The clock.
     private let clock: OpenedClock
     /// Each notice posted in the window: its client, whether it was unsigned, and when.
     private var posted: [PostedNotice] = []
 
-    /// Caps on `time`.
     init(time: TimeSource) {
         clock = OpenedClock.continuous(of: time)
     }
@@ -262,7 +254,6 @@ actor RequestNoticeCaps {
 
 /// One request notice the caps counted.
 private struct PostedNotice: Sendable {
-    /// The client.
     let client: ClientKey
     /// Whether its code was unsigned.
     let unsigned: Bool

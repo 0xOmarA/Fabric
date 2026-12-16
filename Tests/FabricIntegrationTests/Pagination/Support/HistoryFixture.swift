@@ -18,21 +18,16 @@ import Synchronization
 /// `SyncDriver`, PN's work rows faked with PN's rules (`IntegrationGapWork`). Every component runs on the coordinator's
 /// manual clocks (`NetFixture.clocks`), which only the test moves.
 struct HistoryParts: Sendable {
-    /// The account store.
     let store: StoreLocation
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered intent kinds.
     let kinds: IntentKindRegistry
     /// The anomaly reporter.
     let anomalies: RoomAnomalies
-    /// The pagination controller.
     let controller: PaginationController
-    /// The loader of events by ID.
     let loader: EventLoader
     /// PN's work rows, faked.
     let work: IntegrationGapWork
@@ -95,21 +90,16 @@ protocol RoomHistoryScenario: Sendable {
 
 /// The parts by name, and the reads and runs every history scenario shares.
 extension RoomHistoryScenario {
-    /// The account store.
     var store: StoreLocation { parts.store }
     /// The writer.
     var writer: FencedWriter { parts.writer }
-    /// The readers.
     var readers: ReaderPool { parts.readers }
-    /// The change feed.
     var feed: ChangeFeed { parts.feed }
     /// The registered intent kinds.
     var kinds: IntentKindRegistry { parts.kinds }
     /// The anomaly reporter.
     var anomalies: RoomAnomalies { parts.anomalies }
-    /// The pagination controller.
     var controller: PaginationController { parts.controller }
-    /// The loader of events by ID.
     var loader: EventLoader { parts.loader }
     /// PN's work rows, faked.
     var work: IntegrationGapWork { parts.work }
@@ -119,7 +109,6 @@ extension RoomHistoryScenario {
     var time: TimeSource { parts.time }
     /// DC's projections, as registered on the writer.
     var projections: [any Projection] { parts.projections }
-    /// Alice's user ID.
     var alice: UserId { net.alice.userID }
 
     /// Every event of `room` in the server's order, oldest first, paged with `/messages` as Alice.
@@ -193,7 +182,6 @@ extension RoomHistoryScenario {
 struct HistoryFixture: RoomHistoryScenario {
     /// The server, proxy and coordinator.
     let net: NetFixture
-    /// Bob's nio peer.
     let bob: NioPeer
     /// Alice's store and parts.
     let parts: HistoryParts
@@ -308,7 +296,6 @@ struct StoredOrder: Sendable, Equatable {
         main.filter { $0.hasPrefix("$") }
     }
 
-    /// Main's gaps.
     var mainGaps: [String] {
         main.filter { $0.hasPrefix("gap:") }
     }
@@ -320,7 +307,6 @@ struct StoredOrder: Sendable, Equatable {
         main.drop { !$0.hasPrefix("$") }.filter { $0.hasPrefix("gap:") }
     }
 
-    /// Main's boundaries.
     var mainBoundaries: [String] {
         main.filter { $0.hasPrefix("boundary:") }
     }
@@ -328,9 +314,7 @@ struct StoredOrder: Sendable, Equatable {
 
 /// One stored item.
 struct StoredItemRow: Sendable, SQLRowDecodable {
-    /// Its sequence.
     let sequence: Int64
-    /// The sequence's role.
     let role: SequenceRole
     /// The event ID, `gap:<id>:<cause>` or `boundary:<code>`.
     let text: String
@@ -394,7 +378,6 @@ final class IntegrationGapWork: GapFillWorkSource {
 private struct IntegrationWorkRow: Sendable {
     /// The intent that fills it.
     let intent: IntentID
-    /// The gap.
     let gap: GapID
 }
 

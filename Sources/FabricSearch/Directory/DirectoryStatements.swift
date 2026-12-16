@@ -71,7 +71,6 @@ enum DirectorySQL {
 
 /// One joined or invited member of a small room.
 struct DirectoryMember: SQLRowDecodable, Sendable {
-    /// The user ID.
     let userId: String
     /// The display name, when the member event has one.
     let displayName: String?
@@ -104,7 +103,6 @@ enum RoomDirectoryWrite: SearchStatement {
     /// room, name, aliases, topic, members.
     typealias Bindings = Parameters<RoomNid, String, String, String, String>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insertTrigram: "INSERT INTO room_directory_tri (rowid, name, alias, topic, members) VALUES (?, ?, ?, ?, ?)"
@@ -113,17 +111,14 @@ enum RoomDirectoryWrite: SearchStatement {
     }
 }
 
-/// Deletes of the room directory.
 enum RoomDirectoryDelete: SearchStatement {
     /// The trigram table row.
     case trigram
     /// The word table row.
     case word
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .trigram: "DELETE FROM room_directory_tri WHERE rowid = ?"
@@ -142,7 +137,6 @@ enum PeopleWrite: SearchStatement {
     /// user, display names, user ID.
     typealias Bindings = Parameters<UserNid, String, String>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insertTrigram: "INSERT INTO people_tri (rowid, display_name, user_id) VALUES (?, ?, ?)"
@@ -158,10 +152,8 @@ enum PeopleDelete: SearchStatement {
     /// The word table row.
     case word
 
-    /// The user.
     typealias Bindings = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .trigram: "DELETE FROM people_tri WHERE rowid = ?"

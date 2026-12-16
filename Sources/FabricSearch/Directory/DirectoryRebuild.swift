@@ -56,7 +56,6 @@ enum DirectoryTableRepair: SearchStatement, CaseIterable {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .roomTrigram: "INSERT INTO room_directory_tri (room_directory_tri) VALUES ('rebuild')"
@@ -81,7 +80,6 @@ enum DirectoryTableClear: SearchStatement, CaseIterable {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .roomTrigram: "DELETE FROM room_directory_tri"

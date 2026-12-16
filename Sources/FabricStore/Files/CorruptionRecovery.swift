@@ -55,7 +55,6 @@ enum CorruptionRecovery {
 enum FileCondition {
     /// The file passed.
     case sound
-    /// The file is damaged.
     case damaged
     /// The file could not be checked for another reason (busy, I/O).
     case unreadable(StoreFailure)

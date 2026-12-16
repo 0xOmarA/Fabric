@@ -59,7 +59,6 @@ package struct DecodedImage: Sendable, Equatable {
 
 /// A resource whose bytes are in the disk cache, exactly as served.
 package struct CachedMedia: Sendable, Equatable {
-    /// The resource.
     package let key: MediaResourceKey
     /// The cached file.
     package let file: CachedFile

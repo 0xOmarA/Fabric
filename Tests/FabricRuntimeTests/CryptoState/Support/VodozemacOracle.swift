@@ -17,7 +17,6 @@ final class VodozemacOracle {
     private let output: FileHandle
     /// Output bytes read but not yet consumed as a line.
     private var pending: [UInt8] = []
-    /// The next request ID.
     private var nextID = 1
 
     /// Starts the oracle with the repository's venv Python.

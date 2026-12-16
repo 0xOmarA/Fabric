@@ -16,10 +16,6 @@ package import FabricWork
 ///
 /// The job has no marks: each chunk reads what is due from a snapshot, so the drain runs it on acquisition and at
 /// every safety pass, and it reports `drained` when nothing is due.
-///
-/// ```swift
-/// try jobs.register(E2EEPruneJob(own: me, clock: homeserverClock))
-/// ```
 package struct E2EEPruneJob: DeferredJob {
     /// `e2ee.prune`.
     package static let name = JobName("e2ee.prune")
@@ -34,7 +30,6 @@ package struct E2EEPruneJob: DeferredJob {
 
     /// The account's user, whose `trust` scope flow writes mark.
     private let own: UserId
-    /// The homeserver's clock.
     private let clock: any HomeserverClock
 
     /// A job for `own`'s store, reading the homeserver's time from `clock`.

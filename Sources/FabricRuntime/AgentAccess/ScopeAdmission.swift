@@ -67,7 +67,6 @@ package struct AdmissionRow: Sendable {
 /// one table, so what the user approves and what the server allows cannot drift apart. Adding a class does not compile
 /// until its row is written (the `switch` has no `default`).
 package enum ScopeAdmission {
-    /// The row of `actionClass`.
     package static func row(_ actionClass: ActionClass) -> AdmissionRow {
         switch actionClass {
         case .read:

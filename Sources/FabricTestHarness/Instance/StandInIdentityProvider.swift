@@ -162,7 +162,6 @@ package struct StandInProvider: Sendable, Hashable {
     /// The client secret.
     package let clientSecret: String
 
-    /// A provider of these values.
     package init(issuer: String, name: String, brand: String, clientID: String, clientSecret: String) {
         self.issuer = issuer
         self.name = name
@@ -181,9 +180,7 @@ package struct StandInProvider: Sendable, Hashable {
 
 /// One provider of a stand-in single sign-on configuration, with the issuer URL the stand-in gave it.
 package struct StandInProviderSettings: Sendable, Hashable {
-    /// The provider.
     package let provider: StandInProvider
-    /// Its issuer URL at the stand-in.
     package let issuer: URL
 }
 

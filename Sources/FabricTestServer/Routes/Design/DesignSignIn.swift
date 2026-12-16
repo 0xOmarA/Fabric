@@ -20,7 +20,6 @@ package enum DesignSignInMethod: Sendable, Equatable {
 
 /// One identity provider of a world's single sign-on, as `GET /login` lists it.
 package struct DesignIdentityProvider: Sendable, Equatable {
-    /// The provider's ID.
     package let id: String
     /// Its name.
     package let name: String
@@ -29,7 +28,6 @@ package struct DesignIdentityProvider: Sendable, Equatable {
     /// Its picture, an `mxc://` URI of the world's media.
     package let icon: String
 
-    /// A provider from its parts.
     package init(id: String, name: String, brand: String, icon: String) {
         self.id = id
         self.name = name
@@ -207,17 +205,14 @@ final class DesignSignIn: Sendable {
 
 /// One authorisation the world's OAuth server granted: whose, for which device, and the scope asked for.
 struct DesignGrant: Sendable {
-    /// The user.
     let user: UserId
     /// The device the scope named.
     let device: DeviceId
-    /// The scope.
     let scope: String
 }
 
 /// A refresh token's grant and the device account it last tokened.
 private struct DesignRefresh: Sendable {
-    /// The grant.
     let grant: DesignGrant
     /// The device's account as last issued.
     let account: ModelAccount

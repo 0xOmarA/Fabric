@@ -259,7 +259,6 @@ package struct ProcessSpec: Sendable {
     package var environment: [String: String]
     /// The file receiving standard error and, for `ProcessOutput.log`, standard output.
     package var logFile: URL
-    /// What the process reads.
     package var input: ProcessInput
     /// Where its standard output goes.
     package var output: ProcessOutput
@@ -382,7 +381,6 @@ package enum ProcessSignal: Sendable, Equatable {
     /// `SIGTERM`.
     case terminate
 
-    /// The signal number.
     package var number: Int32 {
         switch self {
         case .kill: SIGKILL

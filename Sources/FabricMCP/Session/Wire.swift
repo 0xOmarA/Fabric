@@ -16,7 +16,6 @@ package enum Wire {
     /// The revisions `server/discover` lists: the modern one, then the handshake ones (through `initialize` only).
     package static let supportedVersions: [ProtocolRevision] = [.modern, .legacy, .legacyJune]
 
-    /// A result response.
     package static func result(id: RPCID, _ result: JSONObject) -> [UInt8] {
         var bytes = Array(#"{"jsonrpc":"2.0","id":"#.utf8)
         bytes += id.bytes
@@ -38,7 +37,6 @@ package enum Wire {
         return bytes
     }
 
-    /// A notification with its params.
     package static func notification(_ method: String, params: JSONObject) -> [UInt8] {
         JSONValue.object(["jsonrpc": "2.0", "method": .string(method), "params": .object(params)]).encoded()
     }
@@ -132,6 +130,5 @@ package enum CacheFields: Sendable, Hashable {
 package enum ResultTypeName: String, Sendable, Hashable {
     /// A finished result.
     case complete
-    /// An `InputRequiredResult`.
     case inputRequired = "input_required"
 }

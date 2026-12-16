@@ -129,7 +129,6 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
 
 /// One place the window showed: a conversation, or a message in it the window landed on.
 nonisolated package struct HistoryEntry: Sendable, Hashable {
-    /// The account.
     package let account: AccountKey
     /// The room, or the conversation under a sidebar page.
     package let room: RoomId
@@ -145,7 +144,6 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     /// Where the person was reading the thread card open beside it then, if one was.
     package var threadPlace: ReadingPlace?
 
-    /// An entry of `target` in `room` of `account`.
     package init(account: AccountKey, room: RoomId, target: HistoryTarget = .conversation) {
         self.account = account
         self.room = room

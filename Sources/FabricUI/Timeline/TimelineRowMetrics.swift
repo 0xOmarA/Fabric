@@ -22,7 +22,6 @@ package import FabricComponents
 nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the avatar column: Slack's 16 pt gutter.
     package static let leadingInset: CGFloat = 16
-    /// The avatar's side.
     package static let avatarSide: CGFloat = 36
     /// The avatar column to the text column.
     package static let avatarGap: CGFloat = 8
@@ -44,7 +43,6 @@ nonisolated package enum TimelineRowMetrics {
     package static let pinnedLabelHeight: CGFloat = 20
     /// The pinned label's baseline from the row's top.
     package static let pinnedLabelBaseline: CGFloat = 18.25
-    /// The name row to the body.
     package static let headerToBody: CGFloat = 0
     /// A one-line body drawn by the row itself (a decryption state, a location, a poll's question).
     package static let noticeHeight = TranscriptNoticeLayout.bodyLineHeight
@@ -84,7 +82,6 @@ nonisolated package enum TimelineRowMetrics {
     package static let invitationInsets: (top: CGFloat, bottom: CGFloat) = (top: 20, bottom: 12)
     /// An invitation's intro: portrait to title 12, title to the invited line 4, that line to the encryption line 6 (C39).
     package static let invitationGaps: (title: CGFloat, body: CGFloat, encryption: CGFloat) = (title: 12, body: 4, encryption: 6)
-    /// The intro row's top to its avatar.
     package static let introAvatarTop: CGFloat = 24
     /// A direct conversation intro's avatar to its sentence's 22 pt line (`owner/02`: the sentence's baseline 31 pt under
     /// the avatar).
@@ -141,7 +138,6 @@ nonisolated package enum TimelineRowMetrics {
 
     /// A file or audio card (DESIGN C42, `fileCard`), Slack's file card's width.
     package static let fileCardWidth: CGFloat = 328
-    /// The file card's height.
     package static let fileCardHeight: CGFloat = 67
 
     /// The height of the file name line over media with the space above it; a sticker has none (DESIGN C42).

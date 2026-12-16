@@ -118,9 +118,7 @@ struct UnreadRules: Sendable {
 
 /// The columns of an event the classification reads, wherever the event sits.
 struct CountableEvent: Sendable {
-    /// The event.
     let nid: EventNid
-    /// The sender.
     let sender: UserNid
     /// The outer type.
     let type: String
@@ -141,7 +139,6 @@ extension ScopeEvent {
     }
 }
 
-/// Whether an event counts.
 enum EventCount: Sendable, Equatable {
     /// It counts, with what it adds.
     case counted(CountedEvent)
@@ -151,7 +148,6 @@ enum EventCount: Sendable, Equatable {
 
 /// An event ready for the evaluator, with how it was read.
 private struct PushableRead {
-    /// The event.
     let event: PushableEvent
     /// Clear or decrypted, or the envelope of an undecryptable event.
     let decryption: DecryptionEffect
@@ -166,7 +162,6 @@ struct AccountCountingFacts: Sendable {
     /// Ignored users, by integer for the column check.
     let ignoredNids: Set<UserNid>
 
-    /// Reads the facts for `account`.
     static func read<Store: UnreadReading & ~Copyable>(
         account: UserId, in store: borrowing Store, decoder: StoredPushRules = StoredPushRules()
     ) throws(StoreFailure) -> AccountCountingFacts {
@@ -195,7 +190,6 @@ private let ignoredUsersQuery: some StoreQuery<NoBindings, IgnoredUserRow> = Syn
 struct IgnoredUserRow: Sendable, SQLRowDecodable {
     /// The integer.
     let nid: UserNid
-    /// The ID.
     let user: UserId
 
     /// Decodes `user_nid, user_id`.

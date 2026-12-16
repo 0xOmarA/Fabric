@@ -15,7 +15,6 @@ nonisolated package struct AgentActivityRequest: Sendable, Hashable {
     /// The page holds rows older than this seq; `Int64.max` for the newest page.
     package let before: Int64
 
-    /// A request of its parts.
     package init(filter: String?, before: Int64) {
         self.filter = filter
         self.before = before
@@ -65,7 +64,6 @@ nonisolated package struct AgentActivityReader: Sendable {
     /// deleted or unreadable): a media read's row shows it, read at display time, never from the log (AA 9, 11).
     let attachmentName: @Sendable (AccountKey, EventId) async -> UserText?
 
-    /// A reader of its parts.
     package init(
         agentStore: AgentStatusStore, paths: FabricPaths, sealing: any AccountSealingSource,
         attachmentName: @escaping @Sendable (AccountKey, EventId) async -> UserText? = { _, _ in nil },
@@ -284,7 +282,6 @@ nonisolated package enum AgentActivityWords {
         return times > 1 ? L10n.agentsResultRepeated(result: words, count: times) : words
     }
 
-    /// A refusal's words.
     static func refusal(_ code: String) -> String {
         switch code {
         case "client_not_approved": L10n.agentsResultNotApproved()

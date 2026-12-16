@@ -36,12 +36,9 @@ package enum PersonName {
 /// Two people on the account's own server with alike names are two people with the same name, as in Slack: nothing is
 /// shown beside either.
 package enum PersonAside: Sendable, Hashable {
-    /// The person's user ID.
     case userId(UserId)
-    /// The person's server.
     case server(ServerName)
 
-    /// The text shown.
     package var text: String {
         switch self {
         case .userId(let user): user.rawValue

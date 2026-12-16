@@ -136,7 +136,6 @@ private final class PickerChoice: NSObject {
     /// The running stream it is for, if any.
     let stream: ObjectIdentifier?
 
-    /// A choice of `filter` for `stream`.
     init(filter: SCContentFilter, stream: ObjectIdentifier?) {
         self.filter = filter
         self.stream = stream
@@ -150,7 +149,6 @@ package final class StandInScreenPicker {
     /// The engine that holds the stand-in's selection.
     private let engine: WebRTCCallEngine
 
-    /// The stand-in picker of `engine`.
     package init(engine: WebRTCCallEngine) {
         self.engine = engine
     }

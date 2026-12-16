@@ -19,7 +19,6 @@ import Testing
 /// and waits, so only the history fill can place the page, and every wait is for a commit.
 @Suite(.serialized, .scratchDirectory)
 struct FillHistoryRuntimeTests {
-    /// The agent's command origin.
     static let origin = CommandOrigin.agentAccess(
         AgentAccessOrigin(
             client: try! ClientKey(bytes: Array(repeating: 2, count: 16)), tool: try! CommandTag("read_messages"),
@@ -83,7 +82,6 @@ struct FillHistoryRuntimeTests {
 enum FillEnd: Sendable, Equatable {
     /// Its row is gone and the page's event is placed.
     case filled
-    /// Its row failed.
     case failed
 }
 

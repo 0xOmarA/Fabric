@@ -69,7 +69,6 @@ enum SignalEcho {
     static let receivedMarker = "signals-received"
     /// The last signal the parent posts.
     static let terminator = ProcessSignal.quitRequested
-    /// The format of the record.
     static let format = SignalWireFormat(namespace: "record")
     /// The sender written into the record.
     static let sender = SignalSender.random()
@@ -96,7 +95,6 @@ enum SignalEcho {
         return await StreamCollection.collect(samples.count, from: incoming)
     }
 
-    /// The signals of a record.
     static func decode(_ record: String) -> [ProcessSignal] {
         record.split(separator: "\n").compactMap { line in
             let parts = line.split(separator: " ", maxSplits: 1).map(String.init)

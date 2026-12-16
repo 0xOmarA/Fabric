@@ -2,15 +2,10 @@ package import AppKit
 
 /// Slack's presence dot after a person's name in a suggestion list (the composer's @ list, Forward…'s recipients):
 /// `online` filled, `away` a ring, in the colours a card's avatar marks use, set off from the name.
-///
-/// ```swift
-/// title.append(PresenceDot.text(.online, after: font))
-/// ```
 @MainActor
 package enum PresenceDot {
     /// The dot's diameter.
     static let side: CGFloat = 9
-    /// The name to the dot.
     static let gap: CGFloat = 10
 
     /// The dot with its gap, as text to append after a name set in `font`, centred on the name's capitals.

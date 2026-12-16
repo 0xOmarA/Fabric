@@ -9,7 +9,6 @@ package import FabricStore
 /// written only when the computed value differs from the stored one, so a `summary` mark always names a real
 /// change. The preview holds plaintext; sealing happens only when the row is written.
 struct SummaryRowValue: Sendable, Equatable {
-    /// The room.
     let room: RoomNid
     /// The display name (DC 10.2).
     let name: ResolvedRoomName
@@ -23,7 +22,6 @@ struct SummaryRowValue: Sendable, Equatable {
     let encryption: EncryptionDisplay
     /// The latest item (DC 10.3).
     let latest: LatestItem
-    /// What the preview shows.
     let preview: SummaryPreview
     /// The activity key (DC 10.4).
     let activity: ActivityKey
@@ -89,13 +87,11 @@ package struct ActivityKey: Sendable, Hashable, Comparable {
 /// Stored as a JSON array of `{"name": ..., "order": ...}` objects; the room-list projection reads the
 /// section from it (DC 10.5).
 package struct RoomTags: Sendable, Hashable {
-    /// The tags.
     package let entries: [RoomTagEntry]
 
     /// No tags.
     package static let untagged = RoomTags(entries: [])
 
-    /// Tags from their entries.
     package init(entries: [RoomTagEntry]) {
         self.entries = entries
     }
@@ -143,12 +139,10 @@ package struct RoomTags: Sendable, Hashable {
 
 /// One tag of a room.
 package struct RoomTagEntry: Sendable, Hashable {
-    /// The tag.
     package let name: TagName
     /// Its `order` number as written, when given.
     package let order: String?
 
-    /// An entry from its parts.
     package init(name: TagName, order: String?) {
         self.name = name
         self.order = order

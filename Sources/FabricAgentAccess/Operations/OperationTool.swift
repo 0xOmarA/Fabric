@@ -59,7 +59,6 @@ package struct OperationDesk: Sendable {
     let client: ClientKey
     /// The client's grants that hold the tool's scope, in account order.
     let grants: [AccessGrant]
-    /// The gateway.
     let gateway: CommandGateway
     /// The command tools that rebuild reports, by name.
     let reporters: [ToolName: OperationReporter]
@@ -121,9 +120,7 @@ package struct OperationDesk: Sendable {
 
 /// An operation found on one of the caller's accounts.
 private struct FoundOperation {
-    /// The operation.
     let record: OperationRecord
-    /// The grant of its account.
     let grant: AccessGrant
 }
 

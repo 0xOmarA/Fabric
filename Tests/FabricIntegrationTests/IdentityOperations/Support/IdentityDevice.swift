@@ -15,13 +15,10 @@ import Foundation
 /// an intent engine run on demand, and test-side mirrors of what sync would store (secret storage's account
 /// data, `backup_state`), as DC's batch applier and W8.3's version reader will.
 final class IdentityDevice: Sendable {
-    /// The device.
     let own: OwnDevice
-    /// Its store.
     let store: E2EEStore
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The backup jobs' double.
     let jobs: BackupJobDouble
     /// The sender every kind uses.
     let sender: InterleavingSender
@@ -30,7 +27,6 @@ final class IdentityDevice: Sendable {
     /// Runs every engine of the device to its outcome and logs each advance of `time`.
     let driver: OutcomeDriver
 
-    /// A device from its parts.
     private init(own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, jobs: BackupJobDouble, sender: InterleavingSender, time: ManualTimeSource) {
         self.own = own
         self.store = store
@@ -296,7 +292,6 @@ enum DriveStimulus: Sendable {
 
 /// One operation's run: its ID and how the engine left it.
 struct OperationRun: Sendable {
-    /// The operation.
     let id: IntentID
     /// The engine's outcome.
     let outcome: IntentOutcome
@@ -313,7 +308,6 @@ enum AccountDataMirror: E2EEStatement {
     /// Type and content, or none.
     typealias Bindings = AccountDataBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .upsert:

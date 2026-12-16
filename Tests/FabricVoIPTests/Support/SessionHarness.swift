@@ -14,7 +14,6 @@ struct SessionHarness {
 
     /// The registry under test.
     let registry: CallSessionRegistry
-    /// The engine.
     let engine: FakeEngine
     /// The signalling path.
     let sender: FakeSender

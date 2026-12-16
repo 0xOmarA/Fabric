@@ -194,7 +194,6 @@ package struct ServerACLDisplay: Sendable, Equatable {
     /// Whether IP literals may take part.
     package let allowsIPLiterals: Bool
 
-    /// An ACL from its parts.
     package init(allow: [String], deny: [String], allowsIPLiterals: Bool) {
         self.allow = allow
         self.deny = deny

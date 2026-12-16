@@ -26,7 +26,6 @@ package struct SharingPolicyCommand: CommandPayload {
     /// What to set.
     package let change: SharingPolicyChange
 
-    /// A command making `change`.
     package init(_ change: SharingPolicyChange) {
         self.change = change
     }
@@ -71,7 +70,6 @@ package enum SharingPolicyChange: Sendable, Hashable {
 /// Applies a `SharingPolicyCommand` in the import transaction (EI 1.18): the setting is written and nothing else, since
 /// every send re-reads it.
 package struct SharingPolicyCommandHandler: CommandHandler {
-    /// The handler.
     package init() {}
 
     /// Writes the setting.

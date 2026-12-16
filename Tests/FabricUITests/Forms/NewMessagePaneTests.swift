@@ -614,13 +614,9 @@ private final class DeliveringPhotos: SuggestionPhotos {
 /// A New Message pane in an offscreen window over scripted gateways, with what it asked of the window.
 @MainActor
 private final class PaneScene {
-    /// The gateways.
     let gateways: ScriptedRoomGateways
-    /// The suggestions.
     let people: PeopleSuggestionsModel
-    /// The pane.
     let pane: NewMessagePaneController
-    /// The window holding it.
     let window: NSWindow
     /// What the pane asked.
     private(set) var requests: [NewMessageRequest] = []

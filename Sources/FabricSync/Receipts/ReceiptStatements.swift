@@ -131,11 +131,9 @@ struct ReceiptPositionRow: Sendable, Equatable, SQLRowDecodable {
 
 /// One receipt row of a user.
 struct UserReceiptRow: Sendable, SQLRowDecodable {
-    /// The raw type.
     let rawType: String
     /// The thread.
     let scope: ReceiptScope
-    /// The event named.
     let event: EventNid
     /// The resolved key.
     let resolved: OrderKey?

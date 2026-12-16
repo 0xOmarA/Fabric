@@ -28,7 +28,6 @@ package enum SuiteAttendance: String, Sendable, Equatable, CaseIterable {
 /// reading.inputIdle(observed: SystemInputIdle()).idleNow()   // .zero
 /// ```
 package enum AttentionReading: Sendable {
-    /// The facts as observed.
     case observed
     /// The facts of a test copy's stand-in.
     case standIn(SuiteAttention)

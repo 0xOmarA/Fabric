@@ -30,7 +30,6 @@ package struct FixtureStepCommand: CommandPayload, Hashable {
     /// How the run ends when it does not succeed.
     package let failWith: FixtureStepEnding?
 
-    /// A run from its parts.
     package init(label: String, holdSteps: Int64, failWith: FixtureStepEnding?) {
         self.label = label
         self.holdSteps = holdSteps
@@ -101,7 +100,6 @@ package struct FixtureStepSuccess: KindSuccess {
     /// The steps it held.
     package let steps: Int64
 
-    /// A success from its parts.
     package init(label: String, steps: Int64) {
         self.label = label
         self.steps = steps
@@ -140,7 +138,6 @@ extension FixtureStepCommand: RegisteredCommandPayload {
 
     /// A plan, a step or a raised submission.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// `fixture_refused`.
     package static let failureReasons = [refused]
@@ -184,7 +181,6 @@ extension FixtureStepCommand: RegisteredCommandPayload {
 
 /// The intent's payload: the run's label, how many steps it holds and has held, and how it ends.
 struct FixtureStepState: IntentPayload {
-    /// The label.
     let label: String
     /// The steps asked for.
     let hold: Int64
@@ -193,7 +189,6 @@ struct FixtureStepState: IntentPayload {
     /// How the run ends when it does not succeed.
     let failWith: FixtureStepEnding?
 
-    /// A state from its parts.
     init(label: String, hold: Int64, done: Int64, failWith: FixtureStepEnding?) {
         self.label = label
         self.hold = hold
@@ -325,10 +320,8 @@ struct FixtureStepKind: IndependentIntentKind {
 
 /// Imports a `fixture.access.step` command as one intent of its kind.
 struct FixtureStepHandler: CommandHandler {
-    /// The command.
     typealias Payload = FixtureStepCommand
 
-    /// Creates the intent.
     let creator: IntentCreator
 
     /// One intent, held from nothing.
@@ -383,7 +376,6 @@ extension FixtureCancelCommand: RegisteredCommandPayload {
 
     /// The cancel route.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// It cannot fail on its own.
     package static let failureReasons: [KindFailureReason] = []
@@ -421,7 +413,6 @@ extension FixtureCancelCommand: RegisteredCommandPayload {
 
 /// Imports a `fixture.access.cancelStep` command: the target's intent is withdrawn in place.
 struct FixtureCancelHandler: CommandHandler {
-    /// The command.
     typealias Payload = FixtureCancelCommand
 
     /// The runtime's kinds.

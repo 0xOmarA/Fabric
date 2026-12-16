@@ -18,10 +18,6 @@ internal import os
 /// batch that names the own user in `device_lists.changed` (another device reset the identity, or signed a device out)
 /// may carry a request from a device that is no longer trusted, which the stale list would still trust (the audit's
 /// S-2). Either owner drains it (`anyOwner`).
-///
-/// ```swift
-/// try jobs.register(AnswerRequestsJob(device: own, creator: creator))
-/// ```
 package struct AnswerRequestsJob: DeferredJob {
     /// `e2ee.answerRequests`.
     package static let name = JobName("e2ee.answerRequests")
@@ -32,7 +28,6 @@ package struct AnswerRequestsJob: DeferredJob {
     /// Requests answered per chunk.
     static let requestsPerChunk = 20
 
-    /// This device.
     private let device: OwnDevice
     /// Creates the to-device and claim intents.
     private let creator: IntentCreator
@@ -140,7 +135,6 @@ package struct AnswerRequestsJob: DeferredJob {
         }
     }
 
-    /// The event type `name`.
     private static func eventType(_ name: String) throws(StoreFailure) -> EventType {
         do {
             return try EventType(name)
@@ -162,7 +156,6 @@ enum AnswerEnd: Sendable {
 private struct OpenKeyRequest: SQLRowDecodable, Sendable {
     /// The requesting device.
     let requester: DeviceId
-    /// The request ID.
     let requestID: String
     /// The session ID bytes.
     let subject: [UInt8]

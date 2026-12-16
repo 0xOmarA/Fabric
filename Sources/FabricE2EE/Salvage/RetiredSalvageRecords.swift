@@ -53,7 +53,6 @@ package enum SalvageProgress: Sendable, Equatable {
 
 /// One stored row.
 private struct SalvageRow: SQLRowDecodable, Sendable {
-    /// Its progress.
     let progress: SalvageProgress
 
     /// Decodes `after_session, state, merged`.

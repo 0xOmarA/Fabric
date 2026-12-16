@@ -11,7 +11,6 @@ package struct HistorySyncProgress: Sendable, Equatable {
     /// Every joined conversation (spaces left out), most recently active first.
     package let conversations: [ConversationSyncProgress]
 
-    /// A progress from its parts.
     package init(state: HistorySyncState, conversations: [ConversationSyncProgress]) {
         self.state = state
         self.conversations = conversations
@@ -43,13 +42,10 @@ package struct HistorySyncProgress: Sendable, Equatable {
 
 /// Conversations per status.
 package struct HistorySyncCounts: Sendable, Equatable {
-    /// Done.
     package var done = 0
-    /// In progress.
     package var inProgress = 0
     /// Not started.
     package var notStarted = 0
-    /// Failed.
     package var failed = 0
 
     /// No conversation counted.
@@ -74,7 +70,6 @@ package enum HistorySyncState: Sendable, Equatable {
 package enum HistorySyncPauseReason: Sendable, Equatable {
     /// No network.
     case offline
-    /// Low Power Mode is on.
     case lowPowerMode
     /// On battery below half.
     case lowBattery
@@ -86,7 +81,6 @@ package enum HistorySyncPauseReason: Sendable, Equatable {
 
 /// One conversation's history on this Mac.
 package struct ConversationSyncProgress: Sendable, Equatable, Identifiable {
-    /// The room.
     package let room: RoomId
     /// Messages of it stored on this Mac (search's counted messages: indexed, waiting for indexing or keys, unindexable).
     package let messagesOnDevice: Int
@@ -99,7 +93,6 @@ package struct ConversationSyncProgress: Sendable, Equatable, Identifiable {
     /// Done, in progress with a share, not started, or failed.
     package let status: ConversationSyncStatus
 
-    /// The room.
     package var id: RoomId { room }
 
     /// A conversation's progress from its parts.

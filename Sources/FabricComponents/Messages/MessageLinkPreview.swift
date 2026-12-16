@@ -10,7 +10,6 @@ package struct LinkPreviewInk {
     package let summary: NSAttributedString?
     /// The preview's optional picture.
     package let image: CGImage?
-    /// The card's fill.
     package let fill: NSColor
     /// The card's hairline edge.
     package let edge: NSColor
@@ -38,7 +37,6 @@ open class MessageLinkPreview: FlippedProgrammaticView {
     private static let border: CGFloat = 1
     /// The radius of the image's inset rectangle.
     private static let pictureRadius: CGFloat = 6
-    /// The site name.
     private let site = NSTextField(labelWithString: "")
     /// The linked page's title.
     private let title = NSTextField(labelWithString: "")

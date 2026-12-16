@@ -142,7 +142,6 @@ private let batchStartOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, 
 
 /// One stored own member event and its bytes.
 struct StoredOwnMemberRow: Sendable, SQLRowDecodable {
-    /// The event.
     let event: EventNid
     /// Its stored bytes.
     let raw: [UInt8]

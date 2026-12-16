@@ -60,10 +60,8 @@ package struct RetryEncryptionChangeCommand: CommandPayload, SingleRoomPayload {
     /// `sync.retryEncryptionChange`.
     package static let kind = CommandKindID("sync.retryEncryptionChange")
 
-    /// The room.
     package let room: RoomId
 
-    /// The command for `room`.
     package init(room: RoomId) {
         self.room = room
     }
@@ -79,10 +77,8 @@ package struct KeepUnencryptedCommand: CommandPayload, SingleRoomPayload {
     /// `sync.keepUnencrypted`.
     package static let kind = CommandKindID("sync.keepUnencrypted")
 
-    /// The room.
     package let room: RoomId
 
-    /// The command for `room`.
     package init(room: RoomId) {
         self.room = room
     }
@@ -90,7 +86,6 @@ package struct KeepUnencryptedCommand: CommandPayload, SingleRoomPayload {
 
 /// Imports `RetryEncryptionChangeCommand`: reopens the failed change; a room whose change is not failed is left as it is.
 struct RetryEncryptionChangeHandler: CommandHandler {
-    /// The payload.
     typealias Payload = RetryEncryptionChangeCommand
     /// Intent control over the runtime's kinds.
     let control: IntentControl
@@ -107,7 +102,6 @@ struct RetryEncryptionChangeHandler: CommandHandler {
 /// Imports `KeepUnencryptedCommand`: the failed change goes, and the room is kept unencrypted
 /// (`FailedEncryptionChange.keepUnencrypted`). A room whose change is not failed is left as it is.
 struct KeepUnencryptedHandler: CommandHandler {
-    /// The payload.
     typealias Payload = KeepUnencryptedCommand
     /// Intent control over the runtime's kinds.
     let control: IntentControl

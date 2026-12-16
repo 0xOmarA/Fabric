@@ -10,7 +10,6 @@ struct SearchPanelRulesTests {
     static let dates = QueryDateContext(now: Date(timeIntervalSince1970: 1_763_510_400), timeZone: .gmt)
     /// Monday 16 November 2026, noon UTC.
     static let now = Date(timeIntervalSince1970: 1_794_830_400)
-    /// A UTC calendar.
     static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
@@ -22,7 +21,6 @@ struct SearchPanelRulesTests {
         SearchTextReading(text: text, caret: text.utf16.count, dates: dates)
     }
 
-    /// A conversation `name`.
     static func conversation(_ name: String, membership: SearchMembership = .joined) -> SearchConversation {
         SearchConversation(room: try! RoomId("!\(name.filter(\.isLetter)):example.org"), name: name, mark: .publicRoom, line: .members(4), membership: membership, encrypted: false)
     }
@@ -30,7 +28,6 @@ struct SearchPanelRulesTests {
     /// The open conversation Design Review, with no address.
     static let open = SearchOpenConversation(SearchPanelConversation(conversation("Design review"), alias: nil))
 
-    /// A person.
     static func person(_ local: String, _ name: String) -> SearchPerson {
         SearchPerson(user: try! UserId("@\(local):example.org"), name: name)
     }
@@ -56,7 +53,6 @@ struct SearchPanelRulesTests {
         }
     }
 
-    /// The action of the row at `index` for `text`.
     static func action(_ text: String, _ content: SearchPanelContent, row index: Int) -> SearchPanelAction {
         SearchPanelRules.action(of: content.rows[index], reading: read(text), now: now, calendar: calendar)
     }

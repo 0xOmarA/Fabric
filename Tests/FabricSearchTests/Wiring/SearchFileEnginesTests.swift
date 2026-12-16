@@ -251,14 +251,11 @@ struct HeldMoveWorld: SearchMoveWorld {
 
 /// A search store with its search file opened and attached to readers, and the handle the owner would hold.
 struct OpenedSearchFile {
-    /// The store.
     let store: SearchStore
-    /// The file as opened.
     let opened: SearchFileOpening.Opened
     /// The owner's handle.
     let handle: SearchFileHandle
 
-    /// The file's salt.
     var salt: SearchFileSalt { opened.identity.salt }
 
     /// A writing connection of the store in `paths` with a file attached as `search`, created if missing.
@@ -306,7 +303,6 @@ struct OpenedSearchFile {
             user: user, readers: store.readers, damage: RecordingDamage(), searchFile: { handle })
     }
 
-    /// The parts with the file.
     var parts: AccountSearchParts { parts(withFile: true) }
 
     /// Runs `sql` on a writing connection with the file attached as `search`.

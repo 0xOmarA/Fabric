@@ -10,9 +10,7 @@ import Testing
 @MainActor
 @Suite
 struct ThreadReplyComposerTests {
-    /// The room.
     static let room = try! RoomId("!composer:example.org")
-    /// The thread's root.
     static let root = try! EventId("$root")
     /// The thread message replied to.
     static let target = try! EventId("$target")

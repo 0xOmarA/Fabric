@@ -262,7 +262,6 @@ private final class PausingResponder: UIAResponder {
     /// The sheet that shows the prompt.
     private let stages: UIAStageModel
 
-    /// A responder for the action's attempt.
     init(model: SecurityActionModel, action: SecurityAction, attempt: Int, stages: UIAStageModel) {
         self.model = model
         self.action = action

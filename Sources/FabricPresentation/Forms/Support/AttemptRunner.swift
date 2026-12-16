@@ -185,11 +185,8 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
 
 /// One attempt's deadline: which attempt it bounds, how long, and what passing it does.
 private struct AttemptDeadline<Value: Sendable & Equatable> {
-    /// The attempt's number.
     let attempt: Int
-    /// Its limit.
     let limit: Duration
-    /// What passing it does.
     let passed: DeadlinePassing<Value>
 }
 

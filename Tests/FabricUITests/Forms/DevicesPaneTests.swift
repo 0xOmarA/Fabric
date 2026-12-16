@@ -39,7 +39,6 @@ struct DevicesPaneTests {
         return AccountManagementPolicy(versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .known(metadata))
     }
 
-    /// A pane over `manager`.
     private static func model(_ manager: ScriptedDeviceManager) -> SessionsModel {
         let time = ManualTimeSource().timeSource
         return SessionsModel(manager: manager, stages: UIAStageModel(time: time), time: time)
@@ -158,9 +157,7 @@ struct DevicesPaneTests {
 /// A Devices pane hosted in a window of its own that is never shown, read as VoiceOver reads it.
 @MainActor
 private struct Pane {
-    /// The window.
     let window: NSWindow
-    /// The pane's host.
     let host: NSView
     /// The most main-queue turns a read waits for SwiftUI to draw the state it expects.
     static let turns = 200
@@ -204,7 +201,6 @@ private struct Pane {
         return labels
     }
 
-    /// Closes the window.
     func close() {
         window.close()
     }

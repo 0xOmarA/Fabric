@@ -5,7 +5,6 @@ import FabricSync
 /// A room's persisted order reduced to what the tests compare: main first, then islands in creation order;
 /// events as server positions, gaps with their tokens as positions and their cause.
 struct TimelineShape: Equatable, CustomStringConvertible {
-    /// The sequences.
     var sequences: [ShapeSequence]
 
     /// The main sequence's items (empty when the room has none).
@@ -13,7 +12,6 @@ struct TimelineShape: Equatable, CustomStringConvertible {
         sequences.first { $0.role == .main }?.items ?? []
     }
 
-    /// The islands' items.
     var islands: [[ShapeItem]] {
         sequences.filter { $0.role == .island }.map(\.items)
     }
@@ -38,9 +36,7 @@ struct ShapeSequence: Equatable {
 enum ShapeItem: Equatable, CustomStringConvertible {
     /// The event at this server position.
     case event(Int)
-    /// A gap.
     case gap(ShapeGap)
-    /// A boundary.
     case boundary(TimelineBoundary)
 
     /// The event's position, if this is an event.
@@ -69,13 +65,11 @@ struct ShapeGap: Equatable {
     var backward: Int?
     /// The forward token's position.
     var forward: Int?
-    /// The cause.
     var cause: GapCause
 }
 
 /// A shape read from the store with the gap IDs at each position, so a test can name a gap to the merge.
 struct StoredShape {
-    /// The shape.
     let shape: TimelineShape
     /// The gap ID of each gap item, by sequence and item index.
     let gapIDs: [[GapID?]]
@@ -95,7 +89,6 @@ struct StoredShape {
 
 /// A gap read from the store.
 struct StoredGap {
-    /// Its ID.
     let id: GapID
     /// The index of its sequence in the shape.
     let sequence: Int
@@ -141,21 +134,16 @@ enum ShapeReader {
 struct ShapeRow: SQLRowDecodable, Sendable {
     /// The sequence's rowid.
     let sequence: Int64
-    /// Its role.
     let role: SequenceRole
-    /// The item kind.
     let kind: ItemKind
     /// The event ID text of an event item.
     let eventID: String?
-    /// The gap of a gap item.
     let gapID: GapID?
     /// Its backward token text.
     let backward: String?
     /// Its forward token text.
     let forward: String?
-    /// Its cause.
     let cause: GapCause?
-    /// The boundary of a boundary item.
     let boundary: TimelineBoundary?
 
     /// Decodes the shape query's columns.

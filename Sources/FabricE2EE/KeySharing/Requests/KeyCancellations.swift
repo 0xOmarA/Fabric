@@ -52,7 +52,6 @@ package struct KeyCancellationJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.anyOwner
     /// Background maintenance.
     package static let priority = JobPriority.normal
-    /// Creates the cancellation intents.
     private let creator: IntentCreator
     /// The pace.
     package let limits: KeyCancellationLimits
@@ -258,11 +257,8 @@ package enum CancelKeyRequestStep: String, IntentStep {
 
 /// One owed cancellation not yet started.
 private struct OwedCancellation: SQLRowDecodable, Sendable {
-    /// The session ID.
     let session: String
-    /// The request ID.
     let requestID: String
-    /// The room.
     let room: RoomNid
 
     /// Decodes `session_id, request_id, room_nid`.
@@ -289,10 +285,8 @@ private enum CancellationCount: StoreQuery, E2EEStatement {
 
     /// None.
     typealias Bindings = NoBindings
-    /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .live: "SELECT count(*) FROM key_request WHERE state = 5 AND intent_id IS NOT NULL"

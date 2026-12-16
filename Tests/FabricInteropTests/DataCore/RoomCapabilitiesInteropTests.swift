@@ -214,7 +214,6 @@ private enum Prediction: Hashable, Sendable {
     /// Another status.
     case other(Int)
 
-    /// The prediction of a verdict.
     init(_ verdict: CapabilityVerdict) {
         switch verdict {
         case .allowed: self = .accepted
@@ -226,7 +225,6 @@ private enum Prediction: Hashable, Sendable {
 
 /// One room of the test.
 private struct RoomCapabilityRoom: Sendable {
-    /// The room.
     let id: RoomId
     /// Bob's message Alice tries to remove.
     let bobMessage: EventId

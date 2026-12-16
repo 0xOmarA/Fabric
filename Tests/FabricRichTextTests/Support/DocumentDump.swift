@@ -15,12 +15,10 @@ enum DocumentDump {
         blocks(document.blocks)
     }
 
-    /// The dump of blocks.
     static func blocks(_ blocks: [RichBlock]) -> String {
         blocks.map(block).joined(separator: " ")
     }
 
-    /// The dump of inlines.
     static func inlines(_ inlines: [RichInline]) -> String {
         inlines.map(inline).joined(separator: " ")
     }
@@ -43,7 +41,6 @@ enum DocumentDump {
         }
     }
 
-    /// The dump of a table.
     private static func table(_ table: RichTable) -> String {
         let caption: String =
             switch table.caption {
@@ -80,7 +77,6 @@ enum DocumentDump {
         }
     }
 
-    /// The name of a style in dumps.
     private static func styleName(_ style: InlineStyle) -> String {
         switch style {
         case .bold: "b"
@@ -93,7 +89,6 @@ enum DocumentDump {
         }
     }
 
-    /// The dump of a mention target.
     private static func mention(_ target: MentionTarget) -> String {
         switch target {
         case .user(let user): user.rawValue
@@ -108,7 +103,6 @@ enum DocumentDump {
         via.isEmpty ? "" : "?via=" + via.map(\.rawValue).joined(separator: ",")
     }
 
-    /// The dump of a declared size.
     private static func size(_ size: DeclaredSize) -> String {
         switch size {
         case .valid(let pixels): "\(pixels.width)x\(pixels.height)"

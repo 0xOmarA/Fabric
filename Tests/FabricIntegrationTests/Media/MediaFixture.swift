@@ -22,7 +22,6 @@ struct MediaFixture: Sendable {
     let cache: DiskMediaCache
     /// Its temporary plaintext area.
     let area: TemporaryPlaintextArea
-    /// Its clocks.
     let clocks: TestTimeSource
     /// The scratch folder, deleted with the test's scratch scope.
     let scratch: URL
@@ -104,7 +103,6 @@ struct MediaFixture: Sendable {
 
 /// No staged uploads: this device sent nothing.
 struct NothingStaged: OutgoingMediaReader {
-    /// Nothing is staged.
     func stagedFile(for uri: MxcUri) async -> Knowledge<OwnUpload> {
         .confirmedAbsent
     }
@@ -120,7 +118,6 @@ struct NothingStaged: OutgoingMediaReader {
 struct FixtureHTTP: Sendable {
     /// The server process.
     let process: ManagedProcess
-    /// Its port.
     let port: Int
 
     /// Serves `folder` until `stop()`. The port is the server's first output line, waited for as an event (the line,
@@ -197,12 +194,10 @@ struct FixtureRequest: Sendable, Equatable {
     let authorization: String?
 }
 
-/// Whether a state is ready.
 func mediaIsReady(_ state: MediaFetchState) -> Bool {
     if case .ready = state { true } else { false }
 }
 
-/// Whether a state is failed.
 func mediaFailed(_ state: MediaFetchState) -> Bool {
     if case .failed = state { true } else { false }
 }

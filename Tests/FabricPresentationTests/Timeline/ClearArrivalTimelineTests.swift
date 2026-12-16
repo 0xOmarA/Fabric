@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ClearArrivalTimelineTests {
-    /// The room.
     static let room = try! RoomId("!clear:example.org")
 
     /// Bob's message before the encryption event is unmarked, his message after it is marked, and the encryption line

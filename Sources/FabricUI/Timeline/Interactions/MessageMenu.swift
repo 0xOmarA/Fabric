@@ -14,9 +14,7 @@ internal import FabricTextLayout
 nonisolated package enum MessageMenu {
     /// One item of the menu.
     package struct Entry: Sendable, Equatable {
-        /// The action.
         package let action: TimelineRowAction
-        /// The title.
         package let title: String
         /// The leading symbol.
         package let symbol: SymbolName
@@ -24,7 +22,6 @@ nonisolated package enum MessageMenu {
         package let key: String
         /// The key equivalent's modifiers.
         package let modifiers: NSEvent.ModifierFlags
-        /// Whether the item is destructive.
         package let destructive: Bool
 
         /// Builds the item with the assignment in effect when the menu opens.
@@ -254,7 +251,6 @@ nonisolated package enum MessageMenu {
 package final class MessageMenuGrowth {
     /// The row the menu belongs to.
     package let item: TimelineRowID
-    /// The menu shown.
     package let menu: NSMenu
     /// What the menu offers now.
     package private(set) var offered: [TimelineRowAction]

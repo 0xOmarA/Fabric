@@ -18,9 +18,7 @@ extension ReadTransaction {
 
 /// One row of the room list.
 package struct RoomListRow: Sendable, Hashable {
-    /// The room.
     package let room: RoomId
-    /// Its section.
     package let section: ListSection
     /// Its position: the next page starts after it.
     package let sortKey: [UInt8]
@@ -88,11 +86,8 @@ package enum RoomListUnread: Sendable, Hashable {
 
 /// The room-total counts of `room_unread` (DC 11.3).
 package struct UnreadTotals: Sendable, Hashable {
-    /// Unread messages.
     package let unread: Int64
-    /// Messages that notify.
     package let notify: Int64
-    /// Highlights.
     package let highlight: Int64
     /// The `UnreadUncertaintyCause` bits; no bit set means the counts are exact (DC 22, row 22.1).
     package let uncertainty: UnreadUncertaintyBits

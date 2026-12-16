@@ -65,7 +65,6 @@ nonisolated package enum SetupCopy {
     }
     /// The account field (Apple Account's "Email or Phone Number").
     package static let accountPlaceholder = "Matrix ID, Email or Phone Number"
-    /// The password field.
     package static let passwordPlaceholder = "Password"
     /// Forgot Password?.
     package static let forgotPassword = "Forgot password?"
@@ -167,7 +166,6 @@ nonisolated package enum SetupCopy {
     package static func signInCodeBody(_ server: String) -> String {
         "Enter the code from a device where you're signed in to \(server)."
     }
-    /// A refused code.
     package static let signInCodeRefused = "This code is incorrect or has expired."
     /// Continue over an empty sign-in code.
     package static let enterSignInCode = "Enter the sign-in code."
@@ -176,9 +174,7 @@ nonisolated package enum SetupCopy {
 
     /// An interactive-authentication stage's title (DESIGN 3.22.12): the password.
     package static let confirmPasswordTitle = "Confirm your password"
-    /// The registration token's title.
     package static let registrationTokenTitle = "Enter your registration token"
-    /// A refused registration token.
     package static let registrationTokenRefused = "This token is incorrect or has expired."
     /// Continue over an empty registration token.
     package static let enterRegistrationToken = "Enter the registration token."
@@ -200,26 +196,21 @@ nonisolated package enum SetupCopy {
     package static let phoneStageBodyNoServer = "Your server will send a code by text message."
     /// The texted link's title, when the server checks the number itself.
     package static let checkMessagesTitle = "Check your messages"
-    /// A browser step's title.
     package static let browserStepTitle = "Continue in your browser"
     /// The sheet's title while it waits for the server and has shown no stage yet.
     package static let confirmItsYouTitle = "Confirm it's you"
 
-    /// The guest page's title.
     package static let guestTitle = "Join as a guest"
     /// The guest page's two sentences.
     package static let guestBody =
         "A guest can read and join rooms that allow guests, without a password. It lives only on this Mac and can't be signed into again once removed."
-    /// The guest page's field.
     package static let guestNamePlaceholder = "Name (optional)"
     /// A server that refuses guests.
     package static func guestsRefused(_ server: String) -> String {
         "\(server) doesn't allow guests."
     }
 
-    /// The device grant page's title.
     package static let deviceGrantTitle = "Sign in with another device"
-    /// The device grant page's body.
     package static let deviceGrantBody = "Scan with a device where you're signed in"
     /// Visible only while a short device sign-in needs scrolling.
     static let deviceGrantScrollHint = "Scroll to see the code and its entry address"
@@ -237,13 +228,10 @@ nonisolated package enum SetupCopy {
     /// The account exists and its store is being written.
     package static let settingUp = "Setting up your account…"
 
-    /// The Create Account page's title.
     package static let createAccountTitle = "Create account"
-    /// The Create Account page's body.
     package static func createAccountBody(_ server: String) -> String {
         "Choose a name and password for your account on \(server)."
     }
-    /// The user name field.
     package static let userNamePlaceholder = "User Name"
     /// The second new-password field.
     package static let verifyPasswordPlaceholder = "Verify Password"
@@ -282,9 +270,7 @@ nonisolated package enum SetupCopy {
 
     /// Forgot Password?'s step 1 title.
     package static let resetTitle = "Reset your password"
-    /// The email field.
     package static let emailAddress = "Email Address"
-    /// The phone field.
     package static let phoneNumber = "Phone Number"
     /// The field taking either.
     package static let emailOrPhone = "Email or Phone Number"
@@ -338,13 +324,9 @@ nonisolated package enum SetupCopy {
     package static func sentLink(_ server: String, to address: String) -> String {
         "If \(server) has an account with \(address), it sent a link there. Open the link, then click Continue."
     }
-    /// The code field.
     package static let codePlaceholder = "Code"
-    /// A wrong code.
     package static let wrongCode = "That code isn't right."
-    /// Resend Code.
     package static let resendCode = "Resend Code"
-    /// Resend Email.
     package static let resendEmail = "Resend Email"
     /// The status line while the code is checked.
     package static let checkingCode = "Checking…"
@@ -399,9 +381,7 @@ nonisolated package enum SetupCopy {
     package static func step(_ number: Int, of count: Int) -> String {
         "Step \(number) of \(count)"
     }
-    /// Verify This Mac's title.
     package static let verifyTitle = "Verify this Mac"
-    /// Verify This Mac's body.
     package static let verifyBody =
         "Confirm it's you so this Mac can read your encrypted messages. If you skip this for now, people whose apps hide messages from unverified devices won't see what you send from this Mac until you verify it."
     /// Verify This Mac's first method.
@@ -445,7 +425,6 @@ nonisolated package enum SetupCopy {
     package static let firstRunSecurityReadFailed = "Couldn’t check this account’s security setup."
     /// The retried security overview is being read.
     package static let firstRunSecurityReading = "Checking this account’s security setup…"
-    /// Get Notified's title.
     package static let notifyTitle = "Get notified"
     /// Get Notified's body.
     package static let notifyBody = "Fabric can notify you about new messages, even when it's closed."
@@ -468,7 +447,6 @@ nonisolated package enum SetupCopy {
     package static let turnOnNotifications = "Turn On Notifications"
     /// The primary action for the Login Items handoff within Get Notified.
     package static let allowBackgroundActivity = "Allow Background Activity"
-    /// Done's title.
     package static let doneTitle = "You're signed in"
     /// Done's body, the Matrix ID emphasised.
     package static func doneBody(_ user: String) -> String {

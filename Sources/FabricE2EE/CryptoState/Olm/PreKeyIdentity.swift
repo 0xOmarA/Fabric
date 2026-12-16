@@ -67,7 +67,6 @@ package struct PreKeyId: Sendable, Hashable, CustomStringConvertible {
 
 /// How many key IDs one generation reserves: 1 to 64 (at most 50 one-time keys plus a fallback key, V7).
 package struct KeyIdCount: Sendable, Hashable {
-    /// The count.
     package let value: Int64
 
     /// The largest reservation.

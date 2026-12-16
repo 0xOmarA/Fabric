@@ -99,10 +99,8 @@ enum MarkBytes {
 struct RoomReconcile {
     /// The candidate outer types, walked one after another through `event_room_type`.
     static let types = ["m.room.encrypted", "m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
-    /// Events per chunk.
     static let eventsPerChunk = 200
 
-    /// The classifier.
     let classifier: SearchClassifier
     /// The clock reading that bounds document timestamps.
     let receiveLimit: ServerInstant

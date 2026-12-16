@@ -67,7 +67,6 @@ package struct KeyTransferTicket: Sendable, Hashable {
     /// A random identity.
     private let id = UUID()
 
-    /// A new ticket.
     init() {}
 }
 
@@ -75,7 +74,6 @@ package struct KeyTransferTicket: Sendable, Hashable {
 package enum KeyTransferStatus<Outcome: Sendable>: Sendable {
     /// Waiting or being worked on.
     case waiting
-    /// Finished with this outcome.
     case finished(Outcome)
     /// No request with this ticket was submitted to this queue.
     case unknown
@@ -83,17 +81,13 @@ package enum KeyTransferStatus<Outcome: Sendable>: Sendable {
 
 /// A finished request.
 package struct KeyTransferCompletion<Outcome: Sendable>: Sendable {
-    /// Its ticket.
     package let ticket: KeyTransferTicket
-    /// Its outcome.
     package let outcome: Outcome
 }
 
 /// One waiting request.
 struct KeyTransferEntry<Request: Sendable>: Sendable {
-    /// Its ticket.
     let ticket: KeyTransferTicket
-    /// The request.
     let request: Request
 }
 
@@ -101,7 +95,6 @@ struct KeyTransferEntry<Request: Sendable>: Sendable {
 private struct KeyTransferState<Request: Sendable, Outcome: Sendable>: Sendable {
     /// Requests not finished yet, oldest first.
     var waiting: [KeyTransferEntry<Request>] = []
-    /// Finished requests' outcomes.
     var finished: [KeyTransferTicket: Outcome] = [:]
 }
 
@@ -109,10 +102,8 @@ private struct KeyTransferState<Request: Sendable, Outcome: Sendable>: Sendable 
 package struct KeyExportRequest: Sendable, CustomReflectable {
     /// The file chosen in the save panel.
     package let destination: URL
-    /// The passphrase.
     package let passphrase: Passphrase
 
-    /// A request from its parts.
     package init(destination: URL, passphrase: Passphrase) {
         self.destination = destination
         self.passphrase = passphrase
@@ -126,10 +117,8 @@ package struct KeyExportRequest: Sendable, CustomReflectable {
 package struct KeyImportRequest: Sendable, CustomReflectable {
     /// The file chosen in the open panel.
     package let source: URL
-    /// The passphrase.
     package let passphrase: Passphrase
 
-    /// A request from its parts.
     package init(source: URL, passphrase: Passphrase) {
         self.source = source
         self.passphrase = passphrase

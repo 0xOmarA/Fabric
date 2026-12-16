@@ -23,7 +23,6 @@ package enum AccessLimits {
     package static let bridgeUnacknowledged = 256 * 1_024
     /// File transfers per connection (7.7).
     package static let fileTransfersPerConnection = FileTransferSlots.perConnection
-    /// File transfers per process.
     package static let fileTransfersPerProcess = FileTransferSlots.perProcess
     /// Bytes of one file read from this Mac (or less when the server's `m.upload.size` is smaller).
     package static let fileTransferBytes = FileIntakeStep.maximumBytes
@@ -39,7 +38,6 @@ package enum AccessLimits {
     package static let waitsPerProcess = 32
     /// Connections in total.
     package static let connections = 32
-    /// Connections per client.
     package static let connectionsPerClient = 8
     /// Unapproved connections in total.
     package static let unapprovedConnections = 4
@@ -50,7 +48,6 @@ package enum AccessLimits {
     package static let unapprovedClients = accessRequests
     /// Subscribed URIs honoured per listen stream (counted in that request alone).
     package static let subscriptionsPerStream = 32
-    /// Listen streams per connection.
     package static let listenStreamsPerConnection = 4
     /// Legacy subscriptions per legacy session.
     package static let legacySubscriptions = 32

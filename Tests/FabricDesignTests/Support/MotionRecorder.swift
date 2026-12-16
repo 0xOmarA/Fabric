@@ -57,7 +57,6 @@ enum MotionRecorder {
 
     /// One animation as the before-and-after comparison sees it.
     private struct Seen: Hashable {
-        /// The layer's name.
         let layer: String
         /// The animation's key.
         let key: String

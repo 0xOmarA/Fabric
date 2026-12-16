@@ -29,7 +29,6 @@ nonisolated package enum ThemeReview: Sendable, Equatable {
 
 /// A theme whose pairs are under their floor, and the nearest colours the person took so far.
 nonisolated package struct ThemeContrastReview: Sendable, Equatable {
-    /// The theme as the file reads.
     package let theme: ImportedTheme
     /// Each role's line in the file.
     package let lines: [ThemeAppearance: [String: Int]]
@@ -164,7 +163,6 @@ package final class ThemeSettingsModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The listed themes.
     private var storedListings: [ThemeListing] = []
-    /// The chosen theme's id.
     private var storedChosen: Int64?
     /// The sheet.
     private var storedReview: ThemeReview?
@@ -176,7 +174,6 @@ package final class ThemeSettingsModel: Observable {
     private var storedWrite: ThemeWriteState = .idle
     /// Identifies the completion that still owns the current write.
     private var writeGeneration = 0
-    /// The actions.
     package let actions: ThemeSettingsActions
 
     /// A model acting through `actions`, listing nothing until the composition shows the stored themes.
@@ -404,12 +401,10 @@ package final class ThemeSettingsModel: Observable {
         registrar.withMutation(of: self, keyPath: \.write) { storedWrite = state }
     }
 
-    /// Shows `review`.
     private func setReview(_ review: ThemeReview?) {
         registrar.withMutation(of: self, keyPath: \.review) { storedReview = review }
     }
 
-    /// Shows `notice`.
     private func setNotice(_ notice: String?) {
         guard notice != storedNotice else {
             return

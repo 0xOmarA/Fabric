@@ -359,6 +359,5 @@ final class PolicySheetMembersWatch {
 /// The offers the Set Policy Server sheet read, by server name, so Use Server saves the key the sheet showed.
 @MainActor
 final class PolicyServerOffers {
-    /// The offers read.
     var byServer: [String: PolicyServerOffer] = [:]
 }

@@ -38,7 +38,6 @@ struct AdminHarness {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
-    /// The inbox.
     let inbox: InboxWriter
     /// The clocks of the pipeline, the importer and every engine.
     let time: ManualTimeSource
@@ -112,7 +111,6 @@ struct AdminHarness {
         await engine.stop()
     }
 
-    /// The header of an intent.
     func intent(_ intent: IntentID) async throws -> IntentLookup<IntentHeader> {
         try await read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }
     }

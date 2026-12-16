@@ -144,7 +144,6 @@ package enum HTTPDate {
         }
     }
 
-    /// The month names HTTP dates use.
     private static let monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 }
 
@@ -156,7 +155,6 @@ private struct DateFields {
     let month: Int
     /// The day of the month as written.
     let day: Int
-    /// The time of day.
     let time: TimeOfDay
 }
 

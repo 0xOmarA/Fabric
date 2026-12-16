@@ -13,7 +13,6 @@ struct GlyphMap {
     /// Each line's UTF-16 range, in line order, for finding the lines a range touches without visiting the others.
     private let ranges: [Range<Int>]
 
-    /// The map of `lines`.
     init(_ lines: [PreparedLine]) {
         self.lines = lines.map { line in
             let runs = CTLineGetGlyphRuns(line.line) as? [CTRun] ?? []
@@ -115,7 +114,6 @@ struct GlyphMap {
 
 /// One line and its glyphs.
 private struct LineGlyphs {
-    /// The line.
     let line: PreparedLine
     /// Its glyphs in run order.
     let extents: [GlyphExtent]
@@ -125,11 +123,9 @@ private struct LineGlyphs {
 
 /// A horizontal piece of a range on one line.
 struct LinePiece {
-    /// The line.
     let line: PreparedLine
     /// The piece's left edge in the text's coordinate space.
     let x: Double
-    /// The piece's width.
     let width: Double
     /// Whether this piece contains a reserved edge of a chip.
     let includesPadding: Bool

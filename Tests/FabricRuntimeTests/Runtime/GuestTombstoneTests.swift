@@ -72,7 +72,6 @@ struct GuestTombstoneTests {
     }
 }
 
-/// The steps of the tombstone test.
 enum GuestTombstoneSteps {
     /// Creates a room as `account` with `body` and returns its ID once the guest's runtime settled.
     static func createRoom(as account: ModelAccount, in world: GuestWorld, _ body: JSONValue) async throws -> RoomId {

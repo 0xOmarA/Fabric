@@ -86,8 +86,6 @@ struct FreshnessBoardSeedTests {
 
 /// What the board read for one account after a report.
 struct BoardReading: Equatable {
-    /// The standing.
     let standing: StreamStanding
-    /// The freshness lists read.
     let freshness: StreamFreshness
 }

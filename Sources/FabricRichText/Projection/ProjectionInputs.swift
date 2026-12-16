@@ -64,7 +64,6 @@ package struct ProjectionVocabulary: Sendable, Hashable {
     /// or announces each as hidden.
     package let spoilers: SpoilerSpeech
 
-    /// A vocabulary.
     package init(spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String, spoilers: SpoilerSpeech = .hidden) {
         self.spoiler = spoiler
         self.hiddenSpoiler = hiddenSpoiler

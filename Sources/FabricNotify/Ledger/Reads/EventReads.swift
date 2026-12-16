@@ -77,11 +77,9 @@ enum EventReads {
 
 /// One stored event's columns.
 struct StoredEvent: Sendable, Equatable, SQLRowDecodable {
-    /// The event.
     let nid: EventNid
     /// Its container room.
     let room: RoomNid
-    /// The sender.
     let sender: UserNid
     /// The envelope type.
     let type: String
@@ -163,9 +161,7 @@ struct EventThreadRow: Sendable, Equatable, SQLRowDecodable {
 
 /// One relation row.
 struct RelationOfEventRow: Sendable, Equatable, SQLRowDecodable {
-    /// The target.
     let target: EventNid
-    /// The relation type.
     let type: RelationType
     /// Whether it counts.
     let validity: RelationValidity

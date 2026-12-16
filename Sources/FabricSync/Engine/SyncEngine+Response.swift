@@ -351,7 +351,6 @@ enum ApplyResult: Sendable {
 private enum IssueEvent: Sendable {
     /// The response arrived.
     case answered(Received<RawResponseBody>)
-    /// The request failed.
     case failed(NetworkFailure)
     /// The byte stream ended.
     case bytesEnded
@@ -363,7 +362,6 @@ private enum IssueEvent: Sendable {
 private enum IssueResult: Sendable {
     /// Answered.
     case received(Received<RawResponseBody>)
-    /// Failed.
     case failed(NetworkFailure)
 }
 

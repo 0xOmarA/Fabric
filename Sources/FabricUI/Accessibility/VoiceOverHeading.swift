@@ -13,7 +13,6 @@ package import AppKit
 /// let heading = VoiceOverGroup(role: VoiceOverHeading.role, label: name, host: self, members: [titleButton])
 /// ```
 nonisolated package enum VoiceOverHeading {
-    /// The heading role.
     package static let role = NSAccessibility.Role(rawValue: "AXHeading")
 }
 

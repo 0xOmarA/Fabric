@@ -50,7 +50,6 @@ struct ClientProfile: Sendable, Hashable, CustomStringConvertible {
 
 /// What a client listens for once connected.
 enum ProfileListening: Sendable, Hashable {
-    /// Nothing.
     case nothing
     /// `notifications/tools/list_changed` only.
     case listChanged

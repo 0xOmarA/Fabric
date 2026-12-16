@@ -198,7 +198,6 @@ package enum ConfirmationRequest: Sendable, Hashable {
     /// The token fallback's answer: the prompt and the token for `confirmation`.
     case issued(ConfirmationPrompt, token: SealedToken)
 
-    /// The prompt.
     package var prompt: ConfirmationPrompt {
         switch self {
         case .asked(let prompt), .issued(let prompt, _): prompt
@@ -259,7 +258,6 @@ package enum PreparationRefusal: String, Sendable, Hashable, CaseIterable {
 package enum AccountUnavailability: String, Sendable, Hashable, CaseIterable {
     /// The sealing key is not available (the Keychain is locked).
     case locked
-    /// The account is signed out.
     case signedOut
     /// The account is being signed out.
     case loggingOut
@@ -283,7 +281,6 @@ package struct FaultReference: Sendable, Hashable {
         return reference
     }
 
-    /// A reference from `random`.
     package init(random: UInt32) {
         let digits = Array("0123456789abcdef")
         text = String((0..<8).reversed().map { digits[Int((random >> (UInt32($0) * 4)) & 0xF)] })
@@ -315,7 +312,6 @@ package struct DomainFailureDeclaration: Sendable, Hashable {
     /// Its cases' registrations, in declaration order.
     package let registrations: [DomainFailureRegistration]
 
-    /// The declaration of `Failure`.
     package init<Failure: ToolDomainFailure>(_ failure: Failure.Type) {
         type = ObjectIdentifier(failure)
         registrations = Failure.allCases.map(\.registration)
@@ -325,14 +321,12 @@ package struct DomainFailureDeclaration: Sendable, Hashable {
 /// One registered failure: a snake_case code no `ToolError` case uses, whether a retry may succeed, and Fabric's
 /// sentence as a `FailureTemplate` whose slots take the user's own identifiers, numbers and gate facts only.
 package struct DomainFailureRegistration: Sendable, Hashable {
-    /// The code.
     package let code: DomainFailureCode
     /// Whether a retry may succeed.
     package let retryable: Bool
     /// The sentence after the code.
     package let template: FailureTemplate
 
-    /// A registration.
     package init(code: DomainFailureCode, retryable: Bool, template: FailureTemplate) {
         self.code = code
         self.retryable = retryable
@@ -342,7 +336,6 @@ package struct DomainFailureRegistration: Sendable, Hashable {
 
 /// A domain failure's code, written as a literal in the tool's file and checked by the catalog.
 package struct DomainFailureCode: Sendable, Hashable, ExpressibleByStringLiteral {
-    /// The code.
     package let rawValue: String
 
     /// A code from a literal.
@@ -425,7 +418,6 @@ package struct FailureTemplate: Sendable, Hashable, ExpressibleByStringInterpola
             }
         }
 
-        /// A slot.
         package mutating func appendInterpolation(_ slot: FailureSlot) {
             parts.append(.slot(slot))
         }
@@ -436,7 +428,6 @@ package struct FailureTemplate: Sendable, Hashable, ExpressibleByStringInterpola
 package enum FailureSlot: Sendable, Hashable, CaseIterable {
     /// The user's own account the call acted under.
     case account
-    /// A number.
     case number
     /// A gate fact in the shared vocabulary.
     case fact
@@ -446,11 +437,8 @@ package enum FailureSlot: Sendable, Hashable, CaseIterable {
 /// person's user ID, a room or event ID, another server's name, an alias or a labelled identifier does not compile into
 /// a sentence (4.9, AA-T20).
 package struct FailureValues: Sendable, Hashable {
-    /// The user's own account.
     package let account: OwnIdentifier?
-    /// A number.
     package let number: Int64?
-    /// A gate fact.
     package let fact: GateFact?
 
     /// Values for the slots a sentence uses.

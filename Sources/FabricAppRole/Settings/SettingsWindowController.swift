@@ -30,7 +30,6 @@ package import FabricUI
 package final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// The settings model: the chosen row and whether the window is open.
     package let model: SettingsModel
-    /// Builds the panes.
     package let panes: SettingsPanes
     /// The window's two columns.
     package let columns: SettingsColumnsController
@@ -315,7 +314,6 @@ package final class SettingsPanes {
         return made
     }
 
-    /// The agents pane.
     package var agents: AgentsPaneModel {
         if let builtAgents {
             return builtAgents
@@ -1460,7 +1458,6 @@ package final class SettingsPanes {
 /// Where an account's Settings panes stand (3.24): its models once its session is open; opening while the session a
 /// pane asked for opens; unavailable when it could not be opened.
 package enum SettingsAccountPaneState {
-    /// The account's models.
     case ready(SettingsAccountModels)
     /// Its session is being opened.
     case opening

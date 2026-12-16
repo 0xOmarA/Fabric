@@ -141,7 +141,6 @@ enum PowerRowVersion: Sendable, Equatable {
 
 /// A stored event's bytes (its redacted form once redacted).
 struct StoredEventBytes: Sendable, Equatable {
-    /// The bytes.
     let bytes: [UInt8]
 
     /// The parsed event; bytes the store wrote but that no longer parse are store damage (DC 2.2).
@@ -158,7 +157,6 @@ struct StoredEventBytes: Sendable, Equatable {
 struct PowerCreation: Sendable {
     /// The version's rules.
     let rules: RoomVersionRules
-    /// The creators.
     let creators: RoomCreators
 
     /// The creation `row` states, or why it does not read: no create event yet, an invalid one, or a version this
@@ -183,7 +181,6 @@ struct PowerCreation: Sendable {
 
 /// A create event's reading.
 enum PowerCreationReading: Sendable {
-    /// The creation.
     case read(PowerCreation)
     /// Not known, for this reason.
     case unknown(UnknownReason)

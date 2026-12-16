@@ -108,7 +108,6 @@ package enum DeviceBootstrap {
 /// wired by FabricRuntime: FabricE2EE's key upload, identity gate, cross-signing and backup items, FabricAccount's
 /// retired-session item.
 package protocol BootstrapItemDriver: Sendable {
-    /// The item.
     var item: BootstrapItem { get }
     /// Whether the item's "done when" condition holds in the store now.
     func condition(in txn: borrowing WriteTransaction) throws(StoreFailure) -> BootstrapCondition
@@ -134,7 +133,6 @@ package enum BootstrapStart: Sendable, Equatable {
 
 /// The drivers one account's runtime registered, at most one per item.
 package struct BootstrapDrivers: Sendable {
-    /// The drivers by item.
     private let drivers: [BootstrapItem: any BootstrapItemDriver]
 
     /// Drivers by their items; a later driver for the same item replaces an earlier one.
@@ -162,9 +160,7 @@ package struct BootstrapChecklist: Sendable, Equatable {
 
 /// Where one item stands.
 package enum BootstrapStanding: Sendable, Equatable {
-    /// Done.
     case done
-    /// The user declined it.
     case declined
     /// This intent is driving it.
     case inProgress(IntentID)
@@ -176,9 +172,7 @@ package enum BootstrapStanding: Sendable, Equatable {
 
 /// One stored item.
 package struct BootstrapRow: SQLRowDecodable, Sendable, Equatable {
-    /// The item.
     package let item: BootstrapItem
-    /// Its state.
     package let state: BootstrapState
     /// The intent recorded as driving it.
     package let work: BootstrapWork

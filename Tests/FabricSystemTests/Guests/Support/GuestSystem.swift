@@ -17,7 +17,6 @@ import Foundation
 /// }
 /// ```
 struct GuestSystem: Sendable {
-    /// The rig.
     let rig: ProcessRig
     /// tuwunel's operator, whose token the upgrade emulation sets the password with (EI T8).
     let operatorAccount: TestAccount
@@ -164,13 +163,9 @@ struct SystemGuest: Sendable {
 
 /// One registry row: key, user, device, stage, access and the guest it replaces.
 struct GuestRegistryRow: Sendable, Equatable, CustomStringConvertible {
-    /// The account.
     let account: AccountKey
-    /// The user.
     let user: UserId
-    /// The device.
     let device: DeviceId
-    /// The stage.
     let stage: RegistryStage
     /// `account.access`: 1 member, 2 guest.
     let access: Int64

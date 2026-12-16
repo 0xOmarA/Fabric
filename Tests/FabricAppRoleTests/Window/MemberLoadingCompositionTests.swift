@@ -181,7 +181,6 @@ private enum LoadingProbe: StoreQuery {
     /// The value.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .budget: "SELECT budget_bytes FROM compaction_state WHERE id = 1"

@@ -42,7 +42,6 @@ package struct UploadSignaturesKind: ReplayableIntentKind {
     /// Read-backs that may miss before the flow fails.
     static let missLimit = 3
 
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
@@ -69,7 +68,6 @@ package struct UploadSignaturesKind: ReplayableIntentKind {
         }
     }
 
-    /// The signature lane.
     package func lane(for payload: UploadSignaturesPayload) -> Lane {
         .serial(.signatureUploads)
     }

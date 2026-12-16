@@ -9,7 +9,6 @@ import Testing
 /// ES-B17's gating half (owner decision 18): call setup waits on no timer and asks for no TURN credentials on its
 /// critical path. The wall-clock p95 of a real setup against the aiortc peer is a report (`CallSetupReportTests`).
 @Suite struct CallSetupSignallingTests {
-    /// The room of the call.
     private let room = TestIDs.room("setup")
 
     /// An outgoing video call whose host candidates are gathered at once goes from `startCall` to connected with the

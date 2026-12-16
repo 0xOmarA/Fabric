@@ -14,13 +14,11 @@ enum GetMyProfile: QueryTool {
         /// The account; optional with one granted account.
         let account: AccountRef?
 
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 
     /// The profile.
     struct Output: ToolOutput {
-        /// The account's user ID.
         let userID: UserId
         /// Its display name, when it has one.
         let displayName: UntrustedText?
@@ -35,7 +33,6 @@ enum GetMyProfile: QueryTool {
         /// Whether the name came from the server or from the stored rooms.
         let source: ProfileSource
 
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(userID:displayName:deviceID:homeserver:displayNameEditable:editableFact:source:),
             Field("user_id", \.userID, doc: "The account's Matrix ID."),
@@ -49,7 +46,6 @@ enum GetMyProfile: QueryTool {
 
     /// The wire name.
     static let name: ToolName = "get_my_profile"
-    /// The title.
     static let title: StaticString = "Get My Profile"
     /// What the model reads.
     static let description: ToolDescription =
@@ -58,9 +54,7 @@ enum GetMyProfile: QueryTool {
     static let scope = ScopeRule<Input>.read
     /// Reads the profile from the server.
     static let effect = ToolEffect.reads
-    /// A homeserver read.
     static let rate = AccessRateClass.homeserverRead
-    /// A homeserver read.
     static let latency = LatencyClass.homeserverRead
 
     /// The server's profile, or the stored name when the server does not answer.

@@ -13,10 +13,8 @@ struct TimerFrameSourceTests {
         /// The frames it ran in.
         private(set) var ticks: [FrameTick] = []
 
-        /// A client.
         init() {}
 
-        /// Records the frame.
         func frame(_ tick: FrameTick) {
             ticks.append(tick)
         }

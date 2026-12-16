@@ -29,7 +29,6 @@ internal import os
 /// SettingsPaneBody.devices(settings.sessions, open: open)
 /// ```
 package final class AccountSettings {
-    /// The account's surface.
     private let surface: AccountSurface
     /// The process parts the panes read and write.
     private let context: SettingsContext
@@ -122,7 +121,6 @@ package final class AccountSettings {
         }
     }
 
-    /// This device.
     private var device: OwnDevice {
         OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
     }
@@ -620,7 +618,6 @@ nonisolated package struct AccountSettingsStatistics: Sendable, Equatable {
 nonisolated private final class WakeStream: Sendable {
     /// The wakeups.
     let stream: TrackedStream<Void>
-    /// Their continuation.
     private let continuation: TrackedStream<Void>.Continuation
 
     /// An empty stream.
@@ -642,7 +639,6 @@ package enum NotificationsPane {
     case notStarted
     /// The account's notification facts are being read for the first time.
     case loading
-    /// The pane's model.
     case ready(NotificationSettingsModel)
     /// The account's store could not be read.
     case unreadable(StoreUnavailability)

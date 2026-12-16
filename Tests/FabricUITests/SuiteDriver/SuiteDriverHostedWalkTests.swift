@@ -59,6 +59,5 @@ struct SuiteDriverHostedWalkTests {
 /// The selection the hosted row writes.
 @MainActor
 private final class Chosen {
-    /// The chosen item's index.
     var index = 0
 }

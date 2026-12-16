@@ -24,7 +24,6 @@ package enum HomeserverKind: String, CaseIterable, Sendable, Hashable, CustomStr
 package struct SynapseOptions: Sendable, Hashable {
     /// The server name, the part after `:` of every user ID.
     package var serverName: String
-    /// Whether presence is on.
     package var presence: SynapsePresence
     /// Whether the rate limits are raised out of the way or Synapse's own.
     package var rateLimits: SynapseRateLimits
@@ -213,7 +212,6 @@ package struct OIDCProvider: Sendable, Hashable {
     package var name: String
     /// The brand `/login` names (`idp_brand`), such as `google`; none when `nil`.
     package var brand: String?
-    /// The issuer.
     package var issuer: URL
     /// The client ID Synapse is registered with at the provider.
     package var clientID: String

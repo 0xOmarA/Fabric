@@ -20,11 +20,9 @@ struct CoordinatorFixture: Sendable {
     let transport: ScriptedTransport
     /// The clocks and the activity every call of the test is counted in.
     let time: ManualTimeSource
-    /// The credentials.
     let credentials: ScriptedCredentials
     /// The account every account-scoped request uses.
     let account: AccountKey
-    /// Its homeserver.
     let homeserver: HomeserverURL
     /// The census the coordinator counts in, over the time source's activity (backbone 6.4).
     let census: ResourceCensus
@@ -56,7 +54,6 @@ struct CoordinatorFixture: Sendable {
                 spill: spill, census: census))
     }
 
-    /// The account scope.
     var scope: RequestScope { .account(account) }
 
     /// Starts `operation` as a tracked task, so `settle()` waits until it reaches its next wait.
@@ -90,10 +87,8 @@ struct CoordinatorFixture: Sendable {
 
 /// Accounts with fixed homeservers.
 struct FixedAccounts: AccountEndpoints {
-    /// The homeservers.
     let homeservers: [AccountKey: HomeserverURL]
 
-    /// The account's homeserver.
     func homeserver(of account: AccountKey) async -> HomeserverLookup {
         homeservers[account].map(HomeserverLookup.found) ?? .notRegistered
     }
@@ -146,7 +141,6 @@ final class ScriptedRegistry: AccountEndpoints, Sendable {
 final class ScriptedCredentials: CredentialSource, Sendable {
     /// What a new subscription receives first.
     private let subscription: SubscriptionStart
-    /// The state.
     private let state = Mutex(CredentialLog())
 
     /// Credentials with the token `token-0` at the initial generation, whose subscriptions start as
@@ -241,7 +235,6 @@ private struct CredentialLog {
     var recoveries: [CredentialRecovery] = []
     /// Rejections seen.
     var rejections: [TokenRejection] = []
-    /// Generation subscribers.
     var subscribers: [TrackedStream<CredentialGeneration>.Continuation] = []
     /// Calls of `generationChanges(_:)`.
     var subscriptions = 0

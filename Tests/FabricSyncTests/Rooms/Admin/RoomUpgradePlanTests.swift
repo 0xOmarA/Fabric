@@ -12,7 +12,6 @@ import Testing
 /// refuses an unlisted, an equal or older target and a user below the tombstone's level before anything is queued.
 @Suite(.scratchDirectory)
 struct RoomUpgradePlanTests {
-    /// The room.
     static let room = try! RoomId("!plan:example.org")
     /// The account, the upgrader.
     static let me = UpgradeRooms.me

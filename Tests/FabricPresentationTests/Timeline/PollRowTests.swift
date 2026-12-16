@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct PollRowTests {
-    /// The room.
     static let room = try! RoomId("!polls:example.org")
 
     /// An unstable start by Bob asking `question` with answers `tue` and `wed` worded `answers`, as content JSON.

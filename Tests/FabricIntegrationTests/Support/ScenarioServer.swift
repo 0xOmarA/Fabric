@@ -272,7 +272,6 @@ enum ScenarioServerFailure: Error, Equatable {
 final class NetworkFeed: Sendable {
     /// What the coordinator's `follow` reads.
     let observations: FeedObservations
-    /// Feeds `observations`.
     private let continuation: TrackedStream<NetworkObservation>.Continuation
     /// The observations sent so far.
     private let sent = Mutex(0)
@@ -308,7 +307,6 @@ struct FeedObservations: AsyncSequence, Sendable {
     /// Reading never fails.
     typealias Failure = Never
 
-    /// The stream of observations.
     let base: TrackedStream<NetworkObservation>
     /// How many times the reader asked.
     let asks: CountWaiters
@@ -320,7 +318,6 @@ struct FeedObservations: AsyncSequence, Sendable {
 
     /// Reads `base`, counting each ask.
     struct Iterator: AsyncIteratorProtocol {
-        /// The stream's iterator.
         var base: TrackedStream<NetworkObservation>.Iterator
         /// Where asks are counted.
         let asks: CountWaiters

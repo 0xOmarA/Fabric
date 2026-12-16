@@ -62,7 +62,6 @@ struct MatchPlanTests {
         TermAlternative(token: IndexToken(position: 0, mark: mark, text: text), beginning: beginning, grade: grade)
     }
 
-    /// A word token.
     private static func word(_ position: Int32, _ text: String) -> IndexToken {
         IndexToken(position: position, mark: .word, text: text)
     }

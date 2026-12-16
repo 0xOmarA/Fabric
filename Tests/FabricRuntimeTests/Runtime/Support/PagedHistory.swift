@@ -12,10 +12,8 @@ import Synchronization
 /// A shared-history room Alice and Bob joined, one message of Alice's at the live end after a limited sync (so a gap
 /// lies before it), and the page that fills the gap: Bob's message encrypted by a Megolm session Alice never received.
 struct PagedHistory: Sendable {
-    /// Bob.
     static let bob = try! UserId("@bob:fabric.test")
 
-    /// The room.
     let room: RoomId
     /// The account's user.
     let owner: UserId
@@ -175,7 +173,6 @@ enum PagedHistoryError: Error {
 /// else, or hands it to the server `forward(to:)` names (a runtime's silent homeserver, which holds its sync and other
 /// requests unanswered).
 final class PagedHistoryServer: RequestSender {
-    /// The page.
     private let page: JSONValue
     /// The `limit` of the `/messages` requests answered; any when absent. Another request is handled as any other.
     private let answeredLimit: Int64?

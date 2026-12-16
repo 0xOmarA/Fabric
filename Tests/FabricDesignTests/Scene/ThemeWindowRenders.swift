@@ -282,9 +282,7 @@ struct ThemeWindowRendersChild {
 
 /// What the theme renders produced.
 struct ThemeWindowRun {
-    /// Aubergine's renders by state.
     let aubergine: [String: RenderOutput]
-    /// Harbour's renders by state.
     let harbour: [String: RenderOutput]
     /// Harbour in light after Increase Contrast was turned off.
     let harbourAgain: RenderOutput

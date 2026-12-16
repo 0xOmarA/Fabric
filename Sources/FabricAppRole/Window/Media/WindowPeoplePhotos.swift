@@ -95,7 +95,6 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
 
 /// One picture subscription of the window: the source it went to and that source's token.
 private struct IssuedPhoto {
-    /// The source.
     let source: any RoomAvatarImages
     /// Cancellation of this account's exact request.
     let cancel: () -> Void

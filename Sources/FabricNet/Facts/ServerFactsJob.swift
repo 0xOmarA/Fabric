@@ -251,6 +251,5 @@ package enum FactsChange: Sendable, Equatable {
 enum FactFetch<Value: Sendable>: Sendable {
     /// The server answered with the value.
     case fetched(Value)
-    /// The read failed.
     case failed(NetworkFailure)
 }

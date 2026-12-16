@@ -28,10 +28,6 @@ internal import FabricWork
 /// than by subtracting the events it covers (the subtraction of DC 11.4 needs the old position). Apart from that
 /// walk a recount reads point lookups and, for an own join no unsigned field classifies, the user's own member events
 /// (`JoinTerm`), so its cost never grows with the rest of the room's history.
-///
-/// ```swift
-/// let registry = try ProjectionRegistry([RelationsIndex(...), UnreadCounts(account: account, plaintext: payloads)])
-/// ```
 package struct UnreadCounts: Projection {
     /// `UnreadCounts`.
     package static let name = ProjectionName("UnreadCounts")
@@ -197,7 +193,6 @@ package struct UnreadAuditRows: Sendable, Hashable {
 
 /// Writes the rows of one room, marking `unreadCounts` at the room for each write.
 struct UnreadRowWriter {
-    /// The room.
     let room: RoomId
     /// Its integer.
     let nid: RoomNid
@@ -216,7 +211,6 @@ struct UnreadRowWriter {
             effect: effect)
     }
 
-    /// Deletes the row of `scope`.
     func delete(_ scope: UnreadScope, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(UnreadRowSQL.deleteScope, Parameters(nid, scope.code, scope.rootValue), effect: effect)
     }

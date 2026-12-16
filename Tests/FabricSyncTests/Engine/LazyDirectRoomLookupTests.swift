@@ -33,7 +33,6 @@ struct LazyDirectRoomLookupTests {
         #expect(found == .none)
     }
 
-    /// The direct room.
     private static let room = "!lazy-dm:example.org"
     /// The other user.
     private static let bob = try! UserId("@bob:example.org")

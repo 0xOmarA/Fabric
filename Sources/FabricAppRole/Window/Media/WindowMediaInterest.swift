@@ -85,9 +85,7 @@ package final class WindowMediaInterest: MediaInterestSource {
 
 /// One interest of the window: the source it went to and that source's token.
 private struct IssuedInterest {
-    /// The source.
     let source: any MediaInterestSource
-    /// Its token.
     let token: MediaInterestToken
 }
 

@@ -404,7 +404,6 @@ struct DraftConversationRouteTests {
         try? JSONDocument.parse(request.body).root
     }
 
-    /// Chooses `person` by `route` in `open`'s window.
     private static func choose(_ person: UserId, by route: Route, in open: OpenWindow) async throws {
         let window = open.window
         switch route {

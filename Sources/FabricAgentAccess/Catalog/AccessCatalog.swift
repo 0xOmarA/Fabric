@@ -270,7 +270,6 @@ package enum AccessCatalogEntry: Sendable {
     /// A resource, erased once at build.
     case resource(AnyAccessResource)
 
-    /// An event kind's entry.
     package static func eventKind<Kind: AccessEventKind>(_ kind: Kind.Type) -> AccessCatalogEntry {
         .eventKind(AnyEventKind(kind))
     }
@@ -280,17 +279,14 @@ package enum AccessCatalogEntry: Sendable {
         .resource(AnyAccessResource(resource))
     }
 
-    /// A query tool's entry.
     package static func tool<Tool: QueryTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
         .tool(AnyAccessTool(query: tool))
     }
 
-    /// A paged tool's entry.
     package static func tool<Tool: PagedTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
         .tool(AnyAccessTool(paged: tool))
     }
 
-    /// A command tool's entry.
     package static func tool<Tool: CommandTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
         .tool(AnyAccessTool(command: tool))
     }

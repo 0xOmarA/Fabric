@@ -23,7 +23,6 @@ package struct ChannelRepair: Sendable {
     /// The least homeserver time between two repairs of one peer (S10).
     package static let interval = Duration.seconds(3_600)
 
-    /// Creates the repair intents.
     private let creator: IntentCreator
 
     /// Repair creating intents through `creator`, whose registry holds `RepairChannelKind`.
@@ -158,7 +157,6 @@ package struct RepairRecord: Sendable, Equatable {
     /// Whether it is still running.
     package let inFlight: RepairActivity
 
-    /// A record from its parts.
     package init(lastRepairAt: ServerInstant, inFlight: RepairActivity) {
         self.lastRepairAt = lastRepairAt
         self.inFlight = inFlight
@@ -241,7 +239,6 @@ private let shareReset: some StoreStatement<Parameters<UserNid, String>> = E2EEM
 private struct ResetSessionRow: SQLRowDecodable, Sendable {
     /// `session_id`.
     let session: String
-    /// The room's ID.
     let room: String
 
     /// Decodes `session_id, room_id`.

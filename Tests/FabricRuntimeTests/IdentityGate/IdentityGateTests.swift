@@ -370,9 +370,7 @@ struct IdentityGateObserverTests {
 enum ScriptedGateAnswer: Sendable {
     /// The read fails (the store is busy).
     case fails
-    /// The gate is pending.
     case pending
-    /// The gate is confirmed.
     case confirmed
 }
 

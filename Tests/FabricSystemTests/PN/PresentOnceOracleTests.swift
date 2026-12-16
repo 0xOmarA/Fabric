@@ -56,7 +56,6 @@ struct PresentOnceOracleTests {
         #expect(!once)
     }
 
-    /// A single alerting add is one presentation.
     @Test func singleAddIsOnePresentation() throws {
         let adds = try OracleJournal.adds([OracleJournal.request(sender: "bob", alerting: true)])
 

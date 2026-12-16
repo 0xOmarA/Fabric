@@ -5,10 +5,6 @@ package import AppKit
 /// the pane's tone, so a system push button never draws dark titles on the dark pane. With [D43] the pane is dark in
 /// both modes, so they take Dark Aqua in light as well; the pane's own views never take a forced appearance, so list
 /// roles keep resolving with the window's appearance.
-///
-/// ```swift
-/// button.appearance = PaneTone.listPane(in: appearance).controlAppearance(contrast: appearance)
-/// ```
 nonisolated package enum PaneTone: Sendable, Hashable {
     /// The pane is dark: its controls take Dark Aqua.
     case dark

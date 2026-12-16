@@ -19,7 +19,6 @@ import Testing
 struct PictureKeepingTests {
     /// A person's picture, as a conversation shows it (36 pt at 2x) and as their profile card shows it (72 pt at 2x).
     static let person = try! MxcUri("mxc://example.org/alice-face")
-    /// A picture in a message.
     static let picture = try! MxcUri("mxc://example.org/beach")
 
     /// Panel-sized pictures (512 × 512, about 1 MiB each) of more people than the 32 MiB cap holds come in: what is kept
@@ -198,9 +197,7 @@ struct PictureRig {
     let time: ManualTimeSource
     /// The server.
     let transfers: RecordingPictureServer
-    /// The repository.
     let repository: MediaRepository
-    /// Its loop.
     let loop: Task<Void, Never>
 
     /// A rig whose cache lives under `root` (a new folder unless a relaunch names the earlier one).

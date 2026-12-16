@@ -59,7 +59,6 @@ package enum NotificationSubject: Sendable, Hashable {
     case ring(room: RoomNid, invite: EventNid)
     /// The missed call after a ring of `invite`.
     case missedCall(room: RoomNid, invite: EventNid)
-    /// A room's summary generation.
     case summary(room: RoomNid, generation: Int64)
     /// An alert generation of the alert with this key digest.
     case alert(AlertKind, digest: AlertKeyDigest, generation: Int64)
@@ -103,7 +102,6 @@ package enum NotificationSubject: Sendable, Hashable {
         }
     }
 
-    /// An event nid from its value.
     private static func event(_ value: Int64) throws(NotificationIdentifierError) -> EventNid {
         do {
             return try EventNid(value)
@@ -112,7 +110,6 @@ package enum NotificationSubject: Sendable, Hashable {
         }
     }
 
-    /// The kind letter of an alert.
     private static func letter(of kind: AlertKind) -> String {
         switch kind {
         case .verificationRequest: "v"
@@ -124,11 +121,8 @@ package enum NotificationSubject: Sendable, Hashable {
 
 /// The parsed parts of an identifier.
 package struct NotificationIdentifierParts: Sendable, Hashable {
-    /// The account.
     package let account: AccountKey
-    /// The store tag.
     package let storeTag: StoreTag
-    /// The subject.
     package let subject: NotificationSubject
 }
 

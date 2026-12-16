@@ -173,11 +173,9 @@ import UniformTypeIdentifiers
 struct MediaRun {
     /// The fixture's file.
     let source: URL
-    /// The staging folder.
     let staging: AccountFolder
     /// The temporary plaintext area.
     let temporary: TemporaryPlaintextArea
-    /// The preparer.
     let preparer: MediaPreparer
 
     /// A run of `sample` whose preparer is offered the exports `ways` returns.
@@ -247,7 +245,6 @@ extension MediaPlan {
 struct RefusalCase: Sendable, CustomTestStringConvertible {
     /// The fixture.
     let sample: MediaLocationCase
-    /// The refusal.
     let refusal: MediaPreparationFailure
 
     var testDescription: String { "\(sample)" }
@@ -290,7 +287,6 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     /// The cases with a planted location.
     static let allCases: [MediaLocationCase] = [.quickTimeVideo, .mpeg4Video, .voiceMemo]
 
-    /// Its name as the user's file.
     var fileName: String {
         switch self {
         case .quickTimeVideo, .cleanMovie, .telemetryVideo, .subtitledVideo, .chapteredVideo: "clip.mov"

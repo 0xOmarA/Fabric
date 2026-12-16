@@ -68,7 +68,6 @@ final class HostAccessServing: Sendable {
 
 /// What `HostAccessServing` holds.
 private struct ServingState {
-    /// The attached service's parts.
     var attached: AttachedService?
     /// The server's reads at the last `accessWork`.
     var lastAccess = AccessWorkReading.zero
@@ -82,7 +81,6 @@ private struct AttachedService {
     let work: AccessWork
     /// The relays' stats and reads.
     let transfers: BridgeTransferDirectory
-    /// The command kinds.
     let kinds: RegisteredKinds
 }
 

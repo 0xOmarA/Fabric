@@ -9,7 +9,6 @@ package struct SearchSuggestedWord: Sendable, Hashable {
     /// Its edit distance from the typed word. An adjacent swap counts as one edit.
     package let distance: Int
 
-    /// A suggestion from its parts.
     package init(word: UserText, messages: Int, distance: Int) {
         self.word = word
         self.messages = messages
@@ -29,16 +28,12 @@ package enum SearchUnsupported: Sendable, Hashable, CaseIterable {
     case hasPoll
     /// `has:location`.
     case hasLocation
-    /// A reaction with a given emoji.
     case emojiReaction
     /// `type:`.
     case typeFilter
-    /// An exclusion inside an `OR`.
     case exclusionInsideOr
-    /// A date inside an `OR`.
     case dateInsideOr
     /// A query of exclusions or dates only, with nothing to match.
     case nothingToMatch
-    /// An excluded date range.
     case excludedDateRange
 }

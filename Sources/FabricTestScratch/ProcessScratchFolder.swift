@@ -20,7 +20,6 @@ package final class ProcessScratchFolder: Sendable {
     package let root: URL
     /// The entry name shared by the folder and its lock file, `<pid>-<random>`.
     package let name: String
-    /// The process's folder.
     package let folder: URL
     /// The lock file held for the life of the process.
     package let lockFile: URL

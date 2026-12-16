@@ -23,7 +23,6 @@ internal import os
 package final class PersonProfileWatch {
     /// The listener and the reads.
     private let tasks: ModelTasks
-    /// The person.
     private let user: UserId
     /// The conversation whose member event names them first, if any.
     private let room: RoomId?
@@ -134,7 +133,6 @@ package final class PersonProfileWatch {
 package struct PersonProfileReads: Equatable {
     /// Reads for a change of the person's stored name or photo.
     package var memberChanges = 0
-    /// Reads for an activation.
     package var activations = 0
     /// Activations too soon after a read, which read nothing.
     package var activationsTooSoon = 0

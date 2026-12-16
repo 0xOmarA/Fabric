@@ -105,7 +105,6 @@ package enum PinnedPatch: Sendable, Hashable, JSONCodable {
 package enum PinPosition: Sendable, Hashable, JSONCodable {
     /// Right before another pinned event; a target that is no longer pinned fails the precondition.
     case before(EventId)
-    /// At the end.
     case end
 
     /// Decodes `["before", event]` or `["end"]`.
@@ -130,7 +129,6 @@ package enum PinPosition: Sendable, Hashable, JSONCodable {
 /// An edit of `m.room.server_acl` (DC 13.3): one pattern of one list, the touched list de-duplicated by exact
 /// string, or `allow_ip_literals` with both lists untouched.
 package enum ServerACLPatch: Sendable, Hashable, JSONCodable {
-    /// Adds a pattern to `list`.
     case add(ACLList, ACLPattern)
     /// Removes every copy of a pattern from `list`.
     case remove(ACLList, ACLPattern)
@@ -414,7 +412,6 @@ package enum TopicPatch: Sendable, Hashable, JSONCodable {
 package enum TagPatch: Sendable, Hashable, JSONCodable {
     /// Tags the room, with an order or none; the tag's unknown keys are kept.
     case add(TagName, TagOrder?)
-    /// Removes the tag.
     case remove(TagName)
 
     /// Decodes `["add", tag, order | null]` or `["remove", tag]`.

@@ -131,7 +131,6 @@ package struct CannedRoute: Sendable, Equatable {
         self.response = response
     }
 
-    /// Whether the route answers `request`.
     func answers(_ request: CannedRequest) -> Bool {
         (method.map { $0.rawValue == request.method } ?? true) && path == request.path
             && query.allSatisfy { request.query[$0.key] == $0.value }
@@ -143,15 +142,12 @@ package struct CannedResponse: Sendable, Equatable {
     /// The `Date` an answer carries when its headers name none, so a profile that shifts it rewrites a known value.
     package static let fixedDate = "Thu, 01 Jan 2026 00:00:00 GMT"
 
-    /// The status code.
     package let status: Int
     /// Headers besides `Content-Length` and `Connection`. A `Date` among them, in any letter case, is sent as written
     /// instead of `fixedDate`: servers name it as they like (tuwunel sends `date`), and the proxy must find it either way.
     package let headers: [String: String]
-    /// The body.
     package let body: [UInt8]
 
-    /// An answer with these parts.
     package init(status: Int, headers: [String: String] = [:], body: [UInt8] = []) {
         self.status = status
         self.headers = headers
@@ -193,7 +189,6 @@ package struct CannedRequest: Sendable, Equatable {
     package let query: [String: String]
     /// The headers, names in lowercase.
     package let headers: [String: String]
-    /// The body.
     package let body: [UInt8]
 }
 
@@ -317,14 +312,12 @@ private final class CannedLedger: Sendable {
 
 /// One connection: it reads one request, answers it and closes.
 private final class CannedExchange: Sendable {
-    /// The connection.
     private let connection: NWConnection
     /// Where the request is logged and its answer found.
     private let ledger: CannedLedger
     /// The bytes received so far.
     private let received = Mutex<[UInt8]>([])
 
-    /// An exchange on `connection`.
     init(connection: NWConnection, ledger: CannedLedger) {
         self.connection = connection
         self.ledger = ledger
@@ -398,7 +391,6 @@ private enum CannedParser {
         case malformed
     }
 
-    /// The end of the head.
     private static let headEnd: [UInt8] = Array("\r\n\r\n".utf8)
 
     /// Parses `bytes`.

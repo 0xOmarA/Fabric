@@ -65,7 +65,6 @@ package protocol HiddenLinkPreviewStore: AnyObject {
 
 /// Hidden previews' keys in memory, for tests and windows without preferences.
 package final class MemoryHiddenLinkPreviewStore: HiddenLinkPreviewStore {
-    /// The keys.
     package var hiddenLinkPreviewKeys: [String] = []
 
     /// An empty store.

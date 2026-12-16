@@ -68,7 +68,6 @@ extension FixtureCompareCommand: RegisteredCommandPayload {
 
     /// A plan, a step or a raised submission.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// It cannot fail on its own.
     package static let failureReasons: [KindFailureReason] = []
@@ -118,7 +117,6 @@ extension FixtureCompareCommand: RegisteredCommandPayload {
 
 /// The intent's payload: nothing beyond its step.
 struct FixtureCompareState: IntentPayload {
-    /// A state.
     init() {}
 
     /// Decodes `{}`.
@@ -153,7 +151,6 @@ struct FixtureCompareKind: IndependentIntentKind {
     static let profile = RetryProfile.userVisible
     /// Starts holding.
     static let initialStep = FixtureComparePhase.hold
-    /// It parks for the user.
     static let userParking = UserParking.mayPark
 
     /// The account's clocks.
@@ -225,10 +222,8 @@ struct FixtureCompareKind: IndependentIntentKind {
 
 /// Imports a `fixture.access.compare` command as one intent of its kind.
 struct FixtureCompareHandler: CommandHandler {
-    /// The command.
     typealias Payload = FixtureCompareCommand
 
-    /// Creates the intent.
     let creator: IntentCreator
 
     /// One intent.

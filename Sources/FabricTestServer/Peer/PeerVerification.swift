@@ -30,7 +30,6 @@ import FabricJSON
 extension InProcessPeer {
     /// The event type prefix of the verification framework.
     static let verificationPrefix = "m.key.verification."
-    /// The method name of SAS.
     static let sasMethod = "m.sas.v1"
     /// The key agreement protocol the peer runs.
     static let keyAgreement = "curve25519-hkdf-sha256"
@@ -510,7 +509,6 @@ package struct PeerSasCancellation: Sendable, Equatable {
 
 /// One side of a peer's verification flow.
 package enum PeerSasSide: Sendable, Equatable {
-    /// The peer.
     case peer
     /// The other device.
     case other
@@ -572,7 +570,6 @@ struct PeerSasFlow: Sendable {
     /// Where it stands.
     var stage: PeerSasStage
 
-    /// The flow as a test reads it.
     var summary: PeerVerification {
         PeerVerification(id: id, otherUser: otherUser, otherDevice: otherDevice, phase: stage.phase)
     }
@@ -602,7 +599,6 @@ enum PeerSasStage: Sendable {
     case awaitingDone(PeerSasVerified)
     /// Both sent `done`.
     case verified(PeerSasVerified)
-    /// Cancelled.
     case cancelled(PeerSasCancellation)
 
     /// Whether the flow ended, verified or cancelled: a message after the end is ignored, not handled.
@@ -614,7 +610,6 @@ enum PeerSasStage: Sendable {
         }
     }
 
-    /// The phase a test reads.
     var phase: PeerSasPhase {
         switch self {
         case .requestSent: .requested
@@ -675,6 +670,5 @@ struct PeerSasSession: Sendable {
     let agreement: PeerSasAgreement
     /// The shared secret.
     let secret: SasSharedSecret
-    /// The codes.
     let codes: PeerSasCodes
 }

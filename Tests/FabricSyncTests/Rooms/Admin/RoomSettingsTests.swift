@@ -317,14 +317,11 @@ struct RoomSettingsTests {
 
 /// One glob matching case.
 private struct GlobCase {
-    /// The pattern.
     let pattern: String
-    /// The text.
     let text: String
     /// Whether the pattern matches it.
     let expected: Bool
 
-    /// A case from its parts.
     init(_ pattern: String, _ text: String, _ expected: Bool) {
         self.pattern = pattern
         self.text = text
@@ -334,7 +331,6 @@ private struct GlobCase {
 
 /// What the settings readers said of one room.
 private struct SkeletonAnswers: Sendable {
-    /// Guest access.
     let guests: Knowledge<RoomGuestAccess>
     /// The server ACL.
     let acl: Knowledge<ServerACLDisplay>

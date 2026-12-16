@@ -97,7 +97,6 @@ struct QRVerificationCapabilityTests {
 struct SpecQRCode {
     /// The mode byte.
     let mode: UInt8
-    /// The flow ID.
     let flow: String
     /// The first key, unpadded Base64.
     let firstKey: String
@@ -130,7 +129,6 @@ struct SpecQRCode {
 /// Bob's side of the flow: the spec's to-device events sent and read through EI's driver.
 @MainActor
 final class QRPeer {
-    /// The peer.
     let peer: SecurityPeer
     /// The other side's user.
     let user: UserId

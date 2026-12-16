@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct PollDetailsReadingTests {
-    /// The room.
     static let room = try! RoomId("!details:example.org")
     /// Voters and members.
     static let carol = try! UserId("@carol:example.org")

@@ -95,19 +95,16 @@ package enum BackgroundDeliveryPreference: Int64, Sendable, Equatable {
 package enum MasterRuleSwitch: Sendable, Equatable {
     /// Enabled: every notification is off on every device.
     case enabled
-    /// Disabled.
     case disabled
 }
 
 /// What `EffectiveNotificationState` is computed from.
 package struct NotificationStateInputs: Sendable, Equatable {
-    /// The account's master rule.
     package let masterRule: MasterRuleSwitch
     /// "Notifications on this Mac" (`notify_prefs.device_delivery`).
     package let deviceDelivery: DeviceDelivery
     /// The account's delivery health in this process.
     package let accountHealth: DeliveryHealth
-    /// The background-delivery preference.
     package let background: BackgroundDeliveryPreference
     /// Whether the agent can deliver while the app is closed.
     package let agent: AgentAvailability

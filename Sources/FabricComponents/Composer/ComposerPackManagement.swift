@@ -8,7 +8,6 @@ package enum ComposerPackManagement {
     package static let rowHeight: CGFloat = 44
     /// The picture shares the picker header's measured side.
     package static let pictureSide = ComposerStickerFrames.headerAvatar
-    /// The pack name.
     package static let nameSize: CGFloat = 14
     /// Keeps a read error and its retry button close together.
     package static let feedbackGap: CGFloat = 8

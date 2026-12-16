@@ -26,11 +26,9 @@ package final class DeliveryWatchdog: Sendable {
     /// changes with time is re-read at its own instant (`SyncLivenessModel.nextHealthReading`).
     package static let checkInterval: Duration = .seconds(30)
 
-    /// The account.
     package let account: AccountKey
     /// Where health goes.
     private let board: HealthBoard
-    /// The awake clock.
     private let awake: OpenedClock
     /// The liveness model and the engine's last reported health.
     private let state: Mutex<WatchdogState>
@@ -102,7 +100,6 @@ package final class DeliveryWatchdog: Sendable {
         await reported.wait(since: generation)
     }
 
-    /// The path changed.
     package func pathChanged(_ availability: PathAvailability) {
         let now = awake.elapsed()
         state.withLock { $0.model.pathChanged(availability, at: now) }
@@ -164,7 +161,6 @@ package final class DeliveryWatchdog: Sendable {
 /// the coordinator's reach of the homeserver and reports to the app's freshness board (ES 1.8.3, CR-W13-164,
 /// CR-W13-169).
 package struct SyncWatch: SyncObserver {
-    /// The watchdog.
     private let watchdog: DeliveryWatchdog
     /// Where every unit of progress is also counted (the supervisor's reporter of the current loop run).
     private let liveness: LivenessReporter
@@ -242,7 +238,6 @@ package struct SyncWatch: SyncObserver {
 package struct WatchedSender: RequestSender {
     /// The coordinator.
     private let base: any RequestSender
-    /// The watchdog.
     private let watchdog: DeliveryWatchdog
     /// Runs before every request (the agent's check of `app.lock`, backbone 3.3).
     private let beforeRequest: @Sendable () -> Void
@@ -280,7 +275,6 @@ package struct WatchedSender: RequestSender {
 
 /// The watchdog's mutable state.
 struct WatchdogState: Sendable {
-    /// The liveness model.
     var model: SyncLivenessModel
     /// Whether the engine reports unreadable responses.
     var unreadable = EngineReadability.readable
@@ -310,7 +304,6 @@ private enum PublishedHealth: Sendable, Equatable {
     case none
     /// Healthy.
     case progressing
-    /// Catching up.
     case catchingUp(CatchUpProgress)
     /// `syncStalled`.
     case stalled

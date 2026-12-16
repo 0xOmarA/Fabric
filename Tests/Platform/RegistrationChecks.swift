@@ -5,7 +5,6 @@ extension PlatformChecks {
     /// The headless role's own unregistration and how `NSRunningApplication` sees it (W0-9, W0-12; backbone F24);
     /// PN-P1 and PN-P2 run once per backend in `AgentJob`.
     @Suite final class Registration {
-        /// The scratch bundle of this check.
         let bundle: ScratchBundle
 
         /// Assembles a fresh scratch bundle.

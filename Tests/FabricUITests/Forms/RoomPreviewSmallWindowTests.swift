@@ -67,7 +67,6 @@ struct RoomPreviewSmallWindowTests {
 
 /// A preview source that answers at once with one public room that may not be read before joining.
 private struct AnsweredPreview: RoomPreviewing {
-    /// The room.
     let room: RoomId
 
     /// The room's summary, its name and topic long enough to wrap.

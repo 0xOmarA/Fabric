@@ -79,7 +79,6 @@ package enum AttachmentReader {
         return Array(digest.finalize()) == encryption.ciphertextSHA256 ? .matches : .mismatch
     }
 
-    /// Decrypts into memory.
     private static func decryptToMemory(
         _ source: FileByteSource, encryption: AttachmentEncryption, census: ResourceCensus
     ) throws(MediaFailure) -> Data {
@@ -134,7 +133,6 @@ package enum AttachmentReader {
         }
     }
 
-    /// The media failure of a stream failure.
     private static func failure<SinkFailure>(of error: AttachmentStreamError<SinkFailure>) -> MediaFailure {
         switch error {
         case .cipher: .decryptionFailed(.cipher)
@@ -145,7 +143,6 @@ package enum AttachmentReader {
     }
 }
 
-/// What the plaintext is for.
 package enum PlaintextUse: Sendable, Hashable {
     /// ImageIO decoding; small encrypted images stay in memory.
     case decodeImage

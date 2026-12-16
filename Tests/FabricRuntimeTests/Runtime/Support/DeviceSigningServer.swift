@@ -138,10 +138,8 @@ struct DeviceSignatureUpload: Sendable, Equatable {
 
 /// The model behind a lock, shared by the server and its routes.
 private final class DeviceSigningModelBox: Sendable {
-    /// The model.
     let state: Mutex<DeviceSigningModel>
 
-    /// A box holding `model`.
     init(_ model: DeviceSigningModel) {
         state = Mutex(model)
     }

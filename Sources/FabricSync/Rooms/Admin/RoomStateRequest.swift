@@ -29,10 +29,6 @@ package struct RoomStateRequest: CommandPayload, SingleRoomPayload {
 
 /// Imports `RoomStateRequest`: queues `sync.refreshRoomState` for a joined room whose stored state is not complete;
 /// a room the store does not hold, one the user left, and one whose state is complete need nothing.
-///
-/// ```swift
-/// try handlers.register(RoomStateRequestHandler(creator: IntentCreator(kinds: kinds)))
-/// ```
 package struct RoomStateRequestHandler: CommandHandler {
     /// The command it handles.
     package typealias Payload = RoomStateRequest

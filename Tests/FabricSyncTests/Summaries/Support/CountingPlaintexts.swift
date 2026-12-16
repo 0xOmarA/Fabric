@@ -5,7 +5,6 @@ import Synchronization
 /// A plaintext source that forwards to the test payloads and counts how many payloads it served, so a test can
 /// see how many encrypted events a projection decided candidacy for.
 final class CountingPlaintexts: RelationPlaintextSource {
-    /// The payloads.
     private let payloads: TestPlaintexts
     /// The reads so far.
     private let reads = Mutex(0)

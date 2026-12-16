@@ -215,7 +215,6 @@ private enum GuestColumnQuery: StoreQuery, AccountStatement {
     /// The code.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .tokenAccess: "SELECT access FROM credentials WHERE id = 1"

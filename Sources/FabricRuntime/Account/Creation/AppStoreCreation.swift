@@ -114,7 +114,6 @@ package struct AppStoreCreation: AccountStoreCreating {
         try Self.reach("creation.afterCreationTransaction")
     }
 
-    /// The binding row of the new store.
     private func binding(of request: StoreCreationRequest) throws(StoreCreationFailure) -> NewIdentityBinding {
         do {
             let gate: InitialGate =

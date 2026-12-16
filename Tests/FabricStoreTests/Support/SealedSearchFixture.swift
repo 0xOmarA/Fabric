@@ -8,12 +8,10 @@ import Foundation
 /// connections as the store's connections open them: the store file passed through, the search file attached as
 /// `search`. The corpus is generated from a seed; no real message is used.
 struct SealedSearchFolder {
-    /// The folder.
     let folder: URL
 
     /// The store-like file a connection opens (not named as an account store, so the scratch grant may write it).
     var store: URL { folder.appending(path: "store-like.sqlite") }
-    /// The sealed search file.
     var search: URL { folder.appending(path: "search.sqlite") }
 
     /// A new folder in the test's scratch directory.
@@ -167,7 +165,6 @@ struct SealedSearchFolder {
         try file.write(to: search)
     }
 
-    /// The search file's page count.
     func pageCount() throws -> Int {
         try Data(contentsOf: search).count / 4096
     }
@@ -191,7 +188,6 @@ enum SealedKeys {
 /// A corpus generated from a seed: 240 made-up words of 7 to 11 letters that occur in no file by chance, and
 /// sentences of eight of them.
 enum SealedCorpus {
-    /// The words.
     static let words: [String] = {
         var state: UInt64 = 1116
         func next() -> UInt64 {

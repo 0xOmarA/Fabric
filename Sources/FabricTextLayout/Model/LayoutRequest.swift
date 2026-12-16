@@ -35,7 +35,6 @@ package struct LayoutRequest: Sendable {
     /// the whole text.
     package var excerptStart: Int?
 
-    /// A request.
     package init(
         document: RichDocument, width: LayoutWidth, style: StyleSheet, names: any MentionNameLookup,
         details: DetailsDisclosure, searchHighlights: (@Sendable (String) -> [Range<Int>])? = nil,
@@ -60,7 +59,6 @@ package struct TrailingTextMark: Sendable, Hashable {
     /// The type size.
     package let pointSize: Double
 
-    /// A mark of `text` at `pointSize`.
     package init(text: String, pointSize: Double) {
         self.text = text
         self.pointSize = pointSize
@@ -76,7 +74,6 @@ package struct LayoutWidth: Sendable, Hashable, Comparable {
     /// The narrowest width, one point: a column so narrow that every cluster gets its own line.
     package static let narrowest = LayoutWidth(valid: range.lowerBound)
 
-    /// The width in points.
     package let points: Int
 
     /// The width of a column of `points`, rounded to the nearest whole point.

@@ -79,7 +79,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package private(set) var configurationCount = 0
     /// The locale texts are formatted in.
     private var locale = Locale.autoupdatingCurrent
-    /// The row density.
     package private(set) var density = RoomListDensity.compact
     /// The list size (the system's sidebar size).
     private var listSize = ListSize.medium
@@ -336,7 +335,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         nil
     }
 
-    /// The reuse identifier of room rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.row")
 
     /// The larger avatar and preview labels can stay installed between visits to DMs.
@@ -932,7 +930,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
     }
 
-    /// The text role of a selected row.
     static func selectedTextRole(_ row: MarkRow) -> ThemeColourRole {
         row == .selectedInactive ? .listSelectedInactiveText : .listSelectedText
     }
@@ -1404,7 +1401,6 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
     /// Black, the selected text role.
     case selectedUnread
 
-    /// The weight of `item`'s name.
     init(item: RoomListItem?, selected: Bool) {
         let bold = item.map(Self.isBold) ?? false
         if selected {
@@ -1430,7 +1426,6 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
         }
     }
 
-    /// The text role.
     var role: TextRole {
         switch self {
         case .read: .listRow
@@ -1485,7 +1480,6 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
         if case .waitingSuspended = item.preview { true } else { false }
     }
 
-    /// The symbol.
     var symbol: SymbolName {
         switch self {
         case .degraded: .exclamationmarkTriangle

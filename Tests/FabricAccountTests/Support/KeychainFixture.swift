@@ -16,13 +16,11 @@ import FabricTestTime
 /// The item bytes and the key check are built here from EI 1.6's layout with CryptoKit, independently of FabricAccount's
 /// own codec, so the tests check the codec against the documented layout.
 struct KeychainFixture {
-    /// The account.
     let account: AccountKey
     /// The store the item names; no store file exists unless a fixture on top creates it.
     let storeID: StoreID
     /// The sealing key's bytes.
     let keyBytes: [UInt8]
-    /// The Keychain.
     let keychain: KeychainDouble
     /// The clocks of the custodian's Keychain deadlines.
     let keychainClock: ManualTimeSource
@@ -53,7 +51,6 @@ struct KeychainFixture {
         KeyCustodian(backend: keychain, namespace: namespace, time: keychainClock.timeSource)
     }
 
-    /// The pending-logout item's name.
     var pendingLogoutItem: KeychainItemName {
         namespace.pendingLogoutItem(account)
     }

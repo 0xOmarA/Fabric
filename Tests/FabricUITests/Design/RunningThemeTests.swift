@@ -304,7 +304,6 @@ private final class Told: Sendable {
 /// Theme actions that record what the model asked for and answer the export panel with a fixed file.
 @MainActor
 private final class RecordedThemeActions {
-    /// The themes kept.
     var kept: [ImportedTheme] = []
     /// The ids removed.
     var removed: [Int64] = []
@@ -326,7 +325,6 @@ private final class RecordedThemeActions {
         self.destination = destination
     }
 
-    /// The model's actions.
     var actions: ThemeSettingsActions {
         ThemeSettingsActions(
             chooseFile: { chosen in chosen(nil) },

@@ -126,7 +126,6 @@ struct KeyExportRoundTripInteropTests {
 
 /// The files the two sides exchange.
 private struct ExchangeFiles {
-    /// Fabric's export.
     let fabricExport: URL
     /// The messages Fabric's sessions encrypted.
     let fabricMessages: URL
@@ -139,7 +138,6 @@ private struct ExchangeFiles {
     /// nio's export with one character altered.
     let altered: URL
 
-    /// The files in `folder`.
     init(folder: URL) {
         fabricExport = folder.appending(path: "fabric-export.txt", directoryHint: .notDirectory)
         fabricMessages = folder.appending(path: "fabric-messages.json", directoryHint: .notDirectory)
@@ -199,11 +197,9 @@ private struct SentMessage: Sendable {
 
 /// Where a session is filed: as a client looks it up for a room event.
 private struct SessionAddress: Hashable {
-    /// The room.
     let room: String
     /// The creating device's identity key.
     let senderKey: String
-    /// The session ID.
     let session: String
 }
 
@@ -256,7 +252,6 @@ private struct Decryptions: Sendable, Equatable {
 
 /// The sessions one side read, as the nio peer compares them.
 private struct SessionsRead: Sendable, Equatable {
-    /// Sessions read.
     let count: Int
     /// The digest of their lines.
     let digest: String
@@ -341,7 +336,6 @@ private struct FabricSessions: Sendable {
 
 /// One planted session.
 private struct PlantedSession: Sendable {
-    /// Its room.
     let room: RoomId
     /// The creating device.
     let sender: SenderKeys

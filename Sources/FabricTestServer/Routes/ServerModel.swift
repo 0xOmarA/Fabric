@@ -534,10 +534,8 @@ package final class ServerModel: Sendable {
 
 /// The model's state behind its lock: a class of its own, so the routes the server keeps hold it and not the model.
 final class ModelStore: Sendable {
-    /// The state.
     private let mutex: Mutex<ModelState>
 
-    /// A store of `state`.
     init(_ state: ModelState) {
         mutex = Mutex(state)
     }
@@ -598,12 +596,10 @@ private struct RouteMaker {
 /// The caller's device, looked up when a handler needs it, so an endpoint that answers without a credential (or
 /// passes) never refuses an anonymous caller.
 struct DeviceLookup {
-    /// The caller.
     let caller: ServerCaller
     /// The device, or the refusal of the caller.
     private let resolved: Result<DeviceRef, ModelRefusal>
 
-    /// The lookup of `caller` in `state`.
     init(caller: ServerCaller, state: ModelState) {
         self.caller = caller
         do throws(ModelRefusal) {
@@ -621,15 +617,11 @@ struct DeviceLookup {
 
 /// An event of a room as `ServerModel.timeline(of:)` shows it.
 package struct ModelEvent: Sendable, Equatable {
-    /// The event ID.
     package let eventId: String
     /// The sender's user ID.
     package let sender: String
-    /// The type.
     package let type: String
-    /// The state key of a state event.
     package let stateKey: String?
-    /// The content.
     package let content: JSONValue
 }
 
@@ -687,7 +679,6 @@ extension ModelState {
 
 /// One device the model lists for a user.
 package struct ModelDevice: Sendable, Equatable {
-    /// Its ID.
     package let id: DeviceId
     /// Whether it uploaded device keys.
     package let hasKeys: Bool

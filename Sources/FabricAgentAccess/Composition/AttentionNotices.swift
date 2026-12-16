@@ -101,14 +101,12 @@ package actor AttentionNotices {
 
 /// One agent-origin operation waiting for the user, for one reason (agent access 4.7).
 package struct WaitingForUser: Sendable, Hashable {
-    /// The operation's command.
     package let command: CommandID
     /// The client whose call made it.
     package let client: ClientKey
     /// The needs-user reason's code (`WaitReasonName`).
     package let reason: String
 
-    /// An operation from its parts.
     package init(command: CommandID, client: ClientKey, reason: String) {
         self.command = command
         self.client = client
@@ -150,7 +148,6 @@ package struct GrantClientNames: ClientNames {
     /// The verified grants.
     private let grants: AgentAccessGrants
 
-    /// Names from `grants`.
     package init(grants: AgentAccessGrants) {
         self.grants = grants
     }

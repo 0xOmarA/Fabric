@@ -23,7 +23,6 @@ package struct StorageReport: Sendable, Equatable {
     /// The compaction record: settings and how the last run ended against the budget.
     package let record: CompactionRecord
 
-    /// The report of a snapshot.
     package static func measure(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StorageReport {
         var bytes: [StorageClass: Int64] = [:]
         for row in try snapshot.query(storageUseQuery, NoBindings()) {
@@ -46,7 +45,6 @@ package struct StorageReport: Sendable, Equatable {
 
 /// One class's bytes.
 package struct StorageClassUse: Sendable, Equatable {
-    /// The class.
     package let storageClass: StorageClass
     /// Its bytes (tables and their indexes).
     package let bytes: StoreBytes
@@ -89,7 +87,6 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The tables of this build by class.
     private static let tables: [String: StorageClass] = [
         "event": .history,
         "event_txn": .history,

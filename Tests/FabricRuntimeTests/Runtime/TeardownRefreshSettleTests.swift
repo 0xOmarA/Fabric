@@ -103,9 +103,7 @@ struct TeardownRefreshSettleTests {
 
 /// The agent's process runtime owning one account on a manual time source, and whether its run ended.
 private struct SettlingRun {
-    /// The agent's process runtime.
     let agent: ProcessRuntime
-    /// The account.
     let account: AccountKey
     /// The manual time source.
     let time: ManualTimeSource
@@ -143,9 +141,7 @@ private struct SettlingRun {
     }
 }
 
-/// Whether a run ended.
 private final class RunEnded: Sendable {
-    /// Whether it ended.
     private let state = Mutex(RunEnding.running)
 
     /// Records the end.
@@ -153,7 +149,6 @@ private final class RunEnded: Sendable {
         state.withLock { $0 = .ended }
     }
 
-    /// Whether the run ended.
     var isSet: Bool {
         state.withLock { $0 } == .ended
     }
@@ -169,7 +164,6 @@ private enum RunEnding: Sendable, Equatable {
 
 /// The store's `refresh_state`, read as an owner once the run ended.
 private final class RefreshMarker: Sendable {
-    /// The state read.
     private let state = Mutex<RefreshState?>(nil)
 
     /// `account`'s stored `refresh_state`; `nil` when the store holds no credentials.

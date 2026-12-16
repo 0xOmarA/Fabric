@@ -66,7 +66,6 @@ package final class RowSwipeActionsView: ProgrammaticView {
     package private(set) var buttons: [NSButton] = []
     /// Commands in the same order as the native buttons.
     private let actions: [Action]
-    /// The titles' font.
     private let font: NSFont
     /// The room on either side of an action's icon and title.
     package static let padding: CGFloat = 12
@@ -191,7 +190,6 @@ package final class SwipeActionButton: NSButton {
     private let ink: NSColor
     /// The icon, if the action has one.
     private let icon: NSImage?
-    /// The title's font.
     private let titleFont: NSFont
     /// The text system's line measures: where a line drawn from the top of its rectangle puts its baseline.
     private static let layout = NSLayoutManager()

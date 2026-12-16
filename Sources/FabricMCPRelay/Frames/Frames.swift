@@ -66,7 +66,6 @@ package enum CloseReason: String, Sendable, Hashable, Codable, CaseIterable {
     case unidentifiable
     /// The measured client exited.
     case clientExited
-    /// The agent is stopping.
     case agentStopping
     /// The bridge spoke a frame protocol version the agent does not.
     case unsupportedVersion

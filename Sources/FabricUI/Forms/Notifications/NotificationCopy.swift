@@ -4,10 +4,6 @@ package import FabricNotify
 package import FabricRuntime
 
 /// The sentences of Settings → Notifications (ES 1.8.11, PN 1.10, 1.12), each chosen by an exhaustive switch.
-///
-/// ```swift
-/// Text(NotificationCopy.state(snapshot.effective))
-/// ```
 nonisolated package enum NotificationCopy {
     /// A first read or retry is in progress.
     package static let reading = "Reading the notification settings…"
@@ -16,7 +12,6 @@ nonisolated package enum NotificationCopy {
     /// A preference is being written; its previous value remains visible.
     package static let saving = "Saving this setting…"
 
-    /// Title of the pane.
     package static let title = "Notifications"
     /// The app-wide section.
     package static let onThisMacSection = "On this Mac"
@@ -46,7 +41,6 @@ nonisolated package enum NotificationCopy {
     package static let keywords = "Keywords"
     /// The keywords section's description.
     package static let keywordsDescription = "Messages with these words notify you like a mention."
-    /// The keywords field's help.
     package static let keywordsHelp = "Separate keywords with commas."
     /// The button that undoes another client's "everything off".
     package static let turnEverythingBackOn = "Turn Notifications Back On"
@@ -66,7 +60,6 @@ nonisolated package enum NotificationCopy {
     package static let soundsAndBanners = "Sounds and banners follow System Settings › Notifications › Fabric."
     /// Its button.
     package static let openNotificationSettings = "Open Notification Settings…"
-    /// The guest line of the pane.
     package static let guestLine = "With a full account you can also choose keywords and which messages notify you."
 
     /// The help line of a preview choice.
@@ -109,7 +102,6 @@ nonisolated package enum NotificationCopy {
         }
     }
 
-    /// The label of a room's setting.
     package static func roomSetting(_ setting: RoomNotificationSetting) -> String {
         switch setting {
         case .allMessages: "Every message"
@@ -119,7 +111,6 @@ nonisolated package enum NotificationCopy {
         }
     }
 
-    /// The label of a group rooms setting.
     package static func groupRooms(_ setting: GroupRoomsSetting) -> String {
         switch setting {
         case .everyMessage: "Every message"

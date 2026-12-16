@@ -49,7 +49,6 @@ package protocol StepStore: Sendable {
     func insertStep(_ row: AccessStepRow) async throws(StoreFailure) -> AccessStepRow
     /// Inserts `row` with its sealed display for the app's ask card.
     func insertStep(_ row: AccessStepRow, display: SealedBlob?) async throws(StoreFailure) -> AccessStepRow
-    /// The row of `id`.
     func step(_ id: StepID) async throws(StoreFailure) -> AccessStepRow?
     /// The row whose step-derived command is `command`.
     func step(command: CommandID) async throws(StoreFailure) -> AccessStepRow?
@@ -71,7 +70,6 @@ extension StepStore {
 
 /// `agent.sqlite`'s `access_step` rows are the production step store.
 extension AgentStatusStore: StepStore {
-    /// Inserts the row.
     package func insertStep(_ row: AccessStepRow) async throws(StoreFailure) -> AccessStepRow {
         try await insertAccessStep(row)
     }
@@ -81,12 +79,10 @@ extension AgentStatusStore: StepStore {
         try await insertAccessStep(row, display: display)
     }
 
-    /// The row of `id`.
     package func step(_ id: StepID) async throws(StoreFailure) -> AccessStepRow? {
         try await accessStep(id)
     }
 
-    /// The row of `command`.
     package func step(command: CommandID) async throws(StoreFailure) -> AccessStepRow? {
         try await accessStep(command: command)
     }
@@ -223,7 +219,6 @@ package actor StepElicitations {
         let step: StepID
     }
 
-    /// The sent elicitations by id.
     private var sent: [String: Sent] = [:]
     /// The change feeds open now, each held only until its stream ends: the server opens them here, and the push
     /// routes yield into them too (8.6).

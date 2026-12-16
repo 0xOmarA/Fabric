@@ -8,7 +8,6 @@ import SwiftUI
 /// The Settings window as the app lays it out, in a borderless window that is never shown, showing one pane.
 @MainActor
 final class SettingsPressWindow {
-    /// The window.
     let window: NSWindow
     /// The window's navigation.
     let settings: SettingsModel
@@ -78,7 +77,6 @@ final class SettingsPressWindow {
         AgentsPanePressTests.press(element(labelled: label))
     }
 
-    /// Closes the window.
     func close() {
         window.close()
     }

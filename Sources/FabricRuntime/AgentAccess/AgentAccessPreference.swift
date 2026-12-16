@@ -18,7 +18,6 @@ package enum AgentAccessReading: Sendable, Equatable {
     /// A code a newer build wrote. Standing treats it as `off`, so an unknown choice never makes the agent serve.
     case unrecognized(Int64)
 
-    /// Whether the reading serves agent access.
     package var serves: Bool {
         switch self {
         case .known(.on): true

@@ -204,7 +204,6 @@ struct AgentOperationStatusTests {
 
 /// The agent's side of an account the app owns: its own reader pool and inbox handle, and the registered kinds.
 struct AgentSide {
-    /// The agent's reader pool.
     let readers: ReaderPool
     /// The agent's inbox handle.
     let inbox: InboxWriter
@@ -231,7 +230,6 @@ struct AgentSide {
         return AgentSide(readers: readers, inbox: inbox, reader: OperationStatusReader(kinds: kinds), submitter: writes, submissions: submissions)
     }
 
-    /// An agent-access origin.
     static let origin = CommandOrigin.agentAccess(
         AgentAccessOrigin(
             client: try! ClientKey(bytes: Array(repeating: 2, count: 16)), tool: try! CommandTag("tool"), arguments: try! ArgumentDigest(bytes: Array(repeating: 3, count: 32))))
@@ -465,13 +463,9 @@ enum NonOwnerCase: String, CaseIterable, Sendable, RawValueTestArgument {
 
 /// A targeted membership value, the membership it leads to and another one.
 enum TargetedCase: String, CaseIterable, Sendable, RawValueTestArgument {
-    /// An invite.
     case invite
-    /// A kick.
     case kick
-    /// A ban.
     case ban
-    /// An unban.
     case unban
 
     /// The value.
@@ -594,7 +588,6 @@ enum RegisteredValue: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The command the withdrawal case withdraws while it is queued.
     private static let withdrawnTarget = try! CommandID(bytes: Array(repeating: 7, count: 16))
 
-    /// The command kind.
     var kind: CommandKindID {
         if membership != nil {
             return MembershipCommand.kind
@@ -738,10 +731,8 @@ enum RegisteredValue: String, CaseIterable, Sendable, RawValueTestArgument {
 
 /// A success written out as the JSON object a kind's `Success` must encode, so a test compares the encoding itself.
 struct LiteralSuccess: KindSuccess {
-    /// The JSON object.
     let value: JSONValue
 
-    /// The success `value`.
     init(_ value: JSONValue) {
         self.value = value
     }

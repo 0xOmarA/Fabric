@@ -35,13 +35,10 @@ package enum ComposerSerializer {
 nonisolated enum ComposerLineKind: Equatable {
     /// A plain paragraph line.
     case plain
-    /// A bulleted list item.
     case bulletedItem
     /// A numbered list item; a list starts at the number of its first item.
     case numberedItem(ListStart)
-    /// A quote line.
     case quote
-    /// A heading.
     case heading(HeadingLevel)
     /// A line of a code block in a language.
     case code(CodeLanguage)
@@ -98,7 +95,6 @@ nonisolated struct ComposerLine: Equatable {
     /// Whether a list item or code line sits inside a quote.
     let quoted: Bool
 
-    /// A line of its parts.
     init(kind: ComposerLineKind, inlines: [RichInline], text: String, depth: Int = 0, quoted: Bool = false) {
         self.kind = kind
         self.inlines = inlines
@@ -112,7 +108,6 @@ nonisolated struct ComposerLine: Equatable {
         kind == .quote || quoted
     }
 
-    /// Whether the line is a list item.
     var isListItem: Bool {
         switch kind {
         case .bulletedItem, .numberedItem: true
@@ -240,7 +235,6 @@ nonisolated enum ComposerLineGrouping {
         return lists
     }
 
-    /// A list of `kind` holding `items`.
     private static func list(kind: ComposerLineKind, items: [[RichBlock]]) -> RichBlock? {
         switch kind {
         case .bulletedItem: .list(.bulleted, items: items)

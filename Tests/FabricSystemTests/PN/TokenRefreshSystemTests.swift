@@ -122,7 +122,6 @@ final class RigRefreshTokens: Sendable {
         Int64(clamping: lifetime.components.seconds * 1_000 + lifetime.components.attoseconds / 1_000_000_000_000_000)
     }
 
-    /// The answer of a refresh.
     private func answer(of device: ModelAccount, refresh: String) -> JSONValue {
         [
             "access_token": .string(device.accessToken.revealForAuthorizationHeader()), "refresh_token": .string(refresh),

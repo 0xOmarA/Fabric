@@ -80,10 +80,8 @@ nonisolated package enum DetailsTab: Sendable, Hashable, CaseIterable {
     case about
     /// Members, with its count.
     case members
-    /// Settings.
     case settings
 
-    /// The tab's name.
     var title: String {
         switch self {
         case .about: L10n.detailsTabAbout()
@@ -234,7 +232,6 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
     /// The value's bold and italic runs: a topic's HTML rendering sets some of its words in bold, as Slack's topic does.
     package let emphasis: [DetailsEmphasis]
 
-    /// A label row.
     package init(
         label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil, linksActive: Bool = false,
         valueGlyph: DetailsValueGlyph? = nil, emphasis: [DetailsEmphasis] = []
@@ -256,12 +253,9 @@ nonisolated package struct DetailsEmphasis: Sendable, Hashable {
     package let location: Int
     /// How long it is.
     package let length: Int
-    /// Whether it is bold.
     package let bold: Bool
-    /// Whether it is italic.
     package let italic: Bool
 
-    /// A run of these parts.
     package init(location: Int, length: Int, bold: Bool, italic: Bool) {
         self.location = location
         self.length = length
@@ -305,7 +299,6 @@ nonisolated package struct DetailsLink: Sendable, Hashable {
 nonisolated package struct DetailsDisclosureRow: Sendable, Hashable {
     /// The 15 pt leading symbol, if any.
     package let symbol: SymbolName?
-    /// The title.
     package let title: String
     /// The trailing value in `metaText`, if any.
     package let value: String?
@@ -314,7 +307,6 @@ nonisolated package struct DetailsDisclosureRow: Sendable, Hashable {
     /// The page it pushes.
     package let command: DetailsCommand
 
-    /// A disclosure row.
     package init(symbol: SymbolName? = nil, title: String, value: String? = nil, subtitle: String? = nil, command: DetailsCommand) {
         self.symbol = symbol
         self.title = title
@@ -326,7 +318,6 @@ nonisolated package struct DetailsDisclosureRow: Sendable, Hashable {
 
 /// A row of choices: its title and a pop-up of items, the chosen one checked.
 nonisolated package struct DetailsChoiceRow: Sendable, Hashable {
-    /// The title.
     package let title: String
     /// The items, top to bottom.
     package let items: [DetailsChoiceItem]
@@ -372,7 +363,6 @@ nonisolated package struct DetailsConversationRow: Sendable, Hashable {
         case unavailable
     }
 
-    /// The conversation's name.
     package let name: String
     /// Its 20 pt avatar.
     package let avatar: AvatarContent
@@ -406,7 +396,6 @@ nonisolated package enum DetailsKeySharing: Sendable, Hashable, CaseIterable {
 nonisolated package enum DetailsToggle: Sendable, Hashable {
     /// Send Read Receipts.
     case readReceipts
-    /// Show Joins and Leaves.
     case showJoinsAndLeaves
 
     /// The sentence beside the switch's checkbox, saying what it does.
@@ -490,7 +479,6 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case leaveSpace
     /// Verify the person: the one-to-one conversation's other person, or the person page's.
     case verify
-    /// The Shared Conversations page.
     case sharedConversations
     /// The Members tab listing only the people with devices they have not verified (the Encryption page's count).
     case showUnverifiedPeople

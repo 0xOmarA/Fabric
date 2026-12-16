@@ -44,12 +44,10 @@ enum MessagePerson: CommandTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The person.
         let person: UserId
         /// The message as Markdown; absent only to learn the existing chat.
         let markdown: MessageText?
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:person:markdown:), .account(\.account), Field("person", \.person, doc: "The person's Matrix ID."),
             Field("markdown", \.markdown, doc: "The message, as Markdown, 1 to 32,000 characters. Required unless you only want the existing chat: without it nothing is created and nobody is invited.", rule: .length(1...32_000)))
@@ -68,7 +66,6 @@ enum MessagePerson: CommandTool {
         /// True when the chat is one the grant hides; absent otherwise.
         let hiddenByGrant: Bool?
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:chat:eventId:link:hiddenByGrant:),
             Field("conversation", \.conversation, doc: "The direct chat with the person; absent when this app may not see it."),
@@ -93,14 +90,11 @@ enum MessagePerson: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "message_person"
-    /// The title.
     static let title: StaticString = "Message Person"
     /// What the model reads.
     static let description: ToolDescription =
         "Send a message to one person. If the user has a direct chat with them, the message goes there. If not, Fabric creates a direct chat with the message as its first message, which invites the person; if the person invited the user to a direct chat, Fabric accepts that invitation and sends the message there. Without markdown nothing is created, accepted or sent and nobody is invited: you get the existing chat, or an error saying a text is needed. Returns the conversation and an operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
-    /// A message.
     static let actionClass = ActionClass.converse
     /// Accepting the person's pending invitation is a membership change.
     static let alsoActsIn: Set<ActionClass> = [.membership]

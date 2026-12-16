@@ -24,10 +24,6 @@ internal import os
 ///
 /// It runs only in the app (`appOnly`). Copies it stores are marked as held by the version they came from, so
 /// the upload job never sends them back.
-///
-/// ```swift
-/// try jobs.register(BackupRestoreJob(device: own, sender: coordinator, decryption: ingest.decryption, creator: creator))
-/// ```
 package struct BackupRestoreJob: DeferredJob {
     /// `e2ee.backupRestore`.
     package static let name = JobName("e2ee.backupRestore")
@@ -35,7 +31,6 @@ package struct BackupRestoreJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 4: background maintenance.
     package static let priority = JobPriority.normal
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
@@ -241,7 +236,6 @@ package struct RestoreRoomPlan: Sendable, CustomReflectable {
     package let version: BackupVersion
     /// The generation it was read under.
     package let generation: BackupGeneration
-    /// The room.
     package let room: PendingRestoreRoom
     /// The key that opens the version.
     package let key: BackupPrivateKey
@@ -266,9 +260,7 @@ package enum BackupRestoreOutput: Sendable {
 
 /// Decrypted sessions of one room for one transaction.
 package struct RestoreRoomBatch: Sendable {
-    /// The room's plan.
     package let plan: RestoreRoomPlan
-    /// The sessions.
     package let sessions: [RestoredSession]
     /// Whether the room's sessions end with these.
     package let position: BatchPosition

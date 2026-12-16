@@ -820,7 +820,6 @@ enum OldSessionSetupError: Error {
     case registry
 }
 
-/// The sessions a listing shows.
 extension SessionsListing {
     /// The device IDs, in order; none while it is not listed.
     var devices: [String] {
@@ -844,20 +843,14 @@ extension SessionsListing {
 /// window's Settings › Security is open. The server challenges the identity upload for a password.
 @MainActor
 private struct HeldAcquisition {
-    /// The scene.
     let scene: AppScene
-    /// The composition.
     let composition: AppComposition
-    /// Its run.
     let run: Task<AppRunEnd, Never>
-    /// The account.
     let account: AccountKey
-    /// The account's ownership coordinator.
     let coordinator: OwnershipCoordinator
     /// The foreign holder of the account's lease, until released.
     private let holder: HeldHolderBox
 
-    /// The window.
     let window: MainWindowController
 
     /// The security pane's actions.
@@ -924,7 +917,6 @@ private final class HeldHolderBox {
     /// The holder, until taken.
     private var holder: ForeignLeaseHolder?
 
-    /// A box holding `holder`.
     init(_ holder: ForeignLeaseHolder) {
         self.holder = holder
     }
@@ -941,7 +933,6 @@ private final class SecondAccountKey: Sendable {
     /// The key, under a lock.
     private let stored = Mutex<AccountKey?>(nil)
 
-    /// The key.
     var key: AccountKey? {
         get { stored.withLock { $0 } }
         set { stored.withLock { $0 = newValue } }

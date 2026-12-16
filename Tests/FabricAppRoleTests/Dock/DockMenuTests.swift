@@ -177,7 +177,6 @@ struct DockMenuTests {
         }
     }
 
-    /// A conversation named `name` of `account`.
     static func conversation(_ account: AccountKey, _ name: String, recency: Int64) -> DockConversation {
         DockConversation(account: account, room: try! RoomId("!\(name.filter(\.isLetter))\(recency):example.org"), name: name, recency: recency)
     }

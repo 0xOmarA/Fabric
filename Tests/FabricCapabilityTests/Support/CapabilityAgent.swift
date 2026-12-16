@@ -45,7 +45,6 @@ final class CapabilityAgent: Sendable {
     let port: UInt16
     /// The wire each episode sent over, counted.
     private let wire: CountedEpisodeWire
-    /// The listener.
     private let listener: HostAccessListener
     /// The composition's starts of the listener.
     private let starts: ListenerStarts
@@ -194,7 +193,6 @@ final class CapabilityAgent: Sendable {
 
 /// The role's run, shared with the run's task.
 private final class AgentRunState: Sendable {
-    /// The run.
     let state = Mutex(AgentRun())
 }
 

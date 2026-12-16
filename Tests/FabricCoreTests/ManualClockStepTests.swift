@@ -100,7 +100,6 @@ struct ManualClockStepTests {
 private final class ProbeOnce: Sendable {
     /// What the first call runs.
     private let body: @Sendable () async -> Void
-    /// Whether it ran.
     private let ran = Mutex(false)
 
     /// A probe that runs `body` once.

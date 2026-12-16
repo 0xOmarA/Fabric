@@ -61,7 +61,6 @@ final class LifecycleMac: Sendable {
     let paths: FabricPaths
     /// The Mac's clock, which also dates the server's answers; only a test's `advance` moves it.
     let time: ManualTimeSource
-    /// The homeserver.
     let server: MemoryHomeserver
     /// Its accounts, rooms, keys and guest upgrade.
     let model: ServerModel
@@ -201,7 +200,6 @@ final class LifecycleMac: Sendable {
             tokens: IssuedTokens(access: account.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
     }
 
-    /// The member session `account` signed in with.
     static func memberSession(of account: ModelAccount) throws -> SignedInSession {
         SignedInSession(
             homeserver: try HomeserverURL(validating: homeserver), userId: account.userId, deviceId: account.deviceId, api: .legacy,
@@ -263,7 +261,6 @@ final class LifecycleMac: Sendable {
 
 /// The environment and logout store one process of a Mac is built from.
 struct LifecycleProcessParts: Sendable {
-    /// The environment.
     let environment: RuntimeEnvironment
     /// The pending server logouts.
     let logouts: PendingServerLogouts
@@ -319,7 +316,6 @@ final class BuiltParts: Sendable {
     /// The parts, in the order they were built.
     private let parts = Mutex<[LifecycleProcessParts]>([])
 
-    /// Holds `built`.
     func hold(_ built: LifecycleProcessParts) {
         parts.withLock { $0.append(built) }
     }
@@ -334,9 +330,7 @@ final class BuiltParts: Sendable {
 
 /// One incarnation of a Mac as its body sees it: the launcher of its processes and the incarnation itself.
 struct LifecycleIncarnation: Sendable {
-    /// The Mac.
     let mac: LifecycleMac
-    /// The incarnation.
     let process: CrashProcess
     /// What the incarnation built, held for the Mac's check after its end.
     let built: BuiltParts
@@ -409,9 +403,7 @@ struct LifecycleIncarnation: Sendable {
 
 /// One launched process of an incarnation.
 final class LifecycleProcess: Sendable {
-    /// Its environment.
     let environment: RuntimeEnvironment
-    /// Its runtime.
     let runtime: ProcessRuntime
     /// The runtime's run.
     let running: Task<Void, Never>
@@ -449,7 +441,6 @@ final class LifecycleProcess: Sendable {
         self.log = log
     }
 
-    /// The registry as this process reads it.
     var registry: AccountRegistry {
         environment.registry
     }
@@ -732,7 +723,6 @@ final class RegistrationHold: Sendable {
         armed.withLock { $0 = false }
     }
 
-    /// The route.
     var route: MemoryRoute {
         MemoryRoute("test.registrationHold", serving: RequestPattern(.post, "/_matrix/client/v3/register")) { [self] request, _ in
             self.armed.withLock { holding in
@@ -995,7 +985,6 @@ final class OwningWatch: Sendable {
         states.list.withLock { $0.filter { $0.account == account }.map(\.state) }
     }
 
-    /// Whether `state` is `owning`.
     static func isOwning(_ state: OwnershipState) -> Bool {
         if case .owning = state {
             return true
@@ -1026,7 +1015,6 @@ struct NoBrowserPage: BrowserPageOpener {
 
 /// Answers the model's registration-token stage.
 struct ModelTokenAnswer: UIAResponder {
-    /// The answer of `request`.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         .registrationToken("model-registration-token")
     }

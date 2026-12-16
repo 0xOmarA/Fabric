@@ -42,7 +42,6 @@ struct BackupRestoreSeedingTests {
 private struct SeedingUnit {
     /// The store and its backup state.
     let backup: KeyBackupUnit
-    /// The job.
     let job: BackupRestoreJob
 
     /// A fresh store that knows no room, and the restore job over it.
@@ -88,7 +87,6 @@ private enum RestorePlanReading: Sendable, Equatable {
     case drained
     /// The seed of this version.
     case seed(String)
-    /// A room's restore.
     case room
     /// A follow-up reclassification.
     case reclassify

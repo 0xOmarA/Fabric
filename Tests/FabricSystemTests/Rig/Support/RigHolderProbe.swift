@@ -77,12 +77,10 @@ final class RigDirectory: Sendable {
         }
     }
 
-    /// Adds `member`.
     func add(_ member: RigHost) {
         state.withLock { $0.members[member.identity.pid] = member }
     }
 
-    /// The member with pid `pid`.
     func member(pid: Int32) -> RigHost? {
         state.withLock { $0.members[pid] }
     }
@@ -122,7 +120,6 @@ final class RigDirectory: Sendable {
 struct RigMemberNumber: Sendable, Equatable {
     /// 1 for the first member launched.
     let number: Int
-    /// The member's pid.
     let pid: Int32
 }
 
@@ -140,7 +137,6 @@ private struct DirectoryState {
     var members: [Int32: RigHost] = [:]
     /// How many members were launched.
     var launched = 0
-    /// The probe answers.
     var probes: [RigProbeAnswer] = []
     /// The pids signalled.
     var terminations: [Int32] = []

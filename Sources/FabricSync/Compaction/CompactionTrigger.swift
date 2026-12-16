@@ -27,7 +27,6 @@ package enum CompactionTrigger {
     }
 }
 
-/// What the trigger reads.
 package struct CompactionTriggerInputs: Sendable, Equatable {
     /// `store_meta.commit_seq`.
     package let commit: Int64

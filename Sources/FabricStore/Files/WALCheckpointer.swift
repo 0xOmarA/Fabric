@@ -9,7 +9,6 @@ internal import FabricSQLite
 /// readers in other processes are invisible to the owner, so the checkpoint must never wait for them, and a
 /// reader holding the WAL turns it into `deferred`, retried at the next compaction and never a fault.
 package struct WALCheckpointer: Sendable {
-    /// The store.
     private let store: StoreLocation
     /// The writer's lease as a grant to write the store: once it is released, the checkpoint is refused.
     private let grant: WriteGrant

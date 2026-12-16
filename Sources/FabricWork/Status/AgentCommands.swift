@@ -140,9 +140,7 @@ package enum AgentCommandLookup: Sendable {
 
 /// One kept agent-access command.
 package struct KeptAgentCommand: Sendable {
-    /// The command's kind.
     package let kind: CommandKindID
-    /// Its payload.
     package let payload: JSONDocument
     /// Its origin, from its envelope at import.
     package let origin: CommandOrigin
@@ -166,7 +164,6 @@ package enum KeptEnd: Sendable {
 /// The last state of an intent the engine deleted at success: its kind, its payload version and the payload, so the
 /// command's kind reads its success from what the intent last recorded (agent access 6.3).
 package struct FinalIntentState: Sendable {
-    /// The intent's kind.
     package let kind: IntentKindID
     /// The payload's version.
     package let version: PayloadVersion
@@ -219,7 +216,6 @@ package struct FinalIntentState: Sendable {
 
 /// A deleted success's payload as its kind reads it.
 package enum FinalPayload<Payload: Sendable>: Sendable {
-    /// The payload.
     case found(Payload)
     /// Another kind's, or a version this build does not read.
     case unreadable
@@ -303,11 +299,8 @@ private let agentCommandQuery: some StoreQuery<[UInt8], AgentCommandRow> = WorkM
 
 /// One `agent_command` row.
 private struct AgentCommandRow: Sendable, SQLRowDecodable {
-    /// The command kind.
     let kind: String
-    /// The sealed payload.
     let payload: SealedBlob
-    /// The sealed origin.
     let origin: SealedBlob
     /// The stored end, NULL while the intent was not deleted.
     let end: String?

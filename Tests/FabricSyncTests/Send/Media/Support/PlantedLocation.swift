@@ -14,13 +14,9 @@ enum Planted {
     static let altitude: (UInt32, UInt32) = (4_321, 10)
     /// The latitude in degrees, for ImageIO's GPS dictionary.
     static let latitudeDegrees = 51.0 + 28.0 / 60 + 40.87 / 3_600
-    /// The longitude in degrees.
     static let longitudeDegrees = 13.0 + 24.0 / 60 + 33.13 / 3_600
-    /// The city.
     static let city = "Klein Fabrikstadt"
-    /// The sublocation.
     static let sublocation = "Am Alten Fabrikufer"
-    /// The country.
     static let country = "Acceptancia"
     /// The camera maker, which is not a location and stays.
     static let make = "AcceptanceCam"
@@ -400,7 +396,6 @@ enum LocationFixtures {
 struct PNGChunk {
     /// Its four-letter type.
     let kind: String
-    /// Its data.
     let data: [UInt8]
 
     /// An `eXIf` chunk holding `exif`.
@@ -411,15 +406,11 @@ struct PNGChunk {
 
 /// One entry of a little-endian TIFF IFD.
 enum TIFFEntry {
-    /// BYTE values.
     case bytes(UInt16, [UInt8])
     /// An ASCII string, NUL added.
     case ascii(UInt16, String)
-    /// SHORT values.
     case shorts(UInt16, [UInt16])
-    /// LONG values.
     case longs(UInt16, [UInt32])
-    /// RATIONAL values.
     case rationals(UInt16, [(UInt32, UInt32)])
     /// UNDEFINED bytes.
     case undefined(UInt16, [UInt8])

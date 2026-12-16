@@ -11,10 +11,6 @@ package import Foundation
 /// which representations were fetched, so every name of every source kind and variant goes: the original, the
 /// sender's thumbnail, and each server thumbnail bucket, still and animated. FabricMedia's tests pin these names to
 /// `MediaKeyDigest.all(of:)`, the digests the cache itself writes.
-///
-/// ```swift
-/// let removed = MediaCacheFiles.remove(of: uris, in: paths.account(key).mediaCache)
-/// ```
 package enum MediaCacheFiles {
     /// Every name a cache file of `uri` can have, as `MediaKeyDigest.hex` writes it.
     package static func names(of uri: MxcUri) -> [String] {

@@ -32,9 +32,7 @@ struct SidebarHeaderLayoutGalleryTests {
 
     /// A switch drawn by the native switch's painter, at rest or held.
     private final class HeldSwitchStamp: ProgrammaticView {
-        /// Whether the switch is on.
         private let on: Bool
-        /// Whether it is held.
         private let held: Bool
         /// The off ink.
         private let ink: NSColor

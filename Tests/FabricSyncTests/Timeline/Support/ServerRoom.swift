@@ -7,7 +7,6 @@ import FabricSync
 /// the room's `m.room.create`, and token `t<i>` denoting the position just before event `i`. Every response
 /// it builds is what a spec-following server returns for that position, optionally with a scripted fault.
 struct ServerRoom {
-    /// The room.
     let room: RoomId
     /// A prefix that keeps event IDs unique across the rooms of one store.
     let tag: String
@@ -28,7 +27,6 @@ struct ServerRoom {
         self.head = head
     }
 
-    /// The event ID of event `index`.
     func eventID(_ index: Int) throws -> EventId {
         try EventId("$\(tag)e\(index)")
     }
@@ -130,9 +128,7 @@ enum LimitedFault: CaseIterable {
 
 /// A sync response for one room.
 struct SyncResponse: Sendable {
-    /// The batch.
     let batch: ServerOrderedBatch
-    /// Its edges.
     let edges: SyncTimelineEdges
     /// The server positions of its events.
     let indexes: [Int]
@@ -142,9 +138,7 @@ struct SyncResponse: Sendable {
 
 /// A `/messages` response.
 struct PageResponse: Sendable {
-    /// The batch.
     let batch: ServerOrderedBatch
-    /// Its evidence.
     let evidence: ContinuityEvidence
     /// The server positions of its events.
     let indexes: [Int]
@@ -152,9 +146,7 @@ struct PageResponse: Sendable {
 
 /// A `/context` response.
 struct ContextResponse: Sendable {
-    /// The batch.
     let batch: ServerOrderedBatch
-    /// The focus event.
     let focus: EventId
     /// The server positions of its events.
     let indexes: [Int]

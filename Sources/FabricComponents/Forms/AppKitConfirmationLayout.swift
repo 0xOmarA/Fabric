@@ -6,7 +6,6 @@ nonisolated package struct AppKitConfirmationLayout: Equatable {
     package static let width: CGFloat = 520
     /// The inset at either side of the title, preview and actions.
     package static let inset: CGFloat = 24
-    /// The radius of the confirmation card.
     package static let radius: CGFloat = 8
     /// The title starts this far from the card's top.
     private static let titleTop: CGFloat = 20.5
@@ -83,7 +82,6 @@ extension AppKitConfirmationLayout {
 
     /// The close mark's measured size.
     package static let closeGlyphSize: CGFloat = 17
-    /// The confirmation heading's size.
     package static let headingSize: CGFloat = 22
     /// The question and action title size.
     package static let bodySize: CGFloat = 15

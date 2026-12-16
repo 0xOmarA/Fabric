@@ -37,7 +37,6 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         /// The room's read positions moving from now on, which the open sheet follows; nil where nothing says.
         package let changes: (@MainActor () -> RoomReceiptChanges)?
 
-        /// A source of its parts.
         package init(
             order: @escaping @MainActor () async -> [MessageReader]?, names: @escaping @MainActor ([MessageReader]) async -> [NamedReader]?,
             changes: (@MainActor () -> RoomReceiptChanges)? = nil
@@ -355,7 +354,6 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         NumberFormatter.localizedString(from: NSNumber(value: value), number: .decimal)
     }
 
-    /// What row `index` shows.
     package func rowWords(_ index: Int) -> (name: String, time: String) {
         let reader = readers[index]
         return (MessageMenuReceipts.displayName(of: reader), MessageMenuReceipts.time(of: reader, times: times, today: today))

@@ -87,7 +87,6 @@ struct Vodozemac: Sendable {
         ]
     }
 
-    /// Encrypts with a vodozemac session.
     func encrypt(_ session: Int64, _ plaintext: [UInt8]) async throws -> OlmCiphertext {
         let result = try await send(
             "session_encrypt", ["session": .number(JSONNumber(session)), "plaintext": .string(Base64.encode(plaintext))])
@@ -129,7 +128,6 @@ struct Vodozemac: Sendable {
 
 /// A vodozemac account in the oracle.
 struct OracleAccount: Sendable {
-    /// The oracle's handle.
     let handle: Int64
     /// Its Curve25519 identity key.
     let identityKey: Curve25519PublicKey
@@ -145,7 +143,6 @@ enum OracleVerdict: Equatable, Sendable {
     /// vodozemac raised this exception.
     case refused(String)
 
-    /// Reads an oracle result.
     init(_ result: JSONView) throws {
         guard try result.member("accepted").bool() else {
             self = .refused(try result.member("error").string())
@@ -177,7 +174,6 @@ enum OracleVerdict: Equatable, Sendable {
 enum Decision: Equatable, Sendable, CustomStringConvertible {
     /// Accepted, with the payload it produced (empty when there is none).
     case accepted([UInt8])
-    /// Refused.
     case refused
 
     /// A short form for failure messages.

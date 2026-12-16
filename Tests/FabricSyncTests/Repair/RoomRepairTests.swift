@@ -330,7 +330,6 @@ enum TimelineRowsQuery: StoreQuery, SyncStatement {
     /// One row as text.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .items:

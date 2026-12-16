@@ -34,12 +34,10 @@ struct PresentationStore: Sendable {
     static let bob = try! UserId("@bob:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// This device of the account.
     static let device = try! DeviceId("PRESENTATION")
     /// This device as EI names it.
     static let own = OwnDevice(user: me, device: device, account: account)
 
-    /// The store's location.
     let store: StoreLocation
     /// The owner's writer.
     let writer: FencedWriter
@@ -287,17 +285,13 @@ struct PresentationStore: Sendable {
 
 /// One message a test places.
 struct TestMessage: Sendable {
-    /// Its room.
     let room: RoomId
-    /// Its ID.
     let id: String
-    /// Its sender.
     let sender: UserId
     /// Its content object as JSON text.
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
-    /// Its event type.
     let type: String
     /// Its envelope members besides the common ones (`state_key`, `redacts`), as JSON text starting with a comma.
     let extra: String
@@ -307,7 +301,6 @@ struct TestMessage: Sendable {
         self.init(id, in: room, from: sender, content: #"{"msgtype":"m.text","body":"\#(body)"}"#, at: timestamp)
     }
 
-    /// A message with `content`.
     init(_ id: String, in room: RoomId, from sender: UserId, content: String, at timestamp: Int64) {
         self.init(id, in: room, from: sender, type: "m.room.message", extra: "", content: content, at: timestamp)
     }
@@ -368,13 +361,11 @@ enum PresentationStoreError: Error {
 
 /// A sealing key source holding one fixed key.
 final class PresentationKeys: SealingKeyProvider {
-    /// The key.
     private let key = try! SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric presentation tests".utf8)))))
 
     /// A source of the fixed key.
     init() {}
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

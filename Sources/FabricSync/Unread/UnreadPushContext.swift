@@ -12,11 +12,9 @@ internal import FabricStore
 /// (PN 1.6.3), never a silent guess (C4). Recording the state fetch an undetermined evaluation lacks is the
 /// ledger's job (`PushContextSource.enqueueStateFetch`), not the counts'.
 struct UnreadPushContext: Sendable {
-    /// The account's user.
     let account: UserId
     /// The user's display name in the room.
     let ownDisplayName: Knowledge<UserText>
-    /// Joined members.
     let joinedMemberCount: Knowledge<Int>
     /// The room's power levels under its version's rules.
     let levels: Knowledge<RoomPowerLevels>
@@ -133,7 +131,6 @@ struct UnreadPushContext: Sendable {
 struct StoredStateEvent {
     /// The whole event.
     let root: JSONView
-    /// Its `content` object.
     let content: JSONView
 
     /// The room's state event of `type` with an empty state key, when its content is valid; stored bytes that
@@ -161,7 +158,6 @@ struct StoredStateEvent {
 struct RoomCreation: Sendable {
     /// The version's rules.
     let rules: RoomVersionRules
-    /// The creators.
     let creators: RoomCreators
 }
 
@@ -199,7 +195,6 @@ let unreadServerHintQuery: some HotQuery<RoomNid, UnreadServerHintRow> = SyncMod
     "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1"
 )
 
-/// A member row's name.
 struct MemberNameRow: Sendable, SQLRowDecodable {
     /// The display name, when the member event states one.
     let name: String?

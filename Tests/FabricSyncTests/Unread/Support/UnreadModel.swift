@@ -127,7 +127,6 @@ struct ModelEvent: Sendable {
     /// What it is.
     let kind: ModelKind
 
-    /// The event ID.
     var id: EventId { try! EventId("$e\(index)") }
 
     /// The timeline it belongs to.
@@ -167,7 +166,6 @@ enum ModelKind: Sendable, Equatable {
     case reaction(Int)
     /// A topic change by Alice.
     case topic
-    /// The account's own message.
     case ownMessage
     /// An encrypted message from Alice.
     case encrypted
@@ -203,7 +201,6 @@ enum ModelScope: Sendable, Hashable {
 
 /// The key of an own receipt.
 enum ModelReceiptKey: Sendable, Hashable {
-    /// Unthreaded.
     case unthreaded
     /// `main`.
     case main
@@ -235,9 +232,7 @@ struct ModelCounts: Sendable, Equatable {
 struct ModelTally: Sendable, Equatable {
     /// Counted events.
     let unread: Int
-    /// Those that notify.
     let notify: Int
-    /// Those that highlight.
     let highlight: Int
     /// Those still undecryptable.
     let undecryptable: Int

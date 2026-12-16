@@ -44,11 +44,9 @@ internal import os
 /// try await calls.start(.voice, in: room)
 /// ```
 package final class AccountCalls {
-    /// The account's call sessions.
     package let registry: CallSessionRegistry
     /// The signalling sends.
     package let signals: RoomCallSignals
-    /// The call event intake.
     package let intake: CallIntake
     /// The rings still open at launch (`LaunchRings`).
     private let launchRings: LaunchRings
@@ -81,13 +79,11 @@ package final class AccountCalls {
     /// What the account may do (ES 1.4.7), shared with the account's session, which keeps it on the registry row and
     /// the stored server facts: a call is placed only while it offers `placeCall`.
     private let capabilities: LiveCapabilities
-    /// The account's user.
     private let user: UserId
     /// The screens and windows the user picked, which a screen-share plan names.
     private let screens: any ScreenContentChoices
     /// The system's screen picker, which the call window's Share My Screen opens.
     private let picker: any ScreenSharePicking
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's lease, whose history sync waits out an active call.
     private let owner: OwnerAccess
@@ -671,9 +667,7 @@ extension AccountCalls {
 
 /// One reading of a call room's facts (DESIGN.md 3.25.3 to 3.25.5) in one store snapshot.
 nonisolated struct RoomFactsSource: Sendable {
-    /// The room.
     let room: RoomId
-    /// The account's user.
     let user: UserId
     /// The other side of the call, when the call names one.
     let peer: UserId?
@@ -681,7 +675,6 @@ nonisolated struct RoomFactsSource: Sendable {
     let placeCall: Bool
     /// How many accounts are signed in.
     let accounts: Int
-    /// The account's reader pool.
     let readers: ReaderPool
 
     /// The facts: the peer's name, the placing fact (`ConversationMenuReads.callPlacing`, the header's and the menu's
@@ -799,9 +792,7 @@ package struct ScreenSharePlacement {
 
 /// The work of an account's calls that runs in the composition's task tree after the first frame.
 nonisolated package struct AccountCallRunner: Sendable {
-    /// The registry.
     let registry: CallSessionRegistry
-    /// The intake.
     let intake: CallIntake
     /// The rings still open at launch.
     let launchRings: LaunchRings
@@ -893,7 +884,6 @@ nonisolated package enum CallPhaseName: String, Sendable, Equatable {
     case inviting
     /// An invite is presented.
     case incoming
-    /// Answering.
     case answering
     /// ICE and DTLS in progress.
     case connecting
@@ -901,10 +891,8 @@ nonisolated package enum CallPhaseName: String, Sendable, Equatable {
     case connected
     /// Restarting ICE.
     case renegotiating
-    /// Ended.
     case ended
 
-    /// The name of `phase`.
     package init(_ phase: CallSessionPhase) {
         switch phase {
         case .preparingInvite: self = .preparing
@@ -921,7 +909,6 @@ nonisolated package enum CallPhaseName: String, Sendable, Equatable {
 
 /// The process's media engine and the pictures it renders, shared by every account's calls.
 package struct CallMediaParts {
-    /// The engine.
     package let engine: any CallMediaEngine
     /// Its pictures for the call window.
     package let surfaces: any CallVideoSurfaces
@@ -930,7 +917,6 @@ package struct CallMediaParts {
     /// The system's screen picker.
     package let picker: any ScreenSharePicking
 
-    /// Parts from their values.
     package init(engine: any CallMediaEngine, surfaces: any CallVideoSurfaces, screens: any ScreenContentChoices, picker: any ScreenSharePicking) {
         self.engine = engine
         self.surfaces = surfaces
@@ -955,17 +941,14 @@ final class EngineScreenContent: ScreenContentChoices {
     /// The engine that captures it.
     private let engine: WebRTCCallEngine
 
-    /// The content of `engine`.
     init(engine: WebRTCCallEngine) {
         self.engine = engine
     }
 
-    /// Registers with the engine.
     func register(_ content: PickedScreenContent) -> ScreenShareSelection {
         engine.registerScreenContent(content)
     }
 
-    /// Forgets in the engine.
     func forget(_ selection: ScreenShareSelection) {
         engine.forgetScreenContent(selection)
     }

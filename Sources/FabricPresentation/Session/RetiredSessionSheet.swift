@@ -17,22 +17,18 @@ internal import Observation
 /// sheet.dismiss()                 // keeps everything
 /// ```
 package final class RetiredSessionSheet: Observable {
-    /// The retired account.
     package let account: AccountKey
     /// Where a confirmed removal goes.
     private let removal: any SessionRemoval
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The sheet's step.
     private var storedStep = RetiredSheetStep.offering
 
-    /// The sheet of `account`.
     package init(account: AccountKey, removal: any SessionRemoval) {
         self.account = account
         self.removal = removal
     }
 
-    /// The sheet's step.
     package var step: RetiredSheetStep {
         registrar.access(self, keyPath: \.step)
         return storedStep
@@ -90,7 +86,6 @@ package final class RetiredSessionSheet: Observable {
         }
     }
 
-    /// Moves to `step`.
     private func move(to step: RetiredSheetStep) {
         registrar.withMutation(of: self, keyPath: \.step) {
             storedStep = step
@@ -108,7 +103,6 @@ package enum RetiredSheetStep: Equatable {
     case removing
     /// The journal refused to start; nothing was removed.
     case removalFailed(LogoutStartFailure)
-    /// The sheet closed.
     case closed(RetiredSheetClosure)
 }
 

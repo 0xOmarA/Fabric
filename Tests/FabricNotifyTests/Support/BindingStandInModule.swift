@@ -12,10 +12,6 @@ import FabricStore
 /// does before a store first syncs; the store then starts with the row and no commit of its own. A schema module's
 /// creation is otherwise DDL only, and this one is a test stand-in, outside `Sources/`, whose DDL the statement-plan
 /// check (L11) reads as the schema.
-///
-/// ```swift
-/// let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [BindingStandInModule.self, E2EEModule.self])
-/// ```
 enum BindingStandInModule: SchemaModule {
     /// `account`, the owner of `identity_binding`.
     static let id = SchemaModuleID("account")

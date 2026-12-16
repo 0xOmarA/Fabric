@@ -95,12 +95,10 @@ extension SendRoomEventCommand {
 /// guard let poll = PollStartDraft(question: "Which day?", answers: ["Tuesday", "Wednesday"]) else { return }
 /// ```
 package struct PollStartDraft: Sendable, Equatable {
-    /// The fewest answers a poll has.
     package static let fewestAnswers = 2
     /// The most answers a poll has (MSC3381 truncates to twenty).
     package static let mostAnswers = 20
 
-    /// The question.
     package let question: String
     /// The answers, in order.
     package let answers: [String]

@@ -16,7 +16,6 @@ package struct CallInviteContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// An invite.
     package init(
         identity: CallIdentity, offer: SessionDescription, lifetime: Int64, invitee: UserId? = nil,
         streamMetadata: StreamMetadata? = nil, extensions: JSONObject = JSONObject()
@@ -63,7 +62,6 @@ package struct CallAnswerContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// An answer.
     package init(
         identity: CallIdentity, answer: SessionDescription, streamMetadata: StreamMetadata? = nil,
         extensions: JSONObject = JSONObject()
@@ -137,7 +135,6 @@ package struct IceCandidate: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, such as `usernameFragment`, kept verbatim.
     package var extensions: JSONObject
 
-    /// A candidate.
     package init(
         candidate: String, sdpMid: String? = nil, sdpMLineIndex: Int64? = nil,
         extensions: JSONObject = JSONObject()
@@ -176,7 +173,6 @@ package struct CallHangupContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A hangup.
     package init(identity: CallIdentity, reason: CallHangupReason? = nil, extensions: JSONObject = JSONObject()) {
         self.identity = identity
         self.reason = reason
@@ -219,12 +215,10 @@ package enum CallHangupReason: OpenStringEnum {
     /// A reason a later spec adds.
     case unknown(String)
 
-    /// The known reasons.
     package static var knownCases: [CallHangupReason] {
         [.iceTimeout, .iceFailed, .inviteTimeout, .userHangup, .userMediaFailed, .userBusy, .unknownError]
     }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .iceTimeout: "ice_timeout"

@@ -40,9 +40,7 @@ struct LocalEngine: Sendable {
     let fixture: SchemaFixture
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry

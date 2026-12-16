@@ -11,7 +11,6 @@ package enum NotificationResponse: Sendable, Equatable {
     case open(NotificationDestination)
     /// Inline reply text.
     case reply(NotificationDestination, UserText)
-    /// Mark as Read.
     case markRead(NotificationDestination, MarkReadScope)
     /// Accept or decline an invite.
     case invite(NotificationDestination, InviteAnswer)
@@ -19,7 +18,6 @@ package enum NotificationResponse: Sendable, Equatable {
     case call(NotificationDestination, CallAnswer)
     /// Call back from a missed call.
     case callBack(NotificationDestination)
-    /// Ignore a verification request.
     case ignoreVerification(NotificationDestination)
 }
 
@@ -31,7 +29,6 @@ package enum MarkReadScope: Sendable, Equatable {
     case room
 }
 
-/// An invite answer.
 package enum InviteAnswer: Sendable, Equatable {
     /// Join.
     case accept
@@ -71,7 +68,6 @@ package struct UnsentReply: Sendable, Equatable {
     /// What the person typed.
     package let text: UserText
 
-    /// A reply of `text` to `destination`.
     package init(destination: NotificationDestination, text: UserText) {
         self.destination = destination
         self.text = text
@@ -97,7 +93,6 @@ package enum ActivationTarget: Sendable, Equatable {
 package enum NotificationAction: String, Sendable, Equatable, CaseIterable {
     /// Reply (text input).
     case reply
-    /// Mark as Read.
     case markRead
     /// Accept an invite.
     case accept
@@ -117,7 +112,6 @@ package enum NotificationAction: String, Sendable, Equatable, CaseIterable {
 
 /// A response as the platform delivers it to either role's delegate, before decoding.
 package struct DeliveredResponse: Sendable, Equatable {
-    /// The notification's identifier.
     package let identifier: NotificationIdentifier
     /// Its category, as registered, or the raw text of one this build does not know.
     package let category: CategoryReading
@@ -126,7 +120,6 @@ package struct DeliveredResponse: Sendable, Equatable {
     /// `userInfo["x-fabric-open"]`, when present.
     package let activation: ActivationText
 
-    /// A response from its parts.
     package init(identifier: NotificationIdentifier, category: CategoryReading, action: ResponseAction, activation: ActivationText) {
         self.identifier = identifier
         self.category = category

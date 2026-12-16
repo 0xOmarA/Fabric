@@ -4,10 +4,6 @@ package import AppKit
 /// Slack draws at full size in its 28 px header button, the check a menu card shows before its chosen option, which
 /// Slack draws at 0.8 in a 16 px box, and the arrow a row with a submenu shows, which Slack draws at 0.75 in a 15 px
 /// box. Each ink's size is in those units, and `SlackGlyph.image(scale:label:)` draws it at Slack's scale.
-///
-/// ```swift
-/// let check = SlackGlyph.menuCheck.image(scale: SlackGlyph.menuCheckScale, label: "")
-/// ```
 nonisolated extension SlackGlyph {
     /// The scale Slack draws its 20-unit check at, in a menu card's 16 px box.
     package static let menuCheckScale: CGFloat = 0.8

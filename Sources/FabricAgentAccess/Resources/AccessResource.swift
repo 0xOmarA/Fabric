@@ -4,7 +4,6 @@ package import FabricMCP
 /// A resource URI in its canonical form (agent access 9): every parameter as RFC 6570 simple expansion encodes it, so a
 /// URI Fabric lists, links or sends in `resources/updated` matches a client's subscription byte for byte.
 package struct ResourceURI: Sendable, Hashable, CustomStringConvertible {
-    /// The URI.
     package let text: String
 
     /// A URI already canonical (built by expansion).
@@ -12,7 +11,6 @@ package struct ResourceURI: Sendable, Hashable, CustomStringConvertible {
         self.text = text
     }
 
-    /// The URI.
     package var description: String {
         text
     }
@@ -100,13 +98,9 @@ package protocol AccessResource: Sendable {
 
 /// A resource erased once, when its entry is made (agent access 9, 5.8); the catalog parses its template.
 package struct AnyAccessResource: Sendable {
-    /// The template's text.
     package let templateText: String
-    /// The title.
     package let title: String
-    /// The content type.
     package let mimeType: ResourceMIMEType
-    /// The listing rule.
     package let listing: ResourceListingRule
     /// The kinds that change it.
     package let changedBy: [EventKindName]
@@ -136,7 +130,6 @@ package struct AnyAccessResource: Sendable {
 
 /// A resource the catalog accepted, with its parsed template (agent access 9).
 package struct CatalogResource: Sendable {
-    /// The resource.
     package let resource: AnyAccessResource
     /// Its template: `{conversation}` takes room IDs only and `{account}` user IDs.
     package let template: URITemplate

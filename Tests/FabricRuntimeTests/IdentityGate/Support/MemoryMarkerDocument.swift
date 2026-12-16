@@ -57,7 +57,6 @@ final class MemoryMarkerDocument: RollbackMarkerEditing {
     /// `PUT` requests so far.
     var puts: Int { state.withLock { $0.puts } }
 
-    /// The document.
     func fetchLatest(trace: TraceID) async throws(RemoteFailure) -> MarkerCopy {
         state.withLock { state in
             state.gets += 1
@@ -131,7 +130,6 @@ final class MemoryMarkerDocument: RollbackMarkerEditing {
 
 /// What the memory marker keeps.
 private struct MemoryMarkerState {
-    /// The document.
     var document = MarkerCopy.absent
     /// `GET` requests.
     var gets = 0
@@ -152,7 +150,6 @@ final class RecordingRetirements: GateRetirementSink {
     /// The reasons recorded so far.
     var reasons: [MarkerRetirement] { recorded.withLock { $0 } }
 
-    /// Records `reason`.
     func record(_ reason: MarkerRetirement) async -> RetirementRecording {
         recorded.withLock { $0.append(reason) }
         return .recorded

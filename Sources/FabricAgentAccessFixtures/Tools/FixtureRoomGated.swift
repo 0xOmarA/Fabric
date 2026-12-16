@@ -24,10 +24,8 @@ enum FixtureRoomGated: CommandTool {
         let account: AccountRef?
         /// The conversation the gate is checked in.
         let conversation: ConversationRef
-        /// The gate case.
         let gate: FixtureRoomGate
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:gate:), .account(\.account), .conversation(\.conversation),
             Field("gate", \.gate, doc: "The conversation fact the call is gated on."))
@@ -38,19 +36,16 @@ enum FixtureRoomGated: CommandTool {
         /// The result, one case per outcome kind.
         let result: FixtureRoomGatedResult
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(result:), Field("result", \.result, doc: "The fact that held, and the state event when send_state set it."))
     }
 
     /// The wire name.
     static let name: ToolName = "fixture_room_gated"
-    /// The title.
     static let title: StaticString = "Fixture Room Gated"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: answers which conversation fact allowed the call, and for send_state sets a fixture setting once the user allows it in Fabric."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// The fixture state type acts in moderation.
     static let actionClass = ActionClass.moderation
@@ -232,7 +227,6 @@ package enum FixtureRoomGate: String, SchemaEnum, Hashable {
     /// `.power(.redact)`.
     case powerRedact = "power_redact"
 
-    /// The fixture's state type.
     static func stateType() throws(IdentifierError) -> EventType {
         try EventType("app.fabric.fixture")
     }

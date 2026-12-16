@@ -62,7 +62,6 @@ package struct WrongListing: Sendable, Hashable, Comparable, SQLRowDecodable {
     /// Why the listing was refused.
     package let refusal: ListingRefusal
 
-    /// A listing from its parts.
     package init(device: String, refusal: ListingRefusal) {
         self.device = device
         self.refusal = refusal

@@ -85,12 +85,10 @@ package enum MessageKind: Sendable, Hashable {
 /// Only a content that has both members has a formatted body; a lone `formatted_body` or `format` is
 /// not usable on its own and stays in the extensions.
 package struct FormattedBody: Sendable, Hashable {
-    /// The format of `body`.
     package var format: MessageFormat
     /// The formatted text.
     package var body: String
 
-    /// A formatted body.
     package init(format: MessageFormat = .customHTML, body: String) {
         self.format = format
         self.body = body
@@ -121,10 +119,8 @@ package enum MessageFormat: OpenStringEnum {
     /// A format Fabric does not know.
     case unknown(String)
 
-    /// The known formats.
     package static var knownCases: [MessageFormat] { [.customHTML] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .customHTML: "org.matrix.custom.html"
@@ -138,7 +134,6 @@ package struct TextMessage: Sendable, Hashable {
     /// The formatted body, when the message has one.
     package var formatted: FormattedBody?
 
-    /// A text message.
     package init(formatted: FormattedBody? = nil) {
         self.formatted = formatted
     }
@@ -170,7 +165,6 @@ package struct MediaMessage: Sendable, Hashable {
     /// The declared metadata.
     package var info: MediaInfo?
 
-    /// A media message.
     package init(
         url: MxcUri? = nil,
         file: EncryptedFile? = nil,
@@ -217,7 +211,6 @@ package struct LocationMessage: Sendable, Hashable {
     /// The declared thumbnail metadata, when given.
     package var info: MediaInfo?
 
-    /// A location message.
     package init(geoUri: String, info: MediaInfo? = nil) {
         self.geoUri = geoUri
         self.info = info
@@ -276,10 +269,8 @@ package enum ServerNoticeType: OpenStringEnum {
     /// A notice type Fabric does not know.
     case unknown(String)
 
-    /// The known notice types.
     package static var knownCases: [ServerNoticeType] { [.usageLimitReached] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .usageLimitReached: "m.server_notice.usage_limit_reached"
@@ -295,10 +286,8 @@ package enum UsageLimitType: OpenStringEnum {
     /// A limit type Fabric does not know.
     case unknown(String)
 
-    /// The known limit types.
     package static var knownCases: [UsageLimitType] { [.monthlyActiveUser] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .monthlyActiveUser: "monthly_active_user"

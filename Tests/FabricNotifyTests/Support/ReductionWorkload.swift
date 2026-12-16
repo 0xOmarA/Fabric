@@ -71,7 +71,6 @@ enum ReductionWorkload {
         return ReductionOutcome(shown: shown, withdrawnByReceipt: withdrawnByReceipt)
     }
 
-    /// The ID of message `index` of `room`.
     private static func eventId(_ room: RoomId, _ index: Int) -> String {
         "$\(room.rawValue.dropFirst())_\(index)"
     }

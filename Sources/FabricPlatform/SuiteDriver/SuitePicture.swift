@@ -11,13 +11,8 @@ internal import Foundation
 /// The picture is a 32-bit BMP, its rows top to bottom, each pixel blue, green, red and alpha in sRGB:
 /// the layout `screencapture -t bmp` writes, so a row reads either alike. It is written beside the driver's socket,
 /// strictly inside the copy's data root, under a name of lowercase letters, digits and hyphens with `.bmp` added.
-///
-/// ```swift
-/// let answer = SuitePicture.write(named: "dark", of: NSApplication.shared, into: socket.deletingLastPathComponent())
-/// ```
 @MainActor
 package enum SuitePicture {
-    /// The longest picture name.
     static let longestName = 40
 
     /// Draws the requested window or the first normal one and writes it as `<folder>/<name>.bmp`; answers one JSON line with the file's path, its size in

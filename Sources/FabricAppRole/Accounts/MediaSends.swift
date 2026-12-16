@@ -214,9 +214,7 @@ nonisolated package enum FileToSend: Sendable, Equatable {
 /// A file the composer sends and the transaction its send takes, chosen before the send so the card that sent it can know
 /// its upload (DESIGN.md 3.11.8).
 nonisolated package struct PlannedFileSend: Sendable, Equatable {
-    /// The file.
     package let file: FileToSend
-    /// Its send's transaction.
     package let transaction: TransactionId
 }
 

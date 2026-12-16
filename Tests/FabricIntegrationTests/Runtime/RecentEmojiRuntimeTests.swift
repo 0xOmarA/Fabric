@@ -70,7 +70,6 @@ struct RecentEmojiRuntimeTests {
 
 /// One entry of `m.recent_emoji` as the server holds it.
 struct RecentUse: Sendable, Equatable {
-    /// The emoji.
     let emoji: String
     /// Its total, absent when the entry has none that is a number.
     let total: Int64?
@@ -144,7 +143,6 @@ extension RuntimeScenario {
 
 /// Whether the store knows a room.
 private enum EmojiRoomProbe: StoreQuery, SyncStatement {
-    /// By room ID.
     case ofRoom
 
     /// The room ID.
@@ -152,7 +150,6 @@ private enum EmojiRoomProbe: StoreQuery, SyncStatement {
     /// The number of rows.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
 
     /// Whether `room` has its `room_meta` row in `snapshot`.
@@ -174,7 +171,6 @@ private enum RecentEmojiSendProbe: StoreQuery, SyncStatement {
     /// The number of rows.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .sent:

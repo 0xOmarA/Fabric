@@ -156,7 +156,6 @@ struct SpaceEdgeValue: Sendable, Equatable, SQLRowDecodable {
     /// The child event's `origin_server_ts` (the parent event's for a parent-only edge).
     let timestamp: Int64
 
-    /// An edge from its parts.
     init(parent: RoomNid, child: RoomNid, origin: EdgeOrigin, order: SpaceOrderString?, timestamp: Int64) {
         self.parent = parent
         self.child = child
@@ -199,7 +198,6 @@ private struct ChildLink {
 
 /// A parent event's contribution to an edge.
 private enum ParentLink {
-    /// A claim.
     case claim(timestamp: Int64)
     /// A canonical parent whose sender may add children to it.
     case canonical(timestamp: Int64)

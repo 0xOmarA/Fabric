@@ -24,16 +24,11 @@ nonisolated package protocol ThreadFallbackReading: Sendable {
 /// redacted; reactions, edits, other types, redacted events and events not yet decrypted are skipped. Own messages count once
 /// the server gave them an event ID and the store placed them; a message still being sent has none and does not. A
 /// thread without such an event, or a store that cannot be read, falls back to the root.
-///
-/// ```swift
-/// let fallback = StoredThreadFallback(readers: surface.readers)
-/// ```
 nonisolated package struct StoredThreadFallback: ThreadFallbackReading {
     /// How many of the thread's newest rows are looked at: enough to pass the reactions and edits that follow the last
     /// message of any lively thread.
     package static let depth: Int64 = 64
 
-    /// The account's readers.
     private let readers: ReaderPool
 
     /// The fallback of the account whose store `readers` read.
@@ -102,7 +97,6 @@ nonisolated package struct RootThreadFallback: ThreadFallbackReading {
     /// The fallback.
     package init() {}
 
-    /// The root.
     package func target(inThreadOf root: EventId, in room: RoomId) async -> ThreadFallbackTarget {
         .root
     }

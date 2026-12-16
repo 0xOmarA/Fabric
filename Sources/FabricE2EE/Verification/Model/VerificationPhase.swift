@@ -110,12 +110,10 @@ package enum RequestOrigin: Sendable, Equatable {
 package struct ReceivedStart: Sendable, Equatable {
     /// The device that sent it.
     package let fromDevice: DeviceId
-    /// The offer.
     package let offer: SasStart
     /// The canonical JSON of the start content exactly as received, which the commitment covers.
     package let canonicalContent: [UInt8]
 
-    /// A received start from its parts.
     package init(fromDevice: DeviceId, offer: SasStart, canonicalContent: [UInt8]) {
         self.fromDevice = fromDevice
         self.offer = offer
@@ -165,12 +163,10 @@ package enum SasNegotiation: Sendable, Equatable {
 
 /// A start this device sent.
 package struct SentStart: Sendable, Equatable {
-    /// The offer.
     package let offer: SasStart
     /// The canonical JSON of the start content as sent, which the accepter's commitment covers.
     package let canonicalContent: [UInt8]
 
-    /// A sent start from its parts.
     package init(offer: SasStart, canonicalContent: [UInt8]) {
         self.offer = offer
         self.canonicalContent = canonicalContent
@@ -183,14 +179,12 @@ package struct SasAgreement: Sendable, Equatable {
     package let side: SasSide
     /// The key agreement protocol.
     package let keyAgreement: SasKeyAgreement
-    /// The MAC method.
     package let mac: SasMacChoice
     /// The ways of showing the SAS both support.
     package let shortCodes: [SasShortAuthenticationString]
     /// The canonical start content the commitment covers.
     package let canonicalStart: [UInt8]
 
-    /// An agreement from its parts.
     package init(
         side: SasSide, keyAgreement: SasKeyAgreement, mac: SasMacChoice, shortCodes: [SasShortAuthenticationString], canonicalStart: [UInt8]
     ) {
@@ -221,7 +215,6 @@ package enum SasMacChoice: Sendable, Equatable {
     /// `hkdf-hmac-sha256`, only with a peer that offers nothing else (nio, N1).
     case legacy
 
-    /// The wire value.
     var wire: SasMessageAuthenticationCode {
         switch self {
         case .v2: .hkdfHmacSha256V2
@@ -232,7 +225,6 @@ package enum SasMacChoice: Sendable, Equatable {
 
 /// The SAS on screen.
 package struct SasDisplay: Sendable, Equatable {
-    /// The agreement.
     package let agreement: SasAgreement
     /// The peer's ephemeral key.
     package let theirKey: Curve25519PublicKey
@@ -241,7 +233,6 @@ package struct SasDisplay: Sendable, Equatable {
     /// A peer MAC that arrived before the user confirmed, checked at the confirmation.
     package let earlyMac: SasMac?
 
-    /// A display from its parts.
     package init(agreement: SasAgreement, theirKey: Curve25519PublicKey, codes: SasCodes, earlyMac: SasMac?) {
         self.agreement = agreement
         self.theirKey = theirKey
@@ -266,12 +257,10 @@ package struct SasCodes: Sendable, Equatable {
 
 /// The user confirmed the SAS; our MAC was sent.
 package struct SasConfirmation: Sendable, Equatable {
-    /// The agreement.
     package let agreement: SasAgreement
     /// The peer's ephemeral key.
     package let theirKey: Curve25519PublicKey
 
-    /// A confirmation from its parts.
     package init(agreement: SasAgreement, theirKey: Curve25519PublicKey) {
         self.agreement = agreement
         self.theirKey = theirKey
@@ -283,7 +272,6 @@ package struct QRExchange: Sendable, Equatable {
     /// The code that was scanned.
     package let shownCode: VerificationQRCode
 
-    /// An exchange from its parts.
     package init(shownCode: VerificationQRCode) {
         self.shownCode = shownCode
     }
@@ -334,7 +322,6 @@ package enum SignatureTarget: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The target with `name`.
     init?(name: String) {
         guard let match = Self.allCases.first(where: { $0.name == name }) else {
             return nil

@@ -6,10 +6,6 @@ package import FabricCore
 /// FabricCrypto cannot see FabricProtocol's `EncryptedFile`, so the wire strings are produced and parsed
 /// here and the content layer copies them across: `jwkKey` into `key.k`, `ivBase64` into `iv`,
 /// `sha256Base64` into `hashes.sha256`. The value travels sealed in command and intent payloads (ES 1.5.7).
-///
-/// ```swift
-/// let encryption = try AttachmentEncryption(jwkKey: file.key.k, ivBase64: file.iv, sha256Base64: digest)
-/// ```
 package struct AttachmentEncryption: Sendable, Equatable {
     /// The AES-256 key.
     package let key: AttachmentKey
@@ -66,7 +62,6 @@ package struct AttachmentKey: Sendable, Equatable, CustomReflectable {
     /// The 32 key bytes.
     let secret: SecretBytes
 
-    /// The key length.
     static let length = 32
 
     /// A fresh key drawn from `generator`.

@@ -7,9 +7,7 @@ import Synchronization
 /// `beforeCommit` runs once, during the first chunk's off-transaction work, so a test can change the inputs
 /// between `prepareChunk` and `commit`; the commit then finds the marks changed and discards the chunk.
 struct MarkDrainJob<Name: JobIdentity>: DeferredJob {
-    /// The job's name.
     static var name: JobName { Name.name }
-    /// The job's drain policy.
     static var drainPolicy: DrainPolicy { Name.drainPolicy }
     /// The job's priority.
     static var priority: JobPriority { Name.priority }
@@ -114,7 +112,6 @@ final class CommitWatch: Sendable {
     var commits: [[[UInt8]]] { state.withLock { $0.committed } }
 }
 
-/// What a `CommitWatch` holds.
 private struct CommitWatchState: Sendable {
     /// Bodies run.
     var bodies = 0
@@ -126,7 +123,6 @@ private struct CommitWatchState: Sendable {
 protocol JobIdentity: Sendable {
     /// The name.
     static var name: JobName { get }
-    /// The drain policy.
     static var drainPolicy: DrainPolicy { get }
     /// The priority.
     static var priority: JobPriority { get }
@@ -164,7 +160,6 @@ enum AppOnlyJob: JobIdentity {
 
 /// The inputs and output of one chunk.
 struct MarkChunk: Sendable {
-    /// The items of the chunk.
     let items: [[UInt8]]
     /// How many marks the job had when the chunk was prepared.
     let totalMarks: Int
@@ -226,7 +221,6 @@ final class ChunkHold: Sendable {
     }
 }
 
-/// Adds `count` marks of a job.
 func addMarks(_ job: JobName, count: Int, owner: Owner) async throws {
     try await owner.write { txn throws(StoreFailure) in
         for index in 0..<count {
@@ -235,7 +229,6 @@ func addMarks(_ job: JobName, count: Int, owner: Owner) async throws {
     }
 }
 
-/// The number of marks of a job.
 func markCount(_ job: JobName, owner: Owner) async throws -> Int {
     try await owner.readers.read { snapshot throws(StoreFailure) in
         try JobMarks.next(job: job, limit: 1_000, in: snapshot).count

@@ -149,7 +149,6 @@ package struct CredentialsSnapshot: Sendable, Equatable {
     package let generation: CredentialGeneration
     /// The API and, for OAuth, its session.
     package let api: CredentialAPI
-    /// The access token.
     package let access: AccessToken
     /// The refresh token, when the server issued one.
     package let refresh: RefreshTokenGrant
@@ -226,7 +225,6 @@ private enum CredentialsWrite: AccountStatement {
     /// expires_at`.
     typealias Bindings = Parameters<Int64, AuthAPI, SealedBlob, SealedBlob?, SealedBlob?, RefreshState, Int64?, Int64?>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:

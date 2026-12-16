@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TimelineScrollToTopTests {
-    /// The room.
     static let room = try! RoomId("!top:example.org")
     /// Midnight UTC of 15 November 2023, in milliseconds.
     static let dayTwo: Int64 = 1_700_006_400_000

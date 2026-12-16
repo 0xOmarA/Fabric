@@ -252,7 +252,6 @@ struct SnapshotCensusEngine {
     let harness: EngineHarness
     /// The test's clocks.
     let time: ManualTimeSource
-    /// The census the engine's snapshots count in.
     let census: ResourceCensus
     /// The engine, not started.
     let engine: IntentEngine
@@ -297,7 +296,6 @@ struct SnapshotCensusReading: Equatable {
         self.imbalances = imbalances
     }
 
-    /// The reading of `snapshot`.
     init(_ snapshot: CensusSnapshot) {
         let snapshots = CensusName("work.engineSnapshots")
         let rows = CensusName("work.engineSnapshotRows")

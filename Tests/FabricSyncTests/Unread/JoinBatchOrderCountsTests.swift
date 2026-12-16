@@ -211,13 +211,11 @@ enum JoinOrder: String, Sendable, CaseIterable, RawValueTestArgument {
 /// The `rooms.join` members of the alias join's batches: Bob's public room as tuwunel creates it for `createRoom` with
 /// an alias, a name and the public chat preset, and the account's join.
 enum JoinScript {
-    /// The room.
     static let room = "!lounge:example.org"
     /// The account.
     static let me = LocalEngine.me.rawValue
     /// The room's creator.
     static let bob = "@bob:example.org"
-    /// The own join's event ID.
     static let ownJoinId = "$own-join"
 
     /// Bob's state events, in the order `createRoom` sends them.
@@ -250,7 +248,6 @@ enum JoinScript {
         return timeline([event], stateAfter: [event])
     }
 
-    /// A message from Bob.
     static func bobMessage(_ id: String) -> String {
         SyntheticSync.message(id, sender: bob, body: "welcome", ts: 4_000)
     }

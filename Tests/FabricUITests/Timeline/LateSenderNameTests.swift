@@ -19,7 +19,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LateSenderNameTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!late:example.org")
 
     /// Bob's rows change from his Matrix ID to "Bob Builder" and his picture, and nothing on screen moves or grows.

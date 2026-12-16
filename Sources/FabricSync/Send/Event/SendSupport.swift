@@ -103,7 +103,6 @@ enum ShareSettlement {
         }
     }
 
-    /// The settlement of `dependencies` in a snapshot.
     static func of(_ dependencies: [IntentID], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ShareProgress {
         var progress = ShareProgress.settled
         for dependency in dependencies {

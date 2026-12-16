@@ -17,7 +17,6 @@ package struct RetiredSessionsDriver: BootstrapItemDriver {
     /// The devices to offer.
     package let devices: [DeviceId]
 
-    /// A driver offering `devices`.
     package init(offering devices: [DeviceId]) {
         self.devices = devices
     }

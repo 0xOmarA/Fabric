@@ -45,7 +45,6 @@ struct MigratedGuestColumns: Sendable {
     let version: Int64
     /// The access of each credentials row, decoded as `CredentialStore` decodes it.
     let access: [TokenAccess]
-    /// The identity gate's basis.
     let basis: IdentityGateBasis?
     /// The rows of the upgrade journal.
     let upgradeRows: Int64
@@ -83,7 +82,6 @@ private enum GuestColumnsQuery: StoreQuery, AccountStatement {
     /// One stored code or count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .access: "SELECT access FROM credentials ORDER BY id"

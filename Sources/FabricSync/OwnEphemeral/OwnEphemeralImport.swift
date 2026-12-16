@@ -37,7 +37,6 @@ package struct OwnEphemeralImport: Sendable {
         try registry.register(SetPresenceHandler(ephemeral: self))
     }
 
-    /// Imports a typing state of `room`.
     func typing(_ typing: OwnTyping, room: RoomId, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .published = publication else {
             Log.sync.notice("typing command dropped: a guest sends no typing")
@@ -87,7 +86,6 @@ package enum EphemeralPublication: Sendable, Equatable {
 
 /// Imports `SetTypingCommand`.
 struct SetTypingHandler: CommandHandler {
-    /// The payload.
     typealias Payload = SetTypingCommand
     /// The shared import.
     let ephemeral: OwnEphemeralImport
@@ -100,7 +98,6 @@ struct SetTypingHandler: CommandHandler {
 
 /// Imports `SetPresenceCommand`.
 struct SetPresenceHandler: CommandHandler {
-    /// The payload.
     typealias Payload = SetPresenceCommand
     /// The shared import.
     let ephemeral: OwnEphemeralImport

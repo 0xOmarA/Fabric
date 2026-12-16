@@ -50,7 +50,6 @@ struct RoomIntroTests {
         }
     }
 
-    /// The table's width.
     static let width: CGFloat = 900
 
     /// A room's intro titled `name`, with `access` and `encryption`.

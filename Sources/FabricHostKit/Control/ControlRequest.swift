@@ -5,7 +5,6 @@ internal import FabricJSON
 struct ControlRequest: Sendable {
     /// The command's id, echoed in its answer.
     let id: Int64
-    /// The command's name.
     let command: String
     /// Its arguments object (empty when absent).
     let arguments: JSONView

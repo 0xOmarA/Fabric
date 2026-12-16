@@ -194,7 +194,6 @@ package enum DecorationKind: Sendable, Hashable {
     case inlineImage(InlineImage)
     /// The background of a code or maths block.
     case codeBlock
-    /// The bar of a quote.
     case quoteBar
     /// A horizontal rule; each rectangle is the line itself.
     case rule
@@ -244,7 +243,6 @@ private struct TextPieces {
     /// The text so far.
     var text = ""
 
-    /// Appends a piece.
     mutating func append(_ piece: String) {
         text += piece
     }

@@ -9,7 +9,6 @@ import Testing
 /// body keeps the spoiler span; a draft that must go out as plain text says the fallback too. Copy (`.export`) and the
 /// search index keep the text.
 struct OutgoingSpoilerTests {
-    /// The outgoing text of the HTML `html`.
     static func outgoing(_ html: String) -> OutgoingText {
         OutgoingText(draft: RichContent.document(html: html), names: NoMentionNames())
     }

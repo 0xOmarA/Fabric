@@ -87,7 +87,6 @@ package struct SuccessorLink: Sendable, Equatable {
     /// The account's membership of the new room as the store holds it.
     package let membership: Knowledge<OwnMembershipFact>
 
-    /// A link from its parts.
     package init(room: RoomId, tombstoneSender: UserId, body: String, tombstone: EventId?, membership: Knowledge<OwnMembershipFact>) {
         self.room = room
         self.tombstoneSender = tombstoneSender
@@ -121,7 +120,6 @@ package struct PredecessorLink: Sendable, Equatable {
     /// The account's membership of the old room as the store holds it (left, banned, or never seen included).
     package let membership: Knowledge<OwnMembershipFact>
 
-    /// A link from its parts.
     package init(room: RoomId, createSender: UserId, target: PredecessorTarget, membership: Knowledge<OwnMembershipFact>) {
         self.room = room
         self.createSender = createSender
@@ -157,7 +155,6 @@ package enum PredecessorTarget: Sendable, Equatable {
 /// One state event of a room with its sender and ID, read from the stored bytes of the key in effect; a key whose
 /// content is invalid reads as absent (C47).
 struct StateEventRead: Sendable {
-    /// The event's content object.
     let content: JSONView
     /// Its sender, when the stored form carries a valid one.
     let sender: UserId?

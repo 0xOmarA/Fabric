@@ -149,7 +149,6 @@ package struct FakeRequest: Sendable, Hashable {
     /// The body bytes of a write, absent for a read.
     package let body: Data?
 
-    /// A request to `path`.
     package init(_ method: FakeMethod, _ path: String, body: Data? = nil) {
         self.method = method
         self.path = path
@@ -164,7 +163,6 @@ package struct FakeRoute: Sendable, Hashable {
     /// The path with its query, matched exactly.
     package let path: String
 
-    /// A route.
     package init(_ method: FakeMethod, _ path: String) {
         self.method = method
         self.path = path
@@ -205,7 +203,6 @@ package struct FakeResponse: Sendable, Equatable {
     /// The homeserver's `Date` header as a server instant; unknown when the response carried none.
     package let serverDate: Knowledge<ServerInstant>
 
-    /// A response.
     package init(status: Int, body: Data, serverDate: Knowledge<ServerInstant>) {
         self.status = status
         self.body = body

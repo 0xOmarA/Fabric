@@ -316,7 +316,6 @@ package struct NotificationPermission {
 
 /// The Dock badge's setting for a bundle's notifications, as macOS records it.
 package enum BadgeSetting: String, Sendable, Equatable {
-    /// The badge shows.
     case on
     /// The person, or macOS, switched it off.
     case off

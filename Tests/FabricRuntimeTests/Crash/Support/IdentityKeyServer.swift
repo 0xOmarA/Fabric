@@ -188,7 +188,6 @@ struct OtherDeviceReset: Sendable {
     let master: String
     /// The ID of its secret-storage key, which it made the default.
     let keyId: String
-    /// The key.
     let key: SecretStorageKey
 }
 
@@ -214,10 +213,8 @@ struct KeyServerBackup: Sendable {
 
 /// The model behind a lock, shared by the server and its routes.
 private final class IdentityKeyModelBox: Sendable {
-    /// The model.
     let state: Mutex<IdentityKeyModel>
 
-    /// A box holding `model`.
     init(_ model: IdentityKeyModel) {
         state = Mutex(model)
     }
@@ -535,7 +532,6 @@ private struct CrossSigningMember: Sendable {
 
 /// One key of a cross-signing upload.
 private struct PublishedKey {
-    /// Its usage.
     let usage: String
     /// The key object as uploaded.
     let object: JSONValue
@@ -543,9 +539,7 @@ private struct PublishedKey {
 
 /// One key the other device generated.
 private struct OtherSeed {
-    /// Its usage.
     let usage: String
-    /// The key.
     let key: Ed25519PrivateKey
 }
 

@@ -27,14 +27,12 @@ struct ShortcutTypist {
     /// The longest block marker with its space (`999999999. `); only lines this short are checked for one.
     private static let longestBlockMarker = 11
 
-    /// A typist with `settings`.
     init(settings: ShortcutSettings, startsParagraph: Bool, pasting: Bool = false) {
         self.pasting = pasting
         self.settings = settings
         self.startsParagraph = startsParagraph
     }
 
-    /// Types `text`.
     mutating func type(_ text: String) {
         var characters = text.makeIterator()
         var next = characters.next()
@@ -120,7 +118,6 @@ struct ShortcutTypist {
         }
     }
 
-    /// Groups typed entries into blocks.
     private static func blocks(of entries: [TypedEntry]) -> [RichBlock] {
         var blocks: [RichBlock] = []
         var group: [TypedLine] = []
@@ -233,7 +230,6 @@ package struct TypingWork: Sendable, Equatable {
 
 /// A finished piece of typed text.
 private enum TypedEntry {
-    /// A line.
     case line(TypedLine)
     /// A fenced code block with its text.
     case code(CodeLanguage, String)
@@ -251,13 +247,10 @@ private enum TypingMode {
 private enum LineKind {
     /// A plain paragraph line.
     case plain
-    /// A bulleted item.
     case bulletedItem
     /// A numbered item; the list starts at the number.
     case numberedItem(ListStart)
-    /// A quote line.
     case quote
-    /// A heading.
     case heading(HeadingLevel)
 
     var isList: Bool {

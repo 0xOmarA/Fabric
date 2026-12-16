@@ -9,10 +9,8 @@ internal import FabricSync
 package enum MessageEvent: AccessEventKind {
     /// The payload: the message.
     package struct Payload: ToolOutput {
-        /// The message.
         package let message: ArrivedMessage
 
-        /// The shape.
         package static let shape = ObjectShape(Payload.init(message:), Field("message", \.message, doc: "The message."))
     }
 
@@ -51,15 +49,11 @@ package enum MessageEvent: AccessEventKind {
 /// A message an event carries (agent access 8.3): `{event_id, kind, text_preview?, reply_to?, thread_root?,
 /// decryption?, not_encrypted?}`.
 package struct ArrivedMessage: ToolOutput, Hashable {
-    /// The event.
     package let eventID: EventId
-    /// Its kind.
     package let kind: MessageKindValueWire
     /// The first 280 characters of its text.
     package let textPreview: UntrustedText?
-    /// The message it replies to.
     package let replyTo: EventId?
-    /// Its thread.
     package let threadRoot: EventId?
     /// Why it has no text.
     package let decryption: DecryptionValue?
@@ -76,7 +70,6 @@ package struct ArrivedMessage: ToolOutput, Hashable {
     /// response or end, a verification step).
     static let relationsOfNoMessage: Set<String> = ["m.annotation", "m.reference"]
 
-    /// The shape.
     package static let shape = ObjectShape(
         ArrivedMessage.init(eventID:kind:textPreview:replyTo:threadRoot:decryption:notEncrypted:link:), Field("event_id", \.eventID, doc: "The message's event ID."),
         Field("kind", \.kind, doc: "text, emote, notice, image, video, audio, file, location, sticker, poll or unsupported."),
@@ -133,7 +126,6 @@ package struct ArrivedMessage: ToolOutput, Hashable {
 }
 
 extension MessageKindValueWire {
-    /// The kind of a message's `msgtype`.
     package init(msgtype: String?) {
         switch msgtype {
         case "m.text": self = .text

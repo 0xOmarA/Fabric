@@ -119,7 +119,6 @@ struct ThreadsTabExpandCompositionTests {
         return faults
     }
 
-    /// The thread's reply rows the tab shows.
     static func replyRows(in tab: ThreadListViewController) -> Int {
         tab.rows.count { row in
             guard case .row(let item) = row.part, case .item(.event(let event)) = item.id else {

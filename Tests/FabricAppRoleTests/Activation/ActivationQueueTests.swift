@@ -432,7 +432,6 @@ struct ActivationQueueTests {
         .event(account, DirectResolver.room(room), DirectResolver.event(event), .main)
     }
 
-    /// The test account.
     static let account = try! AccountKey("00112233445566778899aabbccddeeff")
 }
 
@@ -460,9 +459,7 @@ private struct DelayedActivationResolver: ActivationResolving {
 final class RecordingNavigator: DestinationNavigating {
     /// One thing the window was asked to do.
     enum Step: Equatable {
-        /// Brought forward to show the destination.
         case broughtForward(Destination)
-        /// Navigated to the destination.
         case navigated(Destination)
         /// Showed the destination with a reply that was not recorded in its message box.
         case keptReply(String, Destination)
@@ -517,7 +514,6 @@ final class RecordingNavigator: DestinationNavigating {
         steps.append(.saidReply(text.revealForDisplay()))
     }
 
-    /// Records the bring-forward for `destination`.
     func bringForward(toShow destination: Destination) {
         steps.append(.broughtForward(destination))
     }
@@ -589,7 +585,6 @@ final class Rows: ActivationRequestReading {
 
 /// Resolves event URLs to destinations whose identifiers are derived from the nids, with no store.
 struct DirectResolver: ActivationResolving {
-    /// The destination of `url`.
     func destination(of url: ActivationURL) async -> ResolvedActivation {
         guard case .notification(let notification) = url.destination, case .event(let room, let event, _) = notification.target else {
             return .lastState

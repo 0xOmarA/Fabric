@@ -10,14 +10,12 @@ package import FabricWork
 package struct RequestKeyPayload: IntentPayload {
     /// The session asked for.
     package let session: MegolmSessionId
-    /// Its room.
     package let room: RoomId
     /// The request ID, which the row and a later cancellation carry.
     package let requestID: String
     /// Whether the request is frozen.
     package let stage: ToDeviceStage
 
-    /// A payload from its parts.
     package init(session: MegolmSessionId, room: RoomId, requestID: String, stage: ToDeviceStage) {
         self.session = session
         self.room = room

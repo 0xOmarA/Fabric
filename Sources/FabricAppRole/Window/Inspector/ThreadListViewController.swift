@@ -73,9 +73,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     private let services: ThreadsTabRowServices
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
-    /// The scroll view.
     let scrollView: DetailsScrollView
-    /// The table.
     package let table: ThreadsTabTable
     /// The line shown while the room has no thread.
     /// The empty state as Slack's `threads/040` (C38, C54): 🧵 over "Replies in threads you follow appear here.", once a
@@ -392,7 +390,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         requestMediaViewport()
     }
 
-    /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
         letGoOfReply()
         services.media?.releaseAll()
@@ -929,7 +926,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
     }
 
-    /// Configures the row view at `index` for its row.
     func configure(_ view: NSTableRowView, at index: Int) {
         guard rows.indices.contains(index) else {
             return
@@ -1277,7 +1273,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
 
 /// The table's rows.
 extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
-    /// The rows shown.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         rows.count
     }
@@ -1433,7 +1428,6 @@ extension ThreadListViewController: TimelineRowHandling {
 
 /// What a card's rows are drawn with: the window's text layout and people's pictures, and the account the rows belong to.
 package struct ThreadsTabRowServices {
-    /// The account.
     package let account: AccountKey
     /// The window's text layout, shared with the conversation and the thread card.
     package let textLayout: TimelineTextLayout
@@ -1469,11 +1463,9 @@ package struct ThreadsTabStatistics: Equatable {
     package var reloads = 0
     /// Diffed updates.
     package var updates = 0
-    /// Message row configurations.
     package var rowConfigurations = 0
     /// Rows left out because an earlier row had their identity.
     package var repeatedRows = 0
-    /// Skeletons shown.
     package var skeletons = 0
 }
 
@@ -1499,24 +1491,19 @@ package enum ThreadsTabPart: Equatable {
 /// A row's identity in the Threads table: its card's root and its place in the card. A reply belongs to one thread, so a
 /// timeline row is unique within the table.
 nonisolated package struct ThreadsTabRowKey: Hashable, Sendable {
-    /// The card's root.
     package let root: EventId
-    /// The place.
     package let place: Place
 
     /// The places of a card's rows.
     package enum Place: Hashable, Sendable {
         /// The card's head, above it.
         case head
-        /// The card's top.
         case top
-        /// A timeline row.
         case row(TimelineRowID)
         /// "Show N more replies".
         case more
         /// The card's reply box.
         case reply
-        /// The card's bottom.
         case bottom
         /// The field after the card.
         case gap
@@ -1590,7 +1577,6 @@ package final class ThreadsTabTable: ThreadCardsTable {
     var cardMenu: (Int) -> NSMenu? = { _ in nil }
     /// Told the row under the pointer as it moves over the table, nil when it leaves (the card's ⋯ follows it).
     var onPointer: (Int?) -> Void = { _ in }
-    /// The pointer's tracking area.
     private var pointerTracking: NSTrackingArea?
 
     /// Tracks the pointer over the table's visible part.
@@ -1809,7 +1795,6 @@ final class ThreadsTabChromeRow: NSTableRowView {
         return face?.spokenHeading
     }
 
-    /// Whether the row is its card's top.
     private var isTop: Bool {
         if case .top = part { true } else { false }
     }

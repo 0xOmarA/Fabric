@@ -28,7 +28,6 @@ package enum IdentityServerSelection: Sendable, Equatable {
     case notYetKnown
     /// The user has not chosen: the identity question is asked before the first identity request.
     case unanswered
-    /// This identity server.
     case server(IdentityServerURL)
     /// No identity server: identity features are off.
     case disabled
@@ -54,7 +53,6 @@ package enum IdentityServerSelection: Sendable, Equatable {
         return selection(of: try SharedDocumentPending.overlaid(key, synced: synced, in: store))
     }
 
-    /// The selection a document states.
     static func selection(of document: LatestDocument) -> IdentityServerSelection {
         guard case .present(let object) = document,
             let content = try? IdentityServerContent(json: JSONDocument.parse(JSONValue.object(object).encoded()).root)

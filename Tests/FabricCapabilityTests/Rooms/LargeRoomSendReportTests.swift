@@ -333,7 +333,6 @@ final class InboxObserver: Sendable {
         let user: String
         /// The recipient's device.
         let device: String
-        /// The event type.
         let type: String
         /// A withheld notice's code.
         let code: String?
@@ -345,9 +344,7 @@ final class InboxObserver: Sendable {
         let session: String?
     }
 
-    /// The observer's process.
     private let process: ManagedProcess
-    /// Its output.
     private let output: URL
     /// The file whose creation stops it.
     private let stopFile: URL
@@ -370,7 +367,6 @@ final class InboxObserver: Sendable {
         return InboxObserver(process: process, output: output, stopFile: stopFile)
     }
 
-    /// An observer of its parts.
     private init(process: ManagedProcess, output: URL, stopFile: URL) {
         self.process = process
         self.output = output
@@ -396,7 +392,6 @@ final class InboxObserver: Sendable {
 
     /// One room event the account sent, as Synapse received it.
     struct Event: Sendable {
-        /// The event type.
         let type: String
         /// Wall seconds since 1970 when Synapse received it (`events.received_ts`).
         let received: Double
@@ -417,7 +412,6 @@ final class InboxObserver: Sendable {
         }
     }
 
-    /// The observer's output file.
     var file: URL {
         output
     }

@@ -144,7 +144,6 @@ actor SyncDriver {
         }
     }
 
-    /// The joined rooms of a response.
     private static func joinedRooms(_ root: JSONView, limit: TimelineLimit, initial: Bool) throws -> [ReceivedRoom] {
         guard let joined = root[JSONKey("rooms")]?[JSONKey("join")] else {
             return []
@@ -187,7 +186,6 @@ actor SyncDriver {
         }
     }
 
-    /// A sync token from text.
     private static func syncToken(_ text: String) throws(StoreFailure) -> SyncToken {
         do {
             return try SyncToken(text)
@@ -241,7 +239,6 @@ struct AppliedSync: Sendable {
 enum RoomApplication: Sendable {
     /// Merged, with the merge's report.
     case applied(MergeReport?)
-    /// Quarantined.
     case quarantined(QuarantineOutcome)
 }
 

@@ -34,10 +34,6 @@ nonisolated package enum ComponentShapes {
 /// layer's bounds and clips its outer half along the straight sides, while the corner arcs keep their full width, so
 /// every render showed a notch where each corner meets a side. A shape layer stroking an inset path draws the same
 /// edge on screen and offscreen.
-///
-/// ```swift
-/// edge.place(in: bounds, radius: 6, width: 1, colour: colour.cgColor)
-/// ```
 nonisolated open class ComponentInsideEdgeLayer: CAShapeLayer {
     /// An edge with no outline yet, never animated, drawn above its siblings.
     override package init() {
@@ -89,7 +85,6 @@ nonisolated package enum ComponentSlackFocus {
     package static let edge: CGFloat = 1
     /// The halo's width outside the edge.
     package static let halo: CGFloat = 4
-    /// The halo's opacity of `link`.
     package static let haloOpacity: CGFloat = 0.3
 }
 

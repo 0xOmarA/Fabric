@@ -9,11 +9,9 @@ import Testing
 /// concern every open window, while another room's timeline traffic does not.
 @Suite
 struct TimelineInterestTests {
-    /// The window's room.
     static let room = try! RoomId("!interest:example.org")
     /// Another room.
     static let elsewhere = try! RoomId("!elsewhere:example.org")
-    /// A formatter.
     static let formatter = TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US_POSIX"))
 
     /// A device list or cross-signing change of one user (marked at that user's scope) concerns the timeline.

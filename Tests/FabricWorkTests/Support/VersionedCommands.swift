@@ -11,7 +11,6 @@ struct VersionedCommand: CommandPayload {
     /// Versions 1 and 2.
     static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
-    /// The room.
     let room: RoomId
     /// The text.
     let body: String
@@ -23,7 +22,6 @@ struct VersionedCommand: CommandPayload {
         gated ? 2 : 1
     }
 
-    /// A command from its parts.
     init(room: RoomId, body: String, gated: Bool) {
         self.room = room
         self.body = body
@@ -48,7 +46,6 @@ struct VersionOneCommand: CommandPayload {
     /// `test.versionedCommand`.
     static let kind = VersionedCommand.kind
 
-    /// The room.
     let room: RoomId
     /// The text.
     let body: String
@@ -73,7 +70,6 @@ struct MiswrittenCommand: CommandPayload, SingleRoomPayload {
     /// Versions 1 and 2, as the newer build declares them.
     static let payloadVersions = VersionedCommand.payloadVersions
 
-    /// The room.
     let room: RoomId
 
     /// Version 1, which cannot express it.
@@ -81,7 +77,6 @@ struct MiswrittenCommand: CommandPayload, SingleRoomPayload {
         1
     }
 
-    /// A command in `room`.
     init(room: RoomId) {
         self.room = room
     }
@@ -89,7 +84,6 @@ struct MiswrittenCommand: CommandPayload, SingleRoomPayload {
 
 /// The newer build's import of `VersionedCommand`: one send of its text.
 struct VersionedCommandHandler: CommandHandler {
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// Version 1 has no gate; version 2 carries it.
@@ -109,7 +103,6 @@ struct VersionedCommandHandler: CommandHandler {
 
 /// The older build's import of the same kind at version 1: one send of its text.
 struct VersionOneCommandHandler: CommandHandler {
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// One send.

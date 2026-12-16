@@ -16,7 +16,6 @@ struct RoomStateHarness {
     let writer: FencedWriter
     /// The one reader pool of every read.
     let readers: ReaderPool
-    /// The state ingest for `account`.
     let ingest: RoomStateIngest
     /// The room facts for `account`.
     let facts: RoomFacts
@@ -105,7 +104,6 @@ enum RoomEvents {
             """, in: room)
     }
 
-    /// A message event of `room`.
     static func message(id: String, sender: String = "@alice:example.org", in room: RoomId = room) throws -> Decoded<TimelineEvent> {
         try decode(
             """

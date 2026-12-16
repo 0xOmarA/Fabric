@@ -16,7 +16,6 @@ struct WriterOrderTests {
     static let alice = try! UserId("@alice:example.org")
     /// The third member, so the room is not a two-member room.
     static let bob = try! UserId("@bob:example.org")
-    /// The room.
     static let room = try! RoomId("!race:example.org")
 
     /// A message from Alice mentioning the user.
@@ -134,7 +133,6 @@ struct WriterOrderTests {
     enum RaceWriter: Sendable, CustomStringConvertible {
         /// The repair's rebuild.
         case repair
-        /// The visible-gap page.
         case visibleGap
         /// The live segment.
         case live

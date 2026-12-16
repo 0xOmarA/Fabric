@@ -9,7 +9,6 @@ open class CallTitleView: ProgrammaticView {
     package let button: ActionButtonView
     /// The text, glyph and colour from the host for the current measured size.
     private let titleAppearance: (CGFloat) -> (font: NSFont, glyph: NSImage?, ink: NSColor)
-    /// What a press does.
     package var onPress: () -> Void
     /// The words' size: 15 pt in the large window, 13 pt in the small one.
     package var size = CallVisualMetrics.titleLarge {

@@ -1,6 +1,5 @@
 /// An authorisation code from the redirect (RFC 6749): single use, secret until exchanged. Unloggable.
 package struct AuthorizationCode: Sendable, Equatable, CustomReflectable {
-    /// The code text.
     private let text: String
 
     /// Wraps a code received in a callback.
@@ -17,7 +16,6 @@ package struct AuthorizationCode: Sendable, Equatable, CustomReflectable {
 
 /// The `state` of one authorisation attempt: 32 URL-safe characters, compared with the callback's.
 package struct OAuthState: Sendable, Hashable {
-    /// The state text.
     package let text: String
 
     /// Wraps a state.
@@ -28,7 +26,6 @@ package struct OAuthState: Sendable, Hashable {
 
 /// A PKCE code verifier (RFC 7636): 64 URL-safe characters, secret until the code exchange. Unloggable.
 package struct PKCEVerifier: Sendable, Equatable, CustomReflectable {
-    /// The verifier text.
     private let text: String
 
     /// Wraps a verifier of 43 to 128 unreserved characters, or fails.

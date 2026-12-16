@@ -43,7 +43,6 @@ package struct LoginFlow: JSONCodable, Sendable, Hashable {
     /// Members the specification does not define, kept verbatim.
     package let extensions: JSONObject
 
-    /// A flow.
     package init(
         type: LoginFlowType, getLoginToken: Bool? = nil, identityProviders: [IdentityProvider]? = nil,
         extensions: JSONObject = JSONObject()
@@ -88,7 +87,6 @@ package enum LoginFlowType: OpenStringEnum {
     /// Every case except `unknown`.
     package static var knownCases: [LoginFlowType] { [.password, .token, .sso, .applicationService] }
 
-    /// The wire value of the case.
     package var wireValue: String {
         switch self {
         case .password: "m.login.password"
@@ -113,7 +111,6 @@ package struct IdentityProvider: JSONCodable, Sendable, Hashable {
     /// Members the specification does not define, kept verbatim.
     package let extensions: JSONObject
 
-    /// A provider.
     package init(id: String, name: UserText, icon: MxcUri? = nil, brand: String? = nil, extensions: JSONObject = JSONObject()) {
         self.id = id
         self.name = name

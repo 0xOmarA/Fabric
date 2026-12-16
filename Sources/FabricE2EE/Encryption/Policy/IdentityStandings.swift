@@ -49,7 +49,6 @@ enum IdentityStandings {
 
 /// A user with its interned integer.
 struct UserNamed: Sendable, Hashable {
-    /// The user.
     let id: UserId
     /// Its integer.
     let nid: UserNid
@@ -59,7 +58,6 @@ struct UserNamed: Sendable, Hashable {
 enum PolicyBlockCheck: Sendable, Equatable {
     /// No pin blocks it.
     case clear
-    /// This block holds.
     case blocked(PolicyBlock)
 }
 
@@ -67,7 +65,6 @@ enum PolicyBlockCheck: Sendable, Equatable {
 private enum PinStateCode: Int64, PersistedCode, CaseIterable, Sendable {
     /// Pinned on first sight.
     case pinned = 1
-    /// Verified.
     case verified = 2
     /// Changed, not acknowledged.
     case changedUnacknowledged = 3

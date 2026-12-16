@@ -19,9 +19,7 @@ internal import WebRTC
 /// only release.
 @MainActor
 final class LocalMedia {
-    /// The audio side.
     let audio: LocalAudio
-    /// The video side.
     let video: LocalVideo
     /// Video tracks added during the call, in the order they were added.
     private(set) var added: [AddedTrack] = []
@@ -270,7 +268,6 @@ enum LocalVideo {
     case none
     /// Generated frames.
     case synthetic(SyntheticCapture, RTCVideoTrack)
-    /// A camera.
     case camera(CameraCapture, RTCVideoTrack)
     /// A screen or window.
     case screen(ScreenShareCapturer, RTCVideoTrack)

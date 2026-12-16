@@ -9,17 +9,11 @@ package import FabricAPI
 /// any other room is refused. So only a later success of the very request the server refused, the room, event type,
 /// target event or user included, proves the suspension lifted. The transaction ID is left out because every attempt
 /// of a new send carries a new one, while it changes nothing about what the server allows.
-///
-/// ```swift
-/// let kind = AccountRequestKind(of: SendMessage(roomId: room, eventType: type, txnId: txn, content: content))
-/// ```
 package struct AccountRequestKind: Sendable, Hashable {
-    /// The spec operation.
     package let operation: OperationID
     /// The path's parameter values in path order, without a transaction ID; empty for a request at an absolute address.
     package let parameters: [String]
 
-    /// The kind of `endpoint`.
     package init<E: Endpoint>(of endpoint: E) {
         operation = E.operation
         switch endpoint.location {

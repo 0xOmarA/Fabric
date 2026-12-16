@@ -47,7 +47,6 @@ extension PushConditionDefinition: JSONCodable {
         }
     }
 
-    /// The condition object.
     package func jsonValue() -> JSONValue {
         switch self {
         case .eventMatch(let key, let pattern):
@@ -129,7 +128,6 @@ extension ScalarJSON: JSONCodable {
         }
     }
 
-    /// The scalar's JSON value.
     package func jsonValue() -> JSONValue {
         switch self {
         case .string(let value): .string(value)
@@ -143,7 +141,6 @@ extension ScalarJSON: JSONCodable {
 /// The `is` predicate of `room_member_count`: an optional comparison prefix (`==`, `<`, `>`, `<=`, `>=`)
 /// and a decimal count; no prefix means `==` (spec `push_condition.yaml`).
 package struct MemberCountPredicate: Sendable, Hashable {
-    /// The comparison.
     package let comparison: MemberCountComparison
     /// The count compared against.
     package let count: Int64
@@ -175,7 +172,6 @@ package struct MemberCountPredicate: Sendable, Hashable {
         }
     }
 
-    /// The `is` text.
     package var text: String {
         let prefix: String =
             switch (comparison, prefixForm) {
@@ -219,7 +215,6 @@ package enum MemberCountComparison: Sendable, Hashable {
 
 /// A written comparison prefix of a member count predicate.
 struct ComparisonPrefix {
-    /// The prefix text.
     let text: String
     /// The comparison it denotes.
     let comparison: MemberCountComparison

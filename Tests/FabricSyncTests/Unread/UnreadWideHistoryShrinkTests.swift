@@ -7,7 +7,6 @@ import Testing
 /// seed's shrunk writes as an issue, so the run's log carries them.
 @Suite(.scratchDirectory, .enabled(if: ProcessInfo.processInfo.environment["WIDE_SHRINK_SEEDS"] != nil))
 struct UnreadWideHistoryShrinkTests {
-    /// The seeds to shrink.
     static var seeds: [UInt64] {
         (ProcessInfo.processInfo.environment["WIDE_SHRINK_SEEDS"] ?? "").split(separator: ",").compactMap { UInt64($0) }
     }

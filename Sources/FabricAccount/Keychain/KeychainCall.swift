@@ -141,7 +141,6 @@ final class KeychainCall<Answer: Sendable>: Sendable {
 
 /// How one wait for a Keychain call ended.
 enum CallWait<Answer: Sendable>: Sendable {
-    /// The call answered.
     case answered(Answer)
     /// The deadline passed; the call is still outstanding.
     case deadlinePassed
@@ -153,7 +152,6 @@ enum CallWait<Answer: Sendable>: Sendable {
 private enum CallState<Answer: Sendable> {
     /// Not answered yet: the waiters by ticket, the next ticket, and whether a deadline passed.
     case pending(waiters: [Int: TrackedResumer<CallWait<Answer>, Never>], nextTicket: Int, overdue: Overdue)
-    /// Answered.
     case answered(Answer)
 }
 

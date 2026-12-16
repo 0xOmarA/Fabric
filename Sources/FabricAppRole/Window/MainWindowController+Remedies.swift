@@ -102,7 +102,6 @@ enum KeyStorageLaunchLine {
         return true
     }
 
-    /// The line.
     static func text(identity: OwnIdentityState, recovery: SecretStorageState, keys: CryptoConfigurationVerdict) -> String {
         let storage =
             switch recovery {

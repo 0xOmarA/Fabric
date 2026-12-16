@@ -55,7 +55,6 @@ package enum DeviceSessionEnd: Sendable, Equatable {
 /// let departure = AccountDeparture(account: key, runner: operations, journal: process.journal, session: watch, time: environment.time)
 /// ```
 package struct RegistrySessionWatch: SessionWatch {
-    /// The account registry.
     private let registry: AccountRegistry
     /// The process's signals, whose `accountsChanged` wakes a wait.
     private let signals: any ProcessSignals
@@ -99,7 +98,6 @@ package struct RegistrySessionWatch: SessionWatch {
         return nil
     }
 
-    /// The session of an account at `stage`.
     static func session(at stage: AccountStage) -> DeviceSessionStanding {
         switch stage {
         case .active, .softLoggedOut: .exists

@@ -27,7 +27,6 @@ final class TestBoundClock: Sendable {
         var wallShift: Duration
     }
 
-    /// The state.
     private let state: Mutex<State>
 
     /// A clock over `time`, in the boot `boot` at `up` since boot now.

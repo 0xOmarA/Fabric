@@ -54,7 +54,6 @@ import Testing
 
 /// One media detection example.
 struct MediaCase: Sendable, CustomTestStringConvertible {
-    /// The SDP.
     let sdp: String
     /// The expected media.
     let media: CallMedia

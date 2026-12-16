@@ -16,10 +16,6 @@ internal import FabricWork
 /// reach the server.
 ///
 /// The room ingest and the replay of a quarantined room's residue both store through it.
-///
-/// ```swift
-/// try RoomAccountDataIngest.apply(delta.accountData, room: room, account: account, in: &txn)
-/// ```
 package enum RoomAccountDataIngest {
     /// Stores every valid event of `accountData`, in order; an invalid one is skipped.
     package static func apply(_ accountData: [Decoded<AccountDataEvent>], room: RoomId, account: UserId, in txn: inout WriteTransaction)

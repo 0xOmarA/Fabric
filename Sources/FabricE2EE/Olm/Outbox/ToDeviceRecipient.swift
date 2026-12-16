@@ -7,21 +7,15 @@ package import FabricJSON
 /// The identity key selects the Olm session and names the ciphertext entry; the signing key goes into the
 /// Olm payload's `recipient_keys`, which the receiver checks against its own key (spec lines 1781 to 1842).
 /// Payload JSON form: `{"user": id, "device": id, "curve": b64, "ed": b64}`.
-///
-/// ```swift
-/// let recipient = ToDeviceRecipient(user: bob, device: stored)
-/// ```
 package struct ToDeviceRecipient: Sendable, Hashable, JSONCodable {
     /// The owner.
     package let user: UserId
-    /// The device ID.
     package let device: DeviceId
     /// The device's identity key.
     package let curve25519: Curve25519PublicKey
     /// The device's signing key.
     package let ed25519: Ed25519PublicKey
 
-    /// A recipient from its parts.
     package init(user: UserId, device: DeviceId, curve25519: Curve25519PublicKey, ed25519: Ed25519PublicKey) {
         self.user = user
         self.device = device
@@ -29,7 +23,6 @@ package struct ToDeviceRecipient: Sendable, Hashable, JSONCodable {
         self.ed25519 = ed25519
     }
 
-    /// The stored device `device` of `user`.
     package init(user: UserId, device: StoredDevice) {
         self.init(user: user, device: device.id, curve25519: device.curve25519, ed25519: device.ed25519)
     }

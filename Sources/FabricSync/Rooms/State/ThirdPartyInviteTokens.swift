@@ -125,7 +125,6 @@ private let thirdPartyInviteStateQuery: some StoreQuery<RoomNid, ThirdPartyInvit
     """
 )
 
-/// A room's accepted tokens.
 private let acceptedTokenQuery: some StoreQuery<RoomNid, String> = SyncModule.query(
     "SELECT token FROM accepted_invite_token WHERE room_nid = ?1"
 )

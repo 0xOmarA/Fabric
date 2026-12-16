@@ -22,7 +22,6 @@ internal import os
 nonisolated package struct RoomSlashCommands: Sendable {
     /// The account's user, whose member event `/myroomnick` changes.
     private let user: UserId
-    /// The account's commands.
     private let commands: any CommandSubmitter
     /// The account's reader pool, where the own member event is read.
     private let readers: ReaderPool

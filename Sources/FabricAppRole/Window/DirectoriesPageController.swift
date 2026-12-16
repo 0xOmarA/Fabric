@@ -13,7 +13,6 @@ package import FabricUI
 package final class DirectoriesPageController: ProgrammaticViewController {
     /// The page's tabs, in Slack's order.
     package enum Tab: String, CaseIterable {
-        /// The people.
         case people
         /// The public rooms.
         case rooms
@@ -44,7 +43,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let photos: any RoomAvatarImages
         /// Waits on the window's clock.
         let sleep: (Duration) async throws -> Void
-        /// The window's tasks.
         let tasks: ModelTasks
         /// Whether the person closed Rooms' banner.
         let bannerClosed: Bool
@@ -110,7 +108,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// The public rooms' model.
     package let model: DirectoryModel
-    /// The page's header.
     package let header: PageHeaderView = {
         let header = PageHeaderView(title: L10n.directoriesPageTitle())
         header.showsBottomLine = false
@@ -127,15 +124,10 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             rest: FabricColor.resolved(.pageTabText, in: design).color, selected: FabricColor.resolved(.pageTabSelected, in: design).color,
             underline: FabricColor.resolved(.pageTabBar, in: design).color)
     }
-    /// People's search field.
     package let peopleField = DirectoriesPageController.searchField(L10n.directoriesPageSearchPeople())
-    /// Rooms' search field.
     package let roomsField = DirectoriesPageController.searchField(L10n.directoriesPageSearchRooms())
-    /// The rooms.
     package let rooms = DirectoriesRoomList()
-    /// The people.
     package let people = DirectoriesPeopleGrid()
-    /// The tab shown.
     package private(set) var tab = Tab.people
     /// Rooms' menu choices.
     package private(set) var roomFilter = DirectoriesRoomFilter()
@@ -300,7 +292,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         }
     }
 
-    /// The tab's name.
     private static func title(of tab: Tab) -> String {
         switch tab {
         case .people: L10n.directoriesPageTabPeople()
@@ -485,7 +476,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         return nil
     }
 
-    /// The row of `kind` at `place`.
     private func row(_ kind: DirectoriesRoomRow.Kind, place: DraftsPageCard.Place, state: DirectoryState) -> DirectoriesRoomRow {
         switch kind {
         case .address(_, let address):
@@ -744,11 +734,9 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// What a menu item chooses.
     private enum MenuChoice {
-        /// A membership.
         case membership(DirectoriesRoomFilter.Membership)
         /// A room type.
         case kind(DirectoriesRoomFilter.Kind)
-        /// An order.
         case order(DirectoriesRoomFilter.Order)
     }
 
@@ -1032,7 +1020,6 @@ nonisolated package enum DirectoriesPeople {
 package struct DirectoriesRoomRow: Equatable {
     /// What the row stands for.
     package enum Kind: Equatable {
-        /// A public room.
         case room(PublicRoomSummary)
         /// The room a typed address names, with the words typed.
         case address(RoomLink, String)
@@ -1080,13 +1067,10 @@ enum DirectoriesPageLayout {
 /// Rooms' list: its table, rows and hover.
 @MainActor
 package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// The list's table.
     package let table = MentionsTable()
-    /// Its scroll view.
     package let scroll = ListScrollView()
     /// What scrolls over the rows with them: the banner and the filter row.
     let lead = FlippedContainerView()
-    /// The lead's height.
     var leadHeight: CGFloat {
         get { document.leadHeight }
         set { document.leadHeight = newValue }
@@ -1097,9 +1081,7 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
     }
     /// The scrolled column: the lead, then the table.
     private lazy var document = DirectoriesRoomsDocument(lead: lead, table: table, endInset: 16)
-    /// The rows shown.
     package private(set) var rows: [DirectoriesRoomRow] = []
-    /// Opens a row's room.
     var open: (DirectoriesRoomRow) -> Void = { _ in }
     /// Presses a row's button.
     var act: (DirectoriesRoomRow) -> Void = { _ in }
@@ -1201,7 +1183,6 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         }
     }
 
-    /// The rows.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         rows.count
     }
@@ -1251,7 +1232,6 @@ private final class DirectoriesRoomsDocument: FlippedProgrammaticView {
     private let table: NSTableView
     /// Room after the last row.
     private let endInset: CGFloat
-    /// The lead's height.
     var leadHeight: CGFloat = 0 {
         didSet {
             guard leadHeight != oldValue else { return }
@@ -1289,17 +1269,13 @@ private final class DirectoriesRoomsDocument: FlippedProgrammaticView {
 /// People's grid of cards, in its scroll view.
 @MainActor
 package final class DirectoriesPeopleGrid {
-    /// The scroll view.
     package let scroll = ListScrollView()
-    /// The people shown.
     package private(set) var people: [SearchPerson] = []
-    /// Opens a person.
     var open: (SearchPerson) -> Void = { _ in }
     /// Hands the keyboard back to the field above the grid.
     var returnToSearch: () -> Void = {}
     /// The people's pictures.
     var photos: (any RoomAvatarImages)?
-    /// The cards' document.
     private let document = DirectoriesPeopleGridView()
     /// Photo demand follows the clip view as the user scrolls.
     private let scrolled: NotificationObservation
@@ -1381,18 +1357,14 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
     static let stripInset: CGFloat = 24
     /// The room above and below the field.
     static let bandGap: CGFloat = 16
-    /// The field's height.
     static let fieldHeight: CGFloat = 36
     /// Space between the banner and the filter row.
     static let bannerGap: CGFloat = 20
-    /// The filter row's height.
     static let filterHeight: CGFloat = 28
     /// Space between the filters, and under their row.
     static let filterGap: CGFloat = 8
 
-    /// The page's header.
     private let header: PageHeaderView
-    /// The tabs.
     private let tabs: TabStripView
     /// People's and Rooms' fields.
     private let fields: [FormTextBox]
@@ -1404,7 +1376,6 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
     private let filters: [CommandSelectView]
     /// Rooms' sort menu.
     private let sort: CommandSelectView
-    /// Whether Rooms shows.
     private var showsRooms = false
     /// Rooms' list, whose lead holds the banner and the filter row so they scroll away with its rows.
     private let rooms: DirectoriesRoomList
@@ -1434,7 +1405,6 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
         didSet { replace(oldValue, with: roomsEmpty) }
     }
 
-    /// A page of these parts.
     init(
         header: PageHeaderView, tabs: TabStripView, fields: [FormTextBox], button: NSView?, people: NSView, rooms: DirectoriesRoomList,
         filters: [CommandSelectView], sort: CommandSelectView
@@ -1570,11 +1540,9 @@ private final class DirectoriesRoomsBanner: FlippedProgrammaticView {
         static let buttonGap: CGFloat = 21.5
         /// Space under the button.
         static let bottom: CGFloat = 61
-        /// The close button's side.
         static let closeSide: CGFloat = 36
         /// The close button's inset from the band's top and trailing edge.
         static let closeInset: CGFloat = 16
-        /// The close glyph's side.
         static let closeGlyph: CGFloat = 22
         /// The lines over and under the band.
         static let edge: CGFloat = 1
@@ -1582,7 +1550,6 @@ private final class DirectoriesRoomsBanner: FlippedProgrammaticView {
         static let labelInset: CGFloat = 2
     }
 
-    /// The title.
     private let title = NSTextField(labelWithString: "")
     /// The paragraph.
     private let body = NSTextField(wrappingLabelWithString: "")
@@ -1752,7 +1719,6 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
     private var actionButton: SidebarOutlinedButton?
     /// The element VoiceOver reads and presses.
     private let pressTarget = RowPressTarget()
-    /// The row shown.
     private var row: DirectoriesRoomRow?
     /// Whether the pointer is over the card.
     private var hovered = false
@@ -1761,7 +1727,6 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
     /// Presses the row's button.
     var onAction: () -> Void = {}
 
-    /// The row's height.
     static func height(of row: DirectoriesRoomRow) -> CGFloat {
         (row.joined ? 79.5 : 75.75) + (row.place == .last || row.place == .alone ? 1 : 0)
     }
@@ -1834,7 +1799,6 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// Shows `row`.
     func show(_ row: DirectoriesRoomRow) {
         self.row = row
         updateHover()
@@ -1974,7 +1938,6 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
 private final class DirectoriesPeopleGridView: NSView {
     /// Between the cards.
     static let gap: CGFloat = 16
-    /// A card's narrowest.
     static let narrowest: CGFloat = 168
     /// The words' band under a card's photo.
     static let infoHeight: CGFloat = 56
@@ -2201,17 +2164,13 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
     private var art: DirectoriesPersonArt?
     /// The keyboard can move to a result before it scrolls into view.
     private var focused = false
-    /// The person shown.
     private(set) var person: SearchPerson?
-    /// Whether it is the account's own card.
     private var own = false
-    /// Their presence.
     private var presence: DetailsPresence?
     /// The pictures' source.
     private weak var photos: (any RoomAvatarImages)?
     /// Opens the person.
     var onPress: () -> Void = {}
-    /// The pointer's hover over the card.
     private let pointerHover = PointerHover(animates: false)
     /// Whether the pointer is over the card.
     private var hovered = false
@@ -2267,7 +2226,6 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         needsDisplay = true
     }
 
-    /// Shows `presence`.
     func showPresence(_ presence: DetailsPresence?) {
         guard presence != self.presence else { return }
         self.presence = presence

@@ -26,7 +26,6 @@ import Testing
 struct CallsSignallingCapabilityTests {
     /// Bob's call, as nio places it.
     static let bobCall = "nio-call-1"
-    /// Bob's party.
     static let bobParty = "NIOPARTY"
     /// Bob's offer: one audio section.
     static let bobOffer = "v=0\r\no=- 7 7 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"

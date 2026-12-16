@@ -121,11 +121,8 @@ private enum ModeratingQuery: QueryTool {
 private enum RaiseIntoModeration: QueryTool {
     /// The account and one Boolean argument.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// Whether to kick.
         let kick: Bool
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:kick:), .account(\.account), Field("kick", \.kick, doc: "Kick.", default: false))
     }
 
@@ -144,7 +141,6 @@ private enum RaiseIntoModeration: QueryTool {
 
 /// Two answers, one of which has a gate.
 private enum Answer: String, SchemaEnum, Hashable {
-    /// Yes.
     case yes
     /// No.
     case no
@@ -154,9 +150,7 @@ private enum Answer: String, SchemaEnum, Hashable {
 private enum PartialChoice: QueryTool {
     /// One enum argument.
     struct Input: ToolInput {
-        /// The answer.
         let answer: Answer
-        /// The shape.
         static let shape = ObjectShape(Input.init(answer:), Field("answer", \.answer, doc: "The answer."))
     }
 
@@ -206,9 +200,7 @@ private enum ReusedCode: QueryTool {
 private enum RoomGateWithoutAccount: QueryTool {
     /// One conversation argument.
     struct Input: ToolInput {
-        /// The conversation.
         let conversation: ConversationRef
-        /// The shape.
         static let shape = ObjectShape(Input.init(conversation:), .conversation(\.conversation))
     }
 
@@ -232,7 +224,6 @@ private enum RaiseWithoutAccount: QueryTool {
     struct Input: ToolInput {
         /// Whether to publish a read receipt.
         let markAsRead: Bool
-        /// The shape.
         static let shape = ObjectShape(Input.init(markAsRead:), Field("mark_as_read", \.markAsRead, doc: "Publish a read receipt.", default: false))
     }
 

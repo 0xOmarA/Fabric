@@ -54,9 +54,7 @@ extension LabeledSheetField where Content == PrefsSecureInput {
 /// first control. A section whose every row is absent is absent with its title and hairline: pass no rows and it
 /// draws nothing (`emptySectionsLeaveNoHeadingOrHairline`).
 package struct PrefsSection<Content: View>: View {
-    /// The title.
     let title: String
-    /// The description.
     let description: String?
     /// Whether any row is present.
     let hasRows: Bool
@@ -119,7 +117,6 @@ package struct PrefsSectionDivider: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A divider.
     package init() {}
 
     /// The space above and below the hairline (C69).
@@ -136,7 +133,6 @@ package struct PrefsSectionDivider: View {
 /// the sections after them (`preferences/003`, `005`, `010`), so a checkbox's box ends 35.5 pt above the next group's
 /// cap, as Slack's does.
 package struct PrefsGroupGap: View {
-    /// A gap.
     package init() {}
 
     /// The space between two groups (C69).
@@ -155,7 +151,6 @@ package struct PrefsPopUpRow: View {
     let label: String
     /// Whether the row draws its own title.
     private let showsLabel: Bool
-    /// The items' titles.
     let items: [String]
     /// The chosen item.
     @Binding var selection: Int
@@ -185,7 +180,6 @@ package struct PrefsPopUpRow: View {
         self.help = help
     }
 
-    /// The row.
     package var body: some View {
         LabeledFormRow(
             style: .select,
@@ -214,18 +208,15 @@ typealias SectionPopUpRow = PrefsPopUpRow
 
 /// A value row (C69): a `prefsLabel` line over a read-only, selectable value in `prefsBody`.
 package struct PrefsValueRow: View {
-    /// The label.
     let label: String
     /// The value.
     let value: String
 
-    /// A value row.
     package init(_ label: String, value: String) {
         self.label = label
         self.value = value
     }
 
-    /// The row.
     package var body: some View {
         LabeledFormRow(
             style: .value, label: PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText)), help: nil as EmptyView?

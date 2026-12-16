@@ -169,7 +169,6 @@ package enum AccountManagementAction: OpenStringEnum {
         [.profile, .devicesList, .deviceView, .deviceDelete, .accountDeactivate, .crossSigningReset]
     }
 
-    /// The wire value of the case.
     package var wireValue: String {
         switch self {
         case .profile: "org.matrix.profile"

@@ -9,7 +9,6 @@ import Testing
 /// stickers", `m.room.message$m.location.yaml`) and the relation builder they share with composer text (R021, R086):
 /// each sets its event type, its content and its kind, so neither is ever recorded as a text send.
 struct RoomMessageBuildersTests {
-    /// The room.
     static let room = try! RoomId("!builders:example.org")
     /// A thread's root.
     static let root = try! EventId("$root")

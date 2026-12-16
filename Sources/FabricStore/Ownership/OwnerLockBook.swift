@@ -20,7 +20,6 @@ internal import Synchronization
 /// Only a debug build keeps it (`kept`): the shipped app runs one identity per process, nothing in it reads the book, so
 /// a release build books no lock and lists no wait.
 package final class OwnerLockBook: Sendable {
-    /// The book of this process.
     package static let process = OwnerLockBook()
 
     /// The book this build keeps: the process's in a debug build (tests, the in-process rig), none in a release build.

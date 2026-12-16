@@ -24,7 +24,6 @@ struct RoomStateScenario {
     let alice: TestAccount
     /// The user who changes the room.
     let bob: TestAccount
-    /// The room.
     let room: RoomId
 
     /// Sets a state event as Bob and returns its event ID.
@@ -35,7 +34,6 @@ struct RoomStateScenario {
             .requiring(status: 200..<300, path: path).document().root.decode(EventId.self, at: "event_id")
     }
 
-    /// Joins the room as Alice.
     func joinAsAlice() async throws {
         let path = "/_matrix/client/v3/rooms/\(Self.segment(room.rawValue))/join"
         _ = try await instance.request(RawAdminRequest(method: .post, path: path, body: [:]), as: alice).requiring(status: 200..<300, path: path)
@@ -85,7 +83,6 @@ enum StateAfterRequest {
 struct SyncReading {
     /// `next_batch`.
     let nextBatch: String
-    /// The room's delta.
     let delta: RoomDelta
     /// Whether the room carried `state_after`.
     let usedStateAfter: Bool
@@ -135,12 +132,10 @@ struct SyncReading {
 struct InteropAccountStore {
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The clocks that stamp the store's commits; nothing advances them.
     let time: ManualTimeSource
 
-    /// A new store.
     static func make() async throws -> InteropAccountStore {
         let folder = try TestScratch.newFolder(named: "roomstate")
         let store = StoreLocation(root: FabricPaths(root: folder), account: try AccountKey("0123456789abcdef0123456789abcdef"))
@@ -180,7 +175,6 @@ struct StoredState: Sendable {
 
 /// A fixed sealing key.
 final class InteropKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey
 
     /// SHA-256 of a constant.
@@ -192,7 +186,6 @@ final class InteropKeys: SealingKeyProvider {
         self.key = key
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

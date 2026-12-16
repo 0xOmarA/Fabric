@@ -31,7 +31,6 @@ package final class HeldConversationsStrip: NSView {
     package struct Row {
         /// The native row supplied by the kit.
         fileprivate let body: SidebarActionRow
-        /// What the row shows.
         package let content: HeldListRow
         /// The words: a button for a held message, which opens it; plain words for a room.
         package let words: NSView
@@ -39,7 +38,6 @@ package final class HeldConversationsStrip: NSView {
         package let open: NSButton?
         /// Create Now, on a room's row only.
         package let createNow: NSButton?
-        /// Delete.
         package let delete: NSButton
     }
 
@@ -52,7 +50,6 @@ package final class HeldConversationsStrip: NSView {
     /// What Delete on the row at an index does.
     package var onDelete: (Int) -> Void = { _ in }
 
-    /// The strip's height for its rows.
     package var height: CGFloat {
         stack.idealHeight
     }
@@ -70,7 +67,6 @@ package final class HeldConversationsStrip: NSView {
         needsLayout = true
     }
 
-    /// The views of `item`'s row at `index`.
     private func makeRow(_ item: HeldListRow, at index: Int) -> Row {
         let title = item.title
         let open: SidebarActionRow.Command?

@@ -23,7 +23,6 @@ package struct KeyCheck: Sendable, Hashable {
         self.bytes = bytes
     }
 
-    /// The check of `keyMaterial` for `storeID`.
     static func compute(keyMaterial: SecretBytes, storeID: StoreID) -> KeyCheck {
         KeyCheck(validated: HMACSHA256.tag(key: keyMaterial, message: label + storeID.bytes))
     }

@@ -69,7 +69,6 @@ nonisolated package enum ActivityCardGeometry {
         package let context: CGRect
         /// The sender's portrait.
         package let portrait: CGRect
-        /// The sender's name.
         package let sender: CGRect
         /// The bounded excerpt.
         package let preview: CGRect

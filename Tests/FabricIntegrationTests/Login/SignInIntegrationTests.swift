@@ -277,9 +277,7 @@ private struct ScriptedUIAState {
 
 /// A user on a device, as `whoami` names them.
 struct DeviceOwner: Sendable, Equatable {
-    /// The user ID.
     let user: String
-    /// The device ID.
     let device: String?
 }
 
@@ -290,9 +288,7 @@ struct DeviceOwner: Sendable, Equatable {
 /// user's token. One test clock (`clocks`) drives the coordinator, the sign-in executor and its homeserver-clock
 /// estimate, so no deadline passes unless the test moves it.
 struct LoginEnvironment: Sendable {
-    /// The server.
     let server: ScenarioServer
-    /// The proxy.
     let proxy: FaultProxy
     /// The user.
     let alice: TestAccount
@@ -300,9 +296,7 @@ struct LoginEnvironment: Sendable {
     let homeserver: HomeserverURL
     /// The coordinator's account, signed in as `alice`.
     let account: AccountKey
-    /// The coordinator.
     let coordinator: RequestCoordinator
-    /// The browser.
     let browser: TestBrowser
     /// The executor under test.
     let flows: SignInFlows

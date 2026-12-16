@@ -141,10 +141,6 @@ enum QueryMatch: Sendable, Equatable {
 /// spread over the term: every match still passes the post-filter, and fewer postings make the intersection cheaper)
 /// and its words' hashes to the whole-word group; a one- or two-scalar CJK term its unigram or bigram hash to both;
 /// another one- or two-scalar term the word hashes of its word runs to both, so such a term matches whole words only.
-///
-/// ```swift
-/// let plan = QueryPlanner(blind: blind).plan(text, roomTokens: [roomToken])
-/// ```
 struct QueryPlanner: Sendable {
     /// The most trigram hashes one term contributes.
     static let trigramLimit = 16

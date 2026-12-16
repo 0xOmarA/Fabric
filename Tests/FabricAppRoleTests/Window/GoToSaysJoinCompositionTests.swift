@@ -22,15 +22,11 @@ import Testing
 struct GoToSaysJoinCompositionTests {
     /// The older room on another server, which the scene's first room continues.
     nonisolated static let earlier = try! RoomId("!old:elsewhere.example")
-    /// Its join.
     nonisolated static let earlierJoin = "/_matrix/client/v3/join/!old:elsewhere.example"
-    /// Its summary.
     nonisolated static let earlierSummary = "/_matrix/client/v1/room_summary/!old:elsewhere.example"
     /// The newer room on another server, which replaced the scene's first room.
     nonisolated static let successor = try! RoomId("!new:elsewhere.example")
-    /// Its join.
     nonisolated static let successorJoin = "/_matrix/client/v3/join/!new:elsewhere.example"
-    /// Its summary.
     nonisolated static let successorSummary = "/_matrix/client/v1/room_summary/!new:elsewhere.example"
     /// Bob, who upgraded, on that server.
     nonisolated static let bob = try! UserId("@bob:elsewhere.example")
@@ -50,7 +46,6 @@ struct GoToSaysJoinCompositionTests {
 
     /// The answer to the read of the account's own member event in a room it is not in, which follows a refused join.
     nonisolated static let notMember = #"{"errcode":"M_NOT_FOUND","error":"Event not found."}"#
-    /// A refusal of a join.
     nonisolated static let refusal = #"{"errcode":"M_FORBIDDEN","error":"You are not invited to this room."}"#
 
     /// The rows of the earlier-conversation card of the open details, once it holds more than its sentence.

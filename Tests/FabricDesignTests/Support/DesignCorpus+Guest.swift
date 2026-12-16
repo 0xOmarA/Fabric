@@ -11,7 +11,6 @@ import FabricTestServer
 /// account, signed in through the window's "Continue as Guest" (`DesignScene.signInAsGuest(named:)`), so this row is
 /// built in a scene of its own rather than beside Noor's rows.
 extension DesignCorpus {
-    /// The guest's name.
     static let guestName = "Visitor"
 
     /// Seeds row 24 for the guest signed in as `session`: Sam's "Open Lounge", public and open to guests

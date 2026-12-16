@@ -48,9 +48,7 @@ package enum Participation: Int64, PersistedCode, CaseIterable {
 package enum NameSource: Int64, PersistedCode, CaseIterable {
     /// `m.room.name`.
     case name = 1
-    /// The canonical alias.
     case canonicalAlias = 2
-    /// The heroes.
     case heroes = 3
     /// "Empty room (was ...)".
     case emptyWas = 4
@@ -64,7 +62,6 @@ package enum NameSource: Int64, PersistedCode, CaseIterable {
 package enum RoomKind: Int64, PersistedCode, CaseIterable {
     /// An ordinary room.
     case room = 1
-    /// A space.
     case space = 2
     /// Another type; the text stays in the create event.
     case unknown = 3
@@ -84,7 +81,6 @@ package enum EncryptionDisplay: Int64, PersistedCode, CaseIterable {
     case unknown = 1
     /// Confirmed unencrypted.
     case unencrypted = 2
-    /// Encrypted.
     case encrypted = 3
     /// Encrypted, with a downgrade observed.
     case encryptedDowngradeWarning = 4
@@ -126,7 +122,6 @@ package enum SendQueueState: Int64, PersistedCode, CaseIterable {
 
 /// `room_summary.health`: whether the room is degraded (DC 6.9).
 package enum SummaryHealth: Int64, PersistedCode, CaseIterable {
-    /// Healthy.
     case healthy = 1
     /// Degraded; `room_health` holds the anomaly.
     case degraded = 2
@@ -155,15 +150,12 @@ package enum MarkedUnread: Int64, PersistedCode, CaseIterable {
 
 /// `room_list_entry.section`: the room-list section, the first part of the sort key (DC 10.5).
 package enum ListSection: Int64, PersistedCode, CaseIterable {
-    /// Invites.
     case invites = 1
-    /// Favourites.
     case favourites = 2
     /// Ordinary rooms.
     case rooms = 3
     /// Low priority.
     case lowPriority = 4
-    /// Server notices.
     case serverNotices = 5
 }
 
@@ -200,7 +192,6 @@ package enum SearchDocumentKind: Int64, PersistedCode, CaseIterable {
 
 /// `search_coverage.reaches_start`: how far a room's stored history reaches (DC 14.7).
 package enum HistoryReach: Int64, PersistedCode, CaseIterable {
-    /// Gaps remain.
     case gapsRemain = 1
     /// The room start is reached.
     case reachesRoomStart = 2

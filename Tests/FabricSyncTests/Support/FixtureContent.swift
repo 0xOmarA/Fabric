@@ -11,9 +11,7 @@ import Foundation
 /// sample rows (interning rows come along wherever the samples refer to them). A fixture is regenerated only
 /// for a version that has not been released; released fixtures are never rewritten.
 enum FixtureContent {
-    /// The rooms of the samples.
     static let rooms = ["!alpha:fixture.example", "!beta:fixture.example"]
-    /// The users of the samples.
     static let users = ["@alice:fixture.example", "@bob:fixture.example"]
     /// The events of the samples with their container room index.
     static let events: [FixtureEvent] = [
@@ -59,15 +57,12 @@ enum FixtureContent {
 
 /// One sample event.
 struct FixtureEvent: Sendable {
-    /// The event ID.
     let id: String
     /// The index of its container room in `FixtureContent.rooms`.
     let room: Int
 }
 
-/// A module with fixtures.
 struct FixtureModule: Sendable {
-    /// The module.
     let id: SchemaModuleID
     /// This build's version of it.
     let current: SchemaVersion
@@ -77,15 +72,12 @@ struct FixtureModule: Sendable {
 
 /// Which database a module's fixture is.
 enum FixtureFile: Sendable {
-    /// The account store.
     case accountStore
-    /// The command inbox.
     case inbox
 }
 
 /// Identifiers from the fixtures' fixed texts, failing as a store invariant inside transactions.
 enum FixtureIDs {
-    /// A room ID.
     static func room(_ text: String) throws(StoreFailure) -> RoomId {
         do {
             return try RoomId(text)
@@ -94,7 +86,6 @@ enum FixtureIDs {
         }
     }
 
-    /// A user ID.
     static func user(_ text: String) throws(StoreFailure) -> UserId {
         do {
             return try UserId(text)
@@ -103,7 +94,6 @@ enum FixtureIDs {
         }
     }
 
-    /// An event ID.
     static func event(_ text: String) throws(StoreFailure) -> EventId {
         do {
             return try EventId(text)

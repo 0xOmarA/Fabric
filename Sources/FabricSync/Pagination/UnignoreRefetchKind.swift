@@ -304,14 +304,12 @@ package struct UnignoreRefetchKind: IndependentIntentKind, ReplayableIntentKind 
 package struct UnignoreRefetchPayload: IntentPayload {
     /// The intent's own ID.
     package let intent: IntentID
-    /// The room.
     package let room: RoomId
     /// The oldest main event placed while the person was ignored, or the newest when none was: the pages go back to it.
     package let stop: EventId
     /// Where the refetch stands.
     package let progress: RefetchProgress
 
-    /// A payload from its parts.
     package init(intent: IntentID, room: RoomId, stop: EventId, progress: RefetchProgress) {
         self.intent = intent
         self.room = room
@@ -366,7 +364,6 @@ package enum RefetchProgress: Sendable, Hashable, JSONCodable {
 /// The start of the next page: its `from` (absent: the newest end of the room), the placed event it sits next to, and the
 /// pages already fetched.
 package struct RefetchPoint: Sendable, Hashable, JSONCodable {
-    /// The `from` token.
     let from: PaginationToken?
     /// The placed event the page sits next to.
     let neighbour: RefetchNeighbour
@@ -436,7 +433,6 @@ package enum UnignoreRefetchStep: String, IntentStep {
 package enum UnignoreRefetchResponse: Sendable, Equatable {
     /// More pages follow from this point.
     case continuing(RefetchPoint)
-    /// The refetch is over.
     case finished
 }
 

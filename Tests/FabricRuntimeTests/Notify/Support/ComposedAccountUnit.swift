@@ -19,12 +19,9 @@ import FabricWork
 /// are placed by `TimelineMerge` and decrypted in the same live sync commit, as the batch's step 5 does, so the ledger's
 /// pass sees each event decrypted (DC 6.4; EI 1.20).
 struct ComposedAccountUnit {
-    /// The account's user.
     static let me = try! UserId("@me:fabric.test")
-    /// This device.
     static let own = OwnDevice(user: me, device: try! DeviceId("MEDEVICE"), account: try! AccountKey("fedcba9876543210fedcba9876543210"))
 
-    /// The store.
     let store: StoreLocation
     /// The owner's writer, registered with the composition's projections.
     let writer: FencedWriter

@@ -12,13 +12,10 @@ import Synchronization
 /// A temporary Fabric root with one account store (modules `core`, `work` and the test effects module), and
 /// the pieces the engine and importer tests build around it.
 struct WorkFixture {
-    /// The data root.
     let root: FabricPaths
     /// The folder of the root.
     let rootURL: URL
-    /// The account.
     let account: AccountKey
-    /// The account's store.
     let store: StoreLocation
     /// The account-store modules.
     let modules: SchemaModuleSet
@@ -56,7 +53,6 @@ struct WorkFixture {
         try ReaderPool(store: store, connections: ReaderCount(count), profile: .host, sealing: keys)
     }
 
-    /// The account's inbox.
     func inbox(role: ProcessRole = .app) async throws -> InboxWriter {
         try await InboxWriter.open(store.paths, profile: ConnectionProfile(role), sealing: keys, modules: .inbox)
     }
@@ -91,9 +87,7 @@ struct WorkFixture {
 struct Owner {
     /// The fenced writer.
     let writer: FencedWriter
-    /// The reader pool.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
 
     /// Every intent header of any state, read in a snapshot.
@@ -172,13 +166,11 @@ private let tombstoneCountQuery: some StoreQuery<NoBindings, Int64> = WorkModule
 enum IntentCounterOverwrite: WorkStatement {
     /// Sets `lane_seq`.
     case lanePosition
-    /// Sets `attempts`.
     case attempts
 
     /// The new value and the intent ID.
     typealias Bindings = Parameters<Int64, [UInt8]>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .lanePosition: "UPDATE intent SET lane_seq = ? WHERE intent_id = ?"
@@ -201,7 +193,6 @@ enum IntentParkOverwrite: WorkStatement {
         "UPDATE intent SET state = 3, park_reason = ?, terminal_reason = NULL WHERE intent_id = ?"
     }
 
-    /// The stored text of `reason`.
     static func stored(_ reason: ParkReason) -> String {
         String(decoding: reason.jsonValue().encoded(), as: UTF8.self)
     }
@@ -209,7 +200,6 @@ enum IntentParkOverwrite: WorkStatement {
 
 /// A sealing key source holding one fixed key, the same in every process of a test.
 final class FixedKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey
 
     /// The fixed key: SHA-256 of a constant.
@@ -221,7 +211,6 @@ final class FixedKeys: SealingKeyProvider {
         self.key = key
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

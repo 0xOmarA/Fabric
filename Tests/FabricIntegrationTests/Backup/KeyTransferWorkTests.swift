@@ -24,7 +24,6 @@ struct KeyTransferWorkTests {
     private static let perPiece = 3
     /// The readers' bytes.
     private static let reader = CensusName("e2ee.keyExportReader")
-    /// The sessions held.
     private static let held = CensusName("e2ee.importSessions")
 
     /// Stores holding 6 and 60 sessions export them in pages of 2 and a last, empty page that finishes the file: 3 and
@@ -193,7 +192,6 @@ private struct ImportRun {
     let transactions: [ImportTransactionWork]
     /// The readers' bytes.
     let reader: HeldReading
-    /// The sessions held.
     let sessions: HeldReading
     /// The bytes one piece of the file takes.
     let pieceBytes: Int
@@ -300,7 +298,6 @@ private final class PageRecord: Sendable {
     }
 }
 
-/// What a `PageRecord` holds.
 private struct PageRecordState: Sendable {
     /// Finished pages.
     var pages: [ExportPageWork] = []
@@ -382,7 +379,6 @@ private final class TransactionRecord: Sendable {
     var transactions: [ImportTransactionWork] { state.withLock(\.committed) }
 }
 
-/// What a `TransactionRecord` holds.
 private struct TransactionRecordState: Sendable {
     /// Committed transactions.
     var committed: [ImportTransactionWork] = []

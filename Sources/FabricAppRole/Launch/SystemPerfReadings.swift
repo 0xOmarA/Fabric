@@ -4,7 +4,6 @@ internal import Foundation
 /// for the process's CPU time. It is a clock adapter of lint L18 (`scripts/allow/L18.txt`): every reading here goes into
 /// a launch milestone or a bench result, never into a decision or a gating assertion (docs/TESTING.md rule 4).
 nonisolated package struct SystemPerfReadings: PerfReadings {
-    /// The system's readings.
     package init() {}
 
     /// `UptimeInstant.now()`.

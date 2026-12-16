@@ -3,10 +3,6 @@ package import AppKit
 /// The template glyphs of the rail's Create menu's tiles that no Slack glyph of the frame already draws, each 16 pt of
 /// ink with Slack's 1.5 pt round strokes, drawn to match Slack's hash (`SlackGlyph.hash`, measured on 2x captures of
 /// the reference Slack's Create menu, 2026-12-05): the space's grid and the public rooms' globe.
-///
-/// ```swift
-/// item.image = CreateMenuSymbols.image(.grid)
-/// ```
 package enum CreateMenuSymbols {
     /// One of the glyphs.
     package enum Symbol: Sendable, CaseIterable {
@@ -18,7 +14,6 @@ package enum CreateMenuSymbols {
 
     /// The ink's side.
     package static let side: CGFloat = 16
-    /// The stroke.
     private static let stroke: CGFloat = 1.5
 
     /// The glyph as a template image; the tile tints it.

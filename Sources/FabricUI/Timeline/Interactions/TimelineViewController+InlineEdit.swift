@@ -320,9 +320,7 @@ extension TimelineViewController {
 
 /// The edited row and the view over it.
 struct InlineEditPlacement {
-    /// The row.
     let item: TimelineRowID
-    /// The view over it.
     let cover: InlineEditCover<InlineEditorView>
     /// What the row showed when the editor opened over it, which a saved edit's row changes.
     let opened: TimelineItemContent

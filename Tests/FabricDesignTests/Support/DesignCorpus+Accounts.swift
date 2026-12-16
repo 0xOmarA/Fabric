@@ -13,7 +13,6 @@ import Foundation
 /// scene operation (`DesignScene.addSignIn()`), so its sign-in and the account's creation are work the scene's rest
 /// waits for. The registry then lists three accounts, each owned by the runtime.
 extension DesignCorpus {
-    /// The further accounts.
     static let furtherAccounts = [FurtherAccount(localpart: "noor", server: DesignWorlds.other), FurtherAccount(localpart: "noorh", server: DesignWorlds.home)]
 
     /// Registers and signs in each further account, settling until its surface shows it signed in and the runtime owns
@@ -51,7 +50,6 @@ extension DesignCorpus {
 
 /// One of row 1's further accounts: its localpart and the world it is registered on.
 struct FurtherAccount: Sendable {
-    /// The localpart.
     let localpart: String
     /// The world's server name.
     let server: String

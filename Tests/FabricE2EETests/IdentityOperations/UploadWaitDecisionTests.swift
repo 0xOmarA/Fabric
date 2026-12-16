@@ -29,10 +29,8 @@ struct UploadWaitDecisionTests {
 struct UploadWaitCase: Sendable, CustomTestStringConvertible {
     /// The drain's answer.
     let drain: UploadDrain
-    /// The decision.
     let decision: UploadWaitDecision
 
-    /// A case from its parts.
     init(_ drain: UploadDrain, _ decision: UploadWaitDecision) {
         self.drain = drain
         self.decision = decision

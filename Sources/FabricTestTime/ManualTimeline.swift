@@ -85,7 +85,6 @@ package enum ManualTimeline {
 
 /// One source of a timeline step and how its clocks move.
 package struct TimelineMove: Sendable {
-    /// The source.
     package let source: ManualTimeSource
     /// Whether it is awake for the step (both clocks move) or its machine sleeps (only the continuous clock moves).
     package let motion: ClockMotion
@@ -96,7 +95,6 @@ package struct TimelineMove: Sendable {
         self.motion = motion
     }
 
-    /// The clocks that move.
     var clocks: [ManualClock] {
         switch motion {
         case .awake: [source.continuous, source.suspending]

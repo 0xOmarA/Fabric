@@ -31,7 +31,6 @@ internal import os
 /// group.addTask { await media.run(memoryPressure: MemoryPressureFeed.system()) }
 /// ```
 nonisolated package struct AccountMedia: Sendable {
-    /// The repository.
     package let repository: MediaRepository
     /// The account's disk cache.
     package let cache: DiskMediaCache

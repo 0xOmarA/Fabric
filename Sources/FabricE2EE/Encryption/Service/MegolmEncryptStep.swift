@@ -19,10 +19,6 @@ internal import os
 /// clock, the `shared_history` boundary, a device that may hold the key and no longer qualifies) through
 /// `PreparedSessionCheck`; one that holds marks the row retiring in this transaction and the send is refused
 /// with `sessionReplaced`, exactly as if an earlier transaction had marked it.
-///
-/// ```swift
-/// let encrypted = try MegolmEncryptStep(context: context).encrypt(room: room, purpose: .roomEvent, content: content, prepared: ref, in: &txn)
-/// ```
 struct MegolmEncryptStep {
     /// This device, the room facts, the policy and the homeserver clock the triggers read.
     let context: EncryptionContext

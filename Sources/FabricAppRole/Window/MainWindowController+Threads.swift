@@ -898,7 +898,6 @@ enum EventPlacement {
 
 /// A thread that has been requested while its root is being read.
 final class ThreadCardOpening {
-    /// The thread's root.
     let root: EventId
     /// The conversation the card belongs beside.
     let conversation: TimelineKey

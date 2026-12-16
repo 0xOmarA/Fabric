@@ -19,7 +19,6 @@ final class RecordingSuppression: QuitPromptSuppression, Sendable {
         self.silenced = Mutex(silenced)
     }
 
-    /// The calls to `suppress`.
     var suppressCalls: [Set<String>] {
         calls.withLock { $0 }
     }

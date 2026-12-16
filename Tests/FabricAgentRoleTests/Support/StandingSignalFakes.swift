@@ -102,7 +102,6 @@ actor SignInDuringFirstRead: AgentStandingSource {
 
 /// The exits a role's task group reported, in order.
 final class ExitLog: Sendable {
-    /// The exits.
     private let state = Mutex<[AgentExit]>([])
 
     /// Records `exit`.

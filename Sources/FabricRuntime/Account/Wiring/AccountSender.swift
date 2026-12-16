@@ -16,10 +16,6 @@ package import FabricE2EE
 /// outcomes go to the account's `ResourceLimitWatch`: a refusal with `M_RESOURCE_LIMIT_EXCEEDED` is the account's
 /// `resourceLimited` health fact until a later state-changing request, or a request of a refused kind, is answered
 /// (CR-W6-16).
-///
-/// ```swift
-/// let sender = AccountSender(base: coordinator, clock: homeserverClock, estimate: estimate, restrictions: watch, limits: limits)
-/// ```
 package struct AccountSender: RequestSender {
     /// The coordinator.
     private let base: any RequestSender

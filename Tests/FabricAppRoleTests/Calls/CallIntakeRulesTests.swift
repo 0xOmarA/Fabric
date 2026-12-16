@@ -247,7 +247,6 @@ struct KeyWait: Sendable, CustomTestStringConvertible {
 /// Alice's version 1 invite for the account, encrypted with a Megolm session this device does not hold until
 /// `decrypt(in:)` imports it from the key backup and decrypts the stored event, as a late key would.
 struct SealedInvite: Sendable {
-    /// The invite's event.
     let event: EventId
     /// The event's clear content: the ciphertext.
     let content: String
@@ -321,15 +320,11 @@ struct IntakeRig {
     /// The private two-member room's ID.
     nonisolated static let callRoom = "!call:fabric.test"
 
-    /// The scene.
     let scene: AppScene
-    /// The account.
     let account: AccountKey
     /// The private two-member room.
     let room: RoomId
-    /// The registry.
     let registry: CallSessionRegistry
-    /// The intake.
     let intake: CallIntake
     /// The signals the registry sent.
     let signals: RecordingSignals

@@ -84,7 +84,6 @@ package struct ImportedCommandContext: Sendable, Equatable {
 /// A row whose kind is not registered here, or whose payload version is outside its handler's declared
 /// versions, is not imported: it stays in the inbox and holds its lane (attack R2-INTEGRITY-11).
 package struct CommandHandlerRegistry: Sendable {
-    /// Handlers by command kind.
     private var handlers: [CommandKindID: RegisteredHandler] = [:]
 
     /// An empty registry.
@@ -131,7 +130,6 @@ package struct CommandHandlerRegistry: Sendable {
 struct RegisteredHandler: Sendable {
     /// The versions it reads.
     let versions: PayloadVersionRange
-    /// The erased handler.
     let box: any ErasedCommandHandler
 }
 
@@ -145,7 +143,6 @@ protocol ErasedCommandHandler: Sendable {
 
 /// The erasing box of one handler.
 struct HandlerBox<Handler: CommandHandler>: ErasedCommandHandler {
-    /// The handler.
     let handler: Handler
 
     /// Decodes the payload at its version and runs the handler.

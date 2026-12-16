@@ -5,7 +5,6 @@ internal import FabricStore
 /// name and row count, and every column, present or absent, adds a tagged value, so two different row
 /// sets can never hash alike.
 enum RelationsDigest {
-    /// Adds relation rows.
     static func add(_ rows: [RelationRowValue], into digester: inout ProjectionDigester) {
         section("event_relation", count: rows.count, into: &digester)
         for row in rows {
@@ -53,7 +52,6 @@ enum RelationsDigest {
         }
     }
 
-    /// Adds reaction aggregates.
     static func add(_ rows: [ReactionAggregateValue], into digester: inout ProjectionDigester) {
         section("reaction_aggregate", count: rows.count, into: &digester)
         for row in rows {

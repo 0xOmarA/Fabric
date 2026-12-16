@@ -6,9 +6,7 @@ package import FabricCore
 /// the surfaces only ask. A name is user text, so the strings that embed it isolate it for bidirectional
 /// rendering and never treat it as a format.
 package protocol CallLabels {
-    /// The name shown for `counterpart` of a call in `room`.
     func name(of counterpart: CallCounterpart, in room: RoomId) -> UserText
-    /// The avatar shown for `counterpart` of a call in `room`.
     func avatar(of counterpart: CallCounterpart, in room: RoomId) -> AvatarContent
     /// The user's own name on their tile, when the surfaces know it; "You" otherwise.
     func ownName() -> UserText?

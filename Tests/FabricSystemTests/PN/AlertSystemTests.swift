@@ -235,14 +235,12 @@ struct VerificationOutcome: Sendable {
     let alerts: Int
     /// The first alert is no longer delivered.
     let withdrawn: Bool
-    /// Event notifications for the request.
     let eventNotifications: Int
     /// Verify asked for an activation.
     let activated: Bool
     /// The presenters that added a verification alert.
     let presenters: [String]
 
-    /// An outcome from its parts.
     init(alerts: Int, withdrawn: Bool, eventNotifications: Int, activated: Bool, presenters: [String]) {
         self.alerts = alerts
         self.withdrawn = withdrawn

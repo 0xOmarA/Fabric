@@ -159,7 +159,6 @@ struct AssembledWindowRender {
     let state: String
     /// The conversation shown.
     let room: CorpusRoom
-    /// The render.
     let output: RenderOutput
     /// The text in the message box at the render.
     let typed: String
@@ -171,7 +170,6 @@ struct AssembledWindowRender {
 
 /// What the assembled window's run produced.
 struct AssembledWindowRun {
-    /// The renders.
     let renders: [AssembledWindowRender]
     /// What the corpus seeded.
     let manifest: CorpusManifest

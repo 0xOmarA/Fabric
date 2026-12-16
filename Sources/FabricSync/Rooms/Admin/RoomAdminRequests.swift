@@ -8,10 +8,6 @@ internal import FabricWork
 /// What the room-administration kinds read and call outside their payloads: the account's device, the request
 /// coordinator, and the store's readers, change feed and clock for the one readiness wait of the settings
 /// migration.
-///
-/// ```swift
-/// let context = RoomAdminContext(device: own, sender: coordinator, readers: readers, feed: feed)
-/// ```
 package struct RoomAdminContext: Sendable {
     /// The device the requests are sent for.
     package let device: OwnDevice
@@ -26,7 +22,6 @@ package struct RoomAdminContext: Sendable {
     /// The account's identity session, which a third-party invitation takes its identity server and token from.
     package let identity: IdentityReach
 
-    /// A context from its parts.
     package init(
         device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource,
         identity: IdentityReach = .notComposed
@@ -168,7 +163,6 @@ struct RoomAdminRequests: Sendable {
         }
     }
 
-    /// Reads the room's directory visibility.
     private func listing(of room: RoomId, _ wanted: DirectoryVisibility, options: ReadOptions) async -> VerificationOutcome<RoomAdminAnswer> {
         let served: DirectoryVisibility?
         do {

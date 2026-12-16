@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite
 struct ComposerModelTests {
-    /// The room.
     static let room = try! RoomId("!composer:example.org")
     /// An event of the room.
     static let target = try! EventId("$target")
@@ -167,7 +166,6 @@ private func text(_ value: JSONValue?) -> String? {
 final class RecordingSender: MessageSending {
     /// The failure every send ends with, if any.
     private let failure: CommandSubmitFailure?
-    /// The sends received.
     private let received = Mutex<[SendRoomEventCommand]>([])
 
     /// A sender failing with `failure`, or succeeding when it is nil.

@@ -15,7 +15,6 @@ internal import Synchronization
 /// evaluation instead of a fixed time before it looks.
 @MainActor
 final class HostSurface {
-    /// The response router.
     private let router: NotificationResponseRouter
     /// The receipt gate, in an app host.
     private let receipts: ReceiptGateDriver?
@@ -70,7 +69,6 @@ struct HostNavigation: ActivationHandler {
         output.event("activation", JSONObject(members: [JSONObject.Member(key: "target", value: .string(Self.text(of: target)))]))
     }
 
-    /// The text of a target.
     static func text(of target: ActivationTarget) -> String {
         switch target {
         case .url(let url): url.text

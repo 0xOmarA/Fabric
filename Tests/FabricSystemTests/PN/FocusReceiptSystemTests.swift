@@ -279,7 +279,6 @@ enum GateVariant: String, Sendable, CaseIterable {
     case notKey
     /// The session locked.
     case locked
-    /// The displays asleep.
     case displaysAsleep
     /// The user idle for 200 s.
     case idle
@@ -287,13 +286,9 @@ enum GateVariant: String, Sendable, CaseIterable {
 
 /// One row of PN-S29 shown on the rig's app member under a gate variant.
 struct RigGateWindow: Sendable {
-    /// The app.
     let app: RigHost
-    /// The room.
     let room: RoomId
-    /// The row.
     let row: EventId
-    /// The account.
     let account: AccountKey
 
     /// Shows the row under `variant`, visible for longer than the gate's 1 s dwell already, until the gate has judged
@@ -368,7 +363,6 @@ extension RigHost {
 
 /// A row PN-S44b published, with when it became visible relative to the start.
 struct ReaderRow: Sendable {
-    /// The event.
     let event: EventId
     /// When it became visible, after the start.
     let visibleAfter: Duration
@@ -377,11 +371,8 @@ struct ReaderRow: Sendable {
 /// PN-S44b's reading view on the rig's app member: the room at its live edge in the key window, the last input at
 /// `start` (the member's continuous clock), each row visible since the instant it arrived.
 struct RigReading: Sendable {
-    /// The app.
     let app: RigHost
-    /// The room.
     let room: RoomId
-    /// The account.
     let account: AccountKey
     /// The instant of the last input.
     let start: ManualClock.Instant

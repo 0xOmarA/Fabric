@@ -75,7 +75,6 @@ struct ConfirmedBackupFlagTests {
 
 /// One operation's `m.key_backup` patch phase, located in its program.
 private struct FlagPhase {
-    /// The operation.
     let kind: IdentityOperationKind
     /// The flag it writes.
     let value: BackupPreferenceValue
@@ -127,7 +126,6 @@ private struct FlagPhase {
 
 /// Where a confirmed flag moved an operation: its position and the program phase there.
 private struct ReachedPhase: Equatable, Sendable {
-    /// The position.
     let position: OperationPosition
     /// The program phase at it, `nil` outside the program.
     let phase: Phase?
@@ -150,7 +148,6 @@ private struct AppliedSecretEditing: SecretStorageEditing {
         throw .classified(.localFault)
     }
 
-    /// Applied.
     func isApplied(_ patch: SecretStoragePatch, in latest: DocumentCopy) -> Bool {
         true
     }

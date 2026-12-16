@@ -29,11 +29,9 @@ package struct TimelineRow: Sendable, Equatable {
     package let id: TimelineItemID
     /// Its position: the cursor of the next window toward either side.
     package let cursor: WindowCursor
-    /// What the row shows.
     package let content: TimelineRowContent
 }
 
-/// What a row shows.
 package enum TimelineRowContent: Sendable, Equatable {
     /// A stored event.
     case event(TimelineEventRow)
@@ -46,11 +44,9 @@ package enum TimelineRowContent: Sendable, Equatable {
 /// The stored columns of an event row; `DisplayRules` and the effective-content join of later packages
 /// decide how it renders (DC 7.8, 8.3).
 package struct TimelineEventRow: Sendable, Equatable {
-    /// The event ID.
     package let id: EventId
     /// Its interned integer.
     package let nid: EventNid
-    /// The sender.
     package let sender: UserId
     /// The outer type.
     package let type: EventType
@@ -66,7 +62,6 @@ package struct TimelineEventRow: Sendable, Equatable {
 
 /// The columns of a gap row that presentation needs.
 package struct TimelineGapRow: Sendable, Equatable {
-    /// The gap.
     package let id: GapID
     /// Why it exists.
     package let cause: GapCause
@@ -80,7 +75,6 @@ package enum TimelineItemID: Sendable, Hashable {
     case event(EventId)
     /// A local echo; keeps this identity after the server assigns an event ID (DC 12.6).
     case outgoing(TransactionId)
-    /// A gap.
     case gap(GapID)
     /// A gap of a thread's order (DC 8.5): its own rowid space, so never a `gap`.
     case threadGap(ThreadGapID)
@@ -95,7 +89,6 @@ package enum TimelineItemID: Sendable, Hashable {
 /// A calendar day in the user's time zone, as presentation computes it for a date separator: its Gregorian year, month
 /// and day, whatever calendar the user reads dates in.
 package struct DayStamp: Sendable, Hashable {
-    /// The year.
     package let year: Int
     /// The month, 1 to 12.
     package let month: Int
@@ -136,7 +129,6 @@ package enum LiveEdgeState: Sendable, Equatable {
 
 /// A position in a sequence; windows extend before or after it.
 package struct WindowCursor: Sendable, Hashable {
-    /// The sequence.
     package let sequence: SequenceID
     /// The key.
     package let order: OrderKey
@@ -162,7 +154,6 @@ package enum WindowRequest: Sendable, Equatable {
 
 /// The number of rows of a window: 1 to `TimelineWindow.maximumRows`.
 package struct WindowRows: Sendable, Hashable {
-    /// The count.
     package let count: Int
 
     /// Validates a count.
@@ -176,7 +167,6 @@ package struct WindowRows: Sendable, Hashable {
 
 /// The result of a window read.
 package enum TimelineWindowRead: Sendable, Equatable {
-    /// The window.
     case window(TimelineWindow)
     /// The focus event of `around` is not placed in any sequence: the caller fetches `/context` (DC 7.5).
     case focusNotPlaced

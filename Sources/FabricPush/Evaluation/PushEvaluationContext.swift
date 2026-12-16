@@ -7,7 +7,6 @@ package import FabricProtocol
 /// Each fact is `Knowledge`: a fact that is not `.known` makes the conditions that need it `unknown`, never
 /// "no match", so missing context yields an `undetermined` decision instead of a silent one (C4).
 package struct PushEvaluationContext: Sendable {
-    /// The account's user ID.
     package let ownUserId: UserId
     /// The user's display name in this room (for `contains_display_name`).
     package let ownDisplayName: Knowledge<UserText>
@@ -18,7 +17,6 @@ package struct PushEvaluationContext: Sendable {
     /// Levels required per `notifications` key (default `room: 50`).
     package let notificationPowers: Knowledge<NotificationPowers>
 
-    /// A context of the given facts.
     package init(
         ownUserId: UserId, ownDisplayName: Knowledge<UserText>, joinedMemberCount: Knowledge<Int>, senderPower: Knowledge<EffectivePower>,
         notificationPowers: Knowledge<NotificationPowers>

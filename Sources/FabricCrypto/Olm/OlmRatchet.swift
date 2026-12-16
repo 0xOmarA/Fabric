@@ -8,7 +8,6 @@ package import FabricCore
 /// V1) and a gap of at most 2,000 within one chain (V2). Values only: every operation returns a new
 /// ratchet, and the caller commits it with whatever the message produced (EI E2).
 package struct OlmRatchet: Sendable, CustomReflectable {
-    /// The sending side.
     package let sending: OlmSendingRatchet
     /// Receiving chains, oldest first.
     package let receivingChains: [OlmReceivingChain]

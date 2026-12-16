@@ -11,7 +11,6 @@ import Testing
 /// run, which do not vary between runs or machines.
 @Suite(.scratchDirectory)
 struct ArrivalJournalCostTests {
-    /// The room.
     static let room = try! RoomId("!cost:example.org")
     /// The other member.
     static let alice = try! UserId("@alice:example.org")

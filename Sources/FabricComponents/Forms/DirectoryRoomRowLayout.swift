@@ -7,7 +7,6 @@ package enum DirectoryRoomRowLayout {
     package static let portraitSide: CGFloat = 36
     /// The join-rule glyph before the room name.
     package static let joinGlyphSize: CGFloat = 12.5
-    /// The room title's text size.
     package static let titleSize: CGFloat = 14
     /// The size of an outcome caption or refusal.
     package static let captionSize: CGFloat = 12.5

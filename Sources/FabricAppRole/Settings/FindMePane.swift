@@ -14,11 +14,9 @@ internal import Foundation
 final class FindMePane {
     /// The account's email and phone backend.
     private let contacts: ContactSettings
-    /// The account's form.
     private let form: () -> AccountFormModel?
     /// The pane's background work.
     private let tasks: ModelTasks
-    /// Redraws the form.
     private let redraw: () -> Void
     /// The terms sheet's presenter.
     private let terms: IdentityTermsAsk

@@ -86,7 +86,6 @@ struct OwnKeysRecordingTests {
 
 /// An own `/keys/query` answer listing a fresh master key and no device.
 struct OwnAnswer {
-    /// The answer.
     let result: DeviceKeysQueryResult
     /// The master key's public bytes.
     let master: [UInt8]

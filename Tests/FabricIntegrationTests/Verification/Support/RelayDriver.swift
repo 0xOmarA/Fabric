@@ -17,9 +17,7 @@ import FabricTestServer
 /// driver.send("m.key.verification.ready", to: fabric, content: ready)
 /// ```
 struct RelayDriver: Sendable {
-    /// The driver's user.
     let user: UserId
-    /// The driver's device.
     let device: DeviceId
     /// The relay it talks through.
     let relay: ToDeviceRelay

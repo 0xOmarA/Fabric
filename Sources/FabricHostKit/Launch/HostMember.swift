@@ -43,7 +43,6 @@ final class HostMember: Sendable {
 
     /// The environment, on the member's platform.
     let environment: HostEnvironment
-    /// The runtime.
     let runtime: ProcessRuntime
     /// Carries out the control lines.
     let controller: HostController
@@ -59,7 +58,6 @@ final class HostMember: Sendable {
     private let surface: HostSurface
     /// The agent host's standing; absent in an app host.
     private let standing: HostStanding?
-    /// The event reporter.
     private let reporter: HostReporter
     /// The activation relay of a host that routes headless.
     private let relay: ActivationRelay?

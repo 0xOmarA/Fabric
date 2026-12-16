@@ -60,7 +60,6 @@ struct WakeArrivalTests {
 /// Commits of a sync response's final segment, published on a lease's feed as its writer publishes them, numbered far
 /// above the lease's own commits.
 private final class FinalSegments: Sendable {
-    /// The feed.
     private let feed: ChangeFeed
     /// The last commit number.
     private let last = Mutex<Int64>(1_000_000)

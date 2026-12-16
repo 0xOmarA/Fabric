@@ -18,9 +18,7 @@ import Testing
 struct FormSheetCompositionTests {
     /// What a presented form's sheet looks like, read from the window holding it.
     struct SheetLook: Equatable, CustomStringConvertible {
-        /// The form.
         let form: String
-        /// The sheet window's title.
         let title: String
         /// The title its controller carries.
         let controllerTitle: String?

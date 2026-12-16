@@ -26,7 +26,6 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
     package let stage: CallStageArea
     /// The held label over the stage, while either side holds the call.
     package let held: CallHeld?
-    /// What the name capsule reads.
     package let nameCapsule: NameCapsuleText
     /// The tiles: the share preview and the camera stacked upward from the bottom leading corner, the peer's camera
     /// at the top trailing corner during a remote share.
@@ -130,7 +129,6 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         }
     }
 
-    /// The status line of a stage.
     static func statusLine(of stage: CallStage, held: CallHeld?, connectedFor: Duration?) -> CallStatusLine {
         switch stage {
         case .preparing, .calling: .calling
@@ -369,7 +367,6 @@ nonisolated package enum NameCapsuleText: Sendable, Equatable {
 nonisolated package enum CallTile: Sendable, Equatable {
     /// This side's shared content, with the "Sharing Screen" capsule.
     case sharePreview
-    /// This side's camera.
     case selfCamera
     /// The peer's camera beside its shared screen.
     case peerCamera
@@ -388,7 +385,6 @@ nonisolated package struct HoldItem: Sendable, Equatable {
         self.enabled = enabled
     }
 
-    /// The item's title.
     package var title: String {
         resumes ? CallStrings.resumeCall : CallStrings.holdCall
     }
@@ -455,14 +451,11 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
 
 /// The kind of a ringing call (3.25.3, 3.25.7).
 nonisolated package enum RingKind: Sendable, Equatable {
-    /// A video call.
     case video
-    /// A voice call.
     case voice
     /// A call placed by sharing a screen; accepting sends no camera.
     case screenSharing
 
-    /// The kind line.
     package var line: String {
         switch self {
         case .video: CallStrings.ringVideoCall

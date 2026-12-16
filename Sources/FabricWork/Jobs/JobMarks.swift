@@ -4,10 +4,6 @@ package import FabricStore
 ///
 /// A producer adds a mark in the transaction that creates the work; the job's chunk reads the most urgent marks
 /// in `prepareChunk` and removes them in `commit`. Mark writes are bookkeeping: no projection reads them.
-///
-/// ```swift
-/// try JobMarks.add(job: RecountJob.name, item: Array(room.rawValue.utf8), priority: MarkPriority(0), in: &txn)
-/// ```
 package enum JobMarks {
     /// Adds a mark, keeping the more urgent priority if the item is already marked.
     package static func add(job: JobName, item: [UInt8], priority: MarkPriority, in txn: inout WriteTransaction)

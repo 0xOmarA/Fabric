@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite
 struct RoomSettingsReadingTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!plans:example.org")
     /// The settings when the form opened.
     nonisolated static let opened = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)

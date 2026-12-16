@@ -171,7 +171,6 @@ package enum HostAccessFault: Error, Sendable, Equatable {
 
 /// Turns accepted `NWConnection`s into started `HostConnection`s.
 private actor AcceptedConnections {
-    /// The accepted connections.
     private var iterator: TrackedStream<NWConnection>.Iterator
 
     /// Wraps the accepted stream.
@@ -199,7 +198,6 @@ private actor AcceptedConnections {
 
 /// One accepted loopback connection: the preamble, then bridge frames.
 private struct HostConnection: MCPConnection {
-    /// The link.
     let link: LoopbackLink
     /// Reads the preamble, then frames.
     private let reader: PreambleReader
@@ -298,7 +296,6 @@ private actor PreambleReader {
         case malformed
     }
 
-    /// A reader over a link.
     init(link: LoopbackLink) {
         bytes = link.received.makeAsyncIterator()
     }

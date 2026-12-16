@@ -16,7 +16,6 @@ final class ScriptedLoginTokenIssuer: LoginTokenIssuing, Sendable {
     private let reporter: AsyncStream<LoginTokenAvailability>.Continuation
     /// What a request answers; it may ask the responder first.
     private let answer: @Sendable (any UIAResponder) async -> LoginTokenIssue
-    /// The number of requests made.
     private let requests = Mutex(0)
     /// The availabilities the follower handed to the model.
     private let delivered = Arrivals()

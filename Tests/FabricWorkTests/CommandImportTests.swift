@@ -359,7 +359,6 @@ enum OriginCase: CaseIterable, Sendable {
     /// `.agentAccess` (agent access 6.3).
     case agentAccess
 
-    /// The origin.
     func origin() throws -> CommandOrigin {
         switch self {
         case .ui: .ui

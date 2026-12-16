@@ -86,7 +86,6 @@ package final class HeldBytes: Sendable {
 /// portion.holds(unit.toDevice.count)   // replaces what it held before
 /// ```
 package final class HeldAmount: Sendable {
-    /// The meter.
     private let meter: HeldBytes
     /// The amount held now.
     private let held = Mutex(0)

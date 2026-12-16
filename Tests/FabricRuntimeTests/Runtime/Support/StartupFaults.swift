@@ -21,7 +21,6 @@ enum StepBehaviour<Outcome: Sendable>: Sendable {
 final class FaultyAppSteps: AppStartupSteps {
     /// The clock slow steps wait on.
     private let clock: ManualClock
-    /// What taking the instance lock does.
     private let lock: StepBehaviour<InstanceLockOutcome>
     /// What opening the readers does.
     private let readers: StepBehaviour<ReadersOutcome>

@@ -40,7 +40,6 @@ nonisolated package struct CallIntake: Sendable {
     /// The longest pause between reads that keep failing.
     static let retryPauseLimit = Duration.seconds(8)
 
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
@@ -356,7 +355,6 @@ nonisolated private enum IntakeItem: Sendable {
 
 /// An encrypted event waiting for its key.
 nonisolated private struct WaitingEvent: Sendable {
-    /// The event.
     let event: EventNid
     /// The server's `unsigned.age` at receipt.
     let reported: Int64?
@@ -386,11 +384,9 @@ nonisolated private struct IntakeRead: Sendable {
 
 /// What a new event row contributes.
 nonisolated private enum RowOutcome: Sendable {
-    /// This item.
     case item(IntakeItem)
     /// An encrypted event whose key has not arrived; its reported age.
     case waitForKey(Int64?)
-    /// Nothing.
     case nothing
 }
 
@@ -469,13 +465,9 @@ nonisolated private let callEventEnvelopeQuery: some StoreQuery<EventNid, CallEn
 
 /// One event the intake looks at.
 nonisolated private struct CallCandidateRow: SQLRowDecodable, Sendable {
-    /// The event.
     let event: EventNid
-    /// Its room.
     let room: RoomNid
-    /// Its sender.
     let sender: UserNid
-    /// Its type.
     let type: String
     /// Its state key, for state events.
     let stateKey: String?
@@ -498,9 +490,7 @@ nonisolated private struct CallCandidateRow: SQLRowDecodable, Sendable {
 
 /// The room and sender of one event.
 nonisolated private struct CallEnvelopeRow: SQLRowDecodable, Sendable {
-    /// The room.
     let room: RoomNid
-    /// The sender.
     let sender: UserNid
 
     /// Decodes `room_nid, sender_nid`.

@@ -91,27 +91,19 @@ struct NothingInClearWireTests {
 
 /// One kind the send path carries, built with the app's own builders.
 enum WireKind: String, CaseIterable, Sendable {
-    /// A text message.
     case text
-    /// An emote.
     case emote
-    /// A reply.
     case reply
     /// A message in a thread.
     case thread
     /// An edit of the first text.
     case edit
-    /// A reaction.
     case reaction
-    /// A sticker.
     case sticker
-    /// A location.
     case location
     /// A picture with its thumbnail.
     case image
-    /// A file.
     case file
-    /// A voice message.
     case voice
     /// A video with its thumbnail.
     case video

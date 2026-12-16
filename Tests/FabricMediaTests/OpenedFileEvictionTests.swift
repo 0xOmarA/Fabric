@@ -37,7 +37,6 @@ struct OpenedFileEvictionTests {
         }
     }
 
-    /// The file of an opened plaintext.
     static func url(of plaintext: Plaintext) -> URL? {
         switch plaintext {
         case .cacheFile(let url): url

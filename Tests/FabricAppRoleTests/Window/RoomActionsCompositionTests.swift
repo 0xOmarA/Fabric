@@ -184,7 +184,6 @@ struct RoomActionsCompositionTests {
         open.session.list.displayed.first { $0.id == room }?.badge
     }
 
-    /// The section of `room`'s row in the window's list.
     static func section(_ open: OpenWindow, _ room: RoomId) -> ListSection? {
         open.session.list.displayed.first { $0.id == room }?.section
     }
@@ -262,7 +261,6 @@ enum RoomActionIntentProbe: StoreQuery {
     /// One text per intent.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .markerTargets:

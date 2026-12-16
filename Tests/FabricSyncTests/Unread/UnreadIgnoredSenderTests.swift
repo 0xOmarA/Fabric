@@ -12,7 +12,6 @@ import Testing
 /// as a full recount says.
 @Suite(.scratchDirectory)
 struct UnreadIgnoredSenderTests {
-    /// The room.
     static let room = try! RoomId("!ignored-counts:example.org")
 
     /// Stores the account's `m.ignored_user_list` naming `users`, through the sync pipeline's write of global

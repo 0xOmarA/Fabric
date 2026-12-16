@@ -85,7 +85,6 @@ nonisolated package enum IdentityServerShown: Sendable, Equatable {
     case askWhenNeeded
     /// This server, by its name ("id.example.org").
     case server(String)
-    /// None.
     case none
     /// A setting that names no usable server.
     case unusable
@@ -111,7 +110,6 @@ nonisolated package enum IdentityServerEntry: Sendable, Equatable {
     case item(IdentityServerItem, String)
     /// A section header (`NSMenuItem.sectionHeader`), never chosen.
     case header(String)
-    /// A separator.
     case separator
 }
 
@@ -193,12 +191,9 @@ nonisolated package enum IdentityServerSheetState: Sendable, Hashable {
 /// The identity server section of Server Settings (3.24.4): its description, the pop-up without a label of its own,
 /// the statement of what the identity server learns, and the line when a choice could not be saved.
 struct IdentityServerSection: View {
-    /// The form.
     let model: AccountFormModel
-    /// The section's facts.
     let facts: IdentityServerFacts
 
-    /// The section.
     var body: some View {
         PrefsSection(L10n.identityServerTitle(), description: L10n.identityServerDescription()) {
             LabeledFormRow(
@@ -239,14 +234,12 @@ struct IdentityServerSection: View {
 /// separator, which the plain item list of `PopUpButton` cannot. A long server name truncates in the middle, with the
 /// whole name as the tooltip.
 struct IdentityServerPopUp: NSViewRepresentable {
-    /// The entries.
     let entries: [IdentityServerEntry]
     /// The checked item.
     let checked: IdentityServerItem
     /// Called with the chosen item.
     let choose: (IdentityServerItem) -> Void
 
-    /// The select.
     func makeNSView(context: Context) -> PrefsSelectButton {
         let button = PrefsSelectButton()
         button.target = context.coordinator
@@ -320,12 +313,10 @@ struct IdentityServerPopUp: NSViewRepresentable {
 /// "Checking…" with a small spinner at the leading end of the button row, the field and Use disabled, and Cancel stops
 /// the check. The check's problem shows under the field.
 struct IdentityServerSheet: View {
-    /// The form.
     let model: AccountFormModel
     /// The typed address.
     @State private var address = ""
 
-    /// The sheet.
     var body: some View {
         let state = model.identityServerSheet ?? .entering(problem: nil)
         let checking = state == .checking
@@ -369,14 +360,12 @@ struct IdentityServerSheet: View {
 /// may find the account by, each with a box, checked, that stops it there first; Continue stops the checked ones, then
 /// switches; a stop that fails says so and nothing switches; Cancel changes nothing.
 struct IdentityServerLeaveSheet: View {
-    /// The form.
     let model: AccountFormModel
     /// The question.
     let state: IdentityServerLeaveState
     /// The addresses whose box the person unchecked.
     @State private var kept: Set<String> = []
 
-    /// The sheet.
     var body: some View {
         let leave = { model.perform(.identityServer(.leave(stopping: state.pendingAddresses.filter { !kept.contains($0) }))) }
         FormSheet(L10n.identityServerLeaveTitle(), size: .compact, allowsClose: !state.stopping, close: close, shortcuts: [

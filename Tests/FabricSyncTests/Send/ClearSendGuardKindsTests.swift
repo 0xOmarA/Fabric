@@ -189,25 +189,19 @@ struct ClearSendGuardKindsTests {
 /// One thing the send path carries, built as the app builds it (`ComposerContent`, the sticker and location builders,
 /// `AttachmentContent`; the reaction as `RoomActions` builds it).
 enum Carried: String, CaseIterable, Sendable, RawValueTestArgument {
-    /// A text message.
     case text
     /// An emote (`/me`).
     case emote
-    /// A reply.
     case reply
-    /// A message in a thread.
     case threadMessage
     /// An edit of a sent message.
     case edit
-    /// A reaction.
     case reaction
     /// A reaction carrying more than its annotation (a `body`), which the last check refuses in clear like a message.
     case reactionWithMore
-    /// A sticker.
     case sticker
     /// A sticker answering a message.
     case stickerReply
-    /// A sticker in a thread.
     case stickerInThread
     /// A message holding a custom emoji from an image pack (`<img data-mx-emoticon>`, `:shortcode:` in the body).
     case customEmoji
@@ -215,27 +209,21 @@ enum Carried: String, CaseIterable, Sendable, RawValueTestArgument {
     case customEmojiReply
     /// A message holding a custom emoji in a thread.
     case customEmojiInThread
-    /// A location.
     case location
     /// A picture with its thumbnail.
     case image
-    /// A file.
     case file
-    /// A voice message.
     case voice
     /// A video with its thumbnail.
     case video
     /// An answer to a poll.
     case pollResponse
-    /// The end of a poll.
     case pollEnd
-    /// A poll's start.
     case pollStart
     /// A poll started as a reply to a message.
     case pollStartReply
     /// A poll started in a thread.
     case pollStartInThread
-    /// A call's invite.
     case callInvite
     /// An in-room verification request.
     case verificationRequest
@@ -266,7 +254,6 @@ enum Carried: String, CaseIterable, Sendable, RawValueTestArgument {
         }
     }
 
-    /// The outgoing kind of the case.
     var kind: OutgoingKind {
         switch self {
         case .text, .emote, .reply, .threadMessage, .customEmoji, .customEmojiReply, .customEmojiInThread: .message
@@ -449,9 +436,7 @@ enum Carried: String, CaseIterable, Sendable, RawValueTestArgument {
 
 /// A send stepped to just before the request that would carry its bytes, with the server's counts then.
 struct SteppedSend {
-    /// The harness.
     let harness: SendHarness
-    /// The send's stepper.
     let stepper: SendStepper
     /// The step about to run.
     let step: SendRoomEventStep
@@ -484,9 +469,7 @@ struct SteppedAttempt {
 
 /// The files a case staged, with their plaintexts.
 struct StagedFiles {
-    /// The file.
     let file: StagedUpload?
-    /// Its thumbnail.
     let thumbnail: StagedUpload?
     /// The plaintext bytes of each.
     let plaintexts: [[UInt8]]
@@ -496,7 +479,6 @@ struct StagedFiles {
 struct Upload: Sendable, CustomTestStringConvertible {
     /// The case.
     let carried: Carried
-    /// The part.
     let part: TransferPart
 
     /// The name in a test's arguments.

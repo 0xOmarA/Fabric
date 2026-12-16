@@ -245,9 +245,7 @@ private struct SameStageSummaryConsumer: Projection {
     static let name = ProjectionName("ProbeSameStageSummaryConsumer")
     /// Per room.
     static let stage = ProjectionStage.perRoom
-    /// Summaries.
     static let inputs: Set<InputKind> = [.summary]
-    /// Unread counts.
     static let output = InputKind.unreadCounts
 
     /// Writes nothing.
@@ -270,9 +268,7 @@ private final class ApplyCounter: Projection {
     static let name = ProjectionName("ProbeApplyCounter")
     /// Per room.
     static let stage = ProjectionStage.perRoom
-    /// Timeline.
     static let inputs: Set<InputKind> = [.timeline]
-    /// Summaries.
     static let output = InputKind.summary
 
     /// The dirty sets seen, in order.
@@ -303,9 +299,7 @@ private final class FailingOnceCounter: Projection {
     static let name = ProjectionName("ProbeFailingOnceCounter")
     /// Per room.
     static let stage = ProjectionStage.perRoom
-    /// Timeline.
     static let inputs: Set<InputKind> = [.timeline]
-    /// Summaries.
     static let output = InputKind.summary
 
     /// The number of applies so far and the dirty sets of the successful ones, in order.

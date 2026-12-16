@@ -62,9 +62,7 @@ struct ShareSettlementBoundTests {
 
     /// A send at `encrypt` and the key share it waits for.
     struct Send {
-        /// The send's intent.
         let intent: IntentID
-        /// Its transaction.
         let transaction: TransactionId
         /// The key-share work it waits for, held pending.
         let share: IntentID
@@ -88,7 +86,6 @@ struct ShareSettlementBoundTests {
         }
     }
 
-    /// The phase the message of `send` shows.
     static func phase(of send: Send, _ harness: SendHarness) async throws -> OutgoingPhase? {
         guard case .found(let row) = try await harness.outgoing(send.transaction) else {
             return nil
@@ -104,7 +101,6 @@ struct ShareSettlementBoundTests {
         return true
     }
 
-    /// Whether `result` gave up.
     static func gaveUp(_ result: SendSteps.Result) -> Bool {
         guard case .failed(.gaveUp) = result else {
             return false

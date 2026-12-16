@@ -12,20 +12,13 @@ internal import FabricTextLayout
 /// first, in a card over the page (`JoinAllQuestionCard`): "Finding every room in Engineering…" with Cancel while the
 /// space's remaining pages load, then "Join 23 rooms in Engineering?", "People in these rooms will see you join.", the
 /// rooms' names in a scrolling list, the rooms that take a request named apart, and Cancel and Join.
-///
-/// ```swift
-/// let page = SpaceBrowserPageController(model: model, space: "Fabric Design", topic: "Everything about the design")
-/// ```
 package final class SpaceBrowserPageController: ProgrammaticViewController {
-    /// The model.
     package let model: SpaceExplorerModel
-    /// The space's name.
     package let spaceName: String
     /// The space's topic or main address, when it has one.
     package let topic: String?
     /// How the page sits.
     package let placement: DirectoryPlacement
-    /// Closes the page.
     package var close: (() -> Void)?
     /// Opens a joined child's conversation: Return on its row (3.16.6, a click on the row in 3.16.1); nil while the
     /// window has no way to, and Return on a joined row does nothing.
@@ -73,11 +66,9 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
     package var footerShows: Bool { !band.isHidden }
     /// Shows Ask to Join's popover under a row's button; tests replace it to hold the popover instead.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
-    /// The groups' column.
     private let column = FormKit.column([], spacing: SpaceBrowserLayout.groupGap)
     /// The footer band.
     private let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: SpaceBrowserLayout.flatRadius)
-    /// Join All.
     private let joinAll = FormKit.dialogButton(FormsCopy.joinAll, style: .green)
     /// The count of rooms still being joined from the confirmed list.
     private let joiningCaption = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
@@ -565,14 +556,11 @@ package final class JoinAllQuestionCard: FormSurfaceView {
         case asking(JoinAllQuestion)
     }
 
-    /// The card's width.
     package static var width: CGFloat { SpaceJoinAllLayout.width }
     /// The names list's tallest height before it scrolls: eight rows.
     package static var listHeight: CGFloat { SpaceJoinAllLayout.listHeight }
 
-    /// What the card shows.
     package let stage: Stage
-    /// Cancel.
     package let cancelButton = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
     /// Join, while the question is asked.
     package private(set) var joinButton: FormButton?

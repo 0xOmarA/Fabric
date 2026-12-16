@@ -23,11 +23,8 @@ internal import os
 /// }
 /// ```
 nonisolated package struct RoomSettingsAdmin: Sendable {
-    /// The account's user.
     let user: UserId
-    /// The account's commands.
     let commands: any CommandSubmitter
-    /// The account's reader pool.
     let readers: ReaderPool
     /// Follows queued commands.
     let follower: IntentFollower
@@ -337,7 +334,6 @@ nonisolated package enum AdminEditRefusal: Error, Sendable, Equatable {
     case noPowerLevels
     /// An address change.
     case addresses(AddressRefusal)
-    /// A server ACL edit.
     case serverACL(ServerACLRefusal)
     /// No user of the policy server has joined the room.
     case policyServerHasNoMember(ServerName)
@@ -363,7 +359,6 @@ nonisolated package struct PolicyServerState: Sendable, Equatable {
     /// Whether Set… and Remove are offered.
     package let change: PolicyServerChange
 
-    /// A state of its parts.
     package init(current: RoomPolicyServer, change: PolicyServerChange) {
         self.current = current
         self.change = change
@@ -427,7 +422,6 @@ nonisolated package struct QueuedAdminChange: Sendable, Equatable {
 
 /// One queued command of a Room Settings change.
 nonisolated struct QueuedAdminCommand: Sendable, Equatable {
-    /// Its intent.
     let intent: IntentID
     /// What shows that the server took it.
     let landing: CommandLanding
@@ -458,7 +452,6 @@ nonisolated enum CommandLanding: Sendable, Equatable {
 /// whose echo row a later edit of the same document already pruned reads as settled. Room Settings edits only state
 /// documents; any other document has no echo here.
 nonisolated struct StateDocumentEditLanded: CommandEffect {
-    /// The edit.
     let edit: KeyedDocumentEdit
     /// Its intent, whose echo row tells a settlement from a withdrawal.
     let intent: IntentID

@@ -58,7 +58,6 @@ enum AddableRows {
 
 /// What decides whether a row with an unloaded own receipt keeps its counts under an append.
 private struct UnknownReceiptFacts {
-    /// The room's bootstrap state.
     let bootstrap: RoomBootstrap
     /// Whether the server sent counts for the room, so its main row may be floored by them (`RoomCounter.floor`, U1).
     /// Read whatever the room's encryption is now, since the row may have been stored while it was unencrypted; the

@@ -18,7 +18,6 @@ nonisolated package enum NavigationShortcuts {
     /// Opens the status field of the current account.
     package static let status = command("status", .profileMenuStatus, [MenuKeyEquivalent("y", [.command, .shift])], rows: [3])
 
-    /// Closes the right card.
     package static let closeRightCard = command("closeRightCard", .shortcutCloseRightCard, [MenuKeyEquivalent(".", [.command])], rows: [6])
 
     /// Opens the conversation's details.
@@ -105,9 +104,7 @@ nonisolated package enum NavigationShortcuts {
     package enum RailMenu: Sendable {
         /// The account picker.
         case account
-        /// The create menu.
         case create
-        /// The profile menu.
         case profile
     }
 

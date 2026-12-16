@@ -43,12 +43,10 @@ struct NewTagSheet: View {
     let add: (String) -> Void
     /// Cancel, the close × and Escape.
     let cancel: () -> Void
-    /// The typed name.
     @State private var typed = ""
     /// Whether the field has the keyboard, for its focus edge.
     @State private var focused = false
 
-    /// The sheet.
     var body: some View {
         let name = NewTagName(typed)
         FormSheet(L10n.sidebarNewTagTitle(), size: .naming, close: cancel) {

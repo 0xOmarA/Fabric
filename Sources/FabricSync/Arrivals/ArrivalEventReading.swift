@@ -12,10 +12,6 @@ package import FabricStore
 /// `msgtype` but no content or text, so no event built from it carries a preview (owner decision 16, answer 5). The
 /// journal's reader computes the closed discriminators from it, and the event kinds derive their payloads from it, so a
 /// kind reads no SQL.
-///
-/// ```swift
-/// let parts = try ArrivalEventReading.event(id, account: account, in: snapshot)
-/// ```
 package enum ArrivalEventReading {
     /// The stored event `id`'s readable parts in `account`'s store, `nil` when the store does not hold it.
     package static func event(_ id: EventId, account: AccountKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ArrivalEventParts? {
@@ -110,11 +106,9 @@ package struct ArrivalEventParts: Sendable, Hashable {
     package let previousContent: JSONValue?
     /// `m.relates_to.rel_type`.
     package let relation: String?
-    /// A message's `msgtype`.
     package let msgtype: String?
     /// A message's export text, its edit's new content for an edit; absent for one from an unverified device.
     package let text: UserText?
-    /// The message it replies to.
     package let replyTo: EventId?
     /// The thread it belongs to.
     package let threadRoot: EventId?
@@ -131,7 +125,6 @@ package struct ArrivalEventParts: Sendable, Hashable {
     /// sent again in a room already encrypted, or after its first one was redacted, never reads as turning it on.
     package let turnsEncryptionOn: Bool
 
-    /// Parts from their values.
     package init(
         type: String, stateKey: String?, content: JSONValue?, previousContent: JSONValue?, relation: String?, msgtype: String?, text: UserText?,
         replyTo: EventId?, threadRoot: EventId?, decryption: ArrivalDecryption, clear: ClearArrivalMark, redacted: Bool,
@@ -152,7 +145,6 @@ package struct ArrivalEventParts: Sendable, Hashable {
         self.turnsEncryptionOn = turnsEncryptionOn
     }
 
-    /// A string member of the content.
     package func contentText(_ member: String) -> String? {
         guard case .object(let object)? = content, case .string(let text)? = object[JSONKey(member)] else {
             return nil
@@ -173,7 +165,6 @@ package struct ArrivalEventParts: Sendable, Hashable {
 package enum ArrivalDecryption: Sendable, Hashable {
     /// It was not encrypted.
     case clear
-    /// It decrypted.
     case decrypted
     /// It decrypted from a device its owner has not cross-signed: its text is never shown.
     case unverifiedDevice

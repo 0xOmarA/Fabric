@@ -51,12 +51,10 @@ package enum DeferredRecipientStore {
 
 /// A user of a session with no device list when the bounded wait expired.
 package struct DeferredRecipient: Sendable, Equatable, SQLRowDecodable {
-    /// The user.
     package let user: UserNid
     /// The first message index the user is entitled to.
     package let fromIndex: UInt32
 
-    /// A deferred recipient from its parts.
     package init(user: UserNid, fromIndex: UInt32) {
         self.user = user
         self.fromIndex = fromIndex
@@ -71,7 +69,6 @@ package struct DeferredRecipient: Sendable, Equatable, SQLRowDecodable {
 
 /// A room session that owes a deferred recipient its key.
 package struct DeferredSession: Sendable, Equatable, SQLRowDecodable {
-    /// The room of the session.
     package let room: RoomNid
     /// The session's ID as stored.
     package let session: String

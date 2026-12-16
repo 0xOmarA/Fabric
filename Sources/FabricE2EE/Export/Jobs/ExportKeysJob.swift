@@ -27,7 +27,6 @@ package struct ExportKeysJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 3: the user is waiting for the file.
     package static let priority = JobPriority.elevated
-    /// The user's export requests.
     private let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// The export being written.
     private let work = ExportWork()
@@ -89,7 +88,6 @@ package struct ExportKeysJob: DeferredJob {
 
 /// What one export chunk writes.
 package struct ExportPage: Sendable {
-    /// The request.
     let entry: KeyTransferEntry<KeyExportRequest>
     /// The page's sessions.
     let items: [ExportItem]
@@ -103,7 +101,6 @@ package struct ExportPage: Sendable {
 struct ExportItem: Sendable, CustomReflectable {
     /// The held copy.
     let stored: StoredInboundSession
-    /// Its room.
     let room: RoomId
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
@@ -128,7 +125,6 @@ package enum KeyExportFailure: Error, Sendable, Equatable {
 
 /// The export being written: its writer, its file, its cursor and its counts.
 private final class ExportWork: Sendable {
-    /// The active export.
     private let active = Mutex<ActiveExport?>(nil)
 
     /// The cursor of `ticket`'s export: 0 before it started.
@@ -243,7 +239,6 @@ private struct ActiveExport: Sendable {
     let ticket: KeyTransferTicket
     /// The streaming cipher.
     var writer: KeyExportWriter
-    /// The file.
     let file: KeyFileWriter
     /// The last `session_nid` written.
     var cursor: Int64 = 0
@@ -255,7 +250,6 @@ private struct ActiveExport: Sendable {
 
 /// How much one chunk of `e2ee.exportKeys` writes (EI 1.31): the sessions read on one snapshot and appended to the file.
 package struct KeyExportLimits: Sendable, Equatable {
-    /// Sessions per chunk.
     package let sessionsPerChunk: Int
 
     /// Production: 500 sessions per chunk.

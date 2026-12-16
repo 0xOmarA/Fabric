@@ -75,7 +75,6 @@ final class Arrivals: Sendable {
     }
 }
 
-/// The state of an `Arrivals`.
 private struct ArrivalsState {
     /// The events so far.
     var count = 0
@@ -89,7 +88,6 @@ private struct ArrivalsState {
 
 /// One parked wait of an `Arrivals`.
 private struct ArrivalWait {
-    /// The count it waits for.
     let count: Int
     /// Resumed once the count is reached or the wait is cancelled.
     let continuation: CheckedContinuation<Void, Never>
@@ -143,7 +141,6 @@ final class Gate: Sendable {
     }
 }
 
-/// The state of a `Gate`.
 private struct GateState {
     /// Whether the gate was opened.
     var isOpen = false
@@ -315,7 +312,6 @@ private final class ChangeWake: Sendable {
         case fired
     }
 
-    /// The stage.
     private let stage = Mutex(Stage.idle)
 
     /// Raises the wake-up, resuming the parked wait when there is one.

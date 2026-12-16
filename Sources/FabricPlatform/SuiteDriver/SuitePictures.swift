@@ -20,7 +20,6 @@ package struct SuitePictureState {
     /// The view whose layer draws it, rendered for the read.
     package let view: NSView
 
-    /// A state from its parts.
     package init(owner: String, kind: String, view: NSView) {
         self.owner = owner
         self.kind = kind
@@ -45,7 +44,6 @@ package enum SuitePictures {
 
     /// A view on the walk, with the label of the list it is in and of the nearest labelled view above it.
     private struct Visit {
-        /// The view.
         let view: NSView
         /// The accessibility label of the nearest table or outline above it, empty when none.
         let table: String

@@ -94,7 +94,6 @@ nonisolated package enum ComposerLinkChipGlyph {
     private static let horizontalInset: CGFloat = 2
     /// Space above and below the font's ascent and descent.
     private static let verticalInset: CGFloat = 1
-    /// The link icon's side.
     private static let iconSide: CGFloat = 15
     /// Space between the icon and the address.
     private static let iconGap: CGFloat = 4
@@ -147,7 +146,6 @@ nonisolated package enum ComposerLinkChipGlyph {
 
 /// One mark as drawn: what it is and where, in the text view's coordinates.
 nonisolated package struct ComposerDrawnMark: Equatable {
-    /// What is drawn.
     package let kind: ComposerMarkKind
     /// Where.
     package let rect: CGRect
@@ -159,7 +157,6 @@ nonisolated package struct ComposerDrawnMark: Equatable {
     }
 }
 
-/// The kinds of mark.
 nonisolated package enum ComposerMarkKind: Equatable {
     /// A list item's bullet or number, drawn in the text's colour.
     case marker(String)

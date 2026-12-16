@@ -237,7 +237,6 @@ struct MediaPlaintextCompositionTests {
 
 /// A launched window with an encrypted file open in its viewer, and the account's temporary area.
 struct OpenedEncryptedFile {
-    /// The window.
     let open: OpenWindow
     /// Where the decrypted copy lives.
     let area: TemporaryPlaintextArea

@@ -13,7 +13,6 @@ import ImageIO
 /// larger rooms first, and the members of the first room. Rooms are listed in index order (room 0 has the newest
 /// messages), so a scenario's "first room" is room 0.
 struct SeedPlan: Sendable {
-    /// The rooms.
     let rooms: Int
     /// Messages in each room that is not large.
     let messagesPerRoom: Int
@@ -128,7 +127,6 @@ enum MediaMessage {
         return BatchEvent(event, raw: raw.bytes)
     }
 
-    /// The content URI of the photo of `index`.
     static func photoURI(_ index: Int) -> String {
         "mxc://fabric.test/photo\(index)"
     }

@@ -6,10 +6,6 @@ package import FabricPresentation
 /// clipboard managers and other apps neither show it nor keep it in a history (nspasteboard.org's concealed and
 /// transient marks), and taken off after `lifetime`, or when Fabric quits sooner, unless something else was copied
 /// meanwhile. The clearing is the window's work, slept on its clock, so it outlives the pages it was copied from.
-///
-/// ```swift
-/// window.secretCopies.copy(key, to: window.pane.pasteboard, tasks: window.tasks, time: window.parts.time)
-/// ```
 @MainActor
 package final class SecretCopies {
     /// How long a copied secret stays on the pasteboard: long enough to paste it into a password manager, and then it

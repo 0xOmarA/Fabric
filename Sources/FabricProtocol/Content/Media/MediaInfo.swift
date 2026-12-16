@@ -14,7 +14,6 @@ package struct MediaInfo: JSONCodable, Sendable, Hashable {
     package var byteCount: DeclaredByteCount
     /// The declared `mimetype`.
     package var mimeType: DeclaredMimeType
-    /// The declared `duration`.
     package var duration: DeclaredDuration
     /// `is_animated`, when given and a boolean.
     package var isAnimated: Bool?

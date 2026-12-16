@@ -3,12 +3,10 @@ package import FabricJSON
 
 /// A device authorisation request body (RFC 8628): the client and the scope it asks for.
 package struct DeviceAuthorizationRequest: Sendable, Hashable {
-    /// The client ID.
     package let clientId: String
     /// The scope, as for the authorisation code grant.
     package let scope: String
 
-    /// A request.
     package init(clientId: String, scope: String) {
         self.clientId = clientId
         self.scope = scope
@@ -37,7 +35,6 @@ package struct DeviceAuthorizationResponse: JSONCodable, Sendable, Equatable {
     /// Members the specification does not define here, kept verbatim.
     package let extensions: JSONObject
 
-    /// A response.
     package init(
         deviceCode: DeviceCode, userCode: String, verificationURI: String, verificationURIComplete: String? = nil,
         expiresIn: Int64, interval: Int64? = nil, extensions: JSONObject = JSONObject()
@@ -82,7 +79,6 @@ package struct DeviceAuthorizationResponse: JSONCodable, Sendable, Equatable {
 
 /// A device code (RFC 8628): a secret that only the polling client holds. Unloggable.
 package struct DeviceCode: JSONCodable, Sendable, Equatable, CustomReflectable {
-    /// The code text.
     private let text: String
 
     /// Wraps a code received from the server.

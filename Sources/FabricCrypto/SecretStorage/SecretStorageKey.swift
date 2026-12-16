@@ -15,7 +15,6 @@ package struct SecretStorageKey: Sendable, CustomReflectable {
     /// The key bytes: 32 for generated and recovery keys, `bits / 8` for a passphrase key.
     package let secret: SecretBytes
 
-    /// The length of a generated key.
     package static let generatedLength = 32
 
     /// Wraps key bytes; an empty key is refused.

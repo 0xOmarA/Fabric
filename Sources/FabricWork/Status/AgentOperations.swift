@@ -5,11 +5,9 @@ package import FabricStore
 package struct AgentOperation: Sendable, Hashable {
     /// The command, which is the intent's identity.
     package let command: CommandID
-    /// The intent kind.
     package let kind: IntentKindID
     /// The client, tool and argument digest.
     package let origin: AgentAccessOrigin
-    /// The status.
     package let status: KindStatus
 }
 

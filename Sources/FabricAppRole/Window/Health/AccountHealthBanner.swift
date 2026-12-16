@@ -34,11 +34,9 @@ internal import os
 /// health.start()
 /// ```
 package final class AccountHealthBanner {
-    /// The banner's model.
     package let model: HealthBannerModel
     /// Carries out the banner's buttons.
     package let actions: any BannerActions
-    /// The account.
     private let account: AccountKey
     /// Where the facts come from.
     private let inputs: HealthInputs
@@ -58,7 +56,6 @@ package final class AccountHealthBanner {
     private var openingDue: ContinuousClock.Instant?
     /// Wakes both holds at the earlier instant either's next decision is due.
     private let holdWake = ModelTasks()
-    /// The clock the hold is read on.
     private let clock: OpenedClock
     /// The board's delivery health as the hold shows it: what the notifications pane says (`AccountSettings`), so no place
     /// in the app reacts to a health that came and went.
@@ -565,11 +562,9 @@ package final class AccountHealthBanner {
 package struct HealthInputs {
     /// The process's delivery health.
     package let board: HealthBoard
-    /// The account registry.
     package let registry: AccountRegistry
     /// EI's credential source.
     package let credentials: any CredentialSource
-    /// The process's signals.
     package let signals: any ProcessSignals
     /// The composition's one restriction board (CR-W12-72).
     package let restrictions: RestrictionBoard

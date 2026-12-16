@@ -73,12 +73,10 @@ struct FirstSegmentWatchTests {
 
 /// Sync segment commits published on a feed, numbered from 1.
 private final class SegmentCommits: Sendable {
-    /// The feed.
     private let feed: ChangeFeed
     /// The last commit number.
     private let last = Mutex<Int64>(0)
 
-    /// Commits on `feed`.
     init(feed: ChangeFeed) {
         self.feed = feed
     }

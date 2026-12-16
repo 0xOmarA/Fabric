@@ -115,7 +115,6 @@ struct CommandKindsSystemTests {
 struct StoredIntent: Sendable, Equatable {
     /// The intent's ID, 32 hex digits (a command-born intent's is its command's).
     let id: String
-    /// The kind.
     let kind: String
     /// The attempts so far.
     let attempts: Int64
@@ -130,9 +129,7 @@ struct StoredIntent: Sendable, Equatable {
 /// The readings of the command-kind scenario on a `HostRig`: what the server holds of the account's sends, and the
 /// account's inbox, intents and import tombstones.
 struct KindRig: Sendable {
-    /// The rig.
     let rig: HostRig
-    /// The account.
     let account: RigAccount
 
     /// The bodies of the `m.room.message` events the account's user sent to `room`, oldest first, as the server holds

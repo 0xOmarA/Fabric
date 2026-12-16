@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct StickerRowTests {
-    /// The room.
     static let room = try! RoomId("!stickers:example.org")
 
     /// A synced `m.sticker` with `url` and `info` is a sticker row with that mxc source and the declared size.

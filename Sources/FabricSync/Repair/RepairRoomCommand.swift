@@ -13,7 +13,6 @@ package struct RepairRoomCommand: CommandPayload, SingleRoomPayload {
     /// `sync.repairRoom`.
     package static let kind = CommandKindID("sync.repairRoom")
 
-    /// The room to repair.
     package let room: RoomId
 
     /// A repair request for `room`.
@@ -24,12 +23,7 @@ package struct RepairRoomCommand: CommandPayload, SingleRoomPayload {
 
 /// Imports `RepairRoomCommand`: the room becomes `degraded(userRequested)` unless a repair is running, and the
 /// repair is queued with the command's identity.
-///
-/// ```swift
-/// try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
-/// ```
 package struct RepairRoomCommandHandler: CommandHandler {
-    /// The command.
     package typealias Payload = RepairRoomCommand
 
     /// Records the request and queues the repair.

@@ -290,7 +290,6 @@ struct SendDurabilityTests {
 
 /// How a `SendOwner.untilPuts(atLeast:sending:_:)` in the refused-send test ended.
 private enum PutWaitOutcome: Sendable, Equatable {
-    /// It returned this.
     case returned(CountWait)
     /// It threw this failure.
     case failed(SendPhaseWaitFailure)

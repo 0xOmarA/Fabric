@@ -33,7 +33,6 @@ open class ThreadPanelHeader: FlippedProgrammaticView {
     private let heading: NSTextField
     /// The thread menu button.
     private let moreControl: NSButton
-    /// Close the thread panel.
     private let closeControl: NSButton
 
     /// Installs the controls in reading order. The caller binds labels, available actions and native targets.

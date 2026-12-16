@@ -13,7 +13,6 @@ package import FabricUI
 /// page.threads.show(ThreadListModel(scope: .participated, ...))
 /// ```
 package final class ThreadsPageController: ProgrammaticViewController {
-    /// The page's header.
     package let header = PageHeaderView(title: L10n.threadsPageTitle())
     /// The cards.
     package let threads: ThreadListViewController
@@ -49,7 +48,6 @@ package final class ThreadsPageController: ProgrammaticViewController {
 
 /// The page's view: the header along the top and the cards under it.
 private final class ThreadsPageView: FlippedProgrammaticView {
-    /// The page's header.
     private let header: PageHeaderView
     /// The cards' view, under the header.
     var cards: NSView? {

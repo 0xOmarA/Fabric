@@ -46,9 +46,7 @@ package final class TimelineModel: Observable {
     /// used up within the next scroll, which asked again at once).
     package static let pageTarget = 150
 
-    /// The account.
     package let account: AccountKey
-    /// The room.
     package let room: RoomId
     /// The main timeline or a thread.
     package let thread: ThreadSelection
@@ -76,7 +74,6 @@ package final class TimelineModel: Observable {
     package let trust: ConversationTrustModel?
     /// Who cannot read a message the account sent, for the message menu.
     private let unreadable: UnreadableDevicesRead
-    /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
     private let pagination: any PaginationRequesting
@@ -137,11 +134,9 @@ package final class TimelineModel: Observable {
     private var uploads: [TransactionId: UploadFollow] = [:]
     /// The backward history request.
     private var storedBackward = PaginationActivity.idle
-    /// The freshness shown with the timeline.
     private var storedFreshness: StreamFreshness
     /// The number of the last echo read started.
     private var lastEchoRead: UInt64 = 0
-    /// The number of the echo read shown.
     private var shownEchoRead: UInt64 = 0
     /// Whether this model asked DC to place the event it is focused on.
     private var focusRequest = FocusRequest.notAsked
@@ -875,7 +870,6 @@ package final class TimelineModel: Observable {
     /// rows it shows at its foot, rather than having that read replaced by a newer one that pushes them up.
     private var olderMovedAt: UInt64?
 
-    /// The window's row count.
     package var windowRows: TimelineRows {
         query.parameters.rows
     }
@@ -2236,7 +2230,6 @@ extension TimelineContext {
 private enum FocusRequest: Equatable {
     /// Not asked since the last focus or refresh.
     case notAsked
-    /// Asked for this event.
     case asked(EventId)
 }
 
@@ -2305,7 +2298,6 @@ nonisolated package enum DateJump: Sendable, Equatable {
 
 /// A jump to date that landed: its number among the model's jumps and the message it landed on.
 nonisolated package struct DateJumpLanding: Sendable, Equatable {
-    /// The jump's number.
     package let number: UInt64
     /// The message it landed on.
     package let event: EventId
@@ -2374,9 +2366,7 @@ private enum ThreadStartRequest: Equatable {
 
 /// Everything a timeline of one account reads from: built once per account by the composition root.
 package struct TimelineContext {
-    /// The account.
     package let account: AccountKey
-    /// The account's own user.
     package let ownUser: UserId
     /// This device, whose trust decides the authenticity decrypted rows carry (EI 1.23).
     package let ownDevice: DeviceId
@@ -2481,7 +2471,6 @@ nonisolated package struct EchoClockReading: Sendable, Hashable {
     /// The steady count then (the process's continuous clock), nil for a clock that has none.
     package let steady: ContinuousClock.Instant?
 
-    /// A reading from its parts.
     package init(wall: ServerInstant, steady: ContinuousClock.Instant?) {
         self.wall = wall
         self.steady = steady
@@ -2491,7 +2480,6 @@ nonisolated package struct EchoClockReading: Sendable, Hashable {
 /// The system's wall clock: the echo clock of a timeline built outside the app's composition, which stamps echoes with
 /// the Mac's time but never wakes their pending look.
 nonisolated package struct SystemEchoClock: EchoClock {
-    /// The clock.
     package init() {}
 
     /// The current wall-clock time in milliseconds since the Unix epoch.
@@ -2506,7 +2494,6 @@ nonisolated package struct SystemEchoClock: EchoClock {
     }
 }
 
-/// What a timeline shows.
 package enum TimelineContent {
     /// The first read has not finished.
     case loading

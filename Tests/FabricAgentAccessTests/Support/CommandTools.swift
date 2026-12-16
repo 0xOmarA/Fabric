@@ -31,7 +31,6 @@ struct ProbeCommand: RegisteredCommandPayload {
         }
     }
 
-    /// A value with `effect`.
     init(_ effect: ProbeEffect) {
         self.effect = effect
     }
@@ -45,7 +44,6 @@ struct ProbeCommand: RegisteredCommandPayload {
         }
     }
 
-    /// The value's class.
     var actionClass: PayloadActionClass {
         switch effect {
         case .acts(let actionClass): .is(actionClass)
@@ -61,7 +59,6 @@ struct ProbeCommand: RegisteredCommandPayload {
 
     /// Any context.
     static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     static let consent = ConsentRule.agentSubmits
     /// One reason of its own, so AA-T9 renders a test kind's reason too.
     static let failureReasons = [KindFailureReason(code: "probe_refused", retry: .mayRetry, sentence: "The probe was refused.")]
@@ -96,9 +93,7 @@ struct ProbeCommand: RegisteredCommandPayload {
     }
 }
 
-/// What a probe value does.
 enum ProbeEffect: Sendable, Hashable {
-    /// Acts in this class.
     case acts(ActionClass)
     /// Redacts this event of this room.
     case redacts(RoomId, EventId)
@@ -106,7 +101,6 @@ enum ProbeEffect: Sendable, Hashable {
     case cancels
 }
 
-/// A probe's success value.
 struct ProbeSuccess: KindSuccess {
     /// A label the test chose.
     let label: String
@@ -129,9 +123,7 @@ struct ProbeSuccess: KindSuccess {
 
 /// What a probe tool's operation made: the kind that succeeded, and the probe's label when the kind is the probe's.
 struct ProbeOutcome: ToolOutput, Hashable {
-    /// The kind.
     let kind: OperationCode
-    /// The probe's label.
     let label: OperationCode?
 
     /// The fields.
@@ -163,7 +155,6 @@ enum PlanChoice: String, SchemaEnum, Hashable {
     case redactOther = "redact_other"
     /// A redaction of a message the store does not hold.
     case redactUnknown = "redact_unknown"
-    /// A cancellation value.
     case cancellation
     /// A join of the room.
     case join
@@ -204,7 +195,6 @@ enum ProbeLanding {
 
 /// A probe tool's declarations other than its body, one per class.
 protocol ProbeMarker: Sendable {
-    /// The tool's name.
     static var name: ToolName { get }
     /// The tool's class.
     static var actionClass: ActionClass { get }
@@ -261,13 +251,10 @@ enum ProbeEvents {
 enum ProbeTool<Marker: ProbeMarker>: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// What to plan.
         let plan: PlanChoice
         /// A label, which changes the argument digest.
         let label: NameText
-        /// The shape.
         static var shape: ObjectShape<Input> {
             ObjectShape(
                 Input.init(account:plan:label:), .account(\.account), Field("plan", \.plan, doc: "What to plan."),
@@ -286,7 +273,6 @@ enum ProbeTool<Marker: ProbeMarker>: CommandTool {
     /// The framework probes plan every production kind, so they declare every effect; `OthersSeeTests` checks the rule.
     static var othersSee: Set<VisibleEffect> { Set(VisibleEffect.allCases) }
 
-    /// The plan its argument names.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         let room = VisibleRoom(resolvedByGrant: AccessWorld.room)
         let drafts = context.drafts
@@ -360,17 +346,12 @@ enum ProbeTool<Marker: ProbeMarker>: CommandTool {
     }
 }
 
-/// The `converse` probe tool.
 typealias ConverseProbe = ProbeTool<ConverseMarker>
-/// The `membership` probe tool.
 typealias MembershipProbe = ProbeTool<MembershipMarker>
-/// The `roomSettings` probe tool.
 typealias RoomSettingsProbe = ProbeTool<RoomSettingsMarker>
-/// The `moderation` probe tool.
 typealias ModerationProbe = ProbeTool<ModerationMarker>
 /// The `security` probe tool.
 typealias SecurityProbe = ProbeTool<SecurityMarker>
-/// The `account` probe tool.
 typealias AccountProbe = ProbeTool<AccountMarker>
 
 /// A test-only payload registered `.localOnly`, whose value names its class, so the local route is tested over a value
@@ -379,7 +360,6 @@ struct LocalProbe: RegisteredCommandPayload {
     /// `test.localProbe`.
     static let kind = CommandKindID("test.localProbe")
 
-    /// The class the value acts in.
     let acts: ActionClass
 
     /// A value acting in `acts`.
@@ -397,7 +377,6 @@ struct LocalProbe: RegisteredCommandPayload {
         ["class": acts.jsonValue()]
     }
 
-    /// The value's class.
     var actionClass: PayloadActionClass {
         .is(acts)
     }
@@ -409,7 +388,6 @@ struct LocalProbe: RegisteredCommandPayload {
 
     /// Only the local route.
     static let submission = SubmissionRule.localOnly
-    /// The agent submits it.
     static let consent = ConsentRule.agentSubmits
     /// None.
     static let failureReasons: [KindFailureReason] = []
@@ -418,7 +396,6 @@ struct LocalProbe: RegisteredCommandPayload {
     /// Never cancelled after import.
     static let cancelRule = CancelRule.beforeImportOnly
 
-    /// The probe's success.
     typealias Success = ProbeSuccess
 
     /// Follows the intent.
@@ -446,7 +423,6 @@ struct LocalProbe: RegisteredCommandPayload {
 
 /// What a probe reader submits, by argument.
 enum SubmitChoice: String, SchemaEnum, Hashable {
-    /// Nothing.
     case nothing
     /// A raised `converse` probe.
     case raisedConverse = "raised_converse"
@@ -465,13 +441,10 @@ enum SubmitChoice: String, SchemaEnum, Hashable {
 enum ProbeReader: QueryTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// Whether to raise the scope.
         let mark: Bool
-        /// What to submit.
         let submit: SubmitChoice
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:mark:submit:), .account(\.account), Field("mark", \.mark, doc: "Raise the scope.", default: false),
             Field("submit", \.submit, doc: "What to submit."))
@@ -481,7 +454,6 @@ enum ProbeReader: QueryTool {
     struct Output: ToolOutput {
         /// Whether the body had a raised submitter.
         let raised: Bool
-        /// The shape.
         static let shape = ObjectShape(Output.init(raised:), Field("raised", \.raised, doc: "Whether raised was present."))
     }
 
@@ -508,12 +480,10 @@ enum ProbeReader: QueryTool {
 
 /// One number of a page.
 struct NumberItem: PageItem, ToolOutput, Hashable {
-    /// The number.
     let value: Int64
     /// Filler that makes the item take room in the budget.
     let filler: UntrustedText?
 
-    /// The page member.
     static let pageMember: FieldName = "numbers"
     /// The fields.
     static let shape = ObjectShape(
@@ -525,7 +495,6 @@ struct NumberPosition: TokenState, Hashable {
     /// The next number to send.
     let next: Int64
 
-    /// A position.
     init(next: Int64) {
         self.next = next
     }
@@ -546,7 +515,6 @@ struct NumberPosition: TokenState, Hashable {
 enum NumberPages: PagedTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// The first number.
         let from: Int64
@@ -554,7 +522,6 @@ enum NumberPages: PagedTool {
         let count: Int64
         /// Filler characters per item.
         let width: Int64
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:from:count:width:), .account(\.account), Field("from", \.from, doc: "The first number."),
             Field("count", \.count, doc: "How many numbers.", rule: .range(0...1_000)),
@@ -591,13 +558,9 @@ enum NumberPages: PagedTool {
 enum OrderedProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
-        /// A label.
         let label: NameText
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:label:), .account(\.account), .conversation(\.conversation),
             Field("label", \.label, doc: "A label.", rule: .length(1...16)))
@@ -652,9 +615,7 @@ enum StalledRead: QueryTool {
 enum RouteProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 
@@ -727,19 +688,15 @@ final class Arrivals: Sendable {
     }
 }
 
-/// The state of `Arrivals`.
 private struct ArrivalState {
     /// Arrivals so far.
     var count = 0
-    /// Waiters for a count.
     var waiters: [ArrivalWaiter] = []
 }
 
 /// One waiter for a number of arrivals.
 private struct ArrivalWaiter {
-    /// The count.
     let count: Int
-    /// Its continuation.
     let resume: CheckedContinuation<Void, Never>
 }
 
@@ -748,9 +705,7 @@ private struct ArrivalWaiter {
 enum StalledDirectoryRead: QueryTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 

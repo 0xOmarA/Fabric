@@ -21,7 +21,6 @@ package struct UploadKeysPayload: IntentPayload {
     /// How many batches of this intent the server refused (`UploadKeysKind.pause(afterRefusals:)`).
     package let refusals: Int
 
-    /// A payload from its parts.
     package init(purpose: UploadPurpose, stage: UploadStage, refusals: Int = 0) {
         self.purpose = purpose
         self.stage = stage
@@ -137,7 +136,6 @@ package enum UploadStage: Sendable, Hashable {
     case frozen(FrozenUpload)
 }
 
-/// A frozen upload.
 package struct FrozenUpload: Sendable, Hashable {
     /// The batch the generated keys belong to (`prekey.batch_id`).
     package let batch: IntentID
@@ -146,7 +144,6 @@ package struct FrozenUpload: Sendable, Hashable {
     /// The custody watermark the request waits for, when the body carries newly generated keys.
     package let output: OutputWatermark
 
-    /// A frozen upload from its parts.
     package init(batch: IntentID, body: JSONValue, output: OutputWatermark) {
         self.batch = batch
         self.body = body

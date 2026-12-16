@@ -53,7 +53,6 @@ struct LinkPreviewClickTests {
         #expect(opened.isEmpty)
     }
 
-    /// The shown card of the row of `event`.
     static func card(of event: String, in scene: PreviewScene) -> LinkPreviewCardView? {
         guard let id = try? EventId(event) else {
             return nil

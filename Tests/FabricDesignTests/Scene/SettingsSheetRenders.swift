@@ -544,7 +544,6 @@ extension SettingsSheetRenders {
 
 /// The actions a security gateway was asked for, in order.
 private final class PassphraseSheetCalls: Sendable {
-    /// The log.
     private let log = Mutex<[SecurityAction]>([])
 
     /// The actions so far.
@@ -552,7 +551,6 @@ private final class PassphraseSheetCalls: Sendable {
         log.withLock { $0 }
     }
 
-    /// Records `action`.
     func record(_ action: SecurityAction) {
         log.withLock { $0.append(action) }
     }
@@ -654,7 +652,6 @@ extension SettingsSheetRenders {
 
 /// The actions a security gateway was asked for, in order.
 private final class SecurityCalls: Sendable {
-    /// The log.
     private let log = Mutex<[SecurityAction]>([])
 
     /// The actions so far.
@@ -662,7 +659,6 @@ private final class SecurityCalls: Sendable {
         log.withLock { $0 }
     }
 
-    /// Records `action`.
     func record(_ action: SecurityAction) {
         log.withLock { $0.append(action) }
     }
@@ -671,7 +667,6 @@ private final class SecurityCalls: Sendable {
 /// A gateway that keeps `key` as the made recovery key waiting to be saved: Show Recovery Key… answers it, the
 /// confirmation forgets it.
 private struct KeptKeySecurity: SecurityOperating {
-    /// The kept key.
     let key: RecoveryKeyText
     /// Where the calls go.
     let calls: SecurityCalls

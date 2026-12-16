@@ -37,7 +37,6 @@ final class ScriptedVerificationGateway: VerificationActing, Sendable {
 private actor SubmissionGate {
     /// Whether it was opened.
     private var opened = false
-    /// The submissions waiting.
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// Returns once the gate is open.
@@ -81,7 +80,6 @@ struct VerificationSheetTests {
     private static let codes = SasCodes(
         emoji: SasEmojiCode(bytes: [0, 1, 2, 3, 4, 5]), decimals: SasDecimalCode(bytes: [1, 2, 3, 4, 5]))
 
-    /// A sheet over `gateway` showing `phase`.
     private static func sheet(
         _ phase: VerificationPhase, gateway: ScriptedVerificationGateway, time: ManualTimeSource = ManualTimeSource()
     ) -> VerificationSheetModel {

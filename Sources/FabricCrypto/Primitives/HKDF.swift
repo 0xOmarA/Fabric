@@ -4,10 +4,6 @@ package import FabricCore
 ///
 /// Olm derives its root and chain keys (`OLM_ROOT`, `OLM_RATCHET`) and every message's AES and HMAC keys
 /// (`OLM_KEYS`) with it; Megolm derives per-message keys (`MEGOLM_KEYS`).
-///
-/// ```swift
-/// let keys = HKDF.sha256(input: messageKey, salt: .zero, info: Array("OLM_KEYS".utf8), length: .cipherKeys)
-/// ```
 package enum HKDF {
     /// Derives `length` bytes; `salt` of `.zero` means 32 zero bytes (the spec's "default salt").
     package static func sha256(input: SecretBytes, salt: HKDFSalt, info: [UInt8], length: HKDFOutputLength)

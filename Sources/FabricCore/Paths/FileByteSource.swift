@@ -13,7 +13,6 @@ package import Foundation
 /// let reader = try JSONStreamReader(body: .source(try FileByteSource(url: paths.spillFile(.sync))), layout: .syncResponse)
 /// ```
 package struct FileByteSource: JSONByteSource {
-    /// The file.
     package let url: URL
     /// The file's size when the source was created.
     package let byteCount: Int

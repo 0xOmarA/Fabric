@@ -5,7 +5,6 @@ package import FabricSync
 /// work row carrying the intent's own ID names now, or `.ended` when no row carries it, so a gap ID changed by
 /// coalescing is followed, never stale (attack R3-INTEGRITY-04).
 package struct LedgerGapFillWorkSource: GapFillWorkSource {
-    /// The source.
     package init() {}
 
     /// The work row whose `intent_id` is `intent`. An assignment reaches `notify.afterGapWorkBeforeFill` (PN 4.3,

@@ -11,7 +11,6 @@ import Synchronization
 
 /// What a generated export holds.
 struct WrittenExport: Sendable {
-    /// Sessions in the file.
     let sessions: Int
     /// The file's size.
     let bytes: UInt64

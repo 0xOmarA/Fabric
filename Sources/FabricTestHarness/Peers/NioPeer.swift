@@ -89,12 +89,10 @@ package struct NioPeer: Sendable {
         _ = try await peer.send("join", ["room": .string(room.rawValue)])
     }
 
-    /// Invites `user` to `room`.
     package func invite(_ user: UserId, to room: RoomId) async throws(HarnessFailure) {
         _ = try await peer.send("invite", ["room": .string(room.rawValue), "user_id": .string(user.rawValue)])
     }
 
-    /// Leaves `room`.
     package func leave(_ room: RoomId) async throws(HarnessFailure) {
         _ = try await peer.send("leave", ["room": .string(room.rawValue)])
     }

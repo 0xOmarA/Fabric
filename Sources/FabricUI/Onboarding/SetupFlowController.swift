@@ -17,11 +17,9 @@ package import FabricPresentation
 /// container.show(setup, back: nil)
 /// ```
 package final class SetupFlowController: ProgrammaticViewController {
-    /// The sign-in model.
     package let model: SignInModel
     /// What the window knows besides the model's state.
     package private(set) var context: SetupContext
-    /// The page view.
     package let pageView: SetupPageView
     /// Whether the model changed since the page was worked out.
     private var isStale = false
@@ -55,7 +53,6 @@ package final class SetupFlowController: ProgrammaticViewController {
         refresh()
     }
 
-    /// The page view is the controller's view.
     override package func loadView() {
         SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
     }

@@ -78,10 +78,8 @@ private enum PinWrite: E2EEStatement {
     /// Moves a verified pin to `verifiedThenChanged` with the stored master key as the new one.
     case changeToStored
 
-    /// The user.
     typealias Bindings = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .verifyStored:
@@ -112,9 +110,7 @@ private let corruptOutbound: some StoreStatement<RoomNid> = E2EEModule.statement
 
 /// One share's device and state.
 struct ShareStateRow: Sendable, SQLRowDecodable {
-    /// The device ID.
     let device: String
-    /// The state code.
     let state: Int64
 
     /// Decodes `device_id, state`.
@@ -132,7 +128,6 @@ private let shareStates: some StoreQuery<String, ShareStateRow> = E2EEModule.que
 
 /// One share's batch.
 struct ShareBatchRow: Sendable, SQLRowDecodable {
-    /// The intent.
     let batch: IntentID
 
     /// Decodes `batch_id`.

@@ -99,7 +99,6 @@ struct RoomNamingTests {
 
 /// The other member of a former direct room, with an avatar.
 enum FormerDirectRoom {
-    /// Bob's avatar.
     static let bobAvatar = "mxc://example.org/bob"
 
     /// Bob's member event in `room`: joined, named and with his avatar.

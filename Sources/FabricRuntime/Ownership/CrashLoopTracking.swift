@@ -63,7 +63,6 @@ package enum CrashLoopTracking: Sendable {
         await clear(account)
     }
 
-    /// Clears the account's count.
     private func clear(_ account: AccountKey) async {
         guard case .agent(let store, _) = self else {
             return
@@ -100,7 +99,6 @@ package enum CrashLoopStanding: Sendable, Equatable {
 
 /// The store's position digest, as read.
 private enum PositionRead: Sendable {
-    /// The digest.
     case digest(SyncPositionDigest)
     /// The store could not be read.
     case unreadable

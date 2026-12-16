@@ -230,7 +230,6 @@ private enum FedRenderers {
 /// several streams; its transceivers have no tracks, so nothing is captured and no device is touched.
 @MainActor
 private final class OfferingPeer {
-    /// The connection.
     private let connection: RTCPeerConnection
 
     /// A peer on `factory` with one send-only transceiver per `(stream, kind)`, in order.

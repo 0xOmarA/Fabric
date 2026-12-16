@@ -272,37 +272,27 @@ extension LedgerPass {
 
 /// A catch-up candidate whose clear event notifies after its response was ranked, with what its present needs.
 struct LateCatchUp {
-    /// The candidate.
     let row: CandidateRow
-    /// Its event.
     let event: StoredEvent
-    /// The sender.
     let sender: UserId
     /// The evaluation of the clear event.
     let evaluation: LedgerEvaluation
     /// The notifying decision.
     let presentation: NotifyPresentation
-    /// The room's push facts.
     let facts: RoomPushFacts
 }
 
 /// A pending candidate evaluated for ranking, with what its present needs; held only while one candidate is
 /// ranked or presented, never for a whole response.
 private struct RankedRow {
-    /// The candidate.
     let row: CandidateRow
-    /// The room.
     let roomId: RoomId
-    /// Its event.
     let event: StoredEvent
-    /// The sender.
     let sender: UserId
-    /// The evaluation.
     let evaluation: LedgerEvaluation
     /// The decision used.
     let presentation: NotifyPresentation
     /// The ranking view.
     let view: CatchUpCandidate
-    /// The room's push facts.
     let facts: RoomPushFacts
 }

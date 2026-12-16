@@ -29,7 +29,6 @@ package enum SenderEvidence: Sendable, Hashable {
         }
     }
 
-    /// The JSON form.
     package func jsonValue() -> JSONValue {
         switch self {
         case .device(let device, let curve, let ed):

@@ -95,7 +95,6 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
 nonisolated package enum CardNeighbour: Sendable, Hashable, CaseIterable {
     /// The rail and the field: the card is the leading pane (the list pane itself, or a card while it is collapsed).
     case field
-    /// The list pane.
     case listPane
     /// Another card (the thread card after the conversation card).
     case card
@@ -165,7 +164,6 @@ package final class FloatingCardView: FloatingCardSurface {
             if seamTop != oldValue { needsLayout = true }
         }
     }
-    /// The display-options registration.
     private var registration: DisplayOptionsRegistration?
     /// The last separation from the window's placement and appearance.
     package private(set) var appliedSeparation = CardSeparation.floating

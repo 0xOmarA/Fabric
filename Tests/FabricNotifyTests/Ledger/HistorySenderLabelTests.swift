@@ -12,7 +12,6 @@ import Testing
 /// a member whose name looks like it.
 @Suite(.scratchDirectory)
 struct HistorySenderLabelTests {
-    /// The room.
     static let room = try! RoomId("!history:example.org")
     /// A member of the room.
     static let alice = try! UserId("@alice:example.org")

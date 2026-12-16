@@ -65,7 +65,6 @@ struct SyncPageModelTests {
         #expect(source.retried == [[room]])
     }
 
-    /// A conversation row of its parts.
     private static func row(_ room: String, _ name: String, _ state: SyncPageState) throws -> SyncPageConversation {
         SyncPageConversation(room: try RoomId(room), name: name, messagesOnDevice: 10, estimatedRemaining: nil, state: state)
     }
@@ -83,7 +82,6 @@ private final class ScriptedSource: SyncPageSource {
     /// Every Try Again's rooms.
     private let asked = Mutex<[[RoomId]]>([])
 
-    /// A source of `overviews`.
     init(overviews: [SyncPageOverview]) {
         scripted = overviews
     }

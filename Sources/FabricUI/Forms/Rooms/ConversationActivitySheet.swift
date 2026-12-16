@@ -88,7 +88,6 @@ package final class ConversationActivityModel: Observable {
         choices.origin == .readable
     }
 
-    /// Save Changes.
     package func saveChanges() {
         let changes = changes
         guard !changes.isEmpty, isEditable else {
@@ -123,7 +122,6 @@ nonisolated package struct ConversationChoicesShown: Sendable, Hashable {
 
     /// Settings' choice of each kind (a kind absent shows).
     package let settings: [ActivityLineKind: ActivityLineSetting]
-    /// The conversation's overrides.
     package let overrides: [ActivityLineKind: ActivityLineOverride]
     /// Whether this build may change the conversation's choices.
     package let origin: ActivityLinesOrigin
@@ -142,7 +140,6 @@ nonisolated package struct ConversationChoicesShown: Sendable, Hashable {
             overrides: conversation.overrides, origin: conversation.origin)
     }
 
-    /// Settings' choice of `kind`.
     package func setting(of kind: ActivityLineKind) -> ActivityLineSetting {
         settings[kind] ?? .show
     }

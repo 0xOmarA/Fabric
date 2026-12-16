@@ -206,7 +206,6 @@ struct RunSecretsLogCapabilityTests {
 
 /// One room key of an export.
 private struct ExportedRoomKey {
-    /// The session ID.
     let session: String
     /// The exported key, unpadded Base64.
     let exported: String
@@ -237,7 +236,6 @@ struct SecretNeedles {
         add(what, secret.prefix(8).map(String.init).joined(separator: ", "))
     }
 
-    /// The labels of the needles found in `line`.
     func found(in line: String) -> [String] {
         let lower = line.lowercased()
         return needles.filter { line.contains($0.text) || lower.contains($0.text.lowercased()) && $0.text.allSatisfy(\.isHexDigit) }
@@ -298,7 +296,6 @@ extension CapabilityApp {
 private struct HeldKey: Sendable {
     /// What it is.
     let label: String
-    /// Its bytes.
     let bytes: [UInt8]
 }
 #endif

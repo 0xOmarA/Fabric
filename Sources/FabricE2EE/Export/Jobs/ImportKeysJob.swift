@@ -39,7 +39,6 @@ package struct ImportKeysJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 3: the user is waiting for the import.
     package static let priority = JobPriority.elevated
-    /// The user's import requests.
     private let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
     /// The inbound merge and late keys.
     private let decryption: DecryptionService
@@ -136,7 +135,6 @@ package struct ImportKeysJob: DeferredJob {
 
 /// The import one chunk works on.
 package struct KeyImportPlan: Sendable {
-    /// The request.
     let entry: KeyTransferEntry<KeyImportRequest>
 }
 
@@ -251,7 +249,6 @@ package struct KeyImportRefusals: Sendable, Equatable {
 
 /// The import being read: its file, its pass, the batch waiting for its transaction and the counts so far.
 private final class ImportWork: Sendable {
-    /// The active import.
     private let active = Mutex<ActiveImport?>(nil)
     /// The bytes one read of the file takes.
     private let pieceBytes: Int
@@ -450,12 +447,9 @@ private struct ImportHolding: Sendable, Equatable {
 /// `e2ee.importSessions` for the sessions held (a count of sessions in a held-amount meter, so its peak is read like a
 /// byte meter's). Two sizes of file give the same peaks when the import streams.
 final class ImportMeters: Sendable {
-    /// The readers' bytes.
     private let readerBytes: HeldAmount
-    /// The sessions held.
     private let sessions: HeldAmount
 
-    /// Meters in `census`.
     init(census: ResourceCensus) {
         readerBytes = HeldAmount(in: census.heldBytes(CensusName("e2ee.keyExportReader")))
         sessions = HeldAmount(in: census.heldBytes(CensusName("e2ee.importSessions")))
@@ -472,7 +466,6 @@ final class ImportMeters: Sendable {
 private struct ActiveImport: Sendable {
     /// Its request.
     let ticket: KeyTransferTicket
-    /// The file.
     let reader: KeyFileReader
     /// Which pass it is in.
     var pass = ImportPass.verifying
@@ -493,7 +486,6 @@ private struct PendingBatch: Sendable {
     let merged: KeyImportCounts?
 }
 
-/// The pass of an import.
 private enum ImportPass: Sendable {
     /// Checking the HMAC.
     case verifying

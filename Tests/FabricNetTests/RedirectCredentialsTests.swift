@@ -176,7 +176,6 @@ struct RedirectProbe {
         return hops
     }
 
-    /// The URL `text` names.
     static func url(_ text: String) throws(RedirectProbeError) -> URL {
         guard let url = URL(string: text) else {
             throw .unbuildable(text)
@@ -217,7 +216,6 @@ final class ForwardedRequest: Sendable {
     /// The request handed over.
     var request: URLRequest? { state.withLock { $0 } }
 
-    /// Keeps `request`.
     func keep(_ request: URLRequest?) {
         state.withLock { $0 = request }
     }
@@ -225,7 +223,6 @@ final class ForwardedRequest: Sendable {
 
 /// The request one hop went out with.
 struct ForwardedHop: Equatable {
-    /// Its URL.
     let url: URL?
     /// Its `Authorization` header.
     let authorization: String?

@@ -10,7 +10,6 @@ internal import FabricStore
 /// Every answer comes from primary data and the relations index's outputs (an earlier stage), so the
 /// incremental pointer, the rebuild and the audit's digest read the same inputs (DC 4.1).
 struct LatestEventReading {
-    /// The account's user.
     let ownUser: UserId
     /// Decrypted payloads of encrypted events.
     let plaintext: any RelationPlaintextSource
@@ -178,7 +177,6 @@ let ignoredSenderQuery: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SEL
 /// The parts of a stored event's envelope only state events need: its state key and the previous membership
 /// a member event states. A message event has neither, so its stored bytes are not parsed a second time.
 private enum StateEnvelope {
-    /// A message event.
     case message
     /// A state event with its state key and `unsigned.prev_content.membership`, when readable.
     case state(key: String?, previousMembership: MembershipState?, sentByAccount: Bool)
@@ -222,7 +220,6 @@ private enum StateEnvelope {
 struct LatestOutgoing: Sendable, Equatable {
     /// The item.
     let transaction: TransactionId
-    /// What it previews.
     let preview: SummaryPreview
 }
 

@@ -51,7 +51,6 @@ package final class DisplayLinkFrameSource: FrameSource {
         link.isPaused = false
     }
 
-    /// Pauses the link.
     package func pause() {
         link.isPaused = true
     }

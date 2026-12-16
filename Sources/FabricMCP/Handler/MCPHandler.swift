@@ -66,7 +66,6 @@ package struct PeerContext: Sendable {
     /// The connection's number in this process, for `.public` logs.
     package let connection: Int
 
-    /// A context.
     package init(principal: PeerMeasurement, mode: RelayMode, relay: RelayIdentity, connection: Int) {
         self.principal = principal
         self.mode = mode
@@ -91,7 +90,6 @@ package struct RequestPeer: Sendable, Hashable {
     /// The declared client, for display only; never used in a decision.
     package let declaredClient: DeclaredClientInfo?
 
-    /// A request's peer.
     package init(era: MCPEra, capabilities: ClientCapabilities, declaredClient: DeclaredClientInfo?) {
         self.era = era
         self.capabilities = capabilities
@@ -106,7 +104,6 @@ package struct ClientCapabilities: Sendable, Hashable {
     /// The names of declared `experimental` capabilities (`claude/channel`).
     package let experimental: Set<String>
 
-    /// Capabilities.
     package init(elicitation: Set<ElicitationMode>, experimental: Set<String>) {
         self.elicitation = elicitation
         self.experimental = experimental
@@ -139,11 +136,8 @@ package struct ClientCapabilities: Sendable, Hashable {
     }
 }
 
-/// An elicitation mode.
 package enum ElicitationMode: String, Sendable, Hashable, CaseIterable {
-    /// Form elicitation.
     case form
-    /// URL elicitation.
     case url
 }
 
@@ -173,7 +167,6 @@ package struct ServerDescription: Sendable, Hashable {
     /// The server icon, sent only in `server/discover` and the 2025-11-25 `initialize` result.
     package let icon: ServerIcon?
 
-    /// A description.
     package init(info: ServerInfo, instructions: String, icon: ServerIcon?) {
         self.info = info
         self.instructions = instructions
@@ -214,7 +207,6 @@ package struct ServerIcon: Sendable, Hashable {
     /// `64x64`.
     package let sizes: String
 
-    /// An icon.
     package init(dataURI: String, sizes: String) {
         self.dataURI = dataURI
         self.sizes = sizes
@@ -226,7 +218,6 @@ package struct ListPage: Sendable, Hashable {
     /// The client's `cursor`, opaque; `nil` for the first page.
     package let cursor: String?
 
-    /// A page.
     package init(cursor: String?) {
         self.cursor = cursor
     }
@@ -250,18 +241,14 @@ package struct ToolListing: Sendable, Hashable {
 package struct ToolDescriptor: Sendable, Hashable {
     /// The wire name.
     package let name: String
-    /// The title.
     package let title: String
-    /// The description.
     package let description: String
     /// The input schema.
     package let inputSchema: JSONValue
     /// The output schema, when the tool has structured output.
     package let outputSchema: JSONValue?
-    /// The annotations object.
     package let annotations: JSONValue?
 
-    /// A descriptor.
     package init(
         name: String, title: String, description: String, inputSchema: JSONValue, outputSchema: JSONValue?,
         annotations: JSONValue?
@@ -274,7 +261,6 @@ package struct ToolDescriptor: Sendable, Hashable {
         self.annotations = annotations
     }
 
-    /// The `Tool` object.
     package var jsonValue: JSONValue {
         var object: JSONObject = [
             "name": .string(name), "title": .string(title), "description": .string(description), "inputSchema": inputSchema,
@@ -306,7 +292,6 @@ package struct ToolCall: Sendable {
     /// Where progress goes, when the request asked for it.
     package let progress: ProgressReporter?
 
-    /// A call.
     package init(
         name: String, arguments: JSONView?, peer: RequestPeer, line: LineSequence, inputResponses: [String: JSONView],
         requestState: String?, progress: ProgressReporter?
@@ -334,7 +319,6 @@ extension ToolCall {
 
 /// Sends `notifications/progress` for one request.
 package struct ProgressReporter: Sendable {
-    /// The request's progress token.
     let token: JSONValue
     /// Sends one notification.
     let send: @Sendable (JSONValue) async -> Void
@@ -372,7 +356,6 @@ package enum CallOutcome: Sendable {
 
 /// A finished call's result.
 package struct ToolResultBody: Sendable, Hashable {
-    /// The content blocks.
     package let content: [ContentBlock]
     /// The structured content, absent on errors.
     package let structured: JSONValue?
@@ -381,7 +364,6 @@ package struct ToolResultBody: Sendable, Hashable {
     /// The result's own `_meta` members (Fabric's error object), merged with the protocol layer's.
     package let meta: JSONObject
 
-    /// A result body.
     package init(content: [ContentBlock], structured: JSONValue?, status: ResultStatus, meta: JSONObject) {
         self.content = content
         self.structured = structured
@@ -400,14 +382,11 @@ package enum ResultStatus: Sendable, Hashable {
 
 /// One content block.
 package enum ContentBlock: Sendable, Hashable {
-    /// Text.
     case text(String)
     /// An image, base64.
     case image(base64: String, mimeType: String)
-    /// A link to a resource.
     case resourceLink(uri: String, name: String, mimeType: String?)
 
-    /// The block's JSON.
     package var jsonValue: JSONValue {
         switch self {
         case .text(let text):
@@ -426,7 +405,6 @@ package struct InputRequests: Sendable, Hashable {
     /// The requests by key.
     package let entries: [InputRequestEntry]
 
-    /// Requests.
     package init(entries: [InputRequestEntry]) {
         self.entries = entries
     }
@@ -441,10 +419,8 @@ package struct InputRequests: Sendable, Hashable {
 package struct InputRequestEntry: Sendable, Hashable {
     /// The key the answer comes back under.
     package let key: String
-    /// The request.
     package let request: InputRequest
 
-    /// An entry.
     package init(key: String, request: InputRequest) {
         self.key = key
         self.request = request
@@ -458,7 +434,6 @@ package enum InputRequest: Sendable, Hashable {
     /// A URL to open; `elicitationId` is sent only on 2025-11-25 sessions.
     case url(message: String, url: String, elicitationId: String)
 
-    /// The request's mode.
     package var mode: ElicitationMode {
         switch self {
         case .form: .form
@@ -531,7 +506,6 @@ package enum CacheLifetime: Sendable, Hashable {
     }
 }
 
-/// The outcome of a read.
 package enum ReadOutcome: Sendable {
     /// The contents (each a `TextResourceContents` or `BlobResourceContents` object).
     case contents([JSONValue], lifetime: CacheLifetime)
@@ -576,7 +550,6 @@ package struct PromptResult: Sendable, Hashable {
     /// The `messages` array.
     package let messages: [JSONValue]
 
-    /// A result.
     package init(messages: [JSONValue]) {
         self.messages = messages
     }
@@ -589,7 +562,6 @@ package struct ChangeInterest: Sendable, Hashable {
     /// The resource URIs asked for.
     package let resources: ResourceInterest
 
-    /// An interest.
     package init(lists: Set<ListKind>, resources: ResourceInterest) {
         self.lists = lists
         self.resources = resources
@@ -632,7 +604,6 @@ package struct ChannelNotice: Sendable, Hashable {
     /// The attributes, by their fixed keys.
     package let meta: [String: String]
 
-    /// A notice.
     package init(content: String, meta: [String: String]) {
         self.content = content
         self.meta = meta

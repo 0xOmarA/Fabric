@@ -31,9 +31,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
     package let close: ContentButton
     /// A page's back button, as the close button.
     package let back = ContentButton(symbol: SymbolUse(.chevronLeft, DetailsHeaderTokens.backGlyph, .semibold), label: L10n.detailsBack())
-    /// The favourite pill.
     package let favourite = DetailsPillButton(symbol: .star, title: nil)
-    /// The notifications pill.
     package let notifications = DetailsPillButton(symbol: .bell, title: "", chevron: true)
     /// The tabs, in the content's order.
     package private(set) var tabButtons: [DetailsTabButton] = []
@@ -79,7 +77,6 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         }
     }
 
-    /// Shows `mode`.
     package func apply(_ mode: Mode) {
         self.mode = mode
         tabButtons.forEach { $0.removeFromSuperview() }
@@ -173,12 +170,10 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         needsLayout = true
     }
 
-    /// Close.
     @objc private func closeClicked(_ sender: Any?) {
         command(.close)
     }
 
-    /// Back.
     @objc private func backClicked(_ sender: Any?) {
         command(.back)
     }
@@ -253,12 +248,10 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
 nonisolated package enum DetailsPillSize: Sendable, Hashable {
     /// The sheet header's 28 pt action.
     case header
-    /// The profile's buttons.
     case profile
     /// A trailing member or request action.
     case member
 
-    /// The pill's height.
     package var height: CGFloat {
         switch self {
         case .header: DetailsMetrics.pillHeight

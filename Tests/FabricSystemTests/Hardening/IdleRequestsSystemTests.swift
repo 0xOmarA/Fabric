@@ -189,7 +189,6 @@ final class PresenceQuirk: Sendable {
         state.withLock { $0.answered }
     }
 
-    /// The route.
     var route: MemoryRoute {
         MemoryRoute(IdleFace.quirkRoute, serving: .sync) { request, _ in
             guard let since = request.queryValue("since"), request.queryValue("timeout") != "0" else {
@@ -224,7 +223,6 @@ private struct QuirkState {
 /// An account with a 5-minute access token and a refresh token, and the server's refresh endpoint (EI 1.10): a
 /// refresh answers the same access token, which the server model knows, a new refresh token and the same lifetime.
 enum IdleTokens {
-    /// The tokens' lifetime.
     static let lifetime = Duration.seconds(300)
 
     /// `POST /_matrix/client/v3/refresh` at `server`, answered as above for every request of `account`.
@@ -291,7 +289,6 @@ struct IdleReading: Equatable {
     let agentCensus: [String: Int]
     /// The app's sleepers, as `MemberResidue.sleepers(of:)` writes them.
     let appSleepers: [String]
-    /// The agent's sleepers.
     let agentSleepers: [String]
 
     /// The reading of `app` and `agent` now.

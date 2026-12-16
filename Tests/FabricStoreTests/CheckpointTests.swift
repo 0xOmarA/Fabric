@@ -136,7 +136,6 @@ struct CheckpointTests {
         try size(of: URL(filePath: fixture.store.paths.store.path(percentEncoded: false) + "-wal"))
     }
 
-    /// The size of a file.
     private static func size(of file: URL) throws -> Int {
         try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size] as? Int ?? -1
     }

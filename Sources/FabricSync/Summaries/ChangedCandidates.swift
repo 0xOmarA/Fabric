@@ -84,7 +84,6 @@ struct ChangedCandidates {
 
 /// One changed event placed in its room's main sequence.
 private struct ChangedPlacement {
-    /// The event.
     let event: EventNid
     /// Its order key.
     let order: OrderKey
@@ -93,7 +92,6 @@ private struct ChangedPlacement {
     /// Its `origin_server_ts`.
     let timestamp: Int64
 
-    /// The placement of `event` from its row.
     init(event: EventNid, row: PlacementRow) {
         self.event = event
         order = row.order
@@ -104,7 +102,6 @@ private struct ChangedPlacement {
 
 /// A candidate found in the main sequence, before its preview is built.
 struct QualifiedCandidate {
-    /// The event.
     let event: EventNid
     /// Its key.
     let order: OrderKey
@@ -124,7 +121,6 @@ private let changedPlacementQuery: some HotQuery<EventNid, PlacementRow> = SyncM
 
 /// A placed event's row.
 struct PlacementRow: Sendable, SQLRowDecodable {
-    /// The sequence holding it.
     let sequence: SequenceID
     /// Its key.
     let order: OrderKey

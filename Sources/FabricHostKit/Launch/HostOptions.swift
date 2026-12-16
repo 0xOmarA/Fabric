@@ -556,9 +556,7 @@ enum HostOptionError: Error, Sendable, Equatable {
 /// FabricHost --mcp-protocol-only --access-port <port>
 /// ```
 enum HostLaunch: Sendable {
-    /// The runtime host.
     case runtime(HostOptions)
-    /// The test relay.
     case relay(RelayHostOptions)
     /// The protocol-only host on this port.
     case protocolOnly(port: UInt16)
@@ -578,7 +576,6 @@ enum HostLaunch: Sendable {
         return .runtime(try HostOptions.parse(arguments))
     }
 
-    /// The relay's options.
     private static func relay(_ arguments: [String]) throws(HostOptionError) -> RelayHostOptions {
         let values = try pairs(arguments, flags: ["claude-channel"])
         guard let port = values.values["port"] else {
@@ -636,9 +633,7 @@ enum HostLaunch: Sendable {
 
 /// Parsed `--name value` pairs and flags.
 private struct OptionPairs {
-    /// Values by option name.
     var values: [String: String]
-    /// Flags given.
     var flags: Set<String>
 }
 

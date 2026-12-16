@@ -177,7 +177,6 @@ package struct AnimatedFrames: Sendable {
     package let input: ImageInput
     /// The first frame at display size.
     package let first: DecodedImage
-    /// The number of frames.
     package let frameCount: Int
     /// The display size.
     package let target: TargetPixels

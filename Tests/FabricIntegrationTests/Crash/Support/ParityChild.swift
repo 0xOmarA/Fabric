@@ -89,7 +89,6 @@ struct ParityChildEnding: Sendable, Equatable {
     /// The exit status or the signal number.
     let status: Int32
 
-    /// Killed by `SIGKILL`.
     static let killed = ParityChildEnding(reason: .uncaughtSignal, status: SIGKILL)
 }
 
@@ -112,7 +111,6 @@ struct ParityChildLaunch: Sendable {
 
     /// The store kind.
     let store: ParityStore
-    /// The root.
     let root: URL
     /// The rule halting at the kill boundary.
     let rule: CrashScopeRule

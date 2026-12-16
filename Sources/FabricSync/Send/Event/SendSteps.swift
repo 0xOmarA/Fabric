@@ -140,7 +140,6 @@ struct SendSteps {
         }
     }
 
-    /// The failure a share failure shows.
     private static func failure(of failure: ShareFailure) -> SendFailure {
         switch failure {
         case .serverNotAnswering: .serverNotAnswering
@@ -258,7 +257,6 @@ struct SendSteps {
         }
     }
 
-    /// The prerequisite a share wait shows.
     private static func prerequisite(of wait: ShareWait) -> Prerequisite {
         switch wait {
         case .ownMembershipPending: .ownJoinObserved

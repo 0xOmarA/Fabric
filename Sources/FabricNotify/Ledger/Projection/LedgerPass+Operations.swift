@@ -211,7 +211,6 @@ extension LedgerPass {
         }
     }
 
-    /// The call record of a ring.
     private func record(of ring: RingRow, roomId: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> CallRecord? {
         guard let call = try? CallID(ring.callId), case .known(let record) = try CallStateReader(ownUser: configuration.account).record(CallKey(room: roomId, call: call), in: txn)
         else {

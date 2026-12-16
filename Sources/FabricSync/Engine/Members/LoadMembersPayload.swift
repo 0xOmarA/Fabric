@@ -10,12 +10,10 @@ package import FabricWork
 package struct LoadMembersPayload: IntentPayload {
     /// The intent's own ID, which names its spill file.
     package let intent: IntentID
-    /// The room.
     package let room: RoomId
     /// Where the loading stands.
     package let progress: MemberLoadProgress
 
-    /// A payload from its parts.
     package init(intent: IntentID, room: RoomId, progress: MemberLoadProgress) {
         self.intent = intent
         self.room = room
@@ -105,12 +103,7 @@ package struct LoadMembersCommand: CommandPayload, SingleRoomPayload {
 
 /// Imports `LoadMembersCommand`: queues `sync.loadMembers` for a room whose member list is partial, reusing a live one
 /// (idempotency key `members:<room>`); a complete list or an unknown room needs nothing.
-///
-/// ```swift
-/// try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))
-/// ```
 package struct LoadMembersCommandHandler: CommandHandler {
-    /// The command.
     package typealias Payload = LoadMembersCommand
 
     /// Creates the intent; its registry holds `LoadMembersKind`.

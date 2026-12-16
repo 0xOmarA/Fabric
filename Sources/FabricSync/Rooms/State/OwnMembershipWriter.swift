@@ -95,8 +95,6 @@ enum OwnMembershipWriter {
 
 /// A membership epoch with its room epoch.
 private struct EpochPair {
-    /// The membership epoch.
     let membership: MembershipEpoch
-    /// The room epoch.
     let room: RoomEpoch
 }

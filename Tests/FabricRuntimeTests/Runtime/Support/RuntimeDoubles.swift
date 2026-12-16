@@ -158,7 +158,6 @@ final class GatedKeychain: KeychainBackend {
         }
     }
 
-    /// Deletes.
     func delete(_ item: KeychainItemName) -> KeychainStatus {
         state.withLock { state in state.items.removeValue(forKey: item) == nil ? .itemNotFound : .success }
     }
@@ -224,9 +223,7 @@ final class GatedKeychain: KeychainBackend {
     }
 }
 
-/// The state of a `GatedKeychain`.
 private struct GatedKeychainState {
-    /// Item values.
     var items: [KeychainItemName: [UInt8]] = [:]
     /// Whether updates pass.
     var gate = KeychainGate.open
@@ -248,12 +245,10 @@ private enum KeychainGate: Equatable {
 
 /// This Mac, with fixed answers.
 struct FixedHost: HostIdentitySource {
-    /// A fixed host UUID.
     func hostUUID() throws(HostIdentityError) -> HostUUID {
         try HostUUID(bytes: Array(repeating: 0x91, count: 16))
     }
 
-    /// A fixed boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x19, count: 16))
     }

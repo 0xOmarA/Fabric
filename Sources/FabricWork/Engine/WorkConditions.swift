@@ -23,7 +23,6 @@ package struct WorkConditionSnapshot: Sendable, Hashable {
     /// The credential generation.
     package let credentials: CredentialEpoch
 
-    /// A snapshot from its parts.
     package init(path: PathStatus, credentials: CredentialEpoch) {
         self.path = path
         self.credentials = credentials

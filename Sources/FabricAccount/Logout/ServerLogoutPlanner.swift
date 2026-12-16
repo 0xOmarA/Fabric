@@ -154,7 +154,6 @@ enum LogoutCredentials {
 
 /// What the plan reads in one snapshot.
 private struct LogoutStoreRead: Sendable {
-    /// The credentials.
     let credentials: LogoutCredentialsLookup
     /// The identity tokens.
     let identity: [IdentityLogoutTarget]

@@ -16,7 +16,6 @@ open class DetailsMemberActionRow: ProgrammaticView {
     private let tile = NSView()
     /// The template artwork in the tile.
     private let glyph: NSImageView
-    /// The action's label.
     private let label: NSTextField
     /// The semantic colours of the action's parts.
     private let colours: (NSAppearance, Bool) -> (tile: NSColor, glyph: NSColor, text: NSColor)

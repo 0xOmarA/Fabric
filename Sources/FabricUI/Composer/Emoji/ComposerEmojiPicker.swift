@@ -56,7 +56,6 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
     private weak var previousResponder: NSResponder?
     /// Small dialogs cannot fit a full grid inside their content view.
     private weak var sheetPopover: CardPopover?
-    /// Whether the picker shows.
     package private(set) var isShown = false
     /// The picker's view, built with the controller.
     package let pickerView: ComposerEmojiPickerView
@@ -80,7 +79,6 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
         }
     }
 
-    /// The picker's view.
     override package func loadView() {
         view = pickerView
     }
@@ -327,9 +325,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     package let tabUnderline = ComposerSurfacePlate(radius: 0) { (FabricColor.color(.pageTabBar), nil) }
     /// The search field's box, whose ring and halo the card draws.
     package let searchBox = ComposerFillView(fill: nil, radius: ComposerEmojiPickerView.searchRadius)
-    /// The search field.
     package let search = AccessibleTextField(string: "")
-    /// Whether the search field has the focus.
     private var searchHasFocus = false
     /// The grid's scroll view.
     package let scroll = NSScrollView()
@@ -337,7 +333,6 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     package var pointerSource: (() -> CGPoint)?
     /// The grid's scrolling, which moves the tab underline and the pinned heading to the section at its top.
     private var scrollObservation: NotificationObservation?
-    /// The grid.
     package let grid: ComposerEmojiGridView
     /// The pinned heading over the list's top.
     private let stickyHeading = ComposerFillView(fill: .pickerHeadingBand, radius: 0)
@@ -722,11 +717,9 @@ nonisolated package struct EmojiGridSection: Sendable, Equatable {
 nonisolated package struct EmojiGridLayout: Sendable {
     /// Cells to a row.
     package static let columns = 9
-    /// A cell's size.
     package static let cell = CGSize(width: 35, height: 32)
     /// The distance from one cell to the next across a row.
     package static let pitch: CGFloat = 36
-    /// A row of cells' height.
     package static let rowHeight: CGFloat = 33
     /// A heading row's height.
     package static let heading: CGFloat = 27
@@ -745,15 +738,12 @@ nonisolated package struct EmojiGridLayout: Sendable {
         package let title: String
         /// Its section, nil for Frequently Used and search results.
         package let section: EmojiSection?
-        /// Its row's frame.
         package let frame: CGRect
     }
 
     /// One cell.
     package struct Item: Sendable {
-        /// Its emoji.
         package let entry: EmojiEntry
-        /// Its frame.
         package let frame: CGRect
         /// Which of Slack's fills it takes when hovered or chosen.
         package let fill: Int
@@ -763,10 +753,8 @@ nonisolated package struct EmojiGridLayout: Sendable {
     package let headings: [Heading]
     /// The cells, in order.
     package let items: [Item]
-    /// The grid's height.
     package let height: CGFloat
 
-    /// The layout of `sections`.
     package init(_ sections: [EmojiGridSection]) {
         var headings: [Heading] = []
         var items: [Item] = []
@@ -838,13 +826,11 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     private static let fillRadius: CGFloat = 6
     /// Where a heading's words start in its row.
     static let headingText = CGPoint(x: 6, y: 5.8)
-    /// What the grid shows.
     package private(set) var layout = EmojiGridLayout([])
     /// The tone emoji are drawn in.
     package var tone: EmojiSkinTone {
         didSet { needsDisplay = true }
     }
-    /// The hovered cell.
     package private(set) var hovered: Int?
     /// The keyboard-chosen cell.
     package private(set) var chosen: Int?
@@ -889,7 +875,6 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         onPreview(nil)
     }
 
-    /// The emoji hovered.
     package var hoveredEntry: EmojiEntry? {
         hovered.flatMap { layout.items.indices.contains($0) ? layout.items[$0].entry : nil }
     }
@@ -1066,7 +1051,6 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
 package final class ComposerEmojiScroller: NSScroller {
     /// The track's width.
     private static let width: CGFloat = 15
-    /// The knob's width.
     private static let knobWidth: CGFloat = 8
     /// The knob's inset from the track's ends.
     private static let knobEnd: CGFloat = 1

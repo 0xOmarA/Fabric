@@ -222,7 +222,6 @@ struct EventsResourcePushTests {
         try await kit.settle()
     }
 
-    /// The events of a read of the events resource.
     private static func events(in read: JSONView) throws -> [JSONView] {
         let text = try read.member("contents").elements().first.map { try $0.decode(String.self, at: "text") } ?? "{}"
         return try JSONDocument.parse(Array(text.utf8)).root.member("events").elements()
@@ -258,7 +257,6 @@ struct AccountURIs: Sendable {
     /// The account's user ID, encoded.
     let account: String
 
-    /// The URIs of `account`.
     init(account: UserId) {
         self.account = Self.encoded(account.rawValue)
     }

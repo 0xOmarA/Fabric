@@ -60,7 +60,6 @@ final class FakeSender: CallSignalSender {
 
 /// One recorded submission.
 struct Submission: Sendable {
-    /// The signal.
     let signal: OutgoingCallSignal
     /// Where its progress goes.
     let reporter: CallSignalReporter
@@ -80,10 +79,8 @@ private struct SenderState: Sendable {
 
 /// A fixed ICE server list.
 struct FixedIceServers: IceServerSource {
-    /// The servers.
     let servers: [IceServer]
 
-    /// The servers.
     func iceServers() async -> [IceServer] {
         servers
     }

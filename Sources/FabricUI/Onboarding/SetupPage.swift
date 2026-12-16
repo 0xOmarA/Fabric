@@ -14,7 +14,6 @@ package import FabricPresentation
 nonisolated package struct SetupPage: Sendable, Equatable {
     /// How the column is laid out: Slack's centred sign-in page, or Slack's onboarding step (first run).
     package let layout: SetupLayout
-    /// The header over the title.
     package let header: SetupHeader
     /// "Step 1 of 3" over the title on a first-run page of an account that gets two or more of them (3.23).
     package let kicker: String?
@@ -26,7 +25,6 @@ nonisolated package struct SetupPage: Sendable, Equatable {
     package let parts: [SetupPart]
     /// The text that measures a stable notice slot under the active fields.
     package let reservedStatusLine: String?
-    /// The footer's buttons.
     package let footer: SetupFooter
     /// Whether a request the page sent is running: inputs and method buttons are disabled (3.22.2's busy state).
     package let isBusy: Bool
@@ -34,7 +32,6 @@ nonisolated package struct SetupPage: Sendable, Equatable {
     /// password or a texted code, a wrong one; never a field Continue found empty or a code refused before it was sent.
     package let refusalShakes: Bool
 
-    /// A page of these parts.
     package init(
         layout: SetupLayout = .centred, header: SetupHeader, kicker: String? = nil, title: String, body: SetupBody? = nil, parts: [SetupPart] = [],
         footer: SetupFooter, isBusy: Bool = false, refusalShakes: Bool = false, reservedStatusLine: String? = nil
@@ -157,7 +154,6 @@ nonisolated package enum SetupBody: Sendable, Equatable {
         .text([SetupRun(text)])
     }
 
-    /// The body's words.
     package var words: String {
         switch self {
         case .text(let runs), .accountDetails(let runs): runs.map(\.text).joined()
@@ -181,7 +177,6 @@ nonisolated package struct SetupRun: Sendable, Equatable {
     /// Whether the run is something the user typed or the server's name, which the body emphasises.
     package let isEmphasised: Bool
 
-    /// A run.
     package init(_ text: String, emphasised: Bool = false) {
         self.text = text
         isEmphasised = emphasised
@@ -200,7 +195,6 @@ nonisolated package enum SetupPart: Sendable, Equatable {
     case centredLink(SetupLink)
     /// The "or" divider between the password fields and the browser buttons.
     case divider
-    /// A method button.
     case method(SetupMethod)
     /// "New to example.org? Create Account…", centred 20 pt under the last method.
     case createAccount(SetupLink, leadIn: String)
@@ -259,7 +253,6 @@ nonisolated package enum SetupFieldID: String, Sendable, Hashable, CaseIterable 
     case server
     /// The method page's account field (a Matrix ID, email address or phone number).
     case account
-    /// The password.
     case password
     /// Use a Sign-In Code…'s code.
     case signInCode
@@ -267,7 +260,6 @@ nonisolated package enum SetupFieldID: String, Sendable, Hashable, CaseIterable 
     case guestName
     /// The Create Account page's user name.
     case userName
-    /// A new password.
     case newPassword
     /// The new password again.
     case verifyPassword
@@ -299,7 +291,6 @@ nonisolated package enum SetupFieldKind: Sendable, Equatable {
 
 /// A link button or menu item of a page.
 nonisolated package struct SetupLink: Sendable, Equatable {
-    /// The title.
     package let title: String
     /// What it does.
     package let action: SetupAction
@@ -309,7 +300,6 @@ nonisolated package struct SetupLink: Sendable, Equatable {
     /// Account…).
     package let hint: String?
 
-    /// A link.
     package init(_ title: String, action: SetupAction, isEnabled: Bool = true, hint: String? = nil) {
         self.title = title
         self.action = action
@@ -365,7 +355,6 @@ nonisolated package struct SetupLine: Sendable, Equatable {
     /// The alignment, the same as the link it belongs to.
     package let alignment: SetupAlignment
 
-    /// A line.
     package init(_ text: String, alignment: SetupAlignment) {
         self.text = text
         self.alignment = alignment
@@ -404,7 +393,6 @@ nonisolated package enum SetupNotice: Sendable, Equatable {
         return false
     }
 
-    /// The sentence.
     package var sentence: String {
         switch self {
         case .status(let text), .refusal(let text), .weather(let text, _), .callout(let text, _), .done(let text): text
@@ -426,14 +414,12 @@ nonisolated package struct SetupAgreement: Sendable, Equatable {
 
 /// A checkbox of a page.
 nonisolated package struct SetupCheckbox: Sendable, Equatable {
-    /// The title.
     package let title: String
     /// Whether it is ticked.
     package let isOn: Bool
     /// What clicking it does.
     package let action: SetupAction
 
-    /// A checkbox.
     package init(_ title: String, isOn: Bool, action: SetupAction = .toggleSignOutOthers) {
         self.title = title
         self.isOn = isOn
@@ -448,7 +434,6 @@ nonisolated package struct SetupFooter: Sendable, Equatable {
     /// The trailing button: the aubergine primary, the window's default button that Return presses.
     package let trailing: SetupFooterButton?
 
-    /// A footer.
     package init(leading: SetupFooterButton? = nil, trailing: SetupFooterButton? = nil) {
         self.leading = leading
         self.trailing = trailing
@@ -460,7 +445,6 @@ nonisolated package struct SetupFooter: Sendable, Equatable {
 
 /// One footer button.
 nonisolated package struct SetupFooterButton: Sendable, Equatable {
-    /// The title.
     package let title: String
     /// What it does.
     package let action: SetupAction
@@ -470,7 +454,6 @@ nonisolated package struct SetupFooterButton: Sendable, Equatable {
     /// of its title, as Slack's sign-in button does while it signs in (DESIGN 3.22.2's busy state).
     package let isRunning: Bool
 
-    /// A button.
     package init(_ title: String, action: SetupAction, isEnabled: Bool = true, isRunning: Bool = false) {
         self.title = title
         self.action = action
@@ -492,7 +475,6 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     case useServerAnyway
     /// The callout's Change, or Back to step 1.
     case changeServer
-    /// Sign in with the password method.
     case signInWithPassword
     /// "Continue with example.org" by OAuth 2.0.
     case continueWithOAuth
@@ -510,7 +492,6 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     case submitSignInCode
     /// Continue as Guest…: its page.
     case openGuest
-    /// The guest page's Continue.
     case continueAsGuest
     /// The Create Account page's Continue.
     case register

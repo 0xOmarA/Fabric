@@ -50,7 +50,6 @@ enum SyncScript {
         }
     }
 
-    /// The rooms.
     static let rooms = ["!r1:example.org", "!r2:example.org", "!r3:example.org", "!r4:example.org"]
     /// The earlier message, withdrawn by the account's receipt in response A.
     static let early = "early"

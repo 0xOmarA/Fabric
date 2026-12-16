@@ -143,14 +143,12 @@ enum ConnectedCalls {
 
 /// What one change request did before the call was hung up, and its outcome.
 struct ChangeAttempt: Sendable {
-    /// The outcome.
     let outcome: MediaChangeOutcome
     /// The engine operations the request caused.
     let operations: [EngineOperation]
     /// The event types the request sent.
     let sent: [String]
 
-    /// The attempt with its outcome.
     func settled(_ outcome: MediaChangeOutcome) -> ChangeAttempt {
         ChangeAttempt(outcome: outcome, operations: operations, sent: sent)
     }

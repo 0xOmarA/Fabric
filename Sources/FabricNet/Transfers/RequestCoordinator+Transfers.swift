@@ -175,7 +175,6 @@ extension RequestCoordinator: TransferSender {
         }
     }
 
-    /// The staged file's size.
     private static func stagedSize(of operation: UploadOperation) -> UInt64 {
         switch operation {
         case .toCreated(let endpoint): endpoint.file.byteCount

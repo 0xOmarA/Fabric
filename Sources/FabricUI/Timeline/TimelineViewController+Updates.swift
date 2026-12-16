@@ -823,7 +823,6 @@ extension TimelineViewController {
         return candidate
     }
 
-    /// Whether `item` is a gap row.
     static func isGap(_ item: TimelineItem) -> Bool {
         if case .gap = item.content { true } else { false }
     }
@@ -958,9 +957,7 @@ nonisolated private enum LiveEdgePin {
 nonisolated struct KeptReading {
     /// A row and its offset from the viewport's top.
     struct Anchor {
-        /// The row.
         let row: TimelineRowID
-        /// Its offset.
         let offset: CGFloat
         /// Whether it is a gap row, which anchors only when no other row is visible.
         let isGap: Bool
@@ -984,7 +981,6 @@ nonisolated private enum AnchorRule {
 
 /// A row the user reads, with its offset from the viewport's top (negative when it starts above).
 nonisolated private struct ReadingAnchor {
-    /// The row.
     let row: TimelineRowID
     /// Its offset: where its `edge` stands below the viewport's top.
     var offset: CGFloat
@@ -1004,7 +1000,6 @@ nonisolated private enum AnchorSuccessor {
     case unknown
     /// None: the anchor was the last row.
     case last
-    /// This row.
     case row(TimelineRowID)
 }
 
@@ -1014,14 +1009,11 @@ nonisolated private enum AnchorSuccessor {
 nonisolated package struct ReadingPlace: Sendable, Hashable {
     /// A row and its offset from the viewport's top.
     package struct Anchor: Sendable, Hashable {
-        /// The row.
         package let row: TimelineRowID
-        /// Its offset.
         package let offset: CGFloat
         /// Whether it is a gap row, which anchors only when no other row is visible.
         package let isGap: Bool
 
-        /// An anchor of its parts.
         package init(row: TimelineRowID, offset: CGFloat, isGap: Bool) {
             self.row = row
             self.offset = offset
@@ -1036,7 +1028,6 @@ nonisolated package struct ReadingPlace: Sendable, Hashable {
     /// The rows on screen.
     package let anchors: [Anchor]
 
-    /// A place of its parts.
     package init(timeline: TimelineKey, pinned: Bool, anchors: [Anchor]) {
         self.timeline = timeline
         self.pinned = pinned
@@ -1113,8 +1104,6 @@ extension TimelineViewController {
 
 /// Which edge of a row a held anchor keeps in place.
 nonisolated enum RowEdge {
-    /// The row's top.
     case top
-    /// The row's bottom.
     case bottom
 }

@@ -66,7 +66,6 @@ struct TimelineMediaInterestTests {
         }
     }
 
-    /// The room.
     static let room = try! RoomId("!media:example.org")
 
     /// Four hundred media messages from Alice, images and voice messages alternating, read from a real store into a
@@ -206,7 +205,6 @@ struct TimelineMediaInterestTests {
         #expect(source.subscribed.count == 2)
     }
 
-    /// The file shown in a media row.
     private static func mediaItem(_ frame: RowFrame) -> MediaItem? {
         if case .media(let item) = frame.item.content { item } else { nil }
     }

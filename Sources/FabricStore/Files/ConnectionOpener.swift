@@ -17,19 +17,14 @@ package struct ConnectionProfile: Sendable, Hashable {
         case host
     }
 
-    /// The sizes.
     package let sizes: Sizes
-    /// Whether the connections make their files' syncs.
     package let syncs: StoreSyncs
 
-    /// The app's profile.
     package static let app = ConnectionProfile(sizes: .app, syncs: .declared)
-    /// The agent's profile.
     package static let agent = ConnectionProfile(sizes: .agent, syncs: .declared)
     /// The test host's profile, with every declared sync.
     package static let host = ConnectionProfile(sizes: .host, syncs: .declared)
 
-    /// A profile of `sizes` making `syncs`.
     package init(sizes: Sizes, syncs: StoreSyncs) {
         self.sizes = sizes
         self.syncs = syncs
@@ -114,7 +109,6 @@ enum ConnectionPurpose: Sendable {
 enum FileCreation: Sendable, Equatable {
     /// The file must exist; a missing one fails with `cannotOpen`.
     case existingFile
-    /// A missing file is created.
     case createIfMissing
 }
 
@@ -152,7 +146,6 @@ package struct WriteGrant: Sendable {
         case owner(AccountPaths, LockDescriptor)
         /// A store's creation.
         case creation(AccountPaths)
-        /// A shared file.
         case sharedFile
         /// A scratch database.
         case scratch

@@ -105,7 +105,6 @@ package enum UnreadableRelation: String, Sendable, Hashable, CaseIterable {
     /// A relation type Fabric does not model.
     case other
 
-    /// The relation `relatesTo` names.
     init(_ relatesTo: RelatesToContent?) {
         switch relatesTo?.relationType {
         case nil: self = .none

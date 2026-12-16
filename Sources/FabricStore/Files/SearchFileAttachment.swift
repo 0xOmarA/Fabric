@@ -22,7 +22,6 @@ package struct SearchFileAttachment: Sendable {
     /// the connection turns `query_only`; `SearchFileWords` reads it.
     package static let vocabularyCreation = "CREATE VIRTUAL TABLE temp.search_vocab USING fts5vocab(search, search_text, col)"
 
-    /// The search file.
     package let file: URL
     /// Its page key.
     package let key: PageKey
@@ -162,7 +161,6 @@ package enum SearchFileAccess: Sendable, Equatable {
 package enum SearchFileCreation: Sendable, Equatable {
     /// The file must exist.
     case existingFile
-    /// A missing file is created.
     case createIfMissing
 }
 

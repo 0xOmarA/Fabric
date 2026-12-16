@@ -51,7 +51,6 @@ package struct ClientRequestID: SchemaValue, Hashable {
 /// What names a call's command when it has no step (agent access 6.3): its `client_request_id`, or the line that
 /// carried it, so a line the bridge replays after a reconnect names the same command (3.3).
 package enum CallIdentity: Sendable, Hashable {
-    /// The client named the request.
     case request(ClientRequestID)
     /// The bridge's identity and the line's sequence number.
     case line(LineIdentity)

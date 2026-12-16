@@ -16,7 +16,6 @@ struct MessageShortcutTests {
         let characters: String
         /// The virtual key code.
         let code: UInt16
-        /// The event's modifiers.
         let modifiers: NSEvent.ModifierFlags
         /// The action on the selected message.
         let action: TimelineRowAction

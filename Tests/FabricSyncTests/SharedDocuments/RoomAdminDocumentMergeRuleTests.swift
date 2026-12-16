@@ -9,7 +9,6 @@ import Testing
 /// would shut out the account's own server refused, also when another admin narrowed the ACL meanwhile; addresses keep
 /// unknown keys and the order of untouched alternatives and never name one alias twice.
 struct RoomAdminDocumentMergeRuleTests {
-    /// The room.
     static let room = try! RoomId("!room:example.org")
     /// The account's own server.
     static let own = try! ServerName("example.org")
@@ -19,12 +18,10 @@ struct RoomAdminDocumentMergeRuleTests {
         try KeyedDocumentEdit(.serverACL(room, patch, ServerACLGuard(keeping: own)))
     }
 
-    /// The keyed address edit of `patch`.
     static func address(_ patch: CanonicalAliasPatch) throws -> KeyedDocumentEdit {
         try KeyedDocumentEdit(.canonicalAlias(room, patch))
     }
 
-    /// A pattern.
     static func pattern(_ text: String) throws -> ACLPattern {
         try ACLPattern(text)
     }

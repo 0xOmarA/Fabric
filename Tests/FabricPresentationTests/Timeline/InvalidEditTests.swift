@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct InvalidEditTests {
-    /// The room.
     static let room = try! RoomId("!invalid:example.org")
 
     /// Bob edits Alice's message: the edit is ignored, shows as Bob's own "* …" message, and Alice's keeps her text.

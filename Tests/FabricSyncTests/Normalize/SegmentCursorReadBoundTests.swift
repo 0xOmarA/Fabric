@@ -44,16 +44,12 @@ struct SegmentCursorReadBoundTests {
 /// A catch-up body in tuwunel's order (`rooms` before `to_device`), whose to-device events all have one length, so
 /// the byte range of any run of them is known.
 private struct CursorBody {
-    /// The to-device events.
     static let toDeviceEvents = 250
-    /// The rooms.
     static let rooms = 3
-    /// The messages per room.
     static let messagesPerRoom = 5
     /// The `n` of the first to-device event: every `n` has four digits, so every event has one length.
     static let firstNumber = 1_000
 
-    /// The body.
     let bytes: [UInt8]
     /// The range of the `to_device` section's value.
     let toDevice: Range<Int>
@@ -62,7 +58,6 @@ private struct CursorBody {
     /// Each to-device event's length.
     private let eventLength: Int
 
-    /// The body.
     init() {
         var text = #"{"next_batch":"s2","rooms":{"join":{"#
         for room in 0..<Self.rooms {

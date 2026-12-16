@@ -8,12 +8,10 @@ internal import FabricSync
 package enum MentionEvent: AccessEventKind {
     /// The payload: the message and how it mentions the user.
     package struct Payload: ToolOutput {
-        /// The message.
         package let message: ArrivedMessage
         /// How it mentions the user.
         package let mentionKind: MentionKindValue
 
-        /// The shape.
         package static let shape = ObjectShape(
             Payload.init(message:mentionKind:), Field("message", \.message, doc: "The message."),
             Field("mention_kind", \.mentionKind, doc: "user when it mentions the user by name, the only kind this version reports."))
@@ -23,9 +21,7 @@ package enum MentionEvent: AccessEventKind {
     package static let name: EventKindName = "mention"
     /// The `kinds` documentation line.
     package static let summary: StaticString = "A message that mentions the user."
-    /// It refines `message`.
     package static let refines: EventKindName? = MessageEvent.name
-    /// The arrivals of `message`.
     package static let arrivals = MessageEvent.arrivals
     /// A mention reorders the conversation list.
     package static let changesConversationList = true

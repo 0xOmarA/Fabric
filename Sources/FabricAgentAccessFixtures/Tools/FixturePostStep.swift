@@ -14,7 +14,6 @@ enum FixturePostStep: CommandTool {
         /// The account; optional with one granted account.
         let account: AccountRef?
 
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 
@@ -23,18 +22,15 @@ enum FixturePostStep: CommandTool {
         /// Always true once it succeeded.
         let compared: Bool
 
-        /// The shape.
         static let shape = ObjectShape(Outcome.init(compared:), Field("compared", \.compared, doc: "True: the user compared in Fabric."))
     }
 
     /// The wire name.
     static let name: ToolName = "fixture_post_step"
-    /// The title.
     static let title: StaticString = "Fixture Post Step"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: starts fixture work that needs the user in Fabric after it starts; check it later with get_operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// It acts in `converse`.
     static let actionClass = ActionClass.converse

@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TranscriptPeopleReadTests {
-    /// The room.
     static let room = try! RoomId("!people:example.org")
     /// A fixed instant.
     static let at: Int64 = 1_700_000_000_000

@@ -10,10 +10,6 @@
 /// because there the microphone is the silent device's tone, which the suite's peer hears. Synthetic video is kept
 /// under every policy, because it touches no device. An engine whose configuration names the Mac's devices refuses
 /// every call in a process that is not the shipping app (`SystemDeviceGate`).
-///
-/// ```swift
-/// let engine = WebRTCCallEngine(configuration: .automated, time: time.timeSource)
-/// ```
 package struct CallMediaConfiguration: Sendable, Equatable {
     /// Whether the engine may ask the user for capture access.
     package let captureAccess: CaptureAccessPolicy

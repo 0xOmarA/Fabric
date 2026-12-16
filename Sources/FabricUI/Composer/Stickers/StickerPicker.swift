@@ -122,7 +122,6 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
     package var onUseEverywhere: @MainActor (ImagePackID, Bool) -> Void = { _, _ in }
     /// Called by Manage Packs…, once the picker closed.
     package var onManagePacks: @MainActor () -> Void = {}
-    /// The picker's view.
     package let pickerView: StickerPickerView
     /// Whether the card goes on screen.
     private let presentation: SurfacePresentation
@@ -132,7 +131,6 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
     private weak var previousResponder: NSResponder?
     /// The button and the pane the card was placed from, in window coordinates, so a change of its height keeps it there.
     private var placement: (anchor: CGRect, pane: CGRect?)?
-    /// Whether the picker shows.
     package private(set) var isShown = false
 
     /// A picker of `content`, its images read from `images`, shown as `presentation` says.
@@ -162,7 +160,6 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
         }
     }
 
-    /// The picker's view.
     override package func loadView() {
         view = pickerView
     }
@@ -317,11 +314,9 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
 /// The picker's content, laid out as DESIGN.md C57 gives it: a 32 pt tab strip, the search field, the 44 pt pack
 /// header, the grid, and a 32 pt footer, with the encryption line under it in an encrypted conversation.
 package final class StickerPickerView: ComposerPickerCard {
-    /// The picker's width.
     package static let width = ComposerStickerMetrics.width
     /// The tallest the picker is with its footer closed.
     package static let maximumHeight = ComposerStickerMetrics.height
-    /// The tab strip's height.
     package static let stripHeight = ComposerPackTabs.pitch
     /// A pack tab's avatar.
     package static let tabAvatar = ComposerStickerFrames.tabAvatar
@@ -329,13 +324,10 @@ package final class StickerPickerView: ComposerPickerCard {
     package static let searchHeight = ComposerStickerFrames.searchHeight
     /// The pack header's height.
     package static let headerHeight = ComposerStickerFrames.headerHeight
-    /// The header's avatar.
     package static let headerAvatar = ComposerStickerFrames.headerAvatar
-    /// The footer's height.
     package static let footerHeight = ComposerStickerFrames.footerHeight
     /// The encryption line's height.
     package static let encryptionLineHeight = ComposerStickerFrames.encryptionLineHeight
-    /// The side inset.
     package static let inset = ComposerPackTabs.inset
 
     /// Semibold titles and regular supporting text keep distinct roles.
@@ -343,7 +335,6 @@ package final class StickerPickerView: ComposerPickerCard {
     /// Supporting text uses the compact picker detail size.
     private static let detailFont = FabricFont.font(size: ComposerPickerText.detailSize, weight: .regular, design: .standard)
 
-    /// What the picker shows.
     package private(set) var content: StickerPickerContent
     /// The tabs: Recents, then one per pack.
     package private(set) var tabs: [StickerTabButton] = []
@@ -353,11 +344,8 @@ package final class StickerPickerView: ComposerPickerCard {
     package let tabUnderline = ComposerSurfacePlate(radius: 0) { (FabricColor.color(ThemeColourRole.tabUnderline), nil) }
     /// The hairline under the strip.
     private let stripRule = ComposerFillView(fill: .hairline, radius: 0)
-    /// The search field's box.
     private let searchBox = ComposerFillView(fill: nil, radius: ComposerPickerText.searchRadius, edge: .pickerSearchEdge)
-    /// The search field.
     package let search = AccessibleTextField(string: "")
-    /// The header's avatar.
     package let headerAvatar = StickerImageView()
     /// The header's pack name.
     package let headerName = ComposerPickerText.label(font: StickerPickerView.titleFont, ink: FabricColor.color(.bodyText))
@@ -365,7 +353,6 @@ package final class StickerPickerView: ComposerPickerCard {
     package let headerSource = ComposerPickerText.label(font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText))
     /// The grid's scroll view.
     private let scroll = NSScrollView()
-    /// The grid.
     package let grid: StickerGridView
     /// Shown in the grid's place when there is nothing to show.
     package let emptyTitle = ComposerPickerText.label(font: StickerPickerView.titleFont, ink: FabricColor.color(.bodyText), centered: true)
@@ -373,7 +360,6 @@ package final class StickerPickerView: ComposerPickerCard {
     package let emptyDetail = ComposerPickerText.label(font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText), wrapping: true, centered: true)
     /// Lets the same picker reread a failed local catalogue.
     package let retryCatalogue = ContentLinkButton(title: L10n.designTryAgain(), font: StickerPickerView.detailFont)
-    /// The footer's hairline.
     private let footerRule = ComposerFillView(fill: .hairline, radius: 0)
     /// The hovered or selected sticker's body.
     package let footerBody = ComposerPickerText.label(font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText))
@@ -384,7 +370,6 @@ package final class StickerPickerView: ComposerPickerCard {
     /// What the encryption line opens.
     package let encryptionDetail = ComposerPickerText.label(
         font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText), wrapping: true, text: L10n.stickerPickerUnencryptedDetail())
-    /// The tab shown.
     package private(set) var activeTab: StickerTab
     /// Called with the sticker the user chose.
     var onChoose: @MainActor (StickerChoice) -> Void = { _ in }
@@ -400,7 +385,6 @@ package final class StickerPickerView: ComposerPickerCard {
     package var onRetryCatalogue: @MainActor () -> Void = {}
     /// The packs whose Use in All Conversations was chosen or cleared here, which the checkmark follows at once.
     private var usedEverywhere: [ImagePackID: Bool] = [:]
-    /// The image source.
     private let images: any InlineImageSource
     /// The header avatar's subscription.
     private var headerToken: MediaInterestToken?
@@ -814,14 +798,11 @@ package final class StickerPickerView: ComposerPickerCard {
 /// The grid of stickers: four columns of 76 pt cells with 68 pt stickers, the hovered or selected one on a `rowHover`
 /// square. It takes the keyboard: arrows move the selection, Return or Space chooses it, Escape closes the picker.
 package final class StickerGridView: ComposerFlippedView {
-    /// A cell's side.
     package static let cell = ComposerStickerMetrics.cell
     /// A sticker's side inside its cell.
     package static let sticker = ComposerStickerMetrics.sticker
-    /// The columns.
     package static let columns = ComposerStickerMetrics.columns
 
-    /// The stickers shown.
     package private(set) var stickers: [StickerChoice] = []
     /// One cell per sticker.
     package private(set) var cells: [StickerCell] = []
@@ -839,7 +820,6 @@ package final class StickerGridView: ComposerFlippedView {
     /// Keyboard navigation keeps the preview until the pointer actually moves again.
     private var previewFollowsPointer = true
 
-    /// The image source.
     private let images: any InlineImageSource
 
     /// A grid reading its images from `images`.
@@ -863,7 +843,6 @@ package final class StickerGridView: ComposerFlippedView {
         nil
     }
 
-    /// The selected sticker.
     package var selectedSticker: StickerChoice? {
         selected.map { stickers[$0] }
     }
@@ -1010,7 +989,6 @@ package final class StickerGridView: ComposerFlippedView {
 /// as its tooltip. A click chooses it; the click that only brings Fabric forward does not (a sticker is seen by
 /// others), so `acceptsFirstMouse` answers false.
 package final class StickerCell: NSButton {
-    /// The sticker.
     package let sticker: StickerChoice
     /// Whether the keyboard selected it.
     package var isSelected = false {
@@ -1022,7 +1000,6 @@ package final class StickerCell: NSButton {
     private var hovered = false {
         didSet { needsDisplay = true }
     }
-    /// The image source.
     private let images: any InlineImageSource
     /// The image's subscription.
     private var token: MediaInterestToken?
@@ -1109,7 +1086,6 @@ package final class StickerTabButton: KeyStopButton {
     /// The avatar's subscription.
     private var token: MediaInterestToken?
 
-    /// The tab of a symbol.
     init(symbol: SymbolName, label: String) {
         images = nil
         super.init(frame: .zero)

@@ -227,7 +227,6 @@ package actor PaginationController {
         }
     }
 
-    /// The state of `room`'s pagination in `direction`.
     package func state(of room: RoomId, _ direction: PaginationDirection) -> PaginationState {
         states[PaginationKey(room: room, direction: direction)] ?? .idle
     }
@@ -527,9 +526,7 @@ package actor PaginationController {
 
 /// A room and a direction: the unit of single flight.
 struct PaginationKey: Hashable, Sendable {
-    /// The room.
     let room: RoomId
-    /// The direction.
     let direction: PaginationDirection
 }
 
@@ -543,7 +540,6 @@ private enum FlightJoinKey: Hashable, Sendable {
 
 /// A caller waiting until a flight has `count` waiting demands.
 private struct FlightJoinWatch: Sendable {
-    /// The flight.
     let flight: FlightJoinKey
     /// The waiting demands that end the watch.
     let count: Int
@@ -563,13 +559,11 @@ private struct GapRetry: Sendable {
 private struct PageTally {
     /// Requests sent.
     var requests = 0
-    /// Events placed.
     var placed = 0
     /// Rows that render.
     var visible = 0
     /// The `from` tokens this demand used, for the progress rule.
     var used: [PaginationToken] = []
-    /// The merges' reports.
     var reports: [MergeReport] = []
 
     /// Adds a merged page.
@@ -589,7 +583,6 @@ private struct PageTally {
 private struct DemandProfile {
     /// The commits' purpose.
     let purpose: PaginationPurpose
-    /// The page size.
     let size: PageSize
     /// The requests' priority.
     let priority: RequestPriority
@@ -598,7 +591,6 @@ private struct DemandProfile {
     /// The direction the demand pages a gap in when the gap has the token for it.
     let direction: PaginationDirection
 
-    /// The profile of `demand` in `room`.
     init(_ demand: PaginationDemand, room: RoomId) {
         switch demand {
         case .visibleGap(_, let target), .visibleGapReadingDown(_, let target):
@@ -617,7 +609,6 @@ private struct DemandProfile {
         }
     }
 
-    /// A profile from its parts.
     private init(purpose: PaginationPurpose, size: PageSize, priority: RequestPriority, goal: DemandGoal, direction: PaginationDirection = .backward) {
         self.purpose = purpose
         self.size = size
@@ -650,7 +641,6 @@ private struct DemandProfile {
 private enum DemandGoal {
     /// This many rows that render.
     case visibleRows(Int)
-    /// One page.
     case onePage
     /// Until the gap closes or the budget ends.
     case untilGapEnds

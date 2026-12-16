@@ -187,7 +187,6 @@ private final class FirstApplyObserver: SyncObserver {
     /// Ignored.
     func progressed(_ progress: SyncProgress) {}
 
-    /// Records a health value.
     func health(_ health: SyncHealth) {
         recorded.health(health)
     }

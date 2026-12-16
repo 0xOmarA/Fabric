@@ -14,7 +14,6 @@ package struct NotificationWipeAdapter: NotificationWiping {
     /// FabricNotify's remover.
     private let wipe: NotificationWipe
 
-    /// An adapter over `wipe`.
     package init(wipe: NotificationWipe) {
         self.wipe = wipe
     }

@@ -85,10 +85,6 @@ package enum MediaLocationCheck {
 ///
 /// The media data itself (`mdat`) is not read: samples carry no metadata of their own except a timed metadata track's,
 /// which is judged by its format.
-///
-/// ```swift
-/// let traces = MovieLocationCheck.traces(in: try FileByteSource(url: staged))
-/// ```
 package enum MovieLocationCheck {
     /// Every trace of a location in `source`; empty when it carries none.
     package static func traces(in source: some JSONByteSource) -> Set<LocationTrace> {
@@ -129,7 +125,6 @@ private struct MovieWalk {
     /// The most metadata box bytes read at once.
     static let metadataLimit = 16 << 20
 
-    /// A walk of `source`.
     init(source: some JSONByteSource) {
         self.source = source
     }
@@ -346,7 +341,6 @@ struct StagedPlaintextSource: JSONByteSource {
     /// The plaintext's length.
     var byteCount: Int { reader.byteCount }
 
-    /// The plaintext of `range`.
     func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
         do {
             return try reader.plaintext(range)

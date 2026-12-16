@@ -26,7 +26,6 @@ package struct SpacePlacement: Sendable {
     /// The most servers one `via` lists.
     package static let maximumVia = 3
 
-    /// The account's user.
     package let user: UserId
 
     /// A placement acting as `user`.
@@ -204,7 +203,6 @@ package struct SpacePlacementPlan: Sendable, Equatable {
     /// What happens to the room's `m.space.parent` event.
     package let parent: ParentHalf
 
-    /// A plan of its parts.
     package init(edits: [SharedDocumentEdit], parent: ParentHalf) {
         self.edits = edits
         self.parent = parent

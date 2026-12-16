@@ -22,7 +22,6 @@ nonisolated enum MemberPageQuery: StoreQuery, SyncStatement, HotStatement {
     /// One member.
     typealias Row = MemberPageRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .present:
@@ -88,7 +87,6 @@ nonisolated enum MemberListSQL {
 
 /// One member of a page.
 nonisolated struct MemberPageRow: SQLRowDecodable, Sendable {
-    /// The member.
     let user: UserId
     /// Joined or invited.
     let membership: Membership

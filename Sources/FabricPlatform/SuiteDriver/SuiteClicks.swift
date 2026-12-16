@@ -35,7 +35,6 @@ package enum SuiteClicks {
     /// Whether this process counts: only once a test copy's in-app driver started.
     package private(set) static var counting = false
 
-    /// The counts.
     package private(set) static var counts = Counts()
 
     /// Starts counting (the in-app driver's listener, in a test copy only).

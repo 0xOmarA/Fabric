@@ -13,7 +13,6 @@ import Testing
 struct JoinHorizonTests {
     /// The other member.
     static let alice = try! UserId("@alice:example.org")
-    /// The room.
     static let room = try! RoomId("!team:example.org")
 
     /// The events of one join scenario: pre-join history, the own join transition, post-join events.
@@ -317,9 +316,7 @@ struct JoinHorizonTests {
 struct JoinOutcome: Equatable {
     /// Post-join events with exactly one candidate.
     let postWithOneCandidate: Int
-    /// Pre-join events with a candidate.
     let preWithCandidate: Int
-    /// The horizon's cause.
     let cause: HorizonCause?
     /// Gap-work rows left.
     let gapWork: Int

@@ -9,13 +9,11 @@ import Testing
 /// Notifications use the composed account's decryption and sender checks before building a preview.
 @Suite(.scratchDirectory)
 struct NotificationAuthenticityCompositionTests {
-    /// The room.
     static let room = try! RoomId("!bridged:fabric.test")
     /// The claimed sender.
     static let carol = try! UserId("@carol:fabric.test")
     /// Another member, so the room is a group.
     static let dave = try! UserId("@dave:fabric.test")
-    /// The bridge.
     static let bridge = try! UserId("@bridge:fabric.test")
 
     /// A cross-signed device of another user cannot supply the notification's body.

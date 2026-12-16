@@ -11,17 +11,13 @@ package import AppKit
 /// with no circle, fills in a circle of its own while lit.
 @MainActor
 package enum AppKitMenuCardTiles {
-    /// The card's width.
     package static let width: CGFloat = 360
     /// The card's corner radius: Slack's `--sk6-radius-xlarge` on `.p-ia4_create_menu`.
     package static let cornerRadius: CGFloat = 12
-    /// The heading's row.
     package static let headingHeight: CGFloat = 44
-    /// A tile's row.
     package static let rowHeight: CGFloat = 56
     /// A separator: its 1 pt line alone.
     package static let separatorHeight: CGFloat = 1
-    /// The tile's side.
     package static let tileSide: CGFloat = 40
     /// The tile's and the heading's leading inset.
     package static let leadingInset: CGFloat = 16

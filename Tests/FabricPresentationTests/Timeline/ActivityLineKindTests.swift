@@ -35,12 +35,10 @@ struct ActivityLineKindTests {
             thread: root ? .root(replies: .exact(2), participation: .no) : .none, authenticity: .notEncrypted)
     }
 
-    /// A state change line.
     static func change(_ change: StateChange, from sender: UserId = bob) -> TimelineItemContent {
         .stateChange(StateChangeItem(header: header(from: sender), change: change))
     }
 
-    /// A membership line about `subject`.
     static func membership(_ kind: MembershipChangeKind, of subject: UserId = bob, by sender: UserId = bob) -> TimelineItemContent {
         change(.membership(MembershipChange(subject: subject, subjectName: nil, kind: kind, reason: nil)), from: sender)
     }

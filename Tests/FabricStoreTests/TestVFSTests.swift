@@ -411,7 +411,6 @@ struct TestVFSTests {
         }
     }
 
-    /// Whether an operation is a sync.
     private static func isSync(_ operation: SQLiteIOOperation) -> Bool {
         if case .sync = operation { true } else { false }
     }
@@ -492,7 +491,6 @@ struct TestVFSTests {
 private struct WorldStore {
     /// The world over the store's root.
     let world: SQLiteTestWorld
-    /// The store.
     let fixture: StoreFixture
     /// Its writer.
     let writer: FencedWriter
@@ -510,7 +508,6 @@ private struct WorkloadResult {
 
 /// A power-loss image's database as a successor opens it.
 private struct ImageReading: Equatable {
-    /// Rows in its table.
     let rows: Int64
     /// `PRAGMA integrity_check`'s verdict.
     let integrity: String
@@ -522,7 +519,6 @@ private enum CloneResult: Equatable {
     case notRun
     /// The clone was made.
     case cloned
-    /// The clone failed.
     case failed(PowerLossFailure)
 }
 
@@ -531,7 +527,6 @@ private final class CloneRecord: Sendable {
     /// The outcome so far.
     private let state = Mutex(CloneResult.notRun)
 
-    /// Records `result`.
     func record(_ result: CloneResult) {
         state.withLock { $0 = result }
     }

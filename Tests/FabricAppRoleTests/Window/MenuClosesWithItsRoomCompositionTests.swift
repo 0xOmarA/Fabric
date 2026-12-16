@@ -25,7 +25,6 @@ struct MenuClosesWithItsRoomCompositionTests {
         case anotherConversation
         /// The window switches to the other account.
         case anotherAccount
-        /// The window closes.
         case windowCloses
 
         var description: String {
@@ -84,7 +83,6 @@ struct MenuClosesWithItsRoomCompositionTests {
 
     /// Ways the window moves on from a card opened outside the transcript, as the message box's +.
     enum Moving: CaseIterable, CustomStringConvertible {
-        /// Another conversation shows.
         case anotherConversation
         /// The right pane shows something else.
         case rightPane

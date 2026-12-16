@@ -147,7 +147,6 @@ package struct ReauthenticationParts {
     /// The registry, which moves `softLoggedOut` to `active`.
     package let registry: AccountRegistry
 
-    /// Parts of their values.
     package init(flows: SignInFlows, authenticator: SystemWebAuthenticator, registry: AccountRegistry) {
         self.flows = flows
         self.authenticator = authenticator

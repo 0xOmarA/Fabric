@@ -70,7 +70,6 @@ struct DebtCase: Sendable, CustomTestStringConvertible {
 struct SiteCase: Sendable, CustomTestStringConvertible {
     /// What the case shows, for the test report.
     let testDescription: String
-    /// The rule.
     let rule: String
     /// Root-relative paths and their contents.
     let files: [String: String]

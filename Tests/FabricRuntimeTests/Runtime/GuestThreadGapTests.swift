@@ -105,17 +105,13 @@ struct GuestThreadScene: Sendable {
     enum MainFill: Sendable {
         /// Refused (403) until the fill ended, so the span stays the thread's to fill.
         case refused
-        /// Served.
         case served
     }
 
-    /// The world.
     let world: GuestWorld
     /// The guest's runtime after the relaunch.
     let launch: GuestLaunch
-    /// The room.
     let room: RoomId
-    /// The thread's root.
     let root: EventId
     /// Bob's replies, in the order he sent them.
     let replies: [EventId]

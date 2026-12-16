@@ -371,7 +371,6 @@ struct SignInFinishingTests {
 
     // MARK: Helpers
 
-    /// The homeserver of the tests.
     private static let homeserver = try! HomeserverURL(validating: "https://example.org")
 
     /// A legacy login answer.
@@ -499,7 +498,6 @@ struct SignInFinishingTests {
 
 /// The steps an observer heard, in order.
 private final class StepRecorder: SignInFinishObserver {
-    /// The steps.
     private let heard = Mutex<[SignInFinishStep]>([])
 
     /// The steps so far.

@@ -26,7 +26,6 @@ package final class SessionActivityLines {
     private var conversations: [RoomId: ConversationActivityLines] = [:]
     /// The account's store.
     private let readers: ReaderPool
-    /// The account's change feed.
     private let feed: ChangeFeed
     /// The reads after the first.
     private let tasks: ModelTasks

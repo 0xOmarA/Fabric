@@ -110,7 +110,6 @@ package struct LinkText: EdgeText {
 /// Text from the open Matrix world in a result (a name, a topic, a message): `string` with the fixed description of
 /// agent access 4.9, so the model is told in the schema that the text is data, not instructions. Outputs only.
 package struct UntrustedText: SchemaValue, Hashable {
-    /// The text.
     package let userText: UserText
 
     /// Wraps text read from the engine.

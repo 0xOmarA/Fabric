@@ -15,7 +15,6 @@ package struct SearchMoveRun: Sendable {
     /// What the pace reads, and how the run waits.
     let world: any SearchMoveWorld
 
-    /// A run of `move` in `world`.
     package init(move: SearchMove, world: any SearchMoveWorld) {
         self.move = move
         self.world = world

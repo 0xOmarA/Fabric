@@ -43,7 +43,6 @@ final class EndsAfterTheFirstRead: SessionWatch {
     /// The reads so far.
     private let reads = Mutex(0)
 
-    /// A session that ends as `end`.
     init(end: DeviceSessionEnd) {
         self.end = end
     }

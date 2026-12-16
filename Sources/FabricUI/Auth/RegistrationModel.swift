@@ -20,9 +20,7 @@ nonisolated package enum RegistrationFormState: Sendable, Equatable {
 
 /// Why a registration submission did not go on.
 nonisolated package enum RegistrationProblem: Sendable, Equatable {
-    /// The name field is empty.
     case nameEmpty
-    /// The password field is empty.
     case passwordEmpty
     /// The password misses these requirements of the strength rule (`PasswordStrength`); nothing was sent. A server
     /// whose own policy refuses a password that meets them answers `M_WEAK_PASSWORD`, shown as
@@ -44,7 +42,6 @@ nonisolated package enum RegistrationProblem: Sendable, Equatable {
 nonisolated package enum RegistrationField: Sendable, Equatable {
     /// The user name.
     case name
-    /// The password.
     case password
 }
 

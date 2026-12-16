@@ -80,7 +80,6 @@ struct RegistryScene {
         AccountDeparture(account: account, runner: runner, journal: journal(), session: session, time: time)
     }
 
-    /// The account's registry row.
     func row() async throws -> RegisteredAccount {
         guard case .found(let row) = try await registry.account(account) else {
             throw FixtureError.registrySetup
@@ -88,7 +87,6 @@ struct RegistryScene {
         return row
     }
 
-    /// The account's registry stage.
     func stage() async throws -> AccountStage {
         try await row().stage
     }

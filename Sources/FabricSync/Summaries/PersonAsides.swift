@@ -6,10 +6,6 @@ package import FabricStore
 /// cards and profile that name a person outside one conversation (`lookAlike`).
 ///
 /// A person's name itself is always their display name alone (`PersonName`).
-///
-/// ```swift
-/// let aside = try PersonAsides.inConversation(of: sender, in: room, own: account, snapshot: snapshot)
-/// ```
 package enum PersonAsides {
     /// Beside `user`'s name in `room`'s transcript and member list: their user ID while they are joined or invited and
     /// another member joined or invited now shows exactly their name; else their server, when it is not the account's

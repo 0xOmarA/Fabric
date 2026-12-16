@@ -218,6 +218,5 @@ private enum HomeserverTimeState: Sendable {
 private enum DeadlinesEnd: Sendable {
     /// Cancelled with the lease, or the feed ended.
     case stopped
-    /// The store failed.
     case failed(StoreFailure)
 }

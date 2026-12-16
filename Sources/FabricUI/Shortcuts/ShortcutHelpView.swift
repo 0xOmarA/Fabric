@@ -35,11 +35,9 @@ package struct ShortcutHelpView: View {
         static let firstHeadingTop: CGFloat = 24
         /// Space over every later heading.
         static let headingTop: CGFloat = 32
-        /// A heading's line.
         static let headingLine: CGFloat = 22.5
         /// Space between a heading and its rule.
         static let headingBottom: CGFloat = 4
-        /// A row title's line.
         static let titleLine: CGFloat = 22
         /// Space over and under a row's title.
         static let titlePadding: CGFloat = 12
@@ -192,7 +190,6 @@ package struct ShortcutHelpView: View {
         return shown
     }
 
-    /// The panel's rule.
     private var rule: some View {
         Rectangle().fill(contrast.colour(.shortcutRule)).frame(height: Metrics.rule)
     }

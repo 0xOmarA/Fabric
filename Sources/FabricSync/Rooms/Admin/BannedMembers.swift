@@ -98,7 +98,6 @@ package struct BannedCursor: Sendable, Hashable {
 
 /// How many banned members one page holds, from 1 to 500.
 package struct BannedPageSize: Sendable, Equatable {
-    /// The count.
     package let count: Int64
 
     /// The size of a Banned People page.
@@ -146,7 +145,6 @@ private let nextBannedPageQuery: some StoreQuery<Parameters<RoomNid, Int64, Stri
 
 /// One ban as the page queries read it.
 struct BannedMemberRow: Sendable, SQLRowDecodable {
-    /// The member as the page shows it.
     let member: BannedMember
     /// The ban's server timestamp, the page order's first key.
     let bannedAt: Int64

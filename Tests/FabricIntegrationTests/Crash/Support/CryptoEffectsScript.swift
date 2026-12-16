@@ -300,7 +300,6 @@ final class CryptoEffectsScriptSlot: Sendable {
     /// An empty slot.
     init() {}
 
-    /// Keeps `script`.
     func keep(_ script: CryptoEffectsScript) {
         self.script.withLock { $0 = script }
     }
@@ -330,9 +329,7 @@ enum CryptoEffectsScriptFailure: Error, Equatable {
 /// stimulus (`IntentEngine.runUntilQuiescent()`) and stops it, so the import between two phases never runs beside the
 /// engine's reaction to it, and every run reaches its commits in the same order.
 struct EffectsOwner: Sendable {
-    /// The pipeline owner.
     let pipeline: PipelineOwner
-    /// The account's inbox.
     let inbox: InboxWriter
     /// The importer of the inbox's commands.
     let importer: CommandImporter

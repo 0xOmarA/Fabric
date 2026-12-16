@@ -61,7 +61,6 @@ nonisolated final class EmoteAttachment: NSTextAttachment {
         }
     }
 
-    /// The emote as a value.
     var value: EmoteValue {
         EmoteValue(source: source, alt: alt, title: title)
     }
@@ -71,7 +70,6 @@ nonisolated final class EmoteAttachment: NSTextAttachment {
 nonisolated struct EmoteValue: Sendable, Hashable {
     /// The image's `mxc` URI.
     let source: MxcUri
-    /// The alt text.
     let alt: String
     /// The shortcode, when known.
     let title: String?

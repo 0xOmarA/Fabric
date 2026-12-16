@@ -23,7 +23,6 @@ package struct WriteContextSource: Sendable {
     /// test's manual clock stamps its transactions (backbone 3.7: no real time outside the clock).
     package static let withoutAttention = WriteContextSource(origin: .attentionless)
 
-    /// A source of `origin`.
     private init(origin: WriteContextOrigin) {
         self.origin = origin
     }

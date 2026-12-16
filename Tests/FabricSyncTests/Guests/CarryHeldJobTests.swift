@@ -75,7 +75,6 @@ struct HeldGuestStore {
     /// The store's account key.
     var key: AccountKey { harness.fixture.schema.store.account }
 
-    /// A guest store holding `rooms`.
     static func make(rooms: [RoomId]) async throws -> HeldGuestStore {
         let harness = try await MarkerHarness.make(room: rooms[0], others: Array(rooms.dropFirst()), publication: .heldLocally)
         for (index, room) in rooms.enumerated() {
@@ -170,12 +169,10 @@ enum CarryTargetError: Error {
 final class ScriptedHeldSources: HeldValueSources {
     /// The one source.
     let sources: [AccountKey]
-    /// Its readers.
     private let readers: ReaderPool
     /// Whether its owner may still commit.
     private let ownerMayCommit: Mutex<Bool>
 
-    /// Sources over `source`'s `readers`.
     init(source: AccountKey, readers: ReaderPool, ownerMayCommit: Bool) {
         sources = [source]
         self.readers = readers
@@ -220,14 +217,12 @@ private enum CarryProbe: StoreQuery {
     /// One text column.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .intentKinds: "SELECT kind FROM intent ORDER BY created_commit, rowid"
         case .pendingEdits: "SELECT CAST(doc_key AS TEXT) FROM shared_document_pending"
         }
     }
-    /// The module of the table.
     var module: SchemaModuleID {
         switch self {
         case .intentKinds: WorkModule.id

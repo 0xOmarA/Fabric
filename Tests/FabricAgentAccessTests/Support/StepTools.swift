@@ -14,11 +14,9 @@ import FabricWork
 enum ConfirmProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// A label, which changes the argument digest.
         let label: NameText
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:label:), .account(\.account), Field("label", \.label, doc: "A label.", rule: .length(1...16)))
     }
 
@@ -60,12 +58,10 @@ enum ConfirmProbeTwin: CommandTool {
     static let actionClass = ActionClass.converse
     static let effect = ToolEffect.command(.adds)
 
-    /// The confirm probe's plan.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         try await ConfirmProbe.plan(input, context)
     }
 
-    /// The confirm probe's outcome.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
         try await ConfirmProbe.outcome(of: operation, context)
     }
@@ -86,13 +82,11 @@ enum StepPayload: String, SchemaEnum, Hashable {
 enum StepProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// The payload behind the step.
         let payload: StepPayload
         /// A label, which changes the argument digest.
         let label: NameText
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:payload:label:), .account(\.account), Field("payload", \.payload, doc: "The payload behind the step."),
             Field("label", \.label, doc: "A label.", rule: .length(1...16)))
@@ -150,12 +144,10 @@ enum StepProbeTwin: CommandTool {
     static let alsoActsIn: Set<ActionClass> = [.moderation, .security]
     static let effect = ToolEffect.command(.adds)
 
-    /// The step probe's plan.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         try await StepProbe.plan(input, context)
     }
 
-    /// The step probe's outcome.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
         try await StepProbe.outcome(of: operation, context)
     }
@@ -166,7 +158,6 @@ struct ConsentedProbe: RegisteredCommandPayload {
     /// `test.consented`.
     static let kind = CommandKindID("test.consented")
 
-    /// A label.
     let label: String
 
     /// A probe labelled `label`.
@@ -202,7 +193,6 @@ struct ConsentedProbe: RegisteredCommandPayload {
     /// Never cancelled after import.
     static let cancelRule = CancelRule.beforeImportOnly
 
-    /// The probe's success.
     typealias Success = ProbeSuccess
 
     /// Follows the intent.
@@ -233,13 +223,10 @@ struct ConsentedProbe: RegisteredCommandPayload {
 enum UploadProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The file.
         let file: FileInput
         /// Whether the plan takes the staged file.
         let take: Bool
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:file:take:), .account(\.account), Field("file", \.file, doc: "The file."),
             Field("take", \.take, doc: "Whether the plan takes the file."))
@@ -273,11 +260,8 @@ enum UploadProbe: CommandTool {
 enum MembershipUpload: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The file.
         let file: FileInput
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:file:), .account(\.account), Field("file", \.file, doc: "The file."))
     }
 
@@ -357,11 +341,9 @@ extension CallOutcome {
 enum FirstContactProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// A label, which changes the argument digest.
         let label: NameText
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:label:), .account(\.account), Field("label", \.label, doc: "A label.", rule: .length(1...16)))
     }
 

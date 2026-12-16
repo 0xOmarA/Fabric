@@ -132,13 +132,11 @@ private struct NoticeWorld {
     let store: AgentStatusStore
     /// The notices posted.
     let notices: RecordedNotices
-    /// The sink.
     let sink: NoticedRequests
 }
 
 /// The notices posted, in order.
 final class RecordedNotices: AgentAccessNotices {
-    /// The notices.
     private let notices = Mutex<[AgentAccessNotice]>([])
 
     /// Records `notice`.
@@ -146,7 +144,6 @@ final class RecordedNotices: AgentAccessNotices {
         notices.withLock { $0.append(notice) }
     }
 
-    /// The notices posted.
     var posted: [AgentAccessNotice] {
         notices.withLock { $0 }
     }

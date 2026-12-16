@@ -101,10 +101,8 @@ package enum SearchFileGenerations {
 package struct SearchFileIdentity: Sendable, Equatable {
     /// The key generation.
     package let generation: UInt32
-    /// The salt.
     package let salt: SearchFileSalt
 
-    /// An identity from its parts.
     package init(generation: UInt32, salt: SearchFileSalt) {
         self.generation = generation
         self.salt = salt

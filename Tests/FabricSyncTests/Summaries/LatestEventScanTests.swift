@@ -92,7 +92,6 @@ struct LatestEventScanTests {
 private struct ScanRoom {
     /// The store.
     let fixture: SummaryFixture
-    /// The room.
     let room: RoomId
 }
 

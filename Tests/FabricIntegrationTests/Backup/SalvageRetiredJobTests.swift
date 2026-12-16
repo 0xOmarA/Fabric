@@ -160,13 +160,10 @@ struct SalvageJobRig: Sendable {
 
     /// The retired store.
     let source: E2EEStore
-    /// Its device.
     let sourceDevice: OwnDevice
     /// Its device's keys, the creator of every planted session.
     let keys: DeviceKeyPair
-    /// The new store.
     let target: E2EEStore
-    /// The new device.
     let own: OwnDevice
     /// The retired store as the job reads it.
     let sources: ScriptedSalvageSources
@@ -252,7 +249,6 @@ struct SalvageJobRig: Sendable {
 
 /// What the new store holds after a salvage.
 struct SalvageJobReading: Sendable {
-    /// The salvage's progress.
     let progress: SalvageProgress
     /// Its inbound session IDs, sorted.
     let sessions: [String]
@@ -289,7 +285,6 @@ private let salvagedSessionsQuery: some StoreQuery<NoBindings, SalvagedSessionRo
 final class ScriptedSalvageSources: RetiredSalvageSources {
     /// The one source.
     let sources: [SalvageSource]
-    /// Its readers.
     private let readers: ReaderPool
     /// Whether its previous owner holds the lock.
     private let held = Mutex(false)

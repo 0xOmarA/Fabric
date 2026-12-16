@@ -17,9 +17,7 @@ import Foundation
 /// when the scenario's work went idle (no tracked task busy, no request out) without making it, naming what the
 /// clocks held, instead of hanging until the runner's watchdog.
 struct HeldRoomRun: Sendable {
-    /// The runtime.
     let runtime: ProcessRuntime
-    /// The task running it.
     let running: Task<Void, Never>
     /// The device's owning runtime.
     let owner: AccountRuntime
@@ -83,10 +81,8 @@ struct HeldRoomRun: Sendable {
 struct HeldView: Sendable, Equatable {
     /// Each room's hold.
     let holds: [RoomId: RoomHold]
-    /// The listed rooms with their standing.
     let listed: [RoomId: RoomListStanding]
 
-    /// The view of `rooms` in `snapshot` for `account`.
     static func read(_ rooms: [RoomId], account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> HeldView {
         var holds: [RoomId: RoomHold] = [:]
         for room in rooms {
@@ -155,7 +151,6 @@ struct StreamStanding: Sendable, Equatable, SQLRowDecodable {
     /// `sync_position.continuity_epoch`.
     let epoch: Int64
 
-    /// A standing from its parts.
     init(phase: Int64, epoch: Int64) {
         self.phase = phase
         self.epoch = epoch
@@ -180,7 +175,6 @@ private let filterDigestOverwrite: some StoreStatement<NoBindings> = SyncModule.
 
 /// One listed room with its standing.
 struct HeldListRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomId
     /// Member or held.
     let standing: RoomListStanding

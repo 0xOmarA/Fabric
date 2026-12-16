@@ -333,7 +333,6 @@ struct MainMenuTests {
 /// Window facts that answer from a table; items it does not name show.
 @MainActor
 final class FixedFacts: MenuBarFacts {
-    /// The answers.
     var answers: [MenuBarItem: MenuItemAppearance] = [:]
 
     /// How often the window facts were requested.

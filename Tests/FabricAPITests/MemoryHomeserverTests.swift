@@ -864,7 +864,6 @@ struct MemoryHomeserverTests {
 
     /// The versions path.
     private static let versionsPath = "/_matrix/client/versions"
-    /// The sync path.
     private static let syncPath = "/_matrix/client/v3/sync"
     /// A versions request.
     private static let versions = ServerRequest(.get, versionsPath)
@@ -904,7 +903,6 @@ struct MemoryHomeserverTests {
 
 /// What a server's stimulus observer heard: the parked requests at each stimulus, in order.
 private final class StimulusJournal: Sendable {
-    /// The counts.
     private let counts = Mutex<[Int]>([])
 
     /// An empty journal.
@@ -923,7 +921,6 @@ private final class StimulusJournal: Sendable {
 
 /// What ends a dead caller's parked request after the server closed its connections.
 enum LaterEnd: String, Sendable, CaseIterable, RawValueTestArgument {
-    /// The test answers it.
     case answer
     /// The dead caller's task is cancelled and withdraws it.
     case withdrawal

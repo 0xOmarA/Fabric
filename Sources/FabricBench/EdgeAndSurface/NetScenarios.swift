@@ -7,7 +7,6 @@ internal import Foundation
 /// The FabricNet scenario of ES-B10 (`net.coordinator`): the coordinator's own cost per request, admission
 /// and classification included, over a transport that answers at once (ES 1.10).
 package enum NetScenarios {
-    /// The scenario.
     package static func all() throws(BenchCatalogError) -> [any BenchScenario] {
         [try NetCoordinatorOverhead()]
     }
@@ -92,7 +91,6 @@ private struct BenchHandle: TransportHandle {
 
 /// The bench account's homeserver.
 private struct BenchAccounts: AccountEndpoints {
-    /// The homeserver.
     let homeserver: HomeserverURL
 
     /// Every account lives there.

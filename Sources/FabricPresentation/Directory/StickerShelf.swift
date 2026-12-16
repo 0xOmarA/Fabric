@@ -4,12 +4,10 @@ package import FabricSync
 
 /// One sticker the picker offers: an image of a pack that offers stickers (`image_packs.md`, "usage").
 nonisolated package struct StickerChoice: Sendable, Equatable {
-    /// The pack the image is in.
     package let pack: ImagePackID
     /// The image, sent as it is (`StickerContent(packImage:)`).
     package let image: ImagePackImage
 
-    /// A choice of `image` in `pack`.
     package init(pack: ImagePackID, image: ImagePackImage) {
         self.pack = pack
         self.image = image
@@ -30,7 +28,6 @@ nonisolated package struct StickerChoice: Sendable, Equatable {
 /// Names one sticker across launches: its pack and its shortcode, never its image, so a sticker whose pack changed is
 /// shown as the pack now holds it, and one whose pack or image went is not shown.
 nonisolated package struct StickerKey: Sendable, Hashable {
-    /// The pack.
     package let pack: ImagePackID
     /// The image's shortcode in the pack.
     package let shortcode: String
@@ -67,7 +64,6 @@ nonisolated package struct StickerShelf: Sendable, Equatable {
         packs = available.filter { $0.offers(.sticker) && !$0.images.isEmpty }
     }
 
-    /// The stickers of `pack`.
     package func stickers(of pack: ImagePack) -> [StickerChoice] {
         pack.images.map { StickerChoice(pack: pack.id, image: $0) }
     }

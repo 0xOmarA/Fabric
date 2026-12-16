@@ -56,7 +56,6 @@ extension RegisteredCommandPayload {
 
 /// A preview read back from an intent.
 package enum PreviewLookup: Sendable, Hashable {
-    /// The command's preview.
     case preview(CommandPreview)
     /// The intent's payload does not carry what the preview shows (a kind whose intent rewrote it).
     case unavailable
@@ -80,7 +79,6 @@ package enum FailureMeaning: Sendable, Hashable {
 
 /// What a kind's own data says about an imported command whose intent row is gone, or whose succeeded row is kept.
 package enum FinishedReading<Success: KindSuccess>: Sendable {
-    /// It succeeded with this value.
     case succeeded(Success)
     /// The request was made, but the kind's data does not show its effect yet (a membership the next sync confirms, a
     /// dependent send still on its way): the operation still runs.
@@ -124,7 +122,6 @@ package enum SubmissionRule: Sendable, Hashable {
 
 /// Whether a kind's allowed step is submitted by the app (agent access 4.7).
 package enum ConsentRule: Sendable, Hashable {
-    /// The agent submits it.
     case agentSubmits
     /// The app's `StepConsentSubmitter` submits it (a destructive change needing the user's consent).
     case needsConsent
@@ -137,7 +134,6 @@ package struct RegisteredWait: Sendable, Hashable {
     /// What ends the wait by itself.
     package let bound: String
 
-    /// A wait from its parts.
     package init(reason: WaitReasonName, bound: String) {
         self.reason = reason
         self.bound = bound
@@ -159,7 +155,6 @@ package struct CommandPreview: Sendable, Hashable {
     /// Fabric's line for a value whose class needs a Fabric-side step.
     package let stepLine: StepLine
 
-    /// A preview from its parts.
     package init(rows: [PreviewRow], stepLine: StepLine) {
         self.rows = rows
         self.stepLine = stepLine
@@ -173,7 +168,6 @@ package struct PreviewRow: Sendable, Hashable {
     /// The value.
     package let value: PreviewValue
 
-    /// A row from its parts.
     package init(label: String, value: PreviewValue) {
         self.label = label
         self.value = value
@@ -183,9 +177,7 @@ package struct PreviewRow: Sendable, Hashable {
 /// A preview row's value: identifiers and Fabric constants only, so a preview never carries text the agent wrote
 /// except through the command's own content, which the sheet draws.
 package enum PreviewValue: Sendable, Hashable {
-    /// A conversation.
     case conversation(RoomId)
-    /// A person.
     case person(UserId)
     /// A Fabric constant ("Join", "Remove from the conversation").
     case fabric(String)

@@ -46,7 +46,6 @@ extension ProbeInvocation {
     /// FabricPlatform's `ApplicationLauncher` writes, so both backends' launches parse alike.
     static let activationOption = ActivationArgument.option
 
-    /// The probe name of the glass probe shell.
     static let glassShellName = "glass-shell"
 
     /// Combines the role chosen by `LaunchRole.select` with the probe's own arguments. Ignores `arguments[0]`.

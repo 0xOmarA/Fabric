@@ -5,10 +5,6 @@ internal import AppKit
 /// button. Its ink is 17 x 17 pt of 1.5 pt strokes with round ends and joins: a bell whose straight sides rise into a
 /// dome with a narrow round top and flare at the foot into a rim, the rim open over a round clapper, and a short arc
 /// 1.5 pt clear of each shoulder.
-///
-/// ```swift
-/// bell.image = SlackGlyph.ringingBell.image(label: "")
-/// ```
 nonisolated extension SlackGlyph {
     /// The ringing bell's ink.
     static let ringingBellSize = CGSize(width: 17, height: 17)

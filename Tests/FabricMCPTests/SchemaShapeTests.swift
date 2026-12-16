@@ -7,7 +7,6 @@ import Testing
 
 /// A test-only text wrapper: free text crosses the edge only as a wrapper type, never as `String`.
 struct SampleText: SchemaText, Hashable {
-    /// The text.
     let value: String
 
     /// The length in Unicode scalars.
@@ -45,12 +44,10 @@ enum SampleMode: String, SchemaEnum {
 
 /// A nested object.
 struct SampleRow: SchemaObject, Hashable {
-    /// A level.
     let level: Int64
     /// A name.
     let label: SampleText
 
-    /// The shape.
     static let shape = ObjectShape(
         SampleRow.init, Field("level", \.level, doc: "A level.", rule: .range(0...100)),
         Field("label", \.label, doc: "A label.", rule: .length(1...8)))
@@ -62,13 +59,10 @@ struct SampleInput: SchemaObject, Hashable {
     let first: Int64
     /// Second integer of the same type, so a swapped `make` is only caught by the round trip.
     let second: Int64
-    /// A flag.
     let flag: Bool
     /// An optional limit.
     let limit: Int64?
-    /// Modes.
     let modes: [SampleMode]
-    /// Rows.
     let rows: [SampleRow]
     /// A defaulted mode.
     let mode: SampleMode

@@ -12,10 +12,6 @@ internal import Foundation
 /// Snapshots fetched outside the stream are applied with `SnapshotProtection.streamWins`, so a key the stream
 /// wrote after the snapshot's request keeps the stream's value (DC 6.5). Deletion happens only in
 /// `deleteAbsent`, which only complete snapshots call (C49).
-///
-/// ```swift
-/// let outcome = try RoomStateWriter.write(item, as: .streamDelta, context: context, in: &txn)
-/// ```
 package enum RoomStateWriter {
     /// Writes one state key.
     package static func write(_ item: StateItem, as source: StateSource, context: StateWriteContext, in txn: inout WriteTransaction)

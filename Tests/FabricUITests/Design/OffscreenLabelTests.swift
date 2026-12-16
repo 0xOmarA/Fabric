@@ -68,12 +68,10 @@ struct OffscreenLabelTests {
 /// A borderless window, never shown, holding an opaque sheet in `cardBackground`, for label probes.
 @MainActor
 struct LabelProbe {
-    /// The window.
     let window: NSWindow
     /// The sheet, the window's content view.
     let sheet: CardSheet
 
-    /// A probe of `size` in `appearance`.
     init(appearance: DesignAppearance, size: CGSize) {
         sheet = CardSheet(frame: CGRect(origin: .zero, size: size))
         window = NSWindow(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
@@ -89,7 +87,6 @@ struct LabelProbe {
         return sheet
     }
 
-    /// Closes the window.
     func close() {
         window.contentView = nil
         window.close()

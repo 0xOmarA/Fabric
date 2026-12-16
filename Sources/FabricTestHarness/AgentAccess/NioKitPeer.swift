@@ -101,7 +101,6 @@ package struct ReceivedToDevice: Sendable, Equatable {
     /// Its content as JSON text.
     package let content: String
 
-    /// A received message from its parts.
     package init(type: String, sender: String, senderDevice: String?, encrypted: Bool, content: String) {
         self.type = type
         self.sender = sender
@@ -113,15 +112,12 @@ package struct ReceivedToDevice: Sendable, Equatable {
 
 /// One room event as a nio peer reads it.
 package struct NioRoomEvent: Sendable {
-    /// Its event ID.
     package let eventID: String?
     /// Its type (the decrypted one where nio decrypted it).
     package let type: String
     /// Whether it has a `state_key`.
     package let isState: Bool
-    /// Its content.
     package let content: JSONView?
-    /// Whether nio decrypted it.
     package let decrypted: Bool
 }
 

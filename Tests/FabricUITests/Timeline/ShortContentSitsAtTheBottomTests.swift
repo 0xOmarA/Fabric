@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ShortContentSitsAtTheBottomTests {
-    /// The room.
     static let room = try! RoomId("!short:example.org")
 
     /// A conversation of three messages: the last one's bottom is the pane's bottom, and the first one starts well

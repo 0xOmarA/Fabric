@@ -66,7 +66,6 @@ package final class FilePreviewTile: FileEntryCard {
     private let placePlay: @MainActor (CGRect) -> Void
     /// Resolves the normal fill, foreground and all three outline roles.
     private let colours: (NSAppearance) -> (fill: NSColor, placeholder: NSColor, edge: NSColor, selected: NSColor, focused: NSColor)
-    /// Whether the tile is selected.
     private var selected = false
     /// Whether the grid holds focus.
     private var focused = false

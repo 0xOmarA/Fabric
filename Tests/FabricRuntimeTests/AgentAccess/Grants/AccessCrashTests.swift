@@ -354,10 +354,8 @@ private struct ForgetWrites: CrashScenario {
 
 /// The anchor in one file under the root, replaced atomically; each write reaches the named point after it.
 private struct FileAnchor: GrantAnchorWriting {
-    /// The file.
     let url: URL
 
-    /// The contents.
     func contents() async throws(GrantAnchorFailure) -> GrantAnchorContents {
         guard let data = try? Data(contentsOf: url) else {
             return .missing
@@ -365,14 +363,12 @@ private struct FileAnchor: GrantAnchorWriting {
         return GrantAnchorCodec.decode(Array(data))
     }
 
-    /// Stages.
     func stage(_ next: AccessMAC, for account: AccountKey) async throws(GrantAnchorFailure) {
         var entries = await entries()
         entries[account] = GrantAnchorEntry(current: entries[account]?.current, next: next)
         try write(entries)
     }
 
-    /// Promotes.
     func promote(_ account: AccountKey) async throws(GrantAnchorFailure) {
         var entries = await entries()
         guard let next = entries[account]?.next else {
@@ -382,14 +378,12 @@ private struct FileAnchor: GrantAnchorWriting {
         try write(entries)
     }
 
-    /// Removes.
     func remove(_ account: AccountKey) async throws(GrantAnchorFailure) {
         var entries = await entries()
         entries[account] = nil
         try write(entries)
     }
 
-    /// Deletes.
     func deleteAll() async throws(GrantAnchorFailure) {
         try? FileManager.default.removeItem(at: url)
     }
@@ -476,7 +470,6 @@ private struct StoreObservation: Sendable {
     let conversationsBefore: Int64
     /// Whether it was applied after.
     let appliedAfter: Bool
-    /// Rows after.
     let rowsAfter: Int
 }
 
@@ -484,9 +477,7 @@ private struct StoreObservation: Sendable {
 /// counts a read, lists a call, deletes the rows of the departed bob as an agent start does, then applies Forget All
 /// Apps; the recovery reads, then retries the forget.
 private struct AgentStoreWrites: CrashScenario {
-    /// The forget request's id.
     static let forgetID = try! ControlRequestID(bytes: Array(repeating: 8, count: 16))
-    /// The request's fields.
     static let fields = AccessRequestFields(
         identity: GrantWorld.claude, teamName: nil, declaredName: nil, code: RequestCode("K7Q-42F")!, activationHash: Array(repeating: 9, count: 32))
     /// A homeserver instant.
@@ -619,7 +610,6 @@ private struct QuotaAndCountObservation: Sendable {
 private struct QuotaAndCountWrites: CrashScenario {
     /// A homeserver instant.
     static let noon = ServerInstant(milliseconds: 20_000 * 86_400_000 + 43_200_000)
-    /// The refused client.
     static let refused = GrantWorld.script.key
     /// The bytes the upload charges.
     static let uploadAfter: Int64 = 4_096

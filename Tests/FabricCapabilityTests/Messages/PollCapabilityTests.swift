@@ -20,7 +20,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PollCapabilityTests {
-    /// The poll's answers.
     static let answers = ["tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday"]
 
     /// The unstable start Alice's account sends (Fabric cannot create one yet): disclosed, one choice.

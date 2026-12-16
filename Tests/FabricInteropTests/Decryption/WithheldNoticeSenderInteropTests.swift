@@ -142,15 +142,12 @@ private final class WithheldWorld: Sendable {
     let device: DecryptionDevice
     /// Bob's device, connected over Olm.
     let bob: OlmKeySender
-    /// Bob.
     let bobUser: UserId
     /// Another member.
     let mallory: UserId
     /// Bob's room session.
     let group: VodozemacGroup
-    /// The room.
     let room: RoomId
-    /// The oracle.
     let oracle: Vodozemac
     /// Every message stored so far, in order.
     private let stored = Mutex<[EncryptedEventRef]>([])
@@ -160,7 +157,6 @@ private final class WithheldWorld: Sendable {
         stored.withLock { $0 }
     }
 
-    /// A world from its parts.
     private init(device: DecryptionDevice, bob: OlmKeySender, bobUser: UserId, group: VodozemacGroup, room: RoomId, oracle: Vodozemac) throws {
         self.device = device
         self.bob = bob
@@ -171,7 +167,6 @@ private final class WithheldWorld: Sendable {
         self.oracle = oracle
     }
 
-    /// A new world.
     static func make(_ oracle: Vodozemac) async throws -> WithheldWorld {
         let device = try await DecryptionDevice.create()
         let bobUser = try UserId("@bob:fabric.test")

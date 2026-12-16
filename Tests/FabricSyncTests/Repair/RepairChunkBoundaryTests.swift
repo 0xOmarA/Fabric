@@ -105,7 +105,6 @@ private struct SnapshotRepairTrace: Equatable {
     let steps: [RepairStep]
     /// The store's state keys after each `applyState` chunk.
     let keysAfterEachChunk: [Int64]
-    /// Whether the repair succeeded.
     let succeeded: Bool
 }
 

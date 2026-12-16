@@ -86,12 +86,10 @@ enum RoomStateCase: String, CaseIterable, Sendable {
     case unknown
     /// Confirmed unencrypted.
     case unencrypted
-    /// Megolm.
     case megolm
     /// An algorithm Fabric does not implement.
     case unsupported
 
-    /// The room fact.
     var fact: RoomEncryptionFact {
         switch self {
         case .unknown: .unknown
@@ -122,9 +120,7 @@ enum RoomStateCase: String, CaseIterable, Sendable {
 
 /// A room in one of the four encryption states.
 struct StateRoom: Sendable {
-    /// The state.
     let state: RoomStateCase
-    /// The room.
     let room: RoomId
 }
 
@@ -210,7 +206,6 @@ extension CommitSeq {
 
 /// One plaintext to-device message as the tests compare it.
 struct PlaintextTarget: Sendable, Equatable {
-    /// The user.
     let user: UserId
     /// The device ID or `*`.
     let target: String

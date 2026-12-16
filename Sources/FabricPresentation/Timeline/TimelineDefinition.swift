@@ -157,7 +157,6 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
 
 /// What a timeline view asks for.
 nonisolated package struct TimelineParameters: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The main timeline or a thread.
     package let thread: ThreadSelection

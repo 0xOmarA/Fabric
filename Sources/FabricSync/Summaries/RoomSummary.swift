@@ -45,10 +45,8 @@ package struct RoomSummary: Projection {
     package static let inputs: Set<InputKind> = [
         .roomState, .membership, .timeline, .decryption, .relations, .redactions, .outgoing, .accountData, .health,
     ]
-    /// Room summaries.
     package static let output = InputKind.summary
 
-    /// The account's user.
     private let ownUser: UserId
     /// The latest-event pointer with its candidacy reads.
     private let pointer: LatestEventPointer
@@ -237,7 +235,6 @@ extension RoomSummary: ChunkedRoomRebuild {
 /// Where a chunked rebuild of a room's summary stands: the last member whose name is written, persisted in
 /// the repair's payload as the member's integer.
 package struct SummaryRebuildCursor: Sendable, Hashable, JSONCodable {
-    /// The member.
     let lastMember: UserNid
 
     /// A cursor after `lastMember`.

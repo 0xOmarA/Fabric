@@ -28,7 +28,6 @@ final class PinsFixture: Sendable {
     let schema: SchemaFixture
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// Decrypted payloads the plaintext source serves.
     let plaintexts: TestPlaintexts
@@ -211,13 +210,11 @@ final class PinnedEventServer: RequestSender {
     enum Answer: Sendable {
         /// 200 with this event JSON.
         case event(String)
-        /// This failure.
         case failure(NetworkFailure)
     }
 
     /// The instant answers are received at, on the fixture's clock.
     private let receivedAt: ContinuousClock.Instant
-    /// The answers by event ID.
     private let answers = Mutex<[String: Answer]>([:])
     /// The targets read.
     private let recorded = Mutex<[String]>([])

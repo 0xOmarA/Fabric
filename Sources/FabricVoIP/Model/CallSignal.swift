@@ -148,7 +148,6 @@ package enum CallSignalKind: Sendable, Equatable {
 
 /// The parts of an invite the projection and the sessions read.
 package struct InviteSignal: Sendable, Equatable {
-    /// The offer.
     package let offer: SignallingPayload<SessionDescription>
     /// The declared lifetime, never negative.
     package let lifetime: Duration
@@ -159,7 +158,6 @@ package struct InviteSignal: Sendable, Equatable {
     /// The caller's streams (`sdp_stream_metadata` absent means a single stream).
     package let streams: RemoteStreamDescription
 
-    /// An invite.
     package init(
         offer: SignallingPayload<SessionDescription>, lifetime: Duration, target: InviteTarget, media: CallMedia,
         streams: RemoteStreamDescription
@@ -191,13 +189,11 @@ package struct NegotiateSignal: Sendable, Equatable {
 
 /// The parts of an answer the sessions read.
 package struct AnswerSignal: Sendable, Equatable {
-    /// The answer.
     package let answer: SignallingPayload<SessionDescription>
     /// The answerer's streams; absent metadata fixes the single-stream rule for the whole call once this answer
     /// is selected.
     package let streams: RemoteStreamDescription
 
-    /// An answer.
     package init(answer: SignallingPayload<SessionDescription>, streams: RemoteStreamDescription) {
         self.answer = answer
         self.streams = streams

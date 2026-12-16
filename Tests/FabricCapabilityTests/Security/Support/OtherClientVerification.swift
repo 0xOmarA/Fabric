@@ -15,7 +15,6 @@ import Foundation
 final class OtherClientVerification {
     /// The peer playing the other client.
     let peer: SecurityPeer
-    /// The Mac's device.
     let mac: DeviceId
     /// The flow's transaction, once known.
     private(set) var txn = ""
@@ -39,7 +38,6 @@ final class OtherClientVerification {
 
     /// Which side sent something.
     enum Side: Sendable {
-        /// This Mac.
         case mac
         /// The other client.
         case peer

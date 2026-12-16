@@ -80,7 +80,6 @@ struct RoomCapabilitiesModelTests {
 
 /// The number of change notifications an observation delivered.
 final class NotificationCount: Sendable {
-    /// The count.
     private let stored = Mutex(0)
 
     /// No notifications yet.
@@ -106,7 +105,6 @@ enum PowerLevelsState {
             in: room)
     }
 
-    /// A topic.
     static func topic(_ topic: String, in room: RoomId) throws -> Decoded<TimelineEvent> {
         try PresentationStore.event(
             #"{"event_id":"$topic-\#(topic)","type":"m.room.topic","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000001,"content":{"topic":"\#(topic)"}}"#,

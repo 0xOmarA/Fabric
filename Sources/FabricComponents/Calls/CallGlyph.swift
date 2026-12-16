@@ -5,10 +5,6 @@ package import AppKit
 /// docked bar's pop-out with its hatched back square. Slack's outlined headphones are `SlackGlyph.headphones`, drawn at
 /// each surface's width by `SlackGlyph.image(width:label:)`. Each is a template image exactly its ink's size, so a view
 /// that centres it centres the ink and its tint colours it.
-///
-/// ```swift
-/// button.image = CallGlyph.size(.collapse, label: "Show Small Window")
-/// ```
 @MainActor
 package enum CallGlyph {
     /// Which way the size button's wedges point.

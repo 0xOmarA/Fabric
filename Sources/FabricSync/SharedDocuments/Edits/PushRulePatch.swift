@@ -4,12 +4,10 @@ package import FabricWork
 /// One push rule of the user's global ruleset, the document of the per-rule endpoints
 /// (`/pushrules/global/{kind}/{ruleId}`, DC 13.1).
 package struct PushRuleTarget: Sendable, Hashable, JSONCodable {
-    /// The rule's kind.
     package let kind: SharedDocumentKey.RuleKind
     /// The rule's identifier.
     package let rule: SharedDocumentKey.RuleID
 
-    /// A target from its parts.
     package init(kind: SharedDocumentKey.RuleKind, rule: SharedDocumentKey.RuleID) {
         self.kind = kind
         self.rule = rule
@@ -93,14 +91,12 @@ package enum PushRuleState: String, Sendable, Hashable {
 /// conditions of override and underride rules or the pattern of content rules, kept as JSON so unknown
 /// actions and condition kinds survive.
 package struct PushRuleBody: Sendable, Hashable, JSONCodable {
-    /// The actions.
     package let actions: [JSONValue]
     /// The conditions, absent for room, sender and content rules.
     package let conditions: [JSONValue]?
     /// The glob of a content rule.
     package let pattern: String?
 
-    /// A body from its parts.
     package init(actions: [JSONValue], conditions: [JSONValue]?, pattern: String?) {
         self.actions = actions
         self.conditions = conditions
@@ -121,7 +117,6 @@ package struct PushRuleBody: Sendable, Hashable, JSONCodable {
         .object(requestObject)
     }
 
-    /// The request body as an object.
     var requestObject: JSONObject {
         JSONObject(
             members: [

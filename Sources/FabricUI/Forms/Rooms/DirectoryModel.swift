@@ -7,7 +7,6 @@ internal import Foundation
 
 /// One room of a server's public directory.
 nonisolated package struct PublicRoomSummary: Sendable, Equatable {
-    /// The room.
     package let id: RoomId
     /// Its name, when it has one.
     package let name: UserText?
@@ -64,7 +63,6 @@ nonisolated package struct DirectoryQuery: Sendable, Equatable {
     /// The server whose directory is searched; the user's own homeserver when `nil`.
     package let server: ServerName?
 
-    /// A query of its parts.
     package init(text: String, server: ServerName?) {
         self.text = text
         self.server = server
@@ -73,12 +71,10 @@ nonisolated package struct DirectoryQuery: Sendable, Equatable {
 
 /// One page of results.
 nonisolated package struct DirectoryPage: Sendable, Equatable {
-    /// The rooms of the page.
     package let rooms: [PublicRoomSummary]
     /// The token of the next page, absent on the last page.
     package let nextBatch: String?
 
-    /// A page of its parts.
     package init(rooms: [PublicRoomSummary], nextBatch: String?) {
         self.rooms = rooms
         self.nextBatch = nextBatch
@@ -115,7 +111,6 @@ nonisolated package enum DirectoryJoinAnswer: Sendable, Equatable {
     case needsInvitation
 }
 
-/// The answer to a join.
 nonisolated package enum JoinAnswer: Sendable, Equatable {
     /// The user is in the room.
     case joined
@@ -204,7 +199,6 @@ nonisolated package struct DirectoryListingRetry: Sendable, Equatable {
 
 /// What a directory row offers for its room (DESIGN 3.16 "Join rule per row"), the fact the row's button follows.
 nonisolated package enum DirectoryOffer: Sendable, Equatable {
-    /// Join.
     case join
     /// Ask to Join (a knock).
     case askToJoin
@@ -265,7 +259,6 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     /// How long a request may take before the form says so.
     package static let limit = Duration.seconds(30)
 
-    /// The directory.
     private let directory: any RoomDirectorySearching
     /// What the account may do: a guest lists the directory but cannot search it with terms (ES 1.4.7).
     private let capabilities: LiveCapabilities

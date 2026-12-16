@@ -588,7 +588,6 @@ struct ActivityTests {
 
 /// One buffering policy's expected yields and kept elements for the inputs 1, 2, 3.
 struct BufferingCase: Sendable, CustomTestStringConvertible {
-    /// The policy.
     let policy: TrackedStreamBuffering
     /// What each `yield` returns.
     let yields: [TrackedStreamYield<Int>]
@@ -612,7 +611,6 @@ final class TimeRecorder<Value: Sendable>: Sendable {
     /// The value.
     private let state: Mutex<Value>
 
-    /// A recorder holding `initial`.
     init(_ initial: Value) {
         state = Mutex(initial)
     }
@@ -622,7 +620,6 @@ final class TimeRecorder<Value: Sendable>: Sendable {
         state.withLock { $0 }
     }
 
-    /// Changes the value.
     func update(_ change: (inout Value) -> Void) {
         state.withLock { change(&$0) }
     }

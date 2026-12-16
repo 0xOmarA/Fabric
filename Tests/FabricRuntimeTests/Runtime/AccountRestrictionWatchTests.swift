@@ -22,7 +22,6 @@ struct AccountRestrictionWatchTests {
     static let refusedRoom = try! RoomId("!refused:fabric.test")
     /// The room the server's administrators talk to the suspended user in, where sends go through.
     static let adminRoom = try! RoomId("!admins:fabric.test")
-    /// The text message event type.
     static let message = try! EventType("m.room.message")
 
     /// A send refused with `M_USER_SUSPENDED` (nothing parks here, as with a request no intent made) leaves the account
@@ -150,7 +149,6 @@ struct AccountRestrictionWatchTests {
 private struct SenderRig {
     /// The watched account.
     let account: AccountKey
-    /// The scripted coordinator.
     let base: ScriptedCoordinator
     /// The watch under test.
     let watch: AccountRestrictionWatch
@@ -169,7 +167,6 @@ private struct SenderRig {
             limits: ResourceLimitWatch(account: account))
     }
 
-    /// Sends `endpoint` as the account.
     func send<E: Endpoint>(_ endpoint: E) async throws(NetworkFailure) -> E.Response {
         try await sender.send(endpoint, scope: .account(account), options: SendOptions(trace: .random())).value
     }
@@ -246,6 +243,5 @@ private final class ScriptedCoordinator: SingleAttemptRequestSender, Sendable {
 private struct ScriptState {
     /// The answers not yet given.
     var answers: [ScriptedAnswer] = []
-    /// The held request's continuation.
     var held: CheckedContinuation<String, Never>?
 }

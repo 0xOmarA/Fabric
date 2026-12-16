@@ -14,7 +14,6 @@ extension PlatformChecks {
     /// which stay until somebody answers them); it is recorded and left alone. The census itself is proven by a notice
     /// the check shows through `UserNotificationCenter` and expects to find with its text.
     @Suite final class Custody {
-        /// The scratch bundle of this check.
         let bundle: ScratchBundle
         /// The driver that looks for dialogs.
         let driver: TestDriver
@@ -176,7 +175,6 @@ enum ShellWrite: String, Equatable, Encodable {
 /// A notice shown through `UserNotificationCenter` (`CFUserNotification`), the positive control of the dialog census;
 /// it cancels itself after 30 s if the check never does.
 struct SystemNotice {
-    /// The shown notice.
     private let notification: CFUserNotification
 
     /// Shows a notice whose header is `header`.

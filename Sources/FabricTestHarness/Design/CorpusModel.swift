@@ -387,7 +387,6 @@ package enum CorpusPerson: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The localpart.
     package var localpart: String {
         switch self {
         case .noor: "noor"
@@ -510,7 +509,6 @@ package enum CorpusExpectation: Sendable, Equatable {
     case left(RoomId)
     /// Fabric's account is banned from the room.
     case banned(RoomId)
-    /// The room is a space.
     case space(RoomId)
     /// The room's state holds `type` under `stateKey`.
     case state(RoomId, type: String, stateKey: String)
@@ -637,7 +635,6 @@ package enum CorpusWindowState: Sendable, Equatable, CustomStringConvertible {
     /// Row 23: Ben's call rings in the window's call registry.
     case callRinging
 
-    /// The state's name.
     package var description: String {
         switch self {
         case .aliasNotFound: "aliasNotFound"

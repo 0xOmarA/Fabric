@@ -47,9 +47,7 @@ package struct GuestSession: Sendable, Equatable {
     package let homeserver: HomeserverURL
     /// The guest user the server created.
     package let userId: UserId
-    /// The guest's device.
     package let deviceId: DeviceId
-    /// The tokens.
     package let tokens: IssuedTokens
 
     /// A guest session of the given parts.

@@ -30,7 +30,6 @@ package struct RoomListRekeyJob: DeferredJob {
     /// Rooms per chunk: each rewrite is a few point reads and writes, far inside the 50 ms chunk budget.
     static let roomsPerChunk = 200
 
-    /// The job.
     package init() {}
 
     /// The next rooms to rewrite.

@@ -32,7 +32,6 @@ package struct NotificationReplyCommand: CommandPayload {
     /// The transaction of the send it becomes, fixed when the reply is recorded, so it is sent once.
     package let transaction: TransactionId
 
-    /// A reply from its parts.
     package init(room: RoomNid, event: EventNid?, threadRoot: EventNid?, text: UserText, transaction: TransactionId) {
         self.room = room
         self.event = event
@@ -84,7 +83,6 @@ package struct NotificationReplyCommand: CommandPayload {
 /// send queue's, as for any message. A conversation the store no longer holds sends nothing, and that is logged without
 /// the text.
 struct NotificationReplyHandler: CommandHandler {
-    /// The payload.
     typealias Payload = NotificationReplyCommand
     /// The ordinary send's import.
     let sends: SendRoomEventHandler

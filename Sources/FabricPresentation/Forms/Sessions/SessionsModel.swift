@@ -5,7 +5,6 @@ internal import Synchronization
 
 /// One session (device) of the account as the sessions pane shows it.
 nonisolated package struct DeviceSession: Sendable, Equatable {
-    /// The device.
     package let id: DeviceId
     /// The name the user or the client gave it, when it has one.
     package let name: UserText?
@@ -19,7 +18,6 @@ nonisolated package struct DeviceSession: Sendable, Equatable {
     /// seal (3.14.13).
     package let isVerified: Bool
 
-    /// A session of its parts.
     package init(id: DeviceId, name: UserText?, lastSeen: Date?, isCurrent: Bool, origin: SessionOrigin = .listed, isVerified: Bool = false) {
         self.id = id
         self.name = name
@@ -47,9 +45,7 @@ nonisolated package enum SessionOrigin: Sendable, Equatable {
 
 /// The answer to a request for the sessions.
 nonisolated package enum DeviceListing: Sendable, Equatable {
-    /// The sessions.
     case listed([DeviceSession])
-    /// The request failed.
     case failed(ConnectionNotice)
 }
 
@@ -59,7 +55,6 @@ nonisolated package enum DeviceManagementOutcome: Sendable, Equatable {
     case done
     /// The user cancelled the authentication prompt; nothing changed.
     case cancelledByUser
-    /// It failed.
     case failed(ConnectionNotice)
     /// The account's server does not let Fabric sign these devices out (an OAuth server, or one whose kind is not known
     /// yet): nothing was sent, and the route says where the user goes instead.
@@ -119,7 +114,6 @@ extension DeviceManaging {
 nonisolated package enum SessionsListing: Sendable, Equatable {
     /// The first request is on its way.
     case loading
-    /// The sessions.
     case listed([DeviceSession])
     /// The request failed; a retry button shows.
     case failed(ConnectionNotice)
@@ -150,7 +144,6 @@ nonisolated package enum SessionsNotice: Sendable, Equatable {
     case signedOut(count: Int)
     /// The old sessions of this Mac are kept and not offered again.
     case oldSessionsKept
-    /// The action failed.
     case failed(ConnectionNotice)
     /// The user cancelled the authentication prompt.
     case cancelled
@@ -233,7 +226,6 @@ package final class SessionsModel: StateModel<SessionsState> {
     private let stops: AttemptRunner<OperationWithdrawal>
     /// What the account may do: a guest renames this Mac but signs out no other session (ES 1.4.7).
     private let capabilities: LiveCapabilities
-    /// The Mac's clock.
     private let mac: MacClock
     /// The device whose rename sheet is open. Settings clears this when the account leaves.
     package let renameSheetDevice = ObservedValue<DeviceId?>(nil)
@@ -664,11 +656,9 @@ private final class DeadlinePausingResponder: UIAResponder {
 /// A running sign-out: the ticket its operation is written under, the prompt it asks through and its stop.
 @MainActor
 private struct RunningSignOut {
-    /// The operation's ticket.
     let ticket = OperationTicket.random()
     /// Its prompt.
     let responder: DeadlinePausingResponder
-    /// Its stop.
     let stop = SignOutStop()
 }
 

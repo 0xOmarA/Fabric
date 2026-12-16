@@ -91,7 +91,6 @@ final class ScriptedTransport: HTTPTransport, Sendable {
 
 /// One request the test plays the server for.
 final class ScriptedExchange: TransportHandle, Sendable {
-    /// The request.
     let request: TransportRequest
     /// The coordinator's exchange.
     private let observer: any TransportObserver
@@ -221,7 +220,6 @@ final class HeldRequest: Sendable {
         self.otherwise = otherwise
     }
 
-    /// The responder for `ScriptedTransport`.
     var responder: @Sendable (TransportRequest) -> ScriptedReply? {
         { _ in
             let ordinal = self.started.withLock { started -> Int in
@@ -260,7 +258,6 @@ private struct TransportLog {
     var queued: [ScriptedExchange] = []
     /// Callers of `next()` waiting for an exchange.
     var waiters: [CheckedContinuation<ScriptedExchange, Never>] = []
-    /// Flushes.
     var flushes = 0
 }
 

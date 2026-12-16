@@ -62,7 +62,6 @@ struct StatusLineGalleryTests {
     enum Surface: CaseIterable, Sendable {
         /// List pane.
         case sidebar
-        /// Detail card.
         case detailCard
     }
 

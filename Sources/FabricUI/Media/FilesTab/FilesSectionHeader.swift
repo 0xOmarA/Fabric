@@ -17,9 +17,7 @@ final class FilesSectionHeader: FlippedProgrammaticView, NSCollectionViewElement
 
     /// The heading.
     let title = NSTextField(labelWithString: "")
-    /// See all.
     let seeAll = LinkButton(title: MediaStrings.seeAll)
-    /// What See all does.
     var onSeeAll: () -> Void = {}
 
     /// An empty header the grid configures.

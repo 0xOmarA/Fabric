@@ -14,7 +14,6 @@ struct PrimitiveVectorTests {
         let salt: String
         /// Context information.
         let info: String
-        /// Output length.
         let length: Int
         /// Expected output keying material.
         let okm: String

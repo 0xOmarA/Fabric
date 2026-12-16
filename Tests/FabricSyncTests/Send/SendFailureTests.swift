@@ -134,7 +134,6 @@ struct SendFailureTests {
             target: .event(target))
     }
 
-    /// The intent of the item `transaction`.
     static func intent(of transaction: TransactionId, in harness: SendHarness) async throws -> IntentID {
         guard case .found(let record) = try await harness.outgoing(transaction) else {
             throw SendHarnessError.timedOut("no outgoing row for \(transaction.rawValue)")
@@ -166,7 +165,6 @@ struct SendFailureTests {
         }
     }
 
-    /// Whether `intent` failed.
     static func hasFailed(_ intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
             return false

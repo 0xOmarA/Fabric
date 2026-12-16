@@ -259,9 +259,7 @@ struct GrantMapping: Sendable, CustomTestStringConvertible {
 struct SourcesWorld {
     /// The client the grants name.
     static let client = try! ClientKey(bytes: Array(repeating: 0xC3, count: 16))
-    /// The host.
     let host: ComposedHost
-    /// The runtime.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>

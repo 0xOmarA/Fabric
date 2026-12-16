@@ -24,7 +24,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
     nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// The thread's message, in the middle of the conversation.
     nonisolated static let root = try! EventId("$root:fabric.test")
-    /// Its reply.
     nonisolated static let reply = try! EventId("$reply:fabric.test")
     /// A paragraph: several lines, more when the conversation narrows.
     static let long =

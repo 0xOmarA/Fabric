@@ -29,7 +29,6 @@ internal import os
 /// outcome.malformedTimeline.report(trace: response.trace, to: parts.observer, log: parts.log)
 /// ```
 package struct BatchApplier: Sendable {
-    /// The account.
     private let account: UserId
     /// EI's ingest.
     private let crypto: CryptoIngest

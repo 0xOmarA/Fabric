@@ -178,7 +178,6 @@ enum ParkCase: String, Sendable, Hashable, CaseIterable {
     /// `ParkReason.noConnection`.
     case noConnection
 
-    /// The case of `reason`.
     init(_ reason: ParkReason) {
         switch reason {
         case .interactiveAuthRequired: self = .interactiveAuthRequired
@@ -343,7 +342,6 @@ enum ServerRewrite {
         return AccountManagementPolicy(versions: .known(newest), capabilities: .known(capabilities), authMetadata: .known(metadata))
     }
 
-    /// The JSON view of `value`.
     private static func view(_ value: JSONValue) throws -> JSONView {
         try JSONDocument.parse(value.encoded()).root
     }

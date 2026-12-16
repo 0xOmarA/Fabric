@@ -109,7 +109,6 @@ struct MembershipReadBackTests {
         #expect(state == expected)
     }
 
-    /// The account's device.
     static func device() throws -> OwnDevice {
         OwnDevice(user: me, device: try DeviceId("READBACKDEVICE"), account: try AccountKey("0123456789abcdef0123456789abcdef"))
     }
@@ -150,7 +149,6 @@ struct ReadBackRow: Sendable, CustomTestStringConvertible {
         "\(String(decoding: action.jsonValue().encoded(), as: UTF8.self)) read \(read ?? "nothing")"
     }
 
-    /// A row for `action`.
     private init(_ action: MembershipAction, _ read: String?, _ verdict: ReadBackVerdict) {
         self.action = action
         self.read = read

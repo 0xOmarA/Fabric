@@ -102,7 +102,6 @@ package struct RuntimeSalvageSources: RetiredSalvageSources {
 
 /// The source readers of one lease.
 private final class OpenedSources: Sendable {
-    /// Readers by source.
     private let pools = Mutex<[AccountKey: ReaderPool]>([:])
 
     /// The readers of `account`, if opened.
@@ -110,7 +109,6 @@ private final class OpenedSources: Sendable {
         pools.withLock { $0[account] }
     }
 
-    /// Keeps `readers` for `account`.
     func keep(_ readers: ReaderPool, for account: AccountKey) {
         pools.withLock { $0[account] = readers }
     }

@@ -92,11 +92,8 @@ struct GuestVerificationSystemTests {
 /// A guest on a Mac of its own that verified member B by a request-less to-device SAS: B and the guest share an encrypted
 /// room B created that guests may join.
 struct VerifiedGuest: Sendable {
-    /// The guest's Mac.
     let mac: TestMac
-    /// The guest's app host.
     let app: ProcessRigHost
-    /// The guest.
     let guest: SystemGuest
     /// Member B.
     let peer: SasParty

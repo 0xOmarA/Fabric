@@ -11,10 +11,6 @@ internal import Synchronization
 /// Settings › Sync's source for one account: the history sync's board of the account's current lease
 /// (`AccountRuntime.historySync`), each conversation named as the sidebar names it. A tick of the board is read at most
 /// once a second, so a sync of three pages at once never makes the page reread the store more often than that.
-///
-/// ```swift
-/// let watch = SyncPageWatch(source: LeaseSyncPageSource(owner: surface.owner, readers: surface.readers, locale: .current, time: time))
-/// ```
 package final class LeaseSyncPageSource: SyncPageSource {
     /// The account's lease.
     let owner: OwnerAccess
@@ -124,7 +120,6 @@ package final class LeaseSyncPageSource: SyncPageSource {
         return Date(timeIntervalSince1970: Double(instant.milliseconds) / 1_000)
     }
 
-    /// The page's activity for the sync's state.
     package static func activity(of state: HistorySyncState) -> SyncPageActivity {
         switch state {
         case .running: .running
@@ -139,7 +134,6 @@ package final class LeaseSyncPageSource: SyncPageSource {
         }
     }
 
-    /// The page's state for a conversation's status.
     package static func state(of status: ConversationSyncStatus) -> SyncPageState {
         switch status {
         case .done: .done

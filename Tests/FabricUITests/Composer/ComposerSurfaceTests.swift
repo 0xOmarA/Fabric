@@ -521,7 +521,6 @@ struct ComposerSurfaceTests {
 /// A bar of a fixed height.
 @MainActor
 final class FixedBar: ProgrammaticView, ComposerReplacementBar {
-    /// The bar's height.
     let height: CGFloat
 
     /// A bar `height` tall.
@@ -530,7 +529,6 @@ final class FixedBar: ProgrammaticView, ComposerReplacementBar {
         super.init(frame: .zero)
     }
 
-    /// The fixed height.
     func barHeight(forWidth width: CGFloat) -> CGFloat {
         height
     }

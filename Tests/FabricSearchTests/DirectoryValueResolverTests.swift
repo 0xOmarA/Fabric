@@ -124,7 +124,6 @@ private struct Fixture {
     static let general = ResolvedConversation(roomID: generalHere, name: "General")
     static let bothGenerals = [general, ResolvedConversation(roomID: generalThere, name: "General")]
 
-    /// The store.
     let store: SearchStore
 
     func resolver() -> DirectoryValueResolver {

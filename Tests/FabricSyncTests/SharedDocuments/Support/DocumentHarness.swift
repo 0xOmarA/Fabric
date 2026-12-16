@@ -25,7 +25,6 @@ struct DocumentHarness {
     let schema: SchemaFixture
     /// The writer, publishing to `feed`.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The change feed the engine follows.
     let feed: ChangeFeed
@@ -173,7 +172,6 @@ struct DocumentHarness {
 
 /// An intent engine a harness started on its manual clock, with the wait registered for the edit the test watches.
 struct DocumentRun {
-    /// The engine.
     let engine: IntentEngine
     /// The watched edit's wait.
     let watch: IntentWatch

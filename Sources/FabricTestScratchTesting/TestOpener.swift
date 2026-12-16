@@ -47,7 +47,6 @@ final class RefusalCollection: Sendable {
         collected.withLock { $0 }
     }
 
-    /// Adds `call`.
     func add(_ call: String) {
         collected.withLock { $0.append(call) }
     }

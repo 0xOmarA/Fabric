@@ -25,7 +25,6 @@ package final class SearchFileHandle: Sendable {
         /// reads both files.
         package let readers: ReaderPool
 
-        /// A file from its parts.
         package init(attachment: SearchFileAttachment, identity: SearchFileIdentity, readers: ReaderPool) {
             self.attachment = attachment
             self.identity = identity

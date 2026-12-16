@@ -6,7 +6,6 @@ open class AppKitFormSurface: FlippedProgrammaticView {
     package var colours: (NSAppearance) -> (fill: NSColor?, edge: NSColor?, focus: NSColor?) {
         didSet { paint() }
     }
-    /// The edge's width.
     package var edgeWidth: CGFloat = ComponentSlackFocus.edge {
         didSet { if edgeWidth != oldValue { needsDisplay = true } }
     }
@@ -49,7 +48,6 @@ open class AppKitFormSurface: FlippedProgrammaticView {
         }
     }
 
-    /// Whether the focus halo shows.
     package var showsFocusHalo = false {
         didSet { if showsFocusHalo != oldValue { needsDisplay = true } }
     }

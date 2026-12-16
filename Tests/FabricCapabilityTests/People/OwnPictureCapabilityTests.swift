@@ -178,7 +178,6 @@ struct OwnPictureCapabilityTests {
         try png(red: UInt8(colour.0), green: UInt8(colour.1), blue: UInt8(colour.2))
     }
 
-    /// Whether `content` is a photo.
     static func isPhoto(_ content: AvatarContent?) -> Bool {
         if case .photo = content {
             return true

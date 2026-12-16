@@ -19,11 +19,9 @@ extension ClientMeasurement: PeerPrincipal {}
 package final class XPCAccessListener: NSObject, MCPListener, NSXPCListenerDelegate, Sendable {
     /// The system listener, kept alive with this object (it holds its delegate weakly).
     private let listener = Mutex<NSXPCListener?>(nil)
-    /// The service name.
     private let service: String
     /// The helper's code requirement.
     private let requirement: String
-    /// Accepted connections.
     private let accepted: AsyncStream<any MCPConnection>
     /// Producer of `accepted`.
     private let acceptor: AsyncStream<any MCPConnection>.Continuation
@@ -37,7 +35,6 @@ package final class XPCAccessListener: NSObject, MCPListener, NSXPCListenerDeleg
         super.init()
     }
 
-    /// The service name of a bundle identifier.
     package static func serviceName(bundleIdentifier: String) -> String {
         bundleIdentifier + ".mcp"
     }
@@ -286,7 +283,6 @@ private enum QueuedPart: Equatable {
     /// Any other frame.
     case other
 
-    /// The part `frame` is.
     static func of(_ frame: AgentFrame) -> QueuedPart {
         switch frame {
         case .line: .line

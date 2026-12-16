@@ -61,15 +61,11 @@ enum GateWitness: Sendable, Hashable, CustomStringConvertible {
 /// A membership a `RoomGate.membership` set may hold, named as the gate's own membership names it (its raw value), so
 /// the test reading the catalog maps a declared set by name without naming the gate's type (lint L34).
 enum WitnessMembership: String, Sendable, Hashable, CaseIterable {
-    /// Joined.
     case joined
-    /// Invited.
     case invited
-    /// Knocked.
     case knocked
     /// Left or kicked.
     case left
-    /// Banned.
     case banned
 }
 

@@ -27,10 +27,6 @@ internal import os
 ///
 /// The crash point `salvage.beforeCommit(k)` is reached at the k-th commit of this lease, before its writes (`fail`
 /// fails the chunk with an injected store failure). App only, member owners only, priority 3.
-///
-/// ```swift
-/// try jobs.register(SalvageRetiredJob(own: own, sources: sources, decryption: decryption, creator: creator, chunk: context.salvageChunk))
-/// ```
 package struct SalvageRetiredJob: DeferredJob {
     /// `e2ee.salvageRetired`.
     package static let name = JobName("e2ee.salvageRetired")
@@ -38,7 +34,6 @@ package struct SalvageRetiredJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 3, as the key import.
     package static let priority = JobPriority.elevated
-    /// This device.
     private let own: OwnDevice
     /// The user's retired stores.
     private let sources: any RetiredSalvageSources
@@ -205,7 +200,6 @@ package struct SalvageChunkSize: Sendable, Hashable {
 
 /// The source and cursor of one chunk.
 package struct SalvagePlan: Sendable {
-    /// The source.
     let source: SalvageSource
     /// Its last merged `session_nid`.
     let cursor: Int64
@@ -223,7 +217,6 @@ package enum SalvageChunk: Sendable {
 package struct SalvageBatch: Sendable, CustomReflectable {
     /// The chunk's plan.
     let plan: SalvagePlan
-    /// The page's sessions.
     let sessions: [SalvagedSession]
     /// The cursor after them.
     let cursor: Int64
@@ -244,7 +237,6 @@ enum SalvageEnd: Sendable {
 
 /// One read of a source.
 private struct SalvageRead: Sendable {
-    /// The page.
     let page: SalvagePage
     /// The pins, read with the last page of a source whose pins are copied.
     let pins: [SalvagedPin]

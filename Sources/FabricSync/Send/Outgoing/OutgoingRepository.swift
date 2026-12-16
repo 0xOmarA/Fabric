@@ -150,7 +150,6 @@ package struct OutgoingRepository: Sendable {
 package enum OutgoingInboxSource: Sendable {
     /// It does not (the agent's notification bodies need only the store).
     case none
-    /// It reads this inbox.
     case inbox(InboxWriter)
 }
 
@@ -158,7 +157,6 @@ package enum OutgoingInboxSource: Sendable {
 package struct OutgoingItem: Sendable, Equatable {
     /// The item's identity for life.
     package let transaction: TransactionId
-    /// The room.
     package let room: RoomId
     /// What it sends.
     package let kind: OutgoingKind
@@ -352,7 +350,6 @@ package enum OutgoingSource: Sendable, Hashable {
     case submitted
     /// An inbox row not yet imported.
     case inbox
-    /// The store's `outgoing` row.
     case store
 }
 

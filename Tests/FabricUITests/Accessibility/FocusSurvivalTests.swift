@@ -159,9 +159,7 @@ struct FocusSurvivalTests {
 /// The room-list focus test's fixture: ten rooms in their own window over a lists store.
 @MainActor
 struct RoomListReorderFixture {
-    /// The window.
     let window: RoomListWindow
-    /// The rooms.
     let rooms: [RoomId]
 
     /// Ten joined rooms with their last messages in order, shown in a room-list window.
@@ -190,7 +188,6 @@ struct RoomListReorderFixture {
             modelOrder: window.modelRooms, keyboardFocusKept: window.window.firstResponder === window.list.table)
     }
 
-    /// Closes the window.
     func close() {
         window.close()
     }
@@ -200,7 +197,6 @@ struct RoomListReorderFixture {
 struct ListReorderOutcome {
     /// The room focused before the reorder.
     let focusedRoom: RoomId
-    /// Its row before.
     let focusedRowBefore: Int
     /// Its row while the reorder was frozen.
     let frozenRow: Int?
@@ -208,8 +204,6 @@ struct ListReorderOutcome {
     let selectedRoomAfterUpdate: RoomId?
     /// The order after "Update list".
     let orderAfterUpdate: [RoomId]
-    /// The model's order.
     let modelOrder: [RoomId]
-    /// Whether the list kept keyboard focus.
     let keyboardFocusKept: Bool
 }

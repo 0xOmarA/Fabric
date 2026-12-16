@@ -15,9 +15,7 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ReplyKindQuoteTests {
-    /// The room.
     static let room = try! RoomId("!kinds:example.org")
-    /// The reply target.
     static let target = try! EventId("$target")
 
     /// Bob answers Alice's question with an image: the image row quotes her text.
@@ -189,7 +187,6 @@ struct ReplyKindQuoteTests {
         return store
     }
 
-    /// The quote of a reply mark.
     static func quoted(_ reply: ReplyMark?) -> ReplyQuote? {
         guard case .to(let quote)? = reply else {
             return nil

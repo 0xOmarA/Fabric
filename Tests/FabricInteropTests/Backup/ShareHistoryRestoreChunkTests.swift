@@ -78,11 +78,9 @@ struct ShareBatchShape: Sendable, CustomTestStringConvertible {
 /// One device whose backup of one room holds the made sessions, with a history share of that room driven one
 /// step per transaction as the intent engine runs it.
 private struct ShareRestoreRig {
-    /// The device.
     let core: CoreDevice
     /// The backup server.
     let server: CannedBackupServer
-    /// The share's room.
     let room: RoomId
     /// The backup version.
     let version: BackupVersion
@@ -219,7 +217,6 @@ private struct ShareRun {
 private enum ShareStepResult: Sendable {
     /// It committed with this result.
     case committed(StepResult<ShareHistoryStep, ShareHistoryPayload>)
-    /// It rolled back.
     case rolledBack
 }
 

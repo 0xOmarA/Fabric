@@ -22,7 +22,6 @@ internal import FabricPresentation
 /// let token = photos.subscribe(uri, pixels: 480) { image in panel.show(content.with(photo: image)) }
 /// ```
 package final class ProfilePhotoImages: RoomAvatarImages {
-    /// The repository.
     private let repository: MediaRepository
     /// The pictures the account's window has shown, drawn at once and kept again when this source decodes one.
     private let kept: KeptPictures
@@ -168,6 +167,5 @@ package final class ProfilePhotoImages: RoomAvatarImages {
 nonisolated private enum ProfilePhotoSlot {
     /// Asked for; the repository has not answered.
     case pending
-    /// Active.
     case active(MediaSubscription)
 }

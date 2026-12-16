@@ -3,7 +3,6 @@ internal import FabricStore
 
 /// One `notify_candidate` row as the ledger reads and writes it (PN 1.7.1).
 struct CandidateRow: Sendable, Equatable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The subject: the event nid's value, or the invite's membership epoch.
     let subject: Int64
@@ -11,11 +10,9 @@ struct CandidateRow: Sendable, Equatable, SQLRowDecodable {
     let source: CandidateSource
     /// Which writer placed it (diagnostic).
     let placement: PlacementSource
-    /// The thread root for thread candidates.
     let threadRoot: EventNid?
     /// The main-sequence key at placement (empty for invites).
     let order: [UInt8]
-    /// The commit that created it.
     let arrivalCommit: Int64
     /// Live or catch-up.
     let arrival: ArrivalClass
@@ -23,7 +20,6 @@ struct CandidateRow: Sendable, Equatable, SQLRowDecodable {
     let episode: Int64?
     /// The clamped age in milliseconds, when known.
     let ageMilliseconds: Int64?
-    /// Its state.
     let state: CandidateState
     /// The summary generation and revision that count it, for summarised candidates.
     let summary: SummaryMembership?
@@ -64,7 +60,6 @@ struct CandidateRow: Sendable, Equatable, SQLRowDecodable {
         }
     }
 
-    /// A row from its parts.
     init(
         room: RoomNid, subject: Int64, source: CandidateSource, placement: PlacementSource, threadRoot: EventNid?, order: [UInt8],
         arrivalCommit: Int64, arrival: ArrivalClass, episode: Int64?, ageMilliseconds: Int64?, state: CandidateState, summary: SummaryMembership?
@@ -91,7 +86,6 @@ struct CandidateRow: Sendable, Equatable, SQLRowDecodable {
         return EventAge.atReceipt(reportedMilliseconds: ageMilliseconds, window: .unobserved)
     }
 
-    /// The candidate's key.
     var key: CandidateKey {
         CandidateKey(room: room, subject: subject)
     }
@@ -116,7 +110,6 @@ struct CandidateRow: Sendable, Equatable, SQLRowDecodable {
 /// The summary generation a summarised candidate joined and the revision of the summary's presented row whose
 /// decision first counted it (`summary_gen`, `summary_rev`).
 struct SummaryMembership: Sendable, Equatable {
-    /// The generation.
     let generation: Int64
     /// The presented row's revision after the decision that counted it.
     let revision: Int64
@@ -134,10 +127,8 @@ enum CandidateQuery: StoreQuery, NotifyStatement, HotStatement {
 
     /// Two integers, by case: room and subject, episode and room, room and generation.
     typealias Bindings = Parameters<Int64, Int64>
-    /// The row.
     typealias Row = CandidateRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .bySubject:

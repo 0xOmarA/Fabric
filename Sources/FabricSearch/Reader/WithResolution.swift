@@ -56,7 +56,6 @@ package struct StoredWithResolution: SearchWithResolving {
         return threads
     }
 
-    /// The direct conversations with `person`.
     package func directConversations(with person: UserId) -> Set<RoomId> {
         direct[person] ?? []
     }

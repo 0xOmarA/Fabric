@@ -124,7 +124,6 @@ package struct CallSetup: Sendable, Equatable {
         self.mute = mute
     }
 
-    /// The setup at `step`.
     func at(_ step: PreparationStep) -> CallSetup {
         CallSetup(target: target, media: media, stream: stream, step: step, mute: mute)
     }
@@ -141,7 +140,6 @@ package struct CallSetup: Sendable, Equatable {
 package struct AnswerSetup: Sendable, Equatable {
     /// The stream the capture plan sends.
     package let stream: LocalStream
-    /// The mute settings.
     package let mute: MuteSettings
 
     /// The setup with `mute` replaced.
@@ -268,7 +266,6 @@ package struct ConnectedParty: Sendable, Equatable {
     /// The protocol generation of the call: `legacy` when the peer's invite or selected answer was version 0, which
     /// has no `m.call.negotiate`, so such a call never restarts ICE, holds, upgrades or shares (R148, CR-W14-17).
     package let level: CallProtocolLevel
-    /// The media session.
     package let session: MediaSessionID
     /// The call's own stream, described in the invite or answer; Turn On Camera in a voice call adds the camera to
     /// it.
@@ -513,9 +510,7 @@ package enum CallRole: Sendable, Equatable {
 
 /// Local mute settings of a call.
 package struct MuteSettings: Sendable, Equatable {
-    /// The microphone.
     package let microphone: MuteState
-    /// The camera.
     package let camera: MuteState
     /// The shared screen of a call placed by sharing.
     package let screen: MuteState
@@ -529,7 +524,6 @@ package struct MuteSettings: Sendable, Equatable {
         [(LocalTrackKind.microphone, microphone), (.camera, camera), (.screen, screen)].filter { $0.1 == .muted }.map { $0.0 }
     }
 
-    /// The settings with `track` set to `state`.
     func setting(_ track: LocalTrackKind, to state: MuteState) -> MuteSettings {
         switch track {
         case .microphone: MuteSettings(microphone: state, camera: camera, screen: screen)
@@ -642,7 +636,6 @@ package struct Negotiation: Sendable, Equatable {
     /// it applies may have been gathered before the change, so a fresh restart follows unless ICE connects.
     package let network: NetworkSinceRestart
 
-    /// A negotiation from its parts.
     init(
         purpose: NegotiationPurpose, started: ClockReading, progress: NegotiationProgress, ice: IceConnectionState,
         media: MediaState, waiter: ChangeTicket?, network: NetworkSinceRestart = .unchanged
@@ -788,6 +781,5 @@ package struct CallSessionSnapshot: Sendable, Equatable {
     package let call: CallKey
     /// This device's party for the call.
     package let party: CallPartyID
-    /// The phase.
     package let phase: CallSessionPhase
 }

@@ -24,9 +24,7 @@ internal import os
 /// group.addTask { await signals.run() }
 /// ```
 nonisolated package final class RoomCallSignals: CallSignalSender {
-    /// The account's commands.
     private let commands: any CommandSubmitter
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
@@ -274,7 +272,6 @@ nonisolated package enum SignalsSent: Sendable, Equatable {
 
 /// One signal being followed.
 nonisolated private struct PendingSignal: Sendable {
-    /// Its call.
     let call: CallKey
     /// Its send's transaction.
     let transaction: TransactionId
@@ -317,7 +314,6 @@ nonisolated let transactionEventQuery: some StoreQuery<String, EventNid> = SyncM
 
 /// A send's phase and its event once sent.
 nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
-    /// The phase.
     let phase: SendPhase
     /// The event, once sent.
     let event: EventNid?

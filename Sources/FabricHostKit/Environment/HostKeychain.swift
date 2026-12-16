@@ -130,7 +130,6 @@ enum KeychainLockState: Sendable, Equatable {
 
 /// A host's view of the keychain: its state and the reads waiting for the user to answer.
 private struct KeychainView: Sendable {
-    /// The state.
     var lock: KeychainLockState
     /// One gate per waiting read, signalled when the state changes.
     var waiting: [DispatchSemaphore]
@@ -140,6 +139,5 @@ private struct KeychainView: Sendable {
 private enum ReadTurn {
     /// The keychain's crash world is dead: the read answers "not available".
     case worldDead
-    /// The view's state.
     case view(KeychainLockState)
 }

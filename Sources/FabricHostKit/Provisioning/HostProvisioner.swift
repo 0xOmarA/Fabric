@@ -23,7 +23,6 @@ internal import FabricWork
 /// let account = try await HostProvisioner(environment: environment).provision(request)
 /// ```
 struct HostProvisioner: Sendable {
-    /// The host's environment.
     let environment: HostEnvironment
 
     /// Creates the account of `request` and returns its key once the registry shows it `active`. The creation is
@@ -173,7 +172,6 @@ struct HostProvisioner: Sendable {
 
 /// The device a `provision` line signs in.
 struct ProvisionRequest: Sendable {
-    /// The user.
     let user: UserId
     /// The device the server created at registration.
     let device: DeviceId
@@ -181,7 +179,6 @@ struct ProvisionRequest: Sendable {
     let tokens: IssuedTokens
     /// The homeserver the registry row names.
     let homeserver: HomeserverURL
-    /// The account's sharing policy.
     let policy: ProvisionedSharingPolicy
 }
 

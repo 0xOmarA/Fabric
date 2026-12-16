@@ -19,12 +19,10 @@ struct StringsGeneratorModuleTests {
         /// The file of every key.
         var everyKey: URL { root.appending(path: "Sources/FabricStrings/Generated/L10n.generated.swift") }
 
-        /// The list of `module`.
         func list(_ module: String) -> URL {
             root.appending(path: "Localization/module-keys/\(module).txt")
         }
 
-        /// The generated file of `module`.
         func generated(_ module: String) -> URL {
             root.appending(path: "Sources/\(module)/Generated/L10n.generated.swift")
         }
@@ -83,7 +81,6 @@ struct StringsGeneratorModuleTests {
     struct BadList: Sendable, CustomTestStringConvertible {
         /// What is wrong with it.
         let name: String
-        /// The module the list is for.
         let module: String
         /// The list's text.
         let contents: String

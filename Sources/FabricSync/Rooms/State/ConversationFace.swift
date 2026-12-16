@@ -30,13 +30,11 @@ package import FabricStore
 /// }
 /// ```
 package enum ConversationFace: Sendable, Hashable {
-    /// The conversation is this person's.
     case person(UserId)
     /// A direct conversation with `others` other current members, led by `lead`.
     case group(lead: UserId, others: Int)
     /// A direct conversation whose person is not known yet.
     case personNotKnown
-    /// A room.
     case room
 
     /// The person the conversation is drawn as, if it is one person's.
@@ -45,7 +43,6 @@ package enum ConversationFace: Sendable, Hashable {
     }
 }
 
-/// Reads `ConversationFace`.
 package enum ConversationFaces {
     /// An unnamed, invite-only room with one known peer can be listed as a DM even when account data omits it.
     /// Once the peer leaves, the empty title and member state must both point to a one-to-one conversation.

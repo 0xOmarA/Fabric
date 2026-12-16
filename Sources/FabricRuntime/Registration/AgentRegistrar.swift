@@ -39,7 +39,6 @@ package actor AgentRegistrar {
     private let registration: any AgentRegistration
     /// The preference and the stamp.
     private let preferences: DevicePreferences
-    /// The account set.
     private let accounts: any RegistrarAccounts
     /// `agent.sqlite`, read only.
     private let agentStatus: AgentStatusStore

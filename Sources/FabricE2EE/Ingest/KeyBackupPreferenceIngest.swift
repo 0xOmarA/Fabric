@@ -57,7 +57,6 @@ enum KeyBackupPreferenceReading: Sendable, Equatable {
     /// `enabled` missing or not a boolean, or not an object: the value MUST be ignored.
     case ignored
 
-    /// The reading of `content`.
     init(content: EventContentView) {
         guard let decoded = try? KeyBackupContent(json: content.view) else {
             self = .ignored

@@ -106,11 +106,9 @@ extension TimelineScroller: SuiteDrawnRow {
 /// The transcript's scroll view: tells the transcript when the person scrolls (wheel or trackpad, not the app) and when
 /// the pointer enters or leaves the pane.
 package final class TimelineScrollView: NSScrollView {
-    /// The person scrolled.
     package var personScrolled: () -> Void = {}
     /// The pointer entered (true) or left (false) the pane.
     package var pointerOnStrip: (Bool) -> Void = { _ in }
-    /// The strip's tracking area.
     private var stripArea: NSTrackingArea?
     /// How far below the pane's top the scroller's track starts, as Slack's.
     package static let trackTop: CGFloat = 48

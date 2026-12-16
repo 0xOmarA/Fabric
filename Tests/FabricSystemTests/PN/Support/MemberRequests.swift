@@ -71,9 +71,7 @@ final class MemberRequests: Sendable {
 
 /// A member's rig wire that records each request in a `MemberRequests` first.
 private struct LoggedMemberWire: HTTPTransport {
-    /// The member's rig wire.
     let wire: RigMemberWire
-    /// The log.
     let log: MemberRequests
 
     /// Records `request`, then hands it to the rig's wire; a `/sync`'s completion is recorded as it passes.
@@ -92,7 +90,6 @@ private struct LoggedMemberWire: HTTPTransport {
 private final class SyncEndObserver: TransportObserver {
     /// The coordinator's observer.
     let observer: any TransportObserver
-    /// The log.
     let log: MemberRequests
     /// The member whose request it is.
     let member: String

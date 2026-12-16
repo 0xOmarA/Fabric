@@ -168,9 +168,7 @@ struct LaunchAndRegistrationTests {
 private final class RecordingOpener: ApplicationOpening {
     /// One open asked for.
     struct Opened: Sendable {
-        /// The bundle.
         let bundle: URL
-        /// The configuration.
         let configuration: LaunchConfiguration
     }
 

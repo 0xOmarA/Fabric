@@ -5,11 +5,8 @@ internal import os
 
 /// One `notify_presented` row: what the operating system should show for one identifier (PN 1.8.2).
 package struct PresentedRow: Sendable, Equatable, SQLRowDecodable {
-    /// The identifier.
     package let identifier: NotificationIdentifier
-    /// Its lane.
     package let lane: PresentLane
-    /// Its state.
     package let state: PresentedState
     /// `notify_state.next_decision_seq` at the latest decision.
     package let decisionSeq: Int64
@@ -99,7 +96,6 @@ enum PresentedWrite: NotifyStatement, HotStatement {
     /// Identifier, lane, decision seq, revision, payload.
     typealias Bindings = Parameters<String, PresentLane, Int64, Int64, SealedBlob>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:
@@ -127,7 +123,6 @@ enum PresentedEnd: NotifyStatement, HotStatement {
     /// Identifier, decision seq.
     typealias Bindings = Parameters<String, Int64>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .withdraw:
@@ -274,7 +269,6 @@ struct PresentedDecisions {
         return next
     }
 
-    /// Seals a request for its row.
     private func seal(_ request: PresentationRequest, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SealedBlob {
         try txn.seal(request.jsonValue().encoded(), column: PresentedPayload.column, rowKey: Array(request.identifier.rawValue.utf8))
     }

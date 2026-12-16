@@ -16,7 +16,6 @@ nonisolated final class LinkChipAttachment: NSTextAttachment {
     /// Chips decode only their own classes.
     override static var supportsSecureCoding: Bool { true }
 
-    /// The chip for `url`.
     init(url: LinkURL) {
         self.url = url
         super.init(data: nil, ofType: nil)

@@ -66,7 +66,6 @@ package enum SyncFilter: Sendable, Equatable {
         return SHA256Digest.hash((try? CanonicalJSON.encode(relevant)) ?? relevant.encoded())
     }
 
-    /// The filter object.
     private var json: JSONValue {
         switch self {
         case .live(let role):
@@ -125,7 +124,6 @@ package enum SyncFilter: Sendable, Equatable {
 /// Which role's acknowledging stream: the agent's excludes presence and typing, which are ephemeral and never
 /// needed later, and never makes the user look online (backbone 2.6).
 package enum SyncRole: Sendable, Equatable {
-    /// The app.
     case app
     /// The headless agent.
     case agent

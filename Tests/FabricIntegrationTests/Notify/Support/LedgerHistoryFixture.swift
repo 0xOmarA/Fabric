@@ -22,15 +22,12 @@ import Foundation
 struct LedgerHistoryFixture: Sendable {
     /// The server, proxy and coordinator.
     let net: NetFixture
-    /// Bob's nio peer.
     let bob: NioPeer
     /// Alice's second device, a nio peer.
     let aliceElsewhere: NioPeer
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered intent kinds.
     let kinds: IntentKindRegistry
@@ -97,7 +94,6 @@ struct LedgerHistoryFixture: Sendable {
             syncer: SyncDriver(net: net, writer: writer, quarantine: QuarantineWrite(account: me, anomalies: anomalies)))
     }
 
-    /// Alice's user ID.
     var alice: UserId { net.alice.userID }
 
     /// A room Alice created, which Bob joined.

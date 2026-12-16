@@ -3,9 +3,7 @@ package import FabricComponents
 
 /// The checkbox and radio choices exposed by the Preferences wrappers.
 nonisolated package enum PrefsChoiceKind: Sendable, Hashable {
-    /// A checkbox.
     case checkbox
-    /// A radio.
     case radio
 
     /// The equivalent measured variant in the component target.

@@ -12,14 +12,12 @@
 /// Every call blocks its thread until the kernel answers, with no deadline: a client runs the connection on a queue of
 /// its own, never on the cooperative pool.
 package final class LoopbackConnection {
-    /// The socket.
     private let socket: Int32
     /// The port of `127.0.0.1` the kernel picked for this end.
     package let localPort: UInt16
     /// Whether the socket is still open.
     private var open = true
 
-    /// The connection on `connected`.
     private init(_ connected: LoopbackSocket) {
         socket = connected.descriptor
         localPort = connected.localPort
@@ -83,7 +81,6 @@ package final class LoopbackConnection {
 
 /// How a connect to a loopback port ended (`LoopbackConnection.connect(to:)`).
 package enum LoopbackConnecting {
-    /// The connection is open.
     case open(LoopbackConnection)
     /// Nothing listens on the port: the kernel refused the connect at once (`ECONNREFUSED`).
     case refused

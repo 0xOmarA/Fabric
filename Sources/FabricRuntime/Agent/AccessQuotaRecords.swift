@@ -117,11 +117,8 @@ package enum DailyQuota: String, Sendable, Hashable, CaseIterable {
 
 /// One charge of a daily quota.
 package struct QuotaCharge: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
-    /// The account.
     package let account: AccountKey
-    /// The quota.
     package let quota: DailyQuota
     /// How much is charged (1 per call, or a file's bytes).
     package let amount: Int64
@@ -130,7 +127,6 @@ package struct QuotaCharge: Sendable, Hashable {
     /// When, on the account's homeserver clock.
     package let at: ServerInstant
 
-    /// A charge.
     package init(client: ClientKey, account: AccountKey, quota: DailyQuota, amount: Int64, limit: Int64, at: ServerInstant) {
         self.client = client
         self.account = account
@@ -173,7 +169,6 @@ struct QuotaDay {
     /// The day's number since the epoch.
     let number: Int64
 
-    /// The day of `instant`.
     init(_ instant: ServerInstant) {
         number = instant.milliseconds >= 0 ? instant.milliseconds / Self.length : (instant.milliseconds - Self.length + 1) / Self.length
     }
@@ -186,7 +181,6 @@ struct QuotaDay {
 
 /// One `access_quota` row's day and use.
 struct AccessQuotaRow: Sendable, SQLRowDecodable {
-    /// The day.
     let day: Int64
     /// The use.
     let used: Int64

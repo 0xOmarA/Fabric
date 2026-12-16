@@ -39,7 +39,6 @@ internal import os
 /// try await importer.run(wakeups: trigger.wakeups)
 /// ```
 package actor CommandImporter {
-    /// The account's inbox.
     private let inbox: any CommandInbox
     /// The fenced writer, proof of ownership.
     private let writer: FencedWriter
@@ -414,7 +413,6 @@ package struct ImportPageSize: Sendable, Hashable {
     /// The production page: 256 rows (backbone 4.2).
     package static let standard = ImportPageSize(validated: 256)
 
-    /// The number of rows.
     package let rows: Int
 
     /// A page of `rows` rows; refused below one row, which could never move past a row.
@@ -442,7 +440,6 @@ package enum ImportPageSizeError: Error, Sendable, Equatable {
 package protocol CommandInbox: Sendable {
     /// Up to `limit` rows from `position` on, in arrival order.
     func entries(from position: InboxPosition, limit: Int) async throws(StoreFailure) -> [InboxEntry]
-    /// Deletes imported rows.
     func deleteImported(_ ids: [CommandID]) async throws(StoreFailure)
     /// Every `work.withdrawCommand` row, in arrival order (agent access 7.3).
     func withdrawals() async throws(StoreFailure) -> [InboxEntry]
@@ -457,7 +454,6 @@ extension CommandInbox {
 
 /// Where a read of the inbox starts.
 package enum InboxPosition: Sendable, Hashable {
-    /// At the oldest row.
     case oldest
     /// At the first row after this position.
     case after(InboxSequence)
@@ -518,7 +514,6 @@ private struct ImportPass: Sendable {
     var alreadyImported: [CommandID] = []
     /// Left in the inbox.
     var waiting: [CommandID] = []
-    /// Unreadable.
     var unreadable: [CommandID] = []
 
     /// Records one row's outcome.

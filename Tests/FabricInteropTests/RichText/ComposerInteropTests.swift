@@ -151,7 +151,6 @@ import Testing
 
 /// A composer draft and the text it shows.
 struct ComposerDraft: Sendable {
-    /// The composer's document.
     let draft: RichDocument
     /// What the composer shows, which the receiver must get as `body`.
     let visible: String
@@ -159,7 +158,6 @@ struct ComposerDraft: Sendable {
 
 /// One message as nio read it.
 struct ReceivedMessage: Sendable {
-    /// The event ID.
     let eventId: String
     /// The `body` nio's parser produced.
     let nioBody: String?
@@ -169,7 +167,6 @@ struct ReceivedMessage: Sendable {
 
 /// The raw traffic of the composer test.
 enum ComposerTraffic {
-    /// Joins `room` as `account`.
     static func join(_ room: RoomId, as account: TestAccount, on instance: TuwunelInstance) async throws {
         let path = "/_matrix/client/v3/rooms/\(segment(room.rawValue))/join"
         _ = try await instance.request(RawAdminRequest(method: .post, path: path, body: [:]), as: account).requiring(status: 200..<300, path: path)

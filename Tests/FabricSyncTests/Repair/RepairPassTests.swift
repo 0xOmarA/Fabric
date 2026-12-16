@@ -83,14 +83,12 @@ struct RepairHealthSummary: Equatable {
     /// The consecutive unsuccessful repairs.
     let repairs: Int64?
 
-    /// A summary from its parts.
     init(state: RepairHealthState?, reason: RoomAnomaly?, repairs: Int64?) {
         self.state = state
         self.reason = reason
         self.repairs = repairs
     }
 
-    /// The summary of `health`.
     init(_ health: RoomHealth) {
         switch health {
         case .healthy: self.init(state: nil, reason: nil, repairs: nil)

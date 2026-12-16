@@ -131,7 +131,6 @@ struct StateContentRule {
 
 /// A member the state map checks on top of a content type's decoder.
 struct CheckedMember {
-    /// The member's key.
     let key: JSONKey
     /// Whether the state map needs the member at all.
     let presence: MemberPresence

@@ -2,19 +2,14 @@ public import AppKit
 
 /// What a viewer control asks for.
 nonisolated package enum MediaViewerCommand: Sendable, Hashable, CaseIterable {
-    /// Close the viewer.
     case close
     /// The older picture.
     case previous
     /// The newer picture.
     case next
-    /// Zoom In.
     case zoomIn
-    /// Zoom Out.
     case zoomOut
-    /// Actual Size.
     case actualSize
-    /// Zoom to Fit.
     case zoomToFit
     /// Rotate the displayed image only.
     case rotate
@@ -24,7 +19,6 @@ nonisolated package enum MediaViewerCommand: Sendable, Hashable, CaseIterable {
     case save
     /// Copy the picture.
     case copy
-    /// Share.
     case share
     /// Open the More menu.
     case more
@@ -41,7 +35,6 @@ nonisolated package enum MediaViewerCommand: Sendable, Hashable, CaseIterable {
 open class MediaViewerPane: FlippedProgrammaticView {
     // MARK: Parts
 
-    /// The picture.
     package let picture = MediaViewerPictureView()
     /// Provides the coordinate space AppKit uses for hit testing.
     private weak var host: NSView?
@@ -66,13 +59,9 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package let subtitle = NSTextField(labelWithString: "")
     /// Save….
     package let saveButton: ActionButtonView
-    /// Copy.
     package let copyButton: ActionButtonView
-    /// Share.
     package let shareButton: ActionButtonView
-    /// More.
     package let moreButton: ActionButtonView
-    /// Close.
     package let closeButton: ActionButtonView
     /// The arrows: region `media-viewer-paging`.
     package let paging: NSGlassEffectContainerView = PassThroughGlassContainer()
@@ -90,13 +79,11 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package let zoomSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
     /// Backdrop for the displayed image, independent of foreground zoom or rotation.
     private var backing: MediaViewerBacking?
-    /// Zoom Out.
     package let zoomOutButton: ActionButtonView
     /// Actual Size or Zoom to Fit.
     package let fitButton: ActionButtonView
     /// The host can attach the active command's current shortcut to the tooltip.
     package var fitCommandChanged: ((MediaViewerCommand) -> Void)?
-    /// Zoom In.
     package let zoomInButton: ActionButtonView
     /// The manual Play or Stop control over an animated picture.
     package let playButton = MediaViewerPlayButton()
@@ -124,7 +111,6 @@ open class MediaViewerPane: FlippedProgrammaticView {
     private let failureSymbol = NSImageView()
     /// The failure's line.
     package let failureTitle = NSTextField(labelWithString: "")
-    /// The failure's reason.
     package let failureReason = NSTextField(wrappingLabelWithString: "")
     /// Try Again: region `media-viewer-retry`.
     package let retry = NSGlassEffectContainerView()
@@ -1145,7 +1131,6 @@ private final class ViewerFailureVeil: NSView {
         didSet { needsDisplay = true }
     }
 
-    /// Draws the veil.
     override func draw(_ dirtyRect: NSRect) {
         let picture = dirtyRect.intersection(bounds)
         guard !picture.isEmpty else { return }

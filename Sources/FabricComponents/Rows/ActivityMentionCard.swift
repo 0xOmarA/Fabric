@@ -46,7 +46,6 @@ package final class ActivityMentionCard: NSTableRowView {
         package let context: String
         /// The display's separately fitted room and time, when supplied.
         let contextParts: ContextParts?
-        /// The event's sender.
         package let sender: String
         /// The bounded summary.
         package let excerpt: String
@@ -75,15 +74,11 @@ package final class ActivityMentionCard: NSTableRowView {
     package struct Style {
         /// The metadata line's font.
         let contextFont: NSFont
-        /// The sender's font.
         let senderFont: NSFont
-        /// The excerpt's font.
         let excerptFont: NSFont
         /// The metadata ink.
         let contextInk: NSColor
-        /// The sender ink.
         let senderInk: NSColor
-        /// The excerpt ink.
         let excerptInk: NSColor
         /// Ink for the part of the excerpt naming its reader.
         let mentionInk: NSColor?
@@ -119,9 +114,7 @@ package final class ActivityMentionCard: NSTableRowView {
     private let contextGlyph = NSImageView()
     /// The timestamp keeps its own measured width when the room name is long.
     private let timestamp = NSTextField(labelWithString: "")
-    /// The sender's display name.
     private let sender = NSTextField(labelWithString: "")
-    /// The event excerpt.
     private let excerpt = NSTextField(wrappingLabelWithString: "")
     /// The sender has no presence mark on an unread card.
     package let portrait = PersonPictureView(size: .avatar(ActivityCardGeometry.mentionPortraitSide))

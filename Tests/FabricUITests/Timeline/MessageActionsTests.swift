@@ -18,12 +18,10 @@ import Testing
 /// "1 reply"; a quote follows its original's state; the thread card shows its root first.
 @MainActor
 struct MessageActionsTests {
-    /// The message.
     static let message = try! EventId("$message:example.org")
     /// A thread root.
     static let root = try! EventId("$root:example.org")
 
-    /// A header of `event` with `reactions`.
     static func header(_ event: EventId = message, reactions: [ReactionItem] = [], rooting: ThreadRooting = .mayRoot) throws -> EventHeader {
         var header = EventHeader(
             event: event, sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")), authorship: .others,
@@ -33,7 +31,6 @@ struct MessageActionsTests {
         return header
     }
 
-    /// A message row of `header`.
     static func row(_ header: EventHeader, reply: ReplyMark = .none) -> TimelineItem {
         let item = MessageItem(
             header: header, style: .text, document: RichContent.document(plainBody: "hello"), mentions: DocumentMentions(users: [], room: .absent),

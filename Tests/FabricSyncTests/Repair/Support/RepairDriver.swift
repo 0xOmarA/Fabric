@@ -76,7 +76,6 @@ struct RepairDriver {
         }
     }
 
-    /// The spill file of this repair.
     var spillFile: URL {
         fixture.schema.store.paths.spillFile(.intent(idBytes: payload.intent.bytes))
     }
@@ -86,15 +85,12 @@ struct RepairDriver {
 enum RepairDriverState: Sendable, Equatable {
     /// More steps follow.
     case running
-    /// It succeeded.
     case succeeded
-    /// It failed.
     case failed(TerminalReason)
 }
 
 /// One transaction of a driven repair.
 struct RepairTransaction: Sendable, Equatable {
-    /// The step.
     let step: RepairStep
 }
 

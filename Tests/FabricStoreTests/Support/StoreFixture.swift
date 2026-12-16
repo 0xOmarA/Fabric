@@ -8,11 +8,8 @@ import Synchronization
 
 /// A temporary Fabric root with one account store created in it, and the pieces tests build around it.
 struct StoreFixture {
-    /// The data root.
     let root: FabricPaths
-    /// The account.
     let account: AccountKey
-    /// The account's store.
     let store: StoreLocation
     /// The account-store modules (core and probe).
     let modules: SchemaModuleSet
@@ -38,7 +35,6 @@ struct StoreFixture {
         try StoreFixture(rootURL: TestScratch.newFolder(named: "store"), modules: modules)
     }
 
-    /// The acquirer of this build.
     func acquirer(build: BuildNumber = BuildIdentity.buildNumber) -> FileLeaseAcquirer {
         FileLeaseAcquirer(modules: modules, build: build)
     }
@@ -54,7 +50,6 @@ struct StoreFixture {
             checkpoints: checkpoints)
     }
 
-    /// A reader pool on the store.
     func readers(connections: Int = 1) throws -> ReaderPool {
         try ReaderPool(store: store, connections: ReaderCount(connections), profile: .host, sealing: keys)
     }
@@ -75,7 +70,6 @@ struct StoreFixture {
         CommitContext(attention: .none, now: commitInstant, receivedAt: commitInstant)
     }
 
-    /// A trace for tests.
     static var trace: TraceID { TraceID.random() }
 }
 
@@ -94,7 +88,6 @@ extension FencedWriter {
 
 /// Whether a fixture creates its store.
 enum FixtureCreation {
-    /// Create the account store.
     case createStore
     /// Use the store already under the root (a child process).
     case useExisting
@@ -137,9 +130,7 @@ final class SwitchableKeys: SealingKeyProvider {
 
 /// The answers a `SwitchableKeys` can give.
 private enum KeyState: Sendable {
-    /// The key is available.
     case available(SealingKey)
-    /// The key is unavailable.
     case unavailable(Unavailability)
 }
 
@@ -171,7 +162,6 @@ enum FileBytes {
         try data.write(to: url)
     }
 
-    /// The names in a folder.
     static func names(in folder: URL) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted()
     }

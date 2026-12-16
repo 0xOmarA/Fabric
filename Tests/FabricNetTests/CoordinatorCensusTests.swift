@@ -12,9 +12,7 @@ struct CoordinatorCensusTests {
     private static let inFlight = CensusMeasure.live(CensusName("net.inFlight"))
     /// Shareable exchanges by key.
     private static let singleFlight = CensusMeasure.live(CensusName("net.singleFlight"))
-    /// Deadline watches.
     private static let deadlineWatches = CensusMeasure.live(CensusName("net.deadlineWatches"))
-    /// The coordinator clock's sleepers.
     private static let clockSleepers = CensusMeasure.live(CensusName("timers.clockSleepers"))
     /// Remembered failures.
     private static let negativeCache = CensusMeasure.live(CensusName("net.negativeCache"))

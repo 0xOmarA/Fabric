@@ -46,7 +46,6 @@ package final class AttentionSource: Sendable {
         idle
     }
 
-    /// The facts as published.
     package var published: AttentionFacts {
         facts.withLock { $0 }
     }

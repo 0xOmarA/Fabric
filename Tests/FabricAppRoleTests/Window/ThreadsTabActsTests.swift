@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabActsTests {
-    /// The room holding the thread.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// The thread's root, Alice's.
     nonisolated static let root = ThreadCardCompositionTests.root

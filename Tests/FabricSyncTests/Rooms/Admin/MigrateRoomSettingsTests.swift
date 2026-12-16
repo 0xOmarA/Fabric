@@ -17,7 +17,6 @@ import Testing
 struct MigrateRoomSettingsTests {
     /// The old room.
     private static let old = AdminHarness.room
-    /// The new room.
     private static let new = AdminHarness.other
     /// A user the account has a direct chat with.
     private static let bob = try! UserId("@bob:example.org")

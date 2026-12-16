@@ -56,7 +56,6 @@ nonisolated package enum ProfileDocumentMetrics {
     package static let tileGlyphOrigin = CGPoint(x: 8, y: 7)
     /// The contact row's words start this far in.
     package static let contactText: CGFloat = 44
-    /// The contact row's label line.
     package static let contactLabelLine: CGFloat = 16.25
     /// The contact row's value line starts this far under the row's top.
     package static let contactValueTop: CGFloat = 16.25
@@ -67,7 +66,6 @@ nonisolated package enum ProfileDocumentMetrics {
     /// A profile shown in less than this height keeps its portrait small, so the name, presence and the actions show
     /// without scrolling (A137).
     package static let shortPane: CGFloat = 560
-    /// The portrait's side in a short pane.
     package static let shortPanePortrait: CGFloat = 120
 
     /// The portrait's side for `width` of pane shown `visibleHeight` tall.
@@ -128,9 +126,7 @@ open class ProfileDocument: FlippedProgrammaticView {
     package let clock = NSImageView()
     /// The contact section's caption.
     package let contactCaption: NSTextField
-    /// The contact row's label.
     package let contactLabel: NSTextField
-    /// The contact row's glyph.
     package let contactGlyph = NSImageView()
     /// The tile behind the contact row's glyph.
     private let contactTile = CALayer()

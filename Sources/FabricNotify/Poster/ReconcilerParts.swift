@@ -11,9 +11,7 @@ package import FabricSync
 ///                             health: model)
 /// ```
 package struct ReconcilerParts: Sendable {
-    /// The account.
     package let account: AccountKey
-    /// The presenter.
     package let presenter: any NotificationPresenter
     /// The process's permission monitor.
     package let authorization: AuthorizationMonitor

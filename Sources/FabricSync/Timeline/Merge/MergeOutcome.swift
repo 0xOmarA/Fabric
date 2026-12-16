@@ -25,7 +25,6 @@ package struct MergeReport: Sendable, Equatable {
     package let gapsCoalesced: [GapCoalescence]
     /// Gaps deleted because the batch proved the events on both sides contiguous, or replaced by a boundary.
     package let gapsClosed: [GapID]
-    /// Boundaries placed.
     package let boundariesPlaced: [TimelineBoundary]
     /// The live end after a `liveEnd` merge; `unchanged` for the other sites.
     package let liveEnd: LiveEndChange
@@ -33,7 +32,6 @@ package struct MergeReport: Sendable, Equatable {
 
 /// One event that entered a main sequence.
 package struct PlacedInMain: Sendable, Equatable {
-    /// The event.
     package let event: EventNid
     /// Its key in main, compared by PN with the room's notification horizon.
     package let order: OrderKey
@@ -51,11 +49,9 @@ package enum MainPlacementRoute: Sendable, Equatable {
 
 /// A gap that a merge placed in a sequence.
 package struct PlacedGap: Sendable, Equatable {
-    /// The gap.
     package let gap: GapID
     /// Its key.
     package let order: OrderKey
-    /// The sequence's role.
     package let role: SequenceRole
     /// Whether the row is new or came from an island.
     package let route: GapPlacementRoute

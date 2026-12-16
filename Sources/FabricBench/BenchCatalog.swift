@@ -13,7 +13,6 @@ package enum BenchCatalog {
         + TextLayoutScenarios.all() + MediaScenarios.all() + SendPreparationScenarios.all() + E2EEScenarios.all() + FenceScenarios.all()
     }
 
-    /// The scenario called `name`.
     package static func scenario(named name: ScenarioName) throws(BenchCatalogError) -> any BenchScenario {
         guard let found = try scenarios().first(where: { $0.name == name }) else {
             throw .unknownScenario(name)

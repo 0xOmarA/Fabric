@@ -16,7 +16,6 @@ import Testing
     private static let secondWindow = ScreenShareSelection(contentID: "window-2")
     /// A call placed by sharing.
     private static let share = CapturePlan(audio: .microphone, video: .screen(firstWindow))
-    /// A camera call's capture.
     private static let camera = CapturePlan(audio: .microphone, video: .camera(.systemDefault))
     /// The media session of the first call.
     private static let media = MediaSessionID(1)

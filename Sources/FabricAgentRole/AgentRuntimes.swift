@@ -106,7 +106,6 @@ package struct AgentRuntimes: AgentRuntimeFactory {
 
 /// One episode's `ProcessRuntime`.
 struct ProcessRuntimeHandle: AgentRuntimeHandle {
-    /// The runtime.
     let runtime: ProcessRuntime
     /// The process's access, idle again once the episode's runtime ended.
     let access: ProcessAccess

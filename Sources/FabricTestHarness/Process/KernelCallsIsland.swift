@@ -237,10 +237,6 @@ extension KernelCalls {
 /// lifetime maximum would pass. `munmap` returns the pages at once, so the current footprint drops by about the
 /// mapped size while the lifetime maximum keeps it. The mapping is a raw pointer, which is why this lives in the
 /// island file.
-///
-/// ```swift
-/// let sample = try TransientPages.touchAndRelease(bytes: 128 << 20)
-/// ```
 package enum TransientPages {
     /// Maps `bytes` of anonymous memory, writes every byte, reads one back and unmaps the mapping, returning the byte
     /// read so the writes cannot be dropped.

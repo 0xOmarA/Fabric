@@ -17,7 +17,6 @@ package import FabricStore
 /// try writer.write(origin, context: context) { txn in try ingest.decryptRoomEvents(refs, room: room, prepared: prepared, in: &txn) }
 /// ```
 package struct PreparedDecryptions: Sendable {
-    /// The results by event.
     let results: [EventNid: PreDecryption]
     /// The snapshot's version (diagnostics).
     package let preparedAt: Knowledge<StoreVersion>

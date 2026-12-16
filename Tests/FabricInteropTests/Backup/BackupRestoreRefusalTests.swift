@@ -62,7 +62,6 @@ struct BackupRestoreRefusalTests {
 
 /// The device, the version and the chunk runner of one refusal test.
 struct RefusedRestore {
-    /// The device.
     let core: CoreDevice
     /// The version.
     let version: BackupVersion
@@ -78,7 +77,6 @@ struct RefusedRestore {
 
 /// A server whose room fetch fails with `failure`; anything else is not found.
 struct RefusingRoomFetch: SingleAttemptRequestSender {
-    /// The failure.
     let failure: NetworkFailure
 
     /// Fails the room fetch.

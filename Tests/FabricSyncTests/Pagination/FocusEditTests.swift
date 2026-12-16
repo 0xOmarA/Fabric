@@ -74,15 +74,12 @@ private struct EditRoom {
     let fixture: PaginationFixture
     /// The original message.
     let original: EventId
-    /// Its edit.
     let edit: EventId
 
-    /// The room.
     var room: RoomId {
         fixture.room.room
     }
 
-    /// The room of `tag`.
     static func make(tag: String) async throws -> EditRoom {
         let index = RelationsIndex(ownUser: PaginationFixture.me, plaintext: TestPlaintexts())
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: tag, head: 31), projections: [index])

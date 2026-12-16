@@ -30,7 +30,6 @@ nonisolated package struct DeliveryFeedbackLayout {
 
     /// One drawn line of the sentence.
     package struct WordLine: Equatable {
-        /// The words of the line.
         package let text: String
         /// The line's frame, before the row supplies the block's origin.
         package let frame: CGRect

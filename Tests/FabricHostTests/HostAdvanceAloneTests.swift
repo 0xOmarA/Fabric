@@ -104,12 +104,10 @@ private final class PollCounter: Sendable {
     /// Wakes and posts so far.
     private let state = Mutex(PollCounts())
 
-    /// Counts a wake.
     func wake() {
         state.withLock { $0.wakes += 1 }
     }
 
-    /// Counts a post.
     func post() {
         state.withLock { $0.posts += 1 }
     }

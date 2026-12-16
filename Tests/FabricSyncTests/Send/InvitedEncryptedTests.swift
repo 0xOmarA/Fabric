@@ -142,7 +142,6 @@ struct InvitedEncryptedTests {
         try await harness.read { snapshot throws(StoreFailure) in try RoomFacts(account: SendHarness.me).encryption(of: room, in: snapshot) }
     }
 
-    /// A text send's payload into the room.
     static func payload() throws -> SendRoomEventPayload {
         SendRoomEventPayload(
             room: room, lane: .room, transaction: .generate(), eventType: try EventType("m.room.message"), target: .none, media: .none, stage: .fresh)

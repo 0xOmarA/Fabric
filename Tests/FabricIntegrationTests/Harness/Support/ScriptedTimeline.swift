@@ -49,7 +49,6 @@ final class ScriptedHost: TimelineHost {
         state = Mutex(ScriptedHostState(exchanges: exchanges, deadlines: deadlines, clock: sleepsOn, posted: posted, outside: outside))
     }
 
-    /// Whether the test ended the host.
     var hasEnded: Bool {
         state.withLock { $0.ended }
     }
@@ -140,7 +139,6 @@ final class ScriptedHost: TimelineHost {
     }
 }
 
-/// What a `ScriptedHost` holds.
 private struct ScriptedHostState {
     /// The exchange counts of the coming settles; the last one repeats.
     var exchanges: [Int]
@@ -148,7 +146,6 @@ private struct ScriptedHostState {
     var deadlines: [Duration]
     /// The clock its sleepers wait on.
     let clock: HostClockKind
-    /// The signals it posted.
     var posted: [RelayedSignal]
     /// The instants at which a wake starts an exchange.
     var outside: [Duration]
@@ -158,9 +155,7 @@ private struct ScriptedHostState {
     var current = 0
     /// How many settles it answered.
     var settles = 0
-    /// The signals delivered to it.
     var delivered: [RelayedSignal] = []
-    /// Whether the test ended it.
     var ended = false
 
     /// Its reading now.
@@ -226,12 +221,10 @@ final class ScriptedListener: TimelineListener {
         log.record("\(name).note")
     }
 
-    /// Records the freeze.
     func freeze() async throws(HarnessFailure) {
         log.record("\(name).freeze")
     }
 
-    /// Records the thaw.
     func thaw() async throws(HarnessFailure) {
         log.record("\(name).thaw")
     }
@@ -258,7 +251,6 @@ struct ScriptedCounts: Sendable {
     var received = 0
 }
 
-/// What a `ScriptedListener` holds.
 private struct ScriptedListenerState {
     /// The readings of the coming `await_parked` calls.
     var parked: [ScriptedCounts]

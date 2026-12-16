@@ -8,7 +8,6 @@ enum RoomListSeeder {
     /// Rooms per seeding transaction.
     static let batch = 250
 
-    /// Seeds `rooms` rooms.
     static func seed(_ writer: FencedWriter, rooms: Int, eventsPerRoom: Int) async throws {
         for start in stride(from: 0, to: rooms, by: batch) {
             let range = start..<min(start + batch, rooms)
@@ -55,7 +54,6 @@ enum RoomListSeeder {
         }
     }
 
-    /// The room ID of room `index`.
     static func roomID(_ index: Int) -> String {
         "!list\(index):list.example"
     }
@@ -98,7 +96,6 @@ enum RoomRowInsert: SyncStatement {
     /// Bound per case; every case binds the room first.
     typealias Bindings = RoomRowBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .meta:
@@ -196,7 +193,6 @@ enum RoomRowUpdate: SyncStatement {
     /// Bound per case.
     typealias Bindings = RoomRowBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .summary: "UPDATE room_summary SET bump_ts = ?1, bump_commit = bump_commit + 1 WHERE room_nid = ?2"
@@ -254,7 +250,6 @@ struct RoomRowBindings: SQLBindable {
 
 /// One bound value.
 private enum RoomRowValue: Sendable {
-    /// An integer.
     case integer(Int64)
     /// Bytes.
     case blob([UInt8])

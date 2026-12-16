@@ -21,7 +21,6 @@ struct CustodyFixture {
     let secrets: KeychainFixture
     /// The data root.
     let paths: FabricPaths
-    /// The store.
     let store: StoreLocation
     /// The modules of the store.
     let modules: SchemaModuleSet
@@ -68,19 +67,15 @@ struct CustodyFixture {
         return WritingCustodyFixture(fixture: fixture, writer: writer)
     }
 
-    /// The account.
     var account: AccountKey { secrets.account }
-    /// The store's ID.
     var storeID: StoreID { secrets.storeID }
     /// The sealing key's bytes.
     var keyBytes: [UInt8] { secrets.keyBytes }
-    /// The Keychain.
     var keychain: KeychainDouble { secrets.keychain }
     /// The clocks of the custodian's Keychain deadlines.
     var keychainClock: ManualTimeSource { secrets.keychainClock }
     /// The custodian over the double.
     var custodian: KeyCustodian { secrets.custodian }
-    /// The item's name.
     var item: KeychainItemName { secrets.item }
 
     /// A custody check over the double, this host and the store file.
@@ -173,7 +168,6 @@ struct CustodyFixture {
         return try await AccountRegistry.open(paths, writer: writer, profile: .host, signals: signals)
     }
 
-    /// The account's registry row.
     func registryRow(_ registry: AccountRegistry) async throws -> RegisteredAccount {
         guard case .found(let row) = try await registry.account(account) else {
             throw FixtureError.registrySetup
@@ -202,7 +196,6 @@ struct CustodyFixture {
 
 /// A custody fixture whose setup writer still holds its store (`CustodyFixture.writing`).
 struct WritingCustodyFixture {
-    /// The fixture.
     let fixture: CustodyFixture
     /// The writer that set the store up; the test releases it.
     let writer: FencedWriter
@@ -238,21 +231,17 @@ enum ActiveAccount {
 
 /// One process's custody objects.
 struct ProcessView {
-    /// Its custodian.
     let custodian: KeyCustodian
-    /// Its custody check.
     let custody: StoreCustody
 }
 
 /// A Mac whose UUID and boot session a test chooses (EI 4.4 `HostIdentityDouble`).
 final class HostIdentityDouble: HostIdentitySource {
-    /// The answers.
     private let state = Mutex(HostAnswers(host: Array(repeating: 0x11, count: 16), boot: Array(repeating: 0x22, count: 16)))
 
     /// The default Mac.
     init() {}
 
-    /// Makes the double another Mac.
     func becomeAnotherMac() {
         state.withLock { $0.host = Array(repeating: 0x99, count: 16) }
     }
@@ -262,7 +251,6 @@ final class HostIdentityDouble: HostIdentitySource {
         try HostUUID(bytes: state.withLock { $0.host })
     }
 
-    /// The boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: state.withLock { $0.boot })
     }

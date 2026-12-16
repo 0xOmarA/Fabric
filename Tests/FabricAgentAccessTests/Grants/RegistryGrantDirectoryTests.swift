@@ -15,7 +15,6 @@ import Testing
 /// quotas (12.1): a connection's standing follows the module at each request, and a quota survives a new agent start.
 @Suite(.scratchDirectory)
 struct RegistryGrantDirectoryTests {
-    /// The measured client.
     private static let client = AccessWorld.measured()
     /// Its identity as the app copies it.
     private static let identity = ClientIdentity(code: client.code, kind: client.kind, displayName: "measured", iconPath: nil)
@@ -121,7 +120,6 @@ struct RegistryGrantDirectoryTests {
     }
 }
 
-/// A directory world.
 private struct DirectoryWorld {
     /// The root.
     let paths: FabricPaths
@@ -143,38 +141,31 @@ private enum DirectoryWorldError: Error {
 
 /// One fixed sealing key for every account.
 struct OneKeySealing: AccountSealingSource {
-    /// The provider of `account`.
     func sealing(for account: AccountKey) -> any SealingKeyProvider {
         FixedKey()
     }
 }
 
-/// A fixed key.
 struct FixedKey: SealingKeyProvider {
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(try! SealingKey(SecretBytes(Array(repeating: 0x42, count: 32))))
     }
 }
 
-/// The anchor in memory.
 private actor MemoryAnchor: GrantAnchorWriting {
     /// The entries, `nil` while missing.
     private var entries: [AccountKey: GrantAnchorEntry]?
 
-    /// The contents.
     func contents() throws(GrantAnchorFailure) -> GrantAnchorContents {
         entries.map(GrantAnchorContents.present) ?? .missing
     }
 
-    /// Stages.
     func stage(_ next: AccessMAC, for account: AccountKey) throws(GrantAnchorFailure) {
         var table = entries ?? [:]
         table[account] = GrantAnchorEntry(current: table[account]?.current, next: next)
         entries = table
     }
 
-    /// Promotes.
     func promote(_ account: AccountKey) throws(GrantAnchorFailure) {
         guard let next = entries?[account]?.next else {
             return
@@ -182,12 +173,10 @@ private actor MemoryAnchor: GrantAnchorWriting {
         entries?[account] = GrantAnchorEntry(current: next, next: nil)
     }
 
-    /// Removes.
     func remove(_ account: AccountKey) throws(GrantAnchorFailure) {
         entries?[account] = nil
     }
 
-    /// Deletes.
     func deleteAll() throws(GrantAnchorFailure) {
         entries = nil
     }
@@ -195,7 +184,6 @@ private actor MemoryAnchor: GrantAnchorWriting {
 
 /// Every room visible.
 private struct EveryRoom: GrantRoomVisibility {
-    /// Visible.
     func visible(_ room: RoomId, on account: AccountKey, encrypted: EncryptedConversations) async -> Bool {
         true
     }
@@ -203,10 +191,8 @@ private struct EveryRoom: GrantRoomVisibility {
 
 /// Fixed user IDs.
 private struct KnownUsers: GrantedAccountUsers {
-    /// The users.
     let users: [AccountKey: UserId]
 
-    /// The user of `account`.
     func user(of account: AccountKey) async -> UserId? {
         users[account]
     }
@@ -214,7 +200,6 @@ private struct KnownUsers: GrantedAccountUsers {
 
 /// A homeserver clock fixed at one instant.
 struct FixedServerClock: AccessServerClock {
-    /// The instant.
     let now: ServerInstant
 
     /// The instant on every account.

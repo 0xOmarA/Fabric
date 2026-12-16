@@ -87,7 +87,6 @@ package enum NotificationContentMapping {
         }
     }
 
-    /// The interruption level of `interruption`.
     static func interruption(_ interruption: Interruption) -> UNNotificationInterruptionLevel {
         switch interruption {
         case .active: .active
@@ -119,10 +118,6 @@ package enum DeliveredReading: Sendable, Equatable {
 /// `FabricTestSuite`) posts every notification without one and asks for no sound permission, because a test runs it and
 /// a test never makes a sound. Both roles' presenters read it from their bundle (`UserNotificationPresenter`), so neither
 /// can be handed the shipping app's sounds in a suite bundle.
-///
-/// ```swift
-/// let content = NotificationContentMapping.content(of: request, sounds: NotificationSounds(of: .main))
-/// ```
 nonisolated package enum NotificationSounds: Sendable, Equatable {
     /// The shipping app: each notification plays its sound.
     case played

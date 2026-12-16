@@ -18,7 +18,6 @@ struct EIPeer: Sendable {
     /// The JSON-line connection.
     let peer: JSONLinePeer
 
-    /// The scripts.
     enum Script: String, Sendable {
         /// vodozemac 0.10 (level L2).
         case vodozemac = "vodo_oracle"

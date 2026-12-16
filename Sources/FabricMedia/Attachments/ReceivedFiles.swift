@@ -120,7 +120,6 @@ package enum OpenedFileName {
 /// The uniform type a received file named `name` is handed on as (a drag's promise, a share's item): its extension's,
 /// or plain data without a known one.
 package enum ReceivedFileType {
-    /// The type identifier of a file named `name`.
     package static func identifier(of name: SafeFileName) -> String {
         (UTType(filenameExtension: (name.value as NSString).pathExtension) ?? .data).identifier
     }
@@ -217,6 +216,5 @@ package enum WebContentCheck {
         "multipart/related", "text/javascript", "application/javascript",
     ]
 
-    /// Extensions of web content.
     static let webExtensions: Set<String> = ["svg", "svgz", "html", "htm", "xhtml", "xht", "shtml", "xml", "webarchive", "mht", "mhtml", "eml"]
 }

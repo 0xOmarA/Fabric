@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ThreadRepliersTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!repliers:example.org")
     /// A fourth member.
     nonisolated static let carol = try! UserId("@carol:example.org")

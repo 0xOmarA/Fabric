@@ -20,7 +20,6 @@ enum ProductionToolFloor {
 }
 
 extension AccessToolDescriptor {
-    /// Whether the tool is a command tool.
     var isCommand: Bool {
         if case .command = kind {
             return true

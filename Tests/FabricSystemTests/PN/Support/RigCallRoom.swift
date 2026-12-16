@@ -15,11 +15,9 @@ struct RigCallRoom: Sendable {
     /// bound: the window of the response carrying the invite runs from the previous response's receipt.
     static let window = Duration.seconds(15)
 
-    /// The rig.
     let rig: HostRig
     /// The account's owner.
     let agent: RigHost
-    /// The account.
     let account: RigAccount
     /// The caller.
     let bob: InProcessPeer

@@ -165,7 +165,6 @@ struct QuarantinedSendObservation: Sendable {
 
 /// The repair reads the quarantined-send test makes of the owner's store.
 extension SendOwner {
-    /// The room's `quarantine` row.
     func quarantine(of room: RoomId) async throws -> QuarantineState {
         try await read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(room)) }
     }
@@ -175,7 +174,6 @@ extension SendOwner {
         try await write { txn throws(StoreFailure) in try txn.quarantineItems(of: .room(room)).map(\.key.rawValue) }
     }
 
-    /// The room's health.
     func health(of room: RoomId) async throws -> RoomHealth {
         try await read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: room, in: snapshot) }
     }

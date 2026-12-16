@@ -104,7 +104,6 @@ struct SyncEngineLargeRoomTests {
 /// under a budget whose room segments hold 6 events and whose state parts hold 3, so a delta of 7 members is applied in
 /// parts and one of 2 whole.
 struct PartedDeltaScript {
-    /// The room.
     let room = "!parted:example.org"
     /// The lowered budget.
     let budget = try! SegmentBudget(toDeviceEvents: 100, rooms: 100, events: 6, bytes: 128 * 1_024, partEvents: 3, partBytes: 512 * 1_024, receiptGroup: 500)

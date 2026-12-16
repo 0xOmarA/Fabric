@@ -10,7 +10,6 @@ public import AppKit
 /// reach.frame = tile.frame.union(label.frame)
 /// ```
 open class ControlClickReach: ProgrammaticView {
-    /// The control that takes the area's clicks.
     public weak var control: NSControl?
 
     /// An area that takes no click of its own.

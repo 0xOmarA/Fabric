@@ -7,7 +7,6 @@ internal import FabricSync
 /// many conversations is one event whose `conversations_affected` counts the conversations the client may see. The
 /// user's own change is their own event, told only with `include_my_own`.
 package enum DisplayNameChangedEvent: AccessEventKind {
-    /// The payload.
     package struct Payload: ToolOutput {
         /// Whose name changed.
         package let person: UserId
@@ -18,7 +17,6 @@ package enum DisplayNameChangedEvent: AccessEventKind {
         /// In how many conversations this result saw the change.
         package let conversationsAffected: Int64
 
-        /// The shape.
         package static let shape = ObjectShape(
             Payload.init(person:oldName:newName:conversationsAffected:), Field("person", \.person, doc: "Whose display name changed."),
             Field("old_name", \.oldName, doc: "The name before."), Field("new_name", \.newName, doc: "The new name; absent when it was removed."),

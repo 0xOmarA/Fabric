@@ -78,9 +78,7 @@ struct HistorySharingIntegrationTests {
 
 /// One `withheld` entry of a bundle.
 private struct WithheldEntry: Hashable, Sendable {
-    /// The session.
     let session: String
-    /// The code.
     let code: String
 }
 

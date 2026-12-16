@@ -52,7 +52,6 @@ struct SyncEngineHostileRepeatTests {
         #expect(counted.total.notify.value == 1)
     }
 
-    /// The room.
     private static let room = "!hostile:example.org"
     /// The account's user.
     private static let me = LocalEngine.me.rawValue

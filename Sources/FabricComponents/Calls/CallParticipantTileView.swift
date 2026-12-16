@@ -18,9 +18,7 @@ open class CallParticipantTileView: ProgrammaticView {
 
     /// Whose tile it is.
     package let role: Role
-    /// The name pill.
     package let pill = NSView()
-    /// The pill's words.
     package let pillWords = NSTextField(labelWithString: "")
     /// The pill's muted microphone glyph.
     private let pillGlyph = NSImageView()
@@ -65,7 +63,6 @@ open class CallParticipantTileView: ProgrammaticView {
     /// Whether the pill shows the muted microphone.
     private var muted = false
 
-    /// A tile for `role`.
     package init(
         role: Role, nameFont: NSFont, muteGlyph: NSImage?, invitationGlyph: CountBadgeGlyph?,
         colours: @escaping (NSAppearance) -> CallParticipantColours

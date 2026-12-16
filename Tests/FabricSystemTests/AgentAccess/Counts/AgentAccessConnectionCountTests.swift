@@ -162,9 +162,7 @@ struct IdleStretch: Sendable, Equatable {
 
 /// What agent access read since the probe's last read (`accessWork`, agent access 17.3).
 struct AccessWorkReading: Sendable, Equatable {
-    /// Reads of the catalog.
     let catalogReads: Int
-    /// Reads of the grant set.
     let grantSetReads: Int
     /// Statements run on every account store together.
     let storeStatements: Int
@@ -266,7 +264,6 @@ extension MCPScenario {
 /// AA-B2's first leg in a `HostRig`: an agent member serving agent access that owns alice's account, four clients that
 /// an app member approved Read Only, and idle stretches read by the sleepers' labels and the requests sent.
 struct ConnectedIdleRun: Sendable {
-    /// The rig.
     let rig: HostRig
     /// The agent member.
     let agent: RigHost

@@ -10,7 +10,6 @@ struct IdentityPeer: Sendable {
     /// The JSON-line connection.
     let peer: JSONLinePeer
 
-    /// The scripts.
     enum Script: String {
         /// The other device (level L3).
         case driver = "identity_driver"

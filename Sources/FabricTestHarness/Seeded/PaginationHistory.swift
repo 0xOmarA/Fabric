@@ -170,7 +170,6 @@ package struct PaginationHistoryManifest: Sendable, Equatable {
 
 /// A seeded room and its events in server order.
 package struct SeededRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Its messages, oldest first.
     package let events: [EventId]
@@ -178,7 +177,6 @@ package struct SeededRoom: Sendable, Equatable {
 
 /// The C23 room of the seed.
 package struct SeededHistoryRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The 400 state events of the rounds (names, topics, power levels, Carol's memberships), in send order; later
     /// state supersedes every one of them.
@@ -189,7 +187,6 @@ package struct SeededHistoryRoom: Sendable, Equatable {
 
 /// One of Bob's threads.
 package struct SeededThread: Sendable, Equatable {
-    /// The root.
     package let root: EventId
     /// Its one reply.
     package let reply: EventId
@@ -197,7 +194,6 @@ package struct SeededThread: Sendable, Equatable {
 
 /// The threads room of the seed.
 package struct SeededThreadsRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Bob's threads in send order.
     package let threads: [SeededThread]
@@ -207,7 +203,6 @@ package struct SeededThreadsRoom: Sendable, Equatable {
 
 /// The replies room of the seed.
 package struct SeededRepliesRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Bob's messages, oldest first.
     package let targets: [EventId]

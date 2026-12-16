@@ -18,7 +18,6 @@ struct SendKind: IntentKind {
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
 
-    /// The server.
     let server: FakeServer
 
     /// Local, freezing, then remote.
@@ -95,7 +94,6 @@ enum SendStep: String, IntentStep {
 
 /// The payload of `SendKind`.
 struct SendPayload: IntentPayload {
-    /// The room.
     let room: RoomId
     /// The text, editable until frozen.
     let body: String
@@ -104,7 +102,6 @@ struct SendPayload: IntentPayload {
     /// The frozen request bytes.
     let request: FrozenRequest
 
-    /// A payload from its parts.
     init(room: RoomId, body: String, txnId: TransactionId, request: FrozenRequest = .notFrozen) {
         self.room = room
         self.body = body
@@ -154,14 +151,12 @@ enum FrozenRequest: Sendable, Equatable {
 struct CreateRoomKind: IndependentIntentKind {
     /// `test.createRoom`.
     static let id = IntentKindID("test.createRoom")
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = CreateRoomStep.create
     /// It never parks on the user.
     static let userParking = UserParking.never
 
-    /// The server.
     let server: FakeServer
 
     /// A non-idempotent remote step.
@@ -216,13 +211,10 @@ enum CreateRoomStep: String, IntentStep {
 struct PolicyKind: IntentKind {
     /// `test.policy`.
     static let id = IntentKindID("test.policy")
-    /// User-visible.
     static let profile = RetryProfile.userVisible
     /// The one step.
     static let initialStep = PolicyStep.check
-    /// It parks on the user.
     static let userParking = UserParking.mayPark
-    /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
 
     /// Local.
@@ -230,7 +222,6 @@ struct PolicyKind: IntentKind {
         .local(.ordinary)
     }
 
-    /// The room's lane.
     func lane(for payload: RoomPayload) -> Lane {
         .serial(.room(payload.room))
     }
@@ -274,7 +265,6 @@ struct PolicyKind: IntentKind {
 
 /// The step of `PolicyKind`.
 enum PolicyStep: String, IntentStep {
-    /// The policy check.
     case check
 }
 
@@ -287,7 +277,6 @@ struct ParkingIdentityGateKind: IntentKind {
     static let profile = RetryProfile.mustSucceed
     /// The one step.
     static let initialStep = PolicyStep.check
-    /// It parks on the user.
     static let userParking = UserParking.mayPark
     /// A user-interactive and an automatic lane.
     static let permittedLanes: Set<LaneKind> = [.accountSecurity, .identityGate]
@@ -297,7 +286,6 @@ struct ParkingIdentityGateKind: IntentKind {
         .local(.ordinary)
     }
 
-    /// The identity gate.
     func lane(for payload: RoomPayload) -> Lane {
         .serial(.identityGate)
     }
@@ -341,10 +329,8 @@ struct ParkingIdentityGateKind: IntentKind {
 
 /// A payload naming one room.
 struct RoomPayload: IntentPayload, SingleRoomPayload {
-    /// The room.
     let room: RoomId
 
-    /// A payload for a room.
     init(room: RoomId) {
         self.room = room
     }
@@ -352,7 +338,6 @@ struct RoomPayload: IntentPayload, SingleRoomPayload {
 
 /// A payload holding one key.
 struct KeyPayload: IntentPayload {
-    /// The key.
     let key: String
 
     /// A payload for a key.

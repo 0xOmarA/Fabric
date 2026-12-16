@@ -29,11 +29,9 @@ struct SearchStore {
 
     /// The store's folder.
     let root: URL
-    /// The store.
     let location: StoreLocation
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The registry, for the audit.
     let registry: ProjectionRegistry
@@ -419,7 +417,6 @@ struct SearchStore {
     /// that orders commits by instant names later ones with `commitInstant.advanced(by:)`.
     static let commitInstant = ManualTimeSource().continuous.continuousInstant
 
-    /// A commit context for tests.
     static var context: CommitContext {
         CommitContext(attention: .none, now: commitInstant, receivedAt: commitInstant)
     }
@@ -457,7 +454,6 @@ enum TopItem: Sendable {
 enum MainItem: Sendable {
     /// A stored event.
     case event(TestEvent)
-    /// A gap.
     case gap
     /// The room-start boundary.
     case roomStart
@@ -467,7 +463,6 @@ enum MainItem: Sendable {
 
 /// One member a test records.
 struct TestMember: Sendable {
-    /// The user.
     let user: UserId
     /// `join`, `invite` or `leave`.
     let membership: String
@@ -494,7 +489,6 @@ enum SearchStoreError: Error {
 
 /// Decrypted payloads a test sets, keyed by event.
 final class TestPlaintext: SearchPlaintextSource {
-    /// The payloads.
     private let payloads = Mutex<[EventNid: SearchPlaintext]>([:])
 
     /// No payloads.
@@ -581,7 +575,6 @@ final class SeededVerificationSampler: VerificationSampler {
 
 /// A sealing key source holding one fixed key.
 final class FixedKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey?
 
     /// SHA-256 of a constant.
@@ -589,7 +582,6 @@ final class FixedKeys: SealingKeyProvider {
         key = try? SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric search tests".utf8)))))
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         key.map(SealingKeyRead.available) ?? .unavailable(.locked)
     }

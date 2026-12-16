@@ -155,7 +155,6 @@ private final class GrantGate: AgentGrantPresence {
     }
 }
 
-/// A `GrantGate`'s state.
 private struct GrantGateState {
     /// Whether it opened.
     var open = false

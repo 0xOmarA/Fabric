@@ -7,10 +7,6 @@ internal import FabricJSON
 /// `registration.yaml`'s schema lacks `guest_access_token` (EI S12), so the generated `RegisterRequest` has no member for
 /// it; it travels in the request's `extensions`, which encode verbatim. This is the one file that puts a guest's access
 /// token into a body (scripts/reveal-allowlist.txt).
-///
-/// ```swift
-/// let body = RegisterRequest.guestUpgrade(guestAccessToken: token, username: "4", password: password, deviceId: device, auth: nil)
-/// ```
 extension RegisterRequest {
     /// The body of one `/register` exchange of an upgrade; `auth` answers the UIA stage in hand.
     package static func guestUpgrade(

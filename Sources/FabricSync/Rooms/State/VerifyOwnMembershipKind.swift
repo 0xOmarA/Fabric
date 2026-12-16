@@ -171,12 +171,10 @@ package enum OwnMembershipReading: Sendable, Equatable {
 
 /// The persisted state of one `sync.verifyOwnMembership` intent.
 package struct VerifyOwnMembershipPayload: IntentPayload {
-    /// The room.
     package let room: RoomId
     /// The own membership the store held when the mismatch was seen; the read applies only while it still holds.
     package let stored: OwnMembership
 
-    /// A payload from its parts.
     package init(room: RoomId, stored: OwnMembership) {
         self.room = room
         self.stored = stored

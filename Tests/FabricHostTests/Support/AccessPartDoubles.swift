@@ -32,7 +32,6 @@ final class RegisteredOnlySignals: ProcessSignals {
 /// The grant anchor with a hook on its first read: the hook runs after the item was read and before the contents are
 /// returned, so what it changes is what another process changes while agent access is reading its grants.
 actor FirstReadHookAnchor: GrantAnchorReading {
-    /// The anchor read.
     private let base: any GrantAnchorReading
     /// The hook, until the first read takes it.
     private var hook: (@Sendable () async -> Void)?

@@ -110,7 +110,6 @@ package enum MarkdownShortcuts {
         return content.isEmpty || (leading ? content.first : content.last) == .lineBreak
     }
 
-    /// Whether `block` is a paragraph.
     private static func isParagraph(_ block: RichBlock) -> Bool {
         if case .paragraph = block { return true }
         return false
@@ -167,7 +166,6 @@ package struct ShortcutSettings: Sendable, Hashable {
     /// Whether a space after a heading marker converts it. Room aliases such as `#room` stay literal.
     package let headings: ShortcutSwitch
 
-    /// Settings.
     package init(formatAsYouType: ShortcutSwitch, headings: ShortcutSwitch) {
         self.formatAsYouType = formatAsYouType
         self.headings = headings
@@ -203,15 +201,11 @@ package struct BlockShortcut: Sendable, Hashable {
 
 /// The blocks block shortcuts create.
 package enum ComposerBlock: Sendable, Hashable {
-    /// A bulleted list item.
     case bulletedItem
     /// A numbered list item; the list starts at the number typed.
     case numberedItem(ListStart)
-    /// A quote.
     case quote
-    /// A code block.
     case codeBlock(CodeLanguage)
-    /// A heading.
     case heading(HeadingLevel)
     /// A divider, a horizontal rule on its own empty line.
     case divider

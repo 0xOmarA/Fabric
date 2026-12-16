@@ -116,17 +116,13 @@ struct GuestChat: Sendable {
     enum RoomKind: Sendable {
         /// Unencrypted.
         case plain
-        /// Encrypted.
         case encrypted
     }
 
-    /// The world.
     let world: GuestWorld
     /// The guest's runtime.
     let launch: GuestLaunch
-    /// Bob.
     let bob: InProcessPeer
-    /// Bob's account.
     let bobAccount: ModelAccount
     /// The rooms, in the order asked for.
     let rooms: [RoomId]

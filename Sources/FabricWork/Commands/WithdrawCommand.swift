@@ -16,7 +16,6 @@ package struct WithdrawCommand: CommandPayload {
     /// `work.withdrawCommand`.
     package static let kind = CommandKindID("work.withdrawCommand")
 
-    /// The command to withdraw.
     package let target: CommandID
 
     /// A withdrawal of `target`.
@@ -118,7 +117,6 @@ extension WithdrawCommand: RegisteredCommandPayload {
 
     /// Any context may carry it (the gateway's cancel route).
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// It cannot fail on its own.
     package static let failureReasons: [KindFailureReason] = []

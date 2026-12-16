@@ -227,12 +227,9 @@ nonisolated package enum ModerationRefusal: Sendable, Equatable {
 
 /// A user's lock and suspension.
 nonisolated package struct ModerationState: Sendable, Equatable {
-    /// The lock.
     package let lock: ModerationStatus
-    /// The suspension.
     package let suspension: ModerationStatus
 
-    /// A state of its parts.
     package init(lock: ModerationStatus, suspension: ModerationStatus) {
         self.lock = lock
         self.suspension = suspension
@@ -268,7 +265,6 @@ nonisolated package enum AdminFailure: Sendable, Equatable {
     /// Any other failure, as the forms say it.
     case connection(ConnectionNotice)
 
-    /// The failure of a read.
     init(_ failure: NetworkFailure) {
         switch failure {
         case .rejected(.forbidden, _): self = .notAnAdministrator
@@ -304,7 +300,6 @@ nonisolated package enum AdminActionOutcome: Sendable, Equatable {
     case done
     /// The account's server facts withhold it, or the user is another server's: nothing was sent.
     case notPermittedByServer
-    /// It failed.
     case failed(AdminFailure)
 
     /// The outcome of running the operation in the owner.

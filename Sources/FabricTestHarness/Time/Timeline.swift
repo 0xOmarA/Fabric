@@ -525,7 +525,6 @@ package enum TimelineFailure: Error, Sendable, Equatable {
 
 /// One host of the timeline and what the timeline knows of it.
 private struct Member {
-    /// The host.
     let host: any TimelineHost
     /// The listener its requests go through.
     let listener: any TimelineListener

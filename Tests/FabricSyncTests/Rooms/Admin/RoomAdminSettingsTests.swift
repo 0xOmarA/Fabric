@@ -14,7 +14,6 @@ struct RoomAdminSettingsTests {
     /// Power levels where the account is an admin.
     static let admin = AdminRooms.bothAdmin
 
-    /// The ACL of `room` in the harness.
     static func acl(of room: RoomId, in harness: AdminHarness) async throws -> Knowledge<ServerACLDisplay> {
         try await harness.read { snapshot throws(StoreFailure) in try ServerACLDisplay.read(of: room, in: snapshot) }
     }

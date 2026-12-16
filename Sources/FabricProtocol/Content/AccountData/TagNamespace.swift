@@ -51,7 +51,6 @@ package struct UserTag: Sendable, Hashable {
     /// The name shown: the part after `u.`, or the whole name of a tag with no namespace.
     package let displayName: String
 
-    /// A user tag from its parts.
     package init(name: TagName, displayName: String) {
         self.name = name
         self.displayName = displayName
@@ -102,7 +101,6 @@ package struct UserTagName: Sendable, Hashable {
     /// The tag name, `u.<display name>`.
     package let tag: TagName
 
-    /// The name of a new user tag shown as `displayName`.
     package init(displayName: String) throws(UserTagNameError) {
         guard !displayName.isEmpty else {
             throw .empty
@@ -118,7 +116,6 @@ package struct UserTagName: Sendable, Hashable {
 
 /// Why a user tag name cannot be written.
 package enum UserTagNameError: Error, Sendable, Equatable {
-    /// The display name is empty.
     case empty
     /// `u.` and the display name take this many bytes, more than the spec's 255.
     case tooLong(bytes: Int)

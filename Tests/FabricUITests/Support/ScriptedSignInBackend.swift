@@ -8,7 +8,6 @@ import Synchronization
 
 /// What a scripted backend was asked.
 enum BackendCall: Equatable {
-    /// Discovery of this input.
     case discover(DiscoveryInput)
     /// A password sign-in with this identifier.
     case password(UserIdentifier)
@@ -16,13 +15,11 @@ enum BackendCall: Equatable {
     case singleSignOn(SSOProvider, AuthorizationIntent)
     /// An OAuth authorisation with this intent.
     case oauth(AuthorizationIntent)
-    /// A device grant.
     case deviceGrant
     /// A guest registration.
     case guest
     /// A registration of this name.
     case register(String)
-    /// An availability check of this name.
     case availability(String)
     /// A validity check of this registration token.
     case tokenValidity(String)
@@ -44,9 +41,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     struct Script: Sendable {
         /// Discovery's answer.
         var discovery: @Sendable (DiscoveryInput) async -> DiscoveryOutcome = { _ in .failed(.cancelled) }
-        /// The password sign-in.
         var password: @Sendable () async throws(SignInFailure) -> SignedInSession = { throw .wrongCredentials }
-        /// The single sign-on sign-in.
         var singleSignOn: @Sendable () async throws(SignInFailure) -> SignedInSession = { throw .cancelled }
         /// The OAuth authorisation.
         var oauth: @Sendable () async throws(OAuthFailure) -> SignedInSession = { throw .cancelled }
@@ -61,7 +56,6 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var guest: @Sendable () async throws(SignInFailure) -> GuestSession = { throw .methodNotOffered }
         /// The registration, with the responder that answers its stages.
         var register: @Sendable (any UIAResponder) async throws(SignInFailure) -> SignedInSession = { _ in throw .cancelled }
-        /// The availability check.
         var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
         /// The registration-token validity check, given the token.
         var tokenValidity: @Sendable (String) async throws(NetworkFailure) -> Bool = { _ in true }
@@ -71,7 +65,6 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         }
         /// The resend of a reset session: by default the same session, sent again.
         var resetResend: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> PasswordResetRequest = { session in .sent(session) }
-        /// The reset code submission.
         var resetCode: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission = { _ in .wrongCode }
         /// The reset, given the session it was asked with.
         var reset: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> PasswordResetOutcome = { _ in .notOffered }

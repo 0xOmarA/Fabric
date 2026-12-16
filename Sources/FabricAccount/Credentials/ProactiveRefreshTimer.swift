@@ -288,7 +288,6 @@ package enum RefreshSegment: Sendable, Equatable {
 
 /// Whether the Mac is about to sleep.
 package enum RefreshPower: Sendable, Equatable {
-    /// Awake.
     case awake
     /// Between `willSleep` and the next wake.
     case asleep
@@ -314,10 +313,8 @@ package enum RefreshPause: Sendable, Equatable {
 
 /// What the proactive timer does next.
 package enum RefreshTimerDecision: Sendable, Equatable {
-    /// Refresh now.
     case refreshNow
     /// Wait for a change or this reading of the continuous clock.
     case waitUntil(ClockReading)
-    /// Wait for a change.
     case waitForChange
 }

@@ -32,7 +32,6 @@ nonisolated package enum ContrastBase: Sendable, Hashable, CaseIterable {
     case field
     /// The field at the rail's foot, under the own avatar (light #481449).
     case fieldUnderOwnAvatar
-    /// The call window's stage.
     case callStage
 }
 
@@ -49,7 +48,6 @@ nonisolated package struct ContrastPair: Sendable, Hashable {
     /// What the pair is, for failure messages.
     package let what: String
 
-    /// A pair.
     package init(_ text: PaintRole, on layers: [PaintRole] = [], base: ContrastBase, _ kind: ContrastKind, _ what: String) {
         self.text = text
         self.layers = layers
@@ -73,7 +71,6 @@ nonisolated package enum ContrastRules {
     /// Text and marks on cards: the card, `rowHover`, each row tint and the result cards.
     private static let cardPairs: [ContrastPair] = makeCardPairs()
 
-    /// Builds the card pairs.
     private static func makeCardPairs() -> [ContrastPair] {
         var pairs: [ContrastPair] = []
         let surfaces: [(layers: [PaintRole], name: String)] = [

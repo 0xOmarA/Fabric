@@ -20,23 +20,19 @@ enum SearchPublicRooms: PagedTool {
         /// The server whose directory is read; absent is the account's own.
         let server: ServerName?
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:query:server:), .account(\.account),
             Field("query", \.query, doc: "Words the room's name, alias or topic must match; it is sent to the server.", rule: .length(1...200)),
             Field("server", \.server, doc: "The server whose directory to read; the account's own server by default."))
     }
 
-    /// The item.
     typealias Item = PublicRoomEntry
     /// The page-level facts.
     typealias Summary = DirectorySummary
-    /// The position.
     typealias Position = DirectoryPosition
 
     /// The wire name.
     static let name: ToolName = "search_public_rooms"
-    /// The title.
     static let title: StaticString = "Search Public Rooms"
     /// What the model reads.
     static let description: ToolDescription =
@@ -47,9 +43,7 @@ enum SearchPublicRooms: PagedTool {
     static let effect = ToolEffect.reads
     /// Browsing the directory; searching it is checked in the body when a query is given.
     static let gate = ToolGate<Input>.account(.action(.browseDirectory))
-    /// A homeserver read.
     static let rate = AccessRateClass.homeserverRead
-    /// A homeserver read.
     static let latency = LatencyClass.homeserverRead
     /// Twenty a page unless the call asks, at most fifty.
     static let pageSize = PageSize(standard: 20, maximum: 50)
@@ -122,7 +116,6 @@ enum SearchPublicRooms: PagedTool {
 
 /// One room of the directory.
 struct PublicRoomEntry: PageItem, ToolOutput, Hashable {
-    /// The room.
     let id: RoomId
     /// Its canonical alias, as its server published it.
     let alias: UntrustedText?
@@ -138,12 +131,9 @@ struct PublicRoomEntry: PageItem, ToolOutput, Hashable {
     let worldReadable: Bool
     /// Whether guests may join.
     let guestsCanJoin: Bool
-    /// Whether the account has joined it.
     let joined: Bool
 
-    /// The page member.
     static let pageMember: FieldName = "rooms"
-    /// The shape.
     static let shape = ObjectShape(
         PublicRoomEntry.init(id:alias:name:topic:memberCount:joinRule:worldReadable:guestsCanJoin:joined:),
         Field("id", \.id, doc: "The room ID; pass it to join_conversation."),
@@ -170,7 +160,6 @@ struct DirectorySummary: ToolOutput, Hashable {
     /// The server's estimate of the rooms in the whole directory.
     let totalEstimate: Int64?
 
-    /// The shape.
     static let shape = ObjectShape(
         DirectorySummary.init(totalEstimate:), Field("total_estimate", \.totalEstimate, doc: "The server's estimate of how many rooms the directory holds."))
 }
@@ -183,7 +172,6 @@ struct DirectoryPosition: TokenState, Hashable {
     /// The rooms of that page already returned.
     let skip: Int64
 
-    /// A position.
     init(since: String?, skip: Int64) {
         self.since = since
         self.skip = skip

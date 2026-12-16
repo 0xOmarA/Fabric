@@ -82,7 +82,6 @@ struct LocaleRun: Sendable {
 
 /// The values one run's requests carry that no other run's do.
 struct LocaleRunValues: Sendable {
-    /// The user.
     let user: String
     /// The room the user made before signing in.
     let room: String

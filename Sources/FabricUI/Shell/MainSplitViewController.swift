@@ -5,7 +5,6 @@ internal import FabricPresentation
 
 /// Who collapsed the list pane, which decides whether closing the right card brings it back (3.3.3).
 nonisolated package enum ListPaneCollapse: Sendable, Hashable {
-    /// The list pane shows.
     case shown
     /// The person collapsed it (Show Sidebar, ⌃⌘S, or the window's own collapse).
     case byPerson
@@ -44,9 +43,7 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
 /// split.showRightCard(true)
 /// ```
 package final class MainSplitViewController: NSSplitViewController {
-    /// The list pane's item.
     package let listItem: NSSplitViewItem
-    /// The conversation card's item.
     package let conversationItem: NSSplitViewItem
     /// The right card's item, collapsed until a thread or a profile opens.
     package let rightCardItem: NSSplitViewItem
@@ -87,7 +84,6 @@ package final class MainSplitViewController: NSSplitViewController {
             }
         }
     }
-    /// The observation of the split view's item resizes.
     private var resizes: NotificationObservation?
     /// Whether the right card takes the conversation card's place: the window is too narrow for both at their minimums
     /// (400 and 320 pt), so the thread or the profile shows where the conversation was, as Slack's narrow window shows
@@ -208,7 +204,6 @@ package final class MainSplitViewController: NSSplitViewController {
         }
     }
 
-    /// The split view resized its items.
     private func itemsResized() {
         guard !exchangingRightCard else { return }
         configureListPane()

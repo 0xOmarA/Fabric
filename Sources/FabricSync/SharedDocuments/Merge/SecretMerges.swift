@@ -198,7 +198,6 @@ extension RollbackMarkerPatch {
         }
     }
 
-    /// The store the patch names.
     private var storeID: MarkerStoreID {
         switch self {
         case .advanceMarker(let store, _): store
@@ -231,7 +230,6 @@ extension RollbackMarkerPatch {
 private enum StatedMarker {
     /// Absent or `{}`.
     case none
-    /// A marker.
     case marker(store: String, watermark: Int64, version: Int64)
     /// Something that is not a marker.
     case undecodable

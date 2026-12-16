@@ -48,7 +48,6 @@ package enum InboxModule: SchemaModule {
 }
 
 extension SchemaModuleSet {
-    /// The inbox modules of this build.
     package static var inbox: SchemaModuleSet {
         get throws(SchemaModuleSetError) {
             try SchemaModuleSet([InboxModule.self])

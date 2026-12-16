@@ -67,7 +67,6 @@ extension ComposerTextView {
         pendingDraftPosition = nil
     }
 
-    /// The document the composer shows.
     package var document: RichDocument {
         ComposerSerializer.document(from: attributedString())
     }
@@ -368,7 +367,6 @@ extension ComposerTextView {
         return ComposerRuns.paragraph(of: storage, at: paragraph.location)
     }
 
-    /// The block of the paragraph holding `location`.
     func paragraphBlock(at location: Int) -> ComposerBlock? {
         paragraph(at: location)?.block
     }

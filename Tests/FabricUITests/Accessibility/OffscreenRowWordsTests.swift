@@ -18,7 +18,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OffscreenRowWordsTests {
-    /// The room.
     static let room = try! RoomId("!offscreen:example.org")
 
     /// Sixty messages with words of their own, shown at the newest: two of the oldest rows, which have no row view, each

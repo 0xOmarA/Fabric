@@ -7,9 +7,7 @@ nonisolated package enum AgentStepsCopy {
     package static let title = "Waiting for your approval"
     /// What the section is, under its title.
     package static let explanation = "These apps want to do something other people will see. Nothing happens until you allow it."
-    /// Allow.
     package static let allow = "Allow"
-    /// Don't Allow.
     package static let dontAllow = "Don't Allow"
     /// A step whose display Fabric cannot open (another Mac's key, a damaged row, an older agent's step).
     package static let unreadable = "Fabric can't show what this app is asking. Don't Allow refuses it."
@@ -34,7 +32,6 @@ nonisolated package enum AgentStepsCopy {
 nonisolated package enum AgentAskEnded: Sendable, Hashable {
     /// The app withdrew it.
     case withdrawn
-    /// It lapsed.
     case lapsed
     /// It was answered already.
     case answered
@@ -66,7 +63,6 @@ nonisolated package struct AgentPendingStep: Sendable, Hashable, Identifiable {
     /// When the ask lapses, on the account's homeserver clock.
     package let lapses: Date?
 
-    /// A step of its parts.
     package init(id: String, account: String, sentence: String?, rows: [AgentStepLine], stepLine: String?, lapses: Date?) {
         self.id = id
         self.account = account
@@ -79,12 +75,10 @@ nonisolated package struct AgentPendingStep: Sendable, Hashable, Identifiable {
 
 /// One labelled line of an ask.
 nonisolated package struct AgentStepLine: Sendable, Hashable {
-    /// The label.
     package let label: String
     /// The value, drawn as data.
     package let value: String
 
-    /// A line of its parts.
     package init(label: String, value: String) {
         self.label = label
         self.value = value

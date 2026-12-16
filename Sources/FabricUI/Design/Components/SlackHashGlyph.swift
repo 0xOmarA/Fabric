@@ -4,10 +4,6 @@ internal import AppKit
 /// Create menu (2026-12-05), where its 20-unit icon draws at 20 pt, and on 4x captures of its channel foreword, where the
 /// same icon draws at 28 pt with 22.4 pt of ink. At its own size the ink is 16 x 16 pt of 1.5 pt strokes with round
 /// ends: two posts leaning forward, crossed by two bars, each bar shifted along the posts' lean.
-///
-/// ```swift
-/// item.image = SlackGlyph.hash.image(label: "")
-/// ```
 nonisolated extension SlackGlyph {
     /// The hash's ink.
     static let hashSize = CGSize(width: 16, height: 16)

@@ -11,10 +11,6 @@ internal import os
 /// every account while it runs (backbone 3.3). The owner is looked up when the damage is reported, without waiting for
 /// an acquisition under way, because the query that met the damage waits for the report before it fails: while
 /// another process owns the account the damage is logged, and the next query that meets it reports it again.
-///
-/// ```swift
-/// let searches = AccountSearches(account: key, user: me, readers: readers, sender: sender, damage: AccountSearchDamage(account: key, coordinator: coordinator))
-/// ```
 package struct AccountSearchDamage: SearchDamageSink {
     /// The account whose search tables the queries read.
     private let account: AccountKey

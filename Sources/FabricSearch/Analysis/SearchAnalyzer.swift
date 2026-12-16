@@ -407,9 +407,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
 
 /// An alternative's identity apart from its grade.
 private struct AlternativeKey: Hashable {
-    /// The token.
     let token: String
-    /// Its mark.
     let mark: TokenMark
     /// Whether it asks for a beginning.
     let beginning: Bool

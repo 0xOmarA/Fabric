@@ -31,7 +31,6 @@ final class FakeEngine: CallMediaEngine {
         state.withLock { $0.iceServerUpdates }
     }
 
-    /// Records the servers.
     func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async {
         state.withLock { $0.iceServerUpdates.append(IceServerUpdate(session: session, servers: servers, after: $0.operations.count)) }
     }
@@ -90,7 +89,6 @@ final class FakeEngine: CallMediaEngine {
         _ = state.withLock { $0.streams[session]?.continuation.yield(event) }
     }
 
-    /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         await parkIfHeld(.prepare)
         return try state.withLock { state throws(CallMediaFailure) in
@@ -118,7 +116,6 @@ final class FakeEngine: CallMediaEngine {
         }
     }
 
-    /// Returns an answer.
     func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
@@ -138,7 +135,6 @@ final class FakeEngine: CallMediaEngine {
         }
     }
 
-    /// Records remote candidates.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {
         state.withLock { $0.operations.append(.addRemote(session, candidates.elements.count)) }
     }
@@ -191,12 +187,10 @@ final class FakeEngine: CallMediaEngine {
         state.withLock { $0.operations.append(.removeVideo(session, stream)) }
     }
 
-    /// Records a rollback.
     func rollback(_ session: MediaSessionID) async {
         state.withLock { $0.operations.append(.rollback(session)) }
     }
 
-    /// Records a stream description.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
         state.withLock { $0.operations.append(.describeRemote(session, description)) }
     }
@@ -275,13 +269,10 @@ enum EngineOperation: Sendable, Equatable {
 private struct EngineState: Sendable {
     /// The last session number.
     var next: UInt64 = 0
-    /// Requests by session.
     var requests: [MediaSessionID: MediaSessionRequest] = [:]
-    /// Ended sessions.
     var ended: Set<MediaSessionID> = []
     /// Sessions whose stream was finished.
     var finished: Set<MediaSessionID> = []
-    /// Event streams by session.
     var streams: [MediaSessionID: EventStream] = [:]
     /// Operations in order.
     var operations: [EngineOperation] = []
@@ -315,9 +306,7 @@ private struct EngineState: Sendable {
 
 /// Servers handed to a prepared session, and how many engine operations had run before.
 struct IceServerUpdate: Sendable, Equatable {
-    /// The session.
     let session: MediaSessionID
-    /// The servers.
     let servers: [IceServer]
     /// The operations recorded before it.
     let after: Int

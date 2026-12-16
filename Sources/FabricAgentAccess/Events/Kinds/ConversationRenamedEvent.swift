@@ -5,14 +5,12 @@ internal import FabricSync
 /// `conversation_renamed` (agent access 8.3): an `m.room.name` placed in a joined conversation, with the name it
 /// replaced when the stored event carries it.
 package enum ConversationRenamedEvent: AccessEventKind {
-    /// The payload.
     package struct Payload: ToolOutput {
         /// The name before.
         package let oldName: UntrustedText?
         /// The new name, absent when the name was removed.
         package let newName: UntrustedText?
 
-        /// The shape.
         package static let shape = ObjectShape(
             Payload.init(oldName:newName:), Field("old_name", \.oldName, doc: "The name before."),
             Field("new_name", \.newName, doc: "The new name; absent when the name was removed."))
@@ -22,7 +20,6 @@ package enum ConversationRenamedEvent: AccessEventKind {
     package static let name: EventKindName = "conversation_renamed"
     /// The `kinds` documentation line.
     package static let summary: StaticString = "A conversation was renamed."
-    /// Room name events.
     package static let arrivals = ArrivalFilter.roomEvent(["m.room.name"])
     /// A rename changes the conversation list.
     package static let changesConversationList = true

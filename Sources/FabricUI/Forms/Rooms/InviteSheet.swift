@@ -13,7 +13,6 @@ nonisolated package struct InviteTitle: Sendable, Equatable {
     /// The join-rule glyph, nil for a space.
     package let glyph: SymbolName?
 
-    /// A title of its parts.
     package init(name: String, glyph: SymbolName?) {
         self.name = name
         self.glyph = glyph
@@ -29,15 +28,12 @@ nonisolated package struct InviteTitle: Sendable, Equatable {
 /// let sheet = InviteSheetController(model: model, title: InviteTitle(name: "Design Review", glyph: .lock)) { close() }
 /// ```
 package final class InviteSheetController: FormSheetController {
-    /// The model that invites.
     package let model: InviteModel
-    /// What the title names.
     package let roomTitle: InviteTitle?
     /// The account's server, named while its user directory is read.
     package let server: String
     /// Opens a page in the default browser: an account limit's Learn More in a result row (tests read what it opens).
     package var openPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
-    /// Closes the sheet.
     private let close: () -> Void
     /// The account's photo source for the suggestions and chips.
     private let photos: (any SuggestionPhotos)?
@@ -45,11 +41,8 @@ package final class InviteSheetController: FormSheetController {
     private weak var avatars: (any RoomAvatarImages)?
     /// The chips chosen.
     package private(set) var chosen: [PersonToken] = []
-    /// The picker of the people field.
     package private(set) var picker: PeoplePicker?
-    /// The field's box.
     private var box: PeopleFieldBox?
-    /// The Add button.
     private var addButton: FormButton?
     /// The guest hints under the field.
     private var hints: NSStackView?

@@ -199,7 +199,6 @@ struct OutgoingRow: Sendable, SQLRowDecodable {
         try transaction(try row.text(index), row, index)
     }
 
-    /// A transaction ID read from text.
     private static func transaction(_ text: String, _ row: borrowing RowCursor, _ index: Int32) throws(StoreFailure) -> TransactionId {
         do {
             return try TransactionId(text)

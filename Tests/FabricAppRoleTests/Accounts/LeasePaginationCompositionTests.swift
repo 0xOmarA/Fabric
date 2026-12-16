@@ -119,10 +119,8 @@ struct LeasePaginationCompositionTests {
 /// sync (so a gap lies before it), and the `/messages` page that fills the gap: Bob's message encrypted by a Megolm
 /// session the user never received.
 private struct EncryptedHistory: Sendable {
-    /// Bob.
     static let bob = SharedHistoryRoom.bob
 
-    /// The room.
     let room: RoomId
     /// The `/messages` answer as JSON text: Bob's encrypted message, with no `end`, so the page reaches the room's start.
     let page: String
@@ -131,7 +129,6 @@ private struct EncryptedHistory: Sendable {
     /// The Megolm session ID of Bob's message.
     let session: String
 
-    /// The history of `room`.
     init(room: RoomId) throws {
         self.room = room
         paged = try EventId("$paged-encrypted")
@@ -170,7 +167,6 @@ private struct EncryptedHistory: Sendable {
 /// launches: the room's state, events merged at its live end after a limited sync, and the instant since which this
 /// device has received room keys.
 private enum SharedHistoryRoom {
-    /// Bob.
     static let bob = try! UserId("@bob:fabric.test")
 
     /// Joins `room` with its create, name, `shared` history visibility and the user's and Bob's joins, event IDs
@@ -251,14 +247,11 @@ private enum SharedHistoryRoom {
 /// A Megolm session whose key the account never received, so every event it encrypts stays undecryptable until a key
 /// request is answered.
 private struct NeverSharedSession: Sendable {
-    /// The session.
     private let outbound: MegolmOutboundState
-    /// Its session ID.
     var id: String {
         outbound.sessionId.value
     }
 
-    /// A new session.
     init() throws {
         outbound = try Megolm.newOutbound()
     }
@@ -291,9 +284,7 @@ private struct NeverSharedSession: Sendable {
 /// gap), so the thread holds `[gap, r1, gap, r4]`; and the `/relations` page that fills the newer gap: `r3`, encrypted
 /// by a session the user never received, and `r2`, newest first, with `next_batch` `thread-r0`.
 private struct ThreadHistory: Sendable {
-    /// The room.
     let room: RoomId
-    /// The root.
     let root: EventId
     /// `r1`, the reply before the newer gap.
     let first: EventId
@@ -414,14 +405,12 @@ private struct ThreadGaps: Sendable {
     }
 }
 
-/// A thread gap's tokens.
 private struct ThreadGapTokens: Sendable, Equatable, SQLRowDecodable {
     /// `from_token`, the newer side.
     let from: String
     /// `to_token`, the older side when known.
     let to: String?
 
-    /// Tokens from their values.
     init(from: String, to: String?) {
         self.from = from
         self.to = to

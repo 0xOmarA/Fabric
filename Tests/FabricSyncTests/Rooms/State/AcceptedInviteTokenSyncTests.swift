@@ -13,7 +13,6 @@ import Testing
 /// test servers).
 @Suite(.scratchDirectory)
 struct AcceptedInviteTokenSyncTests {
-    /// The room.
     static let room = "!tpi:example.org"
     /// Bob, who invites.
     static let bob = "@bob:example.org"

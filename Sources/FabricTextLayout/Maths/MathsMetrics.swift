@@ -78,7 +78,6 @@ struct MathsMetrics {
 
 /// The x-height and axis of the body font at one size, measured once per thread and size.
 private struct MathsFontMeasure {
-    /// The x-height.
     let xHeight: Double
     /// The middle of the minus sign's ink above the baseline.
     let axisHeight: Double
@@ -101,9 +100,7 @@ private struct MathsFontMeasure {
 
 /// A font size's measured x-height and axis, as the thread cache keeps it.
 struct MathsFontSizeMeasure {
-    /// The x-height.
     let xHeight: Double
-    /// The axis height.
     let axisHeight: Double
 }
 
@@ -118,7 +115,6 @@ final class MathsThreadCache {
     /// The most glyph runs kept.
     private static let runLimit = 2_048
 
-    /// Measures by font size.
     private(set) var measures: [Double: MathsFontSizeMeasure] = [:]
     /// Glyph runs by text, font and colour.
     private(set) var runs: [MathsGlyphKey: MathsGlyphRun] = [:]

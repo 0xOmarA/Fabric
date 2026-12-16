@@ -267,7 +267,6 @@ private struct StoredHierarchy {
 
 /// One cached row as `open` judges it.
 private struct CachedHierarchyPage {
-    /// The page number.
     let number: Int64
     /// The decoded page; nil when the stored bytes no longer decode.
     let page: SpaceHierarchyPage?

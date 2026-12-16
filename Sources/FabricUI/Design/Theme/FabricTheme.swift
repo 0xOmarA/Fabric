@@ -83,7 +83,6 @@ nonisolated package struct AppearanceValues<Value: Sendable & Equatable>: Sendab
         self.darkIncreasedContrast = darkIncreasedContrast
     }
 
-    /// The value in `appearance`.
     package func value(in appearance: DesignAppearance) -> Value {
         appearance.pick(light, dark, lightIncreasedContrast, darkIncreasedContrast)
     }
@@ -214,7 +213,6 @@ nonisolated package struct ThemeGradient: Codable, Equatable, Sendable {
 
 /// One stop of a linear gradient.
 nonisolated package struct ThemeGradientStop: Codable, Equatable, Sendable {
-    /// The colour at the stop.
     package let colour: ThemeColour
     /// The stop's place along the gradient line, 0 to 1.
     package let location: Double
@@ -253,7 +251,6 @@ nonisolated package struct ThemeVeil: Codable, Equatable, Sendable {
     /// The saturation factor (0.85 for 85 percent).
     package let saturation: Double
 
-    /// A veil.
     package init(brightness: Double, saturation: Double) {
         self.brightness = brightness
         self.saturation = saturation
@@ -330,7 +327,6 @@ nonisolated package enum DriftMode: String, Codable, Equatable, Sendable, CaseIt
 nonisolated package enum DriftRegion: String, Codable, Equatable, Sendable, CaseIterable {
     /// The band, the rail and the gutters.
     case field
-    /// The list pane.
     case listPane
     /// The selected row's fill, the inactive one included.
     case selectedRow
@@ -338,9 +334,7 @@ nonisolated package enum DriftRegion: String, Codable, Equatable, Sendable, Case
 
 /// One row of 2.6.13's table.
 nonisolated package struct ThemeDriftLimit: Codable, Equatable, Sendable {
-    /// The mode.
     package let mode: DriftMode
-    /// The region.
     package let region: DriftRegion
     /// The hue band's lower end in degrees.
     package let hueLower: Double

@@ -10,7 +10,6 @@ package struct MediaViewerContent {
     package let subtitle: String
     /// The conversation the subtitle names, which it marks with the conversation's glyph.
     package let place: MediaViewerPlace?
-    /// The viewer's accessibility group name.
     package let accessibilityLabel: String
     /// The optional accessible image description.
     package let caption: String?
@@ -55,7 +54,6 @@ package struct MediaViewerPlace: Equatable, Sendable {
     /// Whether it is private, marked with a lock in place of the hash.
     package let isPrivate: Bool
 
-    /// A place named `name`.
     package init(name: String, isPrivate: Bool) {
         self.name = name
         self.isPrivate = isPrivate

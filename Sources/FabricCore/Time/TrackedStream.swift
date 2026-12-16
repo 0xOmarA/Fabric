@@ -18,7 +18,6 @@ package struct TrackedStream<Element: Sendable>: AsyncSequence, Sendable {
     /// The consumer's hold on the storage; releasing the last copy terminates the stream.
     private let lifetime: ConsumerLifetime<Element>
 
-    /// A stream over `storage`.
     private init(storage: TrackedStreamStorage<Element>) {
         lifetime = ConsumerLifetime(storage: storage)
     }
@@ -41,7 +40,6 @@ package struct TrackedStream<Element: Sendable>: AsyncSequence, Sendable {
         /// The stream read, which keeps it alive while iterating.
         private let stream: TrackedStream
 
-        /// An iterator over `stream`.
         fileprivate init(stream: TrackedStream) {
             self.stream = stream
         }
@@ -55,10 +53,8 @@ package struct TrackedStream<Element: Sendable>: AsyncSequence, Sendable {
 
     /// Feeds a `TrackedStream`.
     package struct Continuation: Sendable {
-        /// The stream's storage.
         private let storage: TrackedStreamStorage<Element>
 
-        /// The continuation of `storage`.
         fileprivate init(storage: TrackedStreamStorage<Element>) {
             self.storage = storage
         }
@@ -127,7 +123,6 @@ private final class ConsumerLifetime<Element: Sendable>: Sendable {
     /// The storage held.
     let storage: TrackedStreamStorage<Element>
 
-    /// A hold on `storage`.
     init(storage: TrackedStreamStorage<Element>) {
         self.storage = storage
     }

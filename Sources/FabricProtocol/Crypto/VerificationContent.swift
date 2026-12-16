@@ -15,7 +15,6 @@ package struct VerificationContent: Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A verification content.
     package init(route: VerificationRoute, body: VerificationBody, extensions: JSONObject = JSONObject()) {
         self.route = route
         self.body = body
@@ -78,7 +77,6 @@ package enum VerificationRoute: Sendable, Hashable {
     }
 }
 
-/// The type of a verification event.
 package enum VerificationEventType: Sendable, Hashable, CaseIterable {
     /// `m.key.verification.request`.
     case request
@@ -97,7 +95,6 @@ package enum VerificationEventType: Sendable, Hashable, CaseIterable {
     /// `m.key.verification.cancel`.
     case cancel
 
-    /// The event type string.
     package var wireValue: String {
         switch self {
         case .request: "m.key.verification.request"
@@ -139,7 +136,6 @@ package enum VerificationBody: Sendable, Hashable {
     /// The sender cancelled.
     case cancel(VerificationCancel)
 
-    /// The event type of the body.
     package var type: VerificationEventType {
         switch self {
         case .request: .request
@@ -153,7 +149,6 @@ package enum VerificationBody: Sendable, Hashable {
         }
     }
 
-    /// Reads the body of an event of `type`.
     fileprivate static func read(
         type: VerificationEventType, from fields: inout ContentFields
     ) throws(JSONDecodingError) -> VerificationBody {

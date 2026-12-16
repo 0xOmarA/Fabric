@@ -97,7 +97,6 @@ final class StrandedRunner: TicketlessRunner {
     private let interruption: OperationDelivery
     /// Yields once when the operation started.
     private let starts: AsyncStream<Void>
-    /// The continuation of `starts`.
     private let start: AsyncStream<Void>.Continuation
     /// Never yields; its iteration ends with the task's cancellation.
     private let pending: AsyncStream<Void>
@@ -138,7 +137,6 @@ final class StrandedRunner: TicketlessRunner {
 /// returns only when cancelled, so a runner always ends before the watch signals and the departure must read the
 /// session itself after the runner's end.
 final class HeldBackSessionWatch: SessionWatch {
-    /// The registry's watch.
     private let watch: RegistrySessionWatch
     /// Never yields; its iteration ends with the task's cancellation.
     private let never: AsyncStream<Void>
@@ -173,7 +171,6 @@ final class HeldBackSessionWatch: SessionWatch {
 
 /// A runner that does `act` (what the coordinator does while the intent's request is out) and then ends as scripted.
 struct ActingRunner: TicketlessRunner {
-    /// The end.
     let end: OwnerOperationEnd
     /// What happens while the request is out.
     let act: @Sendable () async -> Void
@@ -241,7 +238,6 @@ final class ScriptedRunner: TicketlessRunner {
 
 /// One journal entry.
 struct JournalEntryRecord: Equatable {
-    /// The account.
     let account: AccountKey
     /// The consent given.
     let consent: DestructiveConsent
@@ -249,9 +245,7 @@ struct JournalEntryRecord: Equatable {
 
 /// A journal that records its entries and answers as told.
 final class RecordingJournal: LogoutJournalEntry {
-    /// The answer.
     private let answer: Result<AccountStage, LogoutStartFailure>
-    /// The entries.
     private let state = Mutex<[JournalEntryRecord]>([])
 
     /// A journal answering `stage`.

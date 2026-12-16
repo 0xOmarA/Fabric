@@ -176,7 +176,6 @@ package struct MediaPreparer: Sendable {
         throw .tooLarge(limit: limit)
     }
 
-    /// Stages the file at `source` as it is.
     private func stageFile(_ source: URL) throws(MediaPreparationFailure) -> StagedCiphertext {
         let bytes: FileByteSource
         do {
@@ -213,7 +212,6 @@ package struct MediaPreparer: Sendable {
         }
     }
 
-    /// The size of the file at `url`.
     private static func size(of url: URL) throws(MediaPreparationFailure) -> Int64 {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
             throw .unreadable
@@ -268,7 +266,6 @@ package enum MediaPreparationFailure: Error, Sendable, Equatable {
     /// not sent.
     case locationNotCheckable(LocatedMedia)
 
-    /// The preparation failure of a staging failure.
     package init(_ failure: StagingFailure) {
         switch failure {
         case .cipher: self = .cipher
@@ -281,9 +278,7 @@ package enum MediaPreparationFailure: Error, Sendable, Equatable {
 
 /// What a file whose location could not be removed is, for the sentence that says so.
 package enum LocatedMedia: Sendable, Equatable {
-    /// A picture.
     case picture
-    /// A video.
     case video
     /// A sound recording.
     case recording
@@ -303,7 +298,6 @@ private struct CleanMedia {
 
 /// What `LocationGate` made of one staged file.
 private enum Admission {
-    /// Admitted.
     case admitted(CheckedCiphertext)
     /// Refused (and deleted).
     case refused(Refusal)

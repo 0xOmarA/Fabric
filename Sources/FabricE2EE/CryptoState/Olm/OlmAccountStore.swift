@@ -151,7 +151,6 @@ package struct NewOlmAccount: Sendable, CustomReflectable {
     /// The exact signed `device_keys` bytes that will be uploaded.
     package let deviceKeys: [UInt8]
 
-    /// An account from its parts.
     package init(secrets: OlmAccountSecrets, deviceKeys: [UInt8]) {
         self.secrets = secrets
         self.deviceKeys = deviceKeys

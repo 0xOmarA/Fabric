@@ -256,7 +256,6 @@ extension ServedProcessRig {
 
 /// A message sent while a host's long poll was parked and the long polls up to the one whose answer carried it.
 private struct LongPollsCarrying {
-    /// The message's event ID.
     let message: EventId
     /// The host's long polls from the one parked at the send to the one whose answer carried the message, finished.
     let polls: [ProxyLogEntry]

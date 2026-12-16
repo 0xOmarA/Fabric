@@ -9,10 +9,6 @@ internal import CryptoKit
 ///
 /// A server thumbnail exists only for plain media (the server cannot read ciphertext), so the initialiser
 /// refuses `.encrypted` with `.serverThumbnail`.
-///
-/// ```swift
-/// let avatar = try MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(.crop96, .still))
-/// ```
 package struct MediaResourceKey: Sendable, Hashable {
     /// Where the bytes come from.
     package let source: MediaSourceRef
@@ -92,7 +88,6 @@ enum MediaSourceKind: CaseIterable {
 
 /// The bytes' origin.
 package enum MediaSourceRef: Sendable, Hashable {
-    /// Plain `mxc` content.
     case plain(MxcUri)
     /// An encrypted attachment (`EncryptedFile` from decrypted content; key material held only in memory).
     case encrypted(EncryptedFileRef)

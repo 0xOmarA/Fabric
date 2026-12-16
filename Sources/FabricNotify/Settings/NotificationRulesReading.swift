@@ -135,7 +135,6 @@ package enum NotificationRulesReading {
             })
     }
 
-    /// The push rules of `account`'s user in `snapshot`.
     static func rules(
         of account: UserId, in snapshot: borrowing ReadTransaction, decoder: StoredPushRules = StoredPushRules()
     ) throws(StoreFailure) -> PushRuleset {
@@ -154,11 +153,8 @@ package enum NotificationRulesReading {
 package struct NotificationRuleSummary: Sendable, Equatable {
     /// What group rooms notify for.
     package let groupRooms: GroupRoomsSetting
-    /// Direct chats.
     package let directChats: SettingSwitch
-    /// Calls.
     package let calls: SettingSwitch
-    /// Invites.
     package let invites: SettingSwitch
     /// The keywords the account notifies for: the patterns of its own content rules that are enabled and notify, once
     /// each (case-insensitively), in rule order.
@@ -172,7 +168,6 @@ package struct NotificationRuleSummary: Sendable, Equatable {
 /// One room's notification state, as the window's Hide Alerts, Notify for Every Message and muted marks read it (PN 1.12,
 /// DESIGN 3.4, 3.13).
 package struct RoomNotificationState: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Its own setting from the room and override rules; `.defaultSetting` when it has none.
     package let setting: RoomNotificationSetting
@@ -180,7 +175,6 @@ package struct RoomNotificationState: Sendable, Equatable {
     /// this is mentions and keywords only (DESIGN 3.13).
     package let defaultLevel: RoomDefaultLevel
 
-    /// A state of its parts.
     package init(room: RoomId, setting: RoomNotificationSetting, defaultLevel: RoomDefaultLevel) {
         self.room = room
         self.setting = setting
@@ -225,8 +219,6 @@ enum MessageEnvelope: Sendable, Equatable {
 
 /// One room with a notification setting of its own.
 package struct RoomNotificationRule: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
-    /// Its setting.
     package let setting: RoomNotificationSetting
 }

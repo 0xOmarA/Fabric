@@ -22,7 +22,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct RemovedRelationTimelineTests {
-    /// The room.
     static let room = try! RoomId("!removed:example.org")
     /// The reaction's key: plain ASCII, so a scan of the store's bytes finds it however a column holds text.
     static let key = "flamingo-ok"

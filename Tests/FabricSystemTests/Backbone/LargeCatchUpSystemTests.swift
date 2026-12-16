@@ -156,7 +156,6 @@ struct UnitBounds: Sendable, Equatable {
     /// The most member rows one state part added.
     let mostMembersInAStatePart: Int64
 
-    /// The bounds of `units`.
     init(_ units: [UnitCount]) {
         var notOne = 0
         var haltedEmpty = 0
@@ -193,13 +192,10 @@ struct UnitBounds: Sendable, Equatable {
 
 /// An agent of a large catch-up and the tally of its units.
 struct TalliedAgent: Sendable {
-    /// The member.
     let member: RigHost
-    /// Its units.
     let tally: UnitTally
 }
 
-/// The rooms of the large catch-up.
 enum LargeCatchUpRooms {
     /// `bootstrap_plan.state` of a room whose snapshot is applied.
     static let planDone: Int64 = 3
@@ -266,7 +262,6 @@ enum LargeCatchUpRooms {
 /// store commits in between and up to the unit's own point, and the unit's kind from that point (`halted` for a unit
 /// whose point an injected `fail` took instead).
 final class UnitTally: Sendable {
-    /// The store.
     private let store: StoreRows
     /// The units so far.
     private let state = Mutex(UnitTallyState())
@@ -333,7 +328,6 @@ final class UnitTally: Sendable {
     }
 }
 
-/// A `UnitTally`'s state.
 private struct UnitTallyState {
     /// The units whose point was reached or that halted.
     var units: [UnitCount] = []
@@ -361,7 +355,6 @@ private struct OpenUnit {
 private struct StoreReading {
     /// Timeline rows of events.
     let events: Int64
-    /// Member rows.
     let members: Int64
 }
 

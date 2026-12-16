@@ -20,14 +20,9 @@ package import FabricStore
 /// Finding those seeks the predecessors of each changed room and of each predecessor found
 /// (`room_summary_successor`), so neither the walk nor the rewrites read a row per stored room; the rewrites cost
 /// O(k log n) for k affected rooms (Law 11).
-///
-/// ```swift
-/// let registry = try ProjectionRegistry([RoomSummary(...), RoomListOrder(), ...])
-/// ```
 package struct RoomListOrder: Projection {
     /// `RoomListOrder`.
     package static let name = ProjectionName("RoomListOrder")
-    /// Cross-room.
     package static let stage = ProjectionStage.crossRoom
     /// The inputs of DC 4.2. `accountData` at a room is how a change of the ignore list or of the invite permission
     /// reaches an invite whose summary it leaves unchanged (DC 9.2).
@@ -326,7 +321,6 @@ struct ListedRoom: Sendable, Equatable {
 
 /// The section a room's tags choose and the `order` of the tag that chose it.
 struct SectionChoice: Sendable, Equatable {
-    /// The section.
     let section: ListSection
     /// The choosing tag's order; `unordered` for rooms.
     let order: TagSortOrder
@@ -344,7 +338,6 @@ enum ListExclusion: Sendable, Equatable {
     case upgraded
     /// An invite from an ignored user.
     case ignoredInviter
-    /// An invite the user dismissed.
     case dismissedInvite
     /// An invite while the user's `m.invite_permission_config` blocks invitations.
     case invitesBlocked

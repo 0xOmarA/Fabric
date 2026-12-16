@@ -13,7 +13,6 @@ struct BundleSuiteClaimsTests {
     struct Rendered {
         /// The script's exit status.
         let status: Int32
-        /// Its standard error.
         let standardError: String
         /// The `Info.plist` it left.
         let info: RenderedInfo
@@ -23,7 +22,6 @@ struct BundleSuiteClaimsTests {
     struct RenderedInfo: Decodable {
         /// One URL type.
         struct URLType: Decodable {
-            /// Its schemes.
             let CFBundleURLSchemes: [String]?
         }
 
@@ -35,21 +33,16 @@ struct BundleSuiteClaimsTests {
 
         /// One Service.
         struct Service: Decodable {
-            /// Its menu item's titles.
             let NSMenuItem: [String: String]?
             /// The method it calls.
             let NSMessage: String?
             /// The port it is sent to.
             let NSPortName: String?
-            /// The types it takes.
             let NSSendTypes: [String]?
         }
 
-        /// The URL types.
         let CFBundleURLTypes: [URLType]?
-        /// The Services.
         let NSServices: [Service]?
-        /// The document types.
         let CFBundleDocumentTypes: [AnyEntry]?
         /// The suite mark.
         let FabricTestSuite: String?

@@ -8,15 +8,12 @@ import Foundation
 
 /// One event a test places, with the bytes a server would send.
 struct TestEvent: Sendable {
-    /// Its ID.
     let id: EventId
-    /// Its sender.
     let sender: UserId
     /// Its envelope type.
     let type: String
     /// Its state key, for state events.
     let stateKey: String?
-    /// Its content.
     let content: JSONValue
     /// `unsigned.age`, when sent.
     let age: Int64?
@@ -25,7 +22,6 @@ struct TestEvent: Sendable {
     /// `origin_server_ts` in milliseconds.
     var originTimestamp: Int64 = 1_700_000_000_000
 
-    /// A text message.
     static func text(_ id: String, from sender: UserId, _ body: String, age: Int64? = 1_000, mentions: [UserId] = [], thread: EventId? = nil) -> TestEvent {
         var members: [JSONObject.Member] = [
             JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body)),
@@ -237,12 +233,10 @@ extension LedgerFixture {
         }
     }
 
-    /// The candidates of `room`.
     func candidates(_ room: RoomId) async throws -> [LedgerCandidate] {
         try await read { snapshot throws(StoreFailure) in try LedgerInspection.candidates(of: room, in: snapshot) }
     }
 
-    /// The candidate of `event`.
     func candidate(_ room: RoomId, _ event: EventId) async throws -> LedgerCandidate? {
         let nid = try await eventNid(event)
         return try await candidates(room).first { $0.event == nid }
@@ -300,7 +294,6 @@ extension LedgerFixture {
 
 /// A room to create with its other members.
 struct RoomMembers: Sendable {
-    /// The room.
     let room: RoomId
     /// Its members besides the user.
     let members: [UserId]
@@ -308,7 +301,6 @@ struct RoomMembers: Sendable {
 
 /// One room's timeline of a sync segment.
 struct RoomTimeline: Sendable {
-    /// The room.
     let room: RoomId
     /// Its events, oldest first.
     let events: [TestEvent]
@@ -318,7 +310,6 @@ struct RoomTimeline: Sendable {
 
 /// One presented row with its decoded request.
 struct PresentedNotification: Sendable {
-    /// The row.
     let row: PresentedRow
     /// Its request while live.
     let request: PresentationRequest?
@@ -386,10 +377,8 @@ enum TestEventWrite: SyncStatement {
     /// Changes nothing (a mark carrier).
     case touch
 
-    /// The event.
     typealias Bindings = EventNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .redact: "UPDATE event SET redaction = 2, redacted_by = ?1 WHERE event_nid = ?1"

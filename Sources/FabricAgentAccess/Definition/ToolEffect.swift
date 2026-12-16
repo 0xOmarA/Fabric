@@ -97,7 +97,6 @@ package enum AccessRateClass: String, Sendable, Hashable, CaseIterable {
     case homeserverRead
     /// Waits, bounded by count rather than a bucket (12.2).
     case wait
-    /// Sends.
     case send
     /// Conversations created (an extra charge).
     case newConversation
@@ -141,7 +140,6 @@ package struct BucketLimit: Sendable, Hashable {
     package let burst: Int64
     /// Tokens added per period.
     package let refill: Int64
-    /// The period.
     package let per: RefillPeriod
 
     /// The time one token takes to come back.
@@ -150,13 +148,9 @@ package struct BucketLimit: Sendable, Hashable {
     }
 }
 
-/// A refill period.
 package enum RefillPeriod: Sendable, Hashable {
-    /// A minute.
     case minute
-    /// An hour.
     case hour
-    /// A day.
     case day
 
     /// Its length.

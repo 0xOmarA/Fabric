@@ -139,7 +139,6 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case person2 = "person.2"
     /// 2.8: Create menu.
     case squareGrid2x2 = "square.grid.2x2"
-    /// A keyboard.
     case keyboard = "keyboard"
     /// 2.8: Create menu.
     case globe = "globe"

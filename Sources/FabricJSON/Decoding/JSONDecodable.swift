@@ -16,7 +16,6 @@ package protocol JSONDecodable: Sendable {
 
 /// A type that encodes itself as a `JSONValue` (Fabric's outgoing JSON and persisted payloads, 8.3).
 package protocol JSONEncodable: Sendable {
-    /// The JSON form of the value.
     func jsonValue() -> JSONValue
 }
 

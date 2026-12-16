@@ -101,7 +101,6 @@ struct NonOwnerSyncTests {
         }
     }
 
-    /// Whether `state` is owning.
     static func isOwning(_ state: OwnershipState) -> Bool {
         guard case .owning = state else {
             return false
@@ -114,7 +113,6 @@ struct NonOwnerSyncTests {
 struct NonOwnerProbe: Equatable, Sendable {
     /// The store's commit sequence.
     let commit: Int64
-    /// The stored stream position.
     let position: StoredStreamPosition
     /// The ownership row's lease generation.
     let generation: Int64

@@ -18,7 +18,6 @@ package enum CandidateSource: Int64, PersistedCode, CaseIterable, Sendable {
 package enum PlacementSource: Int64, PersistedCode, CaseIterable, Sendable {
     /// A sync segment.
     case stream = 1
-    /// A notification gap-fill page.
     case notificationGapFill = 2
     /// Any other pagination page.
     case pagination = 3
@@ -134,7 +133,6 @@ package enum RingEndBasis: Int64, PersistedCode, CaseIterable, Sendable {
 
 /// Where a ring stands (`notify_ring.state`).
 package enum RingState: Int64, PersistedCode, CaseIterable, Sendable {
-    /// Ringing.
     case ringing = 1
     /// A silent call-waiting alert.
     case waiting = 2

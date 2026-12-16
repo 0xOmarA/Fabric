@@ -91,20 +91,15 @@ package struct UnavailableRoomTransport: VerificationRoomTransport {
 /// `m.room.message` request or an `m.key.verification.*` event, decrypted when the room is encrypted, with the
 /// cleartext `m.relates_to` of the encrypted envelope put back into its content.
 package struct RoomVerificationEvent: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
-    /// The event ID.
     package let eventId: EventId
-    /// The sender.
     package let sender: UserId
     /// The event type (`m.room.message` or `m.key.verification.*`).
     package let type: String
-    /// The content.
     package let content: JSONValue
     /// `origin_server_ts`, which the spec's request age check uses for in-room requests.
     package let originServerTimestamp: Int64
 
-    /// An event from its parts.
     package init(room: RoomId, eventId: EventId, sender: UserId, type: String, content: JSONValue, originServerTimestamp: Int64) {
         self.room = room
         self.eventId = eventId

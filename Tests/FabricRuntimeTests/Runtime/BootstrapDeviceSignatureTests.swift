@@ -246,11 +246,9 @@ private struct SigningUnit {
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// This device.
     let own: OwnDevice
     /// The clocks and tracked activity of the engine, the loop and the waits.
     let time: ManualTimeSource
-    /// The server.
     let server: DeviceSigningServer
     /// Production's waits of the identity operations, the key-upload ones counted.
     let progress: CountedKeyUploadWaits
@@ -467,7 +465,6 @@ private enum PersistedIntentRow: WorkStatement {
     /// The intent ID.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .delete: "DELETE FROM intent WHERE intent_id = ?"

@@ -411,9 +411,7 @@ extension LedgerFixture {
 
 /// One stored record as a test reads it.
 struct TestHistoryRow: Sendable, SQLRowDecodable {
-    /// The event ID.
     let event: String
-    /// The kind.
     let kind: HistoryKind
 
     /// Decodes `event_id, kind`.

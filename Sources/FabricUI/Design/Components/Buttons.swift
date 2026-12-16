@@ -19,7 +19,6 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
     /// A modal's close: a bare glyph in a 36 pt square, Slack's grey plate and a brighter glyph while hovered, radius 8.
     case modalClose
 
-    /// The button's height.
     package var height: CGFloat {
         switch self {
         case .outlined, .green, .destructive: 28
@@ -104,7 +103,6 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
     package let style: ContentButtonStyle
     /// The title or symbol's role.
     package let ink: ColourRole
-    /// The font of a text button.
     package let titleFont: NSFont
     /// The contrast used for Fabric's palette roles.
     package var contrast: ContrastSetting = .standard {
@@ -224,7 +222,6 @@ nonisolated package enum ContentButtonLook {
 
 /// The existing AppKit and SwiftUI callers' button state.
 nonisolated package enum ContentButtonState: CaseIterable, Hashable, Sendable {
-    /// At rest.
     case rest
     /// The pointer can reach the action.
     case hovered
@@ -245,7 +242,6 @@ nonisolated package enum ContentButtonState: CaseIterable, Hashable, Sendable {
 /// button [D44]). The role is kept, so the bezel re-resolves when the appearance changes and the render sidecar can
 /// record which role tints it: offscreen the system does not draw the tint (2.9.11), so the sidecar is where it shows.
 package final class TintedPushButton: TintedPushButtonView {
-    /// The role the bezel takes.
     package let bezelRole: ColourRole
     /// The display options' contrast: the bezel takes the role's increased-contrast value under Increase Contrast
     /// (`primaryGreen` #006249, 2.6.12, 2.9.9). A change re-resolves the bezel, as an appearance change does.

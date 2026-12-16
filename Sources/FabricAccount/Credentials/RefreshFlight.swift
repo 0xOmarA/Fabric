@@ -77,6 +77,5 @@ final class RefreshFlight: Sendable {
 private enum FlightState {
     /// Running, with the callers parked on it.
     case running([TrackedResumer<RefreshOutcome, Never>])
-    /// Ended with this outcome.
     case ended(RefreshOutcome)
 }

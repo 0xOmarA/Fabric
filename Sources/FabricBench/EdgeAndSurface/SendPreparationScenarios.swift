@@ -20,19 +20,16 @@ package enum SendPreparationScenarios {
 /// Prepares one file the way the composer's `MediaSends` does (the image core, then AVFoundation for video, then the
 /// core's file branch) and deletes what it staged, each run.
 package struct SendPreparation: BenchScenario {
-    /// The scenario's name.
     package let name: ScenarioName
     /// No target: a figure to compare.
     package let budget: Budget? = nil
     /// Few runs: a run reads hundreds of megabytes.
     package let plan: MeasurementPlan
-    /// What is sent.
     let kind: SentKind
     /// The scenario's folder.
     private let workspace = BenchWorkspace()
     /// The file sent, made by `prepare`.
     private let file = BenchSlot<URL>()
-    /// The staging folder.
     private let staging = BenchSlot<AccountFolder>()
 
     /// What a scenario sends.

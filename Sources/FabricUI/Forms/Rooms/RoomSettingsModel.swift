@@ -73,7 +73,6 @@ nonisolated package enum RoomGuests: Sendable, Equatable {
 nonisolated package struct RoomSettings: Sendable, Equatable {
     /// The name.
     package let name: String
-    /// The topic.
     package let topic: String
     /// Who may join.
     package let joinRule: RoomJoinRule
@@ -109,9 +108,7 @@ nonisolated package struct RoomSettings: Sendable, Equatable {
 nonisolated package enum RoomSettingChange: Sendable, Equatable {
     /// A new name.
     case name(String)
-    /// A new topic.
     case topic(String)
-    /// A new join rule.
     case joinRule(RoomJoinRule)
     /// A new history visibility.
     case history(RoomHistory)
@@ -146,7 +143,6 @@ nonisolated package struct RoomPhotoChoice: Sendable, Equatable {
     /// The chosen file, read where it is.
     package let file: URL
 
-    /// The choice of `file`.
     package init(file: URL) {
         self.file = file
     }
@@ -196,7 +192,6 @@ nonisolated package enum RoomPhotoProblem: Sendable, Equatable {
 
 /// Changes a room's settings: the app role submits `SetStateCommand` (DC 12.1).
 nonisolated package protocol RoomSettingsEditing: Sendable {
-    /// Applies `change` to `room`.
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome
     /// Whether the room lets the account set its photo, as far as the account's store knows (its power against the
     /// photo's state level); true when it cannot tell, the server staying authoritative.
@@ -217,7 +212,6 @@ nonisolated extension RoomSettingsEditing {
 
 /// What happened to one change; `outcome` is `nil` for a change that did not finish in time.
 nonisolated package struct RoomSettingResult: Sendable, Equatable {
-    /// The change.
     package let change: RoomSettingChange
     /// How it ended.
     package let outcome: RoomSettingOutcome?
@@ -225,7 +219,6 @@ nonisolated package struct RoomSettingResult: Sendable, Equatable {
 
 /// Where the room settings form stands.
 nonisolated package enum RoomSettingsState: Sendable, Equatable {
-    /// The settings are shown.
     case editing(RoomSettings)
     /// Switching encryption on is irreversible, so the form asks first; the whole draft waits.
     case confirmingEncryption(RoomSettings)

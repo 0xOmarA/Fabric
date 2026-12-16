@@ -32,7 +32,6 @@ package final class ReceiptGateDriver {
 
     /// System-wide input idle time.
     private let idle: any InputIdleSource
-    /// The clock facts' instants are on.
     private let clock: any InstantClock
     /// Where decisions go.
     private let sink: any ReceiptSink
@@ -203,21 +202,17 @@ package struct GateDecision: Sendable, Equatable {
     package fileprivate(set) var openedRoom: RoomOpening?
     /// Receipts to send, at most one per timeline.
     package fileprivate(set) var receipts: [ReceiptTarget]
-    /// Read-marker moves.
     package fileprivate(set) var readMarkers: [ReadMarkerMove]
 }
 
 /// A room the user opened: its timeline became the one shown to an attending user (PN 1.11.3 "Marked unread").
 package struct RoomOpening: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
-    /// The room.
     package let room: RoomId
 }
 
 /// One forward move of a room's `m.fully_read` marker.
 package struct ReadMarkerMove: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// The room and the event the marker moves to.
     package let event: EventKey
@@ -232,7 +227,6 @@ package protocol ReceiptSink: Sendable {
 
 /// The continuous clock the attention facts' instants are on, injected so tests drive dwell and idle times.
 package protocol InstantClock: Sendable {
-    /// The instant now.
     func now() -> ContinuousClock.Instant
     /// Sleeps until `deadline`; throws when the calling task is cancelled.
     func sleep(until deadline: ContinuousClock.Instant) async throws
@@ -242,7 +236,6 @@ package protocol InstantClock: Sendable {
 /// injected (a test host) judges attention facts on the clock its commit contexts read, so a jump of that clock moves
 /// dwell and idle times as it moves every other instant.
 package struct TimeSourceInstantClock: InstantClock {
-    /// The clocks.
     private let time: TimeSource
 
     /// The continuous clock of `time`.
@@ -263,7 +256,6 @@ package struct TimeSourceInstantClock: InstantClock {
 
 /// A receipt the driver sent.
 private struct Receipted: Sendable, Equatable {
-    /// The event.
     let event: EventId
     /// When.
     let at: ContinuousClock.Instant

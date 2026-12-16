@@ -30,7 +30,6 @@ package final class AppThemes {
     private let host: () -> NSWindow?
     /// The background writes, counted in the window's activity.
     private let tasks: ModelTasks
-    /// The running theme.
     private let running: RunningTheme
     /// Puts text on the window's pasteboard (Copy Schema): the window's own seam, which a test gives a pasteboard of
     /// its own, never the general one.
@@ -55,7 +54,6 @@ package final class AppThemes {
         await reload()
     }
 
-    /// The pane's actions.
     private var actions: ThemeSettingsActions {
         ThemeSettingsActions(
             chooseFile: { [weak self] chosen in

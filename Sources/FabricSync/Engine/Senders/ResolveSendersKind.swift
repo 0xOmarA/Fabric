@@ -18,10 +18,6 @@ package import FabricWork
 /// request keeps the stream's value); a server that ignores `format` returns only the content, which is display
 /// knowledge for `member_profile_seen`; 404 records `notMember`. Lane `.independent`, profile `userVisible`, never
 /// parks, any owner (the agent included); idempotency key `senders:<room>`.
-///
-/// ```swift
-/// try kinds.register(ResolveSendersKind(sender: coordinator, account: key))
-/// ```
 package struct ResolveSendersKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.resolveSenders`.
     package static var id: IntentKindID { IntentKindID("sync.resolveSenders") }
@@ -235,7 +231,6 @@ private enum SenderWrites {
 
 /// `m.room.member` as a request's type and key.
 private enum MemberStateKey {
-    /// The type.
     static func type() throws(NetworkFailure) -> EventType {
         do {
             return try EventType("m.room.member")
@@ -276,7 +271,6 @@ private let localMentionProfileWrite: some StoreStatement<Parameters<RoomNid, Us
 
 /// A room's joined-count hint, when the server sent one.
 private struct SenderJoinedHint: Sendable, SQLRowDecodable {
-    /// The hint.
     let joined: Int64?
 
     /// Decodes `joined_count`.
@@ -285,7 +279,6 @@ private struct SenderJoinedHint: Sendable, SQLRowDecodable {
     }
 }
 
-/// Reads a room's joined-count hint.
 private let senderJoinedHintQuery: some StoreQuery<RoomNid, SenderJoinedHint> = SyncModule.query(
     "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
 )

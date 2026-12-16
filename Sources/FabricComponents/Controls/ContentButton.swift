@@ -2,7 +2,6 @@ public import AppKit
 
 /// A reachable drawing state of a C67 text or icon action.
 nonisolated package enum ButtonFaceState: CaseIterable, Hashable, Sendable {
-    /// At rest.
     case rest
     /// The pointer is over the part of the action it can click.
     case hovered

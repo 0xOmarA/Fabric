@@ -33,7 +33,6 @@ enum HostTestTools {
 enum EventWaitProbe: QueryTool {
     /// No arguments.
     struct Input: ToolInput {
-        /// The shape.
         static let shape = ObjectShape(Input.init)
     }
 
@@ -42,7 +41,6 @@ enum EventWaitProbe: QueryTool {
         /// The count.
         let events: Int64
 
-        /// The shape.
         static let shape = ObjectShape(Output.init(events:), Field("events", \.events, doc: "How many events came."))
     }
 
@@ -66,7 +64,6 @@ enum ReadOneRow: QueryTool {
         /// The account, when the client has several.
         let account: AccountRef?
 
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 
@@ -75,7 +72,6 @@ enum ReadOneRow: QueryTool {
         /// The value.
         let value: Int64
 
-        /// The shape.
         static let shape = ObjectShape(Output.init(value:), Field("value", \.value, doc: "The value read."))
     }
 
@@ -85,7 +81,6 @@ enum ReadOneRow: QueryTool {
     static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
-    /// The value of `OneRowQuery`.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         let model = try await context.account().read(OneRowModel.self)
         do {
@@ -101,12 +96,10 @@ struct OneRowModel: AgentReadable {
     /// The account's readers.
     let scope: AccountReadScope
 
-    /// The model over `scope`.
     init(scope: AccountReadScope) {
         self.scope = scope
     }
 
-    /// The one row's value.
     func value() async throws(StoreFailure) -> Int64 {
         try await scope.readers.read { snapshot throws(StoreFailure) -> Int64 in try snapshot.query(oneRowQuery, NoBindings()).first ?? 0 }.value
     }
@@ -124,13 +117,11 @@ enum QuotaProbe: CommandTool {
         /// The account, when the client has several.
         let account: AccountRef?
 
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 
     /// Nothing.
     struct Outcome: ToolOutput {
-        /// The shape.
         static let shape = ObjectShape(Outcome.init)
     }
 
@@ -159,10 +150,8 @@ enum QuotaProbe: CommandTool {
 /// `reading(of:in:)` each conformer chooses: no production kind of agent access's table deletes devices yet, and none
 /// registers a `.command` answer.
 protocol DeleteDevicesRegistration: RegisteredCommandPayload where Success == ProbeSuccess {
-    /// The command.
     var command: AccountOperationCommand<DeleteDevicesOperation> { get }
 
-    /// The registration of `command`.
     init(command: AccountOperationCommand<DeleteDevicesOperation>)
 }
 
@@ -223,7 +212,6 @@ extension DeleteDevicesRegistration {
 /// `account.deleteDevices` read through its intent: a UIA park reads as the shared `needsUser` of the park, whose
 /// registered answer is the authentication sheet.
 struct DeleteDevicesProbe: DeleteDevicesRegistration {
-    /// The command.
     let command: AccountOperationCommand<DeleteDevicesOperation>
 
     /// The registration of `command`.
@@ -241,7 +229,6 @@ struct DeleteDevicesProbe: DeleteDevicesRegistration {
 /// with no park), whose confirming control submits `sync.editSharedDocument` (a `.command` answer, which no production
 /// kind registers yet): the edit's requests show on the homeserver that the answer was submitted and imported.
 struct DeleteDevicesRecordProbe: DeleteDevicesRegistration {
-    /// The command.
     let command: AccountOperationCommand<DeleteDevicesOperation>
 
     /// The registration of `command`.

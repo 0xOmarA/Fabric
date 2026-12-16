@@ -45,9 +45,7 @@ package struct StatePartOutcome: Sendable, Equatable {
 /// A room's encryption on both sides of one application; a downgrade appears as `after` carrying
 /// `encryptionStateMissingOrInvalid` while `before` did not (`RoomAnomaly.encryptionDowngrade`, DC 6.9).
 package struct EncryptionTrail: Sendable, Hashable {
-    /// The value before.
     package let before: RoomEncryption
-    /// The value after.
     package let after: RoomEncryption
 
     /// Whether this application newly observed a downgrade of an encrypted room.

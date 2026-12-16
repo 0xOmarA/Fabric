@@ -57,7 +57,6 @@ struct ConversationPictureTests {
         #expect(read.header == read.messages, "the header and search read \(String(describing: read.header))")
     }
 
-    /// Bob's picture.
     static let photo = "mxc:" + "//example.org/bob"
     /// Bob's member event as an older page carried it.
     static let bobWithPhoto = #"{"membership":"join","displayname":"Bob Builder","avatar_url":"\#(photo)"}"#

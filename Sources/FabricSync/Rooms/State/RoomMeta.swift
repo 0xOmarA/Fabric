@@ -14,7 +14,6 @@ package import FabricStore
 /// }
 /// ```
 package struct RoomMeta: Sendable, Equatable {
-    /// The user's own membership.
     package let ownMembership: OwnMembership
     /// Transitions into an active membership so far.
     package let membershipEpoch: MembershipEpoch
@@ -204,7 +203,6 @@ enum MemberCompleteness {
         }
     }
 
-    /// The coverage code.
     static func code(of completeness: Completeness) -> MemberCoverage {
         switch completeness {
         case .complete: .complete

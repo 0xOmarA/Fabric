@@ -23,7 +23,6 @@ extension Array {
 
 /// Unpadded URL-safe base64 (RFC 4648 section 5 without padding).
 enum Base64URLText {
-    /// The alphabet.
     private static let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".utf8)
 
     /// Encodes `bytes`.

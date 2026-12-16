@@ -40,11 +40,8 @@ package final class DetailsMembersView: DetailsMembersSurface {
     package private(set) var readFailure: InlineNoticeView?
     /// One result line for a settled query with no matching members.
     package private(set) var noMatches: InlineNoticeView?
-    /// The scroll view.
     package let scrollView: DetailsScrollView
-    /// The member table.
     package let table: NSTableView
-    /// The rows shown.
     package private(set) var rows: [DetailsMemberListRow] = []
     /// The row whose hover is shown, if any.
     package private(set) var hoveredRow: Int?
@@ -588,7 +585,6 @@ extension DetailsMembersView: NSSearchFieldDelegate {
 
 /// The table's rows and views.
 extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
-    /// The rows shown.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         rows.count
     }
@@ -785,14 +781,11 @@ package final class DetailsLineCell: DetailsListLabel {
 final class DetailsMemberCell: FlippedProgrammaticView {
     /// The component that fits the live row's portrait, identity and accessory slots.
     private let face: DetailsMemberRowFace
-    /// The member.
     private(set) var member: DetailsMember
     /// How many times the cell was given a member: once when made, once more for each `update(_:)` (tests count the rows
     /// a change drew again).
     private(set) var configurationCount = 1
-    /// The avatar.
     private let avatar: AvatarView
-    /// The role.
     private let role: NSTextField
     /// The hover ⋯ button.
     let more: DetailsPillButton

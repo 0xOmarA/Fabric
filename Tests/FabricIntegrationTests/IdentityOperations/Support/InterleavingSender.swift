@@ -70,7 +70,6 @@ final class InterleavingSender: SingleAttemptRequestSender {
         state.withLock { $0.servedEarlier }
     }
 
-    /// Stops observing.
     func stopObserving() {
         state.withLock { $0.observer = nil }
     }
@@ -175,7 +174,6 @@ final class InterleavingSender: SingleAttemptRequestSender {
 
 /// Which requests a hook belongs to.
 struct RequestMatch: Sendable {
-    /// The operation.
     let operation: OperationID
     /// A fragment the request target must contain (an account-data type), or empty for any target.
     let targetContains: String
@@ -186,7 +184,6 @@ struct RequestMatch: Sendable {
         targetContains = fragment
     }
 
-    /// Whether `request` matches.
     func matches(_ request: SentRequest) -> Bool {
         request.operation == operation && (targetContains.isEmpty || request.target.contains(targetContains))
     }
@@ -194,7 +191,6 @@ struct RequestMatch: Sendable {
 
 /// One request Fabric sent.
 struct SentRequest: Sendable, Equatable {
-    /// The operation.
     let operation: OperationID
     /// The request target (path and query).
     let target: String
@@ -212,7 +208,6 @@ private enum HookTiming: Sendable {
 
 /// One armed hook.
 private struct InterleavingHook: Sendable {
-    /// Its request.
     let match: RequestMatch
     /// When it runs.
     let timing: HookTiming
@@ -240,7 +235,6 @@ private struct InterleavingState {
 
 /// An answer the server gave earlier, kept to serve again.
 struct EarlierAnswer: Sendable {
-    /// The answer.
     let answer: any Sendable
 }
 

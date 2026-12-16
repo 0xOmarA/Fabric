@@ -13,7 +13,6 @@ package import FabricWork
 /// if case .sheet(let opener, let record) = sheets.resolve(destination) { opener.open(record) }
 /// ```
 package struct RecordSheets<Sheet: Sendable>: Sendable {
-    /// The sheets by name.
     private var sheets: [RecordSheetName: Sheet] = [:]
 
     /// An empty table.

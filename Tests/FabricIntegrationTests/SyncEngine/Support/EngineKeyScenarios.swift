@@ -108,7 +108,6 @@ struct HeadFirstBody: Sendable {
     let nextBatch: SyncToken
     /// Whether its `account_data` carries `m.push_rules`.
     let carriesPushRules: Bool
-    /// The number of its to-device events.
     let toDeviceEvents: Int
 
     /// Reorders `server`'s body.

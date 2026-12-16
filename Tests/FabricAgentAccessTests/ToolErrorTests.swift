@@ -25,7 +25,6 @@ struct ToolErrorTests {
         .otherServerNotAllowed,
     ]
 
-    /// A confirmation prompt.
     private static let prompt = ConfirmationPrompt(key: "go", text: "Send it?")
 
     /// Every message starts with its code and a colon, every common code is in `commonCodes` (so no domain failure can
@@ -93,7 +92,6 @@ struct ToolErrorTests {
         #expect(unreachable.retryable)
     }
 
-    /// A fault reference is eight hex digits of its random value.
     @Test func faultReferenceIsEightHexDigits() {
         let random: UInt32 = 0x0012_ABCD
 
@@ -122,7 +120,6 @@ struct ToolErrorTests {
 
 /// A domain failure whose sentence uses every slot.
 private enum DeviceFailure: ToolDomainFailure {
-    /// The account has too many devices.
     case tooManyDevices
 
     /// A retryable registration with an account, a number and a fact.

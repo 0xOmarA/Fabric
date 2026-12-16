@@ -16,11 +16,9 @@ import Testing
 @MainActor
 @Suite
 struct DetailsSwitchesTests {
-    /// The room of these tests.
     nonisolated static let room = try! RoomId("!switches:fabric.test")
     /// Another room.
     nonisolated static let other = try! RoomId("!other:fabric.test")
-    /// The account.
     nonisolated static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
     /// A read in a room whose Send Read Receipts is off is private even when the account sends public receipts; one whose

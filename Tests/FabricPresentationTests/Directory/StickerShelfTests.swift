@@ -9,7 +9,6 @@ import Testing
 /// survives a relaunch through what it stores, and shows only stickers whose pack the conversation offers.
 @MainActor
 struct StickerShelfTests {
-    /// The design room.
     nonisolated static let design = try! RoomId("!design:fabric.test")
     /// Another room.
     nonisolated static let other = try! RoomId("!other:fabric.test")

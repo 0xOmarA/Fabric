@@ -38,7 +38,6 @@ enum RootFiles {
 
 /// The adds of the root's shared notification center, as the tests read them from its journal.
 struct NotificationJournal {
-    /// The journal file.
     let file: URL
 
     /// Every add so far, oldest first.

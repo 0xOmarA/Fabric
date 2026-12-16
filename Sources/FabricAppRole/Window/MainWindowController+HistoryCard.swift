@@ -134,7 +134,6 @@ extension MainWindowController {
 
 /// The conversation a History card row opens, and its photo's demand while the row lives.
 final class HistoryCardRoom: NSObject {
-    /// The room.
     let room: RoomId
     /// The row's photo.
     var picture: PersonPicture?

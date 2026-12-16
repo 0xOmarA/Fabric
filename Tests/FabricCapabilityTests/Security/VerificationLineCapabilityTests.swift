@@ -113,7 +113,6 @@ struct VerificationLineCapabilityTests {
 
     /// One verification request row the transcript shows, with the sentence the row says.
     struct ShownLine: Equatable {
-        /// The row's item ID.
         let id: TimelineRowID
         /// The line it carries.
         let line: VerificationRequestLine

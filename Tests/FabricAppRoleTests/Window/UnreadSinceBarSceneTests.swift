@@ -76,7 +76,6 @@ struct UnreadSinceBarSceneTests {
 
     /// How Mark as Read is pressed.
     enum MarkReadPress: Sendable, CustomStringConvertible {
-        /// The bar's button.
         case barButton
         /// Escape in the transcript with no message chosen.
         case escape

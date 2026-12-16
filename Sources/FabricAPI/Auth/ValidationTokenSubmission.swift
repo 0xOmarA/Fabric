@@ -13,9 +13,7 @@ package import FabricJSON
 package struct SubmitValidationToken: Endpoint, Equatable {
     /// Whether the token validated the session.
     package typealias Response = ValidationTokenResponse
-    /// The operation.
     package static let operation = OperationID.submitValidationToken
-    /// The HTTP method.
     package static let method = HTTPMethod.post
     /// The session ID and client secret identify the request; the spec takes no access token there.
     package static let auth = AuthRequirement.none
@@ -29,7 +27,6 @@ package struct SubmitValidationToken: Endpoint, Equatable {
     /// The session, its secret and the token the user received.
     package let request: ValidationTokenRequest
 
-    /// Submits `request` at `endpoint`.
     package init(endpoint: EndpointURL, request: ValidationTokenRequest) {
         self.endpoint = endpoint
         self.request = request

@@ -61,7 +61,6 @@ struct CenterRecords: Sendable {
         }
     }
 
-    /// Whether the user dismissed `identifier`.
     func wasDismissed(_ identifier: NotificationIdentifier) throws -> Bool {
         try journal().contains { $0 == .dismiss(identifier) }
     }
@@ -132,7 +131,6 @@ enum PresentedKind: Sendable, Equatable {
     /// An identifier of no known shape: a defect of the ledger, which a test reports by finding it here.
     case unknown
 
-    /// The kind of `identifier`.
     init(_ identifier: NotificationIdentifier) {
         guard let subject = try? identifier.parts.subject else {
             self = identifier.rawValue.hasPrefix("fab1.h.") ? .health : .unknown

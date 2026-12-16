@@ -13,7 +13,6 @@ import Testing
 struct CoreIntentFixtureTests {
     /// One released payload.
     struct Fixture: Sendable, CustomTestStringConvertible {
-        /// The kind.
         let kind: IntentKindID
         /// The JSON text as version 1 writes it.
         let json: String

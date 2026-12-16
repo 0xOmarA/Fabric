@@ -46,7 +46,6 @@ extension NotificationPresenter {
 /// One notification as the presenter hands it to the notification center: the typed request rendered into text
 /// and mapped to the presenter's fields (PN 1.8.6).
 package struct PresenterRequest: Sendable, Equatable {
-    /// The request identifier.
     package let identifier: NotificationIdentifier
     /// `threadIdentifier`: `fab1.<AccountKey>.g.<room>[.<thread root>]`, or the health notices' group.
     package let threadIdentifier: String
@@ -54,7 +53,6 @@ package struct PresenterRequest: Sendable, Equatable {
     package let category: NotificationCategory
     /// Title, subtitle and body.
     package let content: RenderedNotificationText
-    /// The sound.
     package let sound: NotificationSound
     /// The interruption level.
     package let interruption: Interruption
@@ -68,7 +66,6 @@ package struct PresenterRequest: Sendable, Equatable {
     /// update notice of PN 1.4).
     package let timing: PresentationTiming
 
-    /// A request from its parts.
     package init(
         identifier: NotificationIdentifier, threadIdentifier: String, category: NotificationCategory, content: RenderedNotificationText,
         sound: NotificationSound, interruption: Interruption, activation: ActivationURL, relevance: NotificationRelevanceScore,
@@ -119,12 +116,10 @@ package enum NotificationMarker: Sendable, Hashable {
 
 /// One entry of the delivered list.
 package struct DeliveredNotification: Sendable, Hashable {
-    /// Its identifier.
     package let identifier: NotificationIdentifier
     /// What it carries beyond the identifier.
     package let marker: NotificationMarker
 
-    /// An entry from its parts.
     package init(identifier: NotificationIdentifier, marker: NotificationMarker) {
         self.identifier = identifier
         self.marker = marker

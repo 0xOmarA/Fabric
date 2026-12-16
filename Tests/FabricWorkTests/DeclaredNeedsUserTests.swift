@@ -132,10 +132,8 @@ enum RecordSends {
 
 /// The test send registered with its own readings, whose declaration each conformer chooses.
 protocol TestSendRegistration: RegisteredCommandPayload where Success == ProbeSent {
-    /// The send.
     var command: SendCommand { get }
 
-    /// The registration of `command`.
     init(command: SendCommand)
 }
 
@@ -230,7 +228,6 @@ extension OwnParkSendRegistration {
 
 /// The record send declaring its sheet.
 struct DeclaredRecordSend: RecordSendRegistration {
-    /// The send.
     let command: SendCommand
 
     /// The declared sheet.
@@ -244,7 +241,6 @@ struct DeclaredRecordSend: RecordSendRegistration {
 
 /// The record send declaring nothing.
 struct UndeclaredRecordSend: RecordSendRegistration {
-    /// The send.
     let command: SendCommand
 
     /// The registration of `command`.
@@ -255,10 +251,8 @@ struct UndeclaredRecordSend: RecordSendRegistration {
 
 /// The own-park send declaring its reason.
 struct DeclaredOwnParkSend: OwnParkSendRegistration {
-    /// The send.
     let command: SendCommand
 
-    /// The declared own park.
     static let needsUserReasons = [RegisteredNeedsUser.ownPark(OwnParks.declared)]
 
     /// The registration of `command`.
@@ -269,7 +263,6 @@ struct DeclaredOwnParkSend: OwnParkSendRegistration {
 
 /// The own-park send declaring nothing.
 struct UndeclaredOwnParkSend: OwnParkSendRegistration {
-    /// The send.
     let command: SendCommand
 
     /// The registration of `command`.

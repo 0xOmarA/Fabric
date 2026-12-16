@@ -31,7 +31,6 @@ struct RelationsRebuildRun {
     /// Events read per batch, between two checks of the budget (it divides `RoomRebuildBudget.standard`).
     static let batch: Int64 = 200
 
-    /// The room.
     private let room: RoomNid
     /// Its ID, for the change-feed marks.
     private let roomId: RoomId
@@ -40,7 +39,6 @@ struct RelationsRebuildRun {
     /// The decrypted payloads of encrypted events.
     private let plaintext: any RelationPlaintextSource
 
-    /// A rebuild of `room` for `ownUser`.
     init(room: RoomNid, roomId: RoomId, ownUser: UserNid?, plaintext: any RelationPlaintextSource) {
         self.room = room
         self.roomId = roomId
@@ -254,7 +252,6 @@ package enum RelationsRebuildCursor: Sendable, Hashable, JSONCodable {
 package struct RoomEventKey: Sendable, Hashable, JSONCodable {
     /// The outer type.
     let type: String
-    /// The event.
     let event: EventNid
 
     /// The key of `event`.
@@ -294,7 +291,6 @@ private enum EventWalk {
 /// One batch of a room's events in `(type, event_nid)` order, every column the formulas read.
 /// Per rebuild batch.
 private enum RoomEventBatchQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The room's first events.
     case first
     /// The events after a key.
     case after
@@ -304,7 +300,6 @@ private enum RoomEventBatchQuery: StoreQuery, SyncStatement, HotStatement {
     /// One event.
     typealias Row = RelationEvent
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .first:
@@ -327,14 +322,12 @@ private enum RoomEventBatchQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// The bindings of `RoomEventBatchQuery`: the room, the key to start after (none for `first`), the batch size.
 private struct RoomEventBatchBindings: SQLBindable {
-    /// The room.
     let room: RoomNid
     /// The last event of the previous batch.
     let after: RoomEventKey?
     /// The most events to return.
     let limit: Int64
 
-    /// The query that takes these bindings.
     var query: RoomEventBatchQuery {
         after == nil ? .first : .after
     }
@@ -360,12 +353,10 @@ private enum RelationsRebuildQuery: StoreQuery, SyncStatement {
     /// Targets whose aggregates are stored under the room (`reaction_aggregate_room`).
     case aggregatedTargets
 
-    /// The room.
     typealias Bindings = RoomNid
     /// One target or root.
     typealias Row = EventNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .annotatedTargets:

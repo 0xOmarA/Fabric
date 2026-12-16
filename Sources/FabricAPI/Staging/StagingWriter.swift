@@ -11,10 +11,6 @@ package import Foundation
 /// It lives in FabricAPI (CR-W12-60), the lowest target both FabricMedia (the video and audio branch) and FabricSync (the
 /// attachment preparation core the interface and the agent share) depend on that may do I/O, so both stage through one
 /// writer (Law 18).
-///
-/// ```swift
-/// let staged = try StagingWriter.stage(try FileByteSource(url: chosen), in: paths.account(key).stagingFolder, census: census)
-/// ```
 package enum StagingWriter {
     /// The `Content-Type` staged ciphertext is uploaded with.
     package static let contentType = "application/octet-stream"

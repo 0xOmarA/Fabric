@@ -154,7 +154,6 @@ package struct PickedScreenContent {
     /// The picker's content filter.
     package let filter: SCContentFilter
 
-    /// The content of `filter`.
     package init(_ filter: SCContentFilter) {
         self.filter = filter
     }

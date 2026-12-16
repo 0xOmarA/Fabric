@@ -47,7 +47,6 @@ package struct SecretStorageContents: Sendable, Equatable {
 package enum DefaultKeyRead: Sendable, Equatable {
     /// Absent, `{}`, or without `key`: recovery is not set up.
     case none
-    /// It names this key.
     case key(SecretStorageKeyId)
     /// `key` is present but not a valid key ID.
     case undecodable

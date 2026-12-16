@@ -198,7 +198,6 @@ private struct ChangePair: Sendable {
     let first: MediaChangeOutcome
     /// The second change's outcome.
     let second: MediaChangeOutcome
-    /// The peer after the first.
     let peerAfterFirst: PeerCall
     /// The peer after the second.
     let peerAfterSecond: PeerCall

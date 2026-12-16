@@ -76,10 +76,6 @@ package enum LaunchctlExecutor: Sendable, Equatable {
 /// connection, `{"command": "<bootstrap|bootout|print>", "label": "<label>", "plist": "<job file>"}` as one JSON line,
 /// answered with `{"status": <launchctl's exit status>}`. The runner builds the command's arguments itself and refuses
 /// anything but its instance's own label, job file and program (`scripts/acceptance/kit.py`, `LaunchdRunner`).
-///
-/// ```swift
-/// let status = LaunchctlRunner.request(.print, label: label, plist: plist, socket: socket)
-/// ```
 package enum LaunchctlRunner {
     /// Asks the runner at a socket to run a command for a job's label and file, and returns its status.
     package typealias Ask = @Sendable (_ command: LaunchctlCommand, _ label: String, _ plist: URL, _ socket: URL) -> Int32

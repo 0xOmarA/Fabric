@@ -123,7 +123,6 @@ struct IdentityPinRelayTests {
         }
     }
 
-    /// The identity state of `user` on `device`.
     private static func identity(of user: UserId, on device: VerificationDevice) async throws -> UserIdentityState {
         try await device.store.read { txn throws(StoreFailure) in try TrustGraph.userIdentity(of: user, in: txn) }
     }
@@ -131,7 +130,6 @@ struct IdentityPinRelayTests {
 
 /// A gated send's state and park reason.
 private struct GatedPark: Sendable, Equatable {
-    /// The intent's state.
     let state: IntentState
     /// Why it is parked.
     let reason: ReasonColumn<ParkReason>

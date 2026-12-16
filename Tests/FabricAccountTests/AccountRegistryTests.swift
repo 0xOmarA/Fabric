@@ -167,11 +167,8 @@ struct AccountRegistryTests {
 
 /// One account's walk through the registry, recording each refusal of the agent and each applied stage.
 actor RegistryWalk {
-    /// The app's registry.
     let app: AccountRegistry
-    /// The agent's registry.
     let agent: AccountRegistry
-    /// The account.
     let key: AccountKey
     /// The agent's refusals.
     private(set) var refusals: [Refusal] = []
@@ -236,11 +233,8 @@ actor RegistryWalk {
 struct Refusal {
     /// The stage asked for.
     let target: AccountStage
-    /// The row before.
     let rowBefore: RegisteredAccount
-    /// The row after.
     let rowAfter: RegisteredAccount
-    /// The failure.
     let failure: RegistryFailure
 }
 

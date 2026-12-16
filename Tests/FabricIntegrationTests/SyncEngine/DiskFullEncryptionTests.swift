@@ -121,7 +121,6 @@ private enum DiskFullMatrix {
 private struct DiskFullPlan {
     /// The positions of the run's writes and truncates among its counted calls, from 0.
     let writes: [Int]
-    /// The commits of the response.
     let commits: Int
     /// The room's encryption once the response was applied.
     let final: RoomEncryptionFact

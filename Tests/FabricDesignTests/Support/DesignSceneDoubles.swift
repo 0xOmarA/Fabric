@@ -17,7 +17,6 @@ import Synchronization
 
 /// The milestones of one launch, in order, waking the scene's wake at each one so `settle` sees them.
 final class RecordedMilestones: LaunchRecording {
-    /// The milestones.
     private let recorded = Mutex<[LaunchMilestone]>([])
     /// Woken by each milestone: the scene's wake.
     private let added: WakeSignal
@@ -81,7 +80,6 @@ final class RecordedExports: LogExporting {
 
 /// A save panel that always chooses one file of the test's scratch folder.
 struct ChosenFile: FileChoosing {
-    /// The file.
     let url: URL
 
     /// The file, at once.
@@ -220,7 +218,6 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 /// The questions of the window's commands as a test answers them: each answer is set before the command runs, and every
 /// question asked is recorded, so a command's effect is checked without a sheet.
 final class ScriptedPrompts: WindowPrompting {
-    /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
     /// The answer to the reaction choice.
     var reaction = ReactionChoice.cancelled
@@ -285,7 +282,6 @@ final class ScriptedPrompts: WindowPrompting {
 /// The call media of the scene: an engine that answers at once and records the media sessions it prepared, and no
 /// pictures, so calls run through the production registry, signalling and surfaces without WebRTC or a device.
 final class ScriptedCallMedia: CallMediaMaking {
-    /// The engine.
     let engine = ScriptedCallEngine()
 
     /// Media with no session yet.
@@ -334,7 +330,6 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// Sessions prepared and ended.
     private let state = Mutex(ScriptedEngineRecord())
 
-    /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
             let session = MediaSessionID(UInt64(state.prepared.count + 1))
@@ -424,7 +419,6 @@ final class ScriptedCallEngine: CallMediaEngine {
 private struct ScriptedEngineRecord {
     /// Sessions prepared, in order.
     var prepared: [MediaSessionID] = []
-    /// Their capture plans.
     var plans: [CapturePlan] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
@@ -469,7 +463,6 @@ final class ActiveApplication: AppActivitySource {
     /// Always active.
     init() {}
 
-    /// Active.
     var current: AppActivity {
         .active
     }

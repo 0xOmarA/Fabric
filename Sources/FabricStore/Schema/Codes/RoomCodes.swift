@@ -14,7 +14,6 @@ package enum StreamPhase: Int64, PersistedCode, CaseIterable {
 
 /// `room_meta.own_membership`: the user's own membership in the room (DC 9.1).
 package enum OwnMembership: Int64, PersistedCode, CaseIterable {
-    /// Joined.
     case joined = 1
     /// Invited and not yet answered.
     case invited = 2
@@ -22,7 +21,6 @@ package enum OwnMembership: Int64, PersistedCode, CaseIterable {
     case knocked = 3
     /// Left, kicked or rejected.
     case left = 4
-    /// Banned.
     case banned = 5
     /// Never joined: a public room of the server's directory whose history anyone may read, stored so search covers it
     /// (owner 2026-11-22). It is in no list, sends nothing (no receipt, typing or presence) and notifies nothing; a join
@@ -100,7 +98,6 @@ package enum StateContentValidity: Int64, PersistedCode, CaseIterable {
 
 /// `room_state.source`: how a state row was written (DC 6.6).
 package enum StateSource: Int64, PersistedCode, CaseIterable {
-    /// A stream delta.
     case streamDelta = 1
     /// A snapshot that replaces the room's state.
     case snapshot = 2
@@ -134,7 +131,6 @@ package enum RoomEncryptionState: Int64, PersistedCode, CaseIterable {
 
 /// `room_encryption.confirmed_by`: the evidence that set the encryption state (DC 9.4).
 package enum EncryptionEvidence: Int64, PersistedCode, CaseIterable {
-    /// The initial sync's state snapshot.
     case initialSyncSnapshot = 1
     /// A full-state snapshot.
     case fullStateSnapshot = 2
@@ -142,7 +138,6 @@ package enum EncryptionEvidence: Int64, PersistedCode, CaseIterable {
     case stateEndpoint404 = 3
     /// `GET /state/m.room.encryption` returned the event.
     case stateEndpointEvent = 4
-    /// A state event in the stream.
     case streamStateEvent = 5
     /// The room was created by Fabric with encryption in its initial state.
     case createdWithInitialState = 6
@@ -170,9 +165,7 @@ package enum DowngradeObservation: Int64, PersistedCode, CaseIterable {
 
 /// `room_invite.kind`: which stripped state a row holds (DC 9.2).
 package enum StrippedKind: Int64, PersistedCode, CaseIterable {
-    /// An invite.
     case invite = 1
-    /// A knock.
     case knock = 2
 }
 
@@ -180,10 +173,8 @@ package enum StrippedKind: Int64, PersistedCode, CaseIterable {
 package enum DismissReason: Int64, PersistedCode, CaseIterable {
     /// The user dismissed it.
     case user = 1
-    /// The server forgot the room.
     case serverForgotRoom = 2
     /// The inviter's server could not be reached.
     case inviterUnreachable = 3
-    /// The inviter is ignored.
     case ignoredInviter = 4
 }

@@ -266,7 +266,6 @@ enum LogExportSamples {
         ]
     }
 
-    /// The lines of an export file.
     static func lines(of file: URL) throws -> [ExportedLine] {
         try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { ExportedLine(String($0)) }
     }
@@ -276,14 +275,10 @@ enum LogExportSamples {
 struct ExportedLine {
     /// Every tab-separated field.
     let fields: [String]
-    /// The timestamp.
     let timestamp: String
-    /// The pid.
     let pid: String
-    /// The message.
     let message: String
 
-    /// The fields of `line`.
     init(_ line: String) {
         let fields = line.split(separator: "\t", maxSplits: 5, omittingEmptySubsequences: false).map(String.init)
         self.fields = fields

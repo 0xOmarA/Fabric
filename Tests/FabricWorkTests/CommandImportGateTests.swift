@@ -61,12 +61,10 @@ struct CommandImportGateTests {
 
 /// A gate answering each command as the test scripts it (`admit` when unscripted), recording what it was asked.
 final class ScriptedGate: AgentCommandGate {
-    /// The verdicts by command.
     private let verdicts: Mutex<[CommandID: GatedVerdict]>
     /// The commands of each call, in the inbox's order.
     private let calls = Mutex<[[CommandID]]>([])
 
-    /// A gate of `verdicts`.
     init(_ verdicts: [CommandID: GatedVerdict]) {
         self.verdicts = Mutex(verdicts)
     }
@@ -81,7 +79,6 @@ final class ScriptedGate: AgentCommandGate {
         calls.withLock { $0 }
     }
 
-    /// The scripted verdicts.
     func verdicts(_ commands: [GatedCommand], account: AccountKey) async -> [CommandID: GatedVerdict] {
         calls.withLock { $0.append(commands.map(\.id)) }
         let scripted = verdicts.withLock { $0 }

@@ -19,7 +19,6 @@ internal import os
 /// try await supervisor.supervise(restarts: watchdog, stop: stop) { liveness in SyncLoop(parts: parts(liveness), stop: stop) }
 /// ```
 package struct LoopSupervisor: Sendable {
-    /// The account.
     private let account: AccountKey
     /// Where session and storage problems go.
     private let board: HealthBoard
@@ -30,7 +29,6 @@ package struct LoopSupervisor: Sendable {
     /// Backoff jitter.
     private let jitter: SupervisorJitter
 
-    /// A supervisor for `account`'s loops.
     package init(account: AccountKey, board: HealthBoard, time: TimeSource, jitter: SupervisorJitter = .random) {
         self.account = account
         self.board = board
@@ -165,7 +163,6 @@ package protocol RestartTrigger: Sendable {
 }
 
 extension RestartTrigger {
-    /// The restart generation.
     fileprivate var generation: Int {
         restartGeneration
     }
@@ -175,7 +172,6 @@ extension DeliveryWatchdog: RestartTrigger {}
 
 /// A trigger that never asks for a restart: loops that only restart after their own exits.
 package struct NoRestartTrigger: RestartTrigger {
-    /// The trigger.
     package init() {}
 
     /// Always zero.
@@ -225,7 +221,6 @@ private enum RunOutcome: Sendable, Equatable {
 
 /// The health problem the supervisor reported for the loop, cleared by later progress.
 private enum ReportedProblem: Sendable, Equatable {
-    /// None.
     case none
     /// One, from this source.
     case reported(HealthSource)

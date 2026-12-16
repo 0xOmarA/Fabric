@@ -9,9 +9,7 @@ package import FabricTextLayout
 /// It lives here, beside the caches, because its item identity is FabricSync's `TimelineItemID` and FabricTextLayout
 /// sits below FabricSync (CR-W3-8).
 nonisolated package struct LayoutKey: Sendable, Hashable {
-    /// The item.
     package let item: TimelineItemID
-    /// The revision of its content.
     package let revision: ContentRevision
     /// The column width.
     package let width: LayoutWidth

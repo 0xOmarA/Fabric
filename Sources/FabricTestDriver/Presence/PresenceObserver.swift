@@ -262,6 +262,5 @@ struct WindowEntry {
     let pid: Int32
     /// The owning process's name.
     let ownerName: String
-    /// The window layer.
     let layer: Int
 }

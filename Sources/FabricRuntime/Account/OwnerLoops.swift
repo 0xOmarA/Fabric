@@ -74,7 +74,6 @@ package final class SyncStops: Sendable {
 package enum SyncStopRecord: Sendable, Equatable {
     /// Running (or never started).
     case running
-    /// Stopped for this reason.
     case stopped(SyncStopReason)
 }
 
@@ -86,7 +85,6 @@ package struct IntentLoop: SupervisedLoop {
     /// Builds one run's engine.
     private let engine: @Sendable () -> IntentEngine
 
-    /// A loop over engines made by `engine`.
     package init(engine: @escaping @Sendable () -> IntentEngine) {
         self.engine = engine
     }
@@ -107,7 +105,6 @@ package struct ImportLoop: SupervisedLoop {
     /// `commandImport`.
     package static let name = LoopName("commandImport")
 
-    /// The importer.
     private let importer: CommandImporter
     /// The wakeups, one subscription per run.
     private let wakeups: TrackedFanOut<Void>
@@ -146,7 +143,6 @@ package struct DrainLoop: SupervisedLoop {
     /// The wakeups, one subscription per run.
     private let wakeups: TrackedFanOut<Void>
 
-    /// A loop over drains made by `drain`.
     package init(drain: @escaping @Sendable () -> JobDrain, wakeups: TrackedFanOut<Void>) {
         self.drain = drain
         self.wakeups = wakeups
@@ -171,7 +167,6 @@ package struct ReconcilerLoop: SupervisedLoop {
     /// The lease's reconciler.
     private let reconciler: PresentationReconciler
 
-    /// A loop over `reconciler`.
     package init(reconciler: PresentationReconciler) {
         self.reconciler = reconciler
     }
@@ -195,7 +190,6 @@ package struct RemovalFoldLoop: SupervisedLoop {
     /// The lease's fold.
     private let fold: RemovalFold
 
-    /// A loop over `fold`.
     package init(fold: RemovalFold) {
         self.fold = fold
     }
@@ -219,7 +213,6 @@ package struct LedgerDeadlinesLoop: SupervisedLoop {
     /// The lease's timer.
     private let deadlines: LedgerDeadlines
 
-    /// A loop over `deadlines`.
     package init(deadlines: LedgerDeadlines) {
         self.deadlines = deadlines
     }
@@ -243,7 +236,6 @@ package struct VerificationDeadlinesLoop: SupervisedLoop {
     /// The lease's timer.
     private let deadlines: VerificationDeadlines
 
-    /// A loop over `deadlines`.
     package init(deadlines: VerificationDeadlines) {
         self.deadlines = deadlines
     }
@@ -268,7 +260,6 @@ package struct KeyRequestRetriesLoop: SupervisedLoop {
     /// The lease's timer.
     private let retries: KeyRequestRetries
 
-    /// A loop over `retries`.
     package init(retries: KeyRequestRetries) {
         self.retries = retries
     }
@@ -292,7 +283,6 @@ package struct BackupFetchRetriesLoop: SupervisedLoop {
     /// The lease's timer.
     private let retries: BackupFetchRetries
 
-    /// A loop over `retries`.
     package init(retries: BackupFetchRetries) {
         self.retries = retries
     }
@@ -334,7 +324,6 @@ package struct FailingListRetriesLoop: SupervisedLoop {
     /// The lease's timer.
     private let retries: FailingListRetries
 
-    /// A loop over `retries`.
     package init(retries: FailingListRetries) {
         self.retries = retries
     }
@@ -362,7 +351,6 @@ package struct BootstrapLoop: SupervisedLoop {
     /// The writer's change feed.
     private let feed: ChangeFeed
 
-    /// A loop over `parts`.
     package init(parts: @escaping @Sendable (LivenessReporter) -> SyncEngineParts, stop: SyncStopSwitch, feed: ChangeFeed) {
         self.parts = parts
         self.stop = stop

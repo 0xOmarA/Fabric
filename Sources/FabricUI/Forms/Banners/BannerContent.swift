@@ -67,7 +67,6 @@ nonisolated package struct BannerContent: Sendable, Equatable {
     /// The one fix, when there is one.
     package let button: BannerButton?
 
-    /// The content of `banner`.
     package init(_ banner: HealthBanner) {
         self.banner = banner
         switch banner {

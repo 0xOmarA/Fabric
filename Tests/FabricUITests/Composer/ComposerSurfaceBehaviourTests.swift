@@ -617,7 +617,6 @@ struct ComposerUploadsTests {
 /// What the transcript shows of each message, as a test sets it.
 @MainActor
 final class TranscriptBox {
-    /// The previews by event.
     var previews: [EventId: ComposerReplyPreview] = [:]
 }
 

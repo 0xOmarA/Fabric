@@ -87,7 +87,6 @@ package final class PointerHover: NSResponder {
     private var area: NSTrackingArea?
     /// The reusable hover face and measured transition.
     private let feedback = ReachableHover()
-    /// Whether the view is hovered.
     package var isHovered: Bool { feedback.isHovered }
 
     /// All individual tracking areas, excluding container-owned row trackers.
@@ -159,7 +158,6 @@ package final class PointerHover: NSResponder {
 
     /// The tracking area of `extend(over:in:)`, if any.
     private var extra: NSTrackingArea?
-    /// The view holding `extra`.
     private weak var extraHost: NSView?
 
     /// Forgets the hover without telling the view, for a view reused for other content that drops its hover itself.
@@ -167,12 +165,10 @@ package final class PointerHover: NSResponder {
         feedback.reset(layer: view?.layer)
     }
 
-    /// The pointer entered the view.
     package override func mouseEntered(with event: NSEvent) {
         follow(event)
     }
 
-    /// The pointer moved over the view.
     package override func mouseMoved(with event: NSEvent) {
         follow(event)
     }

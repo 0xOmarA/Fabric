@@ -91,7 +91,6 @@ package struct GuestAccessOracle: Sendable, Equatable {
 
 /// One entry of the guest list.
 package struct GuestAccessEntry: Sendable, Equatable {
-    /// The method.
     package let method: HTTPMethod
     /// The OpenAPI path template, `/_matrix/client/v3/rooms/{roomId}/state`.
     package let template: String
@@ -153,9 +152,7 @@ package struct GuestRestriction: Sendable, Equatable {
 
 /// A version of the specification, `v1.12`.
 package struct SpecVersion: Sendable, Hashable, Comparable {
-    /// The major number.
     package let major: Int
-    /// The minor number.
     package let minor: Int
 
     /// The version `major.minor`.
@@ -195,7 +192,6 @@ struct GuestListLink {
     let since: SpecVersion?
     /// The link text after the method, `/rooms/{roomId}/members`.
     let shown: String
-    /// The anchor.
     let anchor: String
     /// The text after the link.
     let rest: String
@@ -236,7 +232,6 @@ struct GuestListLink {
 
 /// One operation of the Client-Server OpenAPI files.
 struct OpenAPIOperation: Sendable {
-    /// The method.
     let method: HTTPMethod
     /// The full path template: the file's `basePath` and the path key.
     let template: String
@@ -253,7 +248,6 @@ struct OpenAPIOperation: Sendable {
 /// methods (four), a method's `deprecated: true` (six) and the `basePath` default of `servers:`. The files are the spec
 /// project's, formatted by its own tooling, so this subset of YAML is all they use for these keys.
 enum OpenAPIPaths {
-    /// The operations of `document`.
     static func operations(in document: String) -> [OpenAPIOperation] {
         let lines = document.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         let base = basePath(in: lines)

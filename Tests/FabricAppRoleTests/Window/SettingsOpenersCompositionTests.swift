@@ -540,7 +540,6 @@ struct SettingsOpenersCompositionTests {
         scene.transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
     }
 
-    /// Whether `state` is opening.
     static func isOpening(_ state: SettingsAccountPaneState) -> Bool {
         if case .opening = state { true } else { false }
     }

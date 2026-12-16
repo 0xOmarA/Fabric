@@ -22,7 +22,6 @@ import Foundation
 /// ```
 @MainActor
 final class AgentAlone {
-    /// The agent.
     let agent: CapabilityAgent
     /// The server whose timeline settles it.
     let server: CapabilityServer

@@ -36,7 +36,6 @@ extension Double: PublicLogValue {}
 extension Float: PublicLogValue {}
 /// A flag.
 extension Bool: PublicLogValue {}
-/// A duration.
 extension Duration: PublicLogValue {}
 /// A literal written in Fabric's own source.
 extension StaticString: PublicLogValue {}
@@ -64,7 +63,6 @@ package enum LogCases {
     /// How deep a value is walked.
     static let depthLimit = 6
 
-    /// The segments of `value`.
     static func segments(of value: Any?) -> [RenderedLogSegment] {
         var builder = LogCasesBuilder()
         if let value {

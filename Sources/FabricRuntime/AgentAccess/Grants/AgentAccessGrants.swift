@@ -30,7 +30,6 @@ package protocol GrantRoomVisibility: Sendable {
 package actor AgentAccessGrants: StepGrantReading, StepAnswerReading, AgentClientDirectory, AgentGrantCoverage, AgentGrantPresence {
     /// The module.
     private let registry: AgentAccessRegistry
-    /// The anchor.
     private let anchor: any GrantAnchorReading
     /// The accounts' keys.
     private let sealing: any AccountSealingSource
@@ -224,11 +223,8 @@ private final class ChangeWatchers: Sendable {
     }
 }
 
-/// The watchers' table.
 private struct WatcherTable: Sendable {
-    /// The live continuations.
     var live: [Int: TrackedStream<Void>.Continuation] = [:]
-    /// The next number.
     var next = 0
 }
 
@@ -236,14 +232,11 @@ private struct WatcherTable: Sendable {
 private struct ReadingStamp: Sendable, Hashable {
     /// The module generation.
     let generation: Int64
-    /// The agent access preference.
     let preference: AgentAccessPreference
 }
 
 /// A reading and its stamp.
 private struct CachedReading: Sendable {
-    /// The stamp.
     let stamp: ReadingStamp
-    /// The reading.
     let reading: GrantSetReading
 }

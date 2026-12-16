@@ -23,7 +23,6 @@ package struct RoomPermissions: Sendable, Equatable {
     /// The largest level any room accepts (`PowerLevel`'s canonical range), the cap of a version 12 creator's grants.
     package static let roomMaximum: Int64 = 9_007_199_254_740_991
 
-    /// The room.
     package let room: RoomId
     /// The account.
     package let user: UserId
@@ -34,7 +33,6 @@ package struct RoomPermissions: Sendable, Equatable {
     /// The stored `m.room.power_levels` content the edits apply to.
     let content: JSONObject
 
-    /// The account's own power.
     package var ownPower: EffectivePower {
         facts.power(of: user)
     }
@@ -78,7 +76,6 @@ package struct RoomPermissions: Sendable, Equatable {
         }
     }
 
-    /// The patch that sets `target` to `level`.
     private static func patch(_ target: PermissionTarget, _ level: PowerLevel) -> PowerLevelPatch {
         switch target {
         case .user(let user): .setUser(user, level)

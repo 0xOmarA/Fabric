@@ -120,12 +120,10 @@ private final class StopFlag: Sendable {
     /// A lowered flag.
     init() {}
 
-    /// Raises the flag.
     func raise() {
         raised.withLock { $0 = true }
     }
 
-    /// Whether the flag is raised.
     var isRaised: Bool {
         raised.withLock { $0 }
     }

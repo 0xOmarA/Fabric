@@ -88,7 +88,6 @@ enum BridgeMain {
 
 /// The member of the enclosing bundle's `Info.plist` the bridge reads.
 private struct EnclosingInfo: Decodable {
-    /// The app's bundle identifier.
     let CFBundleIdentifier: String
     /// The suite a test copy was assembled for; absent in the real app.
     let FabricTestSuite: String?
@@ -96,7 +95,6 @@ private struct EnclosingInfo: Decodable {
 
 /// `SIGINT`, `SIGTERM` and the parent's exit, as one stream; the sources' handlers only yield (BB 6.4).
 final class StopSignals: Sendable {
-    /// The stops.
     private let stops: AsyncStream<Void>
     /// Producer of `stops`.
     private let stopper: AsyncStream<Void>.Continuation
@@ -123,7 +121,6 @@ final class StopSignals: Sendable {
         }
     }
 
-    /// Returns at the first stop.
     func first() async {
         for await _ in stops {
             return

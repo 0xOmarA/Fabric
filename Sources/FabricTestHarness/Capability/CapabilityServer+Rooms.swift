@@ -274,16 +274,11 @@ package enum CapabilityJoinRule: Sendable, Equatable {
 package struct CapabilityStateEvent: Sendable, Equatable {
     /// The event; nil for an invite's stripped state, which carries none.
     package let event: EventId?
-    /// Its sender.
     package let sender: UserId
-    /// Its type.
     package let type: String
-    /// Its state key.
     package let stateKey: String
-    /// Its content.
     package let content: JSONValue
 
-    /// An event from its parts.
     package init(event: EventId?, sender: UserId, type: String, stateKey: String, content: JSONValue) {
         self.event = event
         self.sender = sender
@@ -339,11 +334,9 @@ package struct CapabilityStateEvent: Sendable, Equatable {
 
 /// One entry of the server's room directory.
 package struct CapabilityPublicRoom: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Its name.
     package let name: String?
-    /// Its topic.
     package let topic: String?
     /// Its canonical address.
     package let alias: String?

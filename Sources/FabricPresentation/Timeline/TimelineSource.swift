@@ -20,7 +20,6 @@ nonisolated package struct TimelinePage: Sendable {
     package let liveEdge: LiveEdgeState
     /// A divider before the first unread event of the main timeline. Threads have no divider.
     package let readPosition: ReadMarkerSource
-    /// The window's room.
     package let room: RoomId
     /// Whether the room is the server-notices room, read in the same snapshot as the rows (DC 9.9).
     package let serverNotices: ServerNoticeRoom
@@ -115,9 +114,7 @@ nonisolated package struct SourceEvent: Sendable {
         sentAs.map(TimelineItemID.outgoing) ?? .event(id)
     }
 
-    /// The event ID.
     package let id: EventId
-    /// The sender.
     package let sender: UserId
     /// The sender's name in the room alone (`PersonName`), when the summary projection named the member.
     package let senderName: MemberNameLookup
@@ -135,7 +132,6 @@ nonisolated package struct SourceEvent: Sendable {
     package let decryption: DecryptionSource
     /// The confirmed edit that replaces the content, with its bytes.
     package let edit: EditSource
-    /// The reaction groups.
     package let reactions: [ReactionGroup]
     /// The thread the event roots, when it has replies.
     package let thread: ThreadSummaryRead
@@ -231,7 +227,6 @@ nonisolated package enum ReplySource: Sendable {
     /// It replies to nothing, or only as a thread's fallback (`is_falling_back`), or it is a quoted event, whose
     /// own target is not followed.
     case none
-    /// It replies to this event.
     case to(EventId, ReferencedSource)
 }
 
@@ -562,7 +557,6 @@ nonisolated struct TimelineSnapshot {
         own.user
     }
 
-    /// The page `parameters` names.
     func read(_ parameters: TimelineParameters, forThreadsTab: Bool = false, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
         guard case .interned(let roomNid) = try snapshot.lookup(parameters.room) else {
             if case .main = parameters.thread, parameters.room == createdRoom, parameters.anchor == .liveEnd || parameters.anchor == .readPosition {
@@ -587,7 +581,6 @@ nonisolated struct TimelineSnapshot {
         return page
     }
 
-    /// A main-timeline page.
     private func readMain(_ parameters: TimelineParameters, roomNid: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> TimelinePage
     {
@@ -1071,9 +1064,7 @@ nonisolated struct TimelineSnapshot {
 
 /// The columns of an event row, from a main window or a thread.
 nonisolated struct EventColumns: Sendable {
-    /// The event ID.
     let id: EventId
-    /// The sender.
     let sender: UserId
     /// The outer type.
     let type: EventType
@@ -1485,7 +1476,6 @@ nonisolated fileprivate enum ReadDepth {
         }
     }
 
-    /// Whether the event's reactions are read.
     var readsReactions: Bool {
         switch self {
         case .row, .pinned: true

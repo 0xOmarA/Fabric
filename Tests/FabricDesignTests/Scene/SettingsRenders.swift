@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsRenders {
-    /// The Settings window's size.
     static let size = DesignSize(width: 800, height: 700)
     /// The window made tall enough to show the whole of Account Information, down to its account-ending buttons, and
     /// the whole of Notifications (its keyword area) and Privacy & security (its encryption groups).
@@ -330,7 +329,6 @@ struct SettingsRenders {
         await scene.rest()
     }
 
-    /// A pane's state name in the render's file name.
     static func state(of kind: SettingsPaneKind) -> String {
         switch kind {
         case .notifications: "notifications"

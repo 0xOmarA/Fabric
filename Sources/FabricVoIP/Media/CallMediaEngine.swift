@@ -93,10 +93,8 @@ extension CallMediaEngine {
 package struct MediaSessionRequest: Sendable, Equatable {
     /// STUN and TURN servers, already validated one URI at a time (V8).
     package let iceServers: [IceServer]
-    /// What to capture.
     package let capture: CapturePlan
 
-    /// A request.
     package init(iceServers: [IceServer], capture: CapturePlan) {
         self.iceServers = iceServers
         self.capture = capture
@@ -157,7 +155,6 @@ package enum AddedVideoSource: Sendable, Hashable {
 
 /// A local track the user can mute.
 package enum LocalTrackKind: Sendable, Hashable, CaseIterable {
-    /// The microphone.
     case microphone
     /// The camera (or the synthetic picture standing in for it).
     case camera
@@ -224,9 +221,7 @@ package enum IceConnectionState: Sendable, Hashable {
     case connected
     /// Lost connectivity; may recover.
     case disconnected
-    /// Failed.
     case failed
-    /// Closed.
     case closed
 }
 
@@ -303,14 +298,12 @@ package enum CallQuality: Sendable, Hashable {
     case poor
 }
 
-/// What to capture.
 package struct CapturePlan: Sendable, Hashable {
     /// Audio source.
     package let audio: AudioCapture
     /// Video source.
     package let video: VideoCapture
 
-    /// A plan.
     package init(audio: AudioCapture, video: VideoCapture) {
         self.audio = audio
         self.video = video
@@ -341,7 +334,6 @@ package enum VideoCapture: Sendable, Hashable {
 
 /// Which camera.
 package enum CameraChoice: Sendable, Hashable {
-    /// The system default camera.
     case systemDefault
     /// A pinned camera by its `AVCaptureDevice.uniqueID`; falls back to the default when it disappears.
     case pinned(uniqueID: String)
@@ -352,7 +344,6 @@ package struct ScreenShareSelection: Sendable, Hashable {
     /// The picker's content identifier.
     package let contentID: String
 
-    /// A selection.
     package init(contentID: String) {
         self.contentID = contentID
     }
@@ -370,9 +361,7 @@ package enum SyntheticPattern: Sendable, Hashable {
 
 /// A capture source a failure is about.
 package enum CaptureKind: Sendable, Hashable {
-    /// The microphone.
     case microphone
-    /// The camera.
     case camera
     /// Screen recording.
     case screen
@@ -380,10 +369,8 @@ package enum CaptureKind: Sendable, Hashable {
 
 /// WebRTC's own error text for a rejected description: library text, never user text, logged `.private`.
 package struct EngineMessage: Sendable, Hashable {
-    /// The message.
     package let text: String
 
-    /// A message.
     package init(_ text: String) {
         self.text = text
     }

@@ -11,7 +11,6 @@ package enum AppKitMenuCardSurface {
     package static let submenuWidth: CGFloat = 220
     /// How far a submenu's card covers the edge of the card it opens from, as Slack's submenus do.
     package static let submenuOverlap: CGFloat = 2
-    /// A row's height.
     package static let rowHeight: CGFloat = 28
     /// A row's height with a subtitle under its title.
     package static let subtitledRowHeight: CGFloat = 46
@@ -25,7 +24,6 @@ package enum AppKitMenuCardSurface {
     package static let separatorHeight: CGFloat = 17
     /// The symbol's leading inset and side.
     package static let symbolInset: CGFloat = 24
-    /// The symbol's side.
     package static let symbolSide: CGFloat = 20
     /// Where a title starts when the menu has symbols.
     package static let titleInset: CGFloat = 52

@@ -9,10 +9,6 @@ package import FabricSync
 /// kind per 800,000 bytes and one suppressed ring per 2,000,000 bytes: at the default 4 GB the two bounds agree (5,000
 /// and 2,000, under 0.1% of the budget), and a smaller budget keeps proportionally fewer, so the store's residue
 /// scales with the budget as its events do (a thousandth of the budget keeps a thousandth of the rows).
-///
-/// ```swift
-/// let retention = LedgerRetention.under(budget)
-/// ```
 package struct LedgerRetention: Sendable, Equatable {
     /// History records of each kind kept.
     package let recordsPerKind: Int64

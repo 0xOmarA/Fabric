@@ -27,9 +27,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CallsLaunchRingCapabilityTests {
-    /// Bob's call.
     static let bobCall = "nio-launch-call"
-    /// Bob's party.
     static let bobParty = "NIOLAUNCH"
     /// Bob's offer: one audio section.
     static let bobOffer = "v=0\r\no=- 7 7 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"
@@ -247,17 +245,12 @@ struct CallsLaunchRingCapabilityTests {
 /// A Mac whose app quit while the agent rings for Bob's call.
 @MainActor
 private struct QuitWithRing {
-    /// The app that quit.
     let app: CapabilityApp
-    /// The Mac.
     let mac: CapabilityMac
     /// The agent, alone.
     let alone: AgentAlone
-    /// Bob.
     let bob: CapabilityCounterpart
-    /// Alice.
     let alice: TestAccount
-    /// Their room.
     let room: RoomId
 }
 

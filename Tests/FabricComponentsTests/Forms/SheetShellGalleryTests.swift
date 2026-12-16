@@ -130,7 +130,6 @@ struct SheetShellGalleryTests {
 
     /// A sheet of geometric markers so the test does not depend on a font or button implementation.
     private struct Sample: View {
-        /// The shell's size.
         let size: SheetShellSize
         /// The current body and footer.
         let state: State

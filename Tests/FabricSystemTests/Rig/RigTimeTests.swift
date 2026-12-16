@@ -530,7 +530,6 @@ enum RigStimulus: String, Sendable, CaseIterable, RawValueTestArgument {
     /// A peer's request: an in-process peer's sync.
     case peerRequest
 
-    /// Gives it in `rig` to `member`.
     func give(in rig: HostRig, to member: RigHost) async throws {
         switch self {
         case .launch:
@@ -688,7 +687,6 @@ private struct RigWake: Sendable, Equatable {
 
 /// The wakes of a test's fixture sleepers, in the order they happened.
 private final class RigWakeJournal: Sendable {
-    /// The wakes.
     private let state = Mutex([RigWake]())
 
     /// An empty journal.
@@ -717,7 +715,6 @@ private struct RigSleeperPlan: Sendable {
 
 /// The continuous clocks of the server and of two members, read as the time each moved since the test began.
 private struct RigClocks: Sendable {
-    /// The server's clocks.
     let server: ManualTimeSource
     /// The app member's clocks.
     let app: ManualTimeSource

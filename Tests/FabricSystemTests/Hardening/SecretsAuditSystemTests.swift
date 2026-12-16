@@ -160,15 +160,12 @@ struct SecretsAuditSystemTests {
 /// newest of them, `limited` (the rig's server gives at most its timeline limit), and the recipient's notification gap
 /// fill pages the others in through `/messages`.
 struct UndecryptableBacklog: Sendable {
-    /// The rig.
     let rig: HostRig
     /// The tap that hears the rig's members.
     let tap: LogTap
-    /// The room.
     let room: RoomId
     /// The sender at the server.
     let sender: ModelAccount
-    /// The recipient's account.
     let recipient: RigAccount
 
     /// What one delivery left.
@@ -277,14 +274,11 @@ struct UndecryptableBacklog: Sendable {
 /// A `notice`-or-above emission with its counts taken out: its level, category and words. Ordered by level, category
 /// and words, so a delivery's lines sort into one order whichever task wrote each first.
 struct BacklogNotice: Sendable, Equatable, Comparable {
-    /// The level.
     let level: LogLevel
-    /// The category.
     let category: LogCategory
     /// The text with every digit removed.
     let words: String
 
-    /// The notice of `record`.
     init(_ record: LogRecord) {
         self.init(level: record.level, category: record.category, text: record.text)
     }
@@ -351,12 +345,10 @@ struct AuditMarkers: Sendable {
         "audit-marker-agent-\(nonce)"
     }
 
-    /// The app's canary.
     var appCanary: String {
         "audit-canary-app-\(nonce)"
     }
 
-    /// The agent's canary.
     var agentCanary: String {
         "audit-canary-agent-\(nonce)"
     }
@@ -371,7 +363,6 @@ struct AuditMarkers: Sendable {
         "Audit Display \(nonce)"
     }
 
-    /// The room's name.
     var roomName: String {
         "Audit Room \(nonce)"
     }
@@ -398,7 +389,6 @@ enum AuditExport {
         return try String(contentsOf: file, encoding: .utf8)
     }
 
-    /// The export's level of `level`.
     private static func level(_ level: LogLevel) -> LogExportLevel {
         switch level {
         case .debug: .debug

@@ -24,7 +24,6 @@ internal import FabricPlatform
 /// await composer.restoreDraft()
 /// ```
 package final class ComposerController: NSObject {
-    /// The text view.
     package let textView: ComposerTextView
     /// Whether the conversation lacks `m.room.encryption`, as the placeholder reads it (the surface showing the box sets
     /// it); nil while no surface said.
@@ -38,7 +37,6 @@ package final class ComposerController: NSObject {
         case .none: model.roomEncryption == .encrypted
         }
     }
-    /// The model.
     package let model: ComposerModel
     /// The room view hosting the composer.
     package weak var host: (any ComposerHost)?
@@ -116,7 +114,6 @@ package final class ComposerController: NSObject {
     let tasks: ModelTasks
     /// Saves the draft after the last change.
     let draftSaver: DraftSaveScheduler
-    /// The autocomplete.
     let autocomplete: AutocompleteController
     /// The composing signals' rules.
     var signals = ComposingSignals()
@@ -308,7 +305,6 @@ package final class ComposerController: NSObject {
         return editor
     }
 
-    /// Whether the composer is editing a message.
     var isEditing: Bool {
         if case .edit = model.mode {
             return true

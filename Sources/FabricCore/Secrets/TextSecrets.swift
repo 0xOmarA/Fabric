@@ -4,7 +4,6 @@ package import FabricJSON
 /// reachable only through `revealForAuthorizationHeader()`, callable from the HTTP header builder on the
 /// reveal allowlist (lint L5).
 package struct AccessToken: Sendable, Equatable, CustomReflectable {
-    /// The token text.
     private let text: String
 
     /// Wraps a token received from the server or read from the Keychain.
@@ -12,7 +11,6 @@ package struct AccessToken: Sendable, Equatable, CustomReflectable {
         self.text = text
     }
 
-    /// The token for the `Authorization` header.
     package func revealForAuthorizationHeader() -> String { text }
 
     /// An empty mirror: reflection shows only the type name.
@@ -26,7 +24,6 @@ package struct AccessToken: Sendable, Equatable, CustomReflectable {
 /// reachable only through `revealForAuthorizationHeader()` (the identity request's header and FabricAPI's JSON form,
 /// files on the reveal allowlist) and is stored only sealed (EI 1.37).
 package struct IdentityAccessToken: Sendable, Equatable, CustomReflectable {
-    /// The token text.
     private let text: String
 
     /// Wraps a token the identity server issued or the store unsealed.
@@ -43,7 +40,6 @@ package struct IdentityAccessToken: Sendable, Equatable, CustomReflectable {
 
 /// An OAuth or legacy refresh token (backbone 7.3); revealed only for the token request body.
 package struct RefreshToken: Sendable, Equatable, CustomReflectable {
-    /// The token text.
     private let text: String
 
     /// Wraps a token received from the server or read from the Keychain.
@@ -78,7 +74,6 @@ package struct OAuthClientSecret: Sendable, Equatable, CustomReflectable {
 /// A passphrase the user typed (account password, secret-storage passphrase; backbone 7.3); revealed only
 /// for the login and UIA body encoders and key derivation.
 package struct Passphrase: Sendable, Equatable, CustomReflectable {
-    /// The passphrase text.
     private let text: String
 
     /// Wraps what the user typed.
@@ -96,7 +91,6 @@ package struct Passphrase: Sendable, Equatable, CustomReflectable {
 /// A recovery key as the user typed or was shown it (backbone 7.3); revealed only for decoding into key
 /// bytes and for display in the recovery-key sheet.
 package struct RecoveryKeyText: Sendable, Equatable, CustomReflectable {
-    /// The key text.
     private let text: String
 
     /// Wraps a recovery key text.
@@ -118,7 +112,6 @@ package struct RecoveryKeyText: Sendable, Equatable, CustomReflectable {
 /// instead. Rendering, rich text, the push evaluator's text conditions, room naming, the notification body
 /// builder and the search tokenizer read it through `revealForDisplay()` from allowlisted files (lint L5).
 package struct UserText: Sendable, Hashable, CustomReflectable, JSONDecodable {
-    /// The text.
     private let text: String
 
     /// Wraps text.

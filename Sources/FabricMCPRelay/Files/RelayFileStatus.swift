@@ -4,13 +4,11 @@ import Foundation
 enum RelayOpen {
     /// The file is open on this descriptor.
     case opened(Int32)
-    /// The call failed with this `errno`.
     case failed(errno: Int32)
 }
 
 /// The kind of file a status names.
 enum RelayFileKind: Equatable {
-    /// A regular file.
     case regular
     /// A folder, link, FIFO, socket or device.
     case other
@@ -31,7 +29,6 @@ struct RelayFileStatus: Equatable {
     /// The nanoseconds within that second.
     let modifiedNanoseconds: Int64
 
-    /// The values of `info`.
     init(_ info: stat) {
         kind = info.st_mode & S_IFMT == S_IFREG ? .regular : .other
         device = Int64(info.st_dev)

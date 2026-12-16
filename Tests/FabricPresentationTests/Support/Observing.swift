@@ -77,7 +77,6 @@ private final class ObservationGate: Sendable {
     }
 }
 
-/// The stages of an `ObservationGate`.
 private enum ObservationGateStage {
     /// Neither the continuation nor a change has arrived.
     case waiting

@@ -14,7 +14,6 @@ internal import os
 /// shows again only after the restriction was lifted and came back, or for the other kind.
 @MainActor
 final class RestrictionAlerts {
-    /// The window.
     private weak var window: MainWindowController?
     /// A restriction reported continuously, from its first read to the alert the host accepts.
     private struct Occurrence {
@@ -46,7 +45,6 @@ final class RestrictionAlerts {
     private var limitSupportChecked: AccountKey?
 
 
-    /// The alerts of `window`.
     init(window: MainWindowController) {
         self.window = window
     }

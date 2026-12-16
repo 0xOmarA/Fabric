@@ -306,7 +306,6 @@ final class SleepTickets: Sendable {
     /// A counter at zero.
     init() {}
 
-    /// The next ticket.
     func next() -> Int {
         last.add(1, ordering: .relaxed).newValue
     }
@@ -463,12 +462,10 @@ struct ParkedSleeper {
 private struct ManualClockState {
     /// The clock's position.
     var now: Duration = .zero
-    /// Parked sleepers.
     private(set) var sleepers: [ParkedSleeper] = []
     /// Whether wakeups are delivered at once or kept for `releaseWakeups()`.
     private var delivery = WakeupDelivery.immediate
 
-    /// The number of wakeups held.
     var heldWakeupCount: Int {
         switch delivery {
         case .immediate: 0

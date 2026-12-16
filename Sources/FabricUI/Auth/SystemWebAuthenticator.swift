@@ -112,7 +112,6 @@ private struct PendingSession {
     /// Resumes the caller; `nil` once the session ended, so it ends exactly once.
     var resumer: TrackedResumer<SessionOutcome, Never>?
 
-    /// A pending session of `request`.
     init(request: WebAuthRequest, resumer: TrackedResumer<SessionOutcome, Never>) {
         self.request = request
         self.resumer = resumer

@@ -18,7 +18,6 @@ nonisolated package struct PinnedMessagesLayout {
     package static let padding: CGFloat = 13
     /// The space under the message's last line inside its card.
     package static let bottomPadding: CGFloat = 9
-    /// The pinned message card's radius.
     package static let radius: CGFloat = 8
     /// The unresolved message's reserved height.
     package static let skeletonHeight: CGFloat = 64

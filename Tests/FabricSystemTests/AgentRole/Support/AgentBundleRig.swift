@@ -66,7 +66,6 @@ extension Trait where Self == ConditionTrait {
 
 /// One assembled suite bundle.
 struct GuiAgentBundle: Sendable {
-    /// The bundle.
     let app: URL
     /// Its `FabricBuildID`.
     let build: BuildStamp
@@ -159,7 +158,6 @@ enum GuiBundleSigning: Sendable {
 /// `LaunchRole.agentArgument`) under a scratch label, loaded with `launchctl bootstrap` into the user's GUI domain and
 /// removed with `launchctl bootout`.
 final class AgentJob: Sendable {
-    /// The job's label.
     let label: String
     /// The rendered plist.
     let plist: URL
@@ -225,7 +223,6 @@ final class AgentJob: Sendable {
 /// the agent's status. The account's sealing item stays in the root's keychain file, where the host wrote it and where a
 /// suite bundle started with `keychainRun` reads it (`RunKeychain`); nothing is copied into the login keychain.
 struct AgentRoot: Sendable {
-    /// The data root.
     let root: URL
 
     /// The Keychain run of every host of a root (`FabricHost` writes under `app.fabric.test.host`).
@@ -281,13 +278,10 @@ enum ToolRun {
     struct Outcome: Sendable {
         /// The exit status.
         let status: Int32
-        /// Standard output.
         let standardOutput: String
-        /// Standard error.
         let standardError: String
     }
 
-    /// Runs `path` with `arguments`.
     static func run(_ path: String, _ arguments: [String], environment: [String: String] = [:]) throws -> Outcome {
         let folder = try TestScratch.newFolder(named: "tool-output")
         let output = folder.appending(path: "stdout")

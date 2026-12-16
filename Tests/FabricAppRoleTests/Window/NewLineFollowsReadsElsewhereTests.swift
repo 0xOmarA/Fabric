@@ -22,13 +22,9 @@ struct NewLineFollowsReadsElsewhereTests {
     /// A conversation opened with `messages` from Alice, read up to `$seed`, in a window the person reads (key and
     /// visible), every read of its timeline ended.
     struct Opened {
-        /// The scene.
         let scene: AppScene
-        /// The composition.
         let composition: AppComposition
-        /// Its run.
         let run: Task<AppRunEnd, Never>
-        /// The window.
         let window: MainWindowController
         /// The conversation's timeline.
         let model: TimelineModel

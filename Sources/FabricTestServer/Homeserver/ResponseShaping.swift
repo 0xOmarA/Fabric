@@ -59,7 +59,6 @@ package struct JSONPath: Sendable, Hashable {
     /// The steps from the root; the last one names what is removed.
     package let steps: [JSONPathStep]
 
-    /// A path of `steps`.
     package init(_ steps: JSONPathStep...) {
         self.steps = steps
     }
@@ -101,7 +100,6 @@ enum Shaper {
         }
     }
 
-    /// Whether `object` is an event.
     private static func isEvent(_ object: JSONObject) -> Bool {
         guard case .string = object["event_id"], case .number = object["origin_server_ts"] else {
             return false
@@ -269,7 +267,6 @@ enum Shaper {
 private enum AgeEdit {
     /// Sets it to this many milliseconds.
     case set(Int64)
-    /// Removes it.
     case remove
 }
 

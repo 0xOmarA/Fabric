@@ -57,11 +57,8 @@ final class MemoryQuotas: DailyQuotaLedger {
 
 /// One quota's key.
 private struct QuotaKey: Hashable {
-    /// The client.
     let client: ClientKey
-    /// The account.
     let account: AccountKey
-    /// The class.
     let rateClass: AccessRateClass
 }
 
@@ -113,7 +110,6 @@ enum RequestWrite: Equatable {
 
 /// Activity rows step 16 records, in order.
 final class RecordingCallActivity: ActivityRecorder {
-    /// The rows.
     private let rows = Mutex<[CallActivity]>([])
 
     /// The rows so far.
@@ -149,7 +145,6 @@ extension AccessWorld {
             process: ProcessID(pid: 100, started: ProcessStart(seconds: 1, microseconds: 0)), warnings: [], steps: 0, steppedOverShell: false)
     }
 
-    /// The peer of a measured client's connection `connection`.
     static func measuredPeer(_ client: MeasuredClient = AccessWorld.measured(), connection: Int = 1) -> PeerContext {
         PeerContext(
             principal: PeerMeasurement(principal: ClientMeasurement.measured(client)), mode: .standard,
@@ -162,7 +157,6 @@ extension ClientMeasurement: PeerPrincipal {}
 
 /// Signals counted instead of posted.
 final class CountingSignals: ProcessSignals {
-    /// The posts.
     private let posts = Mutex<[ProcessSignal]>([])
 
     /// How many were posted.
@@ -170,7 +164,6 @@ final class CountingSignals: ProcessSignals {
         posts.withLock { $0.count }
     }
 
-    /// Records the post.
     func post(_ signal: ProcessSignal) {
         posts.withLock { $0.append(signal) }
     }

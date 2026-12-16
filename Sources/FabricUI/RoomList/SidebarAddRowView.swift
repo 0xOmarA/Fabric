@@ -13,7 +13,6 @@ package final class SidebarAddRowView: NSTableRowView, HoverLook {
     var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { restyle() } }
     }
-    /// The reuse identifier of Add rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.add")
 
     /// The tile and its +.
@@ -24,7 +23,6 @@ package final class SidebarAddRowView: NSTableRowView, HoverLook {
     package let menuAnchor = SidebarAddAnchor()
     /// The section the row adds rooms to.
     package private(set) var section: SidebarSectionID?
-    /// The list size.
     private var listSize = ListSize.medium
     /// Whether the pointer is over the row.
     package private(set) var hovered = false
@@ -97,7 +95,6 @@ package final class SidebarAddRowView: NSTableRowView, HoverLook {
         (tile.fill, tile.ink)
     }
 
-    /// Shows the Add row of `section`.
     package func configure(_ section: SidebarSectionID, listSize: ListSize = .medium) {
         self.section = section
         self.listSize = listSize

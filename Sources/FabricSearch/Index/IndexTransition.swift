@@ -7,7 +7,6 @@ enum StoredStanding: Sendable {
     case none
     /// A document; `hasText` says whether it has an FTS5 row (an unindexable event's document has none).
     case document(StoredDocument, hasText: Bool)
-    /// A pending row.
     case pending(StoredPending)
 
     /// The standing these rows mean.
@@ -66,7 +65,6 @@ enum IndexingDecision: Sendable {
 /// With `fullText` `damaged` no statement touches `search_fts`: an indexable event is postponed as
 /// `search_pending(retry)` whatever the decision, and a document's FTS5 row is not deleted.
 struct IndexTransition {
-    /// The event.
     let event: EventNid
     /// The room its coverage counts in when no row names one (the event's container).
     let container: RoomNid

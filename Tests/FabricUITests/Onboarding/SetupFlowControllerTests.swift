@@ -759,13 +759,11 @@ extension SetupFlowControllerTests {
 /// A setup flow over a scripted sign-in, in a window of the setup window's size.
 @MainActor
 final class SetupFlowHarness {
-    /// The sign-in model.
     let model: SignInModel
     /// What the model asked the backend.
     let backend: ScriptedSignInBackend
     /// The controller under test.
     let controller: SetupFlowController
-    /// The window it is in.
     let window: NSWindow
 
     /// A flow over `script` whose region pop-up starts at `region`.

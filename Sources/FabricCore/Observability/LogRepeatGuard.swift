@@ -124,7 +124,6 @@
     private struct MessageCount {
         /// When the window began.
         let start: Duration
-        /// The emissions in it.
         var emissions: Int
     }
 #endif

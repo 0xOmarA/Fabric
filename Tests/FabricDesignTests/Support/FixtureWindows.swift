@@ -50,7 +50,6 @@ enum FixtureWindows {
 /// A layer-backed view whose layer is filled with a colour resolved in the view's own appearance each time AppKit
 /// updates the layer, as a correct dynamic colour is.
 final class SwatchView: NSView {
-    /// The fill.
     var fill: NSColor = .clear {
         didSet { needsDisplay = true }
     }

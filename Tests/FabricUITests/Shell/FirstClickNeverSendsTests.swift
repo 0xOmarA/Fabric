@@ -78,7 +78,6 @@ struct FirstClickNeverSendsTests {
         return window
     }
 
-    /// A profile showing `buttons`.
     static func profile(_ buttons: [ProfileButton]) -> ProfileBodyView {
         ProfileBodyView(
             content: ProfileContent(

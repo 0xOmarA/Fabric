@@ -67,7 +67,6 @@ package struct RefreshSchedule: Sendable, Equatable {
     /// Issue time plus the lifetime: past it, the owner refreshes before any other request.
     package let expiresAt: ServerInstant
 
-    /// A schedule of the given instants.
     package init(dueAt: ServerInstant, expiresAt: ServerInstant) {
         self.dueAt = dueAt
         self.expiresAt = expiresAt

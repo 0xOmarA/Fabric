@@ -431,7 +431,6 @@ package protocol ResponseSubmitters: Sendable {
 
 /// An account's submitter, or why there is none.
 package enum SubmitterLookup: Sendable {
-    /// The submitter.
     case submitter(any CommandSubmitter)
     /// No inbox for the account in this process.
     case unavailable

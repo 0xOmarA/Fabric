@@ -204,7 +204,6 @@ struct VerificationHeldQRTests {
         }
     }
 
-    /// Whether `phase` holds `step`.
     private static func isHeld(_ phase: VerificationPhase?, as step: HeldStep) -> Bool {
         switch (phase, step) {
         case (.qrHeld(.scan)?, .scan), (.qrHeld(.reciprocate)?, .reciprocate): true
@@ -235,7 +234,6 @@ struct VerificationHeldQRTests {
     private struct Masters {
         /// The user's own, which this device trusts.
         let mine: Ed25519PublicKey
-        /// Bob's.
         let bobs: Ed25519PublicKey
     }
 
@@ -314,7 +312,6 @@ struct VerificationHeldQRTests {
 
 /// The members of a queued verification message.
 extension ToDeviceSend {
-    /// The string member `name` of the content.
     fileprivate func member(_ name: String) -> String? {
         guard case .object(let object) = content, case .string(let text)? = object[JSONKey(name)] else {
             return nil

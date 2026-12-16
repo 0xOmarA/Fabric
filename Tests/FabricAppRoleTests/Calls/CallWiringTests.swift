@@ -276,7 +276,6 @@ final class RecordedCommands: CommandSubmitter {
         return CommandReceipt(id: command.id, placement: .alreadyPresent)
     }
 
-    /// The commands as room sends.
     func sends() throws -> [SendRoomEventCommand] {
         try recorded.withLock { $0 }.filter { $0.kind == SendRoomEventCommand.kind }.map { command in
             try SendRoomEventCommand(json: try JSONDocument.parse(command.payload.encoded()).root)

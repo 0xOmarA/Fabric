@@ -7,16 +7,13 @@ internal import FabricMCP
 enum GetOperation: OperationTool {
     /// The handle.
     struct Input: ToolInput {
-        /// The operation.
         let operation: OperationHandle
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(operation:), Field("operation", \.operation, doc: "The operation handle a tool returned."))
     }
 
     /// The wire name.
     static let name: ToolName = "get_operation"
-    /// The title.
     static let title: StaticString = "Get Operation"
     /// What the model reads.
     static let description: ToolDescription =

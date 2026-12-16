@@ -3,7 +3,6 @@ internal import FabricWork
 
 /// Imports `EditOutgoingCommand`.
 struct EditOutgoingHandler: CommandHandler {
-    /// The payload.
     typealias Payload = EditOutgoingCommand
     /// The shared queue operations.
     let queue: QueueEditing
@@ -16,7 +15,6 @@ struct EditOutgoingHandler: CommandHandler {
 
 /// Imports `CancelOutgoingCommand`.
 struct CancelOutgoingHandler: CommandHandler {
-    /// The payload.
     typealias Payload = CancelOutgoingCommand
     /// The shared queue operations.
     let queue: QueueEditing
@@ -44,7 +42,6 @@ struct CancelOutgoingHandler: CommandHandler {
 
 /// Imports `RetryOutgoingCommand`.
 struct RetryOutgoingHandler: CommandHandler {
-    /// The payload.
     typealias Payload = RetryOutgoingCommand
     /// The shared queue operations.
     let queue: QueueEditing
@@ -57,7 +54,6 @@ struct RetryOutgoingHandler: CommandHandler {
 
 /// Imports `RedactCommand`.
 struct RedactHandler: CommandHandler {
-    /// The payload.
     typealias Payload = RedactCommand
     /// The shared queue operations.
     let queue: QueueEditing

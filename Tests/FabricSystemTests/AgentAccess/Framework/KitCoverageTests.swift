@@ -91,7 +91,6 @@ struct KitCoverageTests {
         #expect(ownParks == [.reasonWithoutAnswer("kit_own_park: Kit park.")])
     }
 
-    /// The JSON view of `value`.
     private static func view(_ value: JSONValue) throws -> JSONView {
         try JSONDocument.parse(value.encoded()).root
     }

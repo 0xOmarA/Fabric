@@ -41,7 +41,6 @@ package enum StepAllowCheck {
 /// What the allow check reads of a step (agent access 4.6): whose it is, the class its payload resolved to and the room
 /// it acts in.
 package struct AllowCheckedStep: Sendable, Hashable {
-    /// The client that made the step.
     package let client: ClientKey
     /// The account it acts on.
     package let account: AccountKey
@@ -66,7 +65,6 @@ package struct AllowCheckedStep: Sendable, Hashable {
 
 /// What the allow check decided (agent access 4.6).
 package enum StepAllowVerdict: Sendable, Hashable {
-    /// Submit the step's command.
     case submit
     /// Withdraw the step; submit nothing.
     case withdraw(StepWithdrawal)
@@ -93,14 +91,11 @@ package enum StepWithdrawal: Sendable, Hashable {
 /// A grant as the allow check reads it (agent access 4.3, 4.6): its scope, the classes the user consented to and its
 /// generation, read only once the grant set authenticated against its anchor.
 package struct StepGrantView: Sendable, Hashable {
-    /// The scope.
     package let scope: AccessScope
-    /// The consented classes.
     package let consentedClasses: Set<ActionClass>
     /// The current generation.
     package let generation: Int64
 
-    /// A view.
     package init(scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64) {
         self.scope = scope
         self.consentedClasses = consentedClasses

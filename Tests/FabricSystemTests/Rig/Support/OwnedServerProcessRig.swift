@@ -28,7 +28,6 @@ struct OwnedRigServer: ProcessRigServer {
         try await FaultProxy.start(upstream: instance.baseURL, clock: .virtual, longPoll: .virtual)
     }
 
-    /// Registers a user at the server.
     func registerUser(prefix: String) async throws -> TestAccount {
         try await instance.registerUser(prefix: prefix)
     }

@@ -23,9 +23,7 @@ struct PollKeyboardTests {
     /// A transcript of one poll row in a window, the table holding the keyboard focus with the poll chosen by the arrows.
     @MainActor
     struct Transcript {
-        /// The window.
         let window: NSWindow
-        /// The table.
         let table: TimelineTableView
         /// The poll's row.
         let row: TimelineRowView
@@ -44,13 +42,10 @@ struct PollKeyboardTests {
             responder.keyDown(with: event)
         }
 
-        /// Tab.
         func tab() throws { try press("\t", code: 48) }
         /// Shift-Tab.
         func backTab() throws { try press("\u{19}", code: 48, shift: true) }
-        /// Escape.
         func escape() throws { try press("\u{1b}", code: 53) }
-        /// Space.
         func space() throws { try press(" ", code: 49) }
         /// Return.
         func pressReturn() throws { try press("\r", code: 36) }
@@ -253,25 +248,20 @@ final class PollKeyHandler: TimelineRowHandling {
 /// A table data source of one row view.
 @MainActor
 final class OneRowSource: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// The row.
     let row: TimelineRowView
 
-    /// A source of `row`.
     init(row: TimelineRowView) {
         self.row = row
     }
 
-    /// One row.
     func numberOfRows(in tableView: NSTableView) -> Int {
         1
     }
 
-    /// The row's height.
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         self.row.bounds.height
     }
 
-    /// The row view.
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         self.row
     }

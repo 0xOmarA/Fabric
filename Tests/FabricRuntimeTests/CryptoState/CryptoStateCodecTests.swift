@@ -87,7 +87,6 @@ struct CryptoStateCodecTests {
 
 /// An inbound-style Olm session with a random peer, built from real FabricCrypto state.
 struct SessionMaterial: Sendable {
-    /// The session.
     let session: OlmSessionState
     /// The peer's identity key.
     let peer: Curve25519PublicKey
@@ -116,7 +115,6 @@ enum RawSessionState: E2EEStatement {
     /// Sealed bytes and session ID.
     typealias Bindings = Parameters<[UInt8], String>
 
-    /// The SQL.
     var sql: StaticString { "UPDATE olm_session SET state = ?1 WHERE session_id = ?2" }
 
     /// Unseals a row's state, replaces the codec version byte and seals it again for the same row; returns
@@ -154,7 +152,6 @@ struct SealedCell: SQLRowDecodable, Sendable {
 
 /// What an operation that may throw a store failure ended with, comparable in assertions.
 enum StoreOutcome<Value: Sendable>: Sendable {
-    /// It returned.
     case returned(Value)
     /// It threw this store failure.
     case failed(StoreFailure)

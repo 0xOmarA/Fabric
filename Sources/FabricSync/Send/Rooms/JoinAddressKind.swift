@@ -49,7 +49,6 @@ package struct JoinAddressCommand: CommandPayload {
 
 /// The intent of a `JoinAddressCommand`: the command, and the room the server joined once it answered.
 package struct JoinAddressPayload: IntentPayload {
-    /// The command.
     package let command: JoinAddressCommand
     /// The room the server's answer named; nil until it answered.
     package let room: RoomId?
@@ -78,13 +77,11 @@ package struct JoinAddressPayload: IntentPayload {
 
 /// The step of `sync.joinAddress`.
 package enum JoinAddressStep: String, IntentStep {
-    /// The join request.
     case request
 }
 
 /// The server's answer to a join by address: the room it joined, and its `Date`.
 package struct JoinAddressAnswer: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The server's `Date` of the answer.
     package let answeredAt: Knowledge<ServerInstant>
@@ -212,7 +209,6 @@ package struct JoinAddressKind: IndependentIntentKind {
 
 /// Imports `JoinAddressCommand`: one independent intent.
 struct JoinAddressHandler: CommandHandler {
-    /// The payload.
     typealias Payload = JoinAddressCommand
     /// Creates the intent; its registry holds `JoinAddressKind`.
     let creator: IntentCreator

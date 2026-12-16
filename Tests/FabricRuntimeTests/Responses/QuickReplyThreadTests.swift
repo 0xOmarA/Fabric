@@ -101,7 +101,6 @@ private enum QuickReplyFailure: Error {
 
 /// A store that knows one room with a thread root and a reply in it.
 private struct FixedDestinations: DestinationResolving {
-    /// The account.
     let account: AccountKey
     /// The room's identifiers.
     let room: RoomId

@@ -15,10 +15,8 @@ package final class DefaultsSettingsMemory: SettingsMemory {
     private static let rowKey = "FabricSettingsRow"
     /// The key of the tabs, a dictionary of account key to tab code.
     private static let tabsKey = "FabricSettingsTabs"
-    /// The defaults.
     private let defaults: UserDefaults
 
-    /// A memory in `defaults`.
     package init(defaults: UserDefaults) {
         self.defaults = defaults
     }

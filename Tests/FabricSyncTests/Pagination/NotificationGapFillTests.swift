@@ -305,12 +305,10 @@ struct ResidueRows: Sendable, Equatable {
 
 /// One receipt or marker row.
 struct ResidueRow: Sendable, Equatable, SQLRowDecodable {
-    /// The event the row names.
     let event: String
     /// Its resolved main-sequence key, when resolved.
     let resolved: [UInt8]?
 
-    /// A row from its parts.
     init(event: String, resolved: [UInt8]?) {
         self.event = event
         self.resolved = resolved

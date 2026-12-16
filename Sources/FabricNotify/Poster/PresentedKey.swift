@@ -56,7 +56,6 @@ package enum PresentedKey: Sendable, Hashable {
 package struct LedgerKey: Sendable, Hashable {
     /// The store tag's 32 bits.
     let storeTag: UInt32
-    /// The subject's kind.
     let kind: SubjectKind
     /// The first subject field.
     let first: UInt64
@@ -102,11 +101,8 @@ package struct LedgerKey: Sendable, Hashable {
 package enum SubjectKind: UInt8, Sendable, Hashable {
     /// A room event's individual notification.
     case event = 0x65
-    /// An invite.
     case invite = 0x69
-    /// A ring.
     case ring = 0x63
-    /// A missed call.
     case missedCall = 0x6B
     /// A room summary.
     case summary = 0x73
@@ -141,7 +137,6 @@ private struct IdentifierFields {
     /// Whether the last field was read.
     private var ended = false
 
-    /// The fields of `text`.
     init(_ text: Substring.UTF8View) {
         rest = text
     }

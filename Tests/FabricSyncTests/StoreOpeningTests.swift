@@ -157,7 +157,6 @@ enum OpenedStore {
         case sealingKeyUnavailable(Unavailability)
     }
 
-    /// The summary of `outcome`.
     static func summary(_ outcome: StoreOpenOutcome) -> Summary {
         switch outcome {
         case .readable(let opened): .readable(opened.schema)

@@ -20,7 +20,6 @@ struct SearchFileMentionsTests {
         return room
     }
 
-    /// The search account.
     static let account = TestIDs.user("@jordan:example.org")
 
     /// A sender whose user ID differs from the account's, and who owns the test room.

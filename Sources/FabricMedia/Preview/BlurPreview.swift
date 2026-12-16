@@ -136,11 +136,8 @@ package struct BlurPreview: Sendable, Hashable {
 
 /// One component's colour in linear light.
 struct LinearColour: Sendable, Hashable {
-    /// Red.
     let red: Double
-    /// Green.
     let green: Double
-    /// Blue.
     let blue: Double
 
     /// The average colour, sent as 24-bit sRGB.

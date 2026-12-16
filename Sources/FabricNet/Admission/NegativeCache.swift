@@ -109,7 +109,6 @@ struct NegativeCache: Sendable {
 
 /// What a keyed read that reached the network produced.
 enum NegativeOutcome: Sendable {
-    /// It succeeded.
     case succeeded
     /// It failed with this classification.
     case failed(NetworkFailure)

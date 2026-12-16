@@ -20,7 +20,6 @@ struct StatusSheet: View {
     let save: (String) async -> Bool
     /// Cancel, the close × and Escape.
     let cancel: () -> Void
-    /// The typed status.
     @State private var typed: String
     /// Whether the field has the keyboard, for its focus edge.
     @State private var focused = false
@@ -39,7 +38,6 @@ struct StatusSheet: View {
         _typed = State(initialValue: current)
     }
 
-    /// The sheet.
     var body: some View {
         let status = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         let tooLong = status.count > PresenceStatusText.maximumCharacters
@@ -169,7 +167,6 @@ private struct StatusEmojiButton: NSViewRepresentable {
 
 /// The emoji glyph leading the status field.
 nonisolated enum StatusSheetMetrics {
-    /// The glyph's side.
     static let glyph: CGFloat = 20
     /// Space between the glyph and the text.
     static let glyphGap: CGFloat = 10

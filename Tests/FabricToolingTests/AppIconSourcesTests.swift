@@ -188,9 +188,7 @@ struct ColourSet: Decodable {
     struct Components: Decodable {
         /// Red, "0x12".
         let red: String
-        /// Green.
         let green: String
-        /// Blue.
         let blue: String
         /// Alpha, "1.000".
         let alpha: String
@@ -198,9 +196,7 @@ struct ColourSet: Decodable {
 
     /// The colour of one entry.
     struct Colour: Decodable {
-        /// The colour space.
         let colorSpace: String
-        /// The components.
         let components: Components
 
         /// The keys as the catalogue writes them.
@@ -212,12 +208,9 @@ struct ColourSet: Decodable {
 
     /// One entry: the appearances it is for (none for the standard one) and its colour.
     struct Entry: Decodable {
-        /// The appearances.
         let appearances: [Appearance]?
-        /// The colour.
         let color: Colour
     }
 
-    /// The entries.
     let colors: [Entry]
 }

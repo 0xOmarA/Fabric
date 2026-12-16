@@ -9,7 +9,6 @@ package final class DrainWaiters: Sendable {
 
     /// Who waits, and whether the session ended.
     private struct Waiting {
-        /// Waiting tasks by number.
         var tasks: [Int: CheckedContinuation<Void, Never>] = [:]
         /// The number of the next waiter.
         var next = 0

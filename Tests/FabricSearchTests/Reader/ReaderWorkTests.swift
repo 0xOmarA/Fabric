@@ -29,7 +29,6 @@ struct ReaderWorkTests {
         case combinedNoMatches
         case noMatches
 
-        /// The structured query.
         var query: StructuredQuery {
             switch self {
             case .commonRelevant, .commonNewest: Q.words("the")
@@ -48,7 +47,6 @@ struct ReaderWorkTests {
             }
         }
 
-        /// The sort.
         var sort: SearchSort { self == .commonNewest ? .newest : .relevance }
     }
 

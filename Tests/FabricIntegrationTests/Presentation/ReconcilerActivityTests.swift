@@ -56,9 +56,7 @@ final class CenterActivity: ActivityAssertions {
         let adds: Int?
     }
 
-    /// The center.
     private let center: SharedNotificationCenter
-    /// The entries.
     private let log = Mutex<[Entry]>([])
 
     /// Assertions over `center`.
@@ -91,10 +89,8 @@ final class CenterActivity: ActivityAssertions {
 private final class CenterHold: HeldActivity {
     /// The owner.
     private let activity: CenterActivity
-    /// The work.
     private let work: AssertedWork
 
-    /// A hold of `work`.
     init(activity: CenterActivity, work: AssertedWork) {
         self.activity = activity
         self.work = work

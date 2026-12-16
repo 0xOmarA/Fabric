@@ -98,7 +98,6 @@ struct AppCensusCompositionTests {
     private static let fileBytes = 1_000
     /// The cipher's meter.
     private static let chunks = CensusName("crypto.attachmentChunks")
-    /// Open files.
     private static let openFiles = CensusMeasure.live(CensusName("files.open"))
 
     /// A text file of `bytes` bytes in a fresh scratch folder.
@@ -132,7 +131,6 @@ struct AppCensusCompositionTests {
 private struct OpenedSurface {
     /// The process, kept for as long as the surface is used.
     let process: AppProcess
-    /// The account's surface.
     let surface: AccountSurface
 
     /// Opens the process of `scene` and the surface of `account`; fails when the surface does not open.

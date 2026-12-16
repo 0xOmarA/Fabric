@@ -100,7 +100,6 @@ struct ServerNoticeTimelineTests {
         }
     }
 
-    /// The message rows of `model` by event.
     static func messages(of model: TimelineModel) -> [EventId: MessageItem] {
         var found: [EventId: MessageItem] = [:]
         for row in model.rows {

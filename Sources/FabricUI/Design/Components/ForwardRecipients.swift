@@ -24,7 +24,6 @@ nonisolated package struct ForwardRecipient: Sendable, Equatable {
     /// The presence dot after the name, Slack's for the account's own row.
     package let presence: PresenceMark?
 
-    /// A recipient from its parts.
     package init(room: RoomId, name: String, face: Face, own: Bool = false, presence: PresenceMark? = nil) {
         self.room = room
         self.name = name

@@ -304,7 +304,6 @@ final class GapReader {
     let harness: TimelineUIHarness
     /// The reports held until their pages showed.
     let reports: HeldReports
-    /// The world.
     let world: GapWorld
     /// The store's commits that change a timeline, which the window reads again.
     private let timelineCommits: ChangeSubscription
@@ -409,7 +408,6 @@ final class GapReader {
         }
     }
 
-    /// The gap item at `row`.
     func gapItem(at row: Int) -> GapItem? {
         if case .gap(let gap) = harness.timeline.displayed[row].content { gap } else { nil }
     }
@@ -431,9 +429,7 @@ final class GapReader {
 /// The pagination controller with its reports held, when asked, until the test lets them go: the pages are committed
 /// (and shown at the next frame) before the view hears that the request ended, as with any demand that pages twice.
 final class HeldReports: PaginationRequesting {
-    /// The controller.
     private let inner: PaginationController
-    /// Whether reports are held.
     private let holding: Bool
     /// The held reports' continuations, and the waits for a report to be held.
     private let waiting = Mutex(HeldState())

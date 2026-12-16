@@ -90,7 +90,6 @@ struct SharePrerequisites {
     }
 }
 
-/// Whether the prerequisites hold.
 enum PrerequisiteCheck: Sendable {
     /// A prerequisite is missing; the send gets this preparation.
     case unmet(SharePreparation)

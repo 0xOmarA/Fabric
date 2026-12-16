@@ -19,7 +19,6 @@ package enum SuiteKeys {
         package let characters: String
         /// Its virtual key code.
         package let keyCode: UInt16
-        /// Its modifiers.
         package let modifiers: NSEvent.ModifierFlags
     }
 

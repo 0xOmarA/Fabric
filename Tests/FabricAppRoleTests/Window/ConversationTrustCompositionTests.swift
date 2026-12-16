@@ -28,7 +28,6 @@ struct ConversationTrustCompositionTests {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
     }
 
-    /// The window's composer surface.
     static func surface(_ open: OpenWindow) -> ComposerSurfaceView {
         open.window.pane.composerSurface
     }

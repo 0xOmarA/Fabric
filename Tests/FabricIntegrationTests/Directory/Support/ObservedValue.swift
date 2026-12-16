@@ -70,7 +70,6 @@ private final class ChangeGate: Sendable {
     }
 }
 
-/// The stages of a `ChangeGate`.
 private enum ChangeGateStage {
     /// Neither the continuation nor a change has arrived.
     case waiting

@@ -163,7 +163,6 @@ nonisolated package enum LaunchRingPresentation: Sendable, Equatable {
 
 /// The launch rings' reads of the account's store and their presentations in its registry.
 nonisolated private struct StoredLaunchRingSide: LaunchRingSide {
-    /// The account's reader pool.
     let readers: ReaderPool
     /// The account's call sessions.
     let registry: CallSessionRegistry
@@ -229,7 +228,6 @@ nonisolated package struct LaunchSyncMark: Sendable, Equatable, SQLRowDecodable 
     /// The machine receipt of that response, when it was recorded.
     package let receipt: ReceiptStamp
 
-    /// A position from its parts.
     package init(token: String?, epoch: Int64, receipt: ReceiptStamp) {
         self.token = token
         self.epoch = epoch

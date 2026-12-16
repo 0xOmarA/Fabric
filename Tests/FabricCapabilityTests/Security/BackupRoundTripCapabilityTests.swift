@@ -122,13 +122,10 @@ struct BackupRoundTripCapabilityTests {
 /// backup on, in an encrypted room Bob made that rotates its session after every message.
 @MainActor
 struct BackupTrip {
-    /// The scenario.
     let scenario: CapabilityScenario
-    /// Alice.
     let alice: TestAccount
     /// Bob's nio device.
     let bob: SecurityPeer
-    /// The room.
     let room: RoomId
     /// Alice's first Mac.
     let app: CapabilityApp
@@ -241,7 +238,6 @@ struct BackupTrip {
 struct ToolRestore: Sendable {
     /// One event of the room.
     struct Event: Sendable {
-        /// The event.
         let event: EventId
         /// Its Megolm session.
         let session: String?
@@ -263,7 +259,6 @@ struct ToolRestore: Sendable {
         events.first { $0.event == event }?.body
     }
 
-    /// The session of `event`.
     func session(of event: EventId) -> String? {
         events.first { $0.event == event }?.session
     }

@@ -56,7 +56,6 @@ nonisolated enum LedgerFailure: CaseIterable, Sendable {
 
 /// A ring the launch rings ended in the app, with the ledger read that ended it.
 nonisolated struct LaunchRingStop: Sendable, Equatable {
-    /// The call.
     let call: CallKey
     /// The ledger read, counted from 1, after which it ended.
     let atRead: Int

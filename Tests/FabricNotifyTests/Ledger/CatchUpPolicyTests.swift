@@ -162,7 +162,6 @@ private let testGapUnavailable: some StoreStatement<Int64> = SyncModule.statemen
 struct EpisodeScenario {
     /// One room of the scenario.
     struct Room {
-        /// Its ID.
         let id: RoomId
         /// Whether it is a two-member room.
         let direct: Bool
@@ -235,7 +234,6 @@ struct EpisodeScenario {
         self.live = live
     }
 
-    /// The segment's origin.
     func origin(_ segment: Int) -> CommitOrigin {
         LedgerOrigins.catchUp(segment == segments - 1 ? .final(index: segment) : .partial(index: segment), since: "episode")
     }

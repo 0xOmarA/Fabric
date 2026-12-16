@@ -181,7 +181,6 @@ struct LabColour: Sendable, Hashable {
         return degrees < 0 ? degrees + 360 : degrees
     }
 
-    /// Degrees as radians.
     private static func radians(_ degrees: Double) -> Double {
         degrees * Double.pi / 180
     }

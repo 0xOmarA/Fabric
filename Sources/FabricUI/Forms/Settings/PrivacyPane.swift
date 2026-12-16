@@ -10,13 +10,9 @@ package import SwiftUI
 
 /// The sentences of Privacy & Security (3.24.6).
 nonisolated package enum PrivacyCopy {
-    /// Invitations.
     package static let invitations = "Invitations"
-    /// Allow invitations.
     package static let allowInvitations = "Allow invitations"
-    /// Blocked people.
     package static let blocked = "Blocked people"
-    /// Its description.
     package static let blockedDescription = "You don't see messages, invitations or calls from people you block."
     /// The empty well.
     package static let noBlocked = "You haven't blocked anyone yet."
@@ -26,7 +22,6 @@ nonisolated package enum PrivacyCopy {
     package static let blockTitle = "Block someone"
     /// Its field.
     package static let blockField = "@name:example.org"
-    /// Block.
     package static let block = "Block"
     /// Under Block Someone's field when the text is not a user ID.
     package static let blockNotAUserID = "That isn't a user ID. A user ID looks like @name:example.org."
@@ -34,13 +29,10 @@ nonisolated package enum PrivacyCopy {
     package static let blockFieldLabel = "User ID"
     /// Block Someone's line under the field, which stays while the person types.
     package static let blockHelp = "Enter the person's user ID, like @name:example.org."
-    /// Cancel.
     package static let cancel = "Cancel"
     /// Encryption.
     package static let encryption = "Encryption"
-    /// The This Mac row.
     package static let thisMac = "This Mac"
-    /// The Recovery row.
     package static let recovery = "Recovery"
     /// The Key backup row.
     package static let keyBackup = "Key backup"
@@ -99,7 +91,6 @@ nonisolated package enum PrivacyCopy {
     package static let backUpKeys = "Back up message keys"
     /// The backup is on and this Mac can use it.
     package static let backupOn = "Message keys are backed up to your server."
-    /// The backup is off.
     package static let backupOff = "Your server keeps no copy of your message keys, so a new device can't read earlier messages."
     /// Another device of the account turned the backup off.
     package static let backupOffElsewhere = "Key backup was turned off on another device."
@@ -122,10 +113,8 @@ nonisolated package enum PrivacyCopy {
     package static let encryptionUnreadable = "Fabric couldn't read this account's encryption settings."
     /// A failed refresh has the last known values still in view.
     package static let encryptionRetained = "Fabric couldn't refresh these encryption settings. Showing the last values it read."
-    /// The guest line.
     package static let guestLine = "With a full account you can also choose who may invite you, block people, verify this Mac and set up recovery and key backup."
 
-    /// The help of Allow invitations.
     package static func allowInvitationsHelp(_ server: String) -> String {
         "When this is off, \(server) refuses invitations to you, so they don't reach any of your devices."
     }
@@ -157,12 +146,10 @@ nonisolated package enum PrivacyCopy {
 
 /// A person on the blocked list.
 nonisolated package struct BlockedPerson: Sendable, Hashable {
-    /// The user ID.
     package let userId: String
     /// The display name, when known.
     package let name: String?
 
-    /// A person of their parts.
     package init(userId: String, name: String?) {
         self.userId = userId
         self.name = name
@@ -178,7 +165,6 @@ nonisolated package enum BlockedCard: Sendable, Hashable {
     /// The first read failed.
     case failed
 
-    /// The people the card lists.
     package var people: [BlockedPerson] {
         if case .listed(let people) = self {
             return people
@@ -204,7 +190,6 @@ nonisolated package struct BlockFailure: Sendable, Hashable {
     /// What Try Again does, or nothing.
     package let retry: PrivacyAction?
 
-    /// A failure of its parts.
     package init(sentence: String, retry: PrivacyAction?) {
         self.sentence = sentence
         self.retry = retry
@@ -213,9 +198,7 @@ nonisolated package struct BlockFailure: Sendable, Hashable {
 
 /// What Privacy & Security shows for the chosen account (3.24.6). A row whose value is nil is absent.
 nonisolated package struct PrivacyFacts: Sendable, Equatable {
-    /// The account.
     package var account: SettingsAccount
-    /// The server's name.
     package var server: String
     /// Allow invitations, on servers that advertise v1.18 (full accounts).
     package var allowInvitations: Bool?
@@ -241,11 +224,8 @@ nonisolated package struct PrivacyFacts: Sendable, Equatable {
 
 /// What Privacy & Security's rows do.
 nonisolated package enum PrivacyAction: Sendable, Hashable {
-    /// Allow invitations.
     case allowInvitations(Bool)
-    /// Unblock a user.
     case unblock(String)
-    /// Block a user.
     case block(String)
     /// Choose the account's key-sharing policy.
     case sharingPolicy(SharingPolicy)
@@ -398,7 +378,6 @@ package typealias PresentSettingsKeyTransfer = @MainActor (SheetWindow, NSWindow
 /// Settings › Privacy & Security (3.24.6): the Account pop-up with two or more accounts, Invitations, Blocked people and
 /// the encryption card.
 struct PrivacyPane: View {
-    /// The pane's model.
     let model: PrivacyPaneModel
     /// The Account pop-up, when two or more accounts are signed in.
     let accountPicker: SettingsAccountPopUp?
@@ -417,7 +396,6 @@ struct PrivacyPane: View {
     /// Keeps the replacement form at the same contrast as Preferences.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The pane.
     var body: some View {
         let facts = model.facts
         let guest = facts.account.isGuest
@@ -601,12 +579,10 @@ struct PrivacyPane: View {
 
 /// A blocked person's row: the 28 pt monogram, the name and the user ID.
 struct BlockedRow: View {
-    /// The person.
     let person: BlockedPerson
     /// Source for the blocked person's photo.
     let avatars: (any RoomAvatarImages)?
 
-    /// The row.
     var body: some View {
         SettingsInlineIdentity {
             SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars)
@@ -649,7 +625,6 @@ private struct BlockSheet: View {
     /// Ends the sheet with the user ID to block, or nothing.
     let finish: (String?) -> Void
 
-    /// The sheet.
     var body: some View {
         let user = BlockEntry.user(in: text)
         let cancel = { finish(nil) }
@@ -705,7 +680,6 @@ package enum EncryptionControl: Sendable, Equatable {
     /// Opens `sheet`.
     case sheet(String, EncryptionSheet)
 
-    /// The control's title.
     package var title: String {
         switch self {
         case .action(let title, _), .sheet(let title, _): title
@@ -784,7 +758,6 @@ package struct EncryptionRow: Sendable, Equatable {
     /// Key backup's checkbox.
     package let toggle: EncryptionToggle?
 
-    /// A row of its parts.
     package init(line: String, busy: Bool = false, button: EncryptionControl? = nil, link: EncryptionControl? = nil, toggle: EncryptionToggle? = nil) {
         self.line = line
         self.busy = busy
@@ -962,7 +935,6 @@ package enum EncryptionRows {
 package enum EncryptionRead: Equatable {
     /// The first read has not answered.
     case loading
-    /// The overview to show.
     case read(SecurityOverview)
     /// The new read failed, and the last values remain available.
     case retained(SecurityOverview)
@@ -1048,7 +1020,6 @@ package enum EncryptionStatus: Sendable, Equatable {
 /// panes never draw cards); a guest's holds Message keys and Send message keys to. The status strip above them shows
 /// the one running action.
 package struct EncryptionCard: View {
-    /// The pane's model.
     let model: PrivacyPaneModel
     /// Whether the chosen account is a guest.
     let guest: Bool
@@ -1325,11 +1296,9 @@ extension RecoveryEntry {
 /// Under a recovery key the strip shows: the field for its last group under its label, and I Saved It, on only once the field holds that
 /// group, which tells this Mac to forget the key it kept; Later leaves it kept, and the reminders go on (DESIGN 3.24.6).
 struct RecoveryKeyConfirmation: View {
-    /// The key shown.
     let key: String
     /// The running action's model.
     let actions: SecurityActionModel
-    /// What the person typed.
     @State private var typed = ""
     /// Whether the strip is in a sheet's body, which ends at its own padding.
     @Environment(\.isInSheetBody) private var inSheet
@@ -1362,7 +1331,6 @@ struct RecoveryKeyConfirmation: View {
 /// (N28M-23: Later and I Saved It sat at the left of the Your recovery key sheet), at the leading edge under a Settings
 /// section, as its rows' buttons do.
 struct StripActionsPlacement: ViewModifier {
-    /// Whether the strip is in a sheet's body.
     @Environment(\.isInSheetBody) private var inSheet
 
     /// The actions at their edge.
@@ -1397,18 +1365,15 @@ package enum RecoveryKeyLastGroup {
 /// The sheet that asks for the recovery key a key storage repair needs (EI 1.26), and for a re-encryption the older key a
 /// secret this Mac does not hold is stored under, then starts the repair's action.
 struct RepairSheet: View {
-    /// The repair.
     let offer: SecurityRepairOffer
     /// The running action's model.
     let actions: SecurityActionModel
-    /// Closes the sheet.
     let close: () -> Void
     /// The typed key or passphrase.
     @State private var secret = ""
     /// The older key or passphrase, for a re-encryption that may need it.
     @State private var older = ""
 
-    /// The sheet.
     var body: some View {
         let repair = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy)
         let confirm = {
@@ -1456,12 +1421,10 @@ struct RepairSheet: View {
 struct ResetBackupSheet: View {
     /// The running action's model.
     let actions: SecurityActionModel
-    /// Closes the sheet.
     let close: () -> Void
     /// The typed key or passphrase.
     @State private var secret = ""
 
-    /// The sheet.
     var body: some View {
         let withoutKey = Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)
         let withKey = Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)

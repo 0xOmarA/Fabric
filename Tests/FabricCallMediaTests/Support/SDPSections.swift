@@ -7,7 +7,6 @@ struct SDPSection: Sendable, Equatable {
     /// `sendrecv`, `sendonly`, `recvonly` or `inactive` (`sendrecv` when the section names none).
     let direction: String
 
-    /// The sections of `sdp`.
     static func sections(of sdp: String) -> [SDPSection] {
         let lines = sdp.split(whereSeparator: \.isNewline).map(String.init)
         var sections: [SDPSection] = []

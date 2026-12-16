@@ -11,7 +11,6 @@ import Testing
 /// edges; a control request is applied once; a recreated file starts with the `history_reset` row.
 @Suite(.scratchDirectory)
 struct AccessRecordsTests {
-    /// The client.
     private static let client = GrantWorld.claude.key
     /// Noon of day 20,000 on the homeserver's clock.
     private static let noon = ServerInstant(milliseconds: 20_000 * 86_400_000 + 43_200_000)
@@ -216,7 +215,6 @@ struct AccessRecordsTests {
 private struct OpenedAgentStore {
     /// The root.
     let paths: FabricPaths
-    /// The store.
     let store: AgentStatusStore
 }
 
@@ -230,7 +228,6 @@ private enum SeedActivity: AgentStatement {
     /// How many.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .accountless:
@@ -258,7 +255,6 @@ private enum SeedActivity: AgentStatement {
         }
     }
 
-    /// Sets alice's insert count to `alice`.
     static func setInserts(_ paths: FabricPaths, alice: Int64) async throws {
         let database = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet.agentStatus, profile: .host).database
         try await database.write { txn throws(StoreFailure) in

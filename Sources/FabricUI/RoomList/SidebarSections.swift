@@ -68,7 +68,6 @@ nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
         }
     }
 
-    /// The section's name.
     package var title: String {
         switch self {
         case .invitations: L10n.listSectionInvitations()
@@ -87,12 +86,10 @@ nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
 nonisolated package struct SidebarSubspace: Sendable, Hashable {
     /// Its place in the parent's `m.space.child` order.
     package let position: Int
-    /// The subspace.
     package let space: RoomId
     /// The name its header shows.
     package let name: String
 
-    /// A subspace section from its parts.
     package init(position: Int, space: RoomId, name: String) {
         self.position = position
         self.space = space
@@ -234,11 +231,8 @@ nonisolated package enum SidebarRow: Sendable, Identifiable, Equatable {
 
 /// A sectioned row's identity.
 nonisolated package enum SidebarRowID: Sendable, Hashable {
-    /// A section's header.
     case header(SidebarSectionID)
-    /// A room in a section.
     case room(RoomId, SidebarSectionID)
-    /// A section's Add row.
     case add(SidebarSectionID)
     /// A link to one of the account's pages.
     case link(SidebarLink)
@@ -250,9 +244,7 @@ nonisolated package enum SidebarRowID: Sendable, Hashable {
 
 /// A section header as drawn (C33).
 nonisolated package struct SidebarHeader: Sendable, Equatable {
-    /// The section.
     package let section: SidebarSectionID
-    /// Whether it is collapsed.
     package let collapsed: Bool
     /// Whether no gap is above it: the list's first section, or the first under the links' rule, which Slack's Starred
     /// follows with none.
@@ -262,7 +254,6 @@ nonisolated package struct SidebarHeader: Sendable, Equatable {
     /// Whether it holds a Bold (unread, alerts on) row: a collapsed section's name then reads Bold, as Slack's.
     package let unread: Bool
 
-    /// A header from its parts.
     package init(section: SidebarSectionID, collapsed: Bool, first: Bool, count: Int, unread: Bool = false) {
         self.section = section
         self.collapsed = collapsed
@@ -300,10 +291,6 @@ nonisolated package struct SidebarFilter: Sendable, Equatable {
 
 /// The Home list's sections (DESIGN.md 3.4.3): which section each room goes in and the rows the list draws, collapsed
 /// sections keeping their selected and unread rows.
-///
-/// ```swift
-/// let rows = SidebarLayout.rows(of: items, collapsed: [.lowPriority], selected: shown, filter: SidebarFilter())
-/// ```
 nonisolated package enum SidebarLayout {
     /// The sections of `items` in list order, each with its rooms: Rooms, Direct messages and a space's subspace
     /// sections by their indexed names, ignoring case and comparing numbers by value, the unread server notices room still

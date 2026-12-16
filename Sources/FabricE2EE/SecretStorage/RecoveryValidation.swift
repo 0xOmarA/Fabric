@@ -30,15 +30,12 @@ package enum RecoveryInput: Sendable {
 package enum SecretStorageLoad: Sendable, Equatable {
     /// Not loaded yet.
     case notLoaded
-    /// Loaded.
     case loaded
 }
 
 /// A recovery input that unlocked a key: the key ID and the key itself. Unloggable (the key).
 package struct UnlockedSecretStorageKey: Sendable, CustomReflectable {
-    /// The key it unlocked.
     package let keyId: SecretStorageKeyId
-    /// The key.
     package let key: SecretStorageKey
 
     /// An unlocked key from its parts.
@@ -162,9 +159,7 @@ package enum RecoveryValidator {
 
 /// A key ID with its usable description.
 private struct DescribedKey {
-    /// The key ID.
     let id: SecretStorageKeyId
-    /// Its description.
     let description: SecretStorageKeyDescription
 }
 

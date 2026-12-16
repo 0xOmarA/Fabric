@@ -11,9 +11,7 @@ package struct OlmPayload: JSONCodable, Sendable, Hashable {
     package var type: String
     /// The content of the inner event, kept as JSON until the type is decoded.
     package var content: JSONValue
-    /// The user ID of the sender.
     package var sender: UserId
-    /// The user ID of the recipient.
     package var recipient: UserId
     /// The recipient's signing key the sender expects, `ed25519`.
     package var recipientKeys: AlgorithmKeyMap
@@ -24,7 +22,6 @@ package struct OlmPayload: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, such as `room_id` of old clients, kept verbatim.
     package var extensions: JSONObject
 
-    /// An Olm payload.
     package init(
         type: String, content: JSONValue, sender: UserId, recipient: UserId, recipientKeys: AlgorithmKeyMap,
         keys: AlgorithmKeyMap, senderDeviceKeys: DeviceKeysObject? = nil, extensions: JSONObject = JSONObject()

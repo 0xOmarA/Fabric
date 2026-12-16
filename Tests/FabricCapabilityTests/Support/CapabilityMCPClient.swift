@@ -13,7 +13,6 @@ import Foundation
 final class CapabilityMCPClient: Sendable {
     /// The SDK's peer process.
     let peer: MCPClientPeer
-    /// The client app's identity.
     let identity: String
 
     /// A client of `agent` as `identity`, connected in the 2026-07-28 era; with `channel`, the live-events entry's
@@ -37,7 +36,6 @@ final class CapabilityMCPClient: Sendable {
     /// whole run of 1,214 s). Nothing in a test waits on this: every answer a test reads, the agent gave once settled.
     static let requestPatience = Duration.seconds(900)
 
-    /// A client over `peer`.
     private init(peer: MCPClientPeer, identity: String) {
         self.peer = peer
         self.identity = identity
@@ -78,7 +76,6 @@ struct StartedCall: Sendable {
 
 /// One `tools/call` result as the SDK read it (agent access 10.1, 5.10).
 struct ToolResult: Sendable {
-    /// Whether the result is `isError`.
     let isError: Bool
     /// The structured content, `nil` for an error.
     let structured: JSONView?
@@ -114,7 +111,6 @@ struct ToolResult: Sendable {
 /// The `FabricHost` executable whose `--mcp-relay` mode the SDK starts: `FABRIC_HOST_BIN` (set by `scripts/test.sh`),
 /// else the one the build put beside the test bundle.
 enum FabricHostExecutable {
-    /// The executable's URL.
     static func url() throws -> URL {
         if let path = ProcessInfo.processInfo.environment["FABRIC_HOST_BIN"] {
             return URL(filePath: path, directoryHint: .notDirectory)

@@ -21,7 +21,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SharedConversationsCompositionTests {
-    /// The path of the list.
     nonisolated static let path = "/_matrix/client/v1/mutual_rooms"
     /// A room only the server lists.
     nonisolated static let remote = try! RoomId("!b:fabric.test")

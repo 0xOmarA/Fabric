@@ -82,7 +82,6 @@ extension SignInFlows {
 
 /// One discovery request with its answer.
 private struct DiscoveryAnswer: Sendable {
-    /// The request.
     let request: DiscoveryRequest
     /// The decoded answer or the classified failure.
     let result: Result<DiscoveryResponse, NetworkFailure>

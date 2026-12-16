@@ -233,7 +233,6 @@ struct ReplyJumpScroll {
 
 /// The search result a timeline was opened at.
 nonisolated package struct TimelineSearchJump: Sendable, Equatable {
-    /// The event.
     package let event: EventId
     /// The room of the timeline it was opened in.
     package let room: RoomId?

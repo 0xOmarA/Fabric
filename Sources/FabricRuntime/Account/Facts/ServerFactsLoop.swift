@@ -30,7 +30,6 @@ package struct ServerFactsLoop: SupervisedLoop {
     /// What the loop works with.
     private let parts: ServerFactsLoopParts
 
-    /// A loop over `parts`.
     package init(parts: ServerFactsLoopParts) {
         self.parts = parts
     }
@@ -166,13 +165,11 @@ package struct ServerFactsLoop: SupervisedLoop {
 
 /// What a `ServerFactsLoop` works with.
 package struct ServerFactsLoopParts: Sendable {
-    /// The account.
     package let account: AccountKey
     /// The four reads and their merge.
     package let facts: ServerFactsJob
     /// The fenced writer.
     package let writer: FencedWriter
-    /// The readers.
     package let readers: ReaderPool
     /// The process's role: only the app refreshes on a timer.
     package let role: LaunchRole
@@ -184,7 +181,6 @@ package struct ServerFactsLoopParts: Sendable {
     /// The context of the recording transactions.
     package let context: @Sendable () -> CommitContext
 
-    /// Parts from their values.
     package init(
         account: AccountKey, facts: ServerFactsJob, writer: FencedWriter, readers: ReaderPool, role: LaunchRole, conditions: ProcessConditions,
         time: TimeSource, context: @escaping @Sendable () -> CommitContext

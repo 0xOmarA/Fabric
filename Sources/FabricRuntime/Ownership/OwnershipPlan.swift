@@ -9,7 +9,6 @@ package enum OwnershipScope: Sendable, Hashable {
     /// Only these accounts (an agent serving agent access on demand); an empty set owns nothing.
     case only(Set<AccountKey>)
 
-    /// Whether the scope admits `account`.
     package func admits(_ account: AccountKey) -> Bool {
         switch self {
         case .everyOwnable: true
@@ -29,7 +28,6 @@ package struct OwnershipPlan: Sendable, Hashable {
     /// How their owners post.
     package let posting: PostingProfile
 
-    /// A plan from its parts.
     package init(scope: OwnershipScope, posting: PostingProfile) {
         self.scope = scope
         self.posting = posting

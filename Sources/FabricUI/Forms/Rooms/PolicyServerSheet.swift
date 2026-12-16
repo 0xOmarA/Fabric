@@ -29,7 +29,6 @@ nonisolated package enum PolicyServerCheck: Sendable, Equatable {
 /// server offers none); Cancel, and Use Server in `primaryGreen` only while the server offers a key. Each change of the
 /// name asks `check` again (the newest answer wins); Use Server hands the name to `use`, which saves and closes.
 package final class PolicyServerSheet: FormSheetController {
-    /// What the check found for the name shown.
     package private(set) var found: PolicyServerCheck = .waiting
     /// Checks a typed name; the window reads the room's members and the server's well-known.
     package var check: (@MainActor (String) async -> PolicyServerCheck)?

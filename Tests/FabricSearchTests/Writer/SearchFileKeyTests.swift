@@ -9,7 +9,6 @@ import Testing
 /// arrived in, so a file the move rebuilds orders them as the live file does.
 @Suite(.scratchDirectory)
 struct SearchFileKeyTests {
-    /// The room.
     static let room = TestIDs.room("keys")
 
     /// The same messages, eight of one millisecond and two of others, written in one order in one transaction and in

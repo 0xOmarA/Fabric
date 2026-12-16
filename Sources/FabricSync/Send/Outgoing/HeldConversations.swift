@@ -9,10 +9,6 @@ internal import FabricWork
 /// nor sent. The conversation list's top shows each: "Not sent: a message to Ava Chen", whose opening gives New Message
 /// its people and its text back, whatever became of the New Message pane that started it (closed, or the app quit); or
 /// "Not created: the room “Design”" with Create Now. Each has Delete.
-///
-/// ```swift
-/// let held = try HeldConversations.all(in: snapshot)
-/// ```
 package enum HeldConversations {
     /// Every held new conversation, oldest first: one with a first message, and a room the person composed without
     /// one. A verification chat is not listed: the verification flow that asked for it answers for it.
@@ -93,7 +89,6 @@ package struct HeldConversation: Sendable, Hashable {
     /// written from New Message.
     package let room: String?
 
-    /// A held conversation from its parts.
     package init(intent: IntentID, people: [UserId], body: String?, room: String? = nil) {
         self.intent = intent
         self.people = people
@@ -114,7 +109,6 @@ enum HeldCreationQuery: StoreQuery, WorkStatement {
     /// The intent ID.
     typealias Row = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .all:

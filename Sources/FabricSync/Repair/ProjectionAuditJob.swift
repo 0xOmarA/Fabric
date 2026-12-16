@@ -93,7 +93,6 @@ package struct ProjectionAuditJob: DeferredJob {
 
 /// The room one audit chunk compares.
 package struct AuditPlan: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Its integer, the cursor's next value.
     package let nid: RoomNid

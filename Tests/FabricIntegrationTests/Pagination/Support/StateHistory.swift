@@ -82,7 +82,6 @@ enum LiveStateQuery: StoreQuery, SyncStatement, CaseIterable, CustomStringConver
         }
     }
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .members:

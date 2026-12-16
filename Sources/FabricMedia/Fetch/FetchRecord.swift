@@ -99,7 +99,6 @@ struct FetchRecord {
 enum FetchPhase {
     /// Nothing is happening: no interest yet, or a fetch was cancelled.
     case idle
-    /// A fetch is running.
     case running(RunningFetch)
     /// The bytes are in the disk cache.
     case cached(CachedMedia)
@@ -109,7 +108,6 @@ enum FetchPhase {
     case deferred(ClockReading)
 }
 
-/// A running fetch.
 struct RunningFetch {
     /// Its token; results of an older fetch are ignored.
     let token: FetchToken
@@ -139,7 +137,6 @@ enum TargetPhase {
     case decoding(FetchToken)
     /// Done.
     case ready(DecodedMediaRef)
-    /// Failed.
     case failed(MediaFailure, MediaRetry)
 }
 
@@ -173,7 +170,6 @@ enum NetworkPermission: Equatable {
 
 /// A pending cancellation of a fetch nobody wants any more.
 enum Linger: Equatable {
-    /// None.
     case none
     /// Armed under this token.
     case armed(FetchToken)

@@ -133,7 +133,6 @@ private final class WatchingSource: JSONByteSource, Sendable {
     /// The watched file's size at each read, in order.
     private let sizes = Mutex<[Int]>([])
 
-    /// A source of `data` watching `watched`.
     init(data: Data, watching watched: URL) {
         self.data = data
         self.watched = watched

@@ -17,10 +17,6 @@ internal import Synchronization
 /// `OSLogMessage`, which only the compiler can read and no code can render (BB 7.6, CR-W13-134): every emission is
 /// rendered once, written to the unified log with each value's privacy, and in debug builds handed to every listening
 /// `LogTap` with its values in full.
-///
-/// ```swift
-/// Log.sync.info("batch applied: \(count, privacy: .public) rooms")
-/// ```
 package enum Log {
     /// Process start, first frame (ES, PN).
     package static let launch = logger(for: .launch)
@@ -419,7 +415,6 @@ enum LogSegment {
 
 /// One part of a rendered message: its text and what the unified log shows of it.
 struct RenderedLogSegment: Sendable, Equatable {
-    /// The text.
     let text: String
     /// What the unified log shows instead of it (`none` for literals and public values).
     let mask: LogMask
@@ -430,7 +425,6 @@ struct RenderedLogMessage: Sendable, Equatable {
     /// The parts in order.
     let segments: [RenderedLogSegment]
 
-    /// A message of `segments`.
     init(_ segments: [RenderedLogSegment]) {
         self.segments = segments
     }
@@ -469,7 +463,6 @@ struct UnifiedLogShape: Sendable, Equatable {
     /// The hidden values in order, at most `separateValues`.
     let hidden: [HiddenLogValue]
 
-    /// The shape of `message`.
     init(_ message: RenderedLogMessage) {
         var head = ""
         var hidden: [HiddenLogValue] = []
@@ -597,9 +590,7 @@ struct HiddenLogValue: Sendable, Equatable {
 
     /// One emission a `LogTap` heard.
     package struct LogRecord: Sendable, Equatable {
-        /// The level.
         package let level: LogLevel
-        /// The category.
         package let category: LogCategory
         /// The message with every value in full, private ones included.
         package let text: String

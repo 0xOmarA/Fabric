@@ -105,7 +105,6 @@ struct AliasAndDirectoryTests {
 private struct AliasOutcome: Sendable {
     /// How publishing ended.
     let published: IntentSettlement
-    /// What the alias resolved to.
     let resolved: ResolvedAlias
     /// How publishing it again ended.
     let again: IntentSettlement

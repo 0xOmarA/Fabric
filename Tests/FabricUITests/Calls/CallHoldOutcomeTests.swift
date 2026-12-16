@@ -127,9 +127,7 @@ private struct HeldReading: Equatable {
 /// applied as it is published.
 @MainActor
 private struct HeldWindow {
-    /// The call.
     let call: RegistryCall
-    /// The surfaces.
     let coordinator: CallSurfaceCoordinator
     /// The actions, which record each request once the registry returned from it.
     let actions: CompletingActions
@@ -155,7 +153,6 @@ private struct HeldWindow {
         return HeldWindow(call: call, coordinator: coordinator, actions: actions, menus: menus, updates: updates)
     }
 
-    /// The window's controller.
     var controller: CallViewController {
         get throws {
             try #require(coordinator.window(for: call.room)?.callViewController)
@@ -202,11 +199,9 @@ private struct HeldWindow {
 /// A call window over fixed facts whose hold answers `answer`.
 @MainActor
 private struct HoldPress {
-    /// The controller.
     let controller: CallViewController
     /// The actions, answering every hold with the outcome given.
     let actions: RecordingActions
-    /// The menus.
     let menus: RecordingMenus
 
     /// A window over `facts` whose hold ends with `answer`.

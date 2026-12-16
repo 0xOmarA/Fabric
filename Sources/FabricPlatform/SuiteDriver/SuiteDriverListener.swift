@@ -60,7 +60,6 @@ package final class SuiteDriverListener: Sendable {
     /// The longest socket path a Unix socket address holds (`sun_path`, less its terminating zero).
     package static let longestSocketPath = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
 
-    /// The listener.
     private let listener: NWListener
     /// The queue the listener and its connections run on.
     private let queue: DispatchQueue

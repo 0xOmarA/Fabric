@@ -97,13 +97,9 @@ private struct AccessRequestBinding: Sendable {
     let kind: String
     /// The display name.
     let displayName: String
-    /// The team name.
     let teamName: String?
-    /// The icon path.
     let iconPath: String?
-    /// The declared name.
     let declaredName: String?
-    /// The request code.
     let requestCode: String
     /// The activation token's hash.
     let activation: [UInt8]
@@ -131,7 +127,6 @@ struct AccessRequestStoredRow: Sendable, SQLRowDecodable {
     let fields: AccessRequestFields?
     /// One MAC's account.
     let account: [UInt8]?
-    /// That MAC.
     let mac: [UInt8]?
 
     /// Decodes `client_key, code, host_kind, display_name, team_name, icon_path, declared_name, request_code, activation,
@@ -198,7 +193,6 @@ private let accessRequestDelete: some StoreStatement<[UInt8]> = AgentModule.stat
 
 /// Deletes every request row or MAC.
 enum AccessRequestClear: AgentStatement {
-    /// The rows.
     case rows
     /// The MACs.
     case macs
@@ -206,7 +200,6 @@ enum AccessRequestClear: AgentStatement {
     /// None.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .rows: "DELETE FROM access_request"

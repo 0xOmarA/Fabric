@@ -58,7 +58,6 @@ package enum StoreRowCensus {
 
 /// The row count of each table of one store at one snapshot (backbone 6.4).
 package struct StoreRowCounts: Sendable, Equatable {
-    /// Rows by table name.
     package let rows: [String: Int]
 
     /// The counts of `rows`: what the census reads, and what a test builds to compare with.
@@ -103,7 +102,6 @@ package struct StoreRowDifference: Sendable, Equatable, CustomStringConvertible 
 
 /// One table whose row count moved (backbone 6.4).
 package struct TableRowMove: Sendable, Equatable, CustomStringConvertible {
-    /// The table.
     package let table: String
     /// Its rows in the earlier reading.
     package let before: Int

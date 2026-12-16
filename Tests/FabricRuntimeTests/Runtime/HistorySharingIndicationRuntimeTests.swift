@@ -107,7 +107,6 @@ struct HistorySharingIndicationRuntimeTests {
 
 /// One room of the table and the history visibility it is created with.
 struct IndicationRoom: Sendable {
-    /// The room.
     let room: RoomId
     /// Its `m.room.history_visibility`.
     let visibility: String

@@ -91,11 +91,8 @@ private final class ForgedWorld: Sendable {
     let bob: OlmKeySender
     /// Bob's room session.
     let group: VodozemacGroup
-    /// The room.
     let room: RoomId
-    /// Bob.
     let bobUser: UserId
-    /// The oracle.
     let oracle: Vodozemac
     /// The messages Bob wrote.
     private let written = Mutex<[MegolmRoomEvent]>([])
@@ -105,7 +102,6 @@ private final class ForgedWorld: Sendable {
         written.withLock { $0 }
     }
 
-    /// A world from its parts.
     private init(device: DecryptionDevice, bob: OlmKeySender, group: VodozemacGroup, oracle: Vodozemac) throws {
         room = try RoomId("!room:fabric.test")
         bobUser = try UserId("@bob:fabric.test")
@@ -115,7 +111,6 @@ private final class ForgedWorld: Sendable {
         self.oracle = oracle
     }
 
-    /// A new world.
     static func make(_ oracle: Vodozemac) async throws -> ForgedWorld {
         let device = try await DecryptionDevice.create()
         let bob = try await OlmKeySender.connect(oracle, user: try UserId("@bob:fabric.test"), device: try DeviceId("BOBDEVICE"), to: device, oneTimeKey: 0)

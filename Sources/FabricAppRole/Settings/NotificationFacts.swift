@@ -18,9 +18,7 @@ internal import os
 /// if case .read(let snapshot) = await facts.snapshot() { model.update(snapshot) }
 /// ```
 nonisolated package struct NotificationFacts: Sendable {
-    /// The account's user.
     private let user: UserId
-    /// The account.
     private let account: AccountKey
     /// The account's UI reader pool.
     private let readers: ReaderPool
@@ -137,7 +135,6 @@ nonisolated private struct StoredNotificationFacts: Sendable {
 
 /// The notification facts, or why they could not be read.
 nonisolated package enum NotificationFactsReading: Sendable, Equatable {
-    /// The snapshot.
     case read(NotificationSettingsSnapshot)
     /// The account's store could not be read.
     case unreadable(StoreFailure)

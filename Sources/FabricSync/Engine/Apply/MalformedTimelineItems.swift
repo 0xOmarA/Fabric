@@ -102,7 +102,6 @@ package enum MalformedItemReason: String, Sendable, CaseIterable, Hashable {
     /// A known envelope of a type the decoder does not model.
     case unrecognized
 
-    /// The reason of `failure`.
     init(_ failure: JSONDecodingFailure) {
         switch failure {
         case .missingKey: self = .missingKey

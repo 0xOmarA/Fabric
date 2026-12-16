@@ -35,7 +35,6 @@ package final class SearchSuggestionChipRow<Filter: Equatable>: FlippedProgramma
         }
     }
 
-    /// A row of `chips`.
     package init(chips: [SearchSuggestionChip<Filter>], accessibilityLabel: String) {
         chipViews = chips
         super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.chipRowHeight))
@@ -105,11 +104,9 @@ package final class SearchSuggestionChip<Filter>: FlippedProgrammaticView {
         static var gap: CGFloat { 6 }
     }
 
-    /// The chip.
     package let chip: Filter
     /// The symbol.
     private let glyph = SearchSuggestionGlyph()
-    /// The words.
     private let words: NSTextField
     /// Whether the action is represented by its symbol alone.
     private let symbolOnly: Bool
@@ -134,7 +131,6 @@ package final class SearchSuggestionChip<Filter>: FlippedProgrammaticView {
         didSet { refreshColours() }
     }
 
-    /// The chip of `chip`.
     package init(_ chip: Filter, title: String, image: NSImage?, font: NSFont, symbolOnly: Bool, palette: @escaping @MainActor () -> SearchSuggestionPalette) {
         self.chip = chip
         self.symbolOnly = symbolOnly

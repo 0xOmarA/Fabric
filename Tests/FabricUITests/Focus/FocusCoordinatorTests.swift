@@ -11,15 +11,11 @@ struct FocusCoordinatorTests {
     /// A window with a room list, a timeline and a composer, registered with a coordinator.
     @MainActor
     final class FocusWindow {
-        /// The window.
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         /// The room list.
         let list = FocusableView()
-        /// The timeline.
         let timeline = FocusableView()
-        /// The composer.
         let composer = ComposerHarness()
-        /// The coordinator.
         let focus = FocusCoordinator()
 
         /// Builds and registers everything for `ComposerFixture.room`.
@@ -32,25 +28,20 @@ struct FocusCoordinatorTests {
             focus.register(composer.view, as: .mainComposer(ComposerFixture.room), in: window)
         }
 
-        /// Closes the window.
         func close() {
             window.close()
         }
     }
 
-    /// A view that takes focus.
     final class FocusableView: NSView {
-        /// It accepts first responder.
         override var acceptsFirstResponder: Bool { true }
     }
 
     /// The shell's commands of this fixture: Search focuses the search field; nothing else applies.
     @MainActor
     final class SearchCommands: MenuCommandHandling {
-        /// The coordinator.
         let focus: FocusCoordinator
 
-        /// Commands over `focus`.
         init(focus: FocusCoordinator) {
             self.focus = focus
         }

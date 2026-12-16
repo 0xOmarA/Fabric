@@ -310,7 +310,6 @@ final class QueuedSheets: WindowSheets, SheetHolding {
     /// The handlers of the sheets held, by their windows.
     private var handlers: [ObjectIdentifier: @MainActor (NSApplication.ModalResponse) -> Void] = [:]
 
-    /// The sheet shown.
     var attachedSheet: NSWindow? {
         sheets.first
     }
@@ -326,7 +325,6 @@ final class QueuedSheets: WindowSheets, SheetHolding {
         handlers[ObjectIdentifier(sheet)] = ended
     }
 
-    /// These sheets.
     func holder(of window: NSWindow) -> any SheetHolding {
         self
     }

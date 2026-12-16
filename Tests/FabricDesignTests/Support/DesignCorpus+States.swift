@@ -187,7 +187,6 @@ enum CorpusState: String, CaseIterable, Sendable {
         }
     }
 
-    /// The row's part the state makes.
     var part: RowPart {
         switch self {
         case .heldSend: .heldSend

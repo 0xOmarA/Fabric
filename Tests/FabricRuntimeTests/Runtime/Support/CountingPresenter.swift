@@ -6,7 +6,6 @@ import Synchronization
 /// list was read and how often an owner waited for its adds to be listed; the reads can be held (`listings`), so a
 /// reconciler pass waits in its first step.
 actor CountingPresenter: NotificationPresenter {
-    /// The number of adds.
     private(set) var adds = 0
     /// The reads of the delivered list, and their gate.
     nonisolated let listings = ListingGate()
@@ -32,7 +31,6 @@ actor CountingPresenter: NotificationPresenter {
         }
     }
 
-    /// Counts the add.
     func add(_ request: PresenterRequest) async throws(PresenterFailure) {
         adds += 1
     }
@@ -131,7 +129,6 @@ enum ListingPassage: Sendable, Equatable {
     case cancelled
 }
 
-/// The state of a `ListingGate`.
 private struct ListingGateState {
     /// The reads so far.
     var count = 0

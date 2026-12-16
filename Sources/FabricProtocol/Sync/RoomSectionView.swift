@@ -10,7 +10,6 @@ package import FabricJSON
 /// room's structure (a `timeline` that is not an object) makes the whole room malformed instead
 /// (`SyncSectionView.malformed`), which DC turns into a quarantine gap (DC 6.9).
 package struct RoomSectionView: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The membership section the room appeared in, with its content.
     package let body: RoomSectionBody

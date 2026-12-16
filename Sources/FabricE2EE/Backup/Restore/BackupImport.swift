@@ -11,10 +11,6 @@ internal import os
 /// where it is stored, improves the held copy, or is skipped as a worse copy. A copy the merge stored or
 /// improved is the backup's own copy and is marked as held by that version, so it is never uploaded back. The
 /// waiting events of every merged session then decrypt within the transaction's 200-event budget.
-///
-/// ```swift
-/// let counts = try BackupImport(decryption: service).apply(sessions, room: nid, version: v, generation: g, in: &txn)
-/// ```
 struct BackupImport {
     /// The inbound merge and late keys.
     let decryption: DecryptionService

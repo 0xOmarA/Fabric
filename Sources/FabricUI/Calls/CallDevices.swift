@@ -42,7 +42,6 @@ package protocol CameraListing {
     func cameras() -> [CameraDescription]
 }
 
-/// The system's cameras.
 package struct SystemCameras: CameraListing {
     /// A listing of the machine's cameras.
     package init() {}

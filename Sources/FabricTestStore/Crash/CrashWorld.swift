@@ -174,7 +174,6 @@ package struct CrashIncarnation: Sendable {
     /// The incarnation's crash scope; its life is the incarnation's.
     private let scope: CrashScope
 
-    /// The incarnation of `scope`.
     init(scope: CrashScope) {
         self.scope = scope
     }
@@ -203,7 +202,6 @@ package struct CrashIncarnation: Sendable {
 /// What the body of an incarnation gets: its incarnation, its storage world, and the tasks and end actions that make
 /// up the simulated process.
 package final class CrashProcess: Sendable {
-    /// The incarnation.
     package let incarnation: CrashIncarnation
     /// The TestVFS world of the files the incarnation opens: its sync ledger and I/O ordinals. Arm I/O faults other
     /// than `kill` here; a world dies only through a `halt` rule.
@@ -309,7 +307,6 @@ private enum ImageFiles {
 
 /// One entry of a root or an image, as the two are compared.
 private enum ImageEntry: Hashable {
-    /// A folder.
     case folder
     /// A regular file of this size.
     case file(bytes: Int)
@@ -430,7 +427,6 @@ final class IncarnationLife: Sendable {
         }
     }
 
-    /// Records an end action.
     func onEnd(_ action: @escaping @Sendable () async -> Void) {
         state.withLock { state in
             if case .running = state.stage {
@@ -506,7 +502,6 @@ private enum IncarnationStage: Sendable {
 
 /// A task of an incarnation, as the world cancels and awaits it.
 struct CrashWorldTask: Sendable {
-    /// Cancels the task.
     let cancel: @Sendable () -> Void
     /// Returns when the task has ended.
     let finish: @Sendable () async -> Void

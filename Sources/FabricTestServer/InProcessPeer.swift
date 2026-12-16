@@ -56,15 +56,12 @@ extension MemoryHomeserver: PeerConnection {}
 /// await bob.counts.decrypted   // 1
 /// ```
 package actor InProcessPeer {
-    /// The peer's user.
     package nonisolated let userId: UserId
-    /// The peer's device.
     package nonisolated let deviceId: DeviceId
     /// Where requests go.
     private let connection: any PeerConnection
     /// The device's token.
     private let accessToken: AccessToken
-    /// The Olm account.
     private let account: OlmAccountSecrets
     /// The counts so far; the verification extension counts its messages too.
     package internal(set) var counts = PeerCounts()
@@ -80,7 +77,6 @@ package actor InProcessPeer {
     private var oneTimeKeys: [Curve25519PublicKey: Curve25519PrivateKey] = [:]
     /// The private key of the published fallback key.
     private var fallbackKey: Curve25519PrivateKey?
-    /// Rooms by ID.
     private var rooms: [String: PeerRoom] = [:]
     /// Rooms the peer was invited to and has not joined, in order.
     private var pendingInvites: [String] = []
@@ -323,14 +319,12 @@ package actor InProcessPeer {
         return room
     }
 
-    /// Joins `room`.
     package func join(_ room: RoomId) async throws(PeerError) {
         _ = try await call(.post, "rooms/\(Self.segment(room.rawValue))/join", body: .members([]))
         rooms[room.rawValue, default: PeerRoom(encrypted: false)].memberships[userId.rawValue] = "join"
         pendingInvites.removeAll { $0 == room.rawValue }
     }
 
-    /// Invites `user` to `room`.
     package func invite(_ user: UserId, to room: RoomId) async throws(PeerError) {
         _ = try await call(
             .post, "rooms/\(Self.segment(room.rawValue))/invite", body: .members([ModelMember("user_id", .string(user.rawValue))]))
@@ -978,7 +972,6 @@ package actor InProcessPeer {
         }
     }
 
-    /// The signed device keys.
     private func signedDeviceKeys() throws(PeerError) -> JSONValue {
         let device = deviceId.rawValue
         let unsigned: JSONValue = .members([
@@ -1053,14 +1046,11 @@ package actor InProcessPeer {
 
 /// Who a peer acts as on a server.
 package struct PeerCredentials: Sendable {
-    /// The user.
     package let userId: UserId
-    /// The device.
     package let deviceId: DeviceId
     /// The device's access token.
     package let accessToken: AccessToken
 
-    /// Credentials of `deviceId` of `userId` with `accessToken`.
     package init(userId: UserId, deviceId: DeviceId, accessToken: AccessToken) {
         self.userId = userId
         self.deviceId = deviceId
@@ -1094,7 +1084,6 @@ package struct PeerCounts: Sendable, Equatable {
     package var toDeviceIgnored = 0
     /// Olm messages for this device that did not decrypt or were addressed to another.
     package var toDeviceFailures = 0
-    /// Room keys received.
     package var roomKeysReceived = 0
     /// Megolm events decrypted.
     package var decrypted = 0
@@ -1143,11 +1132,8 @@ package enum PeerError: Error, Sendable, Equatable {
 
 /// One event of a room as a peer saw it.
 package struct PeerMessage: Sendable, Equatable {
-    /// The event ID.
     package let eventId: String
-    /// The sender.
     package let sender: String
-    /// What the peer made of it.
     package let outcome: PeerMessageOutcome
 
     /// The `body` of a decrypted or plaintext event's content.
@@ -1183,25 +1169,20 @@ package enum UndecryptableReason: Sendable, Hashable {
 
 /// Everything a forked peer starts from: the forked device's state but its counts, its `since` and its ratchet cache.
 struct ForkedPeerState: Sendable {
-    /// The user.
     let userId: UserId
-    /// The device.
     let deviceId: DeviceId
     /// The device's token.
     let accessToken: AccessToken
-    /// The Olm account.
     let account: OlmAccountSecrets
     /// Transactions sent so far.
     let transactions: Int
     /// One-time keys made so far.
     let keysMade: Int
-    /// The one-time key target.
     let oneTimeKeyTarget: Int
     /// Unused one-time keys by public key.
     let oneTimeKeys: [Curve25519PublicKey: Curve25519PrivateKey]
     /// The fallback key.
     let fallbackKey: Curve25519PrivateKey?
-    /// Rooms by ID.
     let rooms: [String: PeerRoom]
     /// Rooms invited to and not joined.
     let pendingInvites: [String]
@@ -1211,7 +1192,6 @@ struct ForkedPeerState: Sendable {
     let staleUsers: Set<String>
     /// Other users' master keys.
     let masterKeys: [String: String]
-    /// The verification flows.
     let verificationFlows: [PeerSasFlow]
     /// The published master key.
     let masterKey: String?
@@ -1270,7 +1250,6 @@ package enum PeerRoomKeyDelivery: Sendable, Equatable {
 
 /// An inbound Megolm session of a peer.
 struct PeerInboundSession: Sendable {
-    /// The session.
     let session: MegolmInboundState
     /// The Curve25519 key of the device that sent the key.
     let senderKey: String
@@ -1280,25 +1259,19 @@ struct PeerInboundSession: Sendable {
 
 /// A user's device.
 struct DeviceReference: Hashable, Sendable {
-    /// The user ID.
     let user: String
-    /// The device ID.
     let device: String
 }
 
 /// A Megolm message slot.
 struct MessageSlot: Hashable, Sendable {
-    /// The session ID.
     let session: String
-    /// The message index.
     let index: UInt32
 }
 
 /// An encrypted event waiting for its session.
 struct WaitingEvent: Sendable {
-    /// The room.
     let room: String
-    /// The event ID.
     let eventId: String
     /// The encrypted content.
     let content: JSONValue
@@ -1306,16 +1279,13 @@ struct WaitingEvent: Sendable {
 
 /// Another device as a peer knows it, after checking its keys' self-signature.
 struct PeerDevice: Sendable {
-    /// The user ID.
     let userId: String
-    /// The device ID.
     let deviceId: String
     /// The Curve25519 identity key.
     let identityKey: String
     /// The Ed25519 signing key.
     let signingKey: String
 
-    /// The device's reference.
     var reference: DeviceReference {
         DeviceReference(user: userId, device: deviceId)
     }

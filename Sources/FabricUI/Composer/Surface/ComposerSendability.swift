@@ -4,10 +4,6 @@ package import Foundation
 /// Whether Return would send, which is when Send is tinted (DESIGN.md 3.11.7): the field holds non-whitespace text,
 /// or one or more chips with none marked too large; and the composer is enabled (not editing a message) and its
 /// window is key.
-///
-/// ```swift
-/// send.isTinted = ComposerSendability(text: view.string, chips: 1, tooLargeChips: 0, editing: false, windowIsKey: true).sends
-/// ```
 nonisolated package struct ComposerSendability: Sendable, Equatable {
     /// Whether the field holds any text that is not whitespace.
     package let hasText: Bool
@@ -17,7 +13,6 @@ nonisolated package struct ComposerSendability: Sendable, Equatable {
     package let tooLargeChips: Int
     /// Whether a message is being edited in its row, which disables the composer.
     package let editing: Bool
-    /// Whether the composer's window is key.
     package let windowIsKey: Bool
 
     /// The facts of a composer whose field holds `text`.
@@ -49,12 +44,10 @@ nonisolated package struct ComposerSendability: Sendable, Equatable {
 nonisolated package struct ReturnHint: Sendable, Equatable {
     /// Whether the hint names the key that breaks the line.
     package let namesNewLine: Bool
-    /// The key that sends.
     package let sendKey: String
     /// The key that breaks the line.
     package let newLineKey: String
 
-    /// The hint for `setting`.
     package init(setting: ReturnKeySetting, plain: String = L10n.composerKeyReturn(), shifted: String = L10n.composerKeyShiftReturn()) {
         namesNewLine = setting == .returnSends
         switch setting {

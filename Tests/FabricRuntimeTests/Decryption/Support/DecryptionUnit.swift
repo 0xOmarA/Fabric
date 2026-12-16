@@ -14,15 +14,12 @@ import Synchronization
 /// and no key backup. Sessions and events are made with Fabric's own Megolm: these tests check the service's
 /// bookkeeping, and the interop suite checks the cryptography against vodozemac.
 struct DecryptionUnit {
-    /// The core store.
     let unit: CoreUnitStore
     /// Creates intents, `RequestKeyKind` included.
     let creator: IntentCreator
     /// DC's stored events.
     let events: UnitStoredEvents
-    /// The ingest.
     let ingest: CryptoIngest
-    /// The room of the tests.
     let room: RoomId
     /// What the ingest reads of DC and PN, kept so a relaunch reads the same.
     let sources: DecryptionSources
@@ -167,7 +164,6 @@ struct UnitCreator: Sendable {
 
 /// The text ID of an outbound session.
 enum MegolmSessionIdText {
-    /// The FabricCore ID of `session`.
     static func of(_ session: MegolmOutboundState) throws -> FabricCore.MegolmSessionId {
         try FabricCore.MegolmSessionId(session.sessionId.value)
     }
@@ -199,7 +195,6 @@ final class UnitStoredEvents: EncryptedEventSource {
 
 /// Membership that admits every event.
 struct UnitVisibleMembership: EventMembershipSource {
-    /// Visible.
     func membership(at event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<MembershipAtEvent>
     {
@@ -209,7 +204,6 @@ struct UnitVisibleMembership: EventMembershipSource {
 
 /// No event would notify.
 struct UnitMutedRelevance: NotificationRelevance {
-    /// Muted.
     func relevance(of event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<EventRelevance>
     {
@@ -225,7 +219,6 @@ enum UnitDeviceSince: StoreStatement {
     /// Milliseconds.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1" }
 
     /// `account`.

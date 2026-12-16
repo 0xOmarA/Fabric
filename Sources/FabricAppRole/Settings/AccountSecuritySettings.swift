@@ -48,7 +48,6 @@ package final class AccountSecuritySettings {
     private let tasks: ModelTasks
     /// What the account is offered, as last read.
     package private(set) var actions = AccountSecurityActions.unknown
-    /// Whether a departure runs.
     private var departureRuns = false
     /// Ends the account's calls and waits for their hang-ups, bounded (`AccountCalls.departureHangUpBound`); the session
     /// sets it. A departure calls it where it really proceeds: Sign Out of All Devices once the person confirmed (its
@@ -233,11 +232,9 @@ package final class AccountSecuritySettings {
 
 /// What `AccountSecuritySettings` works with.
 package struct AccountSecurityParts {
-    /// The account.
     package let account: AccountKey
     /// Its access: a guest has none of these actions.
     package let access: AccountAccess
-    /// Its operations in the owner.
     package let operations: OwnerOperations
     /// What its server allows.
     package let permissions: ServerAccountPermissions
@@ -421,7 +418,6 @@ nonisolated private final class CurrentPasswordResponder: UIAResponder {
 nonisolated private final class CallEndingResponder: UIAResponder {
     /// The panes' authentication sheet.
     private let sheet: any UIAResponder
-    /// Ends the account's calls.
     private let endCalls: @MainActor @Sendable () async -> Void
 
     /// A responder asking `sheet` and calling `endCalls` after each answer.

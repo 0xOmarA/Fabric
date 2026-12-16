@@ -26,9 +26,7 @@ package actor ProcessRuntime {
     /// The 5-minute safety pass, in awake time (backbone 2.5, 4.2; PN 1.15).
     package static let safetyInterval: Duration = .seconds(300)
 
-    /// The environment.
     package nonisolated let environment: RuntimeEnvironment
-    /// The ownership coordinator.
     package nonisolated let coordinator: OwnershipCoordinator
     /// Each account's readers and inbox for the rest of the process.
     package nonisolated let accounts: ProcessAccounts
@@ -42,12 +40,10 @@ package actor ProcessRuntime {
     private let notices: ProcessHealthNotices
     /// Woken when the account set may have changed or the process quits.
     private let accountsChanged = WakeSignal()
-    /// Whether the process quits.
     private var quitting = QuitState.running
     /// The registry retirements this process shows as `storeIntegrity`, kept across failed reads (C15).
     private var retirements = RetirementDisplay()
 
-    /// A runtime over `environment`.
     package init(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, logouts: PendingServerLogouts) throws(CompositionFailure) {
         self.init(
             environment: environment, agentStatus: agentStatus,
@@ -553,7 +549,6 @@ package enum AgentStatusAccess: Sendable {
 
 /// Whether the process quits.
 private enum QuitState: Sendable {
-    /// Running.
     case running
     /// Quitting: no new acquisition; `run()` ends when every lease ended.
     case quitting
@@ -591,7 +586,6 @@ private struct PlatformSubscription: Sendable {
 /// One helper loop of the process runtime, named for its tracked task's label (`process.<label>`), which a hang report
 /// and `Activity.snapshot` show (backbone 3.7).
 private struct ProcessHelper: Sendable {
-    /// The helper's name.
     let label: String
     /// The loop; it returns when its source ends or its task is cancelled.
     let run: @Sendable () async -> Void

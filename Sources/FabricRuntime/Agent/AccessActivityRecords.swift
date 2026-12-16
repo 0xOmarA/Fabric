@@ -277,7 +277,6 @@ enum AccessActivityInsertCount: AgentStatement {
     /// The account key.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .bump:
@@ -310,20 +309,17 @@ private let accessActivityAccountDelete: some StoreStatement<[UInt8]> = AgentMod
 
 /// One activity row to write (agent access 11): only Fabric-generated values, never text from a request.
 package struct ActivityRecord: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
     /// The account, or `nil` for an unapproved client's refusal or an approval event of several accounts.
     package let account: AccountKey?
     /// The catalog's tool name, or `push`; `nil` for an approval event.
     package let tool: String?
-    /// The outcome.
     package let outcome: ActivityOutcome
     /// The operation of a command tool's call.
     package let operation: CommandID?
     /// When, on the account's homeserver clock; `nil` when unknown (an account-less row).
     package let at: ServerInstant?
 
-    /// A record.
     package init(client: ClientKey, account: AccountKey?, tool: String?, outcome: ActivityOutcome, operation: CommandID?, at: ServerInstant?) {
         self.client = client
         self.account = account
@@ -336,7 +332,6 @@ package struct ActivityRecord: Sendable, Hashable {
 
 /// A row's outcome (agent access 11).
 package enum ActivityOutcome: Sendable, Hashable {
-    /// The call succeeded.
     case succeeded
     /// The call answered while it still needs something from the client: a confirmation or a step URL it asked for.
     case pending
@@ -421,7 +416,6 @@ package enum ActivityOutcome: Sendable, Hashable {
 
 /// How an action the user was asked about ended without being done (agent access 4.7, 11).
 package enum StepEnd: String, Sendable, Hashable, CaseIterable {
-    /// The user refused it.
     case refused
     /// Nobody answered before the step lapsed.
     case timedOut = "timed_out"
@@ -466,21 +460,16 @@ package struct ActivityAggregate: Sendable, Hashable {
 
 /// One activity row as read.
 package struct StoredActivity: Sendable, Equatable, SQLRowDecodable {
-    /// The row's seq.
     package let seq: Int64
     /// When, on the account's homeserver clock.
     package let at: ServerInstant?
     /// The client, absent only for the reset row.
     package let client: ClientKey?
-    /// The account.
     package let account: AccountKey?
-    /// The tool.
     package let tool: String?
     /// The outcome, `nil` for one this build does not know.
     package let outcome: ActivityOutcome?
-    /// The count.
     package let count: Int64
-    /// The sealed detail.
     package let detail: SealedBlob?
 
     /// Decodes `seq, at, client_key, account_key, tool, outcome, count, detail`.
@@ -504,7 +493,6 @@ extension SealedColumn {
 
 /// One activity row's columns.
 struct ActivityBinding: Sendable {
-    /// The reset row.
     static let reset = ActivityBinding(at: nil, client: nil, account: nil, tool: nil, outcome: ActivityOutcome.historyReset.text, operation: nil, aggregate: nil)
 
     /// The entry a clear or a forget leaves, of no client and no account, dated `at`.
@@ -514,15 +502,10 @@ struct ActivityBinding: Sendable {
 
     /// The columns.
     let at: Int64?
-    /// The client.
     let client: [UInt8]?
-    /// The account.
     let account: [UInt8]?
-    /// The tool.
     let tool: String?
-    /// The outcome.
     let outcome: String
-    /// The operation.
     let operation: [UInt8]?
     /// The aggregation key.
     let aggregate: String?
@@ -545,7 +528,6 @@ struct ActivityBinding: Sendable {
         self.aggregate = aggregate
     }
 
-    /// The insert's parameters.
     var parameters: AccessActivityInsert.Bindings {
         Parameters(at, at.map { $0 / 3_600_000 }, client, account, tool, outcome, operation, aggregate)
     }
@@ -561,7 +543,6 @@ enum AccessActivityInsert: AgentStatement {
     /// At, hour, client, account, tool, outcome, operation, aggregate.
     typealias Bindings = Parameters<Int64?, Int64?, [UInt8]?, [UInt8]?, String?, String, [UInt8]?, String?>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .row:
@@ -591,7 +572,6 @@ enum AccessActivityAdd: AgentStatement {
         Parameters(row.at, row.at.map { $0 / 3_600_000 }, row.client, row.account, row.tool, row.outcome, row.operation, row.aggregate, count)
     }
 
-    /// The SQL.
     var sql: StaticString {
         """
         INSERT INTO access_activity (at, hour_bucket, client_key, account_key, tool, outcome, operation, aggregate, count)
@@ -619,7 +599,6 @@ enum AccessActivitySQL {
 
 /// Deletes one client's request row and its MACs (Remove…, agent access 4.6).
 enum AccessRequestForget: AgentStatement {
-    /// The row.
     case row
     /// Its MACs.
     case macs
@@ -627,7 +606,6 @@ enum AccessRequestForget: AgentStatement {
     /// The client's key.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .row: "DELETE FROM access_request WHERE client_key = ?"
@@ -651,10 +629,8 @@ enum AccessActivityNewest: StoreQuery, AgentStatement {
 
     /// Seq and limit, with the client's key between them for `ofClient`.
     typealias Bindings = AccessActivityNewestBindings
-    /// The row.
     typealias Row = StoredActivity
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .all:
@@ -665,7 +641,6 @@ enum AccessActivityNewest: StoreQuery, AgentStatement {
     }
 }
 
-/// The bindings of `AccessActivityNewest`.
 package enum AccessActivityNewestBindings: SQLBindable {
     /// Seq and limit.
     case all(Int64, Int64)
@@ -731,7 +706,6 @@ enum AccessActivityPrune: AgentStatement {
     /// The SQL's parameters, per case.
     typealias Bindings = ActivityPruneBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .accountRows:
@@ -781,7 +755,6 @@ enum AccessActivityClear: AgentStatement {
     /// The SQL's parameters, per case.
     typealias Bindings = ActivityClearBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .accountBefore: "DELETE FROM access_activity WHERE account_key = ? AND seq < ?"
@@ -820,7 +793,6 @@ enum AccessForget: AgentStatement {
     /// None.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .steps: "DELETE FROM access_step"

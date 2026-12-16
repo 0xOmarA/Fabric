@@ -17,23 +17,19 @@ import Foundation
 /// encryption service, and an intent engine run on demand. Everything runs on the device's manual clock, and the
 /// mirror's post-commit hook is a tracked task of it, so a drive's idle never holds while the mirror writes.
 final class GateOwner: Sendable {
-    /// The device.
     let own: OwnDevice
     /// The fenced writer.
     let writer: FencedWriter
     /// Reader snapshots.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The lease's mirror.
     let mirror: CustodyMirror
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The identity gate.
     let gate: IdentityGate
     /// The encryption service.
     let service: EncryptionService
-    /// The ingest.
     let ingest: CryptoIngest
     /// Key maintenance.
     let keys: KeyMaintenance
@@ -52,7 +48,6 @@ final class GateOwner: Sendable {
         device.driver
     }
 
-    /// An owner from its parts.
     private init(
         device: GateDevice, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, mirror: CustodyMirror,
         kinds: IntentKindRegistry, following: Task<Void, Never>
@@ -269,7 +264,6 @@ final class GateOwner: Sendable {
 
 /// A room's outbound session as the tests compare it.
 struct GateOutboundView: Sendable, Equatable {
-    /// The session ID.
     let sessionId: String
     /// Whether `encrypt` may still use it.
     let retirement: SessionRetirement

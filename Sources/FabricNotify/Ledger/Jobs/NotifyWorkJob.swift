@@ -12,10 +12,6 @@ package import FabricWork
 /// transaction, and the job's chunk creates the intent in its own transaction. A crash in between leaves the mark,
 /// so the intent is created at the next drain; a work row deleted in between (its gap closed) creates nothing.
 /// `anyOwner`: the agent creates its gap fills too (attack R1-B1).
-///
-/// ```swift
-/// try jobs.register(NotifyWorkJob(kinds: kinds))
-/// ```
 package struct NotifyWorkJob: DeferredJob {
     /// `notify.work`.
     package static let name = JobName("notify.work")
@@ -86,9 +82,7 @@ package struct NotifyWorkJob: DeferredJob {
 
 /// One mark of `NotifyWorkJob`: `g` and a work row's intent ID, or `s` and a room's integer.
 enum NotifyWorkItem: Equatable {
-    /// Create the gap fill of this work row.
     case gapFill(IntentID)
-    /// Fetch this room's state.
     case stateFetch(RoomNid)
 
     /// The item of a stored mark, `nil` for bytes this build does not write.

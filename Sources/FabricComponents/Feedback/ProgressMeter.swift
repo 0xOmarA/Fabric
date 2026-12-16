@@ -11,10 +11,6 @@ nonisolated package enum ProgressMeterMetrics {
 /// A horizontal bar that fills from its leading edge with a share from 0 to 1, over a track. Without a share (the end
 /// is not known yet) it draws the track alone, and the caller's words say what is happening. Assistive applications
 /// read it as a progress indicator with its percentage.
-///
-/// ```swift
-/// ProgressMeter(fraction: 0.43, track: track, fill: accent, label: "Design reviews")
-/// ```
 package struct ProgressMeter: View {
     /// The share filled, or nil when it is not known.
     private let fraction: Double?

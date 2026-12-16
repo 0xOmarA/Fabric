@@ -38,7 +38,6 @@ package actor EventLoader {
     let lookups: IntentCreator?
     /// Loads in flight, by room and event.
     private var flights = SingleFlight<LoadKey, EventLoad>()
-    /// The request slots.
     private var slots = FetchSlots(perRoom: 2, perAccount: 6)
     /// When each failing ID may be requested again, in this process, and its last failure.
     private var retryAt: [LoadKey: PendingRetry] = [:]
@@ -164,7 +163,6 @@ package enum EventLoad: Sendable, Equatable {
 
 /// A stored event as a load returns it.
 package struct LoadedEvent: Sendable, Equatable {
-    /// The event.
     package let event: EventId
     /// Its integer.
     package let nid: EventNid
@@ -176,7 +174,6 @@ package struct LoadedEvent: Sendable, Equatable {
 package enum LoadedPlacement: Sendable, Equatable {
     /// Known but unplaced: it never renders inside a timeline (DC 3.3).
     case unplaced
-    /// Placed in a sequence of this role.
     case placed(SequenceRole)
 }
 
@@ -190,8 +187,6 @@ private struct PendingRetry: Sendable {
 
 /// One loaded ID: a room and an event.
 struct LoadKey: Hashable, Sendable {
-    /// The room.
     let room: RoomId
-    /// The event.
     let event: EventId
 }

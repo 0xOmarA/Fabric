@@ -206,7 +206,6 @@ struct TimelineWorkTests {
 
 /// What a cold room switch cost: the rows it showed, the reads it made before showing them and its layout work.
 struct ColdSwitch: Equatable {
-    /// The message rows shown.
     let messages: Int
     /// Reads started before the rows were shown.
     let readsBeforeRows: Int
@@ -216,7 +215,6 @@ struct ColdSwitch: Equatable {
     let prepared: Int
     /// Core Text typesettings.
     let typesettings: Int
-    /// Rows measured on the main actor.
     let measuredOnMainActor: Int
     /// Reads started on the main thread.
     let readsOnMainThread: Int

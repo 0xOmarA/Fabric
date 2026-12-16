@@ -26,7 +26,6 @@ package struct RetiredStores: Sendable, Equatable {
         self.accounts = accounts
     }
 
-    /// The retired accounts of `user` on `homeserver`.
     package static func of(
         user: UserId, on homeserver: HomeserverURL, in registry: AccountRegistry, paths: FabricPaths
     ) async throws(RegistryFailure) -> RetiredStores {

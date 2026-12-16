@@ -124,7 +124,6 @@ package enum BodyAmount: Sendable, Equatable {
 
 /// One request body that flowed under the test's control, as the server saw it.
 package struct FlowedBody: Sendable, Equatable {
-    /// The request's path.
     package let path: String
     /// The body's size in bytes.
     package let size: Int64
@@ -158,9 +157,7 @@ private struct BodyFlowState {
 private struct FlowingBody: Sendable {
     /// Its place in the record.
     let index: Int
-    /// The request.
     let request: ServerRequest
-    /// The body's size.
     let size: Int64
     /// The bytes moved so far.
     var moved: Int64

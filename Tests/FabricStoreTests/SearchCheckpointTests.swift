@@ -13,9 +13,7 @@ import Testing
 struct SearchCheckpointTests {
     /// The two files of one test.
     private struct Files {
-        /// The store's file.
         let store: URL
-        /// The search file.
         let search: URL
     }
 

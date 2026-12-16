@@ -75,7 +75,6 @@ package enum FileStepPolicy: Sendable, Hashable {
 
 /// An approved client with every grant it holds, in account order (agent access 4.3).
 package struct ApprovedClient: Sendable, Hashable {
-    /// The client.
     package let key: ClientKey
     /// Its grants, one per account, never empty.
     package let grants: [AccessGrant]
@@ -118,7 +117,6 @@ package enum StepURLRendering: Sendable, Hashable {
 
 /// Whether a measured client renders the elicitation it declares (agent access 7.4).
 package enum ElicitationRendering: Sendable, Hashable {
-    /// It renders what it declares.
     case rendersWhatItDeclares
     /// It declares elicitation without rendering it (Claude Desktop and Cowork today): it gets the token fallback.
     case ignoresElicitation

@@ -18,11 +18,8 @@ nonisolated package struct RoomListReorderPolicy: Sendable, Equatable {
     /// How long a pending reorder waits for the pointer.
     package static let pointerHold: Duration = .seconds(2)
 
-    /// Whether the pointer is over the list.
     package var pointer = PointerPresence.outside
-    /// Whether the list holds keyboard focus.
     package var keyboard = RowFocus.unfocused
-    /// Whether a row holds accessibility focus.
     package var accessibility = RowFocus.unfocused
 
     /// A policy with the pointer outside and no focus.

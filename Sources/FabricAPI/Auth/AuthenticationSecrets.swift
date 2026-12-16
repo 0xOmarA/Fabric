@@ -326,7 +326,6 @@ package struct OAuthRevocationRequest: Sendable, Equatable {
     /// The token to revoke.
     package let token: OAuthRevocableToken
 
-    /// A revocation of `token`.
     package init(clientId: String, token: OAuthRevocableToken) {
         self.clientId = clientId
         self.token = token
@@ -349,8 +348,6 @@ package struct OAuthRevocationRequest: Sendable, Equatable {
 
 /// The token a revocation names.
 package enum OAuthRevocableToken: Sendable, Equatable {
-    /// An access token.
     case access(AccessToken)
-    /// A refresh token.
     case refresh(RefreshToken)
 }

@@ -163,7 +163,6 @@ private struct CountWaits: Sendable {
 private struct CountWait: Sendable {
     /// The most objects that may still be live.
     let limit: Int
-    /// Ends the wait.
     let resumer: TrackedResumer<ActivityWaitEnd, Never>
 }
 

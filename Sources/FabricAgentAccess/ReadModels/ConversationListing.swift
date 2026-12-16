@@ -21,7 +21,6 @@ package struct ConversationListing: AgentReadable {
     /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
-    /// The listing over `scope`.
     package init(scope: AccountReadScope) {
         self.scope = scope
     }
@@ -130,27 +129,21 @@ package struct ListingPage: Sendable {
 
 /// The room-total counts of a listed conversation.
 package struct ListingUnread: Sendable, Hashable {
-    /// Unread messages.
     package let messages: Int64
-    /// Mentions of the user.
     package let mentions: Int64
-    /// Whether the user marked it unread.
     package let marked: Bool
 }
 
 /// One conversation's facts as the room list holds them.
 package struct ListedConversationFacts: Sendable {
-    /// The room.
     package let room: RoomId
     /// Its position, after which the next page starts.
     package let position: ListingPosition
     /// Its display name before localisation.
     package let name: RoomDisplayName
-    /// Whether it is a space.
     package let isSpace: Bool
     /// Whether it is a direct chat.
     package let direct: Bool
-    /// The account's membership.
     package let membership: OwnMembership
     /// Whether it is encrypted, or its encryption is not known yet.
     package let encrypted: Bool
@@ -160,13 +153,11 @@ package struct ListedConversationFacts: Sendable {
     package let unread: ListingUnread
     /// When it last had activity on its server's clock.
     package let activity: ServerInstant?
-    /// What its preview shows.
     package let preview: SummaryPreview
     /// The event the preview shows.
     package let latestEvent: EventId?
     /// Who sent that event and when, and whether its sending device is one its owner has not cross-signed.
     package let latestSent: SentEventFacts?
-    /// Its tags.
     package let tags: [TagName]
     /// Who invited the account, for an invitation.
     package let invitedBy: UserId?
@@ -182,7 +173,6 @@ package enum ConversationFilter: String, Sendable, Hashable, CaseIterable {
     case unread
     /// Direct chats.
     case direct
-    /// Group conversations.
     case groups
     /// Invitations waiting for an answer.
     case invites
@@ -191,7 +181,6 @@ package enum ConversationFilter: String, Sendable, Hashable, CaseIterable {
     /// The low priority section.
     case lowPriority = "low_priority"
 
-    /// Whether the filter keeps `facts`.
     func keeps(_ facts: ListedConversationFacts) -> Bool {
         if facts.isSpace {
             return self == .all

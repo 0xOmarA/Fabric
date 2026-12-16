@@ -106,7 +106,6 @@ package enum VerificationCancelCode: OpenStringEnum {
     /// A code Fabric does not know.
     case unknown(String)
 
-    /// The known codes.
     package static var knownCases: [VerificationCancelCode] {
         [
             .user, .timeout, .unknownTransaction, .unknownMethod, .unexpectedMessage, .keyMismatch, .userMismatch,
@@ -114,7 +113,6 @@ package enum VerificationCancelCode: OpenStringEnum {
         ]
     }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .user: "m.user"

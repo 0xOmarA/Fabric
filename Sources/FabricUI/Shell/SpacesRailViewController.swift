@@ -23,7 +23,6 @@ internal import FabricStrings
 /// rail.showSpaces(spaces)
 /// ```
 package final class SpacesRailViewController: ProgrammaticViewController, FrameClient {
-    /// The live query.
     private let query: LiveQuery<SpacesRailDefinition>
     /// The Mentions tab count's live query, started only after the region's first frame (`countStart`).
     private let mentionsQuery: LiveQuery<ActivityBadgeDefinition>

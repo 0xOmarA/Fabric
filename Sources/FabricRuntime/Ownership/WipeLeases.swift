@@ -69,7 +69,6 @@ package final class LeaseHolder: Sendable {
     /// The generation it wrote.
     package let generation: OwnershipGeneration
 
-    /// A holder of `lease`.
     package init(_ lease: consuming OwnershipLease) {
         generation = lease.generation
         self.lease = Mutex(Optional(lease))

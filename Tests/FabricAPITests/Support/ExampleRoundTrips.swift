@@ -41,7 +41,6 @@ extension RequestBody {
 enum RequestBodyKind: Sendable, Hashable, CaseIterable {
     /// No body and no `Content-Type`.
     case none
-    /// A JSON object.
     case json
     /// An `application/x-www-form-urlencoded` form.
     case form

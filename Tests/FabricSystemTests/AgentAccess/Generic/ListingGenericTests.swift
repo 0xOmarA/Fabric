@@ -248,11 +248,8 @@ struct HintRow: Sendable, Hashable {
     static let localRecords = HintRow(readOnly: true, destructive: nil, idempotent: nil, openWorld: false)
     /// Conversation, people and directory reads and waits (`reads`, `waits`).
     static let worldReads = HintRow(readOnly: true, destructive: nil, idempotent: nil, openWorld: true)
-    /// A command that adds.
     static let adds = HintRow(readOnly: false, destructive: false, idempotent: false, openWorld: true)
-    /// A command that reaches a state.
     static let reachesState = HintRow(readOnly: false, destructive: false, idempotent: true, openWorld: true)
-    /// A command that replaces or removes.
     static let replacesOrRemoves = HintRow(readOnly: false, destructive: true, idempotent: true, openWorld: true)
 }
 

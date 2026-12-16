@@ -22,9 +22,7 @@ package enum LineInkRole: String, Sendable {
     case mention
     /// The `@room` pill's bold text.
     case roomMention
-    /// Inline code text.
     case inlineCode
-    /// A code block's text.
     case codeBlock
     /// A word the search result matched.
     case searchMatch

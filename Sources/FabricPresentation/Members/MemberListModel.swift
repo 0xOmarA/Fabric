@@ -23,13 +23,10 @@ package final class MemberListModel: Observable {
     /// The rows a page grows by.
     package static let pageRows = 200
 
-    /// The room.
     package let room: RoomId
-    /// The live query.
     private let query: LiveQuery<MemberListDefinition>
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// What the list shows.
     private var storedContent = MemberListContent.loading
     /// Callers of `firstRead()` waiting for the first application.
     private var firstReadWaiters: [TrackedResumer<Void, Never>] = []
@@ -37,7 +34,6 @@ package final class MemberListModel: Observable {
     private let loading: any MemberListLoading
     /// Whether this model asked for the whole list yet.
     private var loadRequest = MemberLoadRequest.notAsked
-    /// The request's task.
     private let tasks: ModelTasks
 
     /// The member list of `room` as the account `own` sees it (nil names no account, which gives only exact namesakes
@@ -56,7 +52,6 @@ package final class MemberListModel: Observable {
         }
     }
 
-    /// What the list shows.
     package var content: MemberListContent {
         registrar.access(self, keyPath: \.content)
         return storedContent
@@ -247,7 +242,6 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             leading: leading)
     }
 
-    /// The items of `rows`.
     private static func items(_ rows: [MemberPageRow], room: RoomId, own: UserId?, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> [MemberListItem]
     {
@@ -319,7 +313,6 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
 
 /// What the member list shows: a room and how many rows.
 nonisolated package struct MemberListParameters: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// How many members to read.
     package let rows: PageRows
@@ -343,7 +336,6 @@ nonisolated package struct MemberFilter: Sendable, Hashable {
     /// The typed text without case and diacritics, its surrounding spaces trimmed.
     package let folded: String
 
-    /// The filter of `text`.
     package init(_ text: String) {
         folded = MentionCandidates.fold(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
@@ -374,7 +366,6 @@ nonisolated private struct MemberSearchRows: Sendable {
 
 /// One snapshot's members.
 nonisolated package struct MemberListPage: Sendable {
-    /// The page's members.
     package let members: [MemberListItem]
     /// The members asking to join, up to a page of them.
     package let knocking: [MemberListItem]
@@ -398,13 +389,10 @@ nonisolated package struct MemberListPage: Sendable {
 
 /// One member as the list shows it.
 nonisolated package struct MemberListItem: Sendable, Identifiable, Equatable {
-    /// The member.
     package let id: UserId
     /// Joined or invited.
     package let membership: Membership
-    /// The member's label.
     package let label: SenderLabel
-    /// The member's avatar.
     package let avatar: RoomAvatar
     /// What the row shows dimmed beside the name: the user ID while another member in the room now has exactly the
     /// member's name, else the server of someone from another server whose name looks like someone the account knows
@@ -459,7 +447,6 @@ nonisolated package enum MemberCount: Sendable, Equatable {
 
 /// What the member list's builder produces.
 nonisolated package struct MemberListOutput: Sendable {
-    /// The members.
     package let items: [MemberListItem]
     /// The members asking to join, up to a page of them, which `items` leaves out.
     package let knocking: [MemberListItem]
@@ -485,7 +472,6 @@ nonisolated package struct MemberListOutput: Sendable {
     /// The previous search, scoped to this list.
     fileprivate var searchRows: MemberSearchRows?
 
-    /// An output of these parts.
     package init(
         items: [MemberListItem], knocking: [MemberListItem] = [], diff: ListDiff, coverage: MemberListCoverage, present: MemberCount, invited: Int = 0,
         knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = [], filter: MemberFilter = MemberFilter("")
@@ -508,13 +494,11 @@ nonisolated package struct MemberListOutput: Sendable {
 nonisolated package enum MemberListCoverage: Sendable, Equatable {
     /// Nothing is shown yet.
     case notLoaded
-    /// The complete list.
     case complete
     /// Partial for this reason: labelled "loading all members", never shown as the room's members.
     case partial(UnknownReason)
 }
 
-/// What the member list shows.
 package enum MemberListContent {
     /// The first read has not finished.
     case loading

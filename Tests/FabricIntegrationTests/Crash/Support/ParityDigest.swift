@@ -86,7 +86,6 @@ struct ParityDigest: Sendable, Equatable, CustomStringConvertible {
 
 /// One table of a digest.
 struct ParityTable: Sendable, Equatable, CustomStringConvertible {
-    /// The table's name.
     let name: String
     /// The columns read, in declaration order.
     let columns: [String]

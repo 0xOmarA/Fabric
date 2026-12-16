@@ -633,7 +633,6 @@ struct SealedPageLayerTests {
 
     /// One frame of a WAL file: its page number, whether it ends a commit, its sealed page.
     struct Frame {
-        /// The page number.
         let page: UInt32
         /// Whether it is a commit's last frame.
         let commits: Bool

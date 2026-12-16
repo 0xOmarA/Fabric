@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ThreadRootReadTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!rootread:example.org")
     /// A member the account blocks in one test.
     nonisolated static let carol = try! UserId("@carol:example.org")

@@ -81,13 +81,11 @@ enum RoomListSQL {
     )
 }
 
-/// What the list reads of a summary row.
 struct ListSummaryRow: Sendable, SQLRowDecodable {
     /// The encoded tags.
     let tags: [UInt8]
     /// The activity key.
     let activity: ActivityKey
-    /// The successor room.
     let successor: RoomNid?
     /// The summary's numeric, case-insensitive name key.
     let sidebarNameKey: [UInt8]
@@ -101,7 +99,6 @@ struct ListSummaryRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// An invite as the list reads it.
 struct ListInviteRow: Sendable, SQLRowDecodable {
     /// The inviter, when named.
     let inviter: UserNid?
@@ -125,14 +122,12 @@ enum InviteDismissalState: Sendable, Equatable {
 
 /// A stored list entry.
 struct ListEntryRow: Sendable, Equatable, SQLRowDecodable {
-    /// The section.
     let section: ListSection
     /// The sort key.
     let key: RoomSortKey
     /// The position in a paginated sidebar.
     let sidebarOrder: [UInt8]
 
-    /// An entry from its parts.
     init(section: ListSection, key: RoomSortKey, sidebarOrder: [UInt8]? = nil) {
         self.section = section
         self.key = key
@@ -155,7 +150,6 @@ struct UserTagRow: Sendable, Equatable, SQLRowDecodable {
     /// The room's position under the tag.
     let key: TagOrderKey
 
-    /// A row from its parts.
     init(name: String, key: TagOrderKey) {
         self.name = name
         self.key = key

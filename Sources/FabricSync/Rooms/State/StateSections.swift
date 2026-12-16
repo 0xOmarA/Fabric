@@ -31,7 +31,6 @@ struct StateSections {
     /// lazy-loaded block carries; `nil` otherwise.
     private let lazyMemberSenders: Set<UserId>?
 
-    /// The sections of `delta` in `room`.
     init(_ delta: RoomDelta, room: RoomId) {
         let block: StateBlock
         let scope: SnapshotScope
@@ -230,9 +229,7 @@ struct StateSections {
 
 /// A state key with its type: what one `room_state` row holds.
 private struct StateKeyOfType: Hashable {
-    /// The event type.
     let type: EventType
-    /// The state key.
     let stateKey: StateKey
 
     /// The key `item` writes.
@@ -244,11 +241,9 @@ private struct StateKeyOfType: Hashable {
 
 /// The user's own member event as the held-room rule reads it (DC 10.5).
 struct OwnMembershipEvent: Sendable, Equatable {
-    /// The membership it states.
     let membership: OwnMembership
     /// Who sent it: the user (a leave from any of the user's devices) or another user (a removal, a ban, an unban).
     let sender: UserId
-    /// The `reason` it states.
     let reason: String?
     /// The membership before it, when the event says.
     let previous: PreviousMembership

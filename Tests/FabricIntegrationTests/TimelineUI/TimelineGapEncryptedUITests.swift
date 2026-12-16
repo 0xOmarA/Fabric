@@ -63,7 +63,6 @@ struct TimelineGapEncryptedUITests {
 enum EncryptedRowKind: Sendable, Equatable {
     /// Decrypted content shown in a message or media row.
     case readable
-    /// An unreadable row with its reason.
     case unreadableWithReason
     /// Still waiting for its decryption.
     case waiting
@@ -75,7 +74,6 @@ enum EncryptedRowKind: Sendable, Equatable {
 struct EncryptedGapRows: Sendable {
     /// Gap rows when the room opened.
     let gapsAtStart: Int
-    /// Gap rows at the end.
     let gapsAtEnd: Int
     /// The event rows in order.
     let order: [EventId]

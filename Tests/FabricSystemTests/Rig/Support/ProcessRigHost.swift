@@ -12,13 +12,11 @@ import Synchronization
 /// It records, for the rig's report, how long its launch took to `ready` and from `ready` to the first `owning` event a
 /// wait of the test returned.
 final class ProcessRigHost: HostEndpoint {
-    /// The process.
     let system: SystemHost
     /// The listener in front of the server that every request of the host goes through.
     let listener: FaultProxy
     /// The listeners in front of the rig's other servers (`ProcessRig.addServer`), in the order they were added.
     let otherListeners: [FaultProxy]
-    /// The host on the rig's timeline.
     let member: TimelineMember
     /// The launch's real time to `ready`, for the report only.
     let spawnToReady: DiagnosticDuration
@@ -38,7 +36,6 @@ final class ProcessRigHost: HostEndpoint {
         sinceReady = Stopwatch.start()
     }
 
-    /// The process's name.
     var name: String {
         system.name
     }
@@ -48,7 +45,6 @@ final class ProcessRigHost: HostEndpoint {
         system.role
     }
 
-    /// The host's pid.
     var pid: Int32 {
         system.pid
     }

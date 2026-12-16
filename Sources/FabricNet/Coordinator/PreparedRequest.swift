@@ -9,7 +9,6 @@ struct PreparedRequest: Sendable {
     let scope: RequestScope
     /// The operation, which keys rate-limit pauses and appears in every log line.
     let operation: OperationID
-    /// The HTTP method.
     let method: HTTPMethod
     /// How the request authenticates.
     let auth: AuthRequirement
@@ -23,7 +22,6 @@ struct PreparedRequest: Sendable {
     let family: EndpointFamily
     /// Whether it goes to the homeserver (connectivity is tracked) or an absolute OAuth address.
     let target: RequestTarget
-    /// The body.
     let body: TransportBody
     /// The `Content-Type` header, when the body has one.
     let contentType: ContentType
@@ -257,7 +255,6 @@ enum PathRule: Sendable, Equatable {
 
 /// Where an answer's body goes.
 enum DestinationRule: Sendable, Equatable {
-    /// Memory.
     case memory
     /// `/sync` bodies spill above 4 MiB when the coordinator has an account root.
     case spillSync

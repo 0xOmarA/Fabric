@@ -164,7 +164,6 @@ private final class BlockingGate: Sendable {
 private enum GateState: Sendable {
     /// Closed, with the parked passer if one arrived.
     case closed(waiting: TrackedResumer<Void, Never>?)
-    /// Open.
     case open
 }
 
@@ -181,7 +180,6 @@ private final class DisposedValues: Sendable {
         received.withLock { $0 }
     }
 
-    /// Records a disposed value.
     func record(_ value: Int) {
         received.withLock { $0.append(value) }
     }

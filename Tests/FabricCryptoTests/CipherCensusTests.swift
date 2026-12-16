@@ -100,7 +100,6 @@ struct CipherCensusTests {
 
 /// A source of `byteCount` bytes, each its offset's low byte, made only for the ranges read.
 private struct FilledSource: JSONByteSource {
-    /// The bytes it holds.
     let byteCount: Int
 
     /// The bytes of `range`.
@@ -111,7 +110,6 @@ private struct FilledSource: JSONByteSource {
 
 /// A source over bytes in memory.
 private struct BytesSource: JSONByteSource {
-    /// The bytes.
     let bytes: [UInt8]
 
     /// The number of bytes.

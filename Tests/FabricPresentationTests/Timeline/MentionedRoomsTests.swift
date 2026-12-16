@@ -11,7 +11,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct MentionedRoomsTests {
-    /// The room the message is in.
     nonisolated static let room = try! RoomId("!links:example.org")
     /// The room publishing `#lobby:example.org`.
     nonisolated static let lobby = try! RoomId("!lobby:example.org")

@@ -62,9 +62,7 @@ nonisolated package enum FindMeSheetState: Sendable, Hashable {
 /// middle with the whole address as its tooltip. A box whose state Fabric has not asked the identity server for shows
 /// the mixed state, never an unchecked box (C-285).
 struct FindMeAddressRow: View {
-    /// The form.
     let model: AccountFormModel
-    /// The address.
     let address: String
     /// Whether it is an email address or a phone number, nil for a medium this build does not know.
     let kind: ContactKind?
@@ -130,7 +128,6 @@ struct FindMeHelp: View {
 /// The find-me confirmation sheet (3.24.2, [C67], 420 pt): "Confirm ava@example.org", what the identity server sent,
 /// an optional code field, Cancel and Continue.
 struct FindMeSheet: View {
-    /// The form.
     let model: AccountFormModel
     /// The typed code.
     @State private var code = ""
@@ -140,7 +137,6 @@ struct FindMeSheet: View {
         if case .finishing = state { false } else { true }
     }
 
-    /// The sheet.
     var body: some View {
         let state = model.findMeSheet ?? .finishing(address: "")
         let finishing = if case .finishing = state { true } else { false }

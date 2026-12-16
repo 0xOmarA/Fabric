@@ -200,13 +200,11 @@ struct ClaimableKey: Sendable, Equatable {
 
 /// One to-device message Fabric sent.
 struct RelayedMessage: Sendable, Equatable {
-    /// The event type.
     let type: String
     /// The recipient user.
     let user: String
     /// The recipient device, `*` for every device.
     let device: String
-    /// The content.
     let content: JSONValue
 
     /// The content's `transaction_id`.
@@ -217,9 +215,7 @@ struct RelayedMessage: Sendable, Equatable {
 
 /// One request Fabric made.
 struct RelayRequest: Sendable, Equatable {
-    /// The method.
     let method: HTTPMethod
-    /// The path.
     let path: String
     /// The JSON body, absent when there was none.
     let body: JSONValue?
@@ -237,13 +233,11 @@ private struct PublishedIdentity: Sendable {
 
 /// What serving one request came to.
 private enum Served: Sendable {
-    /// An answer.
     case answer(ServerResponse)
     /// The answer is lost on the way back.
     case answerLost
 }
 
-/// The relay's state.
 private struct RelayState: Sendable {
     /// Every request, in order.
     var log: [RelayRequest] = []

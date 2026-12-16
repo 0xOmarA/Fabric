@@ -3,9 +3,7 @@
 package struct OAuthRegister: Endpoint, Equatable {
     /// The registered client.
     package typealias Response = OAuthClientRegistration
-    /// The operation.
     package static let operation = OperationID.oauthRegister
-    /// The HTTP method.
     package static let method = HTTPMethod.post
     /// No token: the client does not exist yet.
     package static let auth = AuthRequirement.none
@@ -16,10 +14,8 @@ package struct OAuthRegister: Endpoint, Equatable {
 
     /// The `registration_endpoint` of the metadata.
     package let endpoint: EndpointURL
-    /// The client metadata to register.
     package let metadata: OAuthClientMetadata
 
-    /// Registers `metadata` at `endpoint`.
     package init(endpoint: EndpointURL, metadata: OAuthClientMetadata) {
         self.endpoint = endpoint
         self.metadata = metadata
@@ -45,11 +41,8 @@ package struct OAuthRegister: Endpoint, Equatable {
 
 /// The token endpoint: code exchange, refresh and device grants.
 package struct OAuthToken: Endpoint, Equatable {
-    /// The tokens.
     package typealias Response = OAuthTokenResponse
-    /// The operation.
     package static let operation = OperationID.oauthToken
-    /// The HTTP method.
     package static let method = HTTPMethod.post
     /// The grant authenticates the request.
     package static let auth = AuthRequirement.none
@@ -91,9 +84,7 @@ package struct OAuthToken: Endpoint, Equatable {
 package struct OAuthRevoke: Endpoint, Equatable {
     /// Revocation answers with an empty body.
     package typealias Response = EmptyResponse
-    /// The operation.
     package static let operation = OperationID.oauthRevoke
-    /// The HTTP method.
     package static let method = HTTPMethod.post
     /// The token authenticates the request.
     package static let auth = AuthRequirement.none
@@ -135,9 +126,7 @@ package struct OAuthRevoke: Endpoint, Equatable {
 package struct OAuthDeviceAuthorization: Endpoint, Equatable {
     /// The device code and what to show the user.
     package typealias Response = DeviceAuthorizationResponse
-    /// The operation.
     package static let operation = OperationID.oauthDeviceAuthorization
-    /// The HTTP method.
     package static let method = HTTPMethod.post
     /// The client ID authenticates the request.
     package static let auth = AuthRequirement.none

@@ -46,7 +46,6 @@ struct SystemWebAuthSessionStarterTests {
 
 /// An end the handler reported, and whether it arrived on the main thread.
 private struct SessionEndSeen: Equatable, Sendable {
-    /// The end.
     let end: WebAuthSessionEnd
     /// Whether it was reported on the main thread.
     let onMainThread: Bool

@@ -13,14 +13,12 @@ nonisolated package struct NewRoomContext: Sendable, Equatable {
     package let space: ScopeSpace?
     /// Joined spaces that can grant access, including spaces nested below the rail.
     package let joinedSpaces: [ScopeSpace]
-    /// Whether the account is a guest.
     package let isGuest: Bool
     /// Whether the sheet makes a space (Create Space).
     package let isSpace: Bool
     /// The account's server ("example.org"), empty when not known.
     package let server: String
 
-    /// A context of its parts.
     package init(
         space: ScopeSpace? = nil, joinedSpaces: [ScopeSpace] = [], isGuest: Bool = false, isSpace: Bool = false, server: String = ""
     ) {
@@ -38,7 +36,6 @@ nonisolated package struct NewRoomContext: Sendable, Equatable {
 
 /// A joined space that can be selected to grant access or place a new room.
 nonisolated package struct ScopeSpace: Sendable, Equatable {
-    /// The space.
     package let id: RoomId
     /// Its name.
     package let name: String
@@ -48,7 +45,6 @@ nonisolated package struct ScopeSpace: Sendable, Equatable {
     /// the Add to the space switch (3.17.2).
     package let mayAddRooms: Bool
 
-    /// A space of its parts.
     package init(id: RoomId, name: String, mayAddRooms: Bool = false, photo: MxcUri? = nil) {
         self.id = id
         self.name = name
@@ -61,7 +57,6 @@ nonisolated package struct ScopeSpace: Sendable, Equatable {
 nonisolated package struct NewRoomDraft: Sendable, Equatable {
     /// The name.
     package var name = ""
-    /// The topic.
     package var topic = ""
     /// The chosen join rule.
     package var rule = FormJoinRule.invite
@@ -96,7 +91,6 @@ nonisolated package struct NewRoomDraft: Sendable, Equatable {
 /// window.contentViewController = sheet
 /// ```
 package final class CreateRoomSheetController: FormSheetController {
-    /// The model that creates the room.
     package let model: CreateRoomModel
     /// Where the sheet was opened.
     package private(set) var context: NewRoomContext
@@ -292,7 +286,6 @@ package final class CreateRoomSheetController: FormSheetController {
         3
     }
 
-    /// The sheet's title.
     private var sheetTitle: String {
         context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle
     }
@@ -728,7 +721,6 @@ package final class CreateRoomSheetController: FormSheetController {
         showStep(min(stepShown + 1, stepCount))
     }
 
-    /// The visibility `rule` creates.
     private func visibility(of rule: FormJoinRule) -> RoomVisibility {
         rule == .public ? .publicRoom : .privateRoom
     }

@@ -62,7 +62,6 @@ package final class RoomPhotoEditCell: NSButtonCell {
     /// The button whose actions the cell answers.
     weak var button: RoomPhotoEditButton?
 
-    /// The button's actions.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         button?.accessibilityCustomActions()
     }

@@ -92,7 +92,6 @@ struct ResourceLimitWatchTests {
     /// The `/sync` request, as the sync engine reads it.
     static let sync = Sync(serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: 0))
 
-    /// A text message into `room`.
     static func message(in room: String) -> SendMessage {
         SendMessage(roomId: try! RoomId(room), eventType: try! EventType("m.room.message"), txnId: .generate(), content: JSONObject())
     }
@@ -138,7 +137,6 @@ private struct LimitRig {
         return Task { try? await loop.run(liveness: LivenessReporter(loop: ResourceLimitReporting.name)) }
     }
 
-    /// Sends `endpoint` as the account.
     func send<E: Endpoint>(_ endpoint: E) async throws(NetworkFailure) -> E.Response {
         try await sender.send(endpoint, scope: .account(account), options: SendOptions(trace: .random())).value
     }

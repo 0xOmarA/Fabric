@@ -86,7 +86,6 @@ struct DrainCounts: Sendable {
 
 /// One sent frame and how many drains had completed when it was sent.
 struct DrainedSend: Sendable {
-    /// The frame.
     let frame: BridgeFrame
     /// Drains completed before it.
     let drainsBefore: Int
@@ -115,7 +114,6 @@ func sentUntil(_ iterator: inout AsyncStream<BridgeFrame>.Iterator, _ stop: (Bri
 
 /// One answer of the scripted upstream.
 enum ConnectStep: Sendable {
-    /// Connects to this session.
     case session(FakeSession)
     /// No agent answers.
     case unavailable
@@ -176,7 +174,6 @@ final class Gate: Sendable {
         (stream, opener) = AsyncStream.makeStream(of: Void.self)
     }
 
-    /// Opens the gate.
     func open() {
         opener.yield()
         opener.finish()
@@ -349,7 +346,6 @@ struct VirtualTime: Sendable {
 
 /// A task waiting for virtual time to reach a deadline.
 struct DeadlineWait: Sendable {
-    /// The deadline.
     let deadline: Duration
     /// Its answer: `true` when reached.
     let answer: OneAnswer<Bool>

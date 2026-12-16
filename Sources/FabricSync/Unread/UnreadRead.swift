@@ -47,9 +47,7 @@ package enum UnreadRead {
     }
 }
 
-/// Whether a room has counts.
 package enum RoomCountsReading: Sendable, Equatable {
-    /// The room's counts.
     case counted(RoomUnreadCounts)
     /// The user is not joined to the room, or the store has not seen it.
     case notCounted
@@ -86,7 +84,6 @@ private struct GapResolver {
 
 /// The walk and gaps of one room.
 private struct GapContext {
-    /// The walk.
     let walk: ScopeWalk
     /// The room's gaps in main.
     let gaps: [GapKeyRow]

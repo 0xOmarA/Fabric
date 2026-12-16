@@ -22,7 +22,6 @@ nonisolated struct OrphanCallHangUps: Sendable {
     /// milliseconds (5 minutes).
     static let expiryMargin: Int64 = 300_000
 
-    /// The account's readers.
     let readers: ReaderPool
     /// The account's inbox.
     let submitter: InboxCommandSubmitter
@@ -101,9 +100,7 @@ nonisolated struct OrphanCallHangUps: Sendable {
 
 /// A call no window owns, as the hang-up names it.
 nonisolated struct OrphanCall: Sendable, Equatable {
-    /// The room.
     let room: RoomId
-    /// The call.
     let call: CallID
     /// This Mac's party, absent for a version 0 call.
     let party: String?
@@ -157,7 +154,6 @@ nonisolated private struct UnsettledCallRow: SQLRowDecodable, Sendable {
     let legacy: Bool
     /// Whether an answer was accepted.
     let answered: Bool
-    /// Whether the own user answered.
     let answeredByOwnUser: Bool
     /// `answer_party`.
     let answerParty: String?

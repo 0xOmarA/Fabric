@@ -15,9 +15,7 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct RoomAvatarLifetimeTests {
-    /// The room with an avatar.
     static let sky = try! RoomId("!sky:example.org")
-    /// Its avatar.
     static let skyPicture = try! MxcUri("mxc://example.org/sky-picture")
 
     /// The room list's avatar source whose owners let go is freed although a row's read is under way: the read ends and

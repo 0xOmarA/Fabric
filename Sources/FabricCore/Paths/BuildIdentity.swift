@@ -58,7 +58,6 @@ package enum Channel: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The bundle identifier.
     package var bundleIdentifier: String {
         switch self {
         case .release: "app.fabric.mac"
@@ -85,7 +84,6 @@ package enum Channel: Sendable, Hashable, CaseIterable {
 
 /// A build number: a positive integer that only grows.
 package struct BuildNumber: Sendable, Hashable, Comparable {
-    /// The number.
     package let value: Int64
 
     /// Validates a positive build number; zero and below throw `CounterError.notPositive`.

@@ -175,7 +175,6 @@ extension ServerFactsLoopTests {
 /// A real account store with the `edge` module, its writer and readers, a scripted homeserver and a manual time source,
 /// and the loop under test running as a tracked task of the source that the rig cancels at the end.
 private final class FactsRig: Sendable {
-    /// The account.
     let account: AccountKey
     /// The clocks the test moves and the activity it settles.
     let time = ManualTimeSource()
@@ -185,11 +184,9 @@ private final class FactsRig: Sendable {
     let conditions = ProcessConditions()
     /// The writer's feed.
     let feed = ChangeFeed()
-    /// The loop's liveness.
     let liveness = LivenessReporter(loop: ServerFactsLoop.name)
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The process's role.
     let role: LaunchRole
@@ -238,7 +235,6 @@ private final class FactsRig: Sendable {
         await writer.release()
     }
 
-    /// The stored facts.
     func stored() async throws -> StoredServerFacts {
         try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
     }
@@ -251,10 +247,8 @@ private final class FactsRig: Sendable {
 
 /// The loop's task, set once and cancelled at the end.
 private final class TaskBox: Sendable {
-    /// The task.
     private let task = Mutex<Task<Void, Never>?>(nil)
 
-    /// Holds `running`.
     func set(_ running: Task<Void, Never>) {
         task.withLock { $0 = running }
     }

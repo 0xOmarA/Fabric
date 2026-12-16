@@ -187,7 +187,6 @@ nonisolated package final class ConversationPreferences: Sendable {
         Set(stages.filter { keepsSwitches($0.value) }.keys)
     }
 
-    /// Whether an account at `stage` keeps its conversations' switches.
     private static func keepsSwitches(_ stage: AccountStage) -> Bool {
         switch stage {
         case .active, .softLoggedOut, .creating, .unknown: true

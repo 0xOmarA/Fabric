@@ -52,7 +52,6 @@ struct VerifyThisMacSheet: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The sheet.
     var body: some View {
         FormSheet(VerifyThisMacCopy.title, size: .standard, close: close) {
             VStack(alignment: .leading, spacing: MethodChoiceRowMetrics.gap) {
@@ -84,9 +83,7 @@ struct VerifyThisMacSheet: View {
 /// One way on in Verify This Mac (3.14.9's choice row): its symbol, its title and the line under it, in a 60 pt row that
 /// a click, or VoiceOver's press, chooses.
 private struct VerifyMethodRow: View {
-    /// The symbol.
     let symbol: SymbolName
-    /// The title.
     let title: String
     /// The line under the title.
     let detail: String
@@ -95,7 +92,6 @@ private struct VerifyMethodRow: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The row.
     var body: some View {
         HStack(spacing: MethodChoiceRowMetrics.gap) {
             glyph(symbol, size: MethodChoiceRowMetrics.symbolSize, role: .bodyText).frame(width: MethodChoiceRowMetrics.symbolColumn)

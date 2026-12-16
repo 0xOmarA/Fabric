@@ -21,7 +21,6 @@ package import FabricSync
 /// let context = TimelineContext(..., pagination: pagination, events: events, ...)
 /// ```
 package struct LeaseEventLoading: EventFetching {
-    /// The account.
     private let account: AccountKey
     /// The ownership coordinator, for the lease.
     private let coordinator: OwnershipCoordinator

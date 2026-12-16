@@ -12,7 +12,6 @@ import Testing
 /// the classes the catalog offers in the chosen scope.
 @Suite(.scratchDirectory)
 struct CatalogSummaryRecordTests {
-    /// A summary of `tools` by the build `build`.
     private static func summary(_ tools: [CatalogSummaryTool], build: UInt8 = 1, digest: UInt8 = 1) -> CatalogSummary {
         CatalogSummary(digest: CatalogDigest(bytes: Array(repeating: digest, count: 32))!, build: BuildStamp(bytes: [build]), tools: tools)
     }

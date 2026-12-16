@@ -2,15 +2,12 @@ package import AppKit
 
 /// Fits the emoji picker's tabs, search, list, footer and tone chooser as Slack's picker lays them out.
 nonisolated package struct ComposerEmojiFrames {
-    /// The card's size.
     package static let size = CGSize(width: 361, height: 454)
     /// The card's corner radius.
     package static let radius: CGFloat = 6
     /// The tab strip's height.
     package static let stripHeight: CGFloat = 42
-    /// The footer's height.
     package static let footerHeight: CGFloat = 60
-    /// A tab glyph's side.
     package static let tabGlyph: CGFloat = 20
     /// A tab's size; tabs sit side by side from the strip's leading inset, leaving any spare width after the last.
     package static let tabSize = CGSize(width: 34.3, height: 38)
@@ -18,11 +15,9 @@ nonisolated package struct ComposerEmojiFrames {
     package static let tabGlyphInset = CGPoint(x: 5.8, y: 4)
     /// The first tab's inset from the card's leading edge.
     package static let tabsLeading: CGFloat = 8
-    /// The search field's height.
     package static let searchHeight: CGFloat = 36
     /// The search field's corner radius.
     package static let searchRadius: CGFloat = 8
-    /// The search field's text size.
     package static let searchTextSize: CGFloat = 15
     /// The halo's reach outside the search field's focus ring.
     package static let searchHalo: CGFloat = 4
@@ -45,7 +40,6 @@ nonisolated package struct ComposerEmojiFrames {
     package let tabRule: CGRect
     /// The underline under the shown tab.
     package let activeTab: CGRect
-    /// The search field's box.
     package let searchBox: CGRect
     /// The editor inside the search box.
     package let search: CGRect

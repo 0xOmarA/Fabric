@@ -4,7 +4,6 @@ package import FabricCore
 
 /// Supplies Poll Details with account portraits and the system popover's dismissal. The kit owns its list and title.
 package final class PopoverListController: ProgrammaticViewController {
-    /// What the list shows.
     package private(set) var content: PopoverListContent
     /// The status that stands in for the groups.
     private var feedback: AppKitPopoverListView.Feedback?
@@ -152,14 +151,11 @@ package final class PopoverListController: ProgrammaticViewController {
     }
 }
 
-/// What a popover list shows.
 nonisolated package struct PopoverListContent: Equatable {
-    /// The title.
     package let title: String
     /// The groups, top first.
     package let groups: [PopoverListGroup]
 
-    /// A list from its parts.
     package init(title: String, groups: [PopoverListGroup]) {
         self.title = title
         self.groups = groups
@@ -175,7 +171,6 @@ nonisolated package struct PopoverListGroup: Equatable {
     /// Its people, top first.
     package let rows: [PopoverListRow]
 
-    /// A group from its parts.
     package init(title: String, count: Int, rows: [PopoverListRow]) {
         self.title = title
         self.count = count
@@ -194,7 +189,6 @@ nonisolated package struct PopoverListRow: Equatable {
     /// The trailing detail (a time), if any.
     package let detail: String?
 
-    /// A row from its parts.
     package init(user: String, name: String, photo: MxcUri? = nil, detail: String? = nil) {
         self.user = user
         self.name = name

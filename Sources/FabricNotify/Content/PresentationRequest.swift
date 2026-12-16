@@ -25,7 +25,6 @@ package struct PresentationRequest: Sendable, Equatable {
     /// The presenter's relevance hint (PN 1.8.6): highlight 1.0, two-member room 0.8, other 0.5, summary 0.3.
     package let relevance: NotificationRelevanceScore
 
-    /// A request from its parts.
     package init(
         identifier: NotificationIdentifier, group: NotificationGroup, category: NotificationCategory, text: NotificationText,
         sound: NotificationSound, interruption: Interruption, destination: NotificationDestination, relevance: NotificationRelevanceScore
@@ -65,14 +64,12 @@ package struct PresentationRequest: Sendable, Equatable {
 /// How notifications of one account and room (and thread) group in Notification Center (PN 1.8.6:
 /// `threadIdentifier` `fab1.<AccountKey>.g.<room>[.<thread root>]`).
 package struct NotificationGroup: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// The room, absent for alerts that name no room.
     package let room: RoomNid?
     /// The thread root, for notifications of a thread.
     package let threadRoot: EventNid?
 
-    /// A group from its parts.
     package init(account: AccountKey, room: RoomNid?, threadRoot: EventNid?) {
         self.account = account
         self.room = room
@@ -132,7 +129,6 @@ package enum NotificationCategory: String, Sendable, Equatable, CaseIterable {
 
 /// The sound a notification plays.
 package enum NotificationSound: String, Sendable, Equatable, CaseIterable {
-    /// None.
     case none
     /// The system default sound.
     case standard
@@ -159,7 +155,6 @@ package enum NotificationRelevanceScore: String, Sendable, Equatable, CaseIterab
     /// A summary: 0.3.
     case summary
 
-    /// The `relevanceScore` value.
     package var score: Double {
         switch self {
         case .highlight: 1.0
@@ -173,14 +168,12 @@ package enum NotificationRelevanceScore: String, Sendable, Equatable, CaseIterab
 /// Where a click on a notification goes; resolved to store nids only, so the `ActivationURL` the reconciler
 /// builds carries no Matrix identifier (PN 1.8.7).
 package struct NotificationDestination: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// What opens.
     package let target: DestinationTarget
     /// The store that posted the notification, carried when opening a message from macOS.
     package let storeTag: StoreTag?
 
-    /// A destination from its parts.
     package init(account: AccountKey, target: DestinationTarget, storeTag: StoreTag? = nil) {
         self.account = account
         self.target = target

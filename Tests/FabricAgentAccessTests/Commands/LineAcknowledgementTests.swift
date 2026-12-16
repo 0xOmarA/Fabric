@@ -85,10 +85,8 @@ private final class RecordingConnection: MCPConnection {
     let sent: AsyncStream<AgentFrame>
     /// Producer of `sent`.
     private let output: AsyncStream<AgentFrame>.Continuation
-    /// The trace.
     private let trace: StepTrace
 
-    /// A connection recording into `trace`.
     init(trace: StepTrace) {
         self.trace = trace
         (frames, input) = AsyncStream.makeStream(of: BridgeFrame.self)
@@ -181,7 +179,6 @@ private final class PlanGate: Sendable {
 
 /// The state of a `PlanGate`.
 private struct GateState {
-    /// Whether the gate is open.
     var open = false
     /// The plans waiting.
     var waiters: [CheckedContinuation<Void, Never>] = []
@@ -191,9 +188,7 @@ private struct GateState {
 private enum GatedProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:), .account(\.account))
     }
 

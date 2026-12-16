@@ -92,9 +92,7 @@ struct PushTwinGolden {
 struct PushTwinSubject {
     /// What the event exercises.
     let label: String
-    /// Its room.
     let room: RoomId
-    /// Its sender.
     let sender: UserId
     /// The event as tuwunel served it.
     let event: JSONView
@@ -130,20 +128,17 @@ struct TwinComparison {
     let label: String
     /// Fabric's effect (`nil` when undetermined, which a complete context never gives).
     let fabric: TwinEffect?
-    /// tuwunel's effect.
     let tuwunel: TwinEffect
 }
 
 /// The effect of a decision that tuwunel's notification list can show: notify or not, highlight and sound.
 struct TwinEffect: Sendable, Equatable, CustomStringConvertible {
-    /// Whether the event notifies.
     let notifies: Bool
     /// Whether it highlights (only meaningful when it notifies).
     let highlights: Bool
     /// The sound tweak's name, if any.
     let sound: String?
 
-    /// The silent effect.
     static let silent = TwinEffect(notifies: false, highlights: false, sound: nil)
 
     /// The effect of Fabric's decision; an undetermined decision is not an effect tuwunel can show.
@@ -165,7 +160,6 @@ struct TwinEffect: Sendable, Equatable, CustomStringConvertible {
         self.sound = sound
     }
 
-    /// The tweak's sound name.
     private static func name(of sound: SoundTweak) -> String? {
         switch sound {
         case .none: nil

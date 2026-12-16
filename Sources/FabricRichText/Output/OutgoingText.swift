@@ -74,7 +74,6 @@ package struct OutgoingText: Sendable, Hashable {
             mentions: MentionsContent(userIds: others.isEmpty ? nil : others, room: mentions.room, extensions: mentions.extensions))
     }
 
-    /// A text from its parts.
     private init(body: String, format: OutgoingFormat, mentions: MentionsContent) {
         self.body = body
         self.format = format

@@ -18,7 +18,6 @@ package final class SentMessagesModel: Observable {
     /// The messages a page grows by.
     package static let pageRows = 50
 
-    /// The live query.
     private let query: LiveQuery<SentMessagesDefinition>
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
@@ -98,7 +97,6 @@ package final class SentMessagesModel: Observable {
 package enum SentMessagesContent {
     /// The first read has not finished.
     case loading
-    /// The messages.
     case loaded(SentMessagesOutput)
     /// The first read failed.
     case failed(StoreFailure)
@@ -128,7 +126,6 @@ nonisolated package struct SentMessagesPage: Sendable {
 
 /// One message with what the snapshot holds of it and its conversation.
 nonisolated struct SentMessageRead: Sendable {
-    /// The message.
     let event: EventId
     /// Its conversation.
     let room: RoomId
@@ -154,7 +151,6 @@ nonisolated package struct SentMessagesOutput: Sendable {
 
 /// One sent message as the Sent tab shows it.
 nonisolated package struct SentMessage: Sendable, Identifiable, Equatable {
-    /// The message.
     package let id: EventId
     /// Its conversation.
     package let room: RoomId
@@ -171,7 +167,6 @@ nonisolated package struct SentMessage: Sendable, Identifiable, Equatable {
     /// The message as a timeline row shows it.
     package let event: ReferencedEvent
 
-    /// A message from its parts.
     package init(
         id: EventId, room: RoomId, root: EventId?, time: ServerInstant, timeText: String, day: DayStamp?, destination: ConversationDestination,
         event: ReferencedEvent
@@ -211,7 +206,6 @@ nonisolated package struct SentDay: Sendable, Equatable {
 /// The conversation a draft or a sent message is for, as its row names and draws it: a person's name and picture for a
 /// one-to-one conversation, the room's name with its hash or padlock otherwise.
 nonisolated package struct ConversationDestination: Sendable, Equatable {
-    /// The conversation.
     package let room: RoomId
     /// Its name as the row says it.
     package let title: RoomTitle
@@ -222,7 +216,6 @@ nonisolated package struct ConversationDestination: Sendable, Equatable {
     /// That person's picture.
     package let personAvatar: MxcUri?
 
-    /// A destination from its parts.
     package init(room: RoomId, title: RoomTitle, mark: ConversationMark, person: UserId?, personAvatar: MxcUri?) {
         self.room = room
         self.title = title
@@ -352,9 +345,7 @@ nonisolated private let sentMessagesQuery: some HotQuery<FabricStore.Parameters<
 
 /// One message of the sent query.
 nonisolated struct SentMessageRow: SQLRowDecodable, Sendable {
-    /// The message.
     let event: EventId
-    /// Its room.
     let room: RoomId
     /// Its server time in milliseconds.
     let time: Int64

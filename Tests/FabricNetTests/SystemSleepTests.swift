@@ -112,7 +112,6 @@ private enum SleepEnding: Equatable {
 
 /// Holds a task until the test opens it.
 private actor SleepGate {
-    /// Whether it is open.
     private var isOpen = false
     /// The task waiting.
     private var waiter: CheckedContinuation<Void, Never>?
@@ -125,7 +124,6 @@ private actor SleepGate {
         await withCheckedContinuation { waiter = $0 }
     }
 
-    /// Opens the gate.
     func open() {
         isOpen = true
         waiter?.resume()

@@ -42,7 +42,6 @@ open class SetupFormLabel: NSTextField {
         cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width.rounded(.up) ?? 0
     }
 
-    /// The label's height at `width`.
     package func height(forColumnWidth width: CGFloat) -> CGFloat {
         cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height.rounded(.up) ?? 0
     }

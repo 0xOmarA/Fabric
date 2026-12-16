@@ -9,7 +9,6 @@ package struct JSONView: Sendable {
     /// The tape index of the value.
     let index: Int
 
-    /// The tape entry of the value.
     private var entry: TapeEntry { document.tape[index] }
 
     /// The JSON type of the value.
@@ -74,7 +73,6 @@ package struct JSONView: Sendable {
         try number().int64()
     }
 
-    /// Whether the value is `null`.
     package var isNull: Bool { entry.kind == .null }
 
     /// Members or elements of a container; 0 for scalars.
@@ -252,11 +250,8 @@ package enum JSONKind: Sendable, Hashable {
     case null
     /// `true` or `false`.
     case boolean
-    /// A number.
     case number
-    /// A string.
     case string
-    /// An array.
     case array
     /// An object.
     case object

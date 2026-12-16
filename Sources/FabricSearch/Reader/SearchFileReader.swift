@@ -481,7 +481,6 @@ private struct KeySpan {
         KeySpan(lowest: max(lowest, key.rawValue + 1), highest: highest)
     }
 
-    /// A probe of `plan` over the span.
     func probe(_ plan: MatchPlan, mentions: (any SearchMentionMatching)?, newestFirst: Bool, limit: Int) -> MatchProbe {
         MatchProbe(
             plan: plan, lowest: SearchDocKey(rawValue: lowest), highest: SearchDocKey(rawValue: highest), newestFirst: newestFirst,

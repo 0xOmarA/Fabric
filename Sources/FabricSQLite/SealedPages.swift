@@ -150,17 +150,13 @@ package enum SealedPageRegistrationError: Error, Sendable, Equatable {
 
 /// The fixed layout of a sealed file (DC 2.8.1).
 enum SealedLayout {
-    /// The page size.
     static let pageSize = 4096
     /// The bytes every page reserves at its end: the nonce and the tag.
     static let reserve = 28
-    /// The sealed body of a page.
     static let body = pageSize - reserve
-    /// The nonce's size.
     static let nonceSize = 12
     /// Where a page's nonce lies.
     static let nonce = body ..< body + nonceSize
-    /// The WAL file's header.
     static let walHeader = 32
     /// A WAL frame's header.
     static let frameHeader = 24
@@ -190,7 +186,6 @@ enum SealedRole: UInt8, Sendable {
 
 /// AES-256-GCM over one page with its associated data (DC 2.8.2, 2.8.5), and the checksum mask (2.8.6).
 struct PageCipher {
-    /// The key.
     let key: PageKey
 
     /// The associated data: `"fabric.search-pages.v1" ‖ generation ‖ role ‖ page number`.
@@ -258,7 +253,6 @@ struct PageCipher {
 
 /// A read of the file below the layer: `count` bytes, zero-filled past its end, and SQLite's code.
 struct BaseRead {
-    /// The bytes.
     var bytes: [UInt8]
     /// `SQLITE_OK`, `SQLITE_IOERR_SHORT_READ` or another I/O error.
     let code: Int32
@@ -300,9 +294,7 @@ enum SealedCode {
 
 /// What a file is on disk, from `lstat`: the identity checks of DC 2.8.6 (finding 1).
 struct FileIdentity: Equatable {
-    /// The device.
     let device: Int
-    /// The inode.
     let inode: Int
     /// Hard links to it.
     let links: Int
@@ -386,13 +378,11 @@ struct PendingFrame: Sendable {
 package final class SealedFile: Sendable {
     /// The resolved path SQLite opens it by.
     let path: String
-    /// The key.
     let key: PageKey
     /// The sealed writes under this key before this registration's own (the owner's stored count, raised by a later
     /// registration under the same key that brings a higher one, never lowered; DC 2.8.4). Read and changed only under
     /// `counters`' lock.
     private let floor: Mutex<UInt64>
-    /// The budget.
     let budget: SealedWriteBudget
     /// The work since registration.
     private let counters: Mutex<SealedPageWork>
@@ -465,7 +455,6 @@ package final class SealedFile: Sendable {
         count { $0.journalsDeleted += 1 }
     }
 
-    /// Counts a refused open that named this file.
     func countRefusedOpen() {
         count { $0.refusedOpens += 1 }
     }

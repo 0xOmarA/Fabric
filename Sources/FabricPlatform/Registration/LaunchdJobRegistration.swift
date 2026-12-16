@@ -92,7 +92,6 @@ package struct LaunchdJobRegistration: AgentRegistration {
     /// import), so the agent's message search is the engine of the app that registered it.
     package static let searchEngineVariable = "FABRIC_SUITE_SEARCH_ENGINE"
 
-    /// The job's label.
     package let label: String
     /// The job's plist, in the data root.
     package let plist: URL

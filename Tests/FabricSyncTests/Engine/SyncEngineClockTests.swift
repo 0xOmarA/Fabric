@@ -96,7 +96,6 @@ struct SyncEngineClockTests {
 
 /// The instants a context source was asked for, in order.
 private final class InstantLog: Sendable {
-    /// The instants.
     private let log = Mutex<[ContinuousClock.Instant]>([])
 
     /// Records an instant.

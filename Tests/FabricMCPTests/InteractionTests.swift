@@ -165,7 +165,6 @@ enum SchemaTS {
     /// The repository root.
     static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    /// The members of `name` in `revision`.
     static func members(of name: String, revision: String) throws -> Members {
         let path = root.appending(path: ".tools/mcp-spec/\(revision)/schema.ts")
         guard let text = try? String(contentsOf: path, encoding: .utf8) else {

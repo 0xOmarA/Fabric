@@ -138,7 +138,6 @@ extension SchemaModuleSet: Hashable {
 
 /// One row of a file's `schema_module` catalog.
 package struct SchemaModuleRecord: Sendable, Equatable {
-    /// The module.
     package let module: SchemaModuleID
     /// Its version in the file.
     package let version: SchemaVersion
@@ -215,7 +214,6 @@ enum SchemaWorkOutcome: Sendable, Equatable {
 
 /// The `schema_module` catalog every Fabric database carries (backbone 3.2, 3.8).
 enum SchemaCatalog {
-    /// The catalog table.
     static let creation = """
         CREATE TABLE IF NOT EXISTS schema_module (
           module            TEXT    PRIMARY KEY,
@@ -284,7 +282,6 @@ private struct ModuleFloors {
     let writer: BuildFloor
 }
 
-/// Reads the catalog.
 private enum CatalogQuery: StoreQuery {
     /// Every row.
     case all
@@ -294,7 +291,6 @@ private enum CatalogQuery: StoreQuery {
     /// One catalog row.
     typealias Row = SchemaModuleRecord
 
-    /// The SQL.
     var sql: StaticString {
         "SELECT module, version, min_reader_build, min_writer_build FROM schema_module ORDER BY module"
     }
@@ -313,7 +309,6 @@ private enum CatalogStatement: StoreStatement {
     /// Module, version, reader floor and writer floor.
     typealias Bindings = Parameters<String, Int64, Int64, Int64>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:
@@ -323,7 +318,6 @@ private enum CatalogStatement: StoreStatement {
         }
     }
 
-    /// The catalog.
     var module: SchemaModuleID { .catalog }
 }
 

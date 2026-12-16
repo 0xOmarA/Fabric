@@ -32,9 +32,7 @@ protocol ErasedIntentKind: Sendable {
     func editability(atStep step: String) -> Editability?
     /// Decodes the kind's payload at a stored version.
     func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> ErasedPayload
-    /// The payload's lane.
     func lane(of payload: ErasedPayload) throws(StoreFailure) -> Lane
-    /// Runs a local step.
     func runLocal(_ step: String, _ payload: ErasedPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepTransition
     /// Performs a remote step's request.
@@ -110,7 +108,6 @@ enum StepTransition: Sendable {
 
 /// A step's payload as the row stores it: its JSON and the version it asks to be written at.
 struct WrittenPayload: Sendable {
-    /// The payload's JSON.
     let json: JSONValue
     /// The version the payload names (`IntentPayload.writtenPayloadVersion`); nil writes the kind's current.
     let version: Int64?
@@ -124,7 +121,6 @@ struct WrittenPayload: Sendable {
 
 /// The type-erasing box of one kind.
 struct KindBox<Kind: IntentKind>: ErasedIntentKind {
-    /// The kind.
     let kind: Kind
 
     /// `Kind.id`.
@@ -179,12 +175,10 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         ErasedPayload(value: try Kind.decodePayload(json, version: version))
     }
 
-    /// The kind's lane for the payload.
     func lane(of payload: ErasedPayload) throws(StoreFailure) -> Lane {
         kind.lane(for: try typed(payload))
     }
 
-    /// The kind's local step.
     func runLocal(_ step: String, _ payload: ErasedPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepTransition
     {
@@ -192,7 +186,6 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         return transition(result)
     }
 
-    /// The kind's remote step.
     func runRemote(_ step: String, _ payload: ErasedPayload, trace: TraceID) async -> RemoteOutcome {
         let known: Kind.Step
         let typedPayload: Kind.Payload
@@ -241,7 +234,6 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         }
     }
 
-    /// The kind's observation check.
     func isObserved(_ step: String, _ payload: ErasedPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
@@ -264,7 +256,6 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         return kind.watchedChanges(for: known, typedPayload)
     }
 
-    /// The kind's start order.
     func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
         try kind.startOrder(in: snapshot)
     }

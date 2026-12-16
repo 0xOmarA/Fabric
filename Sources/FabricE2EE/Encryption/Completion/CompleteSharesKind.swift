@@ -21,10 +21,6 @@ internal import os
 /// share, and a channel it opens wakes a completion (`OwedShareWake`); a later send also claims them after the hour
 /// (EI 1.15). The step never creates or rotates a session; a recipient that no longer qualifies marks the session
 /// retiring, as any trigger does (EI 1.19).
-///
-/// ```swift
-/// try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
-/// ```
 package struct CompleteSharesKind: IndependentIntentKind {
     /// `e2ee.completeShares`.
     package static let id = IntentKindID("e2ee.completeShares")
@@ -113,14 +109,10 @@ package struct CompletedShares: Sendable, Equatable {
 /// JSON form `{"room": id, "session": id, "purpose": {"kind": "room"}}` or with
 /// `{"kind": "verification", "peer": id}`.
 package struct CompleteSharesPayload: IntentPayload {
-    /// The room.
     package let room: RoomId
-    /// The session.
     package let session: FabricCore.MegolmSessionId
-    /// The purpose.
     package let purpose: SendPurpose
 
-    /// A payload from its parts.
     package init(room: RoomId, session: FabricCore.MegolmSessionId, purpose: SendPurpose) {
         self.room = room
         self.session = session
@@ -154,7 +146,6 @@ package struct CompleteSharesPayload: IntentPayload {
 struct ShareCompletion {
     /// The facts, policy, clocks and wait registry.
     let context: EncryptionContext
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// Shares the late keys of `session` in `room`: the room's active session, then every replaced session of the room
@@ -272,6 +263,5 @@ struct ShareCompletion {
 private struct OwedDevice: Hashable {
     /// The owner.
     let user: UserNid
-    /// The device.
     let device: DeviceId
 }

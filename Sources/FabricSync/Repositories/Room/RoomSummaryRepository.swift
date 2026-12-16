@@ -10,9 +10,7 @@ package import FabricStore
 /// if case .summarised(let record) = try await summary.summary() { ... }
 /// ```
 package struct RoomSummaryRepository: AgentRoomReadable {
-    /// The room.
     package let room: VisibleRoom
-    /// The account's readers.
     private let readers: ReaderPool
 
     /// The summary of `room` over `scope`'s readers.
@@ -21,13 +19,11 @@ package struct RoomSummaryRepository: AgentRoomReadable {
         readers = scope.readers
     }
 
-    /// The room's summary record.
     package func summary() async throws(StoreFailure) -> RoomSummaryLookup {
         let room = room.id
         return try await readers.read { snapshot throws(StoreFailure) in try RoomSummaryRead.summary(of: room, in: snapshot) }.value
     }
 
-    /// The name the room shows for `user`.
     package func memberName(of user: UserId) async throws(StoreFailure) -> MemberNameLookup {
         let room = room.id
         return try await readers.read { snapshot throws(StoreFailure) in try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) }.value

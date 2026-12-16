@@ -17,7 +17,6 @@ import Synchronization
 /// `settle()` returns only once it reached a wait; the bound of a waiting preparation is a sleep on the device's manual
 /// continuous clock, which only the test moves.
 struct SendDriver: Sendable {
-    /// The device.
     let device: EncryptionDevice
     /// The running engine.
     let engine: IntentEngine
@@ -166,7 +165,6 @@ struct SendDriver: Sendable {
 
 /// The waits a driver's preparations answered, in order.
 final class ShareWaitLog: Sendable {
-    /// The entries.
     private let entries = Mutex<[ShareWaitEntry]>([])
 
     /// An empty log.
@@ -215,7 +213,6 @@ enum SendResult: Sendable {
 enum PreparedSend: Sendable {
     /// Ready, with every dependency succeeded.
     case ready(session: OutboundSessionRef, outcome: PolicyOutcome)
-    /// Blocked by the policy.
     case blocked(PolicyBlock)
     /// The decision no longer encrypts.
     case notEncrypted(EncryptionDecision)
@@ -223,7 +220,6 @@ enum PreparedSend: Sendable {
 
 /// What one encrypt-and-send did.
 enum TransmitResult: Sendable {
-    /// Sent.
     case sent(SentEvent)
     /// The prepared session was replaced; nothing was sent.
     case sessionReplaced
@@ -231,7 +227,6 @@ enum TransmitResult: Sendable {
 
 /// One encrypted event that went out.
 struct SentEvent: Sendable {
-    /// Its event ID.
     let event: EventId
     /// Its ciphertext.
     let encrypted: EncryptedContent
@@ -271,16 +266,11 @@ struct RoomEventPut: SpecEndpoint, Equatable {
     static let rateClass = RateClass.send
     /// `/_matrix/client/v3`.
     static let base = APIBase.clientV3
-    /// The spec's path.
     static let pathTemplate = "/rooms/{roomId}/send/{eventType}/{txnId}"
 
-    /// The room.
     let room: RoomId
-    /// The event type.
     let eventType: EventType
-    /// The transaction ID.
     let transaction: TransactionId
-    /// The content.
     let content: JSONValue
 
     /// `/rooms/{roomId}/send/{eventType}/{txnId}`.

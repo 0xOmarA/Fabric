@@ -9,7 +9,6 @@ import Testing
 /// presented as a silent "Call from" in the messages lane with no ring; an account offered calls is rung as before.
 @Suite(.scratchDirectory)
 struct RingOfferTests {
-    /// The caller.
     static let caller = try! UserId("@caller:example.org")
     /// A direct room.
     static let room = try! RoomId("!dm:example.org")
@@ -49,9 +48,7 @@ struct RingOfferCase: Sendable, CustomTestStringConvertible {
     let rings: Bool
     /// The presented notification's category.
     let category: NotificationCategory
-    /// Its lane.
     let lane: PresentLane
-    /// Its sound.
     let sound: NotificationSound
 
     /// The case, for the test's name.

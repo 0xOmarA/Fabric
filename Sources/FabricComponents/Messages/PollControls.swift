@@ -6,7 +6,6 @@ package enum PollControlKey: Equatable {
     case next
     /// Shift-Tab.
     case previous
-    /// Escape.
     case escape
 }
 
@@ -286,9 +285,7 @@ nonisolated package struct PollOptionControl: Equatable {
         case display
     }
 
-    /// The answer's ID.
     package let answer: String
-    /// The row's frame.
     package let frame: NSRect
     /// The answer's words.
     package let label: String

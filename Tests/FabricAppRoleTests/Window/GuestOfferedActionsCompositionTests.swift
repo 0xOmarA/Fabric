@@ -163,7 +163,6 @@ struct WindowGuestEffect: Sendable {
 enum WindowGuestScene {
     /// The owner's key upload, whose answer is the first to carry the homeserver's clock.
     static let keyUpload = "/_matrix/client/v3/keys/upload"
-    /// The verification request's to-device path.
     static let verificationRequestPath = "/_matrix/client/v3/sendToDevice/m.key.verification.request/"
 
     /// The window of a guest for `action`, owned.

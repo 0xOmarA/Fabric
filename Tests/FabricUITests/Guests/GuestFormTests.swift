@@ -15,7 +15,6 @@ import Testing
 struct GuestFormTests {
     /// A room of the scenarios.
     nonisolated private static let room = try! RoomId("!lobby:example.org")
-    /// Settings of a room that lets guests in.
     nonisolated private static let open = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .publicRoom, history: .shared, encrypted: false, guests: .allowed)
     /// The same settings keeping guests out.
     nonisolated private static let closed = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .publicRoom, history: .shared, encrypted: false, guests: .notAllowed)

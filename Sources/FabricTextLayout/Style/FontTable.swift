@@ -65,9 +65,7 @@ final class FontTable: Sendable {
 
 /// A font of the table: a face and a size.
 enum FontTableKey: Hashable, Sendable {
-    /// A Lato face at a size.
     case lato(LatoFace, size: CGFloat)
-    /// Lato of a weight with tabular digits at a size.
     case tabularDigits(LatoWeight, size: CGFloat)
     /// The code face at a size.
     case monospaced(size: CGFloat)

@@ -11,7 +11,6 @@ package enum EmojiClassifier {
     /// The most clusters an emoji-only message may have: Slack still shows 23 emoji at display size.
     package static let maximumCount = 23
 
-    /// The classification of a document.
     package static func classify(_ document: RichDocument) -> EmojiClassification {
         guard document.blocks.count == 1, case .paragraph(let inlines) = document.blocks.first else {
             return .mixed
@@ -35,7 +34,6 @@ package enum EmojiClassifier {
         return classification(of: imagesAndPrecedingEmoji + trailing)
     }
 
-    /// The classification of a text.
     package static func classify(text: String) -> EmojiClassification {
         emojiCount(in: text).map(classification(of:)) ?? .mixed
     }

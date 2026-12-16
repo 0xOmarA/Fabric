@@ -17,7 +17,6 @@ enum FixtureConfirm: CommandTool {
         /// A snake_case label for what is confirmed, part of the argument digest.
         let question: OperationCode
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:question:), .account(\.account),
             Field("question", \.question, doc: "A snake_case label for what the user confirms."))
@@ -28,7 +27,6 @@ enum FixtureConfirm: CommandTool {
         /// Always true: an unconfirmed call submits nothing.
         let confirmed: Bool
 
-        /// The shape.
         static let shape = ObjectShape(Outcome.init(confirmed:), Field("confirmed", \.confirmed, doc: "True: the user confirmed."))
     }
 
@@ -37,12 +35,10 @@ enum FixtureConfirm: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_confirm"
-    /// The title.
     static let title: StaticString = "Fixture Confirm"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: asks the user to confirm, then starts a fixture run of one step; check it later with get_operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// The run acts in `converse`.
     static let actionClass = ActionClass.converse

@@ -31,7 +31,6 @@ package struct PresenterAgentAccessNotices: AgentAccessNotices {
 
     /// The notification center.
     private let presenter: any NotificationPresenter
-    /// The renderer of the notices' texts.
     private let renderer: NotificationTextRenderer
     /// Each account's notification privacy level, read when a notice of the account is posted.
     private let privacy: @Sendable (AccountKey) async -> NotificationPrivacy

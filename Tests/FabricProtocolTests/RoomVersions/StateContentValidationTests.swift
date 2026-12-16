@@ -74,7 +74,6 @@ struct StateContentValidationTests {
 
 /// A state type, its content, the room version and the expected validity.
 struct ValidityCase: Sendable, CustomTestStringConvertible {
-    /// The event type.
     let type: String
     /// The content JSON.
     let content: String

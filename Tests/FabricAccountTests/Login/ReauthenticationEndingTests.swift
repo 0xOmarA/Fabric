@@ -462,7 +462,6 @@ enum ReloginWay: CaseIterable, Sendable, CustomTestStringConvertible {
 
 /// The steps an observer heard, in order.
 private final class HeardSteps: SignInFinishObserver {
-    /// The steps.
     private let heard = Mutex<[SignInFinishStep]>([])
 
     /// The steps so far.

@@ -49,7 +49,6 @@ extension EngineFixture {
 
 /// A message nio sent in a Megolm session whose key it kept from one device.
 struct WithheldMessage: Sendable, Equatable {
-    /// The event.
     let event: EventId
     /// The Megolm session's ID.
     let session: String

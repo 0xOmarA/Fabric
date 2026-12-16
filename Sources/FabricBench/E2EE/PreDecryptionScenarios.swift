@@ -24,7 +24,6 @@ package struct MegolmDecrypt500Events: BenchScenario {
 
     /// Rooms of the batch.
     static let rooms = 50
-    /// Events per room.
     static let eventsPerRoom = 10
 
     /// The scenario with its budget.
@@ -125,7 +124,6 @@ package struct ColdStartZeroDecryptions: BenchScenario {
 
     /// Sessions of the room.
     static let sessions = 50
-    /// Events per session.
     static let eventsPerSession = 100
     /// Events the first launch decrypts per transaction.
     static let chunk = 500
@@ -227,27 +225,21 @@ package struct ColdStartZeroDecryptions: BenchScenario {
 
 /// One room's stored encrypted events.
 struct BenchRoom: Sendable {
-    /// The room.
     let id: RoomId
-    /// Its events.
     let refs: [EncryptedEventRef]
 }
 
 /// What `MegolmDecrypt500Events` prepares.
 private struct PreDecryptionFixture: Sendable {
-    /// The store.
     let store: DecryptionBenchStore
     /// The service every run pre-decrypts with, as one running app does.
     let decryption: DecryptionService
-    /// The rooms.
     let rooms: [BenchRoom]
 }
 
 /// What `ColdStartZeroDecryptions` prepares.
 private struct ColdStartFixture: Sendable {
-    /// The store.
     let store: DecryptionBenchStore
-    /// The room.
     let room: RoomId
     /// The decrypted events.
     let refs: [EncryptedEventRef]

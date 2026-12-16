@@ -8,7 +8,6 @@ internal import FabricStore
 /// reads its candidates and these facts in one statement per room rather than the stored event of each candidate,
 /// whose bytes it never needs (BB-A22's 200 ms transaction budget).
 struct ReducibleCandidateRow: Sendable, SQLRowDecodable {
-    /// The candidate.
     let candidate: CandidateRow
     /// Its event's facts, for a timeline candidate whose event is stored; `nil` for an invite.
     let event: ReducibleEventFacts?
@@ -26,7 +25,6 @@ struct ReducibleCandidateRow: Sendable, SQLRowDecodable {
 
 /// What the reductions read of a candidate's event.
 struct ReducibleEventFacts: Sendable, Equatable {
-    /// The sender.
     let sender: UserNid
     /// Whether it was redacted.
     let redaction: RedactionState

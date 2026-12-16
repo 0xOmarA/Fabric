@@ -29,7 +29,6 @@ package import FabricWork
 /// }
 /// ```
 package struct HeldVerifications: Sendable {
-    /// This device.
     private let own: OwnDevice
     /// Creates the upload intents.
     private let creator: IntentCreator
@@ -130,7 +129,6 @@ package struct HeldPin: Sendable, Hashable {
     /// Our user-signing public key the signature is made with.
     package let signer: Ed25519PublicKey
 
-    /// A pin from its parts.
     package init(user: UserId, masterKey: Ed25519PublicKey, signer: Ed25519PublicKey) {
         self.user = user
         self.masterKey = masterKey

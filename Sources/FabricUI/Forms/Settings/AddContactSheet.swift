@@ -8,7 +8,6 @@ internal import SwiftUI
 /// The email and phone card's "Add Email or Phone Number" pull-down (3.24.2): Slack's bordered button with a chevron,
 /// offering Add Email Address… and Add Phone Number…, each opening the add sheet.
 struct AddContactMenu: View {
-    /// The form.
     let model: AccountFormModel
 
     /// The pull-down.
@@ -28,7 +27,6 @@ struct AddContactMenu: View {
 /// followed by Continue; Resend asks again in the same session. Each page's inline error line says what the last step
 /// met.
 struct AddContactSheet: View {
-    /// The form.
     let model: AccountFormModel
     /// The account's server, which the confirmation pages name.
     let server: String
@@ -41,7 +39,6 @@ struct AddContactSheet: View {
     /// The typed code.
     @State private var code = ""
 
-    /// The sheet.
     var body: some View {
         let state = model.contactSheet ?? .entering(.email, problem: nil)
         FormSheet(title(state), size: .compact, leading: resendButton(state), close: { model.perform(.closeContactSheet) },
@@ -79,7 +76,6 @@ struct AddContactSheet: View {
         }
     }
 
-    /// The title of `state`'s page.
     private func title(_ state: ContactSheetState) -> String {
         switch state {
         case .confirming(.email, _, _), .resending(.email, _, via: .link), .finishing(.email, _, via: .link): AccountFormCopy.checkEmail
@@ -231,7 +227,6 @@ struct AddContactSheet: View {
         }
     }
 
-    /// Cancel.
     private var cancel: some View {
         Button(AccountFormCopy.cancel) { model.perform(.closeContactSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
             .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)

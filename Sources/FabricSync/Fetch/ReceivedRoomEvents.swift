@@ -77,9 +77,7 @@ package enum WireOrder: Sendable, Hashable {
 
 /// The running result of sorting a response.
 private struct KeptEvents {
-    /// The kept events.
     var events: [BatchEvent] = []
-    /// Their envelopes.
     var envelopes: [TimelineEvent] = []
     /// The IDs kept so far.
     var seen: Set<EventId> = []

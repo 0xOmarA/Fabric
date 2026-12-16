@@ -15,10 +15,6 @@ nonisolated package enum AppActivity: Sendable, Equatable {
 /// mirror (DESIGN.md 3.25.3) while the app is frontmost, also while another call is in progress, and not at all
 /// when the app is not frontmost, where the system notification is the whole presentation (PN 1.9). Keeping the
 /// decision here means the coordinator only applies a plan, and the rules are checked without any window.
-///
-/// ```swift
-/// let plan = CallSurfacePlan(sessions: facts, retained: kept, hidden: closed, app: .active)
-/// ```
 nonisolated package struct CallSurfacePlan: Sendable, Equatable {
     /// The rooms whose call window is shown, in room order.
     package let windows: [RoomId]

@@ -74,7 +74,6 @@ struct RelationsRoomModel: Sendable, Equatable {
             summaries: summaries)
     }
 
-    /// The rows stored for `room`.
     static func stored<Store: RelationsReading & ~Copyable>(room: RoomNid, in store: borrowing Store)
         throws(StoreFailure) -> RelationsRoomModel
     {
@@ -140,7 +139,6 @@ private struct RoomRelationInputs {
 }
 
 extension OutgoingContribution {
-    /// The target of an outgoing reaction.
     var reactionTarget: EventNid? {
         switch self {
         case .reaction(let reaction): reaction.target

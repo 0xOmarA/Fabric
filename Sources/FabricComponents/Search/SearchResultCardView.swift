@@ -38,7 +38,6 @@ open class SearchResultCardView: FlippedProgrammaticView {
         let dateTrailing: CGFloat
         /// The space between the end of the message's text and the pills.
         let pillsTop: CGFloat
-        /// The pills' height.
         let pillsHeight: CGFloat
         /// The space under the message's text, the pills or Show more.
         let bottom: CGFloat
@@ -120,7 +119,6 @@ open class SearchResultCardView: FlippedProgrammaticView {
     private let lead = NSTextField(labelWithString: "")
     /// The message's view, once given.
     package private(set) var message: NSView?
-    /// The message's height.
     private var messageHeight: CGFloat = 0
     /// Where Show more starts: the message text's leading edge.
     private var foldX: CGFloat = 0
@@ -233,7 +231,6 @@ open class SearchResultCardView: FlippedProgrammaticView {
         return CGRect(x: metrics.messageLeading + after.x, y: metrics.messageTop + after.baseline - parts.fold.baselineFromTop, width: size.width, height: size.height)
     }
 
-    /// The bottom of the message's text in the card.
     private var textBottom: CGFloat {
         metrics.messageTop + messageHeight - metrics.messageBottom
     }
@@ -247,7 +244,6 @@ open class SearchResultCardView: FlippedProgrammaticView {
         return bottom + metrics.bottom
     }
 
-    /// The message's frame in the card.
     package var messageFrame: CGRect {
         CGRect(
             x: metrics.messageLeading, y: metrics.messageTop, width: max(bounds.width - metrics.messageLeading - metrics.messageTrailing, 0),

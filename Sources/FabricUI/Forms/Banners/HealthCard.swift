@@ -15,7 +15,6 @@ nonisolated package struct HealthWording: Sendable, Equatable {
     /// The account's user ID ("@you:example.org").
     package let user: String
 
-    /// Wording for `user`.
     package init(user: UserId) {
         server = user.server.rawValue
         self.user = user.rawValue
@@ -33,7 +32,6 @@ nonisolated package struct HealthWording: Sendable, Equatable {
 nonisolated package struct HealthCard: Sendable, Equatable {
     /// What the card stands for: a health fact, or the active server notices by the event shown.
     nonisolated package enum Fact: Sendable, Equatable {
-        /// A health fact.
         case health(HealthBanner)
         /// The newest-ranked active server notice.
         case notice(EventId)
@@ -58,7 +56,6 @@ nonisolated package struct HealthCard: Sendable, Equatable {
     /// Whether the card has a close button.
     package let dismissible: Bool
 
-    /// A card of its parts.
     package init(
         fact: Fact, kind: BannerKind, title: String, body: String, quotes: [String] = [],
         administrator: String? = nil, additionalNotices: String? = nil, buttons: [BannerButton], dismissible: Bool
@@ -196,7 +193,6 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         case details(String)
     }
 
-    /// The glyph.
     package let glyph: Glyph
     /// The sentence.
     package let text: String
@@ -227,7 +223,6 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         return button.title == text
     }
 
-    /// A line of its parts.
     package init(
         glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil,
         dismissal: HealthBanner? = nil, wrapsFullText: Bool = false, pinned: Bool = false, help: String? = nil
@@ -331,7 +326,6 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         HealthLine(glyph: .weather, text: "\(wording.server) is slow to send room details · Fabric will try again later")
     }
 
-    /// The line of the catch-up's progress.
     package static func catchingUp(_ progress: CatchUpProgress) -> HealthLine {
         switch progress {
         case .slowLink: HealthLine(glyph: .waiting, text: "Catching up on a slow connection…")

@@ -247,7 +247,6 @@ final class HeldTurnServer: SingleAttemptRequestSender {
 
 /// Whether a call returned, read by the test while the call may still run.
 final class ReturnFlag: Sendable {
-    /// The flag.
     private let state = Mutex(false)
 
     /// Whether the call returned.
@@ -273,7 +272,6 @@ private struct HeldRequests: Sendable {
 
 /// One URI validation example.
 struct URICase: Sendable, CustomTestStringConvertible {
-    /// The URI text.
     let text: String
     /// What validation yields.
     let outcome: URIOutcome
@@ -292,7 +290,6 @@ enum URIOutcome: Sendable, Equatable {
 
 /// Shared values of the cache tests.
 enum TurnFixture {
-    /// The account.
     static var account: AccountKey {
         guard let key = try? AccountKey("0123456789abcdef0123456789abcdef") else {
             preconditionFailure("the test account key is valid")
@@ -312,7 +309,6 @@ final class ScriptedTurnServer: SingleAttemptRequestSender {
     enum Answer: Sendable {
         /// A 200 with these URIs and this `ttl` in seconds.
         case servers(uris: [String], ttl: Int64)
-        /// A failure.
         case failure(NetworkFailure)
     }
 
@@ -360,10 +356,8 @@ final class ScriptedTurnServer: SingleAttemptRequestSender {
     }
 }
 
-/// The script's state.
 private struct ScriptState: Sendable {
     /// Answers not yet given.
     var answers: [ScriptedTurnServer.Answer]
-    /// Requests made.
     var requests: Int
 }

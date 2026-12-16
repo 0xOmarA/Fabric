@@ -44,7 +44,6 @@ package final class HistoryFetch: Sendable {
     /// The pages in flight on a limited connection.
     package static let limitedInFlightLimit = 1
 
-    /// The pages in flight on a network of `cost`.
     static func pagesInFlight(on cost: NetworkCost) -> Int {
         switch cost {
         case .normal: inFlightLimit
@@ -63,7 +62,6 @@ package final class HistoryFetch: Sendable {
     /// The awake clock of its pace and retries.
     private let clock: OpenedClock
 
-    /// A fetch over `parts`.
     package init(parts: HistoryFetchParts) {
         self.parts = parts
         clock = OpenedClock.continuous(of: parts.time)
@@ -416,7 +414,6 @@ private enum HistoryFetchStart {
 
 /// One page's end: its room and what the controller answered (nil once the lease ended).
 struct HistoryPageOutcome: Sendable {
-    /// The room.
     let room: RoomId
     /// The answer.
     let result: PaginationResult?

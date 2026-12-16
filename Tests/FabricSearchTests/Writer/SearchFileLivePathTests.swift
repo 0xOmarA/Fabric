@@ -12,7 +12,6 @@ import Testing
 /// it, lets the store's transaction write the outbox (`SearchFileStage`) and the drain write the search file.
 @Suite(.scratchDirectory)
 struct SearchFileLivePathTests {
-    /// The room.
     static let room = TestIDs.room("live-path")
 
     /// A message in clear gets its record with its text, conversation, sender and key, its word tokens, and its field

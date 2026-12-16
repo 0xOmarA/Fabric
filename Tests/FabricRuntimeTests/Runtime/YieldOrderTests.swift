@@ -163,7 +163,6 @@ private enum FirstChunk: Sendable, Equatable {
     case runningWhenOpened
 }
 
-/// The state of a `ChunkGate`.
 private struct ChunkGateState {
     /// The chunks that started.
     var chunks = 0

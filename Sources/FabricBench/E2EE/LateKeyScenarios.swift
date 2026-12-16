@@ -161,7 +161,6 @@ package struct FourHundredForwardedKeysDecryptAtMostTwoHundredInline: BenchScena
 
 /// What a late-key scenario prepares.
 private struct LateKeyFixture: Sendable {
-    /// The store.
     let store: DecryptionBenchStore
     /// The service that recorded the waiting events and delivers the keys.
     let decryption: DecryptionService

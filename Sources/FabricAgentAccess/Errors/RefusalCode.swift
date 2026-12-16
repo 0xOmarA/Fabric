@@ -16,7 +16,6 @@ package enum RefusalCode: Sendable, Hashable {
     /// The refusal carried no Matrix code: a body that was not a Matrix error, or an OAuth error.
     case none
 
-    /// The code of `kind`.
     package init(_ kind: MatrixErrorKind) {
         guard let code = kind.specCode else {
             self = .none
@@ -62,7 +61,6 @@ package enum RefusalCode: Sendable, Hashable {
 /// newline, quote, lowercase word or punctuation of a sentence, emitted only in a field whose schema says the server
 /// chose it and it is data.
 package struct ServerErrorCode: SchemaValue, Hashable {
-    /// The code's text.
     package let text: String
 
     /// The schema's description.

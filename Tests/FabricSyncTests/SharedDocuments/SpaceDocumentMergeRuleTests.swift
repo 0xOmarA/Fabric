@@ -7,11 +7,9 @@ import Testing
 /// DC 13.3's space documents merged onto chosen latest copies (W4.2, W12.2; R058, R139): `m.space.child` in the space
 /// and `m.space.parent` in the child, each one document per state key, unknown keys kept and removal writing `{}`.
 struct SpaceDocumentMergeRuleTests {
-    /// The space.
     static let space = try! RoomId("!space:example.org")
     /// The child room.
     static let child = try! RoomId("!child:example.org")
-    /// The servers of a `via`.
     static let via = [try! ServerName("example.org"), try! ServerName("other.org")]
 
     /// The keyed child edit of `patch`.

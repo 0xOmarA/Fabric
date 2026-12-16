@@ -123,7 +123,6 @@ package struct BackupState: Sendable, Equatable {
     static let initial = BackupState(
         version: .neverRead, trust: .notApplicable, generation: BackupGeneration.initial, preference: .unset)
 
-    /// A state from its parts.
     package init(
         version: BackupVersionKnowledge, trust: BackupTrustCode, generation: BackupGeneration, preference: BackupPreference
     ) {
@@ -319,10 +318,8 @@ package struct BackupKeysMark: Sendable, Equatable, SQLRowDecodable {
     package let version: BackupVersion
     /// Its etag, opaque.
     package let etag: String
-    /// Its count of keys.
     package let count: Int64
 
-    /// A mark from its parts.
     package init(version: BackupVersion, etag: String, count: Int64) {
         self.version = version
         self.etag = etag

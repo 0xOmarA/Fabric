@@ -494,7 +494,6 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
 /// What the room list shows: a filter and how many rows.
 nonisolated package struct RoomListParameters: Sendable, Hashable {
-    /// The filter.
     package let filter: RoomListFilter
     /// How many rows to read: the first page of 60 at launch (DC 2.7), growing as the user scrolls.
     package let rows: PageRows
@@ -555,7 +554,6 @@ nonisolated package enum ListScope: Sendable {
 
 /// A space scope's sections as read (`SpaceSections` before its names are titled).
 nonisolated package struct SpaceSectionsRead: Sendable {
-    /// The children the space lists itself.
     package let children: Set<RoomId>
     /// Its direct subspaces, in its `m.space.child` order.
     package let subspaces: [SubspaceRead]
@@ -572,7 +570,6 @@ nonisolated package struct SpaceSectionsRead: Sendable {
 
 /// A direct subspace as read.
 nonisolated package struct SubspaceRead: Sendable {
-    /// The subspace.
     package let space: RoomId
     /// Its stored name.
     package let name: RoomDisplayName?
@@ -587,7 +584,6 @@ nonisolated package struct SpaceSections: Sendable, Equatable {
     /// No space scope.
     package static let none = SpaceSections(children: [], subspaces: [])
 
-    /// The children the space lists itself.
     package let children: Set<RoomId>
     /// Its direct subspaces, in its order.
     package let subspaces: [SubspaceSection]
@@ -604,14 +600,12 @@ nonisolated package struct SpaceSections: Sendable, Equatable {
 
 /// One direct subspace of a space scope and the rooms its section holds.
 nonisolated package struct SubspaceSection: Sendable, Equatable {
-    /// The subspace.
     package let space: RoomId
     /// Its title when summarised.
     package let name: RoomTitle?
     /// The rooms below it, at every depth.
     package let rooms: Set<RoomId>
 
-    /// A section from its parts.
     package init(space: RoomId, name: RoomTitle?, rooms: Set<RoomId>) {
         self.space = space
         self.name = name
@@ -640,9 +634,7 @@ nonisolated package enum ListScopeTitle: Sendable, Equatable {
 
 /// One row as read: DC's list row and the room's summary.
 nonisolated package struct RoomListEntry: Sendable {
-    /// The list row.
     package let row: RoomListRow
-    /// The summary.
     package let summary: RoomSummaryLookup
     /// Where the summary's latest message came from, for its preview.
     package let latest: LatestMessageSource

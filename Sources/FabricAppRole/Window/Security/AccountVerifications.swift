@@ -28,7 +28,6 @@ internal import os
 /// verifications.start()
 /// ```
 package final class AccountVerifications {
-    /// Reads the account's flows.
     private let source: any VerificationFlowSource
     /// The account's UI feed.
     private let feed: ChangeFeed
@@ -303,7 +302,6 @@ package final class AccountVerifications {
         flows.values.filter { isOwnRequest($0) && $0.phase.isOpen }.max(by: { Self.isOlder($0, than: $1) })
     }
 
-    /// Whether `target` asks this account's own devices.
     private static func asksOwnDevices(_ target: VerificationTarget) -> Bool {
         switch target {
         case .ownDevices, .ownDevice: true
@@ -390,7 +388,6 @@ package protocol VerificationFlowSource: Sendable {
 
 /// The flows of one account read from its store with EI's `VerificationFlowReader` (EI 5.1).
 struct StoreFlowSource: VerificationFlowSource {
-    /// This device.
     let device: OwnDevice
     /// The account's UI reader pool.
     let readers: ReaderPool
@@ -422,7 +419,6 @@ nonisolated package enum VerificationRequestOutcome: Sendable, Equatable {
 /// The verification actions of one account as `e2ee.verification` commands in its inbox (EI 1.34): recorded from any
 /// process, applied by the owner's import together with the flow's effects.
 nonisolated package struct InboxVerifications: VerificationActing {
-    /// The account's commands.
     private let commands: any CommandSubmitter
 
     /// Actions submitted through `commands`.

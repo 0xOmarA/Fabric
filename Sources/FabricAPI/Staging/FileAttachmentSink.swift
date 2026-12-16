@@ -10,7 +10,6 @@ package import Foundation
 /// bytes of an import into the cache, the video branch's staging) and FabricSync (the attachment preparation core) write
 /// through it, and FabricMedia cannot reach FabricSync (G1).
 package struct FileAttachmentSink: AttachmentSink {
-    /// The file.
     package let url: URL
     /// The open handle.
     private let handle: FileHandle

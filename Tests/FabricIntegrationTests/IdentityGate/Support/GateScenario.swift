@@ -16,7 +16,6 @@ import Foundation
 /// and a `HoldingSender`; peers (nio, other users' raw requests) talk to tuwunel directly. The coordinator and the
 /// device share one manual clock (`time`), which only the device's driver moves.
 struct GateScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy in front of it for Fabric's requests.
     let proxy: FaultProxy

@@ -117,7 +117,6 @@ package struct ReportFigure: Sendable, Equatable, Codable {
         return "REPORT \(scenario) median \(median) p95 \(p95) max \(maximum) \(unit.rawValue) over \(runs) samples\(target)"
     }
 
-    /// The sample at the nearest rank of `percent`.
     private static func nearestRank(_ percent: Int, of sorted: [Int64]) -> Int64 {
         let rank = (percent * sorted.count + 99) / 100
         return sorted[max(rank, 1) - 1]
@@ -163,7 +162,6 @@ package struct FigureTarget: Sendable, Equatable, Codable {
 
 /// The statistic a target names.
 package enum FigureStatistic: String, Sendable, Equatable, Codable {
-    /// The median sample.
     case median
     /// The 95th percentile.
     case p95

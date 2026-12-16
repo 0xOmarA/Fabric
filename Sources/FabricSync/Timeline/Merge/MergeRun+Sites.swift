@@ -282,10 +282,8 @@ extension MergeRun {
 
 /// The gap site of a page, as the fold of its sequences sees it.
 struct FoldSite {
-    /// The site gap.
     let gap: GapID
     /// Its position before the merge.
     let position: SlotPosition
-    /// The page's direction.
     let direction: PaginationDirection
 }

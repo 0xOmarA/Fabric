@@ -28,17 +28,13 @@ nonisolated package enum ThemePaneCopy {
         }
     }
 
-    /// The section.
     package static let section = "Theme"
-    /// Its description.
     package static let description = "The colors of the window frame and conversation list."
-    /// The built-in theme's card.
     package static let builtIn = "Aubergine"
     /// Import Theme….
     package static let importTheme = "Import Theme…"
     /// Export….
     package static let export = "Export…"
-    /// Remove.
     package static let remove = "Remove"
     /// Copy Schema.
     package static let copySchema = "Copy Schema"
@@ -73,11 +69,8 @@ nonisolated package enum ThemePaneCopy {
     package static let noNearest = "No lightness of this colour passes; change it in the file."
     /// Every pair passes now.
     package static let allPass = "Every pair passes now. Fabric keeps a note of the colours it moved."
-    /// Add Theme.
     package static let add = "Add Theme"
-    /// Cancel.
     package static let cancel = "Cancel"
-    /// OK.
     package static let done = "OK"
 
     /// The line of a theme with one palette: the other appearance keeps Aubergine.
@@ -121,12 +114,10 @@ nonisolated package enum ThemePaneCopy {
 /// theme does not change, Import Theme… and, for a brought-in theme, Export… and Remove. A file that does not pass opens
 /// the review sheet and changes nothing on screen.
 struct ThemeRows: View {
-    /// The model.
     let model: ThemeSettingsModel
     /// The display options' contrast: under Increase Contrast Fabric shows its own colours.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The rows.
     var body: some View {
         let listings = model.listings
         let chosen = model.chosenListing
@@ -203,14 +194,12 @@ struct ThemeRows: View {
 
 /// A theme card's swatch: a circle of the theme's first two field colours on a diagonal, in a faint ring, as Slack's.
 private struct ThemeSwatch: View {
-    /// The theme it shows.
     let theme: FabricTheme
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
     /// The light or dark appearance.
     @Environment(\.colorScheme) private var scheme
 
-    /// The swatch.
     var body: some View {
         let base: DesignAppearance = scheme == .dark ? .dark : .light
         let stops = theme.field.base.value(in: contrast == .increased ? base.highContrast : base).stops.map(\.colour.value)
@@ -250,10 +239,8 @@ private struct ThemeProgress: View {
 /// The import sheet: a refused file's problems, each by line; or the pairs under their floor, each with its nearest
 /// passing colour to take, and Add Theme once every pair passes.
 struct ThemeReviewSheet: View {
-    /// The model.
     let model: ThemeSettingsModel
 
-    /// The sheet.
     var body: some View {
         switch model.review {
         case .refused(let file, let problems):

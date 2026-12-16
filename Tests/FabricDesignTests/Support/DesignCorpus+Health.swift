@@ -197,14 +197,12 @@ extension DesignCorpus {
         }
     }
 
-    /// The main window as a state's window.
     private func mainWindowEntry(selection: CorpusWindowState, drawn: StateDrawing, withdraw: @escaping @MainActor () async throws -> Void) throws
         -> CorpusStateEntry
     {
         CorpusStateEntry(window: try mainWindow(), selection: selection, drawn: drawn, withdraw: withdraw)
     }
 
-    /// The main window.
     private func mainWindow() throws -> NSWindow {
         guard let window = scene.window else {
             throw CorpusFailure.fabric("no main window")

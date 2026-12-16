@@ -9,7 +9,6 @@ package import FabricSync
 /// connectivity of each homeserver, which each lease's stream freshness follows (ES 1.3.7, CR-W13-169), and its network
 /// epochs, which a call follows to restart ICE.
 package struct RuntimeNetwork: Sendable {
-    /// Requests.
     package let sender: any RequestSender
     /// Uploads and downloads.
     package let transfers: any TransferSender
@@ -105,7 +104,6 @@ extension NetworkControl {
 
 /// `RequestCoordinator` as the runtime's network control, byte source and connectivity source.
 package struct CoordinatorNetwork: NetworkControl, ResponseByteSource, ConnectivitySource, NetworkChangeSource {
-    /// The coordinator.
     private let coordinator: RequestCoordinator
 
     /// The control of `coordinator`.
@@ -128,12 +126,10 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource, Connectiv
         await coordinator.ownershipAcquired()
     }
 
-    /// The coordinator's foreground requests of `account`.
     package func untilForegroundQuiet(of account: AccountKey) async -> Bool {
         await coordinator.untilForegroundQuiet(.account(account))
     }
 
-    /// The coordinator's epoch advances.
     package func epochAdvances() -> TrackedStream<EpochAdvance> {
         coordinator.epochAdvances()
     }

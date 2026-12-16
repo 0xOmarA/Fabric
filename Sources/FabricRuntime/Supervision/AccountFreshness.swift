@@ -104,7 +104,6 @@ package enum ReachableFreshness: Sendable, Equatable {
 /// group.addTask { await freshness.follow(environment.network.connectivity, of: account.homeserver) }
 /// ```
 package final class AccountFreshness: Sendable {
-    /// The account.
     package let account: AccountKey
     /// Where changes go.
     private let reporting: any FreshnessReporting
@@ -128,7 +127,6 @@ package final class AccountFreshness: Sendable {
         reporting.report(standing, for: account)
     }
 
-    /// The engine reported `freshness`.
     package func engineReported(_ freshness: StreamFreshness) {
         apply { $0.engineReported(freshness) }
     }

@@ -24,7 +24,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct CustomEmoteTests {
-    /// The pack image.
     nonisolated static let wave = ImagePackImage(shortcode: "wave", url: try! MxcUri("mxc://fabric.test/wave"), body: "a waving cat")
 
     /// The `:` suggestions of a room whose pack holds `wave`, and the emoji 👋.
@@ -259,7 +258,6 @@ extension AttributeScopes {
         let emoteAttachmentLabel: EmoteAccessibilityAttachment
     }
 
-    /// The scope.
     nonisolated var emoteAccessibility: EmoteAccessibilityAttributes.Type {
         EmoteAccessibilityAttributes.self
     }

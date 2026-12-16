@@ -41,9 +41,7 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     package struct Episode: Sendable {
         /// The episode's accounts: the owner's readers and inbox when it owns, pools and inbox writers otherwise.
         package let accounts: ProcessAccounts
-        /// The episode's request sender.
         package let sender: any RequestSender
-        /// The episode's ownership coordinator.
         package let coordinator: OwnershipCoordinator
         /// The credential store the episode's request sender reads tokens from.
         package let credentials: CredentialStore
@@ -360,11 +358,9 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
 /// let found = await CommitWait.until(feed: changes.feed) { await read() }
 /// ```
 package struct AccountChangeSource: Sendable {
-    /// The account.
     package let account: AccountKey
     /// The feed tools subscribe to.
     package let feed = ChangeFeed()
-    /// The process's access.
     let access: ProcessAccess
     /// The clocks and activity the relay's children run in.
     let time: TimeSource
@@ -427,7 +423,6 @@ package enum AccountFactsLookup: Sendable, Equatable {
 package struct AccountFacts: Sendable, Equatable {
     /// The server facts the store recorded.
     package let server: StoredServerFacts
-    /// The account's capabilities.
     package let capabilities: AccountCapabilities
 }
 

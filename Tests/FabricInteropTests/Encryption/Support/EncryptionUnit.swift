@@ -16,7 +16,6 @@ struct EncryptionUnit: Sendable {
     let core: CoreDevice
     /// The room facts the test scripts.
     let facts: ScriptedRoomFacts
-    /// The homeserver clock the test sets.
     let clock: SettableHomeserverClock
     /// The context the service and its share completion are built from.
     let context: EncryptionContext
@@ -224,7 +223,6 @@ extension RoomEncryptionParameters {
 
 /// Room facts the test sets per room.
 final class ScriptedRoomFacts: RoomFactsSource {
-    /// The account's own user.
     private let own: UserId
     /// Facts per room.
     private let rooms = Mutex<[RoomId: ScriptedRoom]>([:])
@@ -243,7 +241,6 @@ final class ScriptedRoomFacts: RoomFactsSource {
         }
     }
 
-    /// Changes a room's facts.
     func update(_ room: RoomId, _ change: (inout ScriptedRoom) -> Void) {
         rooms.withLock { rooms in
             guard var facts = rooms[room] else {
@@ -264,17 +261,14 @@ final class ScriptedRoomFacts: RoomFactsSource {
         rooms.withLock { $0[room]?.encryption ?? .unknown }
     }
 
-    /// The scripted recipients.
     func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         rooms.withLock { $0[room]?.recipients ?? .unknown(.notYetLoaded) }
     }
 
-    /// The scripted visibility.
     func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         rooms.withLock { $0[room]?.visibility ?? .unknown(.notYetLoaded) }
     }
 
-    /// The scripted membership.
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         rooms.withLock { $0[room]?.membership ?? .unknown(.notYetLoaded) }
     }
@@ -289,9 +283,7 @@ final class ScriptedRoomFacts: RoomFactsSource {
 struct ScriptedRoom: Sendable {
     /// The encryption state.
     var encryption: RoomEncryptionFact
-    /// The recipients.
     var recipients: Knowledge<ShareRecipients>
-    /// The history visibility.
     var visibility: Knowledge<HistoryVisibility>
     /// Alice's membership.
     var membership: Knowledge<OwnRoomMembership>
@@ -302,7 +294,6 @@ final class SettableHomeserverClock: HomeserverClock {
     /// The current instant, or unknown after `forget`.
     private let instant: Mutex<Knowledge<ServerInstant>>
 
-    /// A clock at `start`.
     init(_ start: ServerInstant) {
         instant = Mutex(.known(start))
     }
@@ -349,7 +340,6 @@ private let unitIdentityInsert: some StoreStatement<Parameters<UserNid, [UInt8]>
 
 /// One intent ID.
 struct UnitIntentID: Sendable, SQLRowDecodable {
-    /// The ID.
     let id: IntentID
 
     /// Decodes `intent_id`.
@@ -373,9 +363,7 @@ let clearSetupIntents: some StoreStatement<NoBindings> = WorkModule.statement("D
 
 /// One share's device and state.
 struct UnitShareRow: Sendable, SQLRowDecodable {
-    /// The device ID.
     let device: String
-    /// The state code.
     let state: Int64
 
     /// Decodes `device_id, state`.

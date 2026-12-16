@@ -105,7 +105,6 @@ package struct NotificationPermissionReading: Sendable, Equatable {
     /// Whether the Dock badge is on: `enabled`, `disabled`, or `notSupported` while it was never asked for.
     package let badge: String
 
-    /// A reading of its parts.
     package init(status: String, alerts: String, alertStyle: String, badge: String = "notSupported") {
         self.status = status
         self.alerts = alerts

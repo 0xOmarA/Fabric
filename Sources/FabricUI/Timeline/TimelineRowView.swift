@@ -28,12 +28,10 @@ package final class TimelineRowView: TranscriptRowChrome {
     var readMarkerLabelOverlaid = false
     /// The shared date pill, created only when the row shows a divider.
     private var datePill: DatePillView?
-    /// The message's text.
     private let messageText = MessageTextView()
     /// The live timeline lends this row its status button while the row owns the newest message.
     private weak var messageReceipt: NSButton?
     private var receiptDrawnAnchor: NSRect?
-    /// A media row's box.
     private var media: MediaBoxView?
     var tileAnimations: TileAnimationContext? {
         didSet { media?.tileAnimations = tileAnimations }
@@ -59,7 +57,6 @@ package final class TimelineRowView: TranscriptRowChrome {
     package var wordsView: NSView {
         messageText
     }
-    /// The gap row's button.
     private var gapButton: KeyStopButton?
     /// The gap row's progress.
     private var spinner: WaitingSpinner?
@@ -126,7 +123,6 @@ package final class TimelineRowView: TranscriptRowChrome {
     let replyContext = ReplyContextView()
     /// A rich reply's quote under the name row.
     let replyQuote = ReplyQuoteView()
-    /// The reaction pills.
     let pills = ReactionPillsView()
     /// The replies bar under a thread root.
     let repliesBar = RepliesBarView()
@@ -136,7 +132,6 @@ package final class TimelineRowView: TranscriptRowChrome {
     package private(set) var hovering = false
     /// What the pointer over the row reveals: `rowHover` and a continuation's gutter time (DESIGN C40).
     private var hovered: RowReveal { hovering ? .revealed : .resting }
-    /// The configuration shown.
     private(set) var configuration: TimelineRowConfiguration? {
         didSet {
             cachedTimeTooltip = nil
@@ -360,7 +355,6 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// update (tests read it, `RowRedrawProbe`).
     package private(set) var configurationCount = 0
 
-    /// The item shown.
     package var item: TimelineItem? {
         configuration?.item
     }
@@ -2163,7 +2157,6 @@ package final class TimelineRowView: TranscriptRowChrome {
 
 /// Everything a row shows: the item, its text and image, the row context and where its actions go.
 package struct TimelineRowConfiguration {
-    /// The item.
     package let item: TimelineItem
     /// Its lines, once prepared.
     package internal(set) var prepared: PreparedText?
@@ -2276,7 +2269,6 @@ package protocol TimelineRowHandling: AnyObject {
     var shownTimeline: TimelineKey? { get }
     /// The timeline of a message's hover preview, including rows in a multi-room feed.
     func previewTimeline(for row: TimelineRowView) -> TimelineKey?
-    /// Performs `action` on `item`.
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
     /// Opens or closes a summary's individual activity events in the timeline.
     func toggleActivityRun(_ id: TimelineRowID)
@@ -2316,7 +2308,6 @@ package protocol TimelineRowHandling: AnyObject {
     /// The system's context menu of a row opened (`growth` holds it): it gains what the room's rules allow when they
     /// are read while it shows (DESIGN.md C65).
     func messageMenuOpened(_ growth: MessageMenuGrowth)
-    /// That menu closed.
     func messageMenuClosed(_ growth: MessageMenuGrowth)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
@@ -2338,7 +2329,6 @@ package protocol TimelineRowHandling: AnyObject {
     func dragSelection(from row: TimelineRowView, to windowPoint: NSPoint) -> Bool
     /// A press began a selection in `row`'s message: any selection in the other messages goes.
     func selectionBegan(in row: TimelineRowView)
-    /// The drag selection ended.
     func dragSelectionEnded()
     /// Copy while a selection spans messages: the host writes the passage and answers true.
     func copySpanningSelection() -> Bool
@@ -2395,7 +2385,6 @@ extension TimelineRowHandling {
     package func timeClicked(of item: TimelineItem) {}
 }
 
-/// Whether a row holds focus.
 nonisolated package enum RowFocus: Sendable, Equatable {
     /// It does.
     case focused
@@ -2438,7 +2427,6 @@ extension TimelineRowView: NSMenuDelegate {
 private enum DrawnPicture: Equatable {
     /// The placeholder shows: the picture has not arrived.
     case placeholder
-    /// The picture of this message is drawn.
     case drawn(MediaItem)
 }
 

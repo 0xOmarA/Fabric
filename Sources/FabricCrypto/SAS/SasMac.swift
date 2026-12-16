@@ -101,7 +101,6 @@ package struct SasMacContext: Sendable, Equatable {
     /// The flow ID as sent on the wire.
     package let flowId: String
 
-    /// A context.
     package init(senderUser: UserId, senderDevice: DeviceId, receiverUser: UserId, receiverDevice: DeviceId, flowId: String) {
         self.senderUser = senderUser
         self.senderDevice = senderDevice

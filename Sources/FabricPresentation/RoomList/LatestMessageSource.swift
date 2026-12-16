@@ -210,7 +210,6 @@ nonisolated struct LatestSenderRow: SQLRowDecodable {
 
 /// One stored event as the list describes it.
 nonisolated struct LatestEventRow: SQLRowDecodable {
-    /// Its type.
     let type: String
     /// Its state key, for a state event.
     let stateKey: String?

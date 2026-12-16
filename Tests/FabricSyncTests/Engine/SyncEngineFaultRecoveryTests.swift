@@ -58,7 +58,6 @@ struct SyncEngineFaultRecoveryTests {
         return SyntheticSync.response(nextBatch: next, joined: [SyntheticSync.room(room, state: state, timeline: timeline)])
     }
 
-    /// The event ID of the message `body`.
     private static func eventId(of body: String) -> String {
         "$" + body.replacingOccurrences(of: " ", with: "-")
     }

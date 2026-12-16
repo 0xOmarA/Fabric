@@ -286,7 +286,6 @@ struct ReportCancelIsTrueTests {
 /// A report sheet hosted in a window, read as VoiceOver reads it.
 @MainActor
 struct HostedReport {
-    /// The window.
     let window: NSWindow
     /// The sheet's controller.
     let controller: NSViewController
@@ -297,7 +296,6 @@ struct HostedReport {
     struct Reading {
         /// The buttons, by name.
         let buttons: [String]
-        /// The texts.
         let texts: [String]
         /// Every element's words (label, title or value), whatever its role: a radio's title among them.
         let words: [String]

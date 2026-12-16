@@ -17,9 +17,7 @@ package final class SetupRegistrationController: ProgrammaticViewController {
     package let model: RegistrationModel
     /// The server the page names.
     private let server: SetupServer
-    /// Leaves registration.
     private let leave: () -> Void
-    /// The page view.
     package let pageView: SetupPageView
     /// The Create Account fields' text.
     private var context = SetupContext()
@@ -51,7 +49,6 @@ package final class SetupRegistrationController: ProgrammaticViewController {
         }
     }
 
-    /// The page view is the controller's view.
     override package func loadView() {
         SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
         refresh()
@@ -94,7 +91,6 @@ package final class SetupRegistrationController: ProgrammaticViewController {
         return SetupPages.createAccountPage(server: server, problem: problem, busy: busy, context: context)
     }
 
-    /// Whether a stage page is shown.
     private var showsStage: Bool {
         model.stages.state != .idle
     }

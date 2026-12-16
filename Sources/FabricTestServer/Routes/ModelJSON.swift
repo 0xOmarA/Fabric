@@ -82,9 +82,7 @@ extension JSONValue {
 
 /// One member of an object built by `JSONValue.members(_:)`: a named value, so builders never pass tuples.
 package struct ModelMember: Sendable {
-    /// The member name.
     package let key: String
-    /// The member value.
     package let value: JSONValue
 
     /// A member named `key`.

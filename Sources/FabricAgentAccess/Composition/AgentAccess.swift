@@ -221,7 +221,6 @@ package actor AgentAccessService {
     package nonisolated let transfers: BridgeTransferDirectory
     /// The approval events of the activity log (11).
     private let approvals: ApprovalEventRecorder
-    /// The accounts' change relays.
     private let relays: AccountChangeRelays
     /// The command side, whose inboxes are closed for an account that is logged out.
     private let operations: ProcessOperationsSource
@@ -233,7 +232,6 @@ package actor AgentAccessService {
     private let sent: SentNotices
     /// Brings the activity rows of unfinished operations up to date.
     private let settler: ActivitySettler
-    /// The request rows.
     private let requests: AgentStoreRequests
     /// The unapproved clients' requests this process remembers, forgotten when Remove… or Forget All Apps… deletes them.
     private let unapproved: UnapprovedCalls

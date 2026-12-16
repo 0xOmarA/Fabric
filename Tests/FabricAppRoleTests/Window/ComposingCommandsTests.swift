@@ -264,7 +264,6 @@ private let typingStateProbe: some StoreQuery<String, TypingStateRow> = SyncModu
 
 /// One typing state.
 private struct TypingStateRow: Sendable, SQLRowDecodable {
-    /// The state.
     let state: OwnTyping
 
     /// Decodes column 0.

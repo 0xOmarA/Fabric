@@ -53,7 +53,6 @@ package final class AccountDepartureSlot {
 /// after the Settings window whose guest form draws Create Account….
 @MainActor
 package protocol GuestUpgradePresenting: AnyObject {
-    /// Shows the upgrade of the guest `account`.
     func presentUpgrade(of account: AccountKey)
 }
 
@@ -111,7 +110,6 @@ nonisolated package enum SupportOffer: Sendable, Equatable {
 /// Contact Server Support… before OK only when the server offers it. No restriction alert offers Try Again or
 /// sign-in, since signing in again lifts neither.
 nonisolated package struct RestrictionAlert: Sendable, Equatable {
-    /// The title.
     package let title: String
     /// The sentence.
     package let message: String
@@ -136,14 +134,12 @@ nonisolated package struct RestrictionAlert: Sendable, Equatable {
     }
 }
 
-/// A button of the restriction alert.
 nonisolated package enum RestrictionAlertButton: Sendable, Equatable {
     /// Contact Server Support…, which opens W14.13's support sheet.
     case contactServerSupport
     /// OK, the default.
     case ok
 
-    /// The button's title.
     package var title: String {
         switch self {
         case .contactServerSupport: "Contact Server Support…"

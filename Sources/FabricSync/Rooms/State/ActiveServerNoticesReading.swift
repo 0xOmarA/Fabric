@@ -68,15 +68,12 @@ package struct ActiveServerNotices: Sendable, Equatable {
     /// The notices rooms' pins the store lacks, which may be notices once fetched.
     package let missing: [PinnedEventReference]
 
-    /// None.
     package static let none = ActiveServerNotices(notices: [], missing: [])
 }
 
 /// A pinned event of a room.
 package struct PinnedEventReference: Sendable, Hashable {
-    /// The room.
     package let room: RoomId
-    /// The pinned event.
     package let event: EventId
 
     /// The pin of `event` in `room`.
@@ -88,7 +85,6 @@ package struct PinnedEventReference: Sendable, Hashable {
 
 /// One joined room's stored `m.tag` content.
 struct TaggedRoomRow: SQLRowDecodable, Sendable {
-    /// The room.
     let room: RoomNid
     /// The content bytes.
     let content: [UInt8]

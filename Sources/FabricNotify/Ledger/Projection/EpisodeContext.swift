@@ -6,7 +6,6 @@ internal import FabricStore
 /// re-request from the same position after a yield, kill or crash continues its budget and sound, and a later
 /// continuity loss (another epoch, another digest) opens a fresh one.
 struct EpisodeContext {
-    /// The episode.
     let id: Int64
     /// Whether the final segment committed.
     var response: EpisodeResponse
@@ -40,7 +39,6 @@ struct EpisodeContext {
         self.sound = sound
     }
 
-    /// An episode from its row.
     init(row: EpisodeRow) {
         self.init(id: row.id, response: row.response, individualUsed: row.individualUsed, sound: row.sound)
     }

@@ -18,18 +18,14 @@ import Synchronization
 struct IdentitySessionUnit {
     /// The account's user.
     static let me = try! UserId("@me:fabric.test")
-    /// The account.
     static let account = try! AccountKey("fedcba9876543210fedcba9876543210")
 
-    /// The store.
     let store: StoreLocation
     /// The writer.
     let writer: FencedWriter
     /// The writer's change feed.
     let feed: ChangeFeed
-    /// The readers.
     let readers: ReaderPool
-    /// The servers.
     let server: IdentityServerDouble
     /// The edits' import, over the edit kinds.
     let documents: SharedDocumentImport
@@ -174,7 +170,6 @@ struct IdentitySessionUnit {
 
 /// A command submitter that records what it was given, for producers whose commands the test reads back.
 final class RecordingCommands: CommandSubmitter, Sendable {
-    /// The commands.
     private let log = Mutex<[Command]>([])
 
     /// No commands yet.
@@ -194,9 +189,7 @@ final class RecordingCommands: CommandSubmitter, Sendable {
 
 /// A terms presenter that answers with a fixed decision and records what it was asked.
 final class RecordingTermsPresenter: IdentityTermsPresenter, Sendable {
-    /// The decision.
     private let decision: IdentityTermsDecision
-    /// The requests.
     private let log = Mutex<[IdentityTermsRequest]>([])
 
     /// A presenter answering `decision`.

@@ -19,7 +19,6 @@ package import FabricStore
 /// try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in try residue.apply(in: &txn) }
 /// ```
 package struct QuarantineResidue: Sendable {
-    /// The room.
     package let room: RoomId
     /// The account whose receipts are its own.
     package let account: UserId
@@ -32,7 +31,6 @@ package struct QuarantineResidue: Sendable {
     /// The kind of batch the delta came in, for the invite path's own-membership machine.
     let batch: SyncBatchKind
 
-    /// The residue of `delta` for `account`.
     package init(delta: RoomDelta, account: UserId, batch: SyncBatchKind) {
         room = delta.room
         self.account = account
@@ -120,7 +118,6 @@ package struct ResidueItem: Sendable, Equatable {
 
 /// One of the user's own receipts.
 struct ResidueReceipt: Sendable {
-    /// The receipt.
     let entry: ReceiptEntry
 
     /// The receipt as `m.receipt` content naming only it, keyed by type and thread.
@@ -160,7 +157,6 @@ struct ResidueReceipt: Sendable {
 
 /// One room account-data event.
 struct ResidueAccountData: Sendable {
-    /// The event.
     let event: AccountDataEvent
     /// Its exact bytes.
     let raw: [UInt8]
@@ -178,7 +174,6 @@ struct ResidueStripped: Sendable {
     /// The events.
     let state: StrippedRoomState
 
-    /// A stripped residue.
     init(kind: StrippedSection, state: StrippedRoomState) {
         self.kind = kind
         self.state = state
@@ -267,7 +262,6 @@ private enum ResidueKind {
     case receipt
     /// A room account-data event.
     case accountData
-    /// Stripped state.
     case stripped
     /// A key this build does not write.
     case unknown

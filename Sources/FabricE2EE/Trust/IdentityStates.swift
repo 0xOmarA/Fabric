@@ -67,7 +67,6 @@ package struct IdentityChange: Sendable, Equatable {
     /// Whether the previous key was verified, which makes the change a stronger warning.
     package let previousStanding: PreviousIdentityStanding
 
-    /// A change from its parts.
     package init(previous: Ed25519PublicKey, current: Ed25519PublicKey, previousStanding: PreviousIdentityStanding) {
         self.previous = previous
         self.current = current
@@ -79,7 +78,6 @@ package struct IdentityChange: Sendable, Equatable {
 package enum PreviousIdentityStanding: Sendable, Equatable {
     /// Pinned on first sight only.
     case pinned
-    /// Verified by this account.
     case verified
 }
 
@@ -93,7 +91,6 @@ package enum UserIdentityState: Sendable, Equatable {
     case verified
     /// The pinned identity changed and the change is not acknowledged.
     case changedUnacknowledged
-    /// A verified identity changed.
     case verifiedThenChanged
 }
 

@@ -16,7 +16,6 @@ package import Foundation
 
 /// The interface of the agent's end.
 package enum AgentAccessInterfaces {
-    /// The agent end's interface.
     package static func agentEnd() -> NSXPCInterface {
         NSXPCInterface(with: (any AgentAccessAgentEnd).self)
     }

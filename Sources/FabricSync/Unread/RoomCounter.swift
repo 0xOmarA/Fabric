@@ -12,7 +12,6 @@ internal import FabricStore
 /// are the floor of notify and highlight (U1); they never lower a local value and never apply to encrypted
 /// rooms (Law 17, C42).
 struct RoomCounter: Sendable {
-    /// The room.
     let room: RoomNid
     /// The walk, with the room's receipt and join terms.
     let walk: ScopeWalk

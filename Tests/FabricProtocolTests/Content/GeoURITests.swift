@@ -68,9 +68,7 @@ struct GeoAttempt {
     let latitude: Double
     /// Degrees east.
     let longitude: Double
-    /// The altitude.
     let altitude: GeoAltitude
-    /// The uncertainty.
     let uncertainty: GeoUncertainty
 
     /// Why the URI was refused, nil when it was made.

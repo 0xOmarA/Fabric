@@ -210,7 +210,6 @@ private struct LaidOut {
     let width: Double
     /// The built text.
     let content: BuiltContent
-    /// The text's grapheme boundaries.
     let boundaries: GraphemeBoundaries
     /// The attributed string made from `content.text`.
     let attributed: NSAttributedString
@@ -238,7 +237,6 @@ private struct LaidOut {
 private struct RequestChunk: Sendable {
     /// The slice's position among the chunks, which restores request order.
     let position: Int
-    /// The requests.
     let requests: [LayoutRequest]
 
     /// `requests` split into at most `count` contiguous chunks of nearly equal size, none empty.
@@ -253,7 +251,6 @@ private struct RequestChunk: Sendable {
 
 /// The measurements of one chunk.
 private struct MeasuredChunk: Sendable {
-    /// The chunk's position.
     let position: Int
     /// Its measurements in request order.
     let measurements: [TextMeasurement]

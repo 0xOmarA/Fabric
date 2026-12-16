@@ -25,7 +25,6 @@ package enum CustodyVerdict: Sendable, Equatable {
 package struct BoundIdentity: Sendable, Equatable {
     /// The store's ID, equal to the one the Keychain item embeds.
     package let storeID: StoreID
-    /// The store's custody watermark at the check.
     package let storeWatermark: CustodyWatermark
     /// The Keychain mirror's watermark at the check; never above `storeWatermark`.
     package let keychainWatermark: CustodyWatermark

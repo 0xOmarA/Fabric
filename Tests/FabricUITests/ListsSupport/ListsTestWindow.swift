@@ -18,16 +18,13 @@ import Testing
 /// (ES E8) without showing anything or asking the user for anything.
 @MainActor
 final class TimelineWindow {
-    /// The window's content size.
     static let size = NSSize(width: 800, height: 600)
 
-    /// The store read.
     let store: ListsStore
     /// What the window's models read through: the store's readers, or a wrapper a test holds reads in.
     let reader: any SnapshotReading
     /// The frame source the test drives.
     let frames = HandFrameSource()
-    /// The scheduler over it.
     let scheduler: FrameScheduler
     /// The manual time the test moves.
     let time: ManualTimeSource
@@ -35,17 +32,14 @@ final class TimelineWindow {
     let clock: TimeSourceInstantClock
     /// Where the publisher's facts go.
     let sink: any AttentionSink
-    /// The attention publisher.
     let publisher: AttentionPublisher
     /// Recorded accessibility posts.
     let poster = RecordingPoster()
     /// Recorded row actions.
     let actions = RecordingTimelineActions()
-    /// The announcer.
     let announcer: NewMessageAnnouncer
     /// The pagination recorder.
     let pagination = ListsPagination()
-    /// The window.
     let window: NSWindow
     /// The timeline controller: the window's own, or the thread card's.
     let timeline: TimelineViewController
@@ -239,7 +233,6 @@ final class TimelineWindow {
     }
 }
 
-/// What a `TimelineWindow` holds.
 enum TimelineWindowContent {
     /// A timeline of its own, as the conversation card holds one.
     case timeline
@@ -264,7 +257,6 @@ struct TimelineSettling {
     struct Place {
         /// The distance of its top from the viewport's top.
         let offset: CGFloat
-        /// Its height.
         let height: CGFloat
     }
 

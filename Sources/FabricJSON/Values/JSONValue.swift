@@ -15,9 +15,7 @@ package enum JSONValue: Sendable, Hashable {
     case bool(Bool)
     /// A number, kept as text.
     case number(JSONNumber)
-    /// A string.
     case string(String)
-    /// An array.
     case array([JSONValue])
     /// An object with ordered, byte-exact keys.
     case object(JSONObject)
@@ -78,7 +76,6 @@ extension JSONValue: ExpressibleByNilLiteral, ExpressibleByBooleanLiteral, Expre
         self = .null
     }
 
-    /// A boolean.
     package init(booleanLiteral value: Bool) {
         self = .bool(value)
     }
@@ -88,7 +85,6 @@ extension JSONValue: ExpressibleByNilLiteral, ExpressibleByBooleanLiteral, Expre
         self = .number(JSONNumber(value))
     }
 
-    /// A string.
     package init(stringLiteral value: String) {
         self = .string(value)
     }

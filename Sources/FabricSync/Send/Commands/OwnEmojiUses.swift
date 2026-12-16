@@ -25,7 +25,6 @@ package enum OwnEmojiUses {
 
     /// One emoji this Mac used.
     package struct Use: Sendable, Equatable {
-        /// The emoji.
         package let emoji: String
         /// The commit of its last use from this Mac.
         package let lastUse: Int64

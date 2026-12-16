@@ -106,7 +106,6 @@ nonisolated package struct DepartureLine: Sendable, Equatable {
 nonisolated private struct StoredMemberEvent {
     /// Who sent it.
     let sender: UserId
-    /// The reason it states.
     let reason: UserText?
     /// The display name it states.
     let displayName: UserText?
@@ -134,10 +133,6 @@ nonisolated private let liveMembershipQuery: some StoreQuery<String, [UInt8]> = 
 /// The name a user's member events give, read when a profile lookup cannot name them: a server may refuse a guest's
 /// token-less profile read (`M_MISSING_TOKEN`, 401 or 403), and the profile card then shows what the room's member
 /// event holds, without the error (ES 1.4.7).
-///
-/// ```swift
-/// let name = try StoredMemberNames.displayName(of: bob, in: snapshot)
-/// ```
 nonisolated package enum StoredMemberNames {
     /// The display name one of `user`'s current member events states, preferring a joined membership.
     package static func displayName(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredMemberName {
@@ -201,10 +196,8 @@ nonisolated package enum StoredMemberNames {
 nonisolated package struct StoredMemberProfile: Sendable, Equatable {
     /// The event's display name.
     package let name: StoredMemberName
-    /// The event's photo.
     package let photo: StoredMemberPhoto
 
-    /// A profile of these parts.
     package init(name: StoredMemberName, photo: StoredMemberPhoto) {
         self.name = name
         self.photo = photo
@@ -219,7 +212,6 @@ nonisolated package struct StoredMemberProfile: Sendable, Equatable {
 
 /// What the stored member events say of a user's photo.
 nonisolated package enum StoredMemberPhoto: Sendable, Equatable {
-    /// This photo.
     case photo(MxcUri)
     /// No stored member event states one.
     case noPhoto

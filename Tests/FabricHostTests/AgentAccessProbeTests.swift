@@ -205,7 +205,6 @@ extension HostProbe {
 
 /// A sealing key source holding one fixed key.
 final class ProbeKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey?
 
     /// SHA-256 of a constant.
@@ -213,7 +212,6 @@ final class ProbeKeys: SealingKeyProvider {
         key = try? SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric host probe tests".utf8)))))
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         guard let key else {
             return .unavailable(.locked)

@@ -23,7 +23,6 @@ import Testing
 struct SmallestTileRenders {
     /// The three pictures: their names, and what the message declares or names.
     enum Tiny: String, CaseIterable {
-        /// Drawn.
         case drawn = "tiny.png"
         /// Declared at 8 MB, over the 5 MB limit, with no thumbnail: Load.
         case overLimit = "tiny large.png"
@@ -118,11 +117,9 @@ struct SmallestTileRenders {
 
 /// What a tile shows, as the render run reads it.
 enum TileKind: Sendable, Equatable {
-    /// The picture.
     case picture
     /// The blurred preview or the tile with the name.
     case waiting
-    /// Load.
     case needsLoad
     /// Why not.
     case failed
@@ -144,7 +141,6 @@ enum TileKind: Sendable, Equatable {
 
 /// What the render run read of one tile.
 struct SmallestTile: Sendable {
-    /// The tile's size in its row.
     let size: CGSize?
     /// What it shows.
     let shown: TileKind
@@ -160,6 +156,5 @@ struct SmallestTile: Sendable {
 struct SmallestTileRun: Sendable {
     /// The renders, light and dark.
     let outputs: [RenderOutput]
-    /// The tiles.
     let tiles: [SmallestTileRenders.Tiny: SmallestTile]
 }

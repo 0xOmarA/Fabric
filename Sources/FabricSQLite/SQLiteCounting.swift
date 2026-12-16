@@ -64,14 +64,12 @@ package enum SQLiteCounting: Sendable {
         connections: any SQLiteLiveCount, statements: any SQLiteLiveCount, cache: SQLiteCacheCounting = .uncounted,
         runs: SQLiteRunLogging = .unlogged)
 
-    /// A connection opened.
     func connectionOpened() {
         if case .counted(let connections, _, _, _) = self {
             connections.opened()
         }
     }
 
-    /// A connection closed.
     func connectionClosed() {
         if case .counted(let connections, _, _, _) = self {
             connections.closed()

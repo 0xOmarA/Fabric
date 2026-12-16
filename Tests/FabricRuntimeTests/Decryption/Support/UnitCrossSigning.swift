@@ -8,7 +8,6 @@ import FabricStore
 /// A user's devices and cross-signing identity, built and signed here and stored as a `/keys/query` answer
 /// would store them.
 struct UnitCrossSigning {
-    /// The user.
     let user: UserId
     /// The master key.
     let master: Ed25519PrivateKey

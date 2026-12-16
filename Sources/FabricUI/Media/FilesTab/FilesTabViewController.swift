@@ -28,7 +28,6 @@ internal import FabricTextLayout
 /// pane.showTabContent(tab)
 /// ```
 package final class FilesTabViewController: ProgrammaticViewController, NSCollectionViewDelegateFlowLayout, TabContentWait {
-    /// What the tab shows.
     package let model: GalleryModel
     /// Thumbnails.
     private let files: any MediaFiles
@@ -50,7 +49,6 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     private var scrolling: NotificationObservation?
     /// The tasks the tab owns (the loading wait).
     private let tasks = ModelTasks()
-    /// The shown segment.
     package private(set) var segment = FilesTabSegment.all
     /// The filter of Photos & Videos.
     package private(set) var visualFilter = FilesTabVisualFilter.all
@@ -95,9 +93,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     package private(set) var showsNothingYet = true
     /// Called each time the tab may have stopped showing nothing (`TabContentWait`).
     package var mayShowSomething: (() -> Void)?
-    /// The cells' data.
     private var dataSource: NSCollectionViewDiffableDataSource<Int, FilesTabRowID>?
-    /// The entries by event.
     private var entries: [EventId: GalleryEntry] = [:]
     /// A local filter can remove and reinsert a tile before the next frame. Its image can be
     /// used in that frame if still resident, without extending the lifetime of decoded media.
@@ -118,9 +114,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// The last visual layout before a resize.
     private var lastGrid: FileGridGeometry?
-    /// The side insets.
     static let sideInset = FileEntryMetrics.tabInset
-    /// A document row's height.
     static let rowHeight = FileEntryMetrics.documentHeight
 
     /// A tab over `model`; `files` serves thumbnails (an original only up to `limit`), `formatter` writes the rows'
@@ -899,7 +893,6 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         [Array(entries.filter(isVisual).prefix(columns)), entries.filter { !isVisual($0) }]
     }
 
-    /// The shown entry at `path`.
     private func entry(at path: IndexPath) -> GalleryEntry? {
         guard sections.indices.contains(path.section), sections[path.section].indices.contains(path.item) else {
             return nil
@@ -1076,7 +1069,6 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         return window.convertToScreen(grid.convert(frame, to: nil))
     }
 
-    /// Opens the tab's items from `entry`.
     private func open(_ entry: GalleryEntry) {
         guard reveal(entry), let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
             return
@@ -1240,12 +1232,9 @@ package struct FilesTabActions {
 
 /// A menu item's entry and action.
 final class FilesMenuPick: NSObject {
-    /// The entry.
     let entry: GalleryEntry
-    /// The action.
     let action: FilesMenuAction
 
-    /// A pick of `action` on `entry`.
     init(entry: GalleryEntry, action: FilesMenuAction) {
         self.entry = entry
         self.action = action
@@ -1326,7 +1315,6 @@ struct FilesTabFooter {
 
 /// What the tab shows in place of its grid.
 enum FilesTabState: Equatable {
-    /// The grid.
     case grid
     /// Nothing yet: the first read has not ended and the loading wait has not passed.
     case waiting
@@ -1360,9 +1348,7 @@ enum FilesTabState: Equatable {
 /// and open it, with the item's menu actions. `NSAccessibilityElement` is not main-actor isolated, so neither is this
 /// subclass; assistive applications call it on the main thread, where it reaches the tab.
 nonisolated final class FilesItemElement: NSAccessibilityElement {
-    /// The tab.
     private weak var tab: FilesTabViewController?
-    /// The entry.
     let entry: GalleryEntry
 
     /// The stand-in of `entry` in `tab`, a child of `parent`, the grid's area.

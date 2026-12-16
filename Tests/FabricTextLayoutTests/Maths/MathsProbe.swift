@@ -46,7 +46,6 @@ enum MathsProbe {
         }.sorted { $0.y < $1.y }
     }
 
-    /// The polygons of `box`.
     static func polygons(in box: MathsBox) -> [[MathsPoint]] {
         box.items.compactMap { item -> [MathsPoint]? in
             guard case .polygon(let points) = item else {

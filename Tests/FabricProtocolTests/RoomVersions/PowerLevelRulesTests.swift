@@ -134,7 +134,6 @@ struct FloatLevelCase: Sendable, CustomTestStringConvertible {
 
 /// A malformed integer string and its expected error.
 struct BadStringCase: Sendable, CustomTestStringConvertible {
-    /// The string's text.
     let text: String
     /// The expected error.
     let error: PowerLevelValueError
@@ -150,7 +149,6 @@ enum LevelOutcome: Sendable, Equatable {
     /// The content was refused.
     case refused(PowerLevelsError)
 
-    /// The outcome of `read`.
     static func of(_ read: () throws(PowerLevelsError) -> RoomPowerLevels) -> LevelOutcome {
         do {
             let levels = try read()
@@ -163,7 +161,6 @@ enum LevelOutcome: Sendable, Equatable {
     }
 }
 
-/// Creators of test rooms.
 extension RoomCreators {
     /// The creators of a room of `rules` created by `user` without additional creators.
     static func single(_ user: UserId, rules: RoomVersionRules) throws -> RoomCreators {

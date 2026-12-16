@@ -228,7 +228,6 @@ extension FixtureCommandToolTests: ToolCaseProvider {
 struct FixtureCommandRun: Sendable {
     /// The operation's handle.
     let operation: String
-    /// The call's report.
     let report: JSONView
 
     /// Calls `fixture_command` through `client` with `wait_seconds: 0`, so the call answers at once.

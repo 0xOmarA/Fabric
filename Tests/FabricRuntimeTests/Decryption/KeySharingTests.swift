@@ -420,7 +420,6 @@ struct KeySharingTests {
         return OpenedRequest(session: id, requestID: request.requestID, outbound: initial, sender: bob, event: event)
     }
 
-    /// The state of the request for `session`.
     static func state(of session: FabricCore.MegolmSessionId, in unit: DecryptionUnit) async throws -> RequestState? {
         let lookup = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: session, in: txn) }
         guard case .found(let request) = lookup else {
@@ -445,7 +444,6 @@ struct KeySharingTests {
 struct OpenedRequest: Sendable {
     /// The session asked for.
     let session: FabricCore.MegolmSessionId
-    /// The request ID.
     let requestID: String
     /// The session's outbound state at index 0, to deliver its key later.
     let outbound: MegolmOutboundState

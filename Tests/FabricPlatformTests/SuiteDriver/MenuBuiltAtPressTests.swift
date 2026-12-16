@@ -52,7 +52,6 @@ struct MenuBuiltAtPressTests {
         return menu
     }
 
-    /// The driver's answer to `pressed-menu`.
     static func pressedMenu() -> SuiteDriverCommands.Answer {
         let pid = ProcessInfo.processInfo.processIdentifier
         return SuiteDriverCommands.answer(["pressed-menu", String(pid)], pid: pid) { NSApplication.shared }.answer

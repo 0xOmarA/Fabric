@@ -14,7 +14,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SuitePicturesTests {
-    /// A window holding `views` side by side.
     static func window(_ views: [NSView]) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
         var x: CGFloat = 10

@@ -44,7 +44,6 @@ struct TranscriptRowPlacementTests {
         return found
     }
 
-    /// Whether `item` is the New line.
     static func isNewLine(_ item: TimelineItem) -> Bool {
         if case .readMarker = item.content { true } else { false }
     }

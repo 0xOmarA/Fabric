@@ -81,13 +81,11 @@ package struct UnreadApplyFortyRooms: BenchScenario {
 
 /// The prepared store of the scenario, set once by `prepare`.
 private final class PreparedUnread: Sendable {
-    /// The store.
     private let store = Mutex<UnreadBenchStore?>(nil)
 
     /// An empty holder.
     init() {}
 
-    /// Sets the store.
     func set(_ value: UnreadBenchStore) {
         store.withLock { $0 = value }
     }

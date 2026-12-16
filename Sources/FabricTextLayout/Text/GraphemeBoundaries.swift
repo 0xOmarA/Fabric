@@ -7,7 +7,6 @@ struct GraphemeBoundaries {
     /// Strictly increasing offsets, starting at zero and ending at the text's UTF-16 length.
     private let offsets: [Int]
 
-    /// The boundaries of `text`.
     init(_ text: String) {
         offsets = text.reduce(into: [0]) { boundaries, character in
             boundaries.append((boundaries.last ?? 0) + character.utf16.count)

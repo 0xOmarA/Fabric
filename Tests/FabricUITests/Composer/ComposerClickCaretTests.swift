@@ -22,7 +22,6 @@ struct ComposerClickCaretTests {
     /// the test sets: AppKit asks `isKeyWindow`, and a request to order it in or make it key only records that it is key
     /// now, as the click that activates a window does.
     final class ClickWindow: NSWindow {
-        /// Whether the window is key.
         var key: Bool
 
         /// A 900 × 300 window, key or not.
@@ -130,7 +129,6 @@ struct ComposerClickCaretTests {
     struct Caret {
         /// The text view is the first responder.
         let focused: Bool
-        /// The selection.
         let selection: NSRange
         /// The text view would draw its insertion point now.
         let drawn: Bool

@@ -18,13 +18,11 @@ internal import os
 /// let old = await offer.devices()
 /// ```
 package struct OldSessionsOffer: Sendable {
-    /// This device.
     private let own: OwnDevice
     /// The registry the retired accounts are read from.
     private let registry: AccountRegistry
     /// The data root.
     private let paths: FabricPaths
-    /// The account's homeserver.
     private let homeserver: HomeserverURL
     /// The account's readers, for the checklist.
     private let readers: ReaderPool

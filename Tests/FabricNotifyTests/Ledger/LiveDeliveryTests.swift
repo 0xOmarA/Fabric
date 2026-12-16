@@ -13,7 +13,6 @@ struct LiveDeliveryTests {
     static let alice = try! UserId("@alice:example.org")
     /// A third member.
     static let bob = try! UserId("@bob:example.org")
-    /// The room.
     static let room = try! RoomId("!group:example.org")
 
     /// A message from another member in a live segment is presented once, as a message notification of its room.

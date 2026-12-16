@@ -149,7 +149,6 @@ package final class PendingWaitRegistry: Sendable {
 private struct PendingWaitRequest {
     /// The test whose task begins it.
     let test: RunningTest
-    /// What it waits for.
     let awaits: String
 }
 
@@ -159,7 +158,6 @@ private struct RegistryState {
     var journal: JournalState
     /// The number the next wait gets.
     var nextNumber = 1
-    /// The pending waits by number.
     var pending: [Int: PendingWait] = [:]
     /// The callers of `sighting(where:)` no pending wait satisfied yet.
     var watchers: [SightingWatcher] = []

@@ -6,7 +6,6 @@ internal import FabricSync
 /// left, was invited, removed or banned), with who made it, and the user's own leave, kick or ban, which the journal
 /// records as an own membership row.
 package enum MembershipChangedEvent: AccessEventKind {
-    /// The payload.
     package struct Payload: ToolOutput {
         /// Whose membership changed.
         package let person: UserId
@@ -17,7 +16,6 @@ package enum MembershipChangedEvent: AccessEventKind {
         /// Who made the change.
         package let by: UserId?
 
-        /// The shape.
         package static let shape = ObjectShape(
             Payload.init(person:membership:previousMembership:by:), Field("person", \.person, doc: "Whose membership changed."),
             Field("membership", \.membership, doc: "join, leave, invite, ban or knock."),
@@ -56,7 +54,6 @@ package enum MembershipChangedEvent: AccessEventKind {
     }
 }
 
-/// A membership.
 package enum MembershipValue: String, SchemaEnumValue {
     /// Joined.
     case join

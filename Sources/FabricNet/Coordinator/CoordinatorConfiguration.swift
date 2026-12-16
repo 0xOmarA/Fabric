@@ -88,7 +88,6 @@ package enum CoordinatorBackstops: Sendable, Equatable {
 /// Where an account's requests go: the registry knows each account's homeserver (declared here so FabricNet
 /// needs nothing above FabricAPI; the runtime implements it over the registry).
 package protocol AccountEndpoints: Sendable {
-    /// The homeserver of `account`.
     func homeserver(of account: AccountKey) async -> HomeserverLookup
 }
 

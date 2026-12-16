@@ -20,7 +20,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HeldSendRenders {
-    /// The set A state of the row.
     static let state = "held-it-waited-for-a-connection-for-an-hour-of"
     /// The account.
     static let me = try! UserId("@noor:example.org")
@@ -139,7 +138,6 @@ struct HeldSendRenders {
 /// One held state's render: its set A state and variant, the row, its line's words (none for a waiting row) and its
 /// inline fix.
 private struct HeldRender {
-    /// The set A state.
     let state: String
     /// The variant, if any.
     let variant: String?

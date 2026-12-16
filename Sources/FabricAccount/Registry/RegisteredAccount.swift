@@ -55,11 +55,8 @@ package struct StageSequence: Sendable, Hashable, Comparable {
 package struct NewRegistration: Sendable {
     /// The account's key.
     package let key: AccountKey
-    /// The user.
     package let userId: UserId
-    /// The new device.
     package let deviceId: DeviceId
-    /// The homeserver.
     package let homeserver: HomeserverURL
     /// The account's access, written with the row (EI 1.36).
     package let access: AccountAccess

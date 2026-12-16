@@ -220,7 +220,6 @@ package struct GuestRoomReads: Sendable {
         }
     }
 
-    /// The rooms of `guest`.
     func rooms(of guest: AccountKey) async throws(StoreFailure) -> [RoomId] {
         try await read(guest)
     }
@@ -232,7 +231,6 @@ private enum GuestStanding {
     case notAGuest
     /// An `active` row of this user replaces it.
     case oldSession(UserId)
-    /// Its upgrade is unresolved.
     case unresolvedUpgrade
     /// An `active` guest without an upgrade row.
     case active

@@ -81,7 +81,6 @@ struct InterningTests {
 
 /// Two lookups of one snapshot.
 struct InternAnswers: Sendable {
-    /// The user lookup.
     let user: InternLookup<UserNid>
     /// The reverse event lookup.
     let event: InternLookup<EventId>

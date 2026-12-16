@@ -19,7 +19,6 @@ struct LinkPreviewDefaultsTests {
         let testDescription: String
         /// `FabricLinkPreviewsShown`.
         let shown: StoredValue
-        /// The settings read.
         let expected: LinkPreviewSettings
     }
 

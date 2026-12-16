@@ -188,7 +188,6 @@ enum ImageFixtures {
 
 /// GPS coordinates of a fixture.
 enum FixtureLocation: Equatable {
-    /// None.
     case none
     /// Latitude and longitude in degrees.
     case at(latitude: Double, longitude: Double)
@@ -196,8 +195,6 @@ enum FixtureLocation: Equatable {
 
 /// A fixture's pixel size.
 struct FixtureSize: Equatable {
-    /// Width.
     let width: Int
-    /// Height.
     let height: Int
 }

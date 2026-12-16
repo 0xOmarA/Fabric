@@ -159,12 +159,10 @@ import Testing
 
 /// A sink that writes to a file and deletes it on `discard()`, the shape of FabricMedia's staging sink.
 struct FileAttachmentSink: AttachmentSink {
-    /// The file.
     let url: URL
     /// The open handle.
     private let handle: FileHandle
 
-    /// Creates the file.
     init(url: URL) throws {
         guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) else {
             throw CocoaError(.fileWriteUnknown)

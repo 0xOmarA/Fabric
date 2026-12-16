@@ -21,7 +21,6 @@ nonisolated package struct SessionAttentionState: Sendable, Equatable {
     /// A session in front with its displays awake.
     package init() {}
 
-    /// The facts' session state.
     package var attention: SessionAttention {
         switch (presence, displays) {
         case (.present, .awake): .active

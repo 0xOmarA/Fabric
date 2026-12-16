@@ -208,11 +208,9 @@ private enum AccountlessPages: PagedTool {
 private enum CursorFieldPages: PagedTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
         /// A field named like the framework's.
         let cursor: Int64
-        /// The shape.
         static let shape = ObjectShape(Input.init(account:cursor:), .account(\.account), Field("cursor", \.cursor, doc: "Taken."))
     }
 

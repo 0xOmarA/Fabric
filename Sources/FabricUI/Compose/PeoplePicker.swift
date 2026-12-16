@@ -21,9 +21,7 @@ internal import FabricComponents
 /// typing the person's full Matrix ID.
 @MainActor
 package final class PeoplePicker {
-    /// The token field.
     package let field: PeopleTokenField
-    /// The suggestions panel.
     package let panel: PeopleSuggestionsView
     /// The people search, when the form has one.
     private let people: PeopleSuggestionsModel?

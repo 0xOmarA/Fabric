@@ -4,10 +4,6 @@ package import AppKit
 /// sender's client measured, scaled to 0...1, spread over the width the card leaves beside the duration. Each bar takes
 /// the loudest level of its stretch, so a short clip and a long one both fill the same width. A clip sent without a
 /// waveform draws flat bars, so the card still reads as a voice message.
-///
-/// ```swift
-/// let bars = VoiceWaveformLayout.bars([0.1, 0.8, 0.4], in: CGRect(x: 62, y: 38, width: 200, height: 16))
-/// ```
 nonisolated package enum VoiceWaveformLayout {
     /// The bars of `levels` across `frame`, each centred on the frame's middle line.
     package static func bars(_ levels: [Double], in frame: CGRect) -> [CGRect] {

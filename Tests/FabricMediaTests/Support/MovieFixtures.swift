@@ -24,7 +24,6 @@ enum MovieFixtures {
 
     /// A second track of a video.
     enum ExtraTrack: Sendable {
-        /// None.
         case none
         /// A GoPro-style telemetry track (`meta` handler, `gpmd` samples) holding a GPS reading.
         case telemetry
@@ -166,7 +165,6 @@ enum MovieFixtures {
         return patterns.filter { data.range(of: Data($0.1)) != nil }.map(\.0)
     }
 
-    /// A box of `type` holding `content`.
     static func box(_ type: String, _ content: [UInt8]) -> [UInt8] {
         box(Array(type.utf8), content)
     }

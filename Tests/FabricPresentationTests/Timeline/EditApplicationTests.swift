@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct EditApplicationTests {
-    /// The room.
     static let room = try! RoomId("!edits:example.org")
 
     /// Alice's encrypted message and her encrypted edit of it: one row, the original's, showing the edited text.

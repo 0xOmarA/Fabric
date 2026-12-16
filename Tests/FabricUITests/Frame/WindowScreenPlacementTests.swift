@@ -22,7 +22,6 @@ struct WindowScreenPlacementTests {
     /// The environment of a run that asks for the built-in display.
     static let asked = ["FABRIC_WINDOW_SCREEN": "builtin"]
 
-    /// A placement for `environment` over `screens`.
     static func placement(_ environment: [String: String] = asked, _ screens: [PlacementScreen] = [external, builtin]) -> WindowScreenPlacement {
         WindowScreenPlacement(environment: environment, screens: { screens })
     }

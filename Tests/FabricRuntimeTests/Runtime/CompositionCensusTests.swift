@@ -123,13 +123,11 @@ struct CompositionCensusTests {
 private struct CensusLaunch {
     /// The clocks and the activity every task of the process runs in.
     let time: ManualTimeSource
-    /// The homeserver.
     let server: GatedHomeserver
     /// The unit whose environment the process runs over.
     let unit: RuntimeUnit
     /// The signed-in, initialised account.
     let account: RegisteredAccount
-    /// The process runtime.
     let runtime: ProcessRuntime
 
     /// The census the unit's composition root built.

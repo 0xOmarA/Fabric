@@ -411,6 +411,5 @@ struct UnclassifiedJoinHistory {
 struct OwnMemberFixture {
     /// The event as a batch carries it.
     let event: UnreadEvent
-    /// Its JSON text.
     let json: String
 }

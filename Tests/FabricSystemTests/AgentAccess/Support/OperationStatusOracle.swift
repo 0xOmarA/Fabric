@@ -63,7 +63,6 @@ struct CommandReading: Sendable, Equatable, CustomStringConvertible {
 /// What an owner committed for a command: an intent row's state (`IntentState`'s case name) or a kept end's (`none`,
 /// `succeeded`, `cancelled`, `failed`), with its park or terminal reason.
 struct CommittedState: Sendable, Equatable, CustomStringConvertible {
-    /// The state's name.
     let state: String
     /// The reason, as stored.
     let reason: JSONValue?
@@ -110,7 +109,6 @@ struct OperationStatusRun: Sendable {
     let commandIDs: [String]
     /// Each reading point's name with the non-owner's readings there, in order.
     let readings: [(point: String, commands: [CommandReading])]
-    /// The findings.
     let findings: [OperationStatusFinding]
 }
 
@@ -141,7 +139,6 @@ struct OperationStatusHolds: Sendable {
     static let posts = ProxyMatch(
         method: .post, path: "^/_matrix/client/v3/(rooms/[^/]+/(invite|join|leave|forget|kick|ban|unban|knock)|join/[^/]+|knock/[^/]+|createRoom|delete_devices)$")
 
-    /// The listener.
     let listener: FaultProxy
     /// The rules added.
     let rules: [ProxyRuleID]

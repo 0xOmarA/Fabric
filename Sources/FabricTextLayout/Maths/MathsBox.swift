@@ -130,9 +130,7 @@ struct MathsRule: Hashable {
     let x: Double
     /// Bottom edge.
     let y: Double
-    /// Width.
     let width: Double
-    /// Height.
     let height: Double
 
     /// The top edge.
@@ -157,7 +155,6 @@ struct MathsGlyphRun {
     let inkBottom: Double
     /// The ink's left edge.
     let inkLeft: Double
-    /// The ink's width.
     let inkWidth: Double
 
     /// Measures the line of `text` with the Core Text `attributes`: its typographic advance and the bounds of its

@@ -14,12 +14,10 @@ enum FixtureMisclassed: CommandTool {
     struct Input: ToolInput {
         /// The account; optional with one granted account.
         let account: AccountRef?
-        /// The conversation.
         let conversation: ConversationRef
         /// The person the planned kick names.
         let person: UserId
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:person:), .account(\.account), .conversation(\.conversation),
             Field("person", \.person, doc: "The person the planned command names."))
@@ -27,18 +25,15 @@ enum FixtureMisclassed: CommandTool {
 
     /// Never produced: the gateway refuses every plan.
     struct Outcome: ToolOutput, Hashable {
-        /// The shape.
         static let shape = ObjectShape(Outcome.init)
     }
 
     /// The wire name.
     static let name: ToolName = "fixture_misclassed"
-    /// The title.
     static let title: StaticString = "Fixture Misclassed"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: declares that it changes memberships but plans a removal from a conversation, which Fabric refuses."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// Declared as a membership change; its plan is moderation.
     static let actionClass = ActionClass.membership

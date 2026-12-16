@@ -133,7 +133,6 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
     /// The field (the rail's own avatar): `presenceOnTheme`.
     case field
 
-    /// The presence role on this surface.
     package var presenceRole: PaintRole {
         switch self {
         case .card: .fixed(.presenceOnline)
@@ -289,7 +288,6 @@ package final class AvatarView: AvatarFace {
         didSet { if contrast != oldValue { update() } }
     }
 
-    /// An avatar of `side` on `surface`.
     package init(side: CGFloat, surface: AvatarSurface, contrast: ContrastSetting = .standard) {
         self.surface = surface
         self.contrast = contrast

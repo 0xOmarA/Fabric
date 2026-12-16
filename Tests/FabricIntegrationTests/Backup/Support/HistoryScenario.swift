@@ -9,7 +9,6 @@ import Foundation
 /// tuwunel with Fabric devices of several accounts, each with its own coordinator, for history sharing between
 /// users; nio peers talk to tuwunel directly.
 struct HistoryScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The observation streams of the coordinators, finished at teardown.
     private let network: NetworkFeeds
@@ -32,7 +31,6 @@ struct HistoryScenario: Sendable {
         return try result.get()
     }
 
-    /// Registers a user.
     func register(_ prefix: String) async throws -> TestAccount {
         try await server.registerUser(prefix: prefix)
     }

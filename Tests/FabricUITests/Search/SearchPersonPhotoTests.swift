@@ -39,7 +39,6 @@ struct SearchPersonPhotoTests {
         }
     }
 
-    /// Alice's photo.
     static let photo = "mxc:" + "//example.org/alice"
 
     /// Two different filter conversations can have the same visible name.

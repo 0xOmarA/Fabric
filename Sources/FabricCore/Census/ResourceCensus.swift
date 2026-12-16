@@ -103,7 +103,6 @@ package final class ResourceCensus: Sendable {
 /// The name of one counter or meter (backbone 6.4): a dotted literal such as `sqlite.connections`. It is a
 /// `StaticString`, so a name never carries user data and is logged `.public`.
 package struct CensusName: Sendable, Hashable, Comparable, CustomStringConvertible {
-    /// The name's text.
     package let text: String
 
     /// The name written at the counting site.
@@ -182,7 +181,6 @@ package struct CensusSnapshot: Sendable, Equatable {
     /// The high-water mark of each meter.
     package let peaks: [CensusName: Int]
 
-    /// A snapshot of `census`.
     init(census: UInt64, counts: [CensusMeasure: Int], peaks: [CensusName: Int]) {
         self.census = census
         self.counts = counts
@@ -271,7 +269,6 @@ package enum CensusError: Error, Sendable, Equatable {
 
 /// The counters, meters and tallies of one census by name.
 private struct CensusRegistry {
-    /// The live counters.
     var counters: [CensusName: LiveCounter] = [:]
     /// The held-byte meters.
     var meters: [CensusName: HeldBytes] = [:]

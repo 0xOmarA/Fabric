@@ -19,7 +19,6 @@ package struct MarkReadCommand: CommandPayload {
     /// `sync.markRead`.
     package static let kind = CommandKindID("sync.markRead")
 
-    /// The room.
     package let room: RoomId
     /// The event read up to.
     package let event: EventId
@@ -51,7 +50,6 @@ package struct MarkReadCommand: CommandPayload {
         ]
     }
 
-    /// A command from its parts.
     private init(room: RoomId, event: EventId, thread: MarkerThread, receipt: OwnReceiptKind, reason: ReadReason) {
         self.room = room
         self.event = event
@@ -67,7 +65,6 @@ package struct MarkRoomReadCommand: CommandPayload {
     /// `sync.markRoomRead`.
     package static let kind = CommandKindID("sync.markRoomRead")
 
-    /// The room.
     package let room: RoomId
     /// Public or private receipt.
     package let receipt: OwnReceiptKind
@@ -114,12 +111,10 @@ package struct SetFullyReadCommand: CommandPayload {
     /// `sync.setFullyRead`.
     package static let kind = CommandKindID("sync.setFullyRead")
 
-    /// The room.
     package let room: RoomId
     /// The event the marker moves to.
     package let event: EventId
 
-    /// A command from its parts.
     package init(room: RoomId, event: EventId) {
         self.room = room
         self.event = event
@@ -145,9 +140,7 @@ package struct SetMarkedUnreadCommand: CommandPayload {
     /// `sync.setMarkedUnread`.
     package static let kind = CommandKindID("sync.setMarkedUnread")
 
-    /// The room.
     package let room: RoomId
-    /// The flag.
     package let flag: MarkedUnread
     /// The message the room is unread from, for a flag set from a message; nil for a room-level flag or a command stored before this field existed.
     package let from: EventId?
@@ -234,7 +227,6 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
     /// A reply sent from a Threads tab card (DESIGN.md C54).
     case threadReply
 
-    /// The reason of `evidence`.
     init(_ evidence: ReadEvidence) {
         switch evidence.basis {
         case .seen: self = .seen
@@ -288,7 +280,6 @@ extension OwnReceiptKind: JSONCodable {
         .string(wireType)
     }
 
-    /// The receipt type on the wire.
     var wireType: String { stored.raw }
 
     /// The outbox kind.

@@ -9,7 +9,6 @@ import Testing
 /// joined successor opens, a full account's offer follows the successor's summary under [C60]'s join conditions, a
 /// guest's follows the successor's guest access, and anything not known offers the join.
 struct SuccessorGateTests {
-    /// The successor.
     static let successor = try! RoomId("!new:new.example")
     /// A room the user is joined to.
     static let team = try! RoomId("!team:example.org")
@@ -45,7 +44,6 @@ struct SuccessorGateTests {
             guestAccess: .unknown, joinedRooms: [team], namedRooms: [named])
     }
 
-    /// A guest's facts with `guestAccess`.
     static func guest(_ guestAccess: SuccessorGuestAccess) -> SuccessorFacts {
         SuccessorFacts(
             access: .guest, server: server, versions: .unknown(.notYetLoaded), roomVersions: .unknown(.notYetLoaded), summary: .notRead,
@@ -56,7 +54,6 @@ struct SuccessorGateTests {
     struct GateCase: Sendable, CustomTestStringConvertible {
         /// The facts.
         let facts: SuccessorFacts
-        /// The offer.
         let offer: SuccessorOffer
         /// The case's name in the test report.
         let testDescription: String

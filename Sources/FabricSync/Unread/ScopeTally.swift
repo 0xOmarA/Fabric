@@ -77,15 +77,12 @@ struct CountedEvent: Sendable, Equatable {
 
 /// Whether a counted event notifies.
 enum NotifyEffect: Sendable, Equatable {
-    /// It notifies.
     case notifies
-    /// It is silent.
     case silent
 }
 
 /// Whether a counted event highlights.
 enum HighlightEffect: Sendable, Equatable {
-    /// It highlights.
     case highlights
     /// It does not.
     case plain

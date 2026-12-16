@@ -441,10 +441,8 @@ extension DirectoryReaderTests {
 
 /// What a scripted handler saw, shared with the test.
 final class AskedUsers: Sendable {
-    /// The users seen.
     private let seen = Mutex<[UserId]>([])
 
-    /// The users the requests named.
     var users: [UserId] {
         seen.withLock { $0 }
     }

@@ -8,10 +8,6 @@ internal import FabricRichText
 ///
 /// The text is DC's plain projection for export (pills by their text, links by their address, lists and quotes as
 /// lines), the same text the message's own selection copies as plain text.
-///
-/// ```swift
-/// MessagePasteboard.copyText(of: item, to: .general)
-/// ```
 nonisolated package enum MessagePasteboard {
     /// Puts the text of `item` on `pasteboard`: a message's projected text, or the text of a message still being sent;
     /// rows without text leave the pasteboard as it was.

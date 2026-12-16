@@ -111,7 +111,6 @@ package final class MemoryTransport: HTTPTransport {
         held.count
     }
 
-    /// The request as the server reads it.
     private static func serverRequest(_ request: TransportRequest) -> ServerRequest {
         let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let body: ServerRequestBody =
@@ -287,7 +286,6 @@ private final class UnstreamedRemainder: TransportObserver {
 
 /// Withdraws one exchange's request from its server; harmless once the request was answered.
 private struct MemoryExchangeHandle: TransportHandle {
-    /// Withdraws the request.
     let withdraw: @Sendable () -> Void
 
     /// Withdraws the request.

@@ -52,7 +52,6 @@ package struct JSONMap<Value: JSONCodable & Equatable>: JSONCodable, Equatable {
     /// The entries by key.
     package let entries: [JSONKey: Value]
 
-    /// A map of `entries`.
     package init(_ entries: [JSONKey: Value] = [:]) {
         self.entries = entries
     }

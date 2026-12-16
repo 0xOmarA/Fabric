@@ -40,7 +40,6 @@ package struct JournalParts: Sendable {
     /// Whether the server of an owed logout can be reached: a pause after a failed attempt ends when it can again.
     let reachability: any ServerReachabilitySource
 
-    /// Parts from their values.
     package init(
         registry: AccountRegistry, logouts: PendingServerLogouts, custodian: KeyCustodian, planner: any ServerLogoutPlanner,
         leases: any WipeLeaseProvider, notifications: any NotificationWiping, sender: any RequestSender,

@@ -186,7 +186,6 @@ private final class RecordingSharingSystem: ContentSharingPicking {
         calls.append("add")
     }
 
-    /// Records the present.
     func present() {
         calls.append("present")
     }

@@ -90,7 +90,6 @@ enum IndexMaintenance: SearchStatement {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .integrityCheck: "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 0)"
@@ -114,7 +113,6 @@ enum RebuildStatement: SearchStatement {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .deleteDocuments: "DELETE FROM search_doc"

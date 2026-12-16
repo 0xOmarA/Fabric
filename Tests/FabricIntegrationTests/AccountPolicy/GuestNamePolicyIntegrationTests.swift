@@ -73,9 +73,7 @@ struct GuestNamePolicyIntegrationTests {
 
 /// How the guest's name edit ended.
 enum NameEditEnd: Sendable, Equatable {
-    /// It succeeded.
     case succeeded
-    /// It failed for this reason.
     case failed(ReasonColumn<TerminalReason>)
     /// The store could not be read.
     case unreadable

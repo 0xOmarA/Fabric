@@ -10,9 +10,7 @@ import Testing
 /// `NotificationSettingsEditor` (PN 1.12): minimal push-rule edits computed from the latest rules, never a catch-all
 /// override, nothing for a setting the rules already hold.
 struct NotificationSettingsEditorTests {
-    /// The user.
     static let me = try! UserId("@me:example.org")
-    /// A room.
     static let room = try! RoomId("!lounge:example.org")
 
     /// The ruleset of a `global` object.

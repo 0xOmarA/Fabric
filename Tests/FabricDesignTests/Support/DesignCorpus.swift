@@ -30,7 +30,6 @@ import Foundation
 /// Photos, files, stickers and previews are hosted on their sender's world (`DesignCorpus+Media.swift`).
 @MainActor
 final class DesignCorpus {
-    /// The rows this corpus builds.
     static let builtRows: [CorpusRow] = [
         .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .tags, .accountData, .upgrade,
         .announcements, .knock, .undecryptable, .priyaDirect, .delays, .federation, .health, .heldRooms, .calls,
@@ -40,7 +39,6 @@ final class DesignCorpus {
     /// (`seedGuest()`). Row 20's large account is W14.17b's, on `DesignCorpusTemplate` (CR-W14-63).
     static let ownSceneRows: [CorpusRow] = [.signInVariants, .guest]
 
-    /// The scene.
     let scene: DesignScene
     /// Noor's session.
     let session: AccountSession
@@ -460,7 +458,6 @@ final class DesignCorpus {
         try await putState(as: person, in: room, type: "m.room.member", stateKey: person.userID, content: .object(content))
     }
 
-    /// A read receipt of `person` on `event`.
     func receipt(of person: CorpusPerson, reading event: EventId, in room: RoomId) async throws {
         try await call(person, .post, "rooms/\(Self.segment(room.rawValue))/receipt/m.read/\(Self.segment(event.rawValue))", body: [:])
     }
@@ -678,7 +675,6 @@ enum DesignReviewPart: Int, Sendable, CaseIterable, Comparable, CustomStringConv
         lhs.rawValue < rhs.rawValue
     }
 
-    /// The part's name.
     var description: String {
         switch self {
         case .conversation: "conversation"
@@ -693,7 +689,6 @@ enum DesignReviewPart: Int, Sendable, CaseIterable, Comparable, CustomStringConv
 struct CorpusSelection: Equatable {
     /// The rows whose steps run (row 4 for any of its parts: its room and conversation).
     let rows: Set<CorpusRow>
-    /// Design Review's parts.
     let designReview: Set<DesignReviewPart>
 
     /// The selection of `asked` and, transitively, what each builds on (`DesignCorpus.requirements(of:)`).
@@ -742,7 +737,6 @@ struct CorpusStep {
     }
 }
 
-/// What a corpus step does.
 enum CorpusStepKind {
     /// Sends the line's text; a peer's message records `expectation`.
     case message(CorpusStepExpectation)
@@ -768,12 +762,10 @@ struct CorpusLine {
     let from: CorpusPerson
     /// When, from the worlds' epoch.
     let at: Duration
-    /// The text.
     let text: String
     /// The key of `DesignCorpus.events` the sent event is kept under, when a later step refers to it.
     let key: String?
 
-    /// A line from its parts.
     init(from: CorpusPerson, at: Duration, text: String, key: String? = nil) {
         self.from = from
         self.at = at

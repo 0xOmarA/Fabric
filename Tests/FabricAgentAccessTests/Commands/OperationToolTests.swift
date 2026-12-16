@@ -40,7 +40,6 @@ struct OperationToolTests {
         return try #require(outcome.handle)
     }
 
-    /// The arguments naming `handle`.
     private static func naming(_ handle: String) -> String {
         #"{"operation":"\#(handle)"}"#
     }

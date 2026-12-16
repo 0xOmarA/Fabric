@@ -5,10 +5,6 @@ package import FabricCore
 ///
 /// Readers re-query on `trust` or `decryption` change records, so a verification, an identity change, a
 /// deleted device or a better copy of a session shows on the next read (Law 4; backup report modes 5 and 10).
-///
-/// ```swift
-/// let shield = try TrustReader(device: own).authenticity(of: decrypted, sentBy: sender, in: snapshot)
-/// ```
 package enum MessageAuthenticity: Sendable, Equatable {
     /// Direct session from a device cross-signed by a verified user (or an own trusted device).
     case verified

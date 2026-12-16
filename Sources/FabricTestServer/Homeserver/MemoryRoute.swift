@@ -16,7 +16,6 @@ package struct MemoryRoute: Sendable {
     /// The decision for one arriving request.
     package let respond: @Sendable (ServerRequest, inout RouteContext) -> RouteReply
 
-    /// A route named `name` serving `match`.
     package init(
         _ name: String, serving match: RequestPattern,
         respond: @escaping @Sendable (ServerRequest, inout RouteContext) -> RouteReply
@@ -47,7 +46,6 @@ package struct RouteContext: Sendable {
     /// The answers given, in order.
     private(set) var answers: [ContextAnswer] = []
 
-    /// A context at `now` over `parked`.
     init(now: ServerInstant, parked: [ParkedRequest]) {
         self.now = now
         self.parked = parked
@@ -72,7 +70,6 @@ package struct RouteContext: Sendable {
 package struct ParkedRequest: Sendable, Equatable {
     /// Its exchange in the request log.
     package let exchange: ServerExchangeID
-    /// The request.
     package let request: ServerRequest
 }
 
@@ -80,6 +77,5 @@ package struct ParkedRequest: Sendable, Equatable {
 struct ContextAnswer: Sendable {
     /// The exchange answered.
     let exchange: ServerExchangeID
-    /// The answer.
     let outcome: ServerOutcome
 }

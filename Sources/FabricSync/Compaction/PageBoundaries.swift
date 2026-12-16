@@ -10,10 +10,6 @@ internal import FabricStore
 /// one too, at most once every `PageBoundarySpacing.items` items of the main sequence (100 in production): a busy
 /// room's one-event batches would otherwise store one token per event, and eviction removes whole pages anyway. Boundaries are recorded only in the
 /// main sequence; an island's boundaries are dropped when the island folds, because folding re-keys its items.
-///
-/// ```swift
-/// try PageBoundaries.recordPage(batch, end: end, room: slots, in: &txn)
-/// ```
 enum PageBoundaries {
     /// Records a back-pagination page's `end` on the batch's oldest event, when it sits in the main sequence.
     static func recordPage(_ batch: ServerOrderedBatch, end: PaginationToken, slots: TimelineSlots, in txn: inout WriteTransaction)

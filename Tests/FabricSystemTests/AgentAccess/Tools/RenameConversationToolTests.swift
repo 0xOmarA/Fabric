@@ -80,7 +80,6 @@ struct RenameConversationToolTests {
 /// What the generic tests need to call `rename_conversation` (agent access 17.4): a new name for a scratch room alice
 /// created, whose effect is one new `m.room.name` event there.
 extension RenameConversationToolTests: ToolCaseProvider {
-    /// The rename.
     static let toolCase = ToolCase(
         "rename_conversation", arguments: ["conversation": .room(.scratch), "name": .literal("Generic case name")],
         effect: .stateEvent("m.room.name", in: .scratch))

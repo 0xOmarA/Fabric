@@ -19,9 +19,7 @@ import Foundation
 /// One test clock (`time`) drives both coordinators, the engine, the importer and the store's commit instants, so no
 /// deadline or backoff passes unless a test moves it, and the engine's run is tracked work whose idleness ends a wait.
 struct AccountOperationHarness: Sendable {
-    /// The server.
     let server: ScenarioServer
-    /// The proxy.
     let proxy: FaultProxy
     /// The account Fabric's owner signs in as: a freshly registered alice, or the server's operator when the test
     /// needs an administrator (`AccountOperationOwner`).
@@ -32,7 +30,6 @@ struct AccountOperationHarness: Sendable {
     let store: E2EEStore
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The operations' context.
     let context: OperationContext
     /// Submits commands as the settings UI does.
     let submitter: InboxCommandSubmitter
@@ -280,7 +277,6 @@ enum IntentSettling: Sendable, CustomStringConvertible {
 enum IntentStanding: Sendable, Equatable {
     /// Pending, running or awaiting its observation.
     case running
-    /// Parked for the user.
     case parked
     /// Failed for good, with its reason.
     case failed(String)
@@ -301,7 +297,6 @@ struct CrossSigningResetOperation: AccountOperation {
     /// The new master key object.
     let master: CrossSigningKeyObject
 
-    /// A reset to `master`.
     init(master: CrossSigningKeyObject) {
         self.master = master
     }

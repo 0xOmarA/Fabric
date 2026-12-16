@@ -259,7 +259,6 @@ struct PermissionCase: Sendable, CustomTestStringConvertible {
     let name: String
     /// The capabilities listed.
     let capabilities: ServerCapabilities
-    /// The answers.
     let expected: PermissionAnswers
 
     /// For the test report.
@@ -323,7 +322,6 @@ struct PermissionAnswers: Sendable, Equatable {
     /// `moderation(.suspend)`.
     var suspend: AccountActionRoute
 
-    /// The answers of `policy`.
     init(_ policy: AccountManagementPolicy) {
         threePids = policy.contactChanges
         password = policy.passwordChange
@@ -375,7 +373,6 @@ struct DeviceLinkCase: Sendable, CustomTestStringConvertible {
 
     /// The case's name.
     let name: String
-    /// The server.
     let server: Server
     /// The route for device `ABC`.
     let expected: DeviceSignOutRoute
@@ -383,7 +380,6 @@ struct DeviceLinkCase: Sendable, CustomTestStringConvertible {
     /// The name.
     var testDescription: String { name }
 
-    /// The page's link with `query`.
     private static func link(_ action: DevicePageAction, _ query: String) -> DeviceSignOutRoute {
         guard let url = URL(string: "https://account.example.org/manage?" + query) else {
             return .unknown

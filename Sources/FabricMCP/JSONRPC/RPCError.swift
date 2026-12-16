@@ -29,11 +29,8 @@ package enum RPCErrorCode: Int64, Sendable, Hashable, CaseIterable {
     case restarted = -31004
     /// Temporarily unavailable.
     case unavailable = -31005
-    /// Refused.
     case refused = -31006
-    /// Too large.
     case tooLarge = -31007
-    /// Cursor expired.
     case cursorExpired = -31008
 }
 
@@ -41,21 +38,18 @@ package enum RPCErrorCode: Int64, Sendable, Hashable, CaseIterable {
 /// optional data. `message` is a `StaticString` or a sentence the handler built from its own templates, never user
 /// text.
 package struct MCPFault: Error, Sendable, Hashable {
-    /// The code.
     package let code: RPCErrorCode
     /// Fabric's sentence.
     package let message: String
     /// The `data` member, when the code defines one.
     package let data: JSONValue?
 
-    /// A fault.
     package init(code: RPCErrorCode, message: String, data: JSONValue? = nil) {
         self.code = code
         self.message = message
         self.data = data
     }
 
-    /// The error object.
     package var errorObject: JSONValue {
         var object: JSONObject = ["code": .number(JSONNumber(code.rawValue)), "message": .string(message)]
         if let data {

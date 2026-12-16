@@ -13,7 +13,6 @@ struct FixedServerFacts: StoredServerFactsSource {
         self.policy = policy
     }
 
-    /// The fixed policy.
     func storedPolicy() async -> AccountManagementPolicy {
         policy
     }

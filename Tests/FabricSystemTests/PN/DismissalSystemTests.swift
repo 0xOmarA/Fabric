@@ -97,7 +97,6 @@ struct RigDismissalWorld: Sendable {
     let individual: RoomId
     /// The three summary rooms.
     let summaryRooms: [RoomId]
-    /// The quarantined room.
     let quarantined: RoomId
     /// The room of the marker messages that make the owner run a pass after each step.
     let markers: RoomId
@@ -122,17 +121,14 @@ struct RigDismissalWorld: Sendable {
             catchUp: catchUp, individual: rooms[0], summaryRooms: Array(rooms[1...3]), quarantined: rooms[4], markers: rooms[5], generations: generations)
     }
 
-    /// The text of individual message `index`.
     static func individualText(_ index: Int) -> String {
         BurstText.text("s12a individual", index)
     }
 
-    /// The rig.
     var rig: HostRig {
         catchUp.rig
     }
 
-    /// The center.
     var center: CenterRecords {
         catchUp.rig.center
     }
@@ -299,7 +295,6 @@ extension RigDismissalWorld {
 
 /// The agent's ownership generations of PN-S12a, the latest last.
 final class RigGenerations: Sendable {
-    /// The generations.
     private let state: Mutex<[Int64]>
 
     /// Starting at `first`.
@@ -307,12 +302,10 @@ final class RigGenerations: Sendable {
         state = Mutex([first])
     }
 
-    /// The latest.
     var latest: Int64 {
         state.withLock { $0.last ?? 0 }
     }
 
-    /// Adds `generation`.
     func add(_ generation: Int64) {
         state.withLock { $0.append(generation) }
     }
@@ -335,7 +328,6 @@ enum RigDismissalStep: String, Sendable, CaseIterable {
     /// The room is quarantined again an hour later on the homeserver clock (the owner's machine asleep meanwhile).
     case repeatedQuarantine
 
-    /// Runs the step.
     func run(_ world: RigDismissalWorld) async throws {
         switch self {
         case .editDismissed:

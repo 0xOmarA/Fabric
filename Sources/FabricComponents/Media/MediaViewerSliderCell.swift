@@ -2,7 +2,6 @@ package import AppKit
 
 /// The viewer's zoom slider as Slack's: a thin track and a round knob in Slack's highlight.
 package final class MediaViewerSliderCell: NSSliderCell {
-    /// The knob's side.
     private static let knobSide: CGFloat = 12
     /// The track's thickness.
     private static let trackHeight: CGFloat = 2

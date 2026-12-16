@@ -19,7 +19,6 @@ import Testing
 /// the account is locked, the list's stream standing as one tier-1 line, and the migration's line at the footer's foot.
 @MainActor
 struct WindowHealthTests {
-    /// The account's wording.
     static let wording = HealthWording(server: "example.org", user: "@you:example.org")
 
     /// The tiers of `delivery` and `session`.

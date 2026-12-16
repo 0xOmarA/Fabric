@@ -12,9 +12,7 @@ import Foundation
 /// Keychain, coordinator and clock, talking to the same proxy. `start` only creates it; `acquireAndRun` is its first
 /// acquisition, which confirms its gate and so writes its marker entry.
 final class GateSecondDevice: Sendable {
-    /// The device.
     let device: GateDevice
-    /// Its access token.
     let token: AccessToken
     /// Its coordinator, for requests made as this device outside the owner (its logout).
     let coordinator: RequestCoordinator

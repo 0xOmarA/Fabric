@@ -3,7 +3,6 @@ internal import FabricComponents
 
 /// What a peek card shows beside: a rail tab, or the account tile, whose card is Slack's workspace switcher.
 nonisolated package enum RailPeekTarget: Sendable, Hashable {
-    /// A tab.
     case tab(RailTab)
     /// The account tile.
     case account

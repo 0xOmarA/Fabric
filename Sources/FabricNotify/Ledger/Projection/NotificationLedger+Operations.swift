@@ -94,9 +94,7 @@ package enum LedgerDeadline: Sendable, Hashable {
 
 /// A ring that continues after an owner change.
 package struct RingResumption: Sendable, Equatable {
-    /// The room.
     package let room: RoomNid
-    /// The call.
     package let callId: String
     /// The ring time left.
     package let remaining: Duration
@@ -104,12 +102,10 @@ package struct RingResumption: Sendable, Equatable {
 
 /// A rejection the reconciler records.
 package struct PresentedRejection: Sendable, Equatable {
-    /// The identifier.
     package let identifier: NotificationIdentifier
     /// Why.
     package let reason: RejectReason
 
-    /// A rejection from its parts.
     package init(identifier: NotificationIdentifier, reason: RejectReason) {
         self.identifier = identifier
         self.reason = reason

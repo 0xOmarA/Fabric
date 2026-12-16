@@ -6,10 +6,6 @@ internal import Synchronization
 /// one value for the whole process, so every window draws with the same theme. Views never hold it: `FabricColor`
 /// reads it each time a [T] role resolves (through `FabricTheme.current`), the field reads it at each draw, and
 /// SwiftUI views that ask `FabricColor` for a colour observe it, so a change reaches them without a relaunch.
-///
-/// ```swift
-/// RunningTheme.shared.switchTo(.aubergine, windows: NSApplication.shared.windows)
-/// ```
 nonisolated package final class RunningTheme: Observable, Sendable {
     /// The process's theme.
     package static let shared = RunningTheme()
@@ -80,7 +76,6 @@ nonisolated package final class RunningTheme: Observable, Sendable {
 
 /// The running theme's state, under its lock.
 nonisolated private struct RunningThemeState: Sendable {
-    /// The theme.
     var theme: FabricTheme
     /// The changes so far.
     var changes: Int

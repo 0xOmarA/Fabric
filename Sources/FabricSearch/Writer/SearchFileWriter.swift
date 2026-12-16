@@ -82,7 +82,6 @@ package struct SearchFileChangeSet: SearchIndexWriting, Sendable, Equatable {
         changes += events.map(SearchFileChange.remove)
     }
 
-    /// Sets a record's kinds.
     package mutating func setKinds(_ kinds: SearchMessageKinds, of event: EventId) throws(StoreFailure) {
         changes.append(.kinds(kinds, of: event))
     }
@@ -436,7 +435,6 @@ let freePagesRelease: some StoreStatement<NoBindings> = SearchFileModule.stateme
 
 /// Integers in `search_meta`: eight big-endian bytes.
 enum SearchMetaValue {
-    /// The bytes of `value`.
     static func bytes(of value: Int64) -> [UInt8] {
         (0..<8).reversed().map { UInt8(truncatingIfNeeded: value >> (Int64($0) * 8)) }
     }
@@ -466,7 +464,6 @@ package struct OpeningTimes: Sendable, Equatable {
         }
     }
 
-    /// Times as given.
     init(times: [Int64]) {
         self.times = times
     }

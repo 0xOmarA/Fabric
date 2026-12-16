@@ -28,7 +28,6 @@ package enum IceServerCredential: Sendable, Equatable {
 /// reveals it when it builds WebRTC's `RTCIceServer` in a file on the reveal allowlist (lint L5). The username
 /// (`<expiry>:<user>` on tuwunel, E11) names the user, so the value reflects as an empty mirror too.
 package struct IceCredential: Sendable, Equatable, CustomReflectable {
-    /// The username.
     package let username: String
     /// The password (an HMAC of the username on tuwunel).
     package let password: Passphrase
@@ -51,12 +50,7 @@ package struct IceCredential: Sendable, Equatable, CustomReflectable {
 /// `turns` only, the query `transport=udp` or `transport=tcp`. A `transport` query on `stun` or `stuns` is
 /// stripped, as WebRTC refuses it there (tuwunel's default configuration sends one, E11). Anything else (an
 /// authority `//`, user information, another query, an empty host, a fragment) is refused.
-///
-/// ```swift
-/// let uri = try IceServerURI(validating: "turn:turn.example.org:3478?transport=udp")
-/// ```
 package struct IceServerURI: Sendable, Hashable, CustomStringConvertible {
-    /// The scheme.
     package let scheme: IceScheme
     /// The host, IPv6 addresses in brackets.
     package let host: String
@@ -116,7 +110,6 @@ package enum IceScheme: String, Sendable, Hashable, CaseIterable {
     case stun
     /// STUN over TLS.
     case stuns
-    /// TURN.
     case turn
     /// TURN over TLS.
     case turns
@@ -124,9 +117,7 @@ package enum IceScheme: String, Sendable, Hashable, CaseIterable {
 
 /// The `transport` of a TURN URI.
 package enum TurnTransport: String, Sendable, Hashable {
-    /// UDP.
     case udp
-    /// TCP.
     case tcp
 }
 

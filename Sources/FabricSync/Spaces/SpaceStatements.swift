@@ -80,12 +80,10 @@ enum SpaceEdgeQuery: StoreQuery, SyncStatement {
     /// The edges of one child.
     case ofChild
 
-    /// The room.
     typealias Bindings = RoomNid
     /// One edge.
     typealias Row = SpaceEdgeValue
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .ofParent: "SELECT parent_nid, child_nid, origin, order_str, edge_ts FROM space_edge WHERE parent_nid = ?"
@@ -96,7 +94,6 @@ enum SpaceEdgeQuery: StoreQuery, SyncStatement {
 
 /// One space state key with its event.
 struct SpaceStateRow: Sendable, SQLRowDecodable {
-    /// The state key.
     let stateKey: String
     /// Whether the content is usable.
     let validity: StateContentValidity
@@ -104,7 +101,6 @@ struct SpaceStateRow: Sendable, SQLRowDecodable {
     let raw: [UInt8]
     /// The event's `origin_server_ts`.
     let timestamp: Int64
-    /// The event's sender.
     let sender: UserNid
 
     /// Decodes `state_key, validity, raw, origin_ts, sender_nid`.
@@ -133,9 +129,7 @@ struct ClosureRow: Sendable, SQLRowDecodable {
 
 /// A room's kind and membership.
 struct SpaceRoomRow: Sendable, SQLRowDecodable {
-    /// The kind.
     let kind: RoomKind
-    /// The user's membership.
     let membership: OwnMembership
 
     /// Decodes `kind, own_membership`.

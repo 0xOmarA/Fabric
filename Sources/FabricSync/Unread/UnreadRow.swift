@@ -21,7 +21,6 @@ package struct UnreadRow: Sendable, Hashable, CustomStringConvertible {
     /// gap's ID fits the stored column; `nil` on the room total and on rows a build before it wrote.
     let firstGap: GapID?
 
-    /// A row from its parts.
     init(scope: UnreadScope, tally: ScopeTally, flags: Set<CertaintyFlag>, markedUnread: MarkedUnread, firstGap: GapID?) {
         self.scope = scope
         self.tally = tally
@@ -167,7 +166,6 @@ struct StoredCertainty: Sendable, Equatable {
         return flags
     }
 
-    /// The undecryptable count.
     var undecryptable: Int { Int(truncatingIfNeeded: (value >> 8) & Self.maximumCount) }
 
     /// The oldest gap after the read position, when stored.
@@ -207,7 +205,6 @@ extension UnreadScope {
 
 /// A row as stored, with the room it belongs to.
 struct StoredUnreadRow: Sendable, Equatable, SQLRowDecodable {
-    /// The row.
     let row: UnreadRow
 
     /// Decodes `thread, root_nid, unread, notify, highlight, certainty, marked_unread`.

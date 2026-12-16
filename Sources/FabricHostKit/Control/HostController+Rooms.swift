@@ -152,7 +152,6 @@ private enum PaginationAnswer {
 
 /// The room's newest gap in its main sequence: where a user scrolling up from the live end meets missing history.
 private enum NewestMainGap: StoreQuery, SyncStatement {
-    /// By room ID.
     case byRoom
 
     /// The room ID.
@@ -160,7 +159,6 @@ private enum NewestMainGap: StoreQuery, SyncStatement {
     /// The gap ID.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         """
         SELECT i.gap_id FROM timeline_sequence AS s

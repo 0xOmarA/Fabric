@@ -48,7 +48,6 @@ nonisolated struct ComposerParagraph: Sendable, Hashable {
     /// The deepest list item: five levels, the deepest Slack's box has been seen to take.
     static let maximumDepth = 4
 
-    /// The block.
     let block: ComposerBlock
     /// List or quote nesting, starting at zero.
     let depth: Int
@@ -126,7 +125,6 @@ nonisolated final class ComposerBlockMarker: NSObject {
     /// The paragraph's block and depth.
     let paragraph: ComposerParagraph
 
-    /// A marker of `paragraph`.
     init(_ paragraph: ComposerParagraph) {
         self.paragraph = paragraph
     }

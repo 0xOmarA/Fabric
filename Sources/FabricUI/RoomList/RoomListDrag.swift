@@ -68,7 +68,6 @@ nonisolated package struct SidebarDrop: Sendable, Equatable {
     /// Where it lands among the target's rows.
     package let place: SidebarDropPlace
 
-    /// A drop from its parts.
     package init(room: RoomId, source: SidebarSectionID, target: SidebarSectionID, place: SidebarDropPlace) {
         self.room = room
         self.source = source
@@ -124,7 +123,6 @@ nonisolated package enum SidebarDragType {
 nonisolated package struct SidebarDragSource: Sendable, Equatable {
     /// The lifted row's room.
     package let room: RoomId
-    /// Its section.
     package let section: SidebarSectionID
     /// Whether it is a direct conversation.
     package let directness: Directness

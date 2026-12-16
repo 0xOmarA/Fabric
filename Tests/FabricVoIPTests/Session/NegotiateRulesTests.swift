@@ -210,7 +210,6 @@ import Testing
 struct VersionCase: Sendable, CustomTestStringConvertible {
     /// The wire value.
     let version: JSONValue
-    /// The level.
     let level: CallProtocolLevel
 
     /// The wire value as the test's name.

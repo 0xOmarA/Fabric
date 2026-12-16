@@ -95,13 +95,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// The field glass and focus treatment shared by conversation and thread hosts.
     private let fieldChrome = ComposerFieldPalette.conversation()
-    /// The glass's container.
     package var glassContainer: NSView { fieldChrome.container }
     /// The composer's one glass shape.
     package var glass: ComposerFieldBox { fieldChrome.glass }
     /// The backing plate under the editor and accessory bands.
     package var body: ComposerFieldPlate { fieldChrome.body }
-    /// The text area.
     private let textScroll = ListScrollView()
     /// Slack's track beside a draft that runs past the editor's limit.
     private lazy var textTrack = ComposerTextTrack(following: textScroll)
@@ -116,7 +114,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Aa.
     package let formattingButton = IconButton(
         image: IconOutline.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
-    /// Emoji.
     package let emojiButton = IconButton(image: IconOutline.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     package var openDrafts: (() -> Void)?
     package let draftsButton = IconButton(image: IconOutline.draftPencil.image(), tint: .composerFormatQuietGlyph,
@@ -140,13 +137,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
     /// The event that moved the focus into the field; tests answer it.
     package var focusEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
-    /// Send.
     package var sendButton: ComposerSendButton { usesLargeText ? labeledSendButton : arrowSendButton }
     /// Keep the same target as the conversation resolves while writing the first message.
     private let arrowSendButton = ComposerSendButton()
     /// The labeled send action at large text sizes.
     private let labeledSendButton = ComposerSendButton(labeled: true)
-    /// The notice row.
     package let noticeRow: ComposerNoticeBand
     /// Retries a failed draft read without leaving this composer.
     package let draftRetry: ContentLinkButton
@@ -181,7 +176,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             composer?.textView.dropCard = dropCard
         }
     }
-    /// The reply row.
     package let replyRow = ComposerReplyRow()
     /// Key-view traversal must not create a poll editor in every ordinary message and reply box.
     package private(set) var installedPoll: ComposerPollEditorRow?
@@ -220,9 +214,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var compactFormatting = false
     /// Current formatting action to describe when the pointer rests on the toggle.
     private var formattingHint: String?
-    /// The chip band.
     private let chipScroll = ComposerAttachmentBand()
-    /// The chips' document view.
     private var chipDocument: ComposerAttachmentBand.ChipDocument { chipScroll.chips }
     /// The chips shown, in order.
     package private(set) var chips: [ComposerChipView] = []
@@ -1707,7 +1699,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         composer?.cancelReply()
     }
 
-    /// A chip's remove button.
     @objc private func removeChip(_ sender: NSButton) {
         let index = sender.tag
         guard chips.indices.contains(index), chips[index].remove === sender else { return }
@@ -2000,13 +1991,11 @@ package final class ComposerDraftPreview {
 
 /// The glass's measured layout.
 struct ComposerMeasure {
-    /// The glass's height.
     let glassHeight: CGFloat
     /// The part of the laid-out field visible before it scrolls.
     let textHeight: CGFloat
     /// Full height of the same TextKit layout, including the last empty paragraph.
     let documentHeight: CGFloat
-    /// The chip rows.
     let chipRows: Int
     /// Whether the text runs past the editor's limit, which shows Slack's track beside a narrower text column.
     var tracked = false

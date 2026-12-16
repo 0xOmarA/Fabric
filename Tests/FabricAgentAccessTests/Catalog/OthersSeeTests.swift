@@ -148,11 +148,8 @@ enum DeclaredJoin: JoinProbeMarker {
 enum JoinProbe<Marker: JoinProbeMarker>: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
-        /// The account.
         let account: AccountRef?
-        /// A label.
         let label: NameText
-        /// The shape.
         static var shape: ObjectShape<Input> {
             ObjectShape(Input.init(account:label:), .account(\.account), Field("label", \.label, doc: "A label.", rule: .length(1...16)))
         }
@@ -168,7 +165,6 @@ enum JoinProbe<Marker: JoinProbeMarker>: CommandTool {
     static var effect: ToolEffect { .command(.reachesState) }
     static var othersSee: Set<VisibleEffect> { Marker.othersSee }
 
-    /// The join.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         let room = VisibleRoom(resolvedByGrant: AccessWorld.room)
         return .submit(try context.drafts.prepare(MembershipCommand(room: AccessWorld.room, action: .join(via: []), answersInvitation: false), in: room))

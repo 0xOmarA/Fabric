@@ -20,9 +20,7 @@ internal import os
 /// try distribution.distribute(session, room: room, plan: plan, ownCurve: curve, in: &txn)
 /// ```
 struct ShareDistribution {
-    /// Devices per room-key request.
     static let devicesPerRoomKeyRequest = 20
-    /// Devices per notice request.
     static let devicesPerNoticeRequest = 100
 
     /// Creates the to-device intents.
@@ -152,7 +150,6 @@ enum WithheldNoticeContent {
         ).jsonValue()
     }
 
-    /// The reason text of a code.
     private static func reason(for code: WithheldCode) -> String {
         switch code {
         case .unverified: "The sender's sharing policy does not share keys with this device."

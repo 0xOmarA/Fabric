@@ -12,7 +12,6 @@ import Testing
 struct StoreCensusTests {
     /// The open connections.
     private static let connections = CensusMeasure.live(CensusName("sqlite.connections"))
-    /// The live statements.
     private static let statements = CensusMeasure.live(CensusName("sqlite.statements"))
 
     /// Builds a writer and a pool of two readers counted in `census` and commits once, and returns the census as it stood

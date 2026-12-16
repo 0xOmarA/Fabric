@@ -238,7 +238,6 @@ private struct Bitmap {
     let width: Int
     /// Rows.
     let height: Int
-    /// Bytes per row.
     let bytesPerRow: Int
     /// The pixels.
     let bytes: [UInt8]

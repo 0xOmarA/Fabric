@@ -56,7 +56,6 @@ package actor MediaRepository {
         dependencies.decoded.purges
     }
 
-    /// A repository over `dependencies`.
     package init(_ dependencies: MediaDependencies) {
         self.dependencies = dependencies
         awake = OpenedClock.suspending(of: dependencies.time)

@@ -102,7 +102,6 @@ extension LedgerPass {
 
 /// The scope an audit covers.
 private struct AuditWindow {
-    /// The room.
     let room: RoomNid
     /// The room's main sequence, whose placements need candidates.
     let main: SequenceID

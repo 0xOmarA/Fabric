@@ -219,7 +219,6 @@ enum ItemFrozenness {
 /// The `m.replace` of an edited message (spec "Event replacements"): a fallback body `* <new body>`, the new
 /// content in `m.new_content`, and a relation whose `event_id` the send fills once the original's event is known.
 enum Replacement {
-    /// The replacement content of a new message content.
     static func content(for new: JSONObject) -> JSONObject {
         var newContent = new
         newContent["m.relates_to"] = nil

@@ -161,7 +161,6 @@ final class CardRowWindow {
     let window: NSWindow
     let modal: SettingsModalController
     let pointer: PointerPath
-    /// The rows' cursor.
     let cursor = PointerCursor()
     /// The shapes the rows showed, in order.
     private(set) var shapes: [PointerShape] = []

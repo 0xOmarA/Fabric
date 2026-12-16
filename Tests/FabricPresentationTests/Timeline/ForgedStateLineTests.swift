@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ForgedStateLineTests {
-    /// The room.
     static let room = try! RoomId("!forged:example.org")
 
     /// As a state event the content draws its line: the control that makes each forged case below mean something.
@@ -124,7 +123,6 @@ struct ForgedStateLineTests {
 
 /// One state type the timeline turns into a line, with a state key and content that draw it.
 struct StateLineCase: Sendable, CustomTestStringConvertible {
-    /// The event type.
     let type: String
     /// The state key a real event of it carries.
     let key: String

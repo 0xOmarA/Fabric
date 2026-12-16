@@ -15,13 +15,10 @@ internal import os
 /// _ = try await submitter.submit(command)
 /// ```
 package struct AccountOperationCommand<Operation: AccountOperation>: CommandPayload {
-    /// The operation's kind as a command kind.
     package static var kind: CommandKindID { CommandKindID(Operation.kindID.rawValue) }
 
-    /// The operation.
     package let operation: Operation
 
-    /// The command of `operation`.
     package init(_ operation: Operation) {
         self.operation = operation
     }
@@ -39,7 +36,6 @@ package struct AccountOperationCommand<Operation: AccountOperation>: CommandPayl
 
 /// Imports an `AccountOperationCommand` as its operation's intent, with the command's identity.
 package struct AccountOperationHandler<Operation: AccountOperation>: CommandHandler {
-    /// Creates the intent.
     private let creator: IntentCreator
 
     /// A handler creating intents through `creator`.
@@ -67,9 +63,7 @@ package enum DeviceManagementCommand: CommandPayload {
     /// Version 2 adds `answerOldSessions`; version 1 payloads still decode.
     package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
-    /// Renames a device.
     case rename(RenameDeviceOperation)
-    /// Deletes devices.
     case delete(DeleteDevicesOperation)
     /// The user answered the offer of the old sessions: removed them (after the deletion succeeded) or declined it.
     case answerOldSessions(OldSessionsAnswer)
@@ -111,7 +105,6 @@ package enum OldSessionsAnswer: Sendable, Equatable {
 
 /// Imports `edge.deviceManagement` as the matching account operation's intent.
 package struct DeviceManagementHandler: CommandHandler {
-    /// Creates the intent.
     private let creator: IntentCreator
 
     /// A handler creating intents through `creator`.
@@ -144,10 +137,8 @@ package struct ThreePidCommand: CommandPayload {
     /// `edge.threePid`.
     package static let kind = CommandKindID("edge.threePid")
 
-    /// The operation.
     package let operation: AdministrativeContactOperation
 
-    /// The command of `operation`.
     package init(_ operation: AdministrativeContactOperation) {
         self.operation = operation
     }
@@ -165,7 +156,6 @@ package struct ThreePidCommand: CommandPayload {
 
 /// Imports `edge.threePid` as an `account.administrativeContact` intent.
 package struct ThreePidHandler: CommandHandler {
-    /// Creates the intent.
     private let creator: IntentCreator
 
     /// A handler creating intents through `creator`.
@@ -190,12 +180,9 @@ package struct InteractiveAuthCommand: CommandPayload {
 
     /// The parked intent.
     package let intent: IntentID
-    /// Its kind.
     package let operation: IntentKindID
-    /// The reply.
     package let reply: InteractiveAuthReply
 
-    /// A reply to `intent` of kind `operation`.
     package init(intent: IntentID, operation: IntentKindID, reply: InteractiveAuthReply) {
         self.intent = intent
         self.operation = operation
@@ -223,7 +210,6 @@ package struct InteractiveAuthCommand: CommandPayload {
 /// refuses an intent whose bytes are frozen (it is no longer parked for authentication), so a late or repeated
 /// reply changes nothing.
 package struct InteractiveAuthHandler: CommandHandler {
-    /// The control operations.
     private let control: IntentControl
     /// The interactive operations, by kind.
     private let operations: [IntentKindID: any AccountOperation.Type]

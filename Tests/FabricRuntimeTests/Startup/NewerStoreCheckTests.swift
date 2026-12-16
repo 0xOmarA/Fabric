@@ -109,9 +109,7 @@ struct NewerStoreCheckTests {
 
 /// A data root the check reads.
 struct CheckedRoot {
-    /// Its account store.
     let store: CryptoStore
-    /// Its paths.
     let paths: FabricPaths
 }
 

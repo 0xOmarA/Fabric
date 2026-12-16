@@ -263,7 +263,6 @@ struct RelationScopes {
         return scopes.union(threads)
     }
 
-    /// The room ID of `room`.
     private mutating func room<Store: RelationsReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store)
         throws(StoreFailure) -> RoomId?
     {

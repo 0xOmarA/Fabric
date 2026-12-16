@@ -61,7 +61,6 @@ struct DeviceReadsTests {
 private enum DeliveryPreferenceRead: QueryTool {
     /// No arguments.
     struct Input: ToolInput {
-        /// The shape.
         static let shape = ObjectShape(Input.init)
     }
 
@@ -69,7 +68,6 @@ private enum DeliveryPreferenceRead: QueryTool {
     struct Output: ToolOutput {
         /// The preference's stored code.
         let code: Int64
-        /// The shape.
         static let shape = ObjectShape(Output.init(code:), Field("code", \.code, doc: "The code."))
     }
 

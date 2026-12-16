@@ -12,7 +12,6 @@ import Testing
 struct UnignoreRefetchLedgerTests {
     /// The member who was ignored.
     static let bob = try! UserId("@bob:example.org")
-    /// The room.
     static let room = try! RoomId("!plans:example.org")
 
     /// A one-second-old message placed by a refetch page is suppressed as `missedWhileIgnored` and presents nothing;

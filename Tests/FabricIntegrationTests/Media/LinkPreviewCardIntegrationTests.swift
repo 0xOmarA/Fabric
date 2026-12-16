@@ -128,11 +128,9 @@ struct LinkPreviewCardIntegrationTests {
 struct CardObservation: Sendable {
     /// Whether asking twice gave the same answer.
     let sameAnswerTwice: Bool
-    /// The card's title.
     let title: String?
     /// The card's description.
     let summary: String?
-    /// The card's site.
     let site: String
     /// Whether the image is drawn under the text.
     let wideImage: Bool

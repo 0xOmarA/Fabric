@@ -7,10 +7,6 @@ package import FabricCore
 ///
 /// The shipping app never uses it; the rows that prove the display path (`scripts/acceptance` rows with
 /// `frames="display"`) keep the window's display link.
-///
-/// ```swift
-/// let scheduler = FrameScheduler(source: TimerFrameSource(time: .system))
-/// ```
 package final class TimerFrameSource: FrameSource {
     /// One refresh of a 60 Hz display.
     package static let defaultPeriod = Duration.nanoseconds(16_666_667)

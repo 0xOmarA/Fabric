@@ -37,7 +37,6 @@ nonisolated package enum RowSwipeKind: Sendable, Hashable, CaseIterable {
     /// Trailing, last.
     case leave
 
-    /// The edge it is on.
     package var edge: NSTableView.RowActionEdge {
         switch self {
         case .markRead, .markUnread: .leading

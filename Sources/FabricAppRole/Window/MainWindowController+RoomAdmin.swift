@@ -863,7 +863,6 @@ private final class RoomAdminLoadProgress {
     weak var owner: MainWindowController?
     /// The Room Settings tab the cards go into.
     weak var tab: RoomSettingsTabController?
-    /// The account the load reads for.
     weak var session: AccountSession?
     /// The sections that have not answered yet.
     var waiting = Set(RoomAdminSection.allCases.filter { $0 != .directory })
@@ -882,7 +881,6 @@ private final class RoomAdminLoadProgress {
 nonisolated private enum RoomAdminSectionResult: Sendable {
     /// The grace period expired before every read finished.
     case loading
-    /// The room's addresses.
     case addresses(AdminStoreReading<RoomAddresses>)
     /// Permissions and Roles.
     case permissions(AdminStoreReading<RoomPermissions>)
@@ -962,7 +960,6 @@ struct BannedPeople: Sendable {
 struct RoomAdminChoice {
     /// What the menu says.
     let title: String
-    /// The level.
     let level: Int64
 }
 
@@ -982,7 +979,6 @@ struct RoomAdminPermissionLine {
 private struct RoomAdminPermissionEdit {
     /// The menu label.
     let title: String
-    /// The command's target.
     let target: PermissionTarget
     /// The current value at the time of presentation.
     let current: Int64
@@ -1073,7 +1069,6 @@ enum RoomAdminWords {
         }
     }
 
-    /// The role of a person at `level`.
     static func role(_ level: Int64, levels: RoomPowerLevels) -> String {
         switch level {
         case 100: L10n.roomAdminRoleAdmin()

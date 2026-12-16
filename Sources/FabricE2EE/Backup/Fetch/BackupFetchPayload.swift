@@ -10,16 +10,13 @@ package import FabricWork
 /// and `"answer": {"copy": {...key backup data...}}`, `"answer": {"absent": true}` or, when the version was no longer
 /// current, `"answer": {"absent": true, "wrongVersion": true}`, which a build before that answer reads as absent.
 package struct BackupFetchPayload: IntentPayload {
-    /// The session.
     package let session: MegolmSessionId
-    /// Its room.
     package let room: RoomId
     /// The version fetched from.
     package let version: BackupVersion
     /// Whether the backup answered.
     package let stage: BackupFetchStage
 
-    /// A payload from its parts.
     package init(session: MegolmSessionId, room: RoomId, version: BackupVersion, stage: BackupFetchStage) {
         self.session = session
         self.room = room
@@ -81,7 +78,6 @@ package struct BackupFetchPayload: IntentPayload {
 package enum BackupFetchStage: Sendable, Equatable {
     /// Not yet.
     case planned
-    /// The backup answered this.
     case answered(BackupFetchAnswer)
 }
 

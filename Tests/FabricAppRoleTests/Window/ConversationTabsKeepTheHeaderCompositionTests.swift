@@ -68,7 +68,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         let marked: HeaderTab?
         /// Whether the card's header slot holds the window's one header, shown.
         let sameHeaderShown: Bool
-        /// The header's frame in the window.
         let headerFrame: CGRect
         /// Each tab's leading edge in the header.
         let tabEdges: [CGFloat]

@@ -35,12 +35,10 @@ package struct StoreCustody: Sendable {
     private let custodian: KeyCustodian
     /// This Mac.
     private let host: any HostIdentitySource
-    /// The store's binding.
     private let bindings: any BindingSource
     /// The data root the account directories live under.
     private let root: FabricPaths
 
-    /// A check over the given sources.
     package init(custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, root: FabricPaths) {
         self.custodian = custodian
         self.host = host
@@ -177,7 +175,6 @@ private enum CustodyPass {
 
 /// The pass the check acts on.
 private struct SettledPass {
-    /// The verdict.
     let verdict: CustodyVerdict
     /// The matching key, when the item matched the store.
     let key: PassKey

@@ -45,7 +45,6 @@ package final class TimelineJumpStatusView: FlippedProgrammaticView {
         isHidden = true
     }
 
-    /// Shows `status`.
     package func show(_ status: TimelineJumpStatus, text: String?) {
         guard status != self.status || (text ?? "") != label.stringValue else {
             return

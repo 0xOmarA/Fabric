@@ -18,7 +18,6 @@ import Testing
 /// double.
 @Suite(.scratchDirectory)
 struct RelayTransferTests {
-    /// The path the tests read.
     private static let path = "/Users/alice/Documents/a.bin"
 
     /// A server whose grant sends files without asking, with step 11 reading through the transfers `directory` lists.
@@ -103,7 +102,6 @@ private final class RelayRig: Sendable {
     let terminal = PipeTerminal()
     /// The pipe between the pump and the connection server.
     private let pipe = FramePipe()
-    /// The relay.
     private let pump: RelayPump
     /// The agent's side of the connection.
     private let server: ConnectionServer
@@ -154,7 +152,6 @@ private final class FramePipe: Sendable {
 
 /// The bridge's end: the upstream gives the one session, which carries the pump's frames to the agent.
 private struct BridgeEnd: RelayUpstream, RelaySession {
-    /// The pipe.
     let pipe: FramePipe
 
     /// The session, once; a second lookup finds no agent.
@@ -168,7 +165,6 @@ private struct BridgeEnd: RelayUpstream, RelaySession {
         return self
     }
 
-    /// The agent's frames.
     var frames: AsyncStream<AgentFrame> {
         pipe.toBridge.stream
     }
@@ -189,10 +185,8 @@ private struct BridgeEnd: RelayUpstream, RelaySession {
 
 /// The agent's end: the approved test client's connection.
 private struct AgentEnd: MCPConnection {
-    /// The pipe.
     let pipe: FramePipe
 
-    /// The bridge's frames.
     var frames: AsyncStream<BridgeFrame> {
         pipe.toAgent.stream
     }
@@ -359,7 +353,6 @@ private final class MemoryRelayFiles: RelayFiles {
         log.withLock { $0 }
     }
 
-    /// Records `call`.
     func record(_ call: String) {
         log.withLock { $0.append(call) }
     }

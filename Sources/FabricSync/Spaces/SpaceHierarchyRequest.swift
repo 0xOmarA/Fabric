@@ -30,7 +30,6 @@ struct SpaceHierarchyRequest: SpecEndpoint, ReadEndpoint {
     static let rateClass = GetSpaceHierarchy.rateClass
     /// `/_matrix/client/v1`.
     static let base = GetSpaceHierarchy.base
-    /// The spec's template.
     static let pathTemplate = GetSpaceHierarchy.pathTemplate
 
     /// The generated request this one forwards to.

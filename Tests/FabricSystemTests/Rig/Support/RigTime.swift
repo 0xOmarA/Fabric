@@ -361,7 +361,6 @@ private struct RigParticipant {
 
 /// What a member has done: its activity and its crash world's reaches and faults.
 private struct MemberReading: Equatable {
-    /// Its activity.
     let activity: RigSettleReading
     /// Crash points its world reached.
     let boundaries: Int
@@ -384,7 +383,6 @@ private struct SettleMark {
     let server: RigSettleReading?
 }
 
-/// A rig's time state.
 private struct RigTimeState {
     /// How far the members' machine clocks have moved.
     var machineElapsed = Duration.zero

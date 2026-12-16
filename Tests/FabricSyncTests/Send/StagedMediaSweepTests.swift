@@ -339,7 +339,6 @@ private enum SweepTestQuery: StoreQuery, WorkStatement {
     /// The intent ID bytes.
     typealias Row = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .holds: "SELECT intent_id FROM intent WHERE kind = 'sync.stagedMedia'"

@@ -19,7 +19,6 @@ package final class TimelineRowCell: MessageCellView {
     /// The reuse identifier of the timeline's cell views.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("fabric.timeline.cell")
 
-    /// The message's element.
     package let element: TimelineMessageElement
     /// The row view the cell is placed in, set and cleared by that row view (`didAddSubview`, `willRemoveSubview`): a
     /// cell placed in a row is never made to answer for another (`tableView(_:viewFor:row:)`).

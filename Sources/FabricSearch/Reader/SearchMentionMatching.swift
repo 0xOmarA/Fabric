@@ -20,9 +20,7 @@ package protocol SearchMentionMatching: Sendable {
 
 /// A search record outside the retained highlight IDs.
 package struct SearchMentionCandidate: Sendable {
-    /// The record's room.
     package let room: RoomId
-    /// The record's sender.
     package let sender: UserId
     /// The retained event, when still available.
     package let event: SearchMentionEvent?
@@ -220,7 +218,6 @@ private struct SearchMentionCandidateRow: SQLRowDecodable, Sendable {
     let instances: [UInt8]
     /// The conversation's ID.
     let room: String
-    /// The sender's ID.
     let sender: String
     /// The record's message kinds.
     let kinds: Int64

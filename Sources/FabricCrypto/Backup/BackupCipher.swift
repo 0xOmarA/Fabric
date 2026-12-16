@@ -103,7 +103,6 @@ private struct BackupKeys {
 /// Unloggable (backbone 7.3, EI E10). It reaches Fabric from secret storage (`m.megolm_backup.v1`, the key
 /// as unpadded Base64), from secret sharing or typed by the user in the spec's key representation.
 package struct BackupPrivateKey: Sendable, CustomReflectable {
-    /// The private key.
     package let key: Curve25519PrivateKey
 
     /// Wraps the 32 private bytes.

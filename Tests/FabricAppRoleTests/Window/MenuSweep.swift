@@ -19,7 +19,6 @@ struct MenuSweep {
     struct Entry: CustomStringConvertible {
         /// The menus above it and its title: "Conversation › Reply…".
         let path: String
-        /// The item.
         let item: NSMenuItem
         /// Whether it is hidden, itself or under a hidden holder.
         let hidden: Bool

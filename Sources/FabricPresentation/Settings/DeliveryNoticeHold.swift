@@ -2,10 +2,6 @@ package import FabricRuntime
 
 /// The delivery facts the window's notices are drawn from (DESIGN.md 3.20.1): the board's delivery health, the delivery
 /// health with the agent's registration problems merged in, every problem beside it, and the catch-up's progress.
-///
-/// ```swift
-/// let facts = DeliveryNoticeFacts(health: .catchingUp(.slowLink), delivery: .catchingUp(.slowLink), problems: [], catchingUp: .slowLink)
-/// ```
 nonisolated package struct DeliveryNoticeFacts: Sendable, Equatable {
     /// The health board's delivery health, as the notifications pane words it with the agent's state beside it.
     package let health: DeliveryHealth
@@ -13,7 +9,6 @@ nonisolated package struct DeliveryNoticeFacts: Sendable, Equatable {
     package let delivery: DeliveryHealth
     /// Every delivery problem, the ones `delivery` hides included.
     package let problems: [DeliveryProblem]
-    /// The catch-up's progress.
     package let catchingUp: CatchUpProgress?
 
     /// Nothing to tell: healthy, no problem, not catching up.
@@ -50,7 +45,6 @@ nonisolated package struct NoticeHold<Facts: Sendable & Equatable>: Sendable, Eq
     package let settle: Duration
     /// How long shown facts stay at least, so a notice that appears can be read.
     package let minimumShown: Duration
-    /// The facts the notices show.
     package private(set) var shown: Facts
     /// When `shown` was last shown, absent while nothing has been.
     private var shownSince: ContinuousClock.Instant?

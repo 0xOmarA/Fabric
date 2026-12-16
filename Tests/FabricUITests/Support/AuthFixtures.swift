@@ -18,7 +18,6 @@ enum AuthFixtures {
     /// Versions every fixture server speaks.
     static let versions = SupportedVersions(versions: ["v1.1", "v1.11"])
 
-    /// A session of `user` on `device`.
     static func session(user: String = "@ada:example.org", device: String = "ABCDEFGHIJ") throws -> SignedInSession {
         SignedInSession(
             homeserver: homeserver, userId: try UserId(user), deviceId: try DeviceId(device), api: .legacy,

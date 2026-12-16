@@ -85,12 +85,10 @@ package struct CallPartyID: Sendable, Hashable {
 ///
 /// The party is absent only when the event that named the side had no `party_id` (version 0 events).
 package struct CallParty: Sendable, Hashable {
-    /// The user.
     package let user: UserId
     /// The party ID; absent from version 0 events.
     package let party: CallPartyID?
 
-    /// A party.
     package init(user: UserId, party: CallPartyID?) {
         self.user = user
         self.party = party

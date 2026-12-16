@@ -13,10 +13,6 @@ internal import Synchronization
 /// a row that changed meanwhile is left for the next chunk (backbone 6.3), and a chunk whose rows all changed
 /// commits nothing (`discardedStale`). Events waiting for keys are not drained here: EI's `decryption` mark
 /// brings them back to the projection (C96).
-///
-/// ```swift
-/// try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: clock))
-/// ```
 package struct SearchIndexJob: DeferredJob {
     /// The chunk's planned work.
     package typealias Plan = SearchIndexPlan
@@ -32,7 +28,6 @@ package struct SearchIndexJob: DeferredJob {
     /// Work marks per chunk.
     static let marksPerChunk = 4
 
-    /// The classifier.
     let classifier: SearchClassifier
     /// How many pending rows one chunk takes.
     let chunk: SearchIndexChunk
@@ -236,7 +231,6 @@ package struct SearchIndexJob: DeferredJob {
 
 /// A chunk's work: pending documents or work marks.
 package struct SearchIndexPlan: Sendable {
-    /// The work.
     let work: PlannedWork
 }
 
@@ -250,7 +244,6 @@ enum PlannedWork: Sendable {
 
 /// One pending event as the snapshot classified it.
 struct PlannedDocument: Sendable {
-    /// The event.
     let event: EventNid
     /// The content version the snapshot read; nil when the event has no effective content.
     let version: [UInt8]?

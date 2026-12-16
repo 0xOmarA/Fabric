@@ -785,7 +785,6 @@ struct PageCursorState<Position: TokenState>: TokenState {
     /// SHA-256 of the decoded input.
     let filters: [UInt8]
 
-    /// A state from its parts.
     init(position: Position, filters: [UInt8]) {
         self.position = position
         self.filters = filters
@@ -822,6 +821,5 @@ private enum CommandStep<Output: Sendable>: Sendable {
 
 /// The prompt keys a call confirmed in earlier rounds (4.7).
 private struct ConfirmedPrompts: Sendable {
-    /// The keys.
     let keys: Set<String>
 }

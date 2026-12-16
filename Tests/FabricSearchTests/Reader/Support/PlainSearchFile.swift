@@ -12,7 +12,6 @@ import Testing
 /// is the file layer's (`search-sealed-pages`) and changes no statement here; opening the file attached to an account
 /// store's connection, as the app will, is not proven by these tests.
 final class PlainSearchFile: SearchMatchStore {
-    /// The connection.
     let connection: SQLiteConnection
     /// The analyser documents are cut with.
     let analyzer: any SearchAnalyzing

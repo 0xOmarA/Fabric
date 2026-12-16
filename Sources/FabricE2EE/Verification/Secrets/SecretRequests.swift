@@ -11,12 +11,7 @@ internal import os
 /// a failure of one request can never roll back the verification result, which lives in another row
 /// (matrix-rust-sdk#6518). The requests travel as plaintext to-device messages to the verified device only;
 /// once a secret arrives, the other devices asked get a `request_cancellation`.
-///
-/// ```swift
-/// try SecretRequests(device: own, creator: creator).request([.crossSigningSelfSigning], from: verifier, in: &txn)
-/// ```
 package struct SecretRequests: Sendable {
-    /// This device.
     private let device: OwnDevice
     /// Creates the to-device intents.
     private let creator: IntentCreator
@@ -89,7 +84,6 @@ package struct SecretRequests: Sendable {
         try txn.execute(secretRequestFulfil, request.name.wireValue, effect: .bookkeeping)
     }
 
-    /// The event type `name`.
     static func eventType(_ name: String) throws(StoreFailure) -> EventType {
         do {
             return try EventType(name)
@@ -103,7 +97,6 @@ package struct SecretRequests: Sendable {
 package struct OutstandingSecretRequest: Sendable, Equatable, SQLRowDecodable {
     /// The secret asked for.
     package let name: SecretName
-    /// The request ID.
     package let requestID: String
     /// Where it stands.
     package let state: RequestState
@@ -125,7 +118,6 @@ package struct OutstandingSecretRequest: Sendable, Equatable, SQLRowDecodable {
 
 /// What a transaction knows about one secret request.
 package enum OutstandingLookup: Sendable, Equatable {
-    /// The request is outstanding.
     case found(OutstandingSecretRequest)
     /// No outstanding request has this ID.
     case confirmedAbsent

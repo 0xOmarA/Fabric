@@ -182,7 +182,6 @@ final class CardWatch: NSResponder {
     let changed: @MainActor (Bool) -> Void
     /// The tracking area it owns.
     weak var area: NSTrackingArea?
-    /// The view that holds the area.
     weak var view: NSView?
 
     /// A watch calling `changed`.

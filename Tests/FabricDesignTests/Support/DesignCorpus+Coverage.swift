@@ -51,7 +51,6 @@ extension RowPart {
         })
     }
 
-    /// The parts `scene` makes.
     static func made(in scene: CorpusScene) -> Set<RowPart> {
         Set(allCases.filter { $0.coverage == .ownScene(scene) })
     }
@@ -103,7 +102,6 @@ enum SignInVariant: String, Sendable, Hashable, CaseIterable, CustomStringConver
     /// Registration with a token through the model's `m.login.registration_token` stage.
     case tokenRegistration
 
-    /// The part the variant makes.
     var part: RowPart {
         switch self {
         case .password: .passwordSignIn

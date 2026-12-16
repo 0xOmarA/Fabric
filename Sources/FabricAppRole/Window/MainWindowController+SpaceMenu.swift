@@ -16,7 +16,6 @@ internal import FabricUI
 /// once and the gated ones when the read lands (fast enough that the menu is still opening); a menu opened again shows
 /// its last gates at once and reads them again.
 extension MainWindowController {
-    /// The space menu of `space` in the shown account.
     package func spaceMenu(of space: RoomId) -> NSMenu {
         let menu = SpaceMenu(space: space) { [weak self] menu in
             self?.readGates(of: menu)
@@ -170,7 +169,6 @@ nonisolated package final class SpaceMenu: NSMenu, NSMenuDelegate {
     package let space: RoomId?
     /// Starts a read of the gates.
     private let read: @MainActor (SpaceMenu) -> Void
-    /// The gated items.
     private var gated: [(item: NSMenuItem, gate: KeyPath<SpaceMenuGates, Bool>)] = []
     /// The space's picture, name and address over the actions, when the rail names the space.
     @MainActor package var header: NSMenuItem?

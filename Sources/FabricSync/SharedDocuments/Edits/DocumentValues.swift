@@ -5,10 +5,6 @@ package import FabricJSON
 ///
 /// Validated once, so a patch can never name an empty key ID, which would address the description document
 /// `m.secret_storage.key.` and an `encrypted` entry no client can open.
-///
-/// ```swift
-/// let id = try SecretStorageKeyID("Kr3fZqU8")
-/// ```
 package struct SecretStorageKeyID: Sendable, Hashable, Comparable, JSONCodable {
     /// The key ID text.
     package let rawValue: String
@@ -87,7 +83,6 @@ package struct RecentEmoji: Sendable, Hashable, JSONCodable {
 /// A room's position under a tag: a number from 0 to 1 (spec `tags.md`), kept as its exact text so a
 /// read-back compares byte for byte with what was written.
 package struct TagOrder: Sendable, Hashable, JSONCodable {
-    /// The number.
     package let number: JSONNumber
 
     /// Validates a number from 0 to 1.
@@ -138,7 +133,6 @@ package struct PowerLevel: Sendable, Hashable, JSONCodable {
     /// The largest magnitude.
     static let magnitudeLimit: Int64 = 9_007_199_254_740_991
 
-    /// The level.
     package let value: Int64
 
     /// Validates a level within the canonical range.

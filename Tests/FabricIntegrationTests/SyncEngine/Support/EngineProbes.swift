@@ -50,7 +50,6 @@ enum EngineProbes {
         try snapshot.query(coverageProbe, room.rawValue).first
     }
 
-    /// The room's own membership code.
     static func ownMembership(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
         try snapshot.query(ownMembershipProbe, room.rawValue).first
     }
@@ -99,5 +98,4 @@ private let joinedMemberProbe: some StoreQuery<String, Int64> = SyncModule.query
 /// EI's tracked users.
 private let trackedUsersProbe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
 
-/// The bootstrap plan's states.
 private let planStateProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")

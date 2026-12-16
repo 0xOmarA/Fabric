@@ -154,12 +154,10 @@ extension HostController {
 
 /// A command built from a `submit` line.
 private struct SubmittedCommand {
-    /// The command.
     let command: Command
     /// The send's transaction ID, for sends.
     let transaction: TransactionId?
 
-    /// The command of `arguments`.
     init(arguments: JSONView) throws(ControlFailure) {
         if let send = arguments[JSONKey("send")] {
             let room = try send.required(RoomId.self, "room", of: "submit send")
@@ -298,7 +296,6 @@ private struct SubmittedCommand {
 
 /// Reads a `respond` line into the response the platform would deliver.
 private enum DeliveredResponseReading {
-    /// The response of `arguments`.
     static func read(_ arguments: JSONView) throws(ControlFailure) -> DeliveredResponse {
         let identifierText = try arguments.required(String.self, "identifier", of: "respond")
         let identifier: NotificationIdentifier

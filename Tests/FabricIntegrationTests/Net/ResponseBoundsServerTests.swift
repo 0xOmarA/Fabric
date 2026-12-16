@@ -83,13 +83,10 @@ struct ResponseBoundsServerTests {
 private struct BoundsWorld {
     /// The clock of both.
     let time = ManualTimeSource()
-    /// The server.
     let server: MemoryHomeserver
     /// The census the collection counts held body bytes in.
     let census = ResourceCensus.standalone()
-    /// The coordinator.
     let coordinator: RequestCoordinator
-    /// The account's scope.
     let scope: RequestScope
 
     /// A world at `example.org`.

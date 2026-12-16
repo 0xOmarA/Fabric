@@ -549,7 +549,6 @@ func isolated(_ text: String) -> String {
 
 /// One case of the bar's words.
 struct WordsCase: Sendable, CustomStringConvertible {
-    /// The count.
     let count: Int
     /// Whether it stopped at its cap.
     let atLeast: Bool
@@ -572,7 +571,6 @@ final class BarRecorder {
     /// Every update, in order.
     private(set) var updates: [BarUpdate] = []
 
-    /// A recorder of `timeline`.
     init(_ timeline: TimelineViewController) {
         self.timeline = timeline
     }

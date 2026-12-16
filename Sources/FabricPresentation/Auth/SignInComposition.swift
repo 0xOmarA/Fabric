@@ -27,7 +27,6 @@ package struct SignInComposition {
     package let backend: any SignInBackend
     /// Creates the account of an issued session and reports it.
     package let accounts: any AccountCompleting
-    /// The sign-in form's model.
     package let model: SignInModel
 
     /// The sign-in of `environment`'s process, opening browser sheets through `authenticator`, reading a typed number as
@@ -55,7 +54,6 @@ package struct SignInComposition {
 /// sign-in of a stored guest's user replaces the guest, EI 1.9), then the composition hears of the new account before
 /// the form shows it signed in.
 nonisolated private struct CreatedAccounts: AccountCompleting {
-    /// The completion.
     let completion: GrantCompletion
     /// The composition's handler of a created account.
     let created: @MainActor (AccountKey) async -> Void

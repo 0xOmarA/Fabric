@@ -140,9 +140,7 @@ struct LatestEventPointer {
 
 /// The latest item of a room with its preview and whether a scan must continue.
 struct LatestResolution: Sendable, Equatable {
-    /// The latest item.
     let item: LatestItem
-    /// Its preview.
     let preview: SummaryPreview
     /// Whether the bounded scan ended before the sequence's start without a candidate.
     let scan: ScanState
@@ -158,7 +156,6 @@ enum ScanState: Sendable, Equatable {
 
 /// The outcome of one bounded scan.
 enum BoundedScan {
-    /// A candidate.
     case found(QualifiedCandidate)
     /// No candidate, and nothing older remains.
     case reachedStart
@@ -168,7 +165,6 @@ enum BoundedScan {
 
 /// The stored pointer's event and where it is placed.
 private struct PointedSlot {
-    /// The event.
     let event: EventNid
     /// Its key.
     let order: OrderKey

@@ -34,7 +34,6 @@ package struct SearchFileWord: Sendable, Hashable {
     /// The messages holding it (FTS5's document count for the term in column `t`).
     package let messages: Int
 
-    /// A word from its parts.
     package init(word: String, messages: Int) {
         self.word = word
         self.messages = messages
@@ -43,7 +42,6 @@ package struct SearchFileWord: Sendable, Hashable {
 
 /// One row of the vocabulary.
 struct SearchVocabularyRow: SQLRowDecodable, Sendable {
-    /// The term.
     let term: String
     /// Its documents in column `t`.
     let documents: Int64

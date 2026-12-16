@@ -101,14 +101,12 @@ package enum StepSubmitter: String, Sendable, Hashable, CaseIterable, JSONCodabl
 /// step's activation token. The app renders the preview from the sealed command, never from a separately stored
 /// preview, and `StepConsentSubmitter` submits this very command.
 package struct StepBody: Sendable, Hashable, JSONCodable {
-    /// The step.
     package let step: FabricStep
     /// What an Allow lets happen.
     package let action: StepAction
     /// SHA-256 of the step's activation token (4.4, 4.8).
     package let activationTokenHash: [UInt8]
 
-    /// A body.
     package init(step: FabricStep, action: StepAction, activationTokenHash: [UInt8]) {
         self.step = step
         self.action = action
@@ -184,7 +182,6 @@ package struct StepSubmission: Sendable, Hashable, JSONCodable {
     /// The conversation the command acts in.
     package let room: RoomId?
 
-    /// A submission.
     package init(command: StepCommand, actionClass: ActionClass, submitter: StepSubmitter, room: RoomId?) {
         self.command = command
         self.actionClass = actionClass
@@ -228,7 +225,6 @@ package struct FileReadApproval: Sendable, Hashable, JSONCodable {
     /// The nanoseconds within that second.
     package let modifiedNanoseconds: Int64
 
-    /// An approval.
     package init(
         actionClass: ActionClass, room: RoomId?, device: Int64, inode: String, size: Int64, modifiedSeconds: Int64, modifiedNanoseconds: Int64
     ) {
@@ -270,7 +266,6 @@ package struct FileReadApproval: Sendable, Hashable, JSONCodable {
 package struct StepCommand: Sendable, Hashable, JSONCodable {
     /// The step-derived identity.
     package let id: CommandID
-    /// The kind.
     package let kind: CommandKindID
     /// The payload's version.
     package let payloadVersion: PayloadVersion
@@ -278,10 +273,8 @@ package struct StepCommand: Sendable, Hashable, JSONCodable {
     package let lane: Lane
     /// The `.agentAccess` origin: client, tool and argument digest.
     package let origin: AgentAccessOrigin
-    /// The payload.
     package let payload: JSONValue
 
-    /// A command from its parts.
     package init(id: CommandID, kind: CommandKindID, payloadVersion: PayloadVersion, lane: Lane, origin: AgentAccessOrigin, payload: JSONValue) {
         self.id = id
         self.kind = kind
@@ -340,7 +333,6 @@ package struct StepCommand: Sendable, Hashable, JSONCodable {
 /// try await writer.record(.allowed, to: terms)
 /// ```
 package struct StepAnswerTerms: Sendable, Hashable {
-    /// The step.
     package let step: StepID
     /// The program that asked.
     package let client: ClientKey

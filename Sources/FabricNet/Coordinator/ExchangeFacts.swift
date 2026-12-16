@@ -116,6 +116,5 @@ struct ProgressMarker: Sendable, Equatable {
     let lastSentAt: ClockReading?
     /// Last received byte.
     let lastByteAt: ClockReading?
-    /// Received count.
     let receivedBytes: Int
 }

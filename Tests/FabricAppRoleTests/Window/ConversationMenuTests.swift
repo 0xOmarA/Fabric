@@ -311,11 +311,9 @@ struct MenuReading {
 
 /// What a conversation is expected to read as once shown.
 enum ShownExpectation {
-    /// Joined.
     case joined
     /// An invite.
     case invited
-    /// Held.
     case held
 }
 

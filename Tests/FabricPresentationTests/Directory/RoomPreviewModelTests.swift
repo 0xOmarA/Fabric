@@ -502,7 +502,6 @@ extension RoomPreviewModelTests {
 private struct PreviewActionCase {
     /// The room's join rule.
     let rule: JoinRule?
-    /// The user's membership.
     let membership: RoomPreviewMembership?
     /// What the user can do.
     let expected: RoomPreviewAction
@@ -537,7 +536,6 @@ extension RoomPreviewState {
 
 /// The word of a preview failure.
 extension RoomPreviewFailure {
-    /// The word for the failure.
     var word: String {
         switch self {
         case .notFound: "notFound"
@@ -568,7 +566,6 @@ enum PreviewSamples {
 
 /// One poll of `GET /events` a scripted source was asked.
 struct PeekPoll: Sendable, Equatable {
-    /// The room.
     let room: RoomId
     /// The token it was asked from.
     let token: String
@@ -584,7 +581,6 @@ final class ScriptedPreviews: RoomPreviewing {
         state.withLock { $0.summaries[target] = ScriptedSummary(result: summary, held: held) }
     }
 
-    /// Answers the peek of `room` with `peek`.
     func answerPeek(_ room: RoomId, _ peek: Result<RoomPeek, NetworkFailure>) {
         state.withLock { $0.peeks[room] = peek }
     }
@@ -740,7 +736,6 @@ final class ScriptedPreviews: RoomPreviewing {
         state.withLock { $0.cancelled += 1 }
     }
 
-    /// The scripted peek.
     func peek(_ room: RoomId) async throws(NetworkFailure) -> RoomPeek {
         let answer = state.withLock { state -> Result<RoomPeek, NetworkFailure>? in
             state.peeked.append(room)
@@ -757,13 +752,10 @@ final class ScriptedPreviews: RoomPreviewing {
 private struct PreviewScript: Sendable {
     /// Summaries by target.
     var summaries: [RoomOrAlias: ScriptedSummary] = [:]
-    /// Peeks by room.
     var peeks: [RoomId: Result<RoomPeek, NetworkFailure>] = [:]
-    /// The rooms peeked.
     var peeked: [RoomId] = []
     /// Poll answers by room, in order.
     var polls: [RoomId: [Result<RoomPeek, NetworkFailure>]] = [:]
-    /// The polls asked.
     var asked: [PeekPoll] = []
     /// The tests waiting for a number of polls.
     var pollWatchers: [PollWatcher] = []
@@ -789,7 +781,6 @@ private struct PollWatcher: Sendable {
     let number: Int
     /// The number of polls it waits for.
     let count: Int
-    /// Its continuation.
     let continuation: CheckedContinuation<Void, Never>
 }
 

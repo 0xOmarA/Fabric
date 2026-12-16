@@ -245,7 +245,6 @@ final class StartGate: Sendable {
     /// Where the start is held.
     let stop: StartStop
 
-    /// A gate holding a start at `stop`.
     init(stoppingAt stop: StartStop) {
         self.stop = stop
     }

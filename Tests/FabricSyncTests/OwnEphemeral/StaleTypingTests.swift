@@ -126,7 +126,6 @@ struct StaleTypingTests {
 
 /// The engine's path as a test switches it: every engine run gets its own event stream.
 private final class TypingPath: WorkConditions {
-    /// The path.
     private let path: Mutex<PathStatus>
     /// The live streams.
     private let streams = TrackedFanOut<WorkConditionEvent>(buffering: .unbounded)

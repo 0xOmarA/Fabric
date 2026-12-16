@@ -42,10 +42,8 @@ private enum OlderRows: SyncStatement {
     /// Makes the room's invitation a request to join.
     case request
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .dismiss: "INSERT INTO invite_dismissal (room_nid, digest, reason) SELECT room_nid, digest, 1 FROM room_invite WHERE room_nid = ?1"

@@ -24,7 +24,6 @@ package enum SQLiteIOFault: Sendable, Hashable {
 package struct SQLiteFaultRule: Sendable, Hashable {
     /// The call, counted over the world's writes, truncates, syncs and deletes.
     package let ordinal: SQLiteIOOrdinal
-    /// The fault.
     package let fault: SQLiteIOFault
 
     /// A rule injecting `fault` at `ordinal`.
@@ -353,11 +352,9 @@ package struct SQLiteWorldInstant: Sendable {
 
 /// A file of a world as its counted calls name it.
 struct WorldFile: Sendable {
-    /// Its absolute path.
     let absolutePath: String
     /// Its path relative to the world's root.
     let relativePath: String
-    /// Its role.
     let role: SQLiteFileRole
 }
 
@@ -403,7 +400,6 @@ enum CallDecision {
 struct WorldState: ~Copyable {
     /// Every counted call.
     var events: [SQLiteIOEvent] = []
-    /// The ordinal the next call gets.
     var nextOrdinal = SQLiteIOOrdinal.first
     /// Armed faults by ordinal.
     var rules: [SQLiteIOOrdinal: SQLiteIOFault] = [:]
@@ -413,7 +409,6 @@ struct WorldState: ~Copyable {
     var onKill: @Sendable (SQLiteWorldInstant) -> Void = { _ in }
     /// The calls an observer sees the world before.
     var observed: Set<SQLiteIOOrdinal> = []
-    /// The observer of those calls.
     var observer: @Sendable (SQLiteIOOrdinal, SQLiteWorldInstant) -> Void = { _, _ in }
     /// Room on the disk.
     var space = DiskSpace.available

@@ -15,7 +15,6 @@ internal import os
 /// let removed = await PrefixSweep(presenter: presenter).run(standings: standings)
 /// ```
 package struct PrefixSweep: Sendable {
-    /// The presenter.
     private let presenter: any NotificationPresenter
 
     /// A sweep through `presenter`.

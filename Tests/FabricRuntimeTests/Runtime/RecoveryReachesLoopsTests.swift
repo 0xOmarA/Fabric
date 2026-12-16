@@ -100,9 +100,7 @@ enum RecoveryEvent: Sendable, CustomStringConvertible {
 
 /// System events the test sends, in order, to the one runtime that listens.
 final class ScriptedSystemEvents: SystemEvents {
-    /// The stream.
     private let stream: TrackedStream<SystemEvent>
-    /// Its continuation.
     private let continuation: TrackedStream<SystemEvent>.Continuation
 
     /// No event yet.
@@ -112,12 +110,10 @@ final class ScriptedSystemEvents: SystemEvents {
         continuation = pair.continuation
     }
 
-    /// The events.
     func events() -> TrackedStream<SystemEvent> {
         stream
     }
 
-    /// Sends `event`.
     func send(_ event: SystemEvent) {
         continuation.yield(event)
     }

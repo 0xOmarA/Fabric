@@ -9,7 +9,6 @@ internal import Security
 /// The calls that answer through out-pointers live in the unsafe islands of backbone 1.6 (`ProcessKernel`,
 /// `CodeSigningCalls`); this table only reads their plain results.
 package struct SystemProcessTable: ProcessTable {
-    /// The system table.
     package init() {}
 
     /// `pbi_ppid` and the start time of `pid`.

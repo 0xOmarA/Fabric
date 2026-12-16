@@ -119,18 +119,15 @@ struct DownloadResumeIntegrationTests {
 
 /// One uploaded file and the destination its downloads go to.
 private struct ResumeScenario: Sendable {
-    /// The file's size.
     static let size = 1_000_000
     /// Where the proxy cuts the first download: 60% of the file.
     static let cut = 600_000
 
     /// The uploaded bytes.
     let bytes: Data
-    /// Its content URI.
     let uri: MxcUri
     /// The download request path the proxy sees.
     let path: String
-    /// The destination file.
     let destination: URL
 
     /// Uploads a file of `size` patterned bytes directly to tuwunel and picks a fresh destination.

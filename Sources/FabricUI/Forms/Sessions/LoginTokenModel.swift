@@ -7,7 +7,6 @@ package import FabricPresentation
 /// held only by the model that shows it and is never logged or stored. Unloggable like the other secrets of backbone 7.3:
 /// no printable conformance and an empty mirror; the sheet reads the text through `revealForDisplay()`.
 nonisolated package struct LoginTokenText: Sendable, Equatable, CustomReflectable {
-    /// The token text.
     private let text: String
 
     /// Wraps a token the server issued.
@@ -89,7 +88,6 @@ nonisolated package enum LoginTokenIssue: Sendable, Equatable {
     /// The server asked to wait this long before the next request (`M_LIMIT_EXCEEDED`; `login_token.yaml` asks servers
     /// to allow about one request per minute).
     case rateLimited(retryAfter: Duration)
-    /// It failed.
     case failed(LoginTokenFailure)
 
     /// The wait after a rate-limit answer that states none: the one request per minute `login_token.yaml` suggests.

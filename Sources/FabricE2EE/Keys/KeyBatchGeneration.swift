@@ -140,7 +140,6 @@ package struct UploadPlan: Sendable, Equatable {
     /// Whether the device keys join.
     package let deviceKeys: Inclusion
 
-    /// A plan from its parts.
     package init(oneTimeKeys: Int64, fallback: Inclusion, deviceKeys: Inclusion) {
         self.oneTimeKeys = oneTimeKeys
         self.fallback = fallback
@@ -158,7 +157,6 @@ package enum Inclusion: Sendable, Equatable {
 
 /// What `generate` produced.
 package enum BatchGeneration: Sendable {
-    /// The frozen upload.
     case generated(FrozenUpload)
     /// Nothing could be generated; a Fabric or primitive fault, logged by the caller.
     case failed(BatchGenerationFault)

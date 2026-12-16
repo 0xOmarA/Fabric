@@ -280,7 +280,6 @@ struct DirectEntryRow: Sendable, Hashable, SQLRowDecodable {
     /// Whether it is usable.
     let validity: DirectEntryValidity
 
-    /// A row from its parts.
     init(userKey: String, roomKey: String, validity: DirectEntryValidity) {
         self.userKey = userKey
         self.roomKey = roomKey
@@ -332,7 +331,6 @@ private enum DirectEntryWrite: SyncStatement {
     /// User key, room key, validity.
     typealias Bindings = Parameters<String, String, DirectEntryValidity>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .delete: "DELETE FROM direct_entry WHERE user_key = ?1 AND room_key = ?2 AND validity = ?3"
@@ -390,10 +388,8 @@ private enum IgnoredUserWrite: SyncStatement {
     /// Adds the user.
     case insert
 
-    /// The user.
     typealias Bindings = UserNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .delete: "DELETE FROM ignored_user WHERE user_nid = ?1"
@@ -419,12 +415,10 @@ private enum IgnoredUserRoomsQuery: StoreQuery, SyncStatement {
     /// through the primary key, so the work is bounded by what follows each pointer).
     case newerThanPreview
 
-    /// The user.
     typealias Bindings = UserNid
     /// A room ID.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .invites:

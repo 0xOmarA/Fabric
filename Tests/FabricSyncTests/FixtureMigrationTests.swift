@@ -226,7 +226,6 @@ struct FixtureMigrationTests {
 
 /// One fixture file.
 struct FixtureCase: Sendable, CustomStringConvertible {
-    /// The module the fixture is for.
     let module: SchemaModuleID
     /// The version it holds.
     let version: SchemaVersion
@@ -237,7 +236,6 @@ struct FixtureCase: Sendable, CustomStringConvertible {
 
 /// What migrating one fixture found.
 struct FixtureResult: Sendable {
-    /// The fixture.
     let fixture: FixtureCase
     /// The module's version in the fixture's catalog before migration.
     let recordedVersion: Int64
@@ -257,7 +255,6 @@ struct FixtureResult: Sendable {
 
 /// What one unit of schema work did: the module and whether it was created or stepped from which version.
 struct FixtureUnitWork: Sendable, Equatable, CustomStringConvertible {
-    /// The module.
     let module: SchemaModuleID
     /// What was done to it.
     let kind: AppliedSchemaWorkKind
@@ -273,15 +270,12 @@ struct FixtureUnitWork: Sendable, Equatable, CustomStringConvertible {
 
 /// One unit of schema work a fixture's migration applied, with the SQLite steps its transaction ran.
 struct FixtureUnit: Sendable {
-    /// The work.
     let work: FixtureUnitWork
-    /// The steps.
     let steps: Int64
 }
 
 /// A unit of schema work allowed to grow with the store's events, by at most `stepsPerEvent` per added event.
 struct GrowingUnit: Sendable {
-    /// The work.
     let work: FixtureUnitWork
     /// The steps it may take per added event.
     let stepsPerEvent: Int64

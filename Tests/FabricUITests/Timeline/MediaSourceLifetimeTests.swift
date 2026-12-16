@@ -26,7 +26,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct MediaSourceLifetimeTests {
-    /// The room of the window test.
     static let room = try! RoomId("!pictures:example.org")
     /// The image the sources are asked for.
     static let picture = try! MxcUri("mxc://example.org/picture")
@@ -170,7 +169,6 @@ struct MediaSourceLifetimeTests {
 private struct ShownImages {
     /// The image interests the source held while the window showed the rows.
     let heldWhileShown: Int
-    /// The window's timeline controller.
     let controller: HeldWeakly<TimelineViewController>
 }
 
@@ -237,7 +235,6 @@ private final class BuiltSlot<Source: AnyObject> {
 /// The account's media repository as the sources see it, counting the subscriptions it gives out and gets back: a real
 /// repository over a scratch folder whose loop never runs, so a subscription stays queued and its read waits.
 final class CountingMediaFiles: FabricUI.MediaFiles {
-    /// The repository.
     private let repository: MediaRepository
     /// The subscriptions given out and released, in order.
     private let counts = Mutex(MediaFileCounts())

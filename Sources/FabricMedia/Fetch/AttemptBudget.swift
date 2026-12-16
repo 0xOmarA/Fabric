@@ -51,7 +51,6 @@ struct AttemptBudget: Equatable {
 
 /// Whether an attempt may start.
 enum AttemptAdmission: Equatable {
-    /// Now.
     case now
     /// Not before this instant.
     case after(ClockReading)

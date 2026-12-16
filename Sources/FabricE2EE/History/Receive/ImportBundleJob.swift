@@ -27,10 +27,6 @@ internal import os
 /// `imported`. So sessions are never dropped only because their owner's devices had not been queried yet.
 ///
 /// The job also closes the join windows of `BundleJoinWindows` 24 hours after their join, by the homeserver's clock.
-///
-/// ```swift
-/// try jobs.register(ImportBundleJob(device: own, media: media, decryption: ingest.decryption, facts: facts, creator: creator, clock: clock))
-/// ```
 package struct ImportBundleJob: DeferredJob {
     /// `e2ee.importBundle`.
     package static let name = JobName("e2ee.importBundle")
@@ -39,7 +35,6 @@ package struct ImportBundleJob: DeferredJob {
     /// Level 3: history the user just joined to read.
     package static let priority = JobPriority.elevated
 
-    /// This device.
     private let device: OwnDevice
     /// Where the bundle's bytes come from: the account's media locator.
     private let media: any BundleMedia
@@ -234,9 +229,7 @@ package enum BundleImportOutput: Sendable {
 
 /// The decoded sessions of one bundle. Unloggable: it holds ratchets.
 package struct BundleCopies: Sendable, CustomReflectable {
-    /// The bundle.
     let bundle: PendingBundle
-    /// The sessions of its room.
     let copies: [RoomSessionKeyCopy]
     /// Sessions of its room that did not decode.
     let undecodable: Int

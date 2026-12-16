@@ -65,7 +65,6 @@ nonisolated package enum MigrationProgress: Sendable, Equatable {
     /// Some run; this many items of the estimate are done.
     case running(processed: Int64, total: Int64)
 
-    /// The progress of `jobs`.
     package init(_ jobs: [MigrationJobProgress]) {
         guard !jobs.isEmpty else {
             self = .none

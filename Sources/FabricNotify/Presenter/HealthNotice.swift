@@ -21,7 +21,6 @@ package struct HealthNotice: Sendable, Equatable {
     /// What the notice says.
     package let text: HealthText
 
-    /// A notice from its parts.
     package init(scope: HealthScope, problem: HealthProblemCode, text: HealthText) {
         self.scope = scope
         self.problem = problem
@@ -119,12 +118,9 @@ package struct HealthProblemCode: Sendable, Hashable {
 /// The scope and problem a delivered health notice carries in `userInfo` (PN 1.10.2), so the delivered list alone
 /// says what each notice is about.
 package struct HealthNoticeTag: Sendable, Hashable {
-    /// The scope.
     package let scope: HealthScope
-    /// The problem.
     package let problem: HealthProblemCode
 
-    /// A tag from its parts.
     package init(scope: HealthScope, problem: HealthProblemCode) {
         self.scope = scope
         self.problem = problem

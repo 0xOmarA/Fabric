@@ -51,10 +51,8 @@ package struct DeferredShareWake: DeviceListAnswers {
 
 /// Tells several components of one device query's answer, in order.
 package struct ListAnswerFanOut: DeviceListAnswers {
-    /// The components.
     private let components: [any DeviceListAnswers]
 
-    /// A fan-out to `components`.
     package init(_ components: [any DeviceListAnswers]) {
         self.components = components
     }

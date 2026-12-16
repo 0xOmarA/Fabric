@@ -21,7 +21,6 @@ nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement, HotStatement {
     /// One row.
     typealias Row = RoomListRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .all:
@@ -180,7 +179,6 @@ nonisolated enum KeyedRoomListQuery: StoreQuery, SyncStatement, HotStatement {
     /// One row.
     typealias Row = RoomListRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .section:

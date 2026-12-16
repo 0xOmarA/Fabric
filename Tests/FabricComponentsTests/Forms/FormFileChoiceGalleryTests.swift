@@ -41,7 +41,6 @@ struct FormFileChoiceGalleryTests {
     enum Part: Hashable {
         /// The File label above the button.
         case label
-        /// The file button.
         case button
     }
 

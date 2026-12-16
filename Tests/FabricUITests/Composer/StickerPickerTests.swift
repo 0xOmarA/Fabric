@@ -22,7 +22,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct StickerPickerTests {
-    /// The design room.
     nonisolated static let design = try! RoomId("!design:fabric.test")
 
     /// Two packs: "Party" (a declared name, stickers and emoji) and one named by its room, stickers only.

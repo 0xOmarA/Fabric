@@ -9,13 +9,11 @@ package import FabricStore
 /// let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .agent)
 /// ```
 package struct DeferredJobRegistry: Sendable {
-    /// Jobs by name.
     private var jobs: [JobName: any ErasedDeferredJob] = [:]
 
     /// An empty registry.
     package init() {}
 
-    /// Registers a job.
     package mutating func register<Job: DeferredJob>(_ job: Job) throws(JobRegistrationError) {
         guard jobs[Job.name] == nil else {
             throw .duplicateJob(Job.name)
@@ -33,9 +31,7 @@ package struct DeferredJobRegistry: Sendable {
 
 /// A deferred job with its associated types erased.
 protocol ErasedDeferredJob: Sendable {
-    /// The job's name.
     var name: JobName { get }
-    /// Its drain policy.
     var drainPolicy: DrainPolicy { get }
     /// Its priority.
     var priority: JobPriority { get }
@@ -53,13 +49,11 @@ enum ChunkRun: Sendable {
     case stale
     /// The chunk's work failed.
     case computeFailed(JobFailure)
-    /// The store failed.
     case storeFailed(StoreFailure)
 }
 
 /// The erasing box of one job.
 struct JobBox<Job: DeferredJob>: ErasedDeferredJob {
-    /// The job.
     let job: Job
 
     /// `Job.name`.

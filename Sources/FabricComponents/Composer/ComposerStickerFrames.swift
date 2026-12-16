@@ -43,7 +43,6 @@ nonisolated package struct ComposerStickerFrames {
     package let footerRule: CGRect
     /// The line above the privacy statement.
     package let encryptionRule: CGRect
-    /// The disclosure control.
     package let disclosure: CGRect
     /// The explanation's viewport.
     package let explanation: CGRect

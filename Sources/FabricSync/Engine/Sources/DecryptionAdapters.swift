@@ -40,7 +40,6 @@ package struct StoredEncryptedEvents: EncryptedEventSource {
 /// The decrypted content of encrypted events for the relations index, the summary and the counts (DC 8.2, 21.2),
 /// read from EI's stored results with `DecryptedPayloadReader`; it never decrypts.
 package struct DecryptedRelationPlaintext: RelationPlaintextSource {
-    /// The reader.
     private let reader = DecryptedPayloadReader()
 
     /// The source.

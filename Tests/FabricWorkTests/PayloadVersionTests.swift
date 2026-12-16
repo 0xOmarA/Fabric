@@ -103,7 +103,6 @@ struct IntentFixtureTests {
 
 /// One released payload of one kind and version, with the value it must decode to.
 struct IntentFixture: Sendable, CustomTestStringConvertible {
-    /// The kind.
     let kind: IntentKindID
     /// The payload version.
     let version: Int64

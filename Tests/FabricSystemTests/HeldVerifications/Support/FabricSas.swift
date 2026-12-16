@@ -7,7 +7,6 @@ import Foundation
 struct SasParty: Sendable {
     /// The host that owns the account.
     let host: ProcessRigHost
-    /// The account.
     let account: AccountKey
     /// The user at tuwunel.
     let user: TestAccount
@@ -98,9 +97,7 @@ extension ProcessRig {
 
 /// One flow as a host's `verificationFlows` probe reads it.
 struct FlowReading: Sendable, Equatable {
-    /// The flow ID.
     let flow: String
-    /// The peer user.
     let peer: String
     /// `initiator` or `responder`.
     let role: String

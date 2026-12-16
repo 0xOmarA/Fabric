@@ -13,7 +13,6 @@ import Foundation
 /// the tests whose subject is the server or nio use it (nio's own SAS, Olm secret delivery and tuwunel's acceptance of
 /// Fabric's signature): every other verification test runs on the in-memory relay (`RelayScenario`).
 struct VerificationScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// Fabric's user.
     let alice: TestAccount

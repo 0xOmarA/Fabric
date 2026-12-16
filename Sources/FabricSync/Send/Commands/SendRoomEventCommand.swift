@@ -19,7 +19,6 @@ package struct SendRoomEventCommand: CommandPayload {
     /// `sync.sendRoomEvent`.
     package static let kind = CommandKindID("sync.sendRoomEvent")
 
-    /// The room.
     package let room: RoomId
     /// The item's identity for life and the `txnId` of its `PUT`.
     package let transaction: TransactionId
@@ -38,7 +37,6 @@ package struct SendRoomEventCommand: CommandPayload {
     /// The staged files of a media message.
     package let attachment: SendAttachment
 
-    /// A command from its parts.
     package init(
         room: RoomId, transaction: TransactionId, lane: SendLane = .room, eventType: EventType, content: JSONObject,
         kind: OutgoingKind = .message, target: SendTarget = .none, thread: SendThread = .main, attachment: SendAttachment = .none
@@ -95,7 +93,6 @@ package struct SendRoomEventCommand: CommandPayload {
 /// The emoji the send uses count once the server has taken it (`SendRecording`), not here: a message cancelled or
 /// refused before it leaves counts nothing.
 package struct SendRoomEventHandler: CommandHandler {
-    /// The payload.
     package typealias Payload = SendRoomEventCommand
     /// Creates the intent; its registry holds `SendRoomEventKind`.
     let creator: IntentCreator

@@ -24,7 +24,6 @@ final class RecordingSyncObserver: SyncObserver {
     /// An empty recorder.
     init() {}
 
-    /// Records the activity.
     func activity(_ activity: SyncActivity) {
         reports.withLock { $0.append(.activity(activity)) }
         if case .backingOff = activity {
@@ -63,12 +62,10 @@ final class RecordingSyncObserver: SyncObserver {
         await bytes.wait(atLeast: target)
     }
 
-    /// Records the health.
     func health(_ health: SyncHealth) {
         reports.withLock { $0.append(.health(health)) }
     }
 
-    /// Records the freshness.
     func freshness(_ freshness: StreamFreshness) {
         reports.withLock { $0.append(.freshness(freshness)) }
     }
@@ -121,19 +118,15 @@ final class RecordingSyncObserver: SyncObserver {
 
 /// One report of the engine.
 enum SyncReport: Sendable, Equatable {
-    /// An activity.
     case activity(SyncActivity)
     /// A unit of progress.
     case progress(SyncProgress)
-    /// A health value.
     case health(SyncHealth)
-    /// A freshness value.
     case freshness(StreamFreshness)
 }
 
 /// The coordinator's received byte counts as the engine reads them.
 struct CoordinatorBytes: ResponseByteSource {
-    /// The coordinator.
     let coordinator: RequestCoordinator
 
     /// Whether the coordinator's request carrying `trace` has received its head or body bytes.
@@ -223,7 +216,6 @@ struct UnknownMembershipAtEvent: EventMembershipSource {
 /// whose key has not arrived is `keyNotYetReceived` and EI asks the own devices for it (EI 1.20, 1.22). DC's
 /// `membershipAt` is not wired into the engine tests, so this stands in for it.
 struct VisibleMembershipAtEvent: EventMembershipSource {
-    /// Visible.
     func membership(at event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<MembershipAtEvent> {
         .known(.visible)
     }

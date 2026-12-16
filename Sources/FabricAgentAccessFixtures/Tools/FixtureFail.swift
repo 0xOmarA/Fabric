@@ -17,14 +17,12 @@ enum FixtureFail: QueryTool {
         /// The code to answer with.
         let failure: FixtureFailCase
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:failure:), .account(\.account), Field("case", \.failure, doc: "The error code to answer with."))
     }
 
     /// Never produced: every call fails.
     struct Output: ToolOutput {
-        /// The shape.
         static let shape = ObjectShape(Output.init)
     }
 
@@ -33,7 +31,6 @@ enum FixtureFail: QueryTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_fail"
-    /// The title.
     static let title: StaticString = "Fixture Fail"
     /// What the model reads.
     static let description: ToolDescription = "Test fixture: always fails, with the error code it is asked for."
@@ -42,7 +39,6 @@ enum FixtureFail: QueryTool {
     /// Reads nothing.
     static let effect = ToolEffect.readsLocalState
 
-    /// Throws the case's error.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         throw input.failure.error(account: OwnIdentifier(account: try context.account().grant))
     }
@@ -190,7 +186,6 @@ enum FixtureFailCase: String, SchemaEnum, Hashable {
 /// `fixture_fail`'s registered domain failure (agent access 5.8, 10.2), so AA-T9's fixture leg renders a registered
 /// code with its account and number slots filled through the production text.
 enum FixtureFailure: ToolDomainFailure {
-    /// The fixture refused.
     case refused
 
     /// `fixture_refused`, not retryable, naming the account and a count.

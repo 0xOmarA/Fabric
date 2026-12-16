@@ -10,7 +10,6 @@ extension PlatformChecks {
     /// probe process receives every response, that a reply arrives as a text reply carrying the typed text's action,
     /// and that the UI role ends up running in every routing.
     @Suite final class NotificationResponses {
-        /// The scratch bundle of this check.
         let bundle: ScratchBundle
         /// The interface driver.
         let driver: TestDriver
@@ -129,7 +128,6 @@ extension PlatformChecks {
 
 /// One gesture on a notification of one poster.
 struct TrialPlan {
-    /// The gesture.
     let gesture: NotificationGesture
     /// The posting role.
     let poster: ProbeRole

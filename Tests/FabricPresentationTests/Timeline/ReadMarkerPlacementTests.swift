@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ReadMarkerPlacementTests {
-    /// The room.
     static let room = try! RoomId("!marker:example.org")
 
     /// The account read up to `$m3` (receipt) but its fully-read marker, set on another device, is at `$m1`: the line

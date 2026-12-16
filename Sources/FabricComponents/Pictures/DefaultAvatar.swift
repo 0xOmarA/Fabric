@@ -16,9 +16,7 @@ nonisolated package enum DefaultAvatarRenderer {
     package enum Figure {
         /// The square the measurements are in.
         package static let unit: CGFloat = 512
-        /// The head's centre.
         package static let headCentre = CGPoint(x: 256, y: 199.1)
-        /// The head's radius.
         package static let headRadius: CGFloat = 113.8
         /// The shoulders' top, on the centre line.
         package static let shoulderTop: CGFloat = 340

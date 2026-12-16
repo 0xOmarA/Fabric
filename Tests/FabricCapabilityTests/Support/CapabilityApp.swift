@@ -57,7 +57,6 @@ final class CapabilityApp {
     let listener: FaultProxy
     /// The composition's one clock.
     let time: ManualTimeSource
-    /// The window's frames.
     let frames: HandFrames
     /// The launch milestones.
     let milestones: RecordedMilestones
@@ -525,7 +524,6 @@ final class RecordedTermination: TerminationReplying {
     /// Nothing replied yet.
     init() {}
 
-    /// Records the reply.
     func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
         replies.append(shouldTerminate)
     }
@@ -535,7 +533,6 @@ final class RecordedTermination: TerminationReplying {
 struct ShownMessage: Sendable, Equatable {
     /// The placed event.
     let event: EventId
-    /// Its sender.
     let sender: UserId
     /// The text the row draws.
     let text: String

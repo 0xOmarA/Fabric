@@ -9,7 +9,6 @@ package struct CallSurfaceDependencies {
     package let actions: any CallActions
     /// The engine's pictures.
     package let surfaces: any CallVideoSurfaces
-    /// The device menu.
     package let deviceMenu: CallDeviceMenu
     /// Reads local capture availability without opening the camera.
     package let cameraUnavailable: () -> Bool
@@ -277,12 +276,10 @@ package final class CallSurfaceCoordinator {
         reconcile()
     }
 
-    /// The call window of `room`.
     package func window(for room: RoomId) -> CallWindowController? {
         windows[room]
     }
 
-    /// The ring panel of `room`.
     package func ringPanel(for room: RoomId) -> RingMirrorPanel? {
         rings[room]
     }

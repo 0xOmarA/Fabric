@@ -112,12 +112,10 @@ private final class ReleaseRig: Sendable {
     static let olderRoom = try! RoomId("!older:fabric.test")
     /// The room of the younger send.
     static let youngerRoom = try! RoomId("!younger:fabric.test")
-    /// The text message event type.
     static let message = try! EventType("m.room.message")
 
     /// The clocks the loop and the engine read, and the activity they run in.
     let time = ManualTimeSource()
-    /// The server.
     let server = SuspendingServer()
     /// The writer's feed.
     let feed = ChangeFeed()
@@ -125,11 +123,9 @@ private final class ReleaseRig: Sendable {
     let watch: AccountRestrictionWatch
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The engine.
     let engine: IntentEngine
     /// The engine's and the loop's tasks.
     private let tasks = Mutex<[Task<Void, Never>]>([])
@@ -309,7 +305,6 @@ private struct ProbedSendKind: IntentKind {
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
 
-    /// The server.
     let server: SuspendingServer
 
     /// Remote and idempotent.
@@ -367,12 +362,10 @@ private enum ProbedSendStep: String, IntentStep {
 
 /// The payload of `ProbedSendKind`.
 private struct ProbedSendPayload: IntentPayload {
-    /// The room.
     let room: RoomId
     /// The transaction ID, generated once.
     let txnId: TransactionId
 
-    /// A payload from its parts.
     init(room: RoomId, txnId: TransactionId) {
         self.room = room
         self.txnId = txnId

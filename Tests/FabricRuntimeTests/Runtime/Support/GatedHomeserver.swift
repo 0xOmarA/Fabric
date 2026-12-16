@@ -143,7 +143,6 @@ private struct GatedHomeserverState {
 
 /// One waiting request.
 private struct GatedWaiting {
-    /// Its kind.
     let kind: GatedRequest
     /// How to end its wait.
     let resumer: TrackedResumer<GatedReply, Never>
@@ -151,7 +150,6 @@ private struct GatedWaiting {
 
 /// A test waiting for requests of a kind.
 private struct GatedRequestWaiter {
-    /// The kind.
     let kind: GatedRequest
     /// The count it waits for.
     let count: Int

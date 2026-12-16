@@ -69,7 +69,6 @@ struct BackupFetchRetryIntegrationTests {
 /// Bob's session that a message of Alice's device waits for, made by vodozemac and not yet in the backup, with the
 /// backup's version read and its key held.
 private struct RetryFixture: Sendable {
-    /// The scenario.
     let scenario: BackupScenario
     /// The session, not uploaded yet.
     let session: ExportedVodozemacSession

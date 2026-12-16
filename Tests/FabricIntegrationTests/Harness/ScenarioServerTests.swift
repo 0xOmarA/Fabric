@@ -92,7 +92,6 @@ private actor AppliedObservations {
     /// What was applied, in order.
     private(set) var recorded: [NetworkObservation] = []
 
-    /// Records `observation`.
     func record(_ observation: NetworkObservation) {
         recorded.append(observation)
     }

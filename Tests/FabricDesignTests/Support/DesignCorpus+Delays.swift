@@ -232,7 +232,6 @@ extension DesignCorpus {
         /// The values.
         private let state = Mutex<[TransferProgress]>([])
 
-        /// Records `value`.
         func append(_ value: TransferProgress) {
             state.withLock { $0.append(value) }
         }

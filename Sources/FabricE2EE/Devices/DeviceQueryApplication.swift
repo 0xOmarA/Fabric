@@ -21,10 +21,6 @@ internal import os
 /// for the next query, and a newly tracked user's devices are known one round trip sooner. Sessions and decrypted
 /// events of the written users that recorded a pending sender evidence are upgraded to the device the list now names
 /// (`PendingEvidence`, EI 1.16 step 4).
-///
-/// ```swift
-/// let summary = try DeviceQueryApplication.apply(result, to: batch, validation: .at(serverDate), in: &txn)
-/// ```
 package enum DeviceQueryApplication {
     /// Applies `result` to `batch`; users of the batch the response does not mention are treated as having no
     /// devices (the server answered for them).

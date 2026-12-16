@@ -9,10 +9,6 @@ package import FabricStore
 /// payload as JSON): `direct` and `forwarded` hold the `SenderEvidence` form, `historyBundle` holds
 /// `{"inviter": id}`, `backup` holds `{"version": v}`, `imported` holds `{"source": "keyExport"}` or
 /// `{"source": "retiredStore"}`, and `ownOutbound` holds `{}`.
-///
-/// ```swift
-/// let copy = InboundCopy(state: state, room: room, sender: sender, provenance: .backup(version), sharedHistory: .shared)
-/// ```
 package enum SessionProvenance: Sendable, Hashable {
     /// `m.room_key` over an Olm channel from the creating device.
     case direct(SenderEvidence)

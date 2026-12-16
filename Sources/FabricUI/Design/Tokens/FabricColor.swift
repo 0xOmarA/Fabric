@@ -16,12 +16,10 @@ nonisolated package enum ColourValue: Sendable, Hashable {
         .srgb(SRGBValue(hex: hex, alpha: alpha))
     }
 
-    /// White at an alpha.
     package static func white(_ alpha: CGFloat) -> ColourValue {
         .srgb(.white(alpha: alpha))
     }
 
-    /// Black at an alpha.
     package static func black(_ alpha: CGFloat) -> ColourValue {
         .srgb(.black(alpha: alpha))
     }
@@ -111,7 +109,6 @@ nonisolated package enum AccentSource: Sendable, Hashable, CaseIterable {
 nonisolated package enum PaintRole: Sendable, Hashable {
     /// A role of `FabricColor` itself.
     case fixed(ColourRole)
-    /// A role the theme record holds.
     case theme(ThemeColourRole)
 
     /// The role named `name` in DESIGN.md 2.6, with 2.6.16's settled names applied.
@@ -354,7 +351,6 @@ nonisolated package enum DesignAppearance: String, CaseIterable, Sendable {
     /// appearance descends from, and a high-contrast appearance descends from its standard one too.
     package static let matchOrder: [NSAppearance.Name] = [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua]
 
-    /// The high-contrast form of this appearance.
     package var highContrast: DesignAppearance {
         isDark ? .highContrastDark : .highContrastLight
     }
@@ -374,7 +370,6 @@ nonisolated package enum DesignAppearance: String, CaseIterable, Sendable {
         NSAppearance(named: name) ?? NSAppearance(named: .aqua) ?? NSAppearance.currentDrawing()
     }
 
-    /// Whether the appearance is dark.
     package var isDark: Bool {
         switch self {
         case .light, .highContrastLight: false

@@ -71,7 +71,6 @@ private struct DiskFullRig {
     static let me = "@alice:fabric.test"
     /// The other member.
     static let bob = "@bob:fabric.test"
-    /// The room.
     static let room = "!disk:fabric.test"
     /// The position after the first response.
     static let firstPosition = "s1"
@@ -90,15 +89,11 @@ private struct DiskFullRig {
 
     /// Every clock of the runtime.
     let time: ManualTimeSource
-    /// The homeserver.
     let server: MemoryHomeserver
     /// The world over the account's store folder.
     let world: SQLiteTestWorld
-    /// The store.
     let store: StoreLocation
-    /// The account.
     let account: AccountKey
-    /// The health board.
     let board: HealthBoard
     /// The presenter every notification of the runtime goes to.
     let center: NoticeCenter
@@ -287,7 +282,6 @@ private struct DiskFullRig {
         #"{"event_id":"\#(id)","type":"\#(type)","state_key":"\#(key)","sender":"\#(sender)","origin_server_ts":1700000000000,"content":\#(content)}"#
     }
 
-    /// The event ID of the message `body`.
     private static func eventId(of body: String) -> String {
         "$" + body.replacingOccurrences(of: " ", with: "-")
     }
@@ -322,11 +316,9 @@ private struct DiskFullRuntimeOutcome {
 
 /// The presenter's record of one health notice.
 private struct NoticeTrace: Equatable, CustomStringConvertible {
-    /// Its adds.
     let adds: Int
     /// Those with a sound.
     let alerting: Int
-    /// Whether it is delivered.
     let delivered: Bool
 
     /// The three figures, for a failure message.

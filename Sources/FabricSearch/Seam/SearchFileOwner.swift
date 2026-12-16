@@ -165,7 +165,6 @@ package final class SearchFileOwner: Sendable {
 enum MoveEnd: Sendable {
     /// The run returned.
     case ran(SearchMoveRunEnd)
-    /// A step failed.
     case failed(StoreFailure)
     /// The file was replaced under it.
     case replaced
@@ -176,13 +175,11 @@ enum MoveEnd: Sendable {
 /// The live index's file, kept on the handle's current file: after a replacement (the handle's identity changed) the
 /// live index moves to a writing connection of the new file and the old connection closes. One at a time.
 actor LiveFileFollower {
-    /// The live index.
     nonisolated let index: SearchFileLiveIndex
     /// The owner's handle.
     private let handle: SearchFileHandle
     /// The connection the live index writes.
     private var connection: SearchFileConnection?
-    /// The file it is on.
     private var identity: SearchFileIdentity
     /// Told each new `checkpointedCommit` of the file, for every connection it opens.
     private let onCheckpoint: @Sendable (Int64) -> Void
@@ -230,7 +227,6 @@ actor LiveFileFollower {
 }
 
 package struct SearchFileOwnerWork: Sendable {
-    /// The owner's search file.
     package let handle: SearchFileHandle
     /// The account store's readers (the store alone, for planning).
     package let readers: ReaderPool

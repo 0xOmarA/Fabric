@@ -24,9 +24,7 @@ package final class TimelineHoverBar: ProgrammaticView {
 
     /// The pointer entering or leaving the bar.
     package enum PointerMove: Sendable {
-        /// It entered.
         case entered
-        /// It left.
         case left
     }
 
@@ -36,9 +34,7 @@ package final class TimelineHoverBar: ProgrammaticView {
         case emoji(String)
         /// Open the reaction picker.
         case addReaction
-        /// Reply.
         case reply
-        /// Reply in Thread.
         case replyInThread
         /// Forward… to another conversation (DESIGN.md 3.8.5).
         case forward
@@ -69,11 +65,8 @@ package final class TimelineHoverBar: ProgrammaticView {
         }
     }
 
-    /// The bar's height.
     package static let height = HoverBarMetrics.height
-    /// A cell's side.
     package static let cellSide = HoverBarMetrics.cell
-    /// A separator's height.
     package static let separatorHeight = HoverBarMetrics.separatorHeight
     /// The space either side of a separator.
     package static let separatorSpace = HoverBarMetrics.separatorSpace
@@ -86,7 +79,6 @@ package final class TimelineHoverBar: ProgrammaticView {
     package var onCell: (Cell, NSView) -> Void = { _, _ in }
     /// Called when the pointer enters or leaves the bar, with where, in window coordinates.
     package var onPointer: (PointerMove, CGPoint) -> Void = { _, _ in }
-    /// The bar's tracking area.
     private var tracking: NSTrackingArea?
     /// The cells' container, which draws the bar's fill and edge.
     private let content: HoverBarContent
@@ -107,7 +99,6 @@ package final class TimelineHoverBar: ProgrammaticView {
 
     /// The cells shown, in order.
     package private(set) var cells: [Cell] = []
-    /// The cells that are disabled.
     package private(set) var disabled: Set<Cell> = []
     /// The cell buttons, one for each of `cells`, in order.
     private var buttons: [IconButtonView] = []
@@ -136,7 +127,6 @@ package final class TimelineHoverBar: ProgrammaticView {
         buttons
     }
 
-    /// The bar's width for the cells shown.
     package var width: CGFloat {
         Self.width(of: cells)
     }

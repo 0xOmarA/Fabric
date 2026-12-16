@@ -112,7 +112,6 @@ package enum SummaryStateTypes {
 /// The persisted codes of `UnknownReason` in `room_meta.member_partial_reason` (DC 3.2). Codes follow the
 /// declaration order of backbone 5.5 and are append-only.
 enum UnknownReasonCode {
-    /// The code of `reason`.
     static func code(of reason: UnknownReason) -> Int64 {
         switch reason {
         case .notYetLoaded: 1

@@ -52,10 +52,6 @@ package protocol IntentStep: Sendable, Hashable, RawRepresentable where RawValue
 /// without colliding in the store-wide `intent_live_key` index. `INSERT ... ON CONFLICT DO NOTHING` against
 /// that index never queues the same live work twice, while a failed or cancelled row never blocks a successor
 /// with the same key (attack R3-INTEGRITY-06).
-///
-/// ```swift
-/// let key = IdempotencyKey(kind: SendKind.id, naturalText: "room:!r:example.org|fabXYZ")
-/// ```
 package struct IdempotencyKey: Sendable, Hashable {
     /// The stored bytes.
     package let bytes: [UInt8]
@@ -85,10 +81,6 @@ package struct IdempotencyKey: Sendable, Hashable {
 ///
 /// Plain numbers, so a kind can declare them in a `static let`; the registry validates them into a
 /// `PayloadVersionRange` and refuses the registration when they are not positive or out of order.
-///
-/// ```swift
-/// static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
-/// ```
 package struct DeclaredPayloadVersions: Sendable, Hashable {
     /// The oldest version whose decoder this build still carries.
     package let oldestReadable: Int64

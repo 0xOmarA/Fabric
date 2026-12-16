@@ -69,7 +69,6 @@ struct LegacySSOIntegrationTests {
         query("loginToken", of: callback)
     }
 
-    /// The query item `name` of `url`.
     private static func query(_ name: String, of url: URL) -> String? {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
     }

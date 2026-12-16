@@ -12,7 +12,6 @@ nonisolated package struct PlacementScreen: Sendable, Equatable {
     /// Whether `CGDisplayIsBuiltin` holds for its display.
     package let isBuiltin: Bool
 
-    /// A display from its parts.
     package init(frame: CGRect, visibleFrame: CGRect, isBuiltin: Bool) {
         self.frame = frame
         self.visibleFrame = visibleFrame

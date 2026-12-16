@@ -30,9 +30,7 @@ enum ImageSniffer {
     }
 }
 
-/// A sniffed image.
 struct SniffedImage {
-    /// Its type.
     let type: FileType
     /// Its displayed size.
     let geometry: AttachmentGeometry
@@ -58,7 +56,6 @@ struct FileType: Equatable {
     let mimeText: String
     /// The preferred extension, for a file name that leaves nothing.
     let pathExtension: SniffedExtension
-    /// The type identifier.
     let identifier: String
 
     /// The MIME type of data with no better type.

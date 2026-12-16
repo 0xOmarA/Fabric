@@ -200,7 +200,6 @@ struct ThreadCardWorkTests {
 struct ColdThreadOpen: Equatable {
     /// Whether the root showed alone before the replies (the root the conversation handed the card).
     let rootShownAlone: Bool
-    /// The reply rows shown.
     let replies: Int
     /// Reads started before the replies were shown.
     let readsBeforeReplies: Int

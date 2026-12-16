@@ -17,14 +17,11 @@ import Testing
 struct OneRowChangesTests {
     /// What arrives about the message, as the server sends it.
     enum Change: String, CaseIterable, RawValueTestArgument {
-        /// An edit of its text.
         case edit
-        /// A reaction to it.
         case reaction
         /// Its removal.
         case deletion
 
-        /// The event that makes the change to `target`.
         func event(on target: EventId, in room: RoomId) -> ListsMessage {
             switch self {
             case .edit:

@@ -163,7 +163,6 @@ package final class DesignMedia: Sendable {
 
 /// One held upload.
 private struct HeldMedia: Sendable {
-    /// The bytes.
     let bytes: [UInt8]
     /// The type it was uploaded with.
     let contentType: String

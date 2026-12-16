@@ -6,7 +6,6 @@ package import Foundation
 /// The harness never goes through `FabricAPI`: a test that used the code under test to set up its own
 /// preconditions would share its bugs with the oracle.
 package struct RawAdminRequest: Sendable, Equatable {
-    /// The HTTP method.
     package var method: HTTPMethod
     /// The path, starting with `/_matrix`.
     package var path: String
@@ -32,10 +31,8 @@ package struct RawAdminRequest: Sendable, Equatable {
     package struct Upload: Sendable, Equatable {
         /// The bytes.
         package let data: Data
-        /// The `Content-Type`.
         package let contentType: String
 
-        /// An upload.
         package init(data: Data, contentType: String) {
             self.data = data
             self.contentType = contentType
@@ -64,7 +61,6 @@ package struct RawJSONResponse: Sendable, Equatable {
     /// The body bytes.
     package let body: Data
 
-    /// A response.
     package init(status: Int, headers: [String: String], body: Data) {
         self.status = status
         self.headers = headers

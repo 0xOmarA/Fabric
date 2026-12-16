@@ -293,7 +293,6 @@ private struct DateRoom {
     /// The store, server and controller.
     let fixture: PaginationFixture
 
-    /// The room.
     var room: RoomId {
         fixture.room.room
     }
@@ -318,7 +317,6 @@ private struct DateRoom {
         ServerInstant(milliseconds: 1_700_000_000_000 + Int64(index))
     }
 
-    /// The ID of event `index`.
     func id(_ index: Int) throws -> EventId {
         try fixture.room.eventID(index)
     }
@@ -373,7 +371,6 @@ private struct DateRoom {
         return PaginationController(exchange: exchange, readers: fixture.readers, focus: focus, threads: threads)
     }
 
-    /// A text message.
     func message(_ id: EventId, at timestamp: Int64) -> JSONValue {
         event(id, type: "m.room.message", at: timestamp, content: ["msgtype": "m.text", "body": "later"])
     }

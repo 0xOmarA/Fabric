@@ -21,7 +21,6 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     private let account: UserId?
     private let pushRules = StoredPushRules()
 
-    /// The definition for `account`.
     package init(account: UserId? = nil) {
         self.account = account
     }
@@ -97,11 +96,8 @@ nonisolated package struct SpacesRailParameters: Sendable, Equatable {
 
 /// One space as read.
 nonisolated package struct SpaceRailEntry: Sendable {
-    /// The space.
     package let space: RoomId
-    /// Its summary.
     package let summary: RoomSummaryLookup
-    /// Its mark.
     package var mark = SpaceTileMark.none
 }
 
@@ -130,13 +126,10 @@ nonisolated package enum SpaceTileMark: Sendable, Hashable {
 
 /// One space as the rail shows it.
 nonisolated package struct SpaceRailItem: Sendable, Identifiable, Equatable {
-    /// The space.
     package let id: RoomId
-    /// Its title.
     package let title: RoomTitle
     /// Its photo, if it has one.
     package let avatar: MxcUri?
-    /// Its mark.
     package let mark: SpaceTileMark
 
     /// The space `id` titled `title`, with its photo `avatar` and its mark.
@@ -158,7 +151,6 @@ nonisolated package struct SpacesRailOutput: Sendable {
 
 /// One top-level space's room ID and room integer.
 nonisolated struct TopLevelSpaceRow: Sendable, SQLRowDecodable {
-    /// The space.
     let room: RoomId
     /// Its room integer.
     let nid: Int64
@@ -179,9 +171,7 @@ nonisolated struct TopLevelSpaceRow: Sendable, SQLRowDecodable {
 nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
     /// The space whose closure holds the room.
     let space: Int64
-    /// The room.
     let room: RoomId
-    /// Its highlight count.
     let highlight: Int64
 
     /// Decodes the row; a room ID that no longer validates is a corrupt row.

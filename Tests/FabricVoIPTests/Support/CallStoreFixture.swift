@@ -24,7 +24,6 @@ struct CallStoreFixture {
 
     /// The writer, with the projection and the probe registered.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The registry, for the audit.
     let registry: ProjectionRegistry
@@ -123,12 +122,10 @@ final class ChangeProbe: Projection {
     static let name = ProjectionName("CallChangeProbe")
     /// After the per-room stage.
     static let stage = ProjectionStage.crossRoom
-    /// Call state.
     static let inputs: Set<InputKind> = [.callState]
     /// An output nothing reads.
     static let output = InputKind.notificationLedger
 
-    /// The reader.
     private let reader: CallStateReader
     /// The changes of each transaction, in commit order.
     private let seen = Mutex<[[CallRecordChange]]>([])
@@ -167,11 +164,8 @@ final class ChangeProbe: Projection {
 
 /// One event a test stores, with the exact bytes it is stored as.
 struct StoredEvent: Sendable {
-    /// The event ID.
     let id: EventId
-    /// The type.
     let type: String
-    /// The sender.
     let sender: UserId
     /// `origin_server_ts`.
     let timestamp: Int64
@@ -198,7 +192,6 @@ struct StoredEvent: Sendable {
 
 /// A sealing key source holding one fixed key.
 final class FixedKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey?
 
     /// SHA-256 of a constant.
@@ -206,7 +199,6 @@ final class FixedKeys: SealingKeyProvider {
         key = try? SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric voip tests".utf8)))))
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         key.map(SealingKeyRead.available) ?? .unavailable(.locked)
     }

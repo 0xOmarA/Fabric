@@ -45,7 +45,6 @@ nonisolated package enum PersonStanding: Sendable, Hashable {
 
 /// Reads people's trust from EI's trust graph in one reader snapshot.
 nonisolated package enum PeopleTrust {
-    /// The trust of `user`.
     package static func person(_ user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PersonTrust {
         let standing: PersonStanding =
             switch try TrustGraph.userIdentity(of: user, in: snapshot) {

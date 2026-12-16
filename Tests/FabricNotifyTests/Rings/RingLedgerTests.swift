@@ -10,7 +10,6 @@ import Testing
 /// owner, and a hangup ends it with a missed call.
 @Suite(.scratchDirectory)
 struct RingLedgerTests {
-    /// The caller.
     static let caller = try! UserId("@caller:example.org")
     /// A direct room.
     static let room = try! RoomId("!dm:example.org")
@@ -191,7 +190,6 @@ enum InviteSkew: String, Sendable, CaseIterable, RawValueTestArgument {
 
 /// One event's clear text as its key reveals it.
 struct DecryptedEvent: Sendable {
-    /// The event.
     let id: EventId
     /// Its clear type.
     let type: String

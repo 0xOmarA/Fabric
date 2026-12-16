@@ -3,7 +3,6 @@
 /// Every received event and signed object is stored as its `RawJSON`; typed views are derived, so a later
 /// build can re-decode stored rows and signatures are checked over these bytes, never over a re-encoding.
 package struct RawJSON: Sendable, Hashable {
-    /// The bytes.
     package let bytes: [UInt8]
 
     /// Wraps bytes that were taken from a parsed document or read back from storage.

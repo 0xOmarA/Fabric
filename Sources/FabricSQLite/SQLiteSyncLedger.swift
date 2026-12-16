@@ -18,7 +18,6 @@ package enum SQLiteFileRole: Sendable, Hashable, CaseIterable {
     /// with `syncDir`, so the directory entry survives power loss.
     case directory
 
-    /// The role of a file SQLite opens with `flags`.
     init(openFlags flags: Int32) {
         self =
             if flags & SQLITE_OPEN_MAIN_DB != 0 {
@@ -47,7 +46,6 @@ package enum SQLiteSyncStrength: Sendable, Hashable {
 /// Whether a sync must also persist the file's metadata (its size): `SQLITE_SYNC_DATAONLY` says the size did not
 /// change in a way that matters.
 package enum SQLiteSyncScope: Sendable, Hashable {
-    /// Data and metadata.
     case dataAndMetadata
     /// Data only (`SQLITE_SYNC_DATAONLY`).
     case dataOnly
@@ -110,7 +108,6 @@ package struct SQLiteIOEvent: Sendable, Hashable {
     package let role: SQLiteFileRole
     /// The call.
     package let operation: SQLiteIOOperation
-    /// Its outcome.
     package let outcome: SQLiteIOOutcome
 }
 

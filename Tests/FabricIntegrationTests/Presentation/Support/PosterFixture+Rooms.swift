@@ -91,7 +91,6 @@ extension PosterFixture {
         }
     }
 
-    /// The presented row of `identifier`.
     func row(_ identifier: NotificationIdentifier) async throws -> PresentedRow? {
         try await presented().first { $0.row.identifier == identifier }?.row
     }
@@ -138,7 +137,6 @@ extension PosterFixture {
 
 /// One presented row with its decoded request.
 struct PosterRow: Sendable {
-    /// The row.
     let row: PresentedRow
     /// Its request while live.
     let request: PresentationRequest?
@@ -152,13 +150,10 @@ enum PosterFixtureError: Error {
 
 /// One event a test places, with the bytes a server would send.
 struct PosterEvent: Sendable {
-    /// Its ID.
     let id: EventId
-    /// Its sender.
     let sender: UserId
     /// Its envelope type.
     let type: String
-    /// Its content.
     let content: JSONValue
     /// How long before its arrival it was sent (`unsigned.age`), in milliseconds; absent when the server leaves the
     /// field out.
@@ -216,13 +211,9 @@ struct PosterEvent: Sendable {
 
 /// One state event of a room's join snapshot, with the bytes a server would send.
 struct PosterState: Sendable {
-    /// Its type.
     let type: String
-    /// Its state key.
     let stateKey: String
-    /// Its sender.
     let sender: UserId
-    /// Its content.
     let content: JSONValue
 
     /// The room's `m.room.create` (room version 11) by `creator`.

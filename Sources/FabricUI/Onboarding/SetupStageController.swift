@@ -198,19 +198,13 @@ final class SetupStageDriver {
 /// compact primary at the trailing edge (V1N-2: it was the sign-in page dropped into a sheet). Cancel ends the exchange,
 /// and Escape presses it wherever the focus is. A change of the model's state
 /// marks the view for layout, and the page is worked out again before the next layout pass.
-///
-/// ```swift
-/// let sheet = SetupStageController(model: stages, server: "example.org", options: window.options)
-/// ```
 package final class SetupStageController: ProgrammaticViewController {
     /// The width of a sheet that shows a sign-in page (Add Account, Sign In Again): Slack's sign-in column with 60 pt
     /// beside it.
     package static let width = SetupPageMetrics.authenticationSheetWidth
     /// A stage sheet's width: every compact Settings sheet's (V1N-2: the sign-in sheet's 520 pt made it a sign-in page).
     package static let sheetWidth = SheetShellSize.compact.width
-    /// The stage model.
     package let model: UIAStageModel
-    /// The page view.
     package let pageView: SetupPageView
     /// The pages' state and actions.
     private let driver: SetupStageDriver

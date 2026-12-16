@@ -30,7 +30,6 @@ package protocol RoomFactsSource: Sendable {
     /// The room's `m.room.history_visibility`; `confirmedAbsent` means the spec default `shared` applies.
     func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<HistoryVisibility>
-    /// This account's own membership in the room.
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<OwnRoomMembership>
     /// The live state refresh the room's key decisions wait for: a stream delta's `state_after` lagged its own timeline
@@ -96,7 +95,6 @@ package struct PlaintextConfirmation: Sendable, Hashable {
     /// The commit that recorded it.
     package let commit: CommitSeq
 
-    /// A confirmation from its parts.
     package init(evidence: PlaintextEvidence, commit: CommitSeq) {
         self.evidence = evidence
         self.commit = commit
@@ -137,10 +135,8 @@ package enum OwnRoomMembership: Sendable, Hashable {
     case joined
     /// Invited, not joined yet.
     case invited
-    /// Knocked.
     case knocked
     /// Left, kicked or rejected.
     case left
-    /// Banned.
     case banned
 }

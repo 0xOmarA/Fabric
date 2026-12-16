@@ -18,13 +18,9 @@ internal import FabricStore
 /// }
 /// ```
 package struct StateItem: Sendable, Equatable {
-    /// The event ID.
     package let eventId: EventId
-    /// The event type.
     package let type: EventType
-    /// The state key.
     package let stateKey: StateKey
-    /// The sender.
     package let sender: UserId
     /// `origin_server_ts` (stored for display only, Law 14).
     package let originServerTimestamp: ServerInstant
@@ -97,7 +93,6 @@ package struct StateItem: Sendable, Equatable {
     }
 }
 
-/// The content of a state item.
 package enum StateItemContent: Sendable, Equatable {
     /// The envelope decoded; the content object's view.
     case decoded(JSONView)
@@ -116,7 +111,6 @@ package enum StateItemContent: Sendable, Equatable {
 
 /// A state item, or why an event was not applied to state.
 package enum StateItemReading: Sendable, Equatable {
-    /// The item.
     case item(StateItem)
     /// The event was skipped.
     case skipped(StateSkipReason)

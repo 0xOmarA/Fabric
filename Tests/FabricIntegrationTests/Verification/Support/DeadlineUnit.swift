@@ -17,7 +17,6 @@ import Synchronization
 struct DeadlineUnit: Sendable {
     /// Alice's device.
     let own: OwnDevice
-    /// The store.
     let store: E2EEStore
     /// The service the timer drives.
     let service: VerificationService

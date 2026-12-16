@@ -244,7 +244,6 @@ package struct WriteTransaction: ~Copyable {
 
 /// One projection of a stage with the marks it has not consumed yet.
 private struct PendingRun {
-    /// The projection.
     let entry: RegisteredProjection
     /// Its pending marks.
     let pending: DirtySet

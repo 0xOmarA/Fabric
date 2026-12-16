@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabKeysCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
     /// The older thread's root, and the newer one's.
     static let older = try! EventId("$older:fabric.test")

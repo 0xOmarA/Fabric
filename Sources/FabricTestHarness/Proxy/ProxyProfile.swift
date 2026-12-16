@@ -105,7 +105,6 @@ package enum ServerTimeSource: Sendable, Equatable {
     /// From the listener's virtual clock; a listener on the real clock refuses it.
     case fromVirtualClock
 
-    /// The wire value.
     var wire: String {
         switch self {
         case .asServed: "server"

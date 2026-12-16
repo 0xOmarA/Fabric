@@ -25,7 +25,6 @@ nonisolated package protocol SearchPeopleSource: Sendable {
 nonisolated package struct AccountSearchPeople: SearchPeopleSource {
     /// The most people asked of each.
     package static let limit = 20
-    /// The local people directory.
     private let local: DirectorySearch
     /// The homeserver's user directory, if the account may ask it.
     private let server: (any PeopleDirectorySource)?

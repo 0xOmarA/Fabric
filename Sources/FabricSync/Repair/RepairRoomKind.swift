@@ -21,10 +21,6 @@ package import FabricWork
 /// and never blocks the next one (backbone 4.2). Every step resumes safely after a crash, kill or handover:
 /// the read is idempotent, the chunks are upserts guarded by the epoch check, and the only scratch file is
 /// refetched when missing (R3-INTEGRITY-06).
-///
-/// ```swift
-/// try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
-/// ```
 package struct RepairRoomKind: IndependentIntentKind {
     /// `sync.repairRoom`.
     package static var id: IntentKindID { IntentKindID("sync.repairRoom") }
@@ -35,7 +31,6 @@ package struct RepairRoomKind: IndependentIntentKind {
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
 
-    /// The snapshot steps.
     private let steps: StateSnapshotSteps
     /// The account, whose own receipts the replay restores.
     private let account: UserId
@@ -66,7 +61,6 @@ package struct RepairRoomKind: IndependentIntentKind {
         }
     }
 
-    /// The local steps.
     package func runLocal(_ step: RepairStep, _ payload: RepairRoomPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<RepairStep, RepairRoomPayload>
     {

@@ -12,7 +12,6 @@ import Foundation
 struct SchemaFixture {
     /// The folder of the root.
     let rootURL: URL
-    /// The account's store.
     let store: StoreLocation
     /// The account-store modules.
     let modules: SchemaModuleSet
@@ -71,7 +70,6 @@ struct SchemaFixture {
     /// that orders commits by instant names later ones with `commitInstant.advanced(by:)`.
     static let commitInstant = ManualTimeSource().continuous.continuousInstant
 
-    /// A commit context for tests.
     static var context: CommitContext {
         CommitContext(attention: .none, now: commitInstant, receivedAt: commitInstant)
     }
@@ -79,7 +77,6 @@ struct SchemaFixture {
 
 /// Whether a fixture creates its store.
 enum FixtureCreation {
-    /// Create the account store.
     case createStore
     /// Use the store already under the root.
     case useExisting
@@ -87,7 +84,6 @@ enum FixtureCreation {
 
 /// A sealing key source holding one fixed key, the same in every process of a test.
 final class FixedKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey
 
     /// The fixed key: SHA-256 of a constant.
@@ -99,7 +95,6 @@ final class FixedKeys: SealingKeyProvider {
         self.key = key
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

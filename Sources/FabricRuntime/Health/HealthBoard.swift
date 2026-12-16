@@ -22,7 +22,6 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     private var permission = PermissionReading.notRead
     /// Problems by account and source.
     private var problems: [AccountKey: [HealthSource: DeliveryProblem]] = [:]
-    /// Catch-up progress by account.
     private var progress: [AccountKey: CatchUpProgress] = [:]
     /// The accounts some source has reported on in this process (a clear report included).
     private var reported: Set<AccountKey> = []
@@ -217,7 +216,6 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
 private struct HealthDetails: Equatable {
     /// Every problem, most important first.
     let problems: [DeliveryProblem]
-    /// The catch-up's progress.
     let catchUp: CatchUpProgress?
 }
 
@@ -251,7 +249,6 @@ package enum HealthSource: Sendable, Hashable {
 package enum SourceReport: Sendable, Equatable {
     /// Nothing wrong from this source.
     case clear
-    /// This problem.
     case problem(DeliveryProblem)
 }
 
@@ -265,9 +262,7 @@ package enum CatchUpReport: Sendable, Equatable {
 
 /// One published health value.
 package struct HealthSnapshot: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
-    /// Its health.
     package let health: DeliveryHealth
 }
 

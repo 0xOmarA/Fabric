@@ -23,7 +23,6 @@ package enum PushAction: Sendable, Equatable {
         self = Self.recognise(value) ?? .unknown(value)
     }
 
-    /// The action's JSON value.
     package func jsonValue() -> JSONValue {
         switch self {
         case .notify: "notify"

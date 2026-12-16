@@ -7,7 +7,6 @@ internal import SwiftUI
 /// only other observer of a notification and a test must check that focus was re-posted to the same item after a
 /// window shift (attack R1-P16) and that announcements stay within their rate limit (C102).
 package protocol AccessibilityPosting: AnyObject {
-    /// Posts `notification` for `element`.
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol)
     /// Asks the screen reader to speak `text` (`announcementRequested`) at `priority`.
     func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol)
@@ -35,7 +34,6 @@ nonisolated package enum VoiceOverPriority: Sendable, Hashable, CaseIterable {
 
 /// Posts to the system's accessibility clients.
 package final class SystemAccessibilityPoster: AccessibilityPosting {
-    /// The poster.
     package init() {}
 
     /// `NSAccessibility.post(element:notification:)`, through FabricUI's one unsafe island (BB 1.6).
@@ -79,7 +77,6 @@ nonisolated package enum ScreenReaderState: Sendable, Equatable {
 
 /// The workspace's VoiceOver state.
 package final class SystemScreenReaderStatus: ScreenReaderStatus {
-    /// The status.
     package init() {}
 
     /// `NSWorkspace.shared.isVoiceOverEnabled`.

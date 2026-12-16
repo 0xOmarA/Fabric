@@ -14,7 +14,6 @@ package struct ServerExchangeID: Sendable, Hashable, Comparable {
 package struct ServerExchange: Sendable, Equatable {
     /// Its identity.
     package let id: ServerExchangeID
-    /// The request.
     package let request: ServerRequest
     /// The server clock when it arrived.
     package let arrivedAt: ManualClock.Instant
@@ -26,7 +25,6 @@ package struct ServerExchange: Sendable, Equatable {
 package enum ExchangeDisposition: Sendable, Equatable {
     /// Waiting for an answer.
     case parked
-    /// Answered with this status by `source`.
     case answered(status: Int, by: AnswerSource)
     /// Failed at the transport by `source`.
     case failed(ServerFault, by: AnswerSource)

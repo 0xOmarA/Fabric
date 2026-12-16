@@ -54,7 +54,6 @@ package final class ComposerModel: Observable {
     private let fallback: any ThreadFallbackReading
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The mode.
     private var storedMode: ComposerMode
     /// Content of the shown revision that is independent of the editable text attributes.
     private var originalEdit: ComposerEditOriginal?
@@ -79,7 +78,6 @@ package final class ComposerModel: Observable {
         self.init(placed: nil, own: own, timeline: .main, sender: NoRoomSends(), fallback: NoThreadFallback(), names: names, capabilities: capabilities, rules: .notRead)
     }
 
-    /// A composer of its parts.
     private init(
         placed room: RoomId?, own: UserId, timeline: ThreadSelection, sender: any MessageSending, fallback: any ThreadFallbackReading,
         names: any MentionNameLookup, capabilities: LiveCapabilities, rules: ComposerRoomRules
@@ -367,7 +365,6 @@ nonisolated package enum ComposedEventKind: Sendable, Equatable {
     /// A poll's start, in the spelling Fabric sends (`SendRoomEventCommand.pollStartType`).
     case pollStart
 
-    /// The event's plaintext type.
     var plaintextType: String {
         switch self {
         case .message: "m.room.message"

@@ -23,7 +23,6 @@ enum AccessibilityNotificationIsland {
         unsafe AccessibilitySettings.animatedImagesEnabledDidChangeNotification
     }
 
-    /// Posts `notification` for `element`.
     static func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {
         unsafe NSAccessibility.post(element: element, notification: notification)
     }

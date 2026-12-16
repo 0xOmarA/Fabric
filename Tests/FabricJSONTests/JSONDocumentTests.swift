@@ -4,7 +4,6 @@ import Testing
 extension FabricJSONSuite {
     /// Views, materialisation and encoding of parsed documents (backbone 8.1 to 8.3).
     @Suite struct JSONDocumentTests {
-        /// Parses a text.
         private func parse(_ text: String) throws -> JSONView {
             try JSONDocument.parse(Array(text.utf8)).root
         }

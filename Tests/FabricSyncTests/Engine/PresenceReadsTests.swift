@@ -14,9 +14,7 @@ import Testing
 /// answer merged into the lease's maps unless a newer sync report arrived while it was under way.
 @Suite(.scratchDirectory)
 struct PresenceReadsTests {
-    /// Alice.
     static let alice = try! UserId("@alice:example.org")
-    /// The account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
     /// A read answers with `last_active_ago` 5000 and a status message: one request, and the map holds the report with the
@@ -168,6 +166,5 @@ private struct HeldPresenceState {
 private struct HeldPresenceWaiter {
     /// The count it waits for.
     let count: Int
-    /// Its continuation.
     let continuation: CheckedContinuation<Void, Never>
 }

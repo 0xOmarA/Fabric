@@ -10,7 +10,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct MessageReadersTests {
-    /// A group room.
     static let group = try! RoomId("!group:example.org")
     /// Carol, a third member.
     static let carol = try! UserId("@carol:example.org")

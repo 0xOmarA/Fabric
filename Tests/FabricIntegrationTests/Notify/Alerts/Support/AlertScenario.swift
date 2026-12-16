@@ -11,9 +11,7 @@ struct AlertScenario: Sendable {
 
     /// The clocks.
     let time: ManualTimeSource
-    /// The relay.
     let relay: ToDeviceRelay
-    /// The oracle.
     let oracle: SasOracle
     /// Fabric's device.
     let device: AlertDevice

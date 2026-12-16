@@ -11,10 +11,6 @@ import Foundation
 ///
 /// The app-role counterpart of FabricSearchTests' `StoreSurgery`, over the scene's sealing key and account rather than
 /// the search suite's fixed ones (test targets share no support code).
-///
-/// ```swift
-/// try await SearchTableSurgery.corruptFirstLeaf(of: .peopleWord, account: account.key, in: scene)
-/// ```
 enum SearchTableSurgery {
     /// Checkpoints the WAL of `account`'s store into its file, then inverts the header bytes of `table`'s first leaf;
     /// no process may have the store open.
@@ -92,13 +88,10 @@ private struct LeafLayout {
 
 /// Reads a table's first leaf: the lowest `_data` row ID of a segment leaf (at least 2^37).
 private enum FirstLeafQuery: StoreQuery, SearchStatement {
-    /// Of this table.
     case of(SearchTable)
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The leaf.
     typealias Row = [UInt8]
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .of(.peopleTrigram): "SELECT block FROM people_tri_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
@@ -110,13 +103,11 @@ private enum FirstLeafQuery: StoreQuery, SearchStatement {
 
 /// Reads the root page of a table's `_data` table.
 private enum LeafRootPageQuery: StoreQuery, SearchStatement {
-    /// Of this table.
     case of(SearchTable)
     /// No parameters.
     typealias Bindings = NoBindings
     /// The page number.
     typealias Row = Int64
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .of(.peopleTrigram): "SELECT rootpage FROM sqlite_schema WHERE name = 'people_tri_data'"

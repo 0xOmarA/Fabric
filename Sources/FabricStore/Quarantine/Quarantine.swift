@@ -181,11 +181,9 @@ private enum QuarantineColumns {
 
 /// One `quarantine_item` row before opening.
 private struct QuarantineItemRow: Sendable, SQLRowDecodable {
-    /// The key.
     let key: QuarantineItemKey
     /// The tagged raw bytes.
     let raw: StoredQuarantineRaw
-    /// The commit.
     let commitSeq: CommitSeq
 
     /// Decodes `item_key, raw, commit_seq`.
@@ -236,7 +234,6 @@ private enum QuarantineClearStatement: CoreStatement {
     /// The scope.
     typealias Bindings = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .items: "DELETE FROM quarantine_item WHERE scope = ?"

@@ -21,12 +21,10 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct FirstClickReachesOthersTests {
-    /// The room of the forms.
     nonisolated private static let room = try! RoomId("!lobby:example.org")
     /// A person to invite.
     nonisolated private static let ava = try! UserId("@ava:example.org")
 
-    /// The settings of the room.
     private static let settings = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
 
     // MARK: A1, the room forms

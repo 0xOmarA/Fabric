@@ -85,7 +85,6 @@ package struct PushRuleDefinition: Sendable, Equatable {
         extensions = try JSONObject.unmodelled(in: json, except: interpreted)
     }
 
-    /// The rule object.
     package func jsonValue() -> JSONValue {
         var object = JSONObject([
             "rule_id": ruleId.jsonValue(),

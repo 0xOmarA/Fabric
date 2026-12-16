@@ -58,11 +58,9 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The edit composer shown.
     package let composer: ComposerController
-    /// The box's fill.
     package let box = ComposerFillView(fill: .composerEditFill, radius: InlineEditorView.radius)
     /// The box's edge: light at rest, Slack's darker edge while the text has the focus.
     package let edge = ComposerFieldEdge(colour: ComposerFieldPalette.inlineOutline)
-    /// The text area.
     private let textScroll = NSScrollView()
     /// Slack's track beside text that runs past the editor's limit.
     private lazy var textTrack = ComposerTextTrack(following: textScroll)
@@ -353,12 +351,10 @@ package final class InlineEditorView: ComposerFlippedView {
         composer.openEmojiPicker(from: emojiButton, preferences: formatting)
     }
 
-    /// Cancel.
     @objc private func cancelClicked(_ sender: Any?) {
         onCancel()
     }
 
-    /// Save.
     @objc private func saveClicked(_ sender: Any?) {
         onSave()
     }

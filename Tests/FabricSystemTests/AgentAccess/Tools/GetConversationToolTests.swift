@@ -48,6 +48,5 @@ struct GetConversationToolTests {
 
 /// What the generic tests need to call `get_conversation` (agent access 17.4): the plain room alice shares with bob.
 extension GetConversationToolTests: ToolCaseProvider {
-    /// The plain room.
     static let toolCase = ToolCase("get_conversation", arguments: ["conversation": .room(.plain)])
 }

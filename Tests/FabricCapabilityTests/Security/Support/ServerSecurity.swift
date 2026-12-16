@@ -73,7 +73,6 @@ extension CapabilityServer {
 struct CrossSigningKeyObject: Sendable, Equatable {
     /// Its Ed25519 public key, unpadded Base64 (empty when the object lists none, which no signature names).
     let key: String
-    /// Its usages.
     let usage: [String]
     /// The key IDs of the signatures it carries by its own user.
     let signatures: [String]
@@ -103,7 +102,6 @@ struct PublishedKeys: Sendable, Equatable {
     let selfSigning: CrossSigningKeyObject?
     /// The user-signing key, if any (listed only to the user themselves).
     let userSigning: CrossSigningKeyObject?
-    /// Whether the device is listed.
     let deviceListed: Bool
     /// The key IDs of the signatures the device's keys carry by its own user (its own device key and any cross-signing
     /// key).
@@ -121,7 +119,6 @@ struct PublishedKeys: Sendable, Equatable {
 
 /// One device as `GET /devices` lists it.
 struct ServerDevice: Sendable, Equatable {
-    /// The device.
     let id: DeviceId
     /// Its display name.
     let name: String?
@@ -131,7 +128,6 @@ struct ServerDevice: Sendable, Equatable {
 struct ServerBackup: Sendable, Equatable {
     /// The version.
     let version: String
-    /// Its algorithm.
     let algorithm: String
     /// How many room keys it holds.
     let count: Int64

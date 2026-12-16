@@ -183,9 +183,7 @@ final class FakeTransfers: TransferSender, Sendable {
 
 /// How a scripted download answers.
 enum FakeAnswer: Sendable {
-    /// These bytes.
     case bytes(Data)
-    /// This failure.
     case failure(NetworkFailure)
     /// Nothing until the download is cancelled.
     case hold
@@ -212,7 +210,6 @@ final class FakeGate: Sendable {
     /// A closed gate.
     init() {}
 
-    /// Opens the gate with `data`.
     func open(with data: Data) {
         let waiting = state.withLock { state -> [TrackedResumer<Data, Never>] in
             state.data = data
@@ -239,7 +236,6 @@ final class FakeGate: Sendable {
     }
 }
 
-/// The state of a gate.
 private struct FakeGateState {
     /// The bytes it opened with.
     var data: Data?
@@ -247,7 +243,6 @@ private struct FakeGateState {
     var waiting: [TrackedResumer<Data, Never>] = []
 }
 
-/// The state of a fake.
 private struct FakeTransfersState {
     /// Answers by path.
     var answers: [String: FakeAnswer] = [:]
@@ -262,7 +257,6 @@ private struct FakeTransfersState {
     var written: [String: Int] = [:]
     /// Downloads cancelled.
     var cancellations = 0
-    /// Waiters for a request count.
     var waiters: [RequestWaiter] = []
 }
 
@@ -305,9 +299,7 @@ private final class HeldDownload: Sendable {
 private enum HoldState {
     /// Neither parked nor cancelled.
     case open
-    /// Parked.
     case parked(TrackedResumer<Void, Never>)
-    /// Cancelled.
     case cancelled
 }
 

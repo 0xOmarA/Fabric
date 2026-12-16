@@ -32,7 +32,6 @@ package final class SettingsContrast {
 
 /// `content` drawn in the Settings window's contrast, redrawn when it changes.
 struct SettingsContrastRoot<Content: View>: View {
-    /// The window's contrast.
     let contrast: SettingsContrast
     /// What draws in it.
     let content: Content
@@ -47,7 +46,6 @@ struct SettingsContrastRoot<Content: View>: View {
 /// the header has no help button until one exists (owner decision 15: a control that cannot work is left out).
 @MainActor
 package struct SettingsColumnContent {
-    /// The rows of `pane`.
     package let pane: (SettingsPane) -> SettingsPaneBody
 
     /// Content of its parts.
@@ -65,9 +63,7 @@ package struct SettingsColumnContent {
 /// window.contentViewController = SettingsModalController(columns: columns) { window.close() }
 /// ```
 package final class SettingsColumnsController: ProgrammaticViewController {
-    /// The pane list.
     package let list: SettingsPaneListController
-    /// The content column.
     let column: NSViewController
     /// The contrast the column and the window's header draw with.
     package let contrast: SettingsContrast
@@ -150,7 +146,6 @@ package final class SettingsColumnsController: ProgrammaticViewController {
 /// Account pop-up's choice, or the next account once the chosen one left) is a new view whose state and sheets start
 /// empty, never the state of the account shown before.
 package struct SettingsColumnIdentity: Hashable, Sendable {
-    /// The pane list's row.
     package let row: SettingsPaneRow
     /// The window's chosen account, if any.
     package let account: AccountKey?
@@ -169,7 +164,6 @@ struct SettingsAccountHeaderView: View {
     /// The window's navigation.
     let model: SettingsModel
 
-    /// The header.
     var body: some View {
         let pane = model.pane
         VStack(alignment: .leading, spacing: 0) {
@@ -211,7 +205,6 @@ struct SettingsAccountHeaderView: View {
 struct SettingsModalHeader: View {
     /// The text of the dialog header.
     var title = SettingsCopy.windowTitle
-    /// Closes the window.
     let close: () -> Void
     /// Whether the close × can close the window: not while a sheet is over it, which must end first (C-183).
     var closeEnabled = true
@@ -223,7 +216,6 @@ struct SettingsModalHeader: View {
     /// Slack's Preferences close ×, the same path as the details sheet's, at Slack's size.
     static var closeGlyph: NSImage { IconOutline.detailsClose.image(side: 20) }
 
-    /// The header.
     var body: some View {
         FormTitleBar(style: .settings, surface: contrast.colour(.cardBackground), separator: contrast.colour(.searchCardEdge)) {
             HStack(spacing: 12) {
@@ -260,7 +252,6 @@ struct SettingsModalHeader: View {
 package final class SettingsModalController: ProgrammaticViewController {
     /// The columns under the header.
     package let columns: SettingsColumnsController
-    /// Closes the window.
     private let close: () -> Void
     /// Runs after each layout of the content: the window's owner hides the window buttons again there, since AppKit
     /// puts them back when it lays its titlebar out anew.
@@ -361,9 +352,7 @@ package final class SettingsModalController: ProgrammaticViewController {
 /// established; the lead's rules of 2026-11-13). The strip sits in a `NativeControlHost`, so its tabs' parent is the strip
 /// that lists them, never SwiftUI's stand-in for the hosted view (K6).
 struct SettingsTabRow: NSViewRepresentable {
-    /// The chosen tab.
     let chosen: AccountSettingsTab
-    /// Chooses a tab.
     let choose: (AccountSettingsTab) -> Void
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast

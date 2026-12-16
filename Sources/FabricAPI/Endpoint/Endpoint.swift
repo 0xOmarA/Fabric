@@ -6,9 +6,7 @@ package import Foundation
 package protocol Endpoint: Sendable {
     /// Decoded success response.
     associatedtype Response: Sendable
-    /// Spec operation.
     static var operation: OperationID { get }
-    /// HTTP method.
     static var method: HTTPMethod { get }
     /// Authentication.
     static var auth: AuthRequirement { get }
@@ -20,7 +18,6 @@ package protocol Endpoint: Sendable {
     var location: EndpointLocation { get }
     /// Query items; numbers formatted without a locale (C105).
     var query: [QueryItem] { get }
-    /// Body.
     var body: RequestBody { get }
     /// Byte deadlines.
     var timeout: TimeoutProfile { get }
@@ -76,9 +73,7 @@ package protocol ReadEndpoint: Endpoint {}
 
 /// What a response head and body hold once the transport has finished with it.
 package struct HTTPResponse: Sendable {
-    /// The HTTP status code.
     package let status: Int
-    /// The response headers.
     package let headers: ResponseHeaders
     /// The body bytes, in memory or readable by range (a spilled response).
     package let body: JSONBody
@@ -110,7 +105,6 @@ package struct ResponseHeaders: Sendable, Hashable {
     /// The fields in the order received.
     package let fields: [Field]
 
-    /// Headers made of `fields`.
     package init(fields: [Field]) {
         self.fields = fields
     }

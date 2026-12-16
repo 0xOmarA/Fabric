@@ -24,7 +24,6 @@ nonisolated package enum AgentActivityCopy {
     package static var result: String { L10n.agentsColumnResult() }
     /// Reads the next older page.
     package static var showMore: String { L10n.agentsShowMore() }
-    /// The search field's label.
     package static var search: String { L10n.agentsActivitySearch() }
     /// While the search reads older activity.
     package static var searching: String { L10n.agentsActivitySearching() }
@@ -107,7 +106,6 @@ nonisolated package struct AgentActivityPlace: Sendable, Hashable {
     /// The conversation.
     package let room: RoomId
 
-    /// A place of its parts.
     package init(account: AccountKey, room: RoomId) {
         self.account = account
         self.room = room
@@ -127,7 +125,6 @@ nonisolated package struct AgentActivityEntry: Sendable, Hashable, Identifiable 
     package let account: String
     /// What the app did, in words.
     package let action: String
-    /// The conversation's name.
     package let conversation: String
     /// How it ended, in words.
     package let result: String
@@ -136,7 +133,6 @@ nonisolated package struct AgentActivityEntry: Sendable, Hashable, Identifiable 
     /// The conversation the row names, for Show in Conversation (C-279); nil when it names none or it could not be read.
     package var place: AgentActivityPlace?
 
-    /// A row of its parts.
     package init(id: Int64, at: Date?, app: String, account: String, action: String, conversation: String, result: String) {
         self.id = id
         self.at = at
@@ -173,7 +169,6 @@ nonisolated package struct AgentActivityApp: Sendable, Hashable {
     /// Its name.
     package let name: String
 
-    /// An app of its parts.
     package init(id: String, name: String) {
         self.id = id
         self.name = name
@@ -197,7 +192,6 @@ nonisolated package struct AgentActivityFacts: Sendable, Hashable {
     package var filter: String?
     /// The apps the pop-up offers after All Apps.
     package var apps: [AgentActivityApp]
-    /// The rows.
     package var rows: AgentActivityRows
     /// Whether Show More is retrieving a page for these entries.
     package var loadingMore = false
@@ -256,9 +250,7 @@ nonisolated package struct AgentActivityFacts: Sendable, Hashable {
 /// pop-up and its accounts while it holds a verified grant, when it was approved, when it was last used, Show
 /// Activity…, and Remove…, whose alert asks first.
 package struct AgentAppSection: View {
-    /// The app's row.
     let app: AgentAppRow
-    /// What the section shows of it.
     let detail: AgentAppDetail
     /// Whether the last change could not be written.
     let failed: Bool
@@ -267,7 +259,6 @@ package struct AgentAppSection: View {
     /// The person's locale, for the times.
     @Environment(\.locale) private var locale
 
-    /// The section of `app`.
     package init(app: AgentAppRow, detail: AgentAppDetail, failed: Bool, perform: @escaping (AgentsAction) -> Void) {
         self.app = app
         self.detail = detail
@@ -275,7 +266,6 @@ package struct AgentAppSection: View {
         self.perform = perform
     }
 
-    /// The section.
     package var body: some View {
         PrefsSection(app.name) {
             PrefsValueRow(AgentsCopy.signedBy, value: detail.signer)
@@ -326,19 +316,16 @@ package struct AgentAppSection: View {
 /// History… at the footer's leading edge, whose alert asks first, and Done. Each row is one VoiceOver element that
 /// reads every column with its heading.
 package struct AgentActivitySheet: View {
-    /// The pane's model.
     let model: AgentsPaneModel
     /// The person's locale, for the times.
     @Environment(\.locale) private var locale
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The sheet of `model`'s activity facts.
     package init(model: AgentsPaneModel) {
         self.model = model
     }
 
-    /// The sheet.
     package var body: some View {
         let facts = model.facts.activity ?? AgentActivityFacts(filter: nil, apps: [], rows: .reading)
         let apps = filterOptions(facts)
@@ -487,9 +474,7 @@ extension View {
 
 /// The words of a confirmation's alert.
 nonisolated package struct AgentsConfirmationText: Sendable, Hashable {
-    /// The title.
     package let title: String
-    /// The message.
     package let message: String
     /// The destructive button.
     package let confirm: String

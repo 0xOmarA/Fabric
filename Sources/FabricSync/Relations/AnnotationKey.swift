@@ -65,7 +65,6 @@ struct NormalizedKey: Sendable, Hashable, Comparable {
         bytes = Array(text.utf8)
     }
 
-    /// The key as text.
     var text: String { String(decoding: bytes, as: UTF8.self) }
 
     /// Byte order.

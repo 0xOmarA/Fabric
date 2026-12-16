@@ -12,7 +12,6 @@ import FabricWork
 struct SealedSender {
     /// The sender's outbound session, at its first index.
     let session: MegolmOutboundState
-    /// The sender's room.
     let room: RoomId
 
     /// Delivers a new session of `sender` in `room` to `harness`'s store, as a room key from a device not yet listed

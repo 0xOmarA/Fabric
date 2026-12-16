@@ -15,7 +15,6 @@ package struct HistoryFetchLoop: SupervisedLoop {
     /// `historyFetch`.
     package static let name = LoopName("historyFetch")
 
-    /// The fetch.
     private let fetch: HistoryFetch
     /// Commits and recoveries, one subscription per run.
     private let wakeups: TrackedFanOut<Void>

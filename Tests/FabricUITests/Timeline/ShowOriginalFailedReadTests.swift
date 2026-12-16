@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ShowOriginalFailedReadTests {
-    /// The room.
     static let room = try! RoomId("!original:example.org")
     /// The message synced while the store's reads fail, so the window's read of it fails.
     static let late = try! EventId("$late:example.org")
@@ -152,7 +151,6 @@ final class FailingReader: SnapshotReading {
     }
 }
 
-/// A failing reader's state.
 private struct FailingReaderState {
     /// Whether reads fail.
     var failing = false

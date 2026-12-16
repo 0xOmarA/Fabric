@@ -127,7 +127,6 @@ enum ReplacedCase: CaseIterable, Sendable, CustomTestStringConvertible {
     /// No item and no stamp.
     case nothingRegistered
 
-    /// The item's status.
     var status: AgentRegistrationStatus {
         switch self {
         case .newBuildRegistered, .stillThisCopys: .enabled
@@ -135,7 +134,6 @@ enum ReplacedCase: CaseIterable, Sendable, CustomTestStringConvertible {
         }
     }
 
-    /// The stamp.
     var stamp: StampReading {
         switch self {
         case .newBuildRegistered:
@@ -164,7 +162,6 @@ enum HalfReplacedCase: CaseIterable, Sendable, CustomTestStringConvertible {
     /// This copy's item with its agent running.
     case thisCopysItem
 
-    /// The item's status.
     var status: AgentRegistrationStatus {
         switch self {
         case .firstRegistration: .notRegistered
@@ -172,7 +169,6 @@ enum HalfReplacedCase: CaseIterable, Sendable, CustomTestStringConvertible {
         }
     }
 
-    /// The stamp.
     var stamp: StampReading {
         switch self {
         case .firstRegistration: .absent
@@ -228,7 +224,6 @@ struct FixedInstalledBuild: InstalledBuildReading {
 
 /// A bundle whose `Info.plist` cannot be read (a replacement half done).
 struct UnreadableBundle: InstalledBuildReading {
-    /// Unreadable.
     func installed() -> InstalledBuild {
         .unreadable
     }

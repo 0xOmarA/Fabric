@@ -47,11 +47,9 @@ package actor AccountRuntime {
     /// (EI 1.34): a session-ending operation's 2xx can arrive just after another request had the device's end recorded.
     package static let wireSettleBound: Duration = .seconds(5)
 
-    /// The account.
     package nonisolated let account: AccountKey
     /// The generation of this lease.
     package nonisolated let generation: OwnershipGeneration
-    /// The account's context.
     let context: AccountContext
     /// The profile this lease's owner was composed for (PN 1.3.7), compared with the registry's access on every
     /// `accountsChanged`.
@@ -61,9 +59,7 @@ package actor AccountRuntime {
     package nonisolated let composedPosting: PostingProfile
     /// The process's environment.
     let environment: RuntimeEnvironment
-    /// The composition.
     let composition: AccountComposition
-    /// The owner parts.
     let owner: OwnerParts
     /// The requested teardown, once requested.
     let teardown = TeardownBox()
@@ -164,7 +160,6 @@ package actor AccountRuntime {
         owner.watchdog
     }
 
-    /// The account's inbox submitter.
     package nonisolated var submitter: InboxCommandSubmitter {
         owner.submitter
     }

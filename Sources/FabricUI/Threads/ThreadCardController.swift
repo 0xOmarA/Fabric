@@ -21,9 +21,7 @@ internal import FabricStrings
 /// card.show(content, root: nil, model: model, history: pagination, composer: composer)
 /// ```
 package final class ThreadCardController: ProgrammaticViewController {
-    /// The card's timeline.
     package let timeline: TimelineViewController
-    /// The header.
     package let header = ThreadCardHeader()
     /// The header as the right card's header slot holds it, level with the conversation header (3.3.3).
     package let headerSlot = NSViewController()
@@ -35,7 +33,6 @@ package final class ThreadCardController: ProgrammaticViewController {
     /// sends count as uploads of (DESIGN.md 3.11.8). It is the composer's own, whatever the card's timeline shows at the
     /// moment a send is made, so a file sent from the box is always noted where the pill looks.
     package private(set) var composerTimeline: TimelineModel?
-    /// What the card shows.
     package private(set) var content: ThreadCardContent?
     /// Feedback shown instead of rows until the root can be drawn.
     private let rootState = ThreadPanelState(inset: FabricMetric.messageMargin)
@@ -481,11 +478,8 @@ package final class ThreadCardController: ProgrammaticViewController {
 /// What the thread card shows: the thread's room and root, and the room's name and kind for the header's VoiceOver
 /// value and the reply box.
 nonisolated package struct ThreadCardContent: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
-    /// The thread's root.
     package let root: EventId
-    /// The room's name.
     package let roomName: String
     /// Whether the room is a channel (a number sign), a private one (a lock), a one-to-one conversation (no glyph), or
     /// not known yet (no glyph).
@@ -536,7 +530,6 @@ private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
     /// The card, once built.
     weak var card: ThreadCardController?
 
-    /// A row action.
     func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
         card?.perform(action, on: item, in: timeline)
     }
@@ -552,7 +545,6 @@ private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
         card?.perform(.open, on: item, in: timeline)
     }
 
-    /// A row interaction.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
         card?.interact(interaction, on: item, in: timeline, anchor: anchor)
     }

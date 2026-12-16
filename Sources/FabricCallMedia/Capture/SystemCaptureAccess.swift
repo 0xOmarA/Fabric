@@ -92,7 +92,6 @@ package struct NoCaptureAccess: CaptureAccessProvider {
 /// windows offer a call's camera and sharing; the engine draws their frames and the silent device's tone, and nothing
 /// is ever asked of the system.
 package struct StandInCaptureAccess: CaptureAccessProvider {
-    /// The stand-in's facts.
     package init() {}
 
     /// Every device is there.

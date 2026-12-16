@@ -11,7 +11,6 @@ internal import FabricCore
 /// schedule[deadline] = .fired
 /// ```
 final class CountedEntries<Key: Hashable, Value> {
-    /// The entries.
     private(set) var entries: [Key: Value] = [:]
     /// The census counter that follows `entries.count`.
     private let counter: LiveCounter

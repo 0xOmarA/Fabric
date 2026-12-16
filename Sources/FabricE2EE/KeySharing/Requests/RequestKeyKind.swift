@@ -19,10 +19,6 @@ internal import os
 /// rows show their own reason again. A key that arrives after the send sends the cancellation
 /// (`KeyRequests.fulfil`). Every wait is re-checked by the decryption changes of the session's room, which every write
 /// of the request row marks. Profile `bestEffort`, lane `.independent`.
-///
-/// ```swift
-/// try kinds.register(RequestKeyKind(device: own, sender: coordinator, custody: mirror))
-/// ```
 package struct RequestKeyKind: IndependentIntentKind {
     /// `e2ee.requestKey`.
     package static let id = IntentKindID("e2ee.requestKey")

@@ -6,7 +6,6 @@ package import FabricJSON
 /// in (`RequestSender` calls of a component under test, or FabricNet's real request code over the HTTP transport
 /// adapter), so scripts, routes and the request log never depend on how the client was composed.
 package struct ServerRequest: Sendable, Equatable {
-    /// The HTTP method.
     package let method: HTTPMethod
     /// The request-target path without its query, percent-encoded as it goes on the wire
     /// (`/_matrix/client/v3/rooms/%21room%3Aexample.org/send/m.room.message/1`), or the whole URL text of an absolute
@@ -14,12 +13,10 @@ package struct ServerRequest: Sendable, Equatable {
     package let path: String
     /// The query items in request order, with their values unencoded.
     package let query: [QueryItem]
-    /// The body.
     package let body: ServerRequestBody
     /// Who sent it.
     package let caller: ServerCaller
 
-    /// A request to `path`.
     package init(
         _ method: HTTPMethod, _ path: String, query: [QueryItem] = [], body: ServerRequestBody = .empty,
         caller: ServerCaller = .anonymous
@@ -49,7 +46,6 @@ package struct ServerRequest: Sendable, Equatable {
     }
 }
 
-/// A request body as the server reads it.
 package enum ServerRequestBody: Sendable, Hashable {
     /// No body.
     case empty
@@ -86,7 +82,6 @@ package enum ServerRequestBody: Sendable, Hashable {
 
 /// A request body read as JSON.
 package enum ServerJSONBody: Sendable {
-    /// The parsed document.
     case parsed(JSONDocument)
     /// The body is empty, a file, or not JSON.
     case notJSON
@@ -115,11 +110,8 @@ package enum ServerCaller: Sendable, Equatable {
 
 /// Which requests a script, a route, a shaping rule or a wait applies to: a method, a path pattern and a caller.
 package struct RequestPattern: Sendable, Equatable {
-    /// The method.
     package let method: HTTPMethod
-    /// The path.
     package let path: PathPattern
-    /// The caller.
     package let caller: CallerPattern
 
     /// Requests whose path is exactly `path` (the query is not part of it).

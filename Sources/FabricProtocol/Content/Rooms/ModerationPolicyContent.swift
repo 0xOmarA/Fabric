@@ -9,7 +9,6 @@ package struct RoomPolicyContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A room policy.
     package init(via: String, publicKeys: PolicyPublicKeys, extensions: JSONObject = JSONObject()) {
         self.via = via
         self.publicKeys = publicKeys
@@ -73,7 +72,6 @@ package struct PolicyRuleContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A policy rule.
     package init(
         entity: String, recommendation: PolicyRecommendation, reason: String? = nil,
         extensions: JSONObject = JSONObject()
@@ -113,10 +111,8 @@ package enum PolicyRecommendation: OpenStringEnum {
     /// A recommendation Fabric does not know, such as `org.matrix.mjolnir.ban`.
     case unknown(String)
 
-    /// The known recommendations.
     package static var knownCases: [PolicyRecommendation] { [.ban, .takedown] }
 
-    /// The wire value.
     package var wireValue: String {
         switch self {
         case .ban: "m.ban"

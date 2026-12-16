@@ -12,7 +12,6 @@ internal import FabricTextLayout
 /// The glyph a join rule wears (DESIGN.md 2.8): `number` for a public room (and for a chunk without a rule, which the
 /// spec reads as public), `lock` for every other rule.
 nonisolated package enum JoinRuleGlyph {
-    /// The glyph of `rule`.
     package static func of(_ rule: JoinRule?) -> SymbolName {
         switch rule {
         case nil, .public?: .number
@@ -34,10 +33,6 @@ nonisolated package enum DirectoryPlacement: Sendable, Equatable {
 /// 78 pt header (the title, the server it lists and the close button in the title row, the search field in the second),
 /// the rooms in one bordered container in a centred column of at most 760 pt, Load More under it, and the address band
 /// along the bottom. A guest has no search field and a 44 pt header.
-///
-/// ```swift
-/// let page = DirectoryPageController(model: model, server: "example.org")
-/// ```
 package final class DirectoryPageController: ProgrammaticViewController {
     /// The model whose state is shown.
     package let model: DirectoryModel
@@ -57,9 +52,7 @@ package final class DirectoryPageController: ProgrammaticViewController {
     /// Shows Ask to Join's popover under a row's button, through the window's presentation (`showPopover`): a popover on
     /// screen, recorded off screen for a composition's test to answer.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void
-    /// Closes the page.
     package var close: (() -> Void)?
-    /// The search field.
     package private(set) var searchBox: FormTextBox?
     /// The server the page lists, "on example.org": words, not a control, since the account's server is the only one it can
     /// list (C-151: a chip's chevron opened a menu of that one server; Slack's channel browser has no server chooser).
@@ -72,7 +65,6 @@ package final class DirectoryPageController: ProgrammaticViewController {
     private var documentWatches: [NotificationObservation] = []
     /// Extra layout passes asked for because the loop was linked over a stop not laid out yet (at most two in a row).
     private var unsizedRelinks = 0
-    /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
     private weak var viewport: NSScrollView?
     private var fullPaneState: ContentStateView?
@@ -90,7 +82,6 @@ package final class DirectoryPageController: ProgrammaticViewController {
     package let addressBox = FormTextBox(placeholder: FormsCopy.addressPlaceholder, height: 28)
     /// The band's Open, enabled once the field names a room.
     package let openButton = FormKit.button(FormsCopy.open, style: .outlined)
-    /// Closes the directory.
     private let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
 
     /// The search control, or Close for guests.
@@ -554,13 +545,9 @@ nonisolated package enum DirectoryAddress {
 fileprivate final class DirectoryRowButton: FormButton {
     /// What the button does.
     enum Kind {
-        /// Join.
         case join
-        /// Ask to Join.
         case askToJoin
-        /// View.
         case view
-        /// Cancel Request.
         case cancelRequest
         /// Create Account….
         case createAccount
@@ -568,7 +555,6 @@ fileprivate final class DirectoryRowButton: FormButton {
 
     /// What it does.
     var kind = Kind.view
-    /// The row's room.
     var room: PublicRoomSummary?
 
     /// Return and Enter on the focused button press it, as Space does: the person moved keyboard focus to this button,
@@ -595,7 +581,6 @@ package struct RoomRowContent {
     package let memberCount: Int
     /// The topic, when it has one.
     package let topic: String?
-    /// Whether the account has joined it.
     package let joined: Bool
     /// The caption of line 3, when the outcome has one.
     package let caption: String?
@@ -668,13 +653,10 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     package private(set) var hasKeyFocus = false
     /// The conversation's name as the row shows it.
     package private(set) var title = ""
-    /// The row's room ID.
     package private(set) var room = ""
-    /// The name's label.
     private var titleLabel = NSTextField()
     /// The line under the name: Joined, the member count and the description.
     private var metaLabel = NSTextField()
-    /// The picture the row shows.
     package private(set) var picture = AvatarContent.personNotKnown
 
     /// The words of the line under the name, as drawn ("✓ Joined · 45 members · …").
@@ -727,7 +709,6 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         return max(1, Int((metaLabel.frame.height / line).rounded()))
     }
 
-    /// A row showing `content`.
     package init(_ content: RoomRowContent) {
         trailingTitles = content.trailing.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty }
         actionButtons = content.trailing.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
@@ -943,7 +924,6 @@ package enum DirectoryRowsText {
     }
 }
 
-/// Builds the directory's rows.
 @MainActor
 private enum DirectoryRows {
     /// The row of `room` offering `offer`, its buttons reporting to `page`.
@@ -1025,7 +1005,6 @@ private enum DirectoryRows {
 
 /// A full-width 1 pt `hairline`.
 package final class HairlineView: FormSurfaceView {
-    /// A hairline.
     package init() {
         super.init(fill: .hairline, edge: nil, radius: 0)
         heightAnchor.constraint(equalToConstant: 1).isActive = true
@@ -1049,7 +1028,6 @@ package final class KeyFocusRingView: FormFocusOutlineView {
 package struct RoomRowsKeyFocus {
     /// The room whose row (or one of whose buttons) held focus; nil when none did.
     private let room: RoomRowsHover.Element?
-    /// The page's window.
     private let window: NSWindow?
 
     /// What holds focus among `rows` of the page `view`, before the redraw.
@@ -1128,7 +1106,6 @@ package final class RoomRowsHover {
         case group(String)
     }
 
-    /// The tracker.
     package let tracker: HoverTracker<Element>
     /// The page's scroll view, the container.
     private weak var scroll: NSScrollView?

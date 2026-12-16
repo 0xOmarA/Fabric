@@ -165,7 +165,6 @@ struct RankedLiveRows {
 struct ReadRows: Sendable {
     /// The intents in order.
     let ids: [IntentID]
-    /// The settled waits.
     let settledWaits: [IntentID: SettledWait]
     /// How the rows were touched.
     let access: RowAccess
@@ -177,7 +176,6 @@ struct ReadRows: Sendable {
 struct CopiedRows: Sendable {
     /// The original's intents.
     let original: [IntentID]
-    /// The copy's intents.
     let copy: [IntentID]
     /// Rows held after the read, after the copy and after the swap.
     let counts: [Int]
@@ -199,7 +197,6 @@ struct RowAccess: Sendable, Equatable {
 /// census (`LiveRowBuffer`). A copy that takes the place of a pass the reader already makes reads each row as that pass
 /// did and leaves the count as it was.
 struct CountedRows: LiveRowCollection {
-    /// The rows.
     private var rows: LiveRowBuffer
     /// The counts, shared by copies so a read through a copy counts too.
     private let tally: AccessTally

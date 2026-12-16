@@ -29,7 +29,6 @@ package struct DeviceKeysQuery: SpecEndpoint, ReadEndpoint, Equatable {
     package static let rateClass = RateClass.keys
     /// `/_matrix/client/v3`.
     package static let base = APIBase.clientV3
-    /// The spec's path.
     package static let pathTemplate = "/keys/query"
 
     /// The users whose lists are asked for, all devices each.
@@ -71,7 +70,6 @@ package struct DeviceKeysQueryResult: Sendable, Equatable, JSONDecodable {
     /// `user_signing_keys` per user.
     package let userSigningKeys: [UserId: Decoded<CrossSigningKeyObject>]
 
-    /// A result from its parts.
     package init(
         failedServers: Set<String>, devices: [UserId: [DeviceId: Decoded<DeviceKeysObject>]],
         masterKeys: [UserId: Decoded<CrossSigningKeyObject>], selfSigningKeys: [UserId: Decoded<CrossSigningKeyObject>],

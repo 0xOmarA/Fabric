@@ -17,7 +17,6 @@ package final class HistorySyncBoard: HistorySyncProgressSource {
     private let readers: ReaderPool
     /// The live state.
     private let memory: Mutex<HistoryFetchMemory>
-    /// Ticks to the page.
     private let ticks = TrackedFanOut<Void>(buffering: .bufferingNewest(1))
     /// Ticks to the sync's loop (a Retry or an ask wakes it).
     private let wakes = TrackedFanOut<Void>(buffering: .bufferingNewest(1))
@@ -117,7 +116,6 @@ struct HistoryFetchMemory: Sendable {
     /// Consecutive failures, when the room may be asked again, and the last failure's reason.
     var failures: [RoomId: HistoryFetchFailures] = [:]
     var threadFailures: [ThreadHistoryWork: HistoryFetchFailures] = [:]
-    /// Rooms with a page in flight.
     var inFlight: Set<RoomId> = []
     /// Thread pages can share a room, but never the same root.
     var threadInFlight: Set<ThreadHistoryWork> = []
@@ -226,7 +224,6 @@ struct HistoryFetchFailures: Sendable, Equatable {
 package struct HistorySyncLive: Sendable, Equatable {
     /// What the sync is doing.
     package let state: HistorySyncState
-    /// Rooms with a page in flight.
     package let inFlight: Set<RoomId>
     /// Rooms that failed six times in a row, with the last reason.
     package let failed: [RoomId: HistorySyncFailure]

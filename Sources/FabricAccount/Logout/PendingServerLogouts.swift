@@ -149,7 +149,6 @@ package actor PendingServerLogouts {
 
 /// Whether an account owes a server logout.
 package enum PendingServerLogoutLookup: Sendable, Equatable {
-    /// A server logout is owed.
     case owed(PendingServerLogout)
     /// No row: none is owed, or none was possible.
     case noneOwed
@@ -168,7 +167,6 @@ package struct PendingServerLogout: Sendable, Equatable {
     /// When the sign-out began on the Mac's clock; unknown in a row an older build wrote, until its first failed attempt.
     package let begun: ServerInstant?
 
-    /// A row of its parts.
     package init(homeserver: HomeserverURL, api: AuthAPI, attempts: Int64, lastFailure: LastLogoutFailure, begun: ServerInstant? = nil) {
         self.homeserver = homeserver
         self.api = api
@@ -198,7 +196,6 @@ package enum JournalCompletion: Sendable, Equatable {
 
 /// One decoded row.
 struct PendingLogoutRow: SQLRowDecodable, Sendable {
-    /// The row.
     let logout: PendingServerLogout
 
     /// Decodes `homeserver, auth_api, attempts, last_failure, begun_at`.
@@ -252,12 +249,10 @@ private let pendingLogoutDelete: some StoreStatement<String> = RegistryModule.st
 package struct SignOutNotice: Sendable, Hashable {
     /// The signed-out account.
     package let account: AccountKey
-    /// Its user.
     package let user: UserId
     /// What the notice says.
     package let kind: SignOutNoticeKind
 
-    /// A notice of its parts.
     package init(account: AccountKey, user: UserId, kind: SignOutNoticeKind) {
         self.account = account
         self.user = user
@@ -280,7 +275,6 @@ package enum SignOutNoticeKind: Int64, Sendable, Hashable, CaseIterable {
 
 /// One decoded `server_logout_notice` row.
 struct SignOutNoticeRow: SQLRowDecodable, Sendable {
-    /// The notice.
     let notice: SignOutNotice
 
     /// Decodes `account_key, user_id, kind`; a kind this build does not know reads as gave up.

@@ -23,9 +23,7 @@ import Synchronization
 struct CryptoStore: Sendable {
     /// The folder of the root.
     let rootURL: URL
-    /// The account's store.
     let store: StoreLocation
-    /// The account-store modules.
     let modules: SchemaModuleSet
     /// The sealing key source.
     let keys: FixtureSealingKey
@@ -118,7 +116,6 @@ struct CryptoStore: Sendable {
 /// The one instant the store fixtures' commit contexts carry: a manual clock's start, so no fixture reads the real
 /// clock (docs/TESTING.md rule 2) and every run commits at the same instant.
 enum TestInstant {
-    /// The instant.
     static let now = FabricTestTime.ManualClock().continuousInstant
 }
 
@@ -142,7 +139,6 @@ final class ReaderSlot: Sendable {
 
 /// A fresh store with its binding and an open writer.
 struct BoundStore {
-    /// The store.
     let fixture: CryptoStore
     /// Its writer.
     let writer: FencedWriter
@@ -162,7 +158,6 @@ final class FixtureSealingKey: SealingKeyProvider {
     /// The label every crypto-state test and fixture uses.
     static let label = "fabric e2ee crypto-state fixtures"
 
-    /// The key.
     private let key: SealingKey
 
     /// The key derived from `label`: SHA-256 of its UTF-8 bytes.
@@ -174,7 +169,6 @@ final class FixtureSealingKey: SealingKeyProvider {
         self.key = key
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }
@@ -189,7 +183,6 @@ enum RawBinding: AccountStatement {
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         """
         INSERT INTO identity_binding
@@ -199,7 +192,6 @@ enum RawBinding: AccountStatement {
         """
     }
 
-    /// Inserts the row.
     static func insert(in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(RawBinding.insert, NoBindings(), effect: .bookkeeping)
     }

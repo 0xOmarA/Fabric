@@ -69,7 +69,6 @@ struct WindowCaptureTests {
 
 /// One window the stand-in captured, and where.
 struct CapturedWindow: Equatable, Sendable {
-    /// Its number.
     let number: Int
     /// The path it was captured into.
     let path: String

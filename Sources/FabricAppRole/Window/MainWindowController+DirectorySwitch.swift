@@ -160,7 +160,6 @@ extension MainWindowController {
         (try? EventType("m.room.canonical_alias")).map { details.facts?.capabilities.sendState($0, stateKey: "") == .allowed } ?? false
     }
 
-    /// Whether `session`'s account is a guest.
     private static func isGuest(_ session: AccountSession) -> Bool {
         if case .guest = session.capabilities.current.tokenAccess {
             return true

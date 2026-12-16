@@ -204,7 +204,6 @@ struct TimelineWindowTests {
         #expect(restoredAfter.map(Self.events) == [2, 3, 4])
     }
 
-    /// The latest window of a room.
     private static func latest(_ windows: ReaderPool, _ room: RoomId, _ rows: WindowRows) async throws -> TimelineWindow {
         try #require(window(try await windows.timelineWindow(room: room, .latest(rows)).value))
     }

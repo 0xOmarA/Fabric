@@ -43,10 +43,6 @@ package enum SecretStorageKeyPatch: Sendable, Hashable, JSONCodable {
 /// is `nil`) in the latest copy, or the patch fails its precondition and writes nothing. EI writes the backup key with
 /// the entries its decision read, so a key another device wrote since is never overwritten or removed (the audit's
 /// S-3); a patch without expectations merges as before.
-///
-/// ```swift
-/// let patch = try SecretPatch(addition: SecretCopy(keyID: newKey, encrypted: ciphertext), removals: staleSet)
-/// ```
 package struct SecretPatch: Sendable, Hashable, JSONCodable {
     /// The copy written (overwriting only that key ID's entry).
     package let addition: SecretCopy?
@@ -113,12 +109,10 @@ package struct SecretPatch: Sendable, Hashable, JSONCodable {
 
 /// An entry a `SecretPatch` expects: the latest copy's entry under `keyID` is one of `acceptable` (`nil` for no entry).
 package struct ExpectedSecretEntry: Sendable, Hashable, JSONCodable {
-    /// The key ID.
     package let keyID: SecretStorageKeyID
     /// The values the entry may hold; `nil` stands for no entry.
     package let acceptable: [JSONValue?]
 
-    /// An expectation from its parts.
     package init(keyID: SecretStorageKeyID, acceptable: [JSONValue?]) {
         self.keyID = keyID
         self.acceptable = acceptable
@@ -151,7 +145,6 @@ package struct SecretCopy: Sendable, Hashable, JSONCodable {
     /// The encrypted object, written as given.
     package let encrypted: JSONObject
 
-    /// A copy from its parts.
     package init(keyID: SecretStorageKeyID, encrypted: JSONObject) {
         self.keyID = keyID
         self.encrypted = encrypted

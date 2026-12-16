@@ -14,11 +14,9 @@ extension EnvironmentValues {
 
 /// Text in a role of 2.2 and a colour role, with the role's exact line height.
 package struct PrefsText: View {
-    /// The text.
     let text: String
     /// The type role.
     let role: TextRole
-    /// The colour role.
     let colour: PaintRole
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
@@ -30,7 +28,6 @@ package struct PrefsText: View {
         self.colour = colour
     }
 
-    /// The text.
     package var body: some View {
         FormReadingText(
             text, font: FabricFont.font(role), lineHeight: role.style.lineHeight(),
@@ -45,9 +42,7 @@ package typealias PrefsCheckboxPlacement = ChoiceRowPlacement
 struct PrefsChoiceLine: View {
     /// Checkbox or radio.
     private let kind: PrefsChoiceKind
-    /// The title.
     private let title: String
-    /// The help line.
     private let help: String?
     /// The native mark's value.
     private let isOn: Bool
@@ -55,9 +50,7 @@ struct PrefsChoiceLine: View {
     private let isMixed: Bool
     /// The symbol drawn before the title, in the help line's colour, when the title needs its kind shown.
     private let titleSymbol: SymbolName?
-    /// The title's colour.
     private let titleColour: PaintRole
-    /// The help line's colour.
     private let helpColour: PaintRole
     /// The row's place and availability.
     private let placement: PrefsCheckboxPlacement
@@ -132,7 +125,6 @@ private struct PrefsChoiceTitle: View {
 /// (`preferences/045`), and disabled while its parent is off, its mark dimmed and its title and help in the system's
 /// disabled ink.
 package struct PrefsCheckboxRow: View {
-    /// The title.
     let title: String
     /// The help line.
     let help: String?
@@ -143,7 +135,6 @@ package struct PrefsCheckboxRow: View {
     /// Whether an enclosing view disabled the row.
     @Environment(\.isEnabled) private var environmentEnabled
 
-    /// A checkbox row.
     package init(_ title: String, help: String? = nil, isOn: Binding<Bool>, placement: PrefsCheckboxPlacement = .topLevel) {
         self.title = title
         self.help = help
@@ -154,7 +145,6 @@ package struct PrefsCheckboxRow: View {
     /// The leading indent of this row.
     package var indent: CGFloat { placement.indent }
 
-    /// Whether the placement allows changes.
     package var placementAllowsChanges: Bool { placement.allowsChanges }
 
     /// The title's colour role when the row is `enabled`.
@@ -170,7 +160,6 @@ package struct PrefsCheckboxRow: View {
     /// The distance between adjacent one-line choices.
     package static var pitch: CGFloat { ChoiceRowMetrics.pitch }
 
-    /// The row.
     package var body: some View {
         let enabled = environmentEnabled && placementAllowsChanges
         PrefsChoiceLine(
@@ -182,14 +171,12 @@ package struct PrefsCheckboxRow: View {
 
 /// Slack's select (`PrefsSelectButton`) in SwiftUI.
 struct PopUpButton: NSViewRepresentable {
-    /// The items.
     let items: [String]
     /// The chosen item.
     @Binding var selection: Int
     /// Whether it is Slack's device select: the whole measure wide, on the raised fill.
     var device = false
 
-    /// The select.
     func makeNSView(context: Context) -> PrefsSelectButton {
         let button = PrefsSelectButton()
         button.target = context.coordinator
@@ -229,10 +216,8 @@ struct PopUpButton: NSViewRepresentable {
     /// Writes the chosen item back to the binding.
     @MainActor
     final class Coordinator: NSObject {
-        /// The binding.
         var selection: Binding<Int>
 
-        /// A coordinator for `selection`.
         init(selection: Binding<Int>) {
             self.selection = selection
         }
@@ -278,15 +263,12 @@ package struct PrefsStatusLine: View {
 
 /// A push button of a row: its title and action.
 package struct PrefsButton {
-    /// The title.
     let title: String
-    /// The action.
     let action: () -> Void
     /// Whom the action reaches: a button whose action others see at once refuses the first click from another app
     /// (`FirstClick.swift`).
     let reach: FirstClickReach
 
-    /// A button.
     package init(_ title: String, reach: FirstClickReach = .onlyHere, action: @escaping () -> Void) {
         self.title = title
         self.reach = reach
@@ -300,18 +282,14 @@ package struct PrefsButton {
 /// window is not the active one (DESIGN 3.22.2, C41; the lead's rules of 2026-11-13). Disabled, it is plain and takes no
 /// hover; VoiceOver reads it as a link named by its title.
 package struct PrefsQuietLink: NSViewRepresentable {
-    /// The title.
     let title: String
-    /// The action.
     let action: () -> Void
 
-    /// A quiet link.
     package init(_ title: String, action: @escaping () -> Void) {
         self.title = title
         self.action = action
     }
 
-    /// The link.
     package func makeNSView(context: Context) -> ContentLinkButton {
         let link = ContentLinkButton(title: title, font: FabricFont.font(.prefsBody))
         link.target = context.coordinator
@@ -330,7 +308,6 @@ package struct PrefsQuietLink: NSViewRepresentable {
         link.isEnabled = context.environment.isEnabled
     }
 
-    /// The title's size.
     package func sizeThatFits(_ proposal: ProposedViewSize, nsView link: ContentLinkButton, context: Context) -> CGSize? {
         link.intrinsicContentSize
     }
@@ -343,7 +320,6 @@ package struct PrefsQuietLink: NSViewRepresentable {
     /// Runs the link's action.
     @MainActor
     package final class Coordinator: NSObject {
-        /// The action.
         var action: () -> Void
 
         /// A coordinator running `action`.
@@ -370,7 +346,6 @@ package struct PrefsKeyCap: View {
         case hint
     }
 
-    /// The key's name.
     let key: String
     /// Where the cap sits.
     let size: Size
@@ -383,7 +358,6 @@ package struct PrefsKeyCap: View {
         self.size = size
     }
 
-    /// The cap.
     package var body: some View {
         switch size {
         case .pill:
@@ -422,7 +396,6 @@ package struct PrefsKeyCap: View {
 /// `prefsEmptyFill`, radius 8, an 18 pt `info.circle` 18 pt in, then the sentence 13 pt after it in 15/22 `prefsBody`,
 /// left-aligned.
 package struct PrefsEmptyWell: View {
-    /// The sentence.
     let sentence: String
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
@@ -439,7 +412,6 @@ package struct PrefsEmptyWell: View {
     /// The glyph.
     package static let symbol = SymbolUse(.infoCircle, SettingsListCardMetrics.emptyMark)
 
-    /// The well.
     package var body: some View {
         SettingsEmptyList(
             mark: FabricSymbol.image(Self.symbol),
@@ -456,14 +428,11 @@ package struct PrefsEmptyWell: View {
 struct PrefsKindSymbol: View {
     /// The symbol's point size, the size of the row's 15 pt text's capitals.
     static let size = SettingsRowGlyphMetrics.size
-    /// The symbol.
     let name: SymbolName
-    /// Its paint.
     let colour: PaintRole
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The symbol `name` in `colour`.
     init(_ name: SymbolName, colour: PaintRole) {
         self.name = name
         self.colour = colour

@@ -69,19 +69,14 @@ struct GuestHandover {
     /// The census tally the coordinator counts guest refusals in.
     static let refusals = CensusName("net.guestRefusals")
 
-    /// The rig.
     let rig: HostRig
     /// The app the guest signed in through.
     let app: RigHost
-    /// The guest's account.
     let guest: AccountKey
-    /// The guest's user.
     let guestUser: UserId
     /// The guest's token, as the server issued it.
     let guestToken: AccessToken
-    /// Pat.
     let pat: InProcessPeer
-    /// Pat's account.
     let patAccount: ModelAccount
     /// The room Pat and the guest share.
     let room: RoomId
@@ -248,9 +243,7 @@ struct GuestHandover {
 
 /// The guest the server registered.
 struct IssuedGuest: Sendable {
-    /// Its user.
     let user: UserId
-    /// Its token.
     let token: AccessToken
 }
 

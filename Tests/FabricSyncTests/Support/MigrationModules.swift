@@ -14,7 +14,6 @@ enum LedgerV1Module: SchemaModule {
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes it.
     static let minWriterBuild = BuildFloor.anyBuild
-    /// The entries table.
     static let creation: [StaticString] = [
         "CREATE TABLE ledger_entry (id INTEGER PRIMARY KEY, amount INTEGER NOT NULL) STRICT"
     ]
@@ -63,7 +62,6 @@ enum DigestV1Module: SchemaModule {
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes it.
     static let minWriterBuild = BuildFloor.anyBuild
-    /// A marker table.
     static let creation: [StaticString] = ["CREATE TABLE digest_marker (id INTEGER PRIMARY KEY) STRICT"]
     /// No steps.
     static let steps: [MigrationStep] = []
@@ -146,9 +144,7 @@ enum Versions {
 
 /// Counts and reads the digest job's inputs and outputs.
 enum DigestQuery: StoreQuery {
-    /// The number of events.
     case eventCount
-    /// The number of digests.
     case digestCount
 
     /// No parameters.
@@ -156,7 +152,6 @@ enum DigestQuery: StoreQuery {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .eventCount: "SELECT count(*) FROM event"
@@ -164,7 +159,6 @@ enum DigestQuery: StoreQuery {
         }
     }
 
-    /// The test module.
     var module: SchemaModuleID { DigestV2Module.id }
 }
 
@@ -189,7 +183,6 @@ enum TestMigrationSQL {
 struct DigestRow: SQLRowDecodable, Sendable, Hashable {
     /// The event.
     let nid: Int64
-    /// Its digest.
     let digest: [UInt8]
 
     /// Decodes `event_nid, digest`.
@@ -208,7 +201,6 @@ private let digestEventsQuery: some StoreQuery<Parameters<Int64, Int64>, RawEven
 
 /// One event's integer and raw bytes.
 struct RawEventRow: SQLRowDecodable, Sendable {
-    /// The event.
     let nid: Int64
     /// Its raw bytes.
     let raw: [UInt8]
@@ -236,15 +228,12 @@ enum CatalogVersionQuery: StoreQuery {
     /// The version.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString { "SELECT version FROM schema_module WHERE module = ?" }
-    /// The catalog.
     var module: SchemaModuleID { SchemaModuleID("catalog") }
 }
 
 /// The indexes of the ledger table.
 enum LedgerIndexQuery: StoreQuery {
-    /// Index names.
     case names
 
     /// No parameters.
@@ -252,7 +241,6 @@ enum LedgerIndexQuery: StoreQuery {
     /// The name.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'ledger_entry' AND sql IS NOT NULL"
     }
@@ -260,7 +248,6 @@ enum LedgerIndexQuery: StoreQuery {
     var module: SchemaModuleID { SchemaModuleID("catalog") }
 }
 
-/// The module sets the migration scenarios use.
 enum MigrationScenarioModules {
     /// The ledger store as the newer build sees it.
     static func ledgerV4() throws -> SchemaModuleSet {

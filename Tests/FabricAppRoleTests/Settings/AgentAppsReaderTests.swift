@@ -10,10 +10,8 @@ import Testing
 /// Settings › Agents' apps card (DESIGN.md 3.24.13, agent access 4.3): damaged requests come before the decided apps,
 /// which are listed by name, and each decided app's line says only what its verified grants allow.
 struct AgentAppsReaderTests {
-    /// An account of the tests.
     static let ava = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
-    /// A client named `name`.
     static func client(_ name: String, _ decision: ClientDecision) -> AccessClientRecord {
         AccessClientRecord(
             identity: ClientIdentity(

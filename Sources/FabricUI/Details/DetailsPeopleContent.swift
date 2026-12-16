@@ -101,20 +101,16 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
 /// Which person or line a row of the Members tab is, whatever its content: a member by user ID, a group's header by its
 /// group, a pending invitation by itself. Two lists keep a row when both hold its slot.
 nonisolated enum DetailsMemberListSlot: Hashable {
-    /// Add People.
     case addPeople
     /// "Loading all members…".
     case loadingAll
     /// The line over a filtered list.
     case filterLine
-    /// A group's header.
     case header(DetailsMemberGroupKind)
-    /// A member.
     case member(UserId)
     /// A pending invitation by email.
     case pendingInvite(DetailsPendingInvite)
 
-    /// The slot of `row`.
     init(_ row: DetailsMemberListRow) {
         switch row {
         case .addPeople: self = .addPeople
@@ -142,7 +138,6 @@ nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
     /// A pending invitation by email, 60 pt.
     case pendingInvite(DetailsPendingInvite)
 
-    /// The row's height.
     package var height: CGFloat {
         switch self {
         case .addPeople, .member, .pendingInvite: DetailsMetrics.memberRow
@@ -173,7 +168,6 @@ nonisolated package struct DetailsMemberGroup: Sendable, Hashable {
 nonisolated package enum DetailsMemberGroupKind: Sendable, Hashable, CaseIterable {
     /// Members whose membership is `knock`.
     case askedToJoin
-    /// Joined members.
     case joined
     /// Invited members and pending third-party invitations.
     case invited
@@ -288,7 +282,6 @@ nonisolated package enum DetailsPresence: Sendable, Hashable {
         }
     }
 
-    /// The avatar's mark.
     var mark: AvatarMark {
         switch self {
         case .online: .presence(.online)
@@ -310,7 +303,6 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     package let photo: AvatarContent
     /// The display name.
     package let name: String
-    /// The user ID.
     package let userID: String
     /// Whether the person is verified: the seal follows the name.
     package let isVerified: Bool
@@ -332,7 +324,6 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     /// What of the user's own profile the page offers to change; empty for anyone else.
     package var edits: ProfileEdits = []
 
-    /// A profile of these parts.
     package init(
         photo: AvatarContent, name: String, userID: String, isVerified: Bool, presence: DetailsPresence?, status: String?,
         localTime: ProfileLocalTime?, buttons: [ProfileButton], cards: [DetailsCard], serverUnavailable: Bool = false, lookAlike: String? = nil

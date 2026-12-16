@@ -14,14 +14,12 @@ package import FabricWork
 /// let batches = try outbox.sendEncrypted(type: roomKey, content: content, to: recipients, in: &txn)
 /// ```
 package struct ToDeviceOutbox: Sendable {
-    /// Devices per request.
     package static let devicesPerRequest = 100
     /// The approximate body size a request stays under.
     package static let bytesPerRequest = 60 * 1024
     /// The bytes an Olm payload adds around its content: addressing, keys and this device's signed keys.
     private static let payloadOverhead = 900
 
-    /// Creates the intents.
     private let creator: IntentCreator
 
     /// An outbox creating its intents through `creator`, whose registry holds `SendToDeviceKind`.

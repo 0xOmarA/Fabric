@@ -43,7 +43,6 @@ func detailsLabel(_ text: String, font: NSFont, lines: Int = 1, selectable: Bool
 /// view.frame.size.height = view.height(forWidth: 512)
 /// ```
 package final class DetailsCardView: DetailsSection {
-    /// The card.
     package private(set) var card: DetailsCard
     /// One view per row.
     package private(set) var rowViews: [DetailsRowView]
@@ -201,7 +200,6 @@ package final class DetailsCardView: DetailsSection {
 /// One row of a details card, drawn in its form (3.13.2): label, switch, disclosure, value, static value, subtitle or
 /// action row.
 package final class DetailsRowView: DetailsRowFace {
-    /// The row.
     package private(set) var row: DetailsRow
     /// What the row's control does.
     private let command: @MainActor (DetailsCommand) -> Void
@@ -784,7 +782,6 @@ package final class DetailsRowView: DetailsRowFace {
         }
     }
 
-    /// The button row's button.
     @objc private func buttonClicked(_ sender: NSButton) {
         if case .button(_, let action) = row {
             command(action)
@@ -874,7 +871,6 @@ package enum DetailsNotificationMenuBuilder {
         return result
     }
 
-    /// The item's title.
     static func title(of level: DetailsNotificationLevel, in menu: DetailsNotificationMenu) -> String {
         switch level {
         case .defaultLevel(.everyMessage): L10n.detailsUseDefaultEvery()
@@ -885,7 +881,6 @@ package enum DetailsNotificationMenuBuilder {
         }
     }
 
-    /// The item's subtitle.
     static func subtitle(of level: DetailsNotificationLevel, in menu: DetailsNotificationMenu) -> String {
         switch level {
         case .defaultLevel: L10n.detailsUseDefaultSubtitle()

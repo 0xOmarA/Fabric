@@ -42,7 +42,6 @@ extension SchemaModuleID {
 nonisolated enum ThemeStatement: StoreStatement {
     /// Adds a theme under an id.
     case add
-    /// Removes a theme.
     case remove
     /// Sets the one choice.
     case choose
@@ -54,7 +53,6 @@ nonisolated enum ThemeStatement: StoreStatement {
     /// The bindings of each.
     typealias Bindings = ThemeBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .add: "INSERT INTO theme (id, file) VALUES (?, ?)"
@@ -73,7 +71,6 @@ nonisolated enum ThemeStatement: StoreStatement {
 nonisolated enum ThemeBindings: SQLBindable {
     /// A theme's id and file.
     case theme(id: Int64, file: String)
-    /// A theme's id.
     case id(Int64)
     /// No parameters.
     case none
@@ -112,17 +109,14 @@ nonisolated struct ThemeRow: SQLRowDecodable, Sendable {
 
 /// Numbers of the themes module: the chosen theme's id, the next free id.
 nonisolated enum ThemeNumberQuery: StoreQuery {
-    /// The chosen theme's id.
     case chosen
     /// One more than the largest id.
     case nextID
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// A number.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .chosen: "SELECT theme_id FROM theme_choice WHERE id = 1"

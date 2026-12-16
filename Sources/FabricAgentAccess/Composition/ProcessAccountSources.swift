@@ -23,9 +23,7 @@ internal import os
 /// let gated = try await sources.room(.room(id), under: grant)
 /// ```
 package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
-    /// The process's accounts.
     private let access: ProcessAccess
-    /// Sources over `access`.
     package init(access: ProcessAccess) {
         self.access = access
     }
@@ -237,7 +235,6 @@ package struct RoomVisibilityReading: Sendable {
         return true
     }
 
-    /// Reads `room` in `snapshot`.
     package static func read(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomVisibilityReading {
         guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
             return RoomVisibilityReading(membership: nil, encrypted: false)
@@ -266,7 +263,6 @@ package struct ProcessGrantRoomVisibility: GrantRoomVisibility {
     /// The process's accounts.
     private let access: ProcessAccess
 
-    /// Visibility over `access`.
     package init(access: ProcessAccess) {
         self.access = access
     }
@@ -331,10 +327,8 @@ package struct ProcessAccessKeys: AccessKeySource, AccountSealingSource {
 
 /// The registry's user IDs answer who each granted account is (agent access 4.3).
 package struct RegistryGrantedUsers: GrantedAccountUsers {
-    /// The registry.
     private let registry: AccountRegistry
 
-    /// Users from `registry`.
     package init(registry: AccountRegistry) {
         self.registry = registry
     }
@@ -352,7 +346,6 @@ package struct RegistryGrantedUsers: GrantedAccountUsers {
 
 /// Each account's staging folder (DC 12.5, agent access 7.7) under the data root, with the census staging counts in.
 package struct ProcessStagingFolders: StagingFolders {
-    /// The census.
     package let census: ResourceCensus
     /// The data root.
     private let paths: FabricPaths
@@ -363,7 +356,6 @@ package struct ProcessStagingFolders: StagingFolders {
         self.census = census
     }
 
-    /// The staging folder of `account`.
     package func folder(for account: AccountKey) throws(ToolError) -> AccountFolder {
         paths.account(account).stagingFolder
     }
@@ -374,7 +366,6 @@ package struct ProcessStagingFolders: StagingFolders {
 /// seen none for the account, so an agent that only observes an account the app owns (production's default) still
 /// charges daily quotas, dates step expiries and stamps activity rows on the homeserver's clock.
 struct ProcessServerClocks: AccessServerClock {
-    /// The process's access.
     let access: ProcessAccess
 
     /// `account`'s homeserver time now.

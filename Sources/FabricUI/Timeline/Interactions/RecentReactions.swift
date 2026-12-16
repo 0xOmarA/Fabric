@@ -101,6 +101,5 @@ package final class RecentReactions {
 /// A window's owner of the reactions its pickers offer first, which a composer's emoji picker finds through the window.
 @MainActor
 package protocol RecentReactionsOwner: AnyObject {
-    /// The window's recent reactions.
     var recentReactions: RecentReactions { get }
 }

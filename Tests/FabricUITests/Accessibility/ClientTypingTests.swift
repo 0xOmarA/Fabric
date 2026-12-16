@@ -24,7 +24,6 @@ struct ClientTypingTests {
 
     /// A string a SwiftUI binding writes into.
     final class Box {
-        /// The text.
         var text = ""
     }
 

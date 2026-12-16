@@ -41,7 +41,6 @@ package enum EndpointFamily: Sendable, Hashable {
     /// own token is missing or invalid (`M_UNAUTHORIZED`), never the homeserver's.
     case identity
 
-    /// The family of an endpoint.
     package static func of<E: Endpoint>(_ endpoint: E) -> EndpointFamily {
         if case .path(let path) = endpoint.location, path.base.isIdentityService {
             return .identity

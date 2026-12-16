@@ -19,9 +19,7 @@ internal import Observation
 /// if case .invited(.acceptRefused(let refusal)) = standing.standing { bar.show(refusal) }
 /// ```
 package final class RoomStandingModel: Observable {
-    /// The room.
     package let room: RoomId
-    /// The live query.
     private let query: LiveQuery<RoomStandingDefinition>
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
@@ -46,7 +44,6 @@ package final class RoomStandingModel: Observable {
         }
     }
 
-    /// The standing shown.
     package var standing: RoomStanding {
         registrar.access(self, keyPath: \.standing)
         return stored
@@ -113,7 +110,6 @@ nonisolated package enum HeldRoomReentry: Sendable, Equatable {
 
 /// The room that replaced the shown one.
 nonisolated package struct ReplacedRoom: Sendable, Equatable {
-    /// The new room.
     package let successor: RoomId
     /// Whether the account has joined it already.
     package let joined: Bool
@@ -140,7 +136,6 @@ nonisolated package enum InviteStanding: Sendable, Equatable {
 /// the inviter as the invitation names them, whether the account shares a conversation with them, and someone else the
 /// account knows whose name or picture they carry.
 nonisolated package struct InvitationParty: Sendable, Equatable {
-    /// The inviter.
     package let inviter: InvitingPerson
     /// What the account knows of them.
     package let standing: FabricSync.InviterStanding
@@ -157,7 +152,6 @@ nonisolated package struct JoinRefusal: Sendable, Equatable {
     /// The account limit the server refused the join for, when the intent kept one (C-303).
     package let limit: RefusalLimit?
 
-    /// A refusal from its parts.
     package init(intent: IntentID, reason: TerminalReason, guest: GuestJoinFailure, limit: RefusalLimit? = nil) {
         self.intent = intent
         self.reason = reason
@@ -187,7 +181,6 @@ nonisolated package enum JoinRefusals {
 
 /// The standing's live query: own membership, the room's lane and its state.
 nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
-    /// The definition.
     package init() {}
 
     /// Membership (the own membership and member events), outgoing (intent changes on the room's lane) and room state
@@ -323,7 +316,6 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
         return .joined
     }
 
-    /// The standing as read.
     package func build(_ page: RoomStanding, parameters: RoomStandingParameters, prior: Prior<RoomStanding>) -> RoomStanding {
         page
     }
@@ -331,11 +323,9 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
 
 /// Which room's standing, for which account.
 nonisolated package struct RoomStandingParameters: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The account's user.
     package let own: UserId
-    /// The account's token access.
     package let access: TokenAccess
     /// The versions the account's server advertises, which a refused request's knock conditions read.
     package let versions: Knowledge<SupportedVersions>

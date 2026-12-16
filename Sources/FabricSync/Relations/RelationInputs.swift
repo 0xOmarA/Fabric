@@ -3,11 +3,8 @@ internal import FabricStore
 
 /// One valid annotation of a target, as the aggregate formula reads it (DC 8.4).
 struct AnnotationInput: Sendable, Equatable {
-    /// The annotation event.
     let relating: EventNid
-    /// Its sender.
     let sender: UserNid
-    /// Its key.
     let key: AnnotationKey
     /// The commit that stored it.
     let firstCommit: Int64
@@ -15,7 +12,6 @@ struct AnnotationInput: Sendable, Equatable {
 
 /// One valid replacement of an original, as edit selection reads it (DC 8.3, D20).
 struct ReplacementInput: Sendable, Equatable {
-    /// The replacement event.
     let relating: EventNid
     /// Its `origin_server_ts`.
     let orderTimestamp: Int64
@@ -25,11 +21,8 @@ struct ReplacementInput: Sendable, Equatable {
 
 /// One valid thread reply of a root, before its main-sequence slot is looked up (DC 8.5).
 struct ThreadReplyRow: Sendable, Equatable {
-    /// The reply.
     let relating: EventNid
-    /// Its room.
     let room: RoomNid
-    /// Its sender.
     let sender: UserNid
     /// The commit that stored it.
     let firstCommit: Int64
@@ -37,7 +30,6 @@ struct ThreadReplyRow: Sendable, Equatable {
 
 /// One thread reply with its slot in the room's main sequence, when placed there.
 struct ThreadReplyInput: Sendable, Equatable {
-    /// The reply.
     let reply: ThreadReplyRow
     /// Its slot in the main sequence.
     let mainPosition: MainPosition
@@ -53,13 +45,10 @@ enum MainPosition: Sendable, Equatable {
 
 /// One outgoing reaction or edit row whose target is a stored event (DC 3.4 `outgoing`).
 struct OutgoingRelationRow: Sendable, Equatable {
-    /// The item's transaction ID.
     let transaction: TransactionId
-    /// Its room.
     let room: RoomNid
     /// Reaction or edit (the query reads only these kinds).
     let kind: OutgoingKind
-    /// The target event.
     let target: EventNid
     /// The sealed plaintext content.
     let content: SealedBlob

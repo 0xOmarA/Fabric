@@ -344,7 +344,6 @@ struct SecurityRecoveryCompositionTests {
         }.value
     }
 
-    /// The backup preference.
     static func preference(_ open: OpenWindow) async throws -> BackupPreference {
         try await open.session.surface.readers.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot).preference }.value
     }

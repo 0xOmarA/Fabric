@@ -7,7 +7,6 @@ package struct ListenerGroup: TimelineListener {
     /// The members, the host's main listener first.
     package let members: [any TimelineListener]
 
-    /// A group of `members`.
     package init(_ members: [any TimelineListener]) {
         self.members = members
     }

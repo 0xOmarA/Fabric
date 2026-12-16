@@ -30,11 +30,9 @@ import Testing
 /// engine the runtime starts) runs on one `TestTimeSource` the test advances (`clocks`), so no deadline, backoff or
 /// watchdog rule of Fabric runs on real time: a timer the test does not move never fires.
 final class RuntimeScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy Fabric's requests go through.
     let proxy: FaultProxy
-    /// The coordinator.
     let coordinator: RequestCoordinator
     /// The homeserver as Fabric knows it: the proxy.
     let homeserver: HomeserverURL
@@ -44,15 +42,12 @@ final class RuntimeScenario: Sendable {
     let keychain: MemoryKeychain
     /// The Keychain namespace of the run.
     let namespace: KeychainNamespace
-    /// The custodian.
     let custodian: KeyCustodian
-    /// The registry.
     let registry: AccountRegistry
     /// The pending server logouts.
     let logouts: PendingServerLogouts
     /// The clocks of everything the scenario composes, which only the test moves.
     let clocks: TestTimeSource
-    /// The runtime's environment.
     let environment: RuntimeEnvironment
     /// The traces of the `/sync` requests the runtime's engines issued, as their byte subscriptions name them.
     let syncTraces: SyncTraceLog
@@ -240,7 +235,6 @@ final class RuntimeScenario: Sendable {
             clocks: clocks, environment: environment, syncTraces: syncTraces)
     }
 
-    /// A scenario of its parts.
     private init(
         server: ScenarioServer, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
         keychain: MemoryKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry, logouts: PendingServerLogouts,
@@ -297,7 +291,6 @@ final class SyncTraceLog: Sendable {
     /// None yet.
     init() {}
 
-    /// Records `trace`.
     func record(_ trace: TraceID) {
         traces.withLock { $0.append(trace) }
     }

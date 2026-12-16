@@ -84,7 +84,6 @@ package struct EventId: ByteIdentified, JSONCodable {
 package struct RoomAlias: ByteIdentified, JSONCodable {
     /// The alias text.
     package let rawValue: String
-    /// The server that holds the alias.
     package let server: ServerName
 
     /// Lenient constructor for received aliases.
@@ -122,9 +121,7 @@ package struct DeviceId: ByteIdentified, JSONCodable {
 
 /// One event of one room: the key of visible rows and prepared decryptions.
 package struct EventKey: Sendable, Hashable {
-    /// The room.
     package let room: RoomId
-    /// The event.
     package let event: EventId
 
     /// The key of `event` in `room`.

@@ -6,7 +6,6 @@ extension PlatformChecks {
     /// What System Settings shows for the headless role and what the user's switch does, and whether the headless role
     /// stays invisible (PN-M3; W0-4, W0-8), read and toggled by `FabricTestDriver`.
     @Suite final class LoginItems {
-        /// The scratch bundle of this check.
         let bundle: ScratchBundle
         /// The interface driver.
         let driver: TestDriver

@@ -113,15 +113,10 @@ package struct SharingPolicySettings: Sendable, Hashable {
 /// new policy, and `ShareReconciler` rotates a session one of whose devices may hold the key and no longer qualifies
 /// (`recipientNoLongerQualifies`), and gives a device withheld `m.unverified` that now qualifies a pending share from
 /// the first index it was refused; `ShareCatchUp` does the same for the room's other held sessions.
-///
-/// ```swift
-/// let context = EncryptionContext(device: own, facts: facts, policy: StoredSharingPolicy(), homeserverClock: clock, time: time)
-/// ```
 package struct StoredSharingPolicy: SharingPolicySource {
     /// The production source.
     package init() {}
 
-    /// The stored policy of `room`.
     package func policy(for room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SharingPolicy {
         try SharingPolicyStore.settings(of: room, in: txn).effective
     }

@@ -192,11 +192,9 @@ extension MenuCommand {
 /// window's Save…, Copy, Share and Show in Conversation, and the account's calls.
 @MainActor
 final class WindowMediaViewerSource: MediaViewerSource {
-    /// The window.
     private weak var window: MainWindowController?
     /// The room the pictures are of.
     let room: RoomId
-    /// The account.
     let account: AccountKey
     /// The room's pictures, newest first, read through history; nil for a picture that opens alone (a link's).
     let gallery: GalleryModel?
@@ -343,7 +341,6 @@ final class WindowMediaViewerSource: MediaViewerSource {
     /// Measures manual playback on the role's clock.
     var animationTime: TimeSource { window?.parts.time ?? .system }
 
-    /// Whether a call is connected.
     var callConnected: Bool {
         window?.callConnected ?? false
     }

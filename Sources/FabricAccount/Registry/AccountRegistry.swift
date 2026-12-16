@@ -23,7 +23,6 @@ internal import os
 package actor AccountRegistry {
     /// Which role this process writes as.
     package nonisolated let writer: RegistryWriter
-    /// The database.
     private let database: SharedDatabase
     /// Where `accountsChanged` is posted.
     private let signals: any ProcessSignals
@@ -599,7 +598,6 @@ private enum TransitionAttempt: Sendable {
         package let rows: [RegisteredAccount]
     }
 
-    /// A test's observer of the registry's commits.
     private struct RegistryCommitObserver: Sendable {
         /// Called after each commit.
         let observe: @Sendable (RegistryCommit) -> Void

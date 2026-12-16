@@ -210,7 +210,6 @@ private struct ActivityLinesUnit {
     let schema: SchemaFixture
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The edits' import.
     let documents: SharedDocumentImport

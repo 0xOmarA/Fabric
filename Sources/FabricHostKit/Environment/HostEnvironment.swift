@@ -39,7 +39,6 @@ struct HostEnvironment: Sendable {
     let paths: FabricPaths
     /// The shared keychain.
     let keychain: HostKeychain
-    /// The Keychain namespace of host items.
     let namespace: KeychainNamespace
     /// The custodian over the shared keychain.
     let custodian: KeyCustodian
@@ -55,14 +54,12 @@ struct HostEnvironment: Sendable {
     let registry: AccountRegistry
     /// The pending server logouts.
     let logouts: PendingServerLogouts
-    /// The request coordinator.
     let coordinator: RequestCoordinator
     /// The coordinator's exchanges on the wire (`net.inFlight` of the host's census), which every answer states and
     /// `settle` awaits.
     let exchanges: LiveCounter
     /// The root's one notification center.
     let center: SharedNotificationCenter
-    /// This host's recording presenter over it.
     let presenter: RecordingPresenter
     /// The presenter the runtime posts through: the recording presenter, reported as events and failed on request.
     let reportedPresenter: HostPresenter

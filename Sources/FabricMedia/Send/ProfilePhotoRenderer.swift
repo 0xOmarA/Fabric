@@ -8,10 +8,6 @@ internal import ImageIO
 /// without any of the original's metadata (a profile photo is public, so neither the camera's GPS position nor its
 /// other metadata may leave). When the server states `m.upload.size` and the JPEG is larger, the image is encoded again
 /// at a lower quality and then at half the size, until it fits or no smaller encoding is left.
-///
-/// ```swift
-/// let photo = try ProfilePhotoRenderer.render(.file(picked), limit: 1_048_576)
-/// ```
 package enum ProfilePhotoRenderer {
     /// The longest side of a rendered photo, in pixels.
     package static let maximumSide = 512

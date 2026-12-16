@@ -208,7 +208,6 @@ private struct TimelineSources {
         [a, b, s]
     }
 
-    /// The source called `name`.
     func named(_ name: String) -> ManualTimeSource {
         switch name {
         case "a": a

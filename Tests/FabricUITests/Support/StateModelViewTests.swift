@@ -21,7 +21,6 @@ private final class Reads {
 
 /// A view that shows the model's state and records each state its body reads.
 private struct LineView: View {
-    /// The model shown.
     let model: Line
     /// Where each read is recorded.
     let reads: Reads

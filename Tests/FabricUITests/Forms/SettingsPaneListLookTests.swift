@@ -14,9 +14,7 @@ import Testing
 @MainActor
 @Suite
 struct SettingsPaneListLookTests {
-    /// Ava's account.
     let ava: SettingsAccount
-    /// Ben's account.
     let ben: SettingsAccount
     /// A second account named "Ava Chen", on another server.
     let otherAva: SettingsAccount
@@ -598,9 +596,7 @@ struct SettingsPaneListLookTests {
 /// header.
 @MainActor
 private struct Hosted {
-    /// The columns.
     let columns: SettingsColumnsController
-    /// Their window.
     let window: NSWindow
     /// The columns' view.
     var root: NSView { columns.view }

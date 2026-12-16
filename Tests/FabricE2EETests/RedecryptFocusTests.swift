@@ -15,7 +15,6 @@ import Testing
 /// timelines the window shows (the thread card's, the search preview's).
 @Suite(.scratchDirectory)
 struct RedecryptFocusTests {
-    /// The account.
     static let account = try! AccountKey("00112233445566778899aabbccddeeff")
     /// The room the conversation card shows.
     static let card = try! RoomId("!card:fabric.test")

@@ -9,10 +9,6 @@ package import FabricStore
 /// highlights from the same budget; fetched placements outside any episode get a small per-transaction
 /// allowance. Ranking is pure: the ledger hands it the candidates and the budget already used and writes what
 /// it returns.
-///
-/// ```swift
-/// let grants = CatchUpPolicy.standard.rankFinalSegment(candidates, budget: budget)
-/// ```
 package struct CatchUpPolicy: Sendable, Equatable {
     /// Individual notifications per room per episode, gap fill included (3).
     package let individualPerRoom: Int
@@ -160,7 +156,6 @@ package struct CatchUpPolicy: Sendable, Equatable {
 
 /// One catch-up candidate as the policy ranks it.
 package struct CatchUpCandidate: Sendable, Equatable {
-    /// The room.
     package let room: RoomNid
     /// The subject (event nid value), which identifies the candidate.
     package let subject: Int64
@@ -175,7 +170,6 @@ package struct CatchUpCandidate: Sendable, Equatable {
     /// The clamped age at receipt.
     package let age: Knowledge<EventAge>
 
-    /// A candidate from its parts.
     package init(
         room: RoomNid, subject: Int64, order: [UInt8], highlight: HighlightTweak, sound: SoundTweak, roomSize: RoomSize, age: Knowledge<EventAge>
     ) {
@@ -206,7 +200,6 @@ package struct EpisodeBudget: Sendable, Equatable {
     /// Whether the episode's sound is spent.
     package fileprivate(set) var sound: EpisodeSound
 
-    /// A budget from its parts.
     package init(used: Int, perRoom: [RoomNid: Int], sound: EpisodeSound) {
         self.used = used
         self.perRoom = perRoom
@@ -236,14 +229,12 @@ package struct EpisodeBudget: Sendable, Equatable {
 
 /// What the policy decided for one candidate.
 package struct CatchUpGrant: Sendable, Equatable {
-    /// The candidate.
     package let candidate: CatchUpCandidate
     /// Individual or summarised.
     package let presentation: Presentation
     /// Whether this present carries the episode's sound.
     package let sound: GrantSound
 
-    /// A summarised grant of `candidate`.
     fileprivate static func summarised(_ candidate: CatchUpCandidate) -> CatchUpGrant {
         CatchUpGrant(candidate: candidate, presentation: .summarised, sound: .silent)
     }
@@ -254,11 +245,9 @@ package struct CatchUpGrant: Sendable, Equatable {
     }
 }
 
-/// Whether a grant sounds.
 package enum GrantSound: Sendable, Equatable {
     /// With the decision's sound.
     case sounds
-    /// Silent.
     case silent
 }
 
@@ -359,9 +348,7 @@ package struct FinalSegmentRanker: Sendable {
 /// One room of a final segment's ranking: its best candidate, which places it among the rooms, and the candidates
 /// that may take one of its individual slots, best first.
 private struct RankedRoom: Sendable {
-    /// The room.
     let room: RoomNid
-    /// The best candidate.
     let best: CatchUpCandidate
     /// The candidates young enough for an individual slot, as many as the room has slots open, best first.
     let eligible: [CatchUpCandidate]

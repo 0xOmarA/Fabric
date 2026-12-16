@@ -34,10 +34,8 @@ struct ListsStore: Sendable {
     static let bob = try! UserId("@bob:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// The account's device.
     static let own = OwnDevice(user: me, device: try! DeviceId("LISTDEVICE"), account: account)
 
-    /// The store's location.
     let store: StoreLocation
     /// The owner's writer.
     let writer: FencedWriter
@@ -340,7 +338,6 @@ struct ListsStore: Sendable {
 
 /// A room a test joins.
 struct ListsRoom: Sendable {
-    /// The room.
     let room: RoomId
     /// Its name.
     let name: String
@@ -357,7 +354,6 @@ struct ListsRoom: Sendable {
     /// The media ID of the room's avatar on `example.org`, when it has one.
     let avatar: String?
 
-    /// A room from its parts.
     init(
         room: RoomId, name: String, members: [UserId] = [], kind: ListsRoomKind = .room, children: [RoomId] = [], memberLoading: MemberLoading = .complete,
         avatar: String? = nil, childOrders: [RoomId: String] = [:]
@@ -377,19 +373,14 @@ struct ListsRoom: Sendable {
 enum ListsRoomKind: Sendable {
     /// An ordinary room.
     case room
-    /// A space.
     case space
 }
 
 /// One message a test places.
 struct ListsMessage: Sendable {
-    /// Its room.
     let room: RoomId
-    /// Its ID.
     let id: String
-    /// Its sender.
     let sender: UserId
-    /// Its event type.
     let type: String
     /// Its content object as JSON text.
     let content: String
@@ -453,13 +444,11 @@ final class ListsNoPlaintext: RelationPlaintextSource {
 
 /// A sealing key source holding one fixed key.
 final class ListsKeys: SealingKeyProvider {
-    /// The key.
     private let key = try! SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric lists tests".utf8)))))
 
     /// A source of the fixed key.
     init() {}
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

@@ -10,7 +10,6 @@ internal import Foundation
 /// `scripts/test.sh` holds the machine-wide run lock beside it, so one platform run at a time writes it. Only the first
 /// change of each setting is kept: its previous value is the one to restore.
 struct SettingsJournal {
-    /// The journal file.
     let file: URL
 
     /// The folder of the driver's machine-wide state (`Fabric Test Driver` under the user's Application Support), also
@@ -144,7 +143,6 @@ enum NotificationSettingKind: Equatable {
     case showInNotificationCenter
     /// "Play sound for notifications".
     case playSound
-    /// The alert style.
     case alertStyle
 }
 

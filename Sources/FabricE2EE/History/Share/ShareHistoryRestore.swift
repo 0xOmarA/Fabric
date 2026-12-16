@@ -33,7 +33,6 @@ struct ShareHistoryRestore {
     /// limits themselves so `ShareHistoryKind` reports the very value the merges use.
     let limits: BackupRestoreLimits
 
-    /// This device.
     let device: OwnDevice
     /// The request coordinator.
     let sender: any RequestSender
@@ -154,7 +153,6 @@ package enum ShareRestoreFetch: Sendable {
 private struct OpeningKey: Sendable, CustomReflectable {
     /// The version.
     let version: BackupVersion
-    /// Its key.
     let key: BackupPrivateKey
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).

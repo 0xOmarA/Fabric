@@ -103,7 +103,6 @@ struct EISchemaFixtureTests {
 
 /// Every released version of one module.
 struct FixtureVersions {
-    /// The module.
     let module: SchemaModuleID
     /// This build's version of it.
     let current: SchemaVersion
@@ -118,7 +117,6 @@ struct FixtureVersions {
 
 /// One fixture file.
 struct FixtureCase: Sendable, CustomStringConvertible {
-    /// The module.
     let module: SchemaModuleID
     /// The fixture's version.
     let version: SchemaVersion
@@ -131,7 +129,6 @@ struct FixtureCase: Sendable, CustomStringConvertible {
 
 /// What migrating one fixture did.
 struct FixtureMigration: Sendable {
-    /// The fixture.
     let fixture: FixtureCase
     /// This build's version.
     let current: SchemaVersion
@@ -177,7 +174,6 @@ struct E2EEReadBack: Sendable {
     let outboundMessages: Int64
     /// A new message encrypted with the stored outbound session, decrypted from its stored index-0 key.
     let continuedPlaintext: [UInt8]
-    /// The index the new message used.
     let continuedIndex: UInt32
     /// The account's identity key, Base64.
     let identityKey: String
@@ -224,17 +220,12 @@ struct E2EEReadBack: Sendable {
 struct StoredSamples: Sendable {
     /// The Olm session, alone in the list when found.
     let olm: [StoredOlmSession]
-    /// The inbound Megolm session.
     let megolm: InboundSessionLookup
     /// The room's outbound session.
     let outbound: OutboundSessionLookup
-    /// The account.
     let account: OlmAccountRead
-    /// The pre-keys.
     let preKeys: [PreKeyLookup]
-    /// The private key.
     let privateKey: PrivateKeyLookup
-    /// The binding.
     let binding: IdentityBindingRead
 
     /// Decrypts the samples and collects what the assertions compare.
@@ -278,15 +269,12 @@ struct AccountReadBack: Sendable {
     let refreshToken: String
     /// The credential generation.
     let generation: Int64
-    /// The auth API code.
     let authAPI: AuthAPI
-    /// The refresh state code.
     let refreshState: RefreshState
     /// The custody watermark.
     let watermark: UInt64
     /// The commit that last advanced it.
     let lastAdvance: WatermarkAdvance
-    /// The identity gate.
     let gate: IdentityGateState
     /// The bootstrap rows as `[item, state]` codes.
     let bootstrap: [[Int64]]
@@ -366,7 +354,6 @@ private let bootstrapQuery: some StoreQuery<NoBindings, BootstrapRow> = AccountM
 
 /// A fixture copy whose module claims the version after this build's, offered to the owner and the readers.
 struct NewerModuleOutcome: Sendable {
-    /// The module.
     let module: SchemaModuleID
     /// The version the copy claims.
     let claimed: SchemaVersion
@@ -412,7 +399,6 @@ enum OpeningSummary: Sendable, Equatable {
     /// Anything else.
     case other(String)
 
-    /// The summary of `outcome`.
     init(_ outcome: StoreOpenOutcome) {
         switch outcome {
         case .readable: self = .readable

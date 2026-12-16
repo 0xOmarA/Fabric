@@ -490,9 +490,7 @@ extension LedgerPass {
 
 /// One open candidate of a sender.
 struct SenderCandidate: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
-    /// The subject.
     let subject: Int64
 
     /// Decodes `room_nid, subject_nid`.

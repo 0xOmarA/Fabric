@@ -13,10 +13,6 @@ internal import Foundation
 /// so two encodings of one u-coordinate are one key. vodozemac compares keys the same way (through
 /// curve25519-dalek's `MontgomeryPoint`), which is why a pre-key message whose one-time or identity key
 /// differs from the published one only in its top bit still matches it there and must match it here.
-///
-/// ```swift
-/// let key = try Curve25519PublicKey(base64: deviceKeys.curve25519)
-/// ```
 package struct Curve25519PublicKey: Sendable, Hashable {
     /// The 32 key bytes; public material, logged only hash-masked.
     package let bytes: [UInt8]

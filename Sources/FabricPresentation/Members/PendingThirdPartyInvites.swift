@@ -50,7 +50,6 @@ nonisolated package struct PendingThirdPartyInvite: Sendable, Equatable, Identif
     /// Who invited.
     package let inviter: UserId
 
-    /// An entry from its parts.
     package init(token: String, displayName: UserText, inviter: UserId) {
         self.token = token
         self.displayName = displayName

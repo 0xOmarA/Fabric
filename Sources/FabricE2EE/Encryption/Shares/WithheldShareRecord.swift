@@ -23,10 +23,6 @@ package import FabricStore
 ///   the list arrives and the user's devices get shares of their own.
 ///
 /// Rotation leaves the rows: they describe messages already sent.
-///
-/// ```swift
-/// let refused = try WithheldShareRecord.devices(of: session, in: snapshot)
-/// ```
 package enum WithheldShareRecord {
     /// Every device `session`'s key was withheld from and that has not received it since, in user and device order.
     package static func devices<Source: CryptoStateSource & ~Copyable>(
@@ -173,7 +169,6 @@ package struct WithheldShare: Sendable, Equatable, SQLRowDecodable {
     /// The index from which the device got the key later, nil while it has none.
     package let readableFrom: UInt32?
 
-    /// A record from its parts.
     package init(user: UserNid, target: DeviceTarget, code: WithheldCode, fromIndex: UInt32, reason: KeyRefusalReason, readableFrom: UInt32? = nil) {
         self.user = user
         self.target = target

@@ -212,7 +212,6 @@ private struct WholeResponseRule {
 private struct RuleOutcome {
     /// The individual grants in order.
     let individual: [CatchUpGrantView]
-    /// The summarised candidates.
     let summarised: [CatchUpCandidate]
     /// The budget after the ranking.
     let budget: EpisodeBudget
@@ -220,7 +219,6 @@ private struct RuleOutcome {
 
 /// An individual grant as the rule decided it.
 private struct CatchUpGrantView {
-    /// The candidate.
     let candidate: CatchUpCandidate
     /// Whether it carries the episode's sound.
     let sound: GrantSound

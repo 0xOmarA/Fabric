@@ -27,18 +27,14 @@ package import FabricVoIP
 /// let request = try builder.message(subject, sender: label, type: type, content: content, authenticity: .standard)
 /// ```
 package struct NotificationContentBuilder: Sendable {
-    /// The account.
     package let account: AccountKey
-    /// The account's user.
     package let user: UserId
-    /// The store tag.
     package let storeTag: StoreTag
     /// The privacy level.
     package let privacy: NotificationPrivacy
     /// The words the plain projection inserts.
     package let vocabulary: ProjectionVocabulary
 
-    /// A builder from its parts.
     package init(account: AccountKey, user: UserId, storeTag: StoreTag, privacy: NotificationPrivacy, vocabulary: ProjectionVocabulary) {
         self.account = account
         self.user = user
@@ -175,7 +171,6 @@ package struct NotificationContentBuilder: Sendable {
             interruption: .passive, destination: NotificationDestination(account: account, target: .room(roomNid)), relevance: .summary)
     }
 
-    /// An alert generation.
     package func alert(key: AlertKey, generation: Int64, roomNid: RoomNid?, text: NotificationText) throws(StoreFailure) -> PresentationRequest {
         let digest = AlertKeyDigest(of: key)
         let category: NotificationCategory
@@ -215,7 +210,6 @@ package struct NotificationContentBuilder: Sendable {
         return .verificationRequestUnsupported
     }
 
-    /// The identifier of `subject` in this account's store.
     package func identifier(_ subject: NotificationSubject) throws(StoreFailure) -> NotificationIdentifier {
         try NotificationIdentifier.ledger(account: account, storeTag: storeTag, subject: subject)
     }
@@ -288,7 +282,6 @@ package struct NotificationContentBuilder: Sendable {
         }
     }
 
-    /// The preview of a room message.
     func preview(of message: RoomMessageContent, document: RichDocument? = nil, names: any MentionNameLookup) -> MessagePreview {
         let plain = { () -> UserText in
             PlainProjection.text(of: document ?? RichContent.document(for: message), for: .notification(vocabulary), names: names)
@@ -331,15 +324,11 @@ package struct NotificationContentBuilder: Sendable {
 
 /// The room event a message-like notification is about.
 package struct MessageSubject: Sendable, Equatable {
-    /// The room's label.
     package let room: RoomLabel
-    /// The room.
     package let roomNid: RoomNid
-    /// The event.
     package let event: EventNid
     /// The thread root, for thread notifications (N19).
     package let threadRoot: EventNid?
-    /// The sender.
     package let sender: UserId
     /// Whether the decision highlights.
     package let highlight: HighlightTweak
@@ -353,7 +342,6 @@ package enum CallNotificationKind: Sendable, Equatable {
     case ring
     /// A silent call-waiting alert.
     case waiting
-    /// A missed call.
     case missed
     /// A catch-up invite still inside its lifetime: "Call from" with Call Back (PN 1.9).
     case callFrom

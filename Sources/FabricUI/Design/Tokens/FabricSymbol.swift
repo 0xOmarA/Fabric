@@ -13,13 +13,10 @@ nonisolated package enum SymbolRendering: Sendable, Hashable, CaseIterable {
 
 /// One use of a symbol: its name, size, weight and rendering, as 2.8's table and the components give them.
 nonisolated package struct SymbolUse: Sendable, Hashable {
-    /// The symbol.
     package let name: SymbolName
-    /// The point size.
     package let pointSize: CGFloat
     /// The weight, matched to the text beside it.
     package let weight: LatoWeight
-    /// The rendering.
     package let rendering: SymbolRendering
 
     /// A use; template unless stated.

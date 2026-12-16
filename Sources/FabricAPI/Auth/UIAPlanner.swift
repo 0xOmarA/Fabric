@@ -138,7 +138,6 @@ package struct SupportedAuthStages: Sendable, Hashable {
     /// What to do with a stage type outside the specification.
     package let unknownStages: UnknownStagePolicy
 
-    /// A set of supported stages.
     package init(types: Set<AuthStageType>, unknownStages: UnknownStagePolicy) {
         self.types = types
         self.unknownStages = unknownStages
@@ -186,7 +185,6 @@ package struct SupportedAuthStages: Sendable, Hashable {
 /// to a web opener), so after the browser sheet closes Fabric resubmits with `auth: {session}`; the
 /// server's answer is the only completion signal.
 package enum UIAPlanner {
-    /// The next step for `challenge`.
     package static func next(
         for challenge: UIAChallenge, supported: SupportedAuthStages, context: UIAContext
     ) -> UIANextStep {

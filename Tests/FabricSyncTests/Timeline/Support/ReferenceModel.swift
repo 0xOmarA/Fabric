@@ -11,7 +11,6 @@ import FabricSync
 struct ReferenceModel {
     /// The sequences: main first once it exists, islands in creation order.
     private var sequences: [ModelSequence] = []
-    /// The live end.
     private(set) var liveEnd: RoomLiveEnd = .sealed
     /// `live_gap_seq`.
     private(set) var gapSeq: Int64 = 0
@@ -400,7 +399,6 @@ struct ReferenceModel {
         return tag
     }
 
-    /// Inserts items at a location.
     private mutating func insert(_ items: [ModelItem], at location: ModelLocation) {
         sequences[location.sequence].items.insert(contentsOf: items, at: location.index)
     }
@@ -450,23 +448,18 @@ struct ReferenceModel {
     }
 }
 
-/// A model sequence.
 private struct ModelSequence {
     /// Its identity.
     let tag: Int
     /// Main or island.
     let role: SequenceRole
-    /// Its items.
     var items: [ModelItem]
 }
 
-/// A model item.
 private enum ModelItem: Equatable {
     /// An event by server position.
     case event(Int)
-    /// A gap.
     case gap(ModelGap)
-    /// A boundary.
     case boundary(TimelineBoundary)
 
     /// The event's position.
@@ -479,7 +472,6 @@ private enum ModelItem: Equatable {
         if case .gap(let gap) = self { gap.tag } else { nil }
     }
 
-    /// The item as a shape item.
     var shape: ShapeItem {
         switch self {
         case .event(let index): .event(index)
@@ -489,7 +481,6 @@ private enum ModelItem: Equatable {
     }
 }
 
-/// A model gap.
 private struct ModelGap: Equatable {
     /// Its identity.
     let tag: Int
@@ -497,7 +488,6 @@ private struct ModelGap: Equatable {
     var backward: Int?
     /// The forward token's position.
     var forward: Int?
-    /// The cause.
     var cause: GapCause
 }
 
@@ -523,17 +513,13 @@ private enum ModelOrigin: Equatable {
 private struct ModelLocation {
     /// The array index of the sequence.
     let sequence: Int
-    /// The item index.
     let index: Int
 }
 
 /// The gap site of a page in the model.
 private struct ModelSite {
-    /// The site gap.
     let gapTag: Int
-    /// Its sequence.
     let sequenceTag: Int
-    /// The page's direction.
     let direction: PaginationDirection
 }
 

@@ -119,7 +119,6 @@ struct HexTokenEncoding: SearchTokenEncoding {
 /// or a digit, one `word` token per word; for a word ending in `ing` or `s` also a `form` token without it. Its
 /// revision is fixed per instance, so a test can change it.
 struct WriterStandInAnalyzer: SearchAnalyzing {
-    /// The revision.
     let revision: AnalyzerRevision
     /// The most words analysed; the rest is cut (`DocumentCut.tooManyWords`), as the analyser's limits cut.
     let wordCap: Int
@@ -234,9 +233,7 @@ private let searchFileMeta: some StoreQuery<String, Int64> = SearchFileModule.qu
 struct SearchFileHarness {
     /// The store, with the blind-index tests' helpers for storing, editing, redacting, decrypting and evicting.
     let store: SearchStore
-    /// The search file.
     let file: SharedDatabase
-    /// The live index.
     let live: SearchFileLiveIndex
     /// The analyser.
     let analyzer: WriterStandInAnalyzer
@@ -304,7 +301,6 @@ struct SearchFileHarness {
             store: store, file: file, live: live, analyzer: analyzer, recovery: recovery, progress: progress, searchWorld: searchWorld)
     }
 
-    /// The search file.
     var fileURL: URL { file.url }
 
     /// The next counted call of the search file's world.
@@ -411,7 +407,6 @@ struct SearchFileHarness {
         try await store.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.outbox, NoBindings()) }
     }
 
-    /// The search file's applied commit.
     func appliedCommit() async throws -> Int64 {
         try await file.read { txn throws(StoreFailure) in
             try txn.query(searchFileMeta, SearchMetaKey.appliedCommit.rawValue).first
@@ -702,10 +697,8 @@ enum UseProbe: StoreQuery, SearchFileStatement {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// A row.
     typealias Row = UseRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .conversations: "SELECT openings, last_sent_ms, last_opened FROM use_conversation"
@@ -729,10 +722,8 @@ enum TableCount: StoreQuery, SearchFileStatement {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The count.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .records: "SELECT count(*) FROM search_record"

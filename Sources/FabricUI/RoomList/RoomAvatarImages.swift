@@ -181,7 +181,6 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
 nonisolated private enum AvatarSlot {
     /// Asked for; the repository has not answered.
     case pending
-    /// Active.
     case active(MediaSubscription)
 }
 
@@ -189,7 +188,6 @@ nonisolated private enum AvatarSlot {
 nonisolated package struct RoomAvatarStatistics: Sendable, Equatable {
     /// Avatars asked for.
     package var subscribed = 0
-    /// Images delivered.
     package var delivered = 0
     /// Subscriptions released.
     package var released = 0

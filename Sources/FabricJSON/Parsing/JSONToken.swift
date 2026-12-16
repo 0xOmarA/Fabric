@@ -8,11 +8,8 @@ enum JSONToken {
     case arrayStart(offset: Int)
     /// `]`; `end` is the offset just past it.
     case arrayEnd(end: Int)
-    /// An object key.
     case key(JSONStringToken)
-    /// A string value.
     case string(JSONStringToken)
-    /// A number value.
     case number(JSONByteRange)
     /// `true`, `false` or `null`.
     case literal(JSONLiteral, JSONByteRange)

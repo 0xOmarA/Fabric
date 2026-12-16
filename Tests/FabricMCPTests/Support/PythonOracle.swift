@@ -6,9 +6,7 @@ import Foundation
 struct OracleOutput: Sendable {
     /// Exit status.
     let status: Int32
-    /// Standard output.
     let standardOutput: Data
-    /// Standard error as text.
     let standardError: String
 }
 

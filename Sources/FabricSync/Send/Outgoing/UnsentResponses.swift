@@ -41,7 +41,6 @@ package enum UnsentResponses {
 
 /// One notification response that did not go out.
 package struct UnsentResponse: Sendable, Equatable {
-    /// The intent.
     package let intent: IntentID
     /// The room it was for.
     package let room: RoomId

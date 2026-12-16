@@ -115,7 +115,6 @@ package struct PeopleSearchResult: Sendable, Equatable {
 
 /// One person of a people search.
 package struct PersonResult: Sendable, Equatable {
-    /// The user.
     package let user: UserId
     /// A display name, when one is known.
     package let displayName: UserText?
@@ -147,14 +146,12 @@ package enum PersonSource: Sendable, Equatable {
 
 /// One person the server's user directory returned.
 package struct DirectoryPerson: Sendable, Equatable {
-    /// The user.
     package let user: UserId
     /// The display name, when the server has one.
     package let displayName: UserText?
     /// The picture, when the server names one (`avatar_url`).
     package let photo: MxcUri?
 
-    /// A directory person.
     package init(user: UserId, displayName: UserText?, photo: MxcUri? = nil) {
         self.user = user
         self.displayName = displayName
@@ -168,7 +165,6 @@ package enum ProfileLookup: Sendable, Equatable {
     case found(UserText?)
     /// The server knows no such user.
     case notFound
-    /// The lookup failed.
     case failed(FailureClass)
     /// The lookup was cancelled before it ended (a newer query replaced it); no failure class applies, since a
     /// cancellation is never retried or reported (BB 5.1).
@@ -177,7 +173,6 @@ package enum ProfileLookup: Sendable, Equatable {
 
 /// Why the user directory search failed.
 package enum PeopleDirectoryFailure: Error, Sendable, Equatable {
-    /// The request failed with this failure class.
     case failed(FailureClass)
     /// The request was cancelled before it ended (a newer query replaced it); the caller drops this result.
     case cancelled

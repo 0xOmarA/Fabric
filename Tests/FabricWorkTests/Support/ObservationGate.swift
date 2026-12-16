@@ -289,15 +289,10 @@ private enum HoldStage {
 struct HookedCheckJoinKind: IntentKind {
     /// `test.hookedCheckJoin`.
     static let id = IntentKindID("test.hookedCheckJoin")
-    /// As `JoinKind`.
     static let profile = JoinKind.profile
-    /// As `JoinKind`.
     static let initialStep = JoinKind.initialStep
-    /// As `JoinKind`.
     static let userParking = JoinKind.userParking
-    /// As `JoinKind`.
     static let permittedLanes = JoinKind.permittedLanes
-    /// As `JoinKind`.
     static let payloadVersions = JoinKind.payloadVersions
 
     /// The kind whose join this one runs.
@@ -305,41 +300,34 @@ struct HookedCheckJoinKind: IntentKind {
     /// What its checks and scheduling snapshots call.
     let hook: any CheckHook
 
-    /// As `JoinKind`.
     func placement(of step: JoinStep) -> StepPlacement {
         join.placement(of: step)
     }
 
-    /// As `JoinKind`.
     func lane(for payload: RoomPayload) -> Lane {
         join.lane(for: payload)
     }
 
-    /// As `JoinKind`.
     func runLocal(_ step: JoinStep, _ payload: RoomPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<JoinStep, RoomPayload>
     {
         try join.runLocal(step, payload, in: &txn)
     }
 
-    /// As `JoinKind`.
     func runRemote(_ step: JoinStep, _ payload: RoomPayload, trace: TraceID) async throws(RemoteFailure) -> String {
         try await join.runRemote(step, payload, trace: trace)
     }
 
-    /// As `JoinKind`.
     func record(_ step: JoinStep, _ response: String, _ payload: RoomPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<JoinStep, RoomPayload>
     {
         try join.record(step, response, payload, in: &txn)
     }
 
-    /// As `JoinKind`.
     func interpret(_ rejection: ErrorCode, at step: JoinStep) -> RejectionMeaning {
         join.interpret(rejection, at: step)
     }
 
-    /// As `JoinKind`.
     func verify(_ step: JoinStep, _ payload: RoomPayload, trace: TraceID) async -> VerificationOutcome<String> {
         await join.verify(step, payload, trace: trace)
     }
@@ -353,12 +341,10 @@ struct HookedCheckJoinKind: IntentKind {
         return try join.isObserved(step, payload, in: snapshot)
     }
 
-    /// As `JoinKind`.
     func watchedChanges(for step: JoinStep, _ payload: RoomPayload) -> ObservationWatch {
         join.watchedChanges(for: step, payload)
     }
 
-    /// As `JoinKind`.
     func resumption(of step: JoinStep) -> Resumption<JoinStep> {
         join.resumption(of: step)
     }

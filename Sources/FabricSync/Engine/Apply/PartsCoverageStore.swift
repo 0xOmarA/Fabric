@@ -57,7 +57,6 @@ enum PartsCoverageStore {
 
 /// One recorded coverage.
 private struct PartsCoverageRow: Sendable, SQLRowDecodable {
-    /// The coverage.
     let coverage: Completeness
 
     /// Decodes `member_coverage, member_coverage_commit, member_partial_reason`; a reason that disagrees with its

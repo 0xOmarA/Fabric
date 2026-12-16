@@ -21,7 +21,6 @@ internal import os
 ///     .invite([alice], to: room, interaction: .user(sheet), trace: .random())
 /// ```
 package struct AddressInvitations: Sendable {
-    /// The lookups.
     private let lookup: IdentityLookup
     /// Where the invitations are recorded.
     private let commands: any CommandSubmitter
@@ -114,7 +113,6 @@ package struct AddressInvitations: Sendable {
 
 /// What happened to one address of an invitation.
 package struct AddressInvitation: Sendable, Equatable {
-    /// The address.
     package let address: ThreePidAddress
     /// What was recorded for it.
     package let outcome: AddressInvitationOutcome
@@ -151,9 +149,7 @@ package struct AddressRoomCreation: Sendable, Equatable {
 
 /// What a room creation does with one address, before its command is recorded.
 private struct CreationInvitation {
-    /// The address.
     let address: ThreePidAddress
-    /// What the creation does with it.
     let plan: CreationInvitationPlan
 
     /// The address's outcome once the creation is `recorded`, or not.

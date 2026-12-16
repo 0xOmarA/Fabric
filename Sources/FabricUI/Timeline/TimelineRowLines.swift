@@ -78,7 +78,6 @@ nonisolated package struct NotEncryptedMark: Equatable {
 nonisolated package struct IntroProfileButton: Equatable {
     /// The person whose profile it opens.
     package let person: UserId
-    /// The frame in the row.
     package let frame: NSRect
 }
 
@@ -97,11 +96,9 @@ nonisolated package struct FailureControls: Equatable {
 /// An action a failed message's line offers inline: its action, its words in 13 pt Semibold `accent`, and its frame
 /// after the line's words.
 nonisolated package struct InlineFix: Equatable {
-    /// The action.
     package let action: TimelineRowAction
     /// Its words.
     package let title: String
-    /// Its frame.
     package let frame: NSRect
     /// The row-relative baseline to align the history keys button's title to.
     package var baseline: CGFloat? = nil
@@ -113,7 +110,6 @@ nonisolated package struct IntroAvatar: Equatable {
     package let content: AvatarContent
     /// The person's picture, which replaces `content` once decoded (C28).
     package var photo: MxcUri? = nil
-    /// The frame in the row.
     package let frame: NSRect
     /// Whether it is an invitation's 72 pt portrait rather than the 100 pt intro avatar.
     package var invitation = false
@@ -127,7 +123,6 @@ nonisolated package struct RowAvatar: Equatable {
     package let name: String
     /// The person's picture in the room, which replaces the default avatar once decoded (C28).
     package var photo: MxcUri? = nil
-    /// The frame in the row.
     package let frame: NSRect
 }
 
@@ -137,7 +132,6 @@ nonisolated package struct PollFace: Equatable {
     package let user: String
     /// Their picture in the room, which replaces the default avatar once decoded (C28).
     package let photo: MxcUri?
-    /// The frame in the row.
     package let frame: NSRect
 }
 
@@ -155,7 +149,6 @@ nonisolated package enum ThreadOpening: Sendable, Equatable {
 nonisolated package enum TimelineRowLines {
     /// The width of the gutter time, right-aligned to the avatar column's trailing edge.
     static let gutterTimeWidth: CGFloat = 48
-    /// The name to the name row's time.
     static let nameToTime: CGFloat = 6
 
     /// The lines of `item` in a row of `width` and `height` (tests read the texts).
@@ -320,7 +313,6 @@ nonisolated package enum TimelineRowLines {
     private static let pinnedTackSide: CGFloat = 13
     /// The tack canvas's trailing edge to the text column.
     private static let pinnedTackGap: CGFloat = 4
-    /// The row's top to the label's line.
     private static let pinnedLineTop: CGFloat = 4
     /// The label's line, Slack's line height for its words.
     private static let pinnedLineHeight: CGFloat = 19.5
@@ -1649,7 +1641,6 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// The title of a window edge's button.
     package static func edgeButtonTitle(_ edge: WindowEdge) -> String {
         switch edge {
         case .older: L10n.timelineShowOlderMessages()

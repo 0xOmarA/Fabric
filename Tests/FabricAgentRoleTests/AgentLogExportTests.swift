@@ -69,7 +69,6 @@ enum AgentExportSamples {
 /// A process whose own unified-log entries are fixed and whose store refuses a read of every process (not an
 /// administrator); it records the starts it was asked for.
 final class OwnEntries: ProcessLogSource {
-    /// The entries.
     private let entries: [LogExportEntry]
     /// The starts asked for.
     private let starts = Mutex<[Date]>([])
@@ -106,7 +105,6 @@ final class ProcessBus: Sendable {
     /// A bus with no end.
     init() {}
 
-    /// The end of the process `name`.
     func end(_ name: String) -> any ProcessSignals {
         ProcessBusEnd(name: name, bus: self)
     }
@@ -137,9 +135,7 @@ final class ProcessBus: Sendable {
 
 /// One end of a `ProcessBus`.
 private struct ProcessBusEnd: ProcessSignals {
-    /// The process.
     let name: String
-    /// The bus.
     let bus: ProcessBus
 
     /// Posts to the other end.

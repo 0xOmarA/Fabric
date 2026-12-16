@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TranscriptEchoTimeTests {
-    /// The room.
     static let room = try! RoomId("!echo-time:example.org")
     /// The instant of the account's message the echoes follow (14 November 2023, 22:15 UTC).
     static let mine: Int64 = 1_700_000_100_000
@@ -345,7 +344,6 @@ final class SteppedEchoClock: EchoClock {
         state = Mutex(SteppedClockState(now: instant))
     }
 
-    /// The instant.
     nonisolated func now() -> ServerInstant {
         state.withLock { $0.now }
     }
@@ -501,7 +499,6 @@ struct SettableClockState: Sendable {
     var steady: Duration = .zero
     /// The number of the last sleep.
     var next: UInt64 = 0
-    /// The sleepers by number.
     var sleepers: [UInt64: SettableSleeper] = [:]
     /// Called when a sleep starts waiting.
     var onSleep: (@Sendable () -> Void)?
@@ -511,17 +508,14 @@ struct SettableClockState: Sendable {
 struct SettableSleeper: Sendable {
     /// The steady count it wakes at.
     let deadline: Duration
-    /// Its continuation.
     let continuation: CheckedContinuation<Void, any Error>
 }
 
 /// A stepped clock's instant and sleepers.
 struct SteppedClockState: Sendable {
-    /// The instant.
     var now: ServerInstant
     /// The number of the last sleep.
     var next: UInt64 = 0
-    /// The sleepers by number.
     var sleepers: [UInt64: SteppedSleeper] = [:]
     /// Sleeps cancelled before they waited.
     var cancelled: Set<UInt64> = []
@@ -531,15 +525,12 @@ struct SteppedClockState: Sendable {
 struct SteppedSleeper: Sendable {
     /// When it wakes.
     let deadline: ServerInstant
-    /// Its continuation.
     let continuation: CheckedContinuation<Void, any Error>
 }
 
 /// An outgoing repository stand-in whose items the test sets, each a text message of the room.
 final class SteppedEchoes: EchoSource {
-    /// The room.
     let room: RoomId
-    /// The items.
     private let items = Mutex<[OutgoingItem]>([])
 
     /// A stand-in for `room` with no items.
@@ -571,11 +562,8 @@ final class SteppedEchoes: EchoSource {
 
 /// One reply of the account on its way in a thread of one room.
 struct ThreadReplyEcho: EchoSource {
-    /// The room.
     let room: RoomId
-    /// The thread's root.
     let root: EventId
-    /// The reply's transaction.
     let transaction = try! TransactionId("thread-echo")
 
     /// The reply, in its room only.

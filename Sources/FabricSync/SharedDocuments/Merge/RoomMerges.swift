@@ -8,7 +8,6 @@ internal import FabricProtocol
 /// An absent power-levels document fails the precondition: the levels a room without one implies (the
 /// creator at 100) are not in any document, and writing one from scratch would drop them.
 struct PowerLevelRule: DocumentRule {
-    /// The patch.
     let patch: PowerLevelPatch
     /// Creators no level may name.
     let creators: ElevatedCreators
@@ -151,7 +150,6 @@ extension PinnedPatch: DocumentRule {
 /// whose result would not permit the guarded server (the account's own) fails its precondition, so a narrowing that
 /// another admin made meanwhile never combines with this edit into one that shuts the account out.
 struct ServerACLRule: DocumentRule {
-    /// The patch.
     let patch: ServerACLPatch
     /// The server the result must permit.
     let guarding: ServerACLGuard
@@ -363,7 +361,6 @@ extension TopicPatch: DocumentRule {
         return .changed(document.object.setting("topic", .string(text)).setting("m.topic", representation))
     }
 
-    /// The text set.
     private var text: String {
         switch self {
         case .set(let text): text
@@ -426,7 +423,6 @@ extension TagPatch: DocumentRule {
         }
     }
 
-    /// The tag's key.
     private var tagKey: JSONKey {
         switch self {
         case .add(let tag, _), .remove(let tag): JSONKey(tag.wireValue)

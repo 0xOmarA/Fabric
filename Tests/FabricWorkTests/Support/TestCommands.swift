@@ -8,14 +8,12 @@ struct SendCommand: CommandPayload {
     /// `test.send`.
     static let kind = CommandKindID("test.send")
 
-    /// The room.
     let room: RoomId
     /// The text.
     let body: String
     /// The transaction ID, generated once at submission.
     let txnId: TransactionId
 
-    /// A send.
     init(room: RoomId, body: String, txnId: TransactionId) {
         self.room = room
         self.body = body
@@ -37,7 +35,6 @@ struct SendCommand: CommandPayload {
 
 /// Imports a send command.
 struct SendHandler: CommandHandler {
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// One send intent per command.
@@ -47,7 +44,6 @@ struct SendHandler: CommandHandler {
     }
 }
 
-/// The create-room command.
 struct CreateRoomCommand: CommandPayload {
     /// `test.createRoom`.
     static let kind = CommandKindID("test.createRoom")
@@ -73,7 +69,6 @@ struct CreateRoomCommand: CommandPayload {
 
 /// Imports a create-room command.
 struct CreateRoomHandler: CommandHandler {
-    /// Creates the intents.
     let creator: IntentCreator
 
     /// One creation intent per command.
@@ -109,8 +104,6 @@ enum TestRegistry {
 
 /// Test identifiers.
 enum TestRooms {
-    /// Room R.
     static func r() throws -> RoomId { try RoomId("!r:example.org") }
-    /// Room S.
     static func s() throws -> RoomId { try RoomId("!s:example.org") }
 }

@@ -2,7 +2,6 @@ package import Foundation
 
 /// The measures of a conversation's header in the Unreads view.
 nonisolated package enum UnreadGroupMetrics {
-    /// The header's height.
     package static let headerHeight: CGFloat = 32
     /// The space from each side of the list.
     package static let inset: CGFloat = 12

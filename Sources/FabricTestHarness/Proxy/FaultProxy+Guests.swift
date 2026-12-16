@@ -99,7 +99,6 @@ package enum GuestOldToken: Sendable, Equatable {
     }
 }
 
-/// The proxy's guest state.
 package struct ProxyGuestState: Sendable, Equatable {
     /// Requests refused by `guest_strict`.
     package let forbidden: Int

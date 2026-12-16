@@ -152,7 +152,6 @@ struct AttributionUnit: Sendable {
     /// When the bundle arrived.
     static let arrived = ServerInstant(milliseconds: 1_800_000_000_000)
 
-    /// The store.
     let store: CoreUnitStore
     /// The bundle's room.
     let room: RoomId

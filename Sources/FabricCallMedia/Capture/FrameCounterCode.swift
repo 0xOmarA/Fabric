@@ -45,7 +45,6 @@ package enum FrameCounterCode {
         return .counter(counter)
     }
 
-    /// The band of row `y` in a frame of `height` rows.
     static func band(ofRow y: Int, height: Int) -> Int {
         guard height > 0 else {
             return bands - 1

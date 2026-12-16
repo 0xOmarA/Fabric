@@ -160,7 +160,6 @@ extension ServedProcessRig where Server == OwnedRigServer {
 
 /// How many rooms of one kind a backlog covers and how many messages each gets.
 struct BacklogShare: Sendable {
-    /// Rooms.
     let rooms: Int
     /// Messages per room.
     let perRoom: Int
@@ -227,11 +226,9 @@ enum LargeAccountPeer {
 
 /// One message of the small rooms' backlog.
 struct SmallRoomSend: Sendable {
-    /// The room.
     let room: RoomId
     /// The member who sends it.
     let sender: TestAccount
-    /// Its body.
     let body: String
 }
 
@@ -325,7 +322,6 @@ struct SyncTimeline: Sendable {
 struct CatchUpTraffic: Sendable {
     /// `/sync` requests sighted after the wake.
     let requests: Int
-    /// Their response bytes.
     let responseBytes: Int
     /// The summed time between each request's first sighting and its last byte.
     let serverWait: Duration
@@ -369,7 +365,6 @@ enum WakeToLiveReport {
     /// The p95 target of the messages, in nanoseconds.
     static let messageTarget = FigureTarget(.p95, limit: 30_000_000_000)
 
-    /// Records `run`.
     static func record(_ run: WakeToLiveRun) throws {
         if !run.latencies.isEmpty {
             try ReportRun.record(try ReportFigure(scenario: "system.wakeToLiveLargeAccount.messages", durations: run.latencies, target: messageTarget))

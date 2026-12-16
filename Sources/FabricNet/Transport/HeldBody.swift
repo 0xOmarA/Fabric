@@ -33,7 +33,6 @@ enum HeldBody {
     /// Nothing held, before the head arrived and after the bytes moved on.
     static let empty = HeldBody.chunks([], byteCount: 0)
 
-    /// The bytes held.
     var byteCount: Int {
         switch self {
         case .reserved(let bytes): bytes.count

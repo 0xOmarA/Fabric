@@ -8,7 +8,6 @@ import FabricStore
 /// A user's cross-signing identity made in the test, with objects signed as the spec requires (the self-signing
 /// and user-signing keys signed by the master key over canonical JSON).
 struct TestIdentity: Sendable {
-    /// The user.
     let user: UserId
     /// The master key.
     let master: Ed25519PrivateKey

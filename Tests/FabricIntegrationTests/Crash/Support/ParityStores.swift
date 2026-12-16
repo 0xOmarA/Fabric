@@ -120,9 +120,7 @@ enum ParityStore: String, Sendable, CaseIterable {
 
 /// One column of one table.
 struct ParityColumn: Sendable, Hashable {
-    /// The table.
     let table: String
-    /// The column.
     let column: String
 }
 
@@ -198,7 +196,6 @@ enum ParityRegistration {
 
 /// The sealing key of the inbox, the same in every process of a test.
 final class ParityKeys: SealingKeyProvider {
-    /// The key.
     private let key: SealingKey
 
     /// The fixed key: 32 bytes of 0x42.
@@ -206,7 +203,6 @@ final class ParityKeys: SealingKeyProvider {
         key = try SealingKey(SecretBytes(Array(repeating: 0x42, count: 32)))
     }
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
     }

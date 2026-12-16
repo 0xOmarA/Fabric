@@ -11,12 +11,10 @@ package import FabricWork
 /// `{"stage": "retiring", "reason": name}`.
 /// The frozen stage keeps the patch it was merged from, so `verify` checks the effect of exactly that patch.
 package struct ConfirmIdentityPayload: IntentPayload {
-    /// The edit's stage.
     package let stage: MarkerEditStage
     /// The merge rounds already spent on copies another writer overwrote between our read and our write.
     package let rounds: MarkerEditRounds
 
-    /// A payload from its parts.
     package init(stage: MarkerEditStage, rounds: MarkerEditRounds) {
         self.stage = stage
         self.rounds = rounds

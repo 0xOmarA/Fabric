@@ -4,7 +4,6 @@ internal import FabricSync
 /// One `notify_summary` row: a room's summary generation counter and its current generation's tally, never
 /// pruned (PN 1.7.1).
 struct SummaryRow: Sendable, Equatable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The current generation (in the identifier `s.<room>.<generation>`).
     let generation: Int64
@@ -27,7 +26,6 @@ struct SummaryRow: Sendable, Equatable, SQLRowDecodable {
         state = try row.code(SummaryState.self, 5)
     }
 
-    /// A row from its parts.
     init(room: RoomNid, generation: Int64, counted: Int64, highlights: Int64, more: MoreMessages, state: SummaryState) {
         self.room = room
         self.generation = generation
@@ -130,7 +128,6 @@ enum EpisodeSQL {
 
 /// One `notify_episode` row (PN 1.7.5).
 struct EpisodeRow: Sendable, Equatable, SQLRowDecodable {
-    /// The episode.
     let id: Int64
     /// The request's `SyncPositionDigest` bytes.
     let digest: [UInt8]
@@ -154,17 +151,13 @@ struct EpisodeRow: Sendable, Equatable, SQLRowDecodable {
 /// Reads one episode, or the applying ones.
 /// Once per final segment.
 enum EpisodeByIdQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By ID.
     case byId
     /// Every episode whose response is applying, except the given one (stranded episodes, PN 1.7.5).
     case applyingExcept
 
-    /// The episode ID.
     typealias Bindings = Int64
-    /// The row.
     typealias Row = EpisodeRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .byId: "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode WHERE episode_id = ?1"
@@ -178,7 +171,6 @@ enum EpisodeByIdQuery: StoreQuery, NotifyStatement, HotStatement {
 struct GapWorkRow: Sendable, Equatable, SQLRowDecodable {
     /// The intent's ID, the row's key.
     let intent: IntentID
-    /// The room.
     let room: RoomNid
     /// The gap as it stands now.
     let gap: GapID
@@ -205,7 +197,6 @@ struct GapWorkRow: Sendable, Equatable, SQLRowDecodable {
         episode = try row.optionalInt64(7)
     }
 
-    /// A row from its parts.
     init(
         intent: IntentID, room: RoomNid, gap: GapID, gapKey: [UInt8], priority: GapPriority, originCommit: Int64, pagesDone: Int64, episode: Int64?
     ) {
@@ -245,7 +236,6 @@ enum ScheduledGaps: StoreQuery, NotifyStatement, HotStatement {
 /// Writes gap work.
 /// Runs per gap change.
 enum GapWorkWrite: NotifyStatement, HotStatement {
-    /// Inserts a row.
     case insert
     /// Replaces a row's mutable columns (gap, key, priority, pages, episode) by intent.
     case update
@@ -253,7 +243,6 @@ enum GapWorkWrite: NotifyStatement, HotStatement {
     /// Intent, room, gap, key, priority, origin commit, pages, episode.
     typealias Bindings = Parameters<[UInt8], RoomNid, GapID, [UInt8], GapPriority, Int64, Int64, Int64?>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:

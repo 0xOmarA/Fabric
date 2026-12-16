@@ -26,16 +26,13 @@ package enum GrantSetReading: Sendable, Hashable {
     case registryUnreadable
     /// The anchor does not authenticate the rows: every grant is refused ("Approvals need review").
     case anchorUnverified(AnchorProblem)
-    /// The verified grants.
     case verified(VerifiedGrantSet)
 }
 
 /// A grant row whose body did not open (agent access 4.3): ignored, logged as a fault, and shown in Settings as
 /// "Approval damaged. Approve again."
 package struct DamagedGrant: Sendable, Hashable {
-    /// The client the row names.
     package let client: ClientKey
-    /// The account the row names.
     package let account: AccountKey
 
     /// A damaged row of `client` on `account`.
@@ -58,7 +55,6 @@ package struct VerifiedGrantSet: Sendable, Hashable {
     /// Accounts whose sealing key cannot be read now: their grants are not in effect until it can.
     package let keyUnavailable: Set<AccountKey>
 
-    /// The verified grant of `client` on `account`.
     package func grant(of client: ClientKey, on account: AccountKey) -> VerifiedGrant? {
         grants[client]?.first { $0.account == account }
     }

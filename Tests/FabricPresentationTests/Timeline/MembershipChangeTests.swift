@@ -14,7 +14,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct MembershipChangeTests {
-    /// The room.
     nonisolated static let room = try! RoomId("!members:example.org")
     /// The room holding the second half of the table's cells, so each room's window holds all of its cells.
     nonisolated static let secondRoom = try! RoomId("!members2:example.org")
@@ -167,12 +166,10 @@ struct MembershipCell: Sendable {
     let index: Int
     /// The previous membership, `nil` when `prev_content` is absent.
     let from: String?
-    /// The new membership.
     let to: String
     /// Whether the member sent the event.
     let bySubject: Bool
 
-    /// The event's ID.
     var id: String {
         "$cell\(index)"
     }

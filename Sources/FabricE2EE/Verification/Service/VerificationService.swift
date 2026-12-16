@@ -36,7 +36,6 @@ package struct VerificationService: Sendable {
     /// A request this far in the future or more is ignored (S9).
     static let maximumRequestLead = Duration.seconds(300)
 
-    /// This device.
     let device: OwnDevice
     /// Creates the effects' intents.
     let creator: IntentCreator

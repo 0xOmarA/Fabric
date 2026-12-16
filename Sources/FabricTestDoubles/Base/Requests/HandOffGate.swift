@@ -68,7 +68,6 @@ package final class HandOffGate: Sendable {
     }
 }
 
-/// What a `HandOffGate` holds.
 private struct HandOffGateState {
     /// Open until closed.
     var holding: String?
@@ -78,7 +77,6 @@ private struct HandOffGateState {
 
 /// A request a gate holds, with the wire it goes on to.
 private struct GatedRequest: Sendable {
-    /// The request.
     let request: TransportRequest
     /// FabricNet's exchange, which hears the reply.
     let observer: any TransportObserver
@@ -90,7 +88,6 @@ private struct GatedRequest: Sendable {
 
 /// A process's transport through a `HandOffGate`.
 private struct GatedTransport: HTTPTransport {
-    /// The gate.
     let gate: HandOffGate
     /// The wire behind it.
     let wire: any HTTPTransport
@@ -136,7 +133,6 @@ private final class GatedHandle: TransportHandle {
     }
 }
 
-/// A gated handle's state.
 private struct GatedHandleState {
     /// The wire's handle, once the request went on.
     var inner: (any TransportHandle)?

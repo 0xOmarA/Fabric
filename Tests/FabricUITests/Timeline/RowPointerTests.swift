@@ -19,12 +19,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RowPointerTests {
-    /// The room.
     static let room = try! RoomId("!pointer:example.org")
     /// The first message's time: Tuesday, November 14, 2023, 08:20:00 UTC.
     static let base: Int64 = 1_699_950_000_000
 
-    /// The row of `event`.
     static func row(_ event: String) -> TimelineRowID {
         .item(.event(try! EventId(event)))
     }

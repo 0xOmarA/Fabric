@@ -78,9 +78,7 @@ private struct NoReaders: AccountReaders {
 
 /// One room with one notified message, in an account whose receipt choice is `choice`.
 private struct OneRoom: DestinationResolving {
-    /// The account.
     let account: AccountKey
-    /// The room.
     let room: RoomId
     /// The room's interned identifier.
     let roomNid: RoomNid

@@ -13,7 +13,6 @@ import Testing
 /// unencrypted still gets its plaintext.
 @Suite(.scratchDirectory)
 struct ClearSendGuardTests {
-    /// The room the tests send into.
     static let room = try! RoomId("!guarded:example.org")
 
     /// A room seen encrypted: the frozen plaintext is refused and nothing is sent; the recording goes back to the

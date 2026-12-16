@@ -72,16 +72,11 @@ struct MathsStyle: Hashable, Sendable {
 
 /// The four style sizes.
 enum MathsStyleLevel: Hashable, Sendable {
-    /// Display style.
     case display
-    /// Text style.
     case text
-    /// Script style.
     case script
-    /// Script-script style.
     case scriptScript
 
-    /// The level of a script set in this level.
     var scriptLevel: MathsStyleLevel {
         switch self {
         case .display, .text: .script

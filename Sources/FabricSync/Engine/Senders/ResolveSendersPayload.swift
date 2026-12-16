@@ -5,12 +5,10 @@ package import FabricWork
 
 /// The persisted state of one `sync.resolveSenders` intent: the room and where the resolution stands.
 package struct ResolveSendersPayload: IntentPayload {
-    /// The room.
     package let room: RoomId
     /// Where the resolution stands.
     package let progress: SenderProgress
 
-    /// A payload from its parts.
     package init(room: RoomId, progress: SenderProgress) {
         self.room = room
         self.progress = progress
@@ -76,7 +74,6 @@ package struct MemberFetchPlan: Sendable, Hashable, JSONCodable {
     /// The room's epochs the apply requires unchanged.
     package let capture: MemberCapture
 
-    /// A plan from its parts.
     package init(at: SyncToken?, issuedAt: CommitSeq, capture: MemberCapture) {
         self.at = at
         self.issuedAt = issuedAt
@@ -128,12 +125,10 @@ package struct MemberFetchPlan: Sendable, Hashable, JSONCodable {
 
 /// One sender read.
 package struct SenderFetchPlan: Sendable, Hashable, JSONCodable {
-    /// The sender.
     package let user: UserId
     /// The commit at which the read was planned.
     package let issuedAt: CommitSeq
 
-    /// A plan from its parts.
     package init(user: UserId, issuedAt: CommitSeq) {
         self.user = user
         self.issuedAt = issuedAt
@@ -234,7 +229,6 @@ private let memberReadFenceQuery: some StoreQuery<RoomNid, MemberReadFence> = Sy
     "SELECT room_epoch, live_gap_seq, member_coverage, member_coverage_commit FROM room_meta WHERE room_nid = ?1"
 )
 
-/// Reads a room's capture.
 private let memberCaptureQuery: some StoreQuery<RoomNid, MemberCapture> = SyncModule.query(
     "SELECT room_epoch, live_gap_seq FROM room_meta WHERE room_nid = ?1"
 )

@@ -14,9 +14,7 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ThreadStretchTests {
-    /// The room.
     static let room = try! RoomId("!threadstretch:example.org")
-    /// The thread's root.
     static let root = "$root-threadstretch"
 
     /// A thread of 150 replies followed by 450 thread events that draw nothing (an unknown state-like event the

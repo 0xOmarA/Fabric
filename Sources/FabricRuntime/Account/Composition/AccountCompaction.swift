@@ -58,15 +58,12 @@ package struct AccountCompaction: CompactionServices {
 
 /// Deletes the call rows of a forgotten room's event.
 enum CallEventDelete: VoIPStatement, CaseIterable {
-    /// Its call event row.
     case callEvent
     /// The call it invited to.
     case call
 
-    /// The event.
     typealias Bindings = EventNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .callEvent: "DELETE FROM call_event WHERE event_nid = ?1"

@@ -10,7 +10,6 @@ nonisolated package enum SearchChipRole: Sendable, Hashable {
     case from
     /// In: a popover of conversations.
     case `in`
-    /// A quick toggle.
     case toggle(SearchQuickToggle)
     /// More: a menu of the other filters.
     case more
@@ -32,11 +31,8 @@ package final class SearchFilterChip: NSButton, PointerHoverable {
         needsDisplay = true
     }
 
-    /// What the chip is.
     package let role: SearchChipRole
-    /// Its symbol.
     package private(set) var symbol: SymbolName
-    /// Its words.
     package private(set) var words: String
     /// Whether it is chosen (filled).
     package private(set) var chosen: Bool

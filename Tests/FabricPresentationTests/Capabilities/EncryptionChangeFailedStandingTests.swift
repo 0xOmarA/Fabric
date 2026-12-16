@@ -73,13 +73,11 @@ struct EncryptionChangeFailedStandingTests {
 private enum FailedIntentFixture: WorkStatement {
     /// Marks the intent failed.
     case fail
-    /// Deletes it.
     case delete
 
     /// The terminal reason's text and the intent, or the intent.
     typealias Bindings = Parameters<String, [UInt8]>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .fail: "UPDATE intent SET state = 5, terminal_reason = ?1 WHERE intent_id = ?2"

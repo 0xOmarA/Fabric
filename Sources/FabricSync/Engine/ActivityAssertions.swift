@@ -55,6 +55,5 @@ package struct NoActivityAssertions: ActivityAssertions {
 
 /// The assertion `NoActivityAssertions` begins.
 private struct NothingHeld: HeldActivity {
-    /// Nothing to end.
     func end() {}
 }

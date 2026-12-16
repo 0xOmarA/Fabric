@@ -539,9 +539,7 @@ extension FakeServerModelInteropTests {
 
 /// One invitee of `inviteTimeFacts`: what its fact is called, its account and the position its `/sync` reads from.
 struct InviteeCase {
-    /// The fact's label.
     let label: String
-    /// The invitee.
     let account: RuleAccount
     /// The `next_batch` of the invitee's sync before the invite.
     let since: String

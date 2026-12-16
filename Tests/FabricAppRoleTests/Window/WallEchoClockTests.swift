@@ -130,7 +130,6 @@ struct EchoClockCompositionTests {
 
 /// A wall clock a test sets.
 private final class SettableWall: EchoClock {
-    /// The instant it reads.
     private let instant: Mutex<ServerInstant>
 
     /// A clock reading `instant`.
@@ -143,7 +142,6 @@ private final class SettableWall: EchoClock {
         self.instant.withLock { $0 = instant }
     }
 
-    /// The instant.
     nonisolated func now() -> ServerInstant {
         instant.withLock { $0 }
     }
@@ -159,7 +157,6 @@ private final class MovingInstantClock: InstantClock {
     /// The instant it reads: a manual clock's, never the real one.
     private let instant = Mutex(ManualTimeSource().timeSource.continuousNow)
 
-    /// The instant.
     func now() -> ContinuousClock.Instant {
         instant.withLock { $0 }
     }

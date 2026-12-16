@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite
 struct OwnMentionComposerTests {
-    /// The room.
     static let room = try! RoomId("!mentions:example.org")
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -29,7 +28,6 @@ struct OwnMentionComposerTests {
         return RichDocument(blocks: [.paragraph(pills + [.text("hello")])])
     }
 
-    /// The account's composer of `timeline` in `mode`.
     static func composer(_ timeline: ThreadSelection, mode: ComposerMode, sender: RecordingSender) -> ComposerModel {
         let composer = ComposerModel(room: room, own: me, timeline: timeline, sender: sender, fallback: RootThreadFallback())
         composer.setMode(mode)

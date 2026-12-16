@@ -41,7 +41,6 @@ struct UnreadMentionJumpTests {
         /// A table of `count` rows.
         init(_ count: Int) { self.count = count }
 
-        /// The rows.
         func numberOfRows(in tableView: NSTableView) -> Int { count }
     }
 }

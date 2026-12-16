@@ -8,10 +8,6 @@ internal import FabricStrings
 ///
 /// A rotor searches the window's rows from the current item in the requested direction and returns the matching
 /// row's view, created if it is not loaded yet; the table scrolls it into view.
-///
-/// ```swift
-/// table.setAccessibilityCustomRotors(rotors.rotors)
-/// ```
 package final class TimelineRotors: NSObject, NSAccessibilityCustomRotorItemSearchDelegate {
     /// The timeline searched.
     private weak var timeline: TimelineViewController?
@@ -20,7 +16,6 @@ package final class TimelineRotors: NSObject, NSAccessibilityCustomRotorItemSear
     /// What each rotor finds.
     private var kinds: [ObjectIdentifier: RotorKind] = [:]
 
-    /// The rotors of `timeline`.
     package init(timeline: TimelineViewController) {
         self.timeline = timeline
         super.init()
@@ -69,7 +64,6 @@ nonisolated private enum RotorKind: CaseIterable {
     /// Messages after the read marker.
     case unread
 
-    /// The rotor's name.
     var label: String {
         switch self {
         case .links: L10n.rotorLinks()

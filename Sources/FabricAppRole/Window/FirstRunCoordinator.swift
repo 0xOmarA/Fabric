@@ -26,7 +26,6 @@ internal import os
 /// ```
 @MainActor
 package final class FirstRunCoordinator: FirstRunHandling {
-    /// The window that shows the pages.
     private weak var window: MainWindowController?
     /// The account just signed in.
     private let session: AccountSession
@@ -43,13 +42,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
     /// The account's security action model, shared with Settings in the app.
     private var actions: SecurityActionModel { actionModel ?? session.settings.securityActions }
 
-    /// The account the pages are for.
     package var account: AccountKey {
         session.surface.key
     }
     /// The pages, once shown.
     package private(set) var controller: FirstRunController?
-    /// The sheet window that holds the pages.
     private var sheet: NSWindow?
     /// The sheet the pages show in, while they show (tests: it and the pages are let go once first run ends, with any
     /// text field's undo stack and accessibility value in them).
@@ -70,7 +67,6 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private var securityRetryRead: Int?
     /// Whether a skeleton without security documents already prompted a fresh local read.
     private var recheckedAfterFirstSync = false
-    /// Whether first run ended.
     package private(set) var ended = false
     /// The next turn's re-read.
     private let tasks = ModelTasks()

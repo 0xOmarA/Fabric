@@ -18,7 +18,6 @@ import Testing
     /// The continuous clock at the act.
     static let up: Duration = .seconds(5_000)
 
-    /// The act's mark.
     static let mark = IntentBoundMark.act(at: BoundReading(machine: BoundMachineTime(boot: boot, sinceBoot: up), wall: act))
 
     /// A reading in the act's boot `elapsed` on the continuous clock after the act, the wall clock set `shift` from where

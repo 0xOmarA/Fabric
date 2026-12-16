@@ -4,10 +4,6 @@ package import FabricRichText
 /// The web links of a message as the preview policy reads them (ES 1.5.8): every link of the shown document in reading
 /// order, each marked as prose or as hidden from previews. A link inside inline code or a code block is code, and so is
 /// a link inside a spoiler: previewing it would show what the sender hid.
-///
-/// ```swift
-/// let links = MessageLinks.links(in: message.document)
-/// ```
 nonisolated package enum MessageLinks {
     /// The links of `document`, in reading order.
     package static func links(in document: RichDocument) -> [MessageLink] {

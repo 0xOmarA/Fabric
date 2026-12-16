@@ -19,7 +19,6 @@ enum VoiceOverSweep {
         return content
     }
 
-    /// The audit of `window`.
     static func report(of window: NSWindow?) -> AccessibilityAuditReport {
         AccessibilityAudit.audit(window.flatMap(root(of:)))
     }

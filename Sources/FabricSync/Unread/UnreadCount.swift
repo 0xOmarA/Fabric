@@ -29,10 +29,8 @@ package enum UnreadCount: Sendable, Equatable {
 
 /// Why a count is a lower bound; several causes may hold at once (DC 11.3).
 package struct UnreadUncertainty: Sendable, Equatable {
-    /// The causes.
     package let causes: Set<UnreadUncertaintyCause>
 
-    /// An uncertainty of the given causes.
     package init(causes: Set<UnreadUncertaintyCause>) {
         self.causes = causes
     }
@@ -102,7 +100,6 @@ package enum TimelineScope: Sendable, Hashable, Comparable {
 
 /// The counts of one room as presentation and PN read them.
 package struct RoomUnreadCounts: Sendable, Equatable {
-    /// The room total.
     package let total: ScopeCounts
     /// The main timeline.
     package let main: ScopeCounts

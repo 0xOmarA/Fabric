@@ -118,7 +118,6 @@ extension CommitWait {
 private enum CommitWaitPass<Value: Sendable, ReadFailure: Error>: Sendable {
     /// A read after a commit found the value.
     case found(Value)
-    /// A read failed.
     case failed(ReadFailure)
     /// The feed's wakeups ended.
     case feedEnded

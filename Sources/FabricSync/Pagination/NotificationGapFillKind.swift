@@ -25,10 +25,6 @@ package import FabricWork
 /// boundary succeeds it too. A page that moved nothing waits out the retry policy's backoff before the next,
 /// and transient failures retry under `mustSucceed`. DC keeps no page count: the `deep` priority after two
 /// pages is PN's (PN 1.7.7).
-///
-/// ```swift
-/// try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: notifyWork, throttle: throttle))
-/// ```
 package struct NotificationGapFillKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.notificationGapFill`.
     package static var id: IntentKindID { IntentKindID("sync.notificationGapFill") }
@@ -188,17 +184,14 @@ package struct NotificationGapFillKind: IndependentIntentKind, ReplayableIntentK
 package struct NotificationGapFillPayload: IntentPayload {
     /// The intent's own ID.
     package let intent: IntentID
-    /// The room.
     package let room: RoomId
     /// The tokens used for the last gap.
     package let history: PageHistory
 
-    /// A new fill of `room`.
     package init(intent: IntentID, room: RoomId) {
         self.init(intent: intent, room: room, history: .none)
     }
 
-    /// A payload from its parts.
     init(intent: IntentID, room: RoomId, history: PageHistory) {
         self.intent = intent
         self.room = room
@@ -231,10 +224,8 @@ package struct PageHistory: Sendable, Hashable, JSONCodable {
 
     /// The gap the tokens belong to; absent before the first page.
     let gap: GapID?
-    /// The tokens.
     let used: [PaginationToken]
 
-    /// A history from its parts.
     private init(gap: GapID?, used: [PaginationToken]) {
         self.gap = gap
         self.used = used
@@ -291,7 +282,6 @@ package enum GapFillResponse: Sendable, Equatable {
 package enum GapFillProgress: Sendable, Equatable {
     /// The gap closed or reached a boundary.
     case closed
-    /// The gap is `unavailable`.
     case unavailable
     /// More pages follow, with this history.
     case continuing(PageHistory)

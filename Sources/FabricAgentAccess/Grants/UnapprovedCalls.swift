@@ -49,7 +49,6 @@ package actor UnapprovedCalls {
     private let time: TimeSource
     /// Where requests are recorded.
     private let sink: any AccessRequestSink
-    /// The shared bucket.
     private var shared: Bucket
     /// The per-connection buckets.
     private var connections: [Int: Bucket] = [:]
@@ -184,7 +183,6 @@ package struct RememberedCounts: Sendable, Hashable {
     /// Clients with refusal counts.
     package let refusingClients: Int
 
-    /// Counts.
     package init(clients: Int, connections: Int, refusingClients: Int) {
         self.clients = clients
         self.connections = connections
@@ -202,9 +200,7 @@ private struct PendingRefusals {
 
 /// What a refusal is counted under: the tool and the code.
 private struct RefusalKey: Hashable, Comparable {
-    /// The tool.
     let tool: ToolName
-    /// The code.
     let code: String
 
     /// By tool, then code, so a write lists its counts in one order.
@@ -215,7 +211,6 @@ private struct RefusalKey: Hashable, Comparable {
 
 /// A request this process recorded.
 private struct RecordedRequest {
-    /// Its code.
     let code: RequestCode
     /// When its row was last written, on the injected clock.
     var writtenAt: ContinuousClock.Instant
@@ -252,7 +247,6 @@ private struct Bucket {
 /// the request keys of the accounts registered now, and the fields this process measured, kept in memory so an added
 /// account signs only those (and rows that already verify, `AccessRequestReader.resigned`).
 package actor AgentStoreRequests {
-    /// The store.
     private let store: AgentStatusStore
     /// The registered accounts' keys.
     private let accounts: @Sendable () async -> [AccessKeyring]

@@ -114,7 +114,6 @@ struct WithheldShareRecordIntegrationTests {
 
 /// One device in the record, by ID, with the code its notice carried.
 struct RecordedRefusal: Equatable, Sendable {
-    /// The device.
     let device: String
     /// The withheld code.
     let code: String

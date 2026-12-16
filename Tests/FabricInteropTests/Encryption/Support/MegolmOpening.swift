@@ -6,7 +6,6 @@ import Foundation
 /// inbound copy, and each ciphertext is decrypted by vodozemac's `InboundGroupSession`, so a payload Fabric
 /// built is read back by an independent implementation.
 struct MegolmOpening: Sendable {
-    /// The oracle.
     let oracle: Vodozemac
     /// vodozemac's inbound session handle.
     let inbound: Int64

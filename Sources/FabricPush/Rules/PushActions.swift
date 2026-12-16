@@ -9,9 +9,7 @@ package import FabricProtocol
 package struct PushActions: Sendable, Equatable {
     /// Whether the rule notifies.
     package let notify: NotifyAction
-    /// The `sound` tweak.
     package let sound: SoundTweak
-    /// The `highlight` tweak.
     package let highlight: HighlightTweak
     /// Other tweaks by name with their `value` verbatim; a tweak set without `value` is stored as `null`.
     package let otherTweaks: JSONObject
@@ -41,7 +39,6 @@ package enum NotifyAction: Sendable, Equatable {
     case silent
 }
 
-/// The `sound` tweak.
 package enum SoundTweak: Sendable, Equatable {
     /// Absent.
     case none
@@ -64,7 +61,6 @@ package enum SoundTweak: Sendable, Equatable {
 
 /// The `highlight` tweak: absent means plain, present without a value means highlight (spec "Actions").
 package enum HighlightTweak: Sendable, Equatable {
-    /// Highlight.
     case highlight
     /// No highlight.
     case plain

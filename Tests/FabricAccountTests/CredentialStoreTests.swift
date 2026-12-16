@@ -272,7 +272,6 @@ final class CountingRefresher: CredentialRefreshing {
 
 /// A non-owner's refresh requester that counts its requests.
 final class CountingRequests: RefreshRequesting {
-    /// The requests.
     private let count = Mutex(0)
 
     /// No requests yet.
@@ -281,7 +280,6 @@ final class CountingRequests: RefreshRequesting {
     /// The requests so far.
     var calls: Int { count.withLock { $0 } }
 
-    /// Counts the request.
     func requestRefresh(for account: AccountKey) async {
         count.withLock { $0 += 1 }
     }

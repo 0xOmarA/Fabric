@@ -27,7 +27,6 @@ struct StoredRecordRow: SQLRowDecodable, Sendable {
 
 /// One stored record whole, for rewriting its tokens (a kinds change, a new analysis).
 struct FullRecordRow: SQLRowDecodable, Sendable {
-    /// The record.
     let record: SearchRecord
 
     /// Decodes `doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text`.
@@ -124,10 +123,8 @@ enum FullRecordQuery: StoreQuery, SearchFileStatement, HotStatement {
 
     /// The event, or `(analysis, key, limit)`.
     typealias Bindings = FullRecordBindings
-    /// The record.
     typealias Row = FullRecordRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .byEvent:
@@ -166,11 +163,9 @@ enum FullRecordBindings: SQLBindable {
 /// The search record's writes.
 /// Once per written message.
 enum RecordWrite: SearchFileStatement, HotStatement {
-    /// A new record.
     case insert
     /// A record's content replaced under its key (an edit, a late decryption).
     case replace
-    /// A record's kinds.
     case kinds
     /// A record's analysis revision.
     case analysis
@@ -178,7 +173,6 @@ enum RecordWrite: SearchFileStatement, HotStatement {
     /// Every write's bindings.
     typealias Bindings = RecordWriteBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:
@@ -243,7 +237,6 @@ enum RecordWriteBindings: SQLBindable {
     }
 }
 
-/// Deletes of records.
 enum RecordDelete: SearchFileStatement {
     /// One record by key.
     case byKey
@@ -253,7 +246,6 @@ enum RecordDelete: SearchFileStatement {
     /// The key, or none.
     typealias Bindings = RecordDeleteBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .byKey: "DELETE FROM search_record WHERE doc_id = ?"
@@ -262,7 +254,6 @@ enum RecordDelete: SearchFileStatement {
     }
 }
 
-/// The bindings of `RecordDelete`.
 enum RecordDeleteBindings: SQLBindable {
     /// One key.
     case key(SearchDocKey)
@@ -292,7 +283,6 @@ enum RecordKeyQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// A key or a flag.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .taken:
@@ -315,7 +305,6 @@ enum RecordKeyBindings: SQLBindable {
     /// A millisecond's first and last keys.
     case range(SearchDocKey, SearchDocKey)
 
-    /// Binds the case's values.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         switch self {
         case .key(let key):
@@ -337,10 +326,8 @@ enum TextIndexWrite: SearchFileStatement, HotStatement {
     /// Every row (sign-out).
     case deleteAll
 
-    /// The bindings.
     typealias Bindings = TextIndexBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert: "INSERT INTO search_text (rowid, t, f) VALUES (?, ?, ?)"
@@ -350,16 +337,13 @@ enum TextIndexWrite: SearchFileStatement, HotStatement {
     }
 }
 
-/// The bindings of `TextIndexWrite`.
 enum TextIndexBindings: SQLBindable {
     /// A row's key and its two columns as the tokenizer reads them.
     case row(SearchDocKey, text: String, fields: String)
-    /// A key.
     case key(SearchDocKey)
     /// No parameters.
     case none
 
-    /// Binds the case's values.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         switch self {
         case .row(let key, let text, let fields):
@@ -384,7 +368,6 @@ enum SearchMetaStatement: SearchFileStatement {
     /// The key and value, or none.
     typealias Bindings = SearchMetaBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .set: "INSERT INTO search_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
@@ -419,11 +402,9 @@ enum SearchMetaBindings: SQLBindable {
 
 /// The use tables (R7, R8, R12).
 enum UseWrite: SearchFileStatement {
-    /// A conversation's openings.
     case conversationOpenings
     /// A conversation's last send.
     case conversationSent
-    /// A person's openings.
     case personOpenings
     /// A person's last reply.
     case personReplied
@@ -434,10 +415,8 @@ enum UseWrite: SearchFileStatement {
     /// Every recent search (sign-out).
     case clearRecentSearches
 
-    /// The bindings.
     typealias Bindings = UseBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .conversationOpenings:
@@ -468,7 +447,6 @@ enum UseWrite: SearchFileStatement {
     }
 }
 
-/// The bindings of `UseWrite`.
 enum UseBindings: SQLBindable {
     /// A conversation and a blob or a time.
     case conversation(RoomId, UseValue)
@@ -533,9 +511,7 @@ struct ConversationOpeningsRow: SQLRowDecodable, Sendable {
 /// Reads one item's openings.
 /// Once per opening.
 enum OpeningsQuery: StoreQuery, SearchFileStatement, HotStatement {
-    /// A conversation's.
     case conversation
-    /// A person's.
     case person
 
     /// The identifier's text.
@@ -543,7 +519,6 @@ enum OpeningsQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// `OpeningTimes`' bytes.
     typealias Row = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .conversation: "SELECT openings FROM use_conversation WHERE room_id = ?"
@@ -562,10 +537,8 @@ enum MoveConversationWrite: SearchFileStatement {
     /// the same transaction just before), so the store mirrors it once that batch is checkpointed.
     case batch
 
-    /// The bindings.
     typealias Bindings = MoveRowBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .start:

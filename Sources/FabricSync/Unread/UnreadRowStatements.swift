@@ -61,10 +61,8 @@ enum UnreadRoomRowsDelete: SyncStatement, HotStatement {
     /// Every row: a room the user is not joined to has no counts (PN 1.11.1 "Excluded").
     case all
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .threads: "DELETE FROM room_unread WHERE room_nid = ?1 AND thread = 3"

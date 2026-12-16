@@ -269,7 +269,6 @@ extension RequestCoordinator: RequestSender {
 
 /// A 2xx answer with the trace of the exchange that produced it.
 struct SuccessAnswer: Sendable {
-    /// The answer.
     let response: TransportResponse
     /// The exchange's trace.
     let trace: RequestTrace

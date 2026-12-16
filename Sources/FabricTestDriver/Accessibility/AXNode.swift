@@ -10,7 +10,6 @@ internal import FabricTestChannel
 /// the command's deadline (`TreeWalk`), so an unresponsive application keeps a command past its deadline by at most the
 /// reads one element's search predicate makes, each bounded by that timeout.
 struct AXNode: TreeNode {
-    /// The element.
     let element: AXUIElement
 
     /// The application element of `pid`.
@@ -25,7 +24,6 @@ struct AXNode: TreeNode {
         }
     }
 
-    /// A string attribute.
     func string(_ attribute: String) -> String? {
         AccessibilityCalls.copyAttribute(attribute, of: element) as? String
     }
@@ -185,7 +183,6 @@ struct NamedAction: Equatable {
 /// Text comparison for interface labels: case-insensitive, with typographic apostrophes and non-breaking spaces folded,
 /// because macOS writes "Don’t Allow" with U+2019.
 enum TextMatch {
-    /// Whether `text` contains `fragment`.
     static func contains(_ text: String, _ fragment: String) -> Bool {
         fold(text).contains(fold(fragment))
     }

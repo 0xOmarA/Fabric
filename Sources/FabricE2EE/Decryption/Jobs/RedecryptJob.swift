@@ -13,10 +13,6 @@ internal import os
 /// in the chunk that decrypted it. A session's mark goes once no waiting event of it is left beyond the chunk,
 /// or when the chunk could read none of its waiting events back. Either owner drains it (`anyOwner`), so a key
 /// received by the agent is decrypted by the agent.
-///
-/// ```swift
-/// try jobs.register(RedecryptJob(decryption: ingest.decryption))
-/// ```
 package struct RedecryptJob: DeferredJob {
     /// `e2ee.redecrypt`.
     package static let name = JobName("e2ee.redecrypt")

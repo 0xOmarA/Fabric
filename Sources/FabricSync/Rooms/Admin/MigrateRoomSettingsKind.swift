@@ -24,10 +24,6 @@ package import FabricWork
 /// tags or push rules of its own and its direct chats are held: `copy` copies the predecessor's `direct_held` row to the
 /// successor with the same inviter, in its transaction, so the successor reads as direct and the upgrade publishes both
 /// rooms.
-///
-/// ```swift
-/// try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds)))
-/// ```
 package struct MigrateRoomSettingsKind: IndependentIntentKind {
     /// `sync.migrateRoomSettings`.
     package static let id = IntentKindID("sync.migrateRoomSettings")
@@ -198,10 +194,6 @@ package struct MigrateRoomSettingsAnswer: Sendable, Equatable {}
 /// instant (BB 3.7); a look is made once per `bound` of running time, after the wait, so a migration that never sees
 /// the join makes its `looks` looks and gives up at the next one, `(looks + 1) * bound` of the app running, and a
 /// restart does not restart the count.
-///
-/// ```swift
-/// let kind = MigrateRoomSettingsKind(context: context, documents: documents, wait: SuccessorWait(bound: .seconds(1), looks: 3))
-/// ```
 package struct SuccessorWait: Sendable, Hashable {
     /// Five minutes a look, 288 looks: a day of running time (and the five minutes before the look that gives up). A
     /// membership change wakes the wait at once, so the bound only paces the looks that find nothing.
@@ -239,7 +231,6 @@ package struct MigrateRoomSettingsPayload: IntentPayload {
     /// The wait's state.
     package let stage: MigrateRoomSettingsStage
 
-    /// A payload from its parts.
     package init(predecessor: RoomId, successor: RoomId, stage: MigrateRoomSettingsStage) {
         self.predecessor = predecessor
         self.successor = successor
@@ -289,10 +280,6 @@ package struct MigrateRoomSettingsPayload: IntentPayload {
 }
 
 /// Asks the migration of an upgraded room, as "join the new room" does after it queued the join.
-///
-/// ```swift
-/// let command = try Command(MigrateRoomSettingsCommand(predecessor: old, successor: new), lane: .independent, origin: .ui)
-/// ```
 package struct MigrateRoomSettingsCommand: CommandPayload {
     /// `sync.migrateRoomSettings`.
     package static let kind = CommandKindID("sync.migrateRoomSettings")
@@ -322,7 +309,6 @@ package struct MigrateRoomSettingsCommand: CommandPayload {
 
 /// Imports `MigrateRoomSettingsCommand`: one independent intent per room pair.
 struct MigrateRoomSettingsHandler: CommandHandler {
-    /// The payload.
     typealias Payload = MigrateRoomSettingsCommand
     /// Creates the intent; its registry holds `MigrateRoomSettingsKind`.
     let creator: IntentCreator

@@ -170,7 +170,6 @@ import Testing
 
 /// One inbound copy to deliver and the device that created it.
 struct PendingCopy: Sendable {
-    /// The inbound state.
     let state: MegolmInboundState
     /// The creating device.
     let creator: UnitCreator

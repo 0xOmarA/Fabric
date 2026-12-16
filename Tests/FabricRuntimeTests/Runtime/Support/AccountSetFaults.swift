@@ -86,7 +86,6 @@ final class AccountSetFaults: Sendable {
 private struct FaultedAccountSet: AccountSetSource {
     /// The real registry.
     let registry: AccountRegistry
-    /// The faults.
     let faults: AccountSetFaults
 
     /// The registry's accounts, or the armed failure.

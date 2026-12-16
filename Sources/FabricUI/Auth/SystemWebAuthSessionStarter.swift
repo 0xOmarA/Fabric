@@ -10,10 +10,6 @@ internal import Foundation
 /// sheet never redirects, so it still names the scheme and ends with `canceledLogin`. On a Mac whose default browser is
 /// not Safari the session opens in that browser, in the person's own profile, so no test starts one: test copies sign
 /// in through the loopback browser (`AppBrowser.loopback`).
-///
-/// ```swift
-/// let authenticator = SystemWebAuthenticator(starter: SystemWebAuthSessionStarter())
-/// ```
 package final class SystemWebAuthSessionStarter: NSObject, WebAuthSessionStarting, ASWebAuthenticationPresentationContextProviding {
     /// The session started last, kept alive until it ends.
     private var session: ASWebAuthenticationSession?

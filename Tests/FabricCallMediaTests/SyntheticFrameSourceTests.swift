@@ -8,7 +8,6 @@ import WebRTC
 /// Weaker oracle (ES 4.2): Fabric reads its own picture here; the aiortc call peer decodes it independently in
 /// the `calls` suite after a real codec round trip.
 @Suite struct SyntheticFrameSourceTests {
-    /// Frames drawn with several counters read back as those counters.
     @Test(arguments: [UInt16(0), 1, 300, 32_768, 65_535])
     func drawnFrameReadsBackAsItsCounter(counter: UInt16) throws {
         let buffer = try SyntheticFrameSource.pixelBuffer(counter: counter, size: .synthetic)

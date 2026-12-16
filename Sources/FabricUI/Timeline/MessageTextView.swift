@@ -49,7 +49,6 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
     private var regions: (text: PreparedText, revealed: Set<SpoilerID>, elements: [(InteractiveRegion, TextRegionElement)])?
     /// The selected text.
     private var selection = TextSelection.none
-    /// The spoilers revealed in this message.
     private var revealed: Set<SpoilerID> = []
     /// What the current mouse press started.
     private var press = PressState.idle
@@ -558,7 +557,6 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
         select(prepared.fullRange)
     }
 
-    /// Selects `range`.
     package func select(_ range: FabricTextLayout.TextRange) {
         selection = range.isEmpty ? .none : .range(range)
         needsDisplay = true
@@ -593,7 +591,6 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
         }
     }
 
-    /// Whether a spoiler is revealed.
     package func isRevealed(_ spoiler: SpoilerID) -> Bool {
         revealed.contains(spoiler)
     }
@@ -892,7 +889,6 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
     /// A press began a selection here: a selection that spanned messages ends.
     package var onSelectionBegan: (() -> Void)?
 
-    /// Clears the selection.
     package func clearSelection() {
         guard case .range = selection else {
             return
@@ -1237,7 +1233,6 @@ package final class DetailsBlockClick: NSObject {
     /// The text it was clicked in.
     package let text: MessageTextView
 
-    /// A click on `block` in `text`.
     init(block: DetailsID, text: MessageTextView) {
         self.block = block
         self.text = text
@@ -1266,7 +1261,6 @@ private enum InlineInterest {
 
 /// One distinct inline image of a text and the largest slot it fills, in points.
 private struct InlineImageSlot {
-    /// The image.
     let image: InlineImage
     /// The longer side of its largest slot.
     var side: Double
@@ -1276,7 +1270,6 @@ private struct InlineImageSlot {
 nonisolated private enum TextSelection {
     /// Nothing.
     case none
-    /// This range.
     case range(FabricTextLayout.TextRange)
 }
 

@@ -17,7 +17,6 @@ import Testing
 /// no polling, no deadline.
 @Suite(.scratchDirectory)
 struct MarkedUnreadSyncTests {
-    /// The room.
     static let room = "!flag:example.org"
     /// The account.
     static let me = LocalEngine.me.rawValue
@@ -143,7 +142,6 @@ struct MarkerCommandsOverEngine {
         return MarkerCommandsOverEngine(local: local, submitter: submitter, importer: importer)
     }
 
-    /// Submits a command and imports it.
     func submitAndImport<Payload: CommandPayload>(_ payload: Payload) async throws {
         _ = try await submitter.submit(try Command(payload, lane: .independent, origin: .ui))
         _ = try await importer.importPending()

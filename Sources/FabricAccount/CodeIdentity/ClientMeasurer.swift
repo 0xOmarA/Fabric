@@ -163,12 +163,10 @@ package struct ClientMeasurer: Sendable {
 /// A process instance: its pid and kernel start time, which together name one process (a pid is reused only after
 /// its process is gone, and the new one starts later).
 package struct ProcessID: Sendable, Hashable {
-    /// The pid.
     package let pid: Int32
     /// The start time.
     package let started: ProcessStart
 
-    /// A process instance.
     package init(pid: Int32, started: ProcessStart) {
         self.pid = pid
         self.started = started
@@ -196,14 +194,12 @@ package struct ProcessStart: Sendable, Hashable, Comparable {
 
 /// A process as the kernel reports it (`proc_pidinfo(PROC_PIDTBSDINFO)`).
 package struct ProcessRecord: Sendable, Hashable {
-    /// The pid.
     package let pid: Int32
     /// `pbi_ppid`.
     package let parent: Int32
     /// The start time.
     package let started: ProcessStart
 
-    /// A record.
     package init(pid: Int32, parent: Int32, started: ProcessStart) {
         self.pid = pid
         self.parent = parent
@@ -219,14 +215,11 @@ package struct CodeRecord: Sendable, Hashable {
     package let team: TeamIdentifier?
     /// The signing identifier, when signed.
     package let identifier: SigningIdentifier?
-    /// The code directory hash.
     package let cdhash: CodeDirectoryHash
     /// The main executable.
     package let executable: ExecutablePath
-    /// Whether the hardened runtime flag is set.
     package let hardenedRuntime: Bool
 
-    /// A record.
     package init(
         trust: CodeTrust, team: TeamIdentifier?, identifier: SigningIdentifier?, cdhash: CodeDirectoryHash,
         executable: ExecutablePath, hardenedRuntime: Bool
@@ -270,7 +263,6 @@ package enum CodeTrust: Sendable, Hashable {
 
 /// The kernel and Security's view of processes; `SystemProcessTable` in `ProcessCodeCalls.swift`, fakes in tests.
 package protocol ProcessTable: Sendable {
-    /// A process's record.
     func process(_ pid: Int32) throws(ProcessTableFault) -> ProcessRecord
     /// A running process's code, checked for validity.
     func code(_ pid: Int32) throws(ProcessTableFault) -> CodeRecord
@@ -294,7 +286,6 @@ package protocol BundleReader: Sendable {
 
 /// Reads bundles from the file system.
 package struct FileBundleReader: BundleReader {
-    /// A reader.
     package init() {}
 
     /// The bundle of an executable at `<Bundle>.app/Contents/MacOS/<name>`, with its `Info.plist` facts.
@@ -341,7 +332,6 @@ private struct InfoPlist: Decodable {
 
 /// The client a connection belongs to, or why none could be named.
 package enum ClientMeasurement: Sendable, Hashable {
-    /// A measured client.
     case measured(MeasuredClient)
     /// The client cannot be identified and cannot be approved (`client_unidentifiable`).
     case unidentifiable(MeasurementFailure)
@@ -349,9 +339,7 @@ package enum ClientMeasurement: Sendable, Hashable {
 
 /// A measured client (agent access 3.5).
 package struct MeasuredClient: Sendable, Hashable {
-    /// Its code.
     package let code: ClientCode
-    /// Its kind.
     package let kind: ClientHostKind
     /// The name Fabric shows.
     package let displayName: ClientDisplayName
@@ -368,7 +356,6 @@ package struct MeasuredClient: Sendable, Hashable {
     /// Whether the walk stepped over a shell or `login`.
     package let steppedOverShell: Bool
 
-    /// A measured client.
     package init(
         code: ClientCode, kind: ClientHostKind, displayName: ClientDisplayName, executable: ExecutablePath, bundlePath: String?,
         process: ProcessID, warnings: Set<MeasurementWarning>, steps: Int, steppedOverShell: Bool
@@ -384,7 +371,6 @@ package struct MeasuredClient: Sendable, Hashable {
         self.steppedOverShell = steppedOverShell
     }
 
-    /// The client key.
     package var key: ClientKey {
         code.key
     }

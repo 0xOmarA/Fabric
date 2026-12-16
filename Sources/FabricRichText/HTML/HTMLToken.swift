@@ -1,6 +1,5 @@
 /// One token.
 enum HTMLToken: Sendable, Hashable {
-    /// A start tag.
     case startTag(HTMLStartTag)
     /// An end tag with its lower-cased name.
     case endTag(String)
@@ -10,7 +9,6 @@ enum HTMLToken: Sendable, Hashable {
 
 /// A start tag with its lower-cased name and its attributes in source order.
 struct HTMLStartTag: Sendable, Hashable {
-    /// The tag name.
     let name: String
     /// The attributes, without duplicates.
     let attributes: [HTMLAttribute]

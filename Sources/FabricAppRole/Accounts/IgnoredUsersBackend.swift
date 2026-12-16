@@ -31,7 +31,6 @@ nonisolated package struct IgnoredUsersBackend: Sendable {
     private let ownUser: UserId
     /// The account's UI reader pool.
     private let readers: ReaderPool
-    /// The account's command submitter.
     private let commands: any CommandSubmitter
 
     /// Follows a confirmed invitation block through the server's response.

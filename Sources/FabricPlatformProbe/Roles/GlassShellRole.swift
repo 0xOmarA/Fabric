@@ -119,7 +119,6 @@ final class GlassShell: NSObject {
     private var dark = false
     /// The accessibility forms the `override` command applies to the shell alone.
     private var overrides = ShellOverrides()
-    /// The field state.
     let state: FieldState
     /// The root view.
     let field: FieldView
@@ -606,7 +605,6 @@ final class GlassShell: NSObject {
         }
     }
 
-    /// A row size style's name.
     private static func name(of style: NSTableView.RowSizeStyle) -> String {
         switch style {
         case .small: "small"
@@ -725,12 +723,10 @@ enum ShellCommand {
     case restoreFrame(ScreenFrame)
     /// One probe's deliberate breakage.
     case breakage(ShellBreakage)
-    /// Quit.
     case quit
     /// A command this shell does not know; reported with the facts as they are.
     case unknown
 
-    /// The command named `name` with `argument`.
     init(_ name: String, argument: String?) {
         switch name {
         case "appearance": self = .appearance(dark: argument == "dark")
@@ -756,12 +752,9 @@ struct ScreenFrame: Equatable {
     let x: CGFloat
     /// The top edge.
     let y: CGFloat
-    /// The width.
     let width: CGFloat
-    /// The height.
     let height: CGFloat
 
-    /// A frame from its parts.
     init(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {
         self.x = x
         self.y = y

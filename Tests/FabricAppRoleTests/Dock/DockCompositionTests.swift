@@ -541,7 +541,6 @@ enum DockSeeds {
 
 /// What one view of the rail shows: the list's filter and the tab marked.
 private struct RailStep: Equatable {
-    /// The list's filter.
     let filter: RoomListFilter
     /// The tab marked, none while a space or a filter narrows the Home view.
     let tab: RailTab?

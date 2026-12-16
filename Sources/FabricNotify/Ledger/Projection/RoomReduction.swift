@@ -9,11 +9,8 @@ internal import FabricSync
 /// Counts ask the same `ReadPosition`, so a notification is withdrawn exactly when its room stops counting it
 /// (attack R1-B12). Positions are read once per scope per transaction, only for scopes that hold candidates.
 struct RoomReduction {
-    /// The room.
     let room: RoomNid
-    /// Its ID.
     let roomId: RoomId
-    /// The account's user.
     let account: UserId
     /// The own membership after the delta.
     let membership: OwnMembership
@@ -22,7 +19,6 @@ struct RoomReduction {
     /// The `m.fully_read` key, read on first use.
     private var fullyRead: FullyReadKey = .unread
 
-    /// The reduction facts of `room`.
     init(room: RoomNid, roomId: RoomId, account: UserId, membership: OwnMembership) {
         self.room = room
         self.roomId = roomId

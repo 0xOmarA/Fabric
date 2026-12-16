@@ -39,7 +39,6 @@ package enum BuiltMenus {
 /// A kept menu and, weakly, the view it was built below.
 @MainActor
 private final class KeptMenu {
-    /// The menu.
     let menu: NSMenu
     /// The view it was built below, while it exists.
     weak var anchor: NSView?

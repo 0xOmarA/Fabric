@@ -88,7 +88,6 @@ enum TombstoneStatement: WorkStatement {
     /// The command ID.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .insert:

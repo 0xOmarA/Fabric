@@ -5,7 +5,6 @@ import Synchronization
 /// Every ownership state one account went through, recorded from a coordinator's change stream from the moment the
 /// recorder was made.
 final class OwnershipRecorder: Sendable {
-    /// The account.
     let account: AccountKey
     /// The states, in order.
     private let states = RecordedStates()
@@ -97,7 +96,6 @@ private final class RecordedStates: Sendable {
 }
 
 extension OwnershipState {
-    /// Whether this is `owning`.
     var isOwning: Bool {
         if case .owning = self {
             return true

@@ -56,9 +56,7 @@ nonisolated package enum SearchLayout {
 /// presenter.close()
 /// ```
 package final class SearchCardPresenter {
-    /// The split view.
     private let split: MainSplitViewController
-    /// The card holding the results.
     package let host: SearchResultsCardHost
     /// The results card's split item.
     package let item: NSSplitViewItem
@@ -79,7 +77,6 @@ package final class SearchCardPresenter {
     /// is beside them.
     package var arranged: () -> Void = {}
 
-    /// A presenter of `results` in `split`.
     package init(split: MainSplitViewController, results: SearchResultsPageController, options: DisplayOptionsSource) {
         self.split = split
         host = SearchResultsCardHost(content: results, options: options)
@@ -243,9 +240,7 @@ package final class SearchCardPresenter {
 package final class SearchResultsCardHost: ProgrammaticViewController {
     /// The card's inset from the item's leading edge, the conversation card's.
     package static let leadingInset = FabricMetric.cardSharedInset
-    /// The card.
     package let card: FloatingCardView
-    /// The results page in this card.
     package private(set) var page: SearchResultsPageController
     /// The card's inset from the item's trailing edge: none beside the conversation card, `cardGutter` when it is the
     /// last card.
@@ -265,7 +260,6 @@ package final class SearchResultsCardHost: ProgrammaticViewController {
         didSet { viewIfLoaded?.needsLayout = true }
     }
 
-    /// A card holding `content`.
     package init(content: SearchResultsPageController, options: DisplayOptionsSource) {
         page = content
         card = FloatingCardView(options: options)

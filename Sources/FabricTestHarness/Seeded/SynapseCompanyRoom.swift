@@ -104,9 +104,7 @@ package struct CompanyRoomManifest: Sendable {
 
     /// One colleague.
     package struct Colleague: Sendable {
-        /// The user.
         package let user: UserId
-        /// The devices.
         package let devices: [DeviceId]
     }
 

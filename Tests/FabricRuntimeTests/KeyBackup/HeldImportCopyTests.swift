@@ -113,7 +113,6 @@ enum ImportFile {
     enum Claimed {
         /// The creating device's own.
         case creator
-        /// None.
         case none
         /// 32 bytes that are not an Ed25519 key.
         case invalid

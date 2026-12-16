@@ -22,7 +22,6 @@ open class CallSplitControl: ProgrammaticView {
         /// The small window's 40 pt square.
         case small
 
-        /// The side of the shape.
         package var side: CGFloat {
             switch self {
             case .large: CallWindowMetrics.control
@@ -30,7 +29,6 @@ open class CallSplitControl: ProgrammaticView {
             }
         }
 
-        /// The width of a split control.
         package var splitWidth: CGFloat {
             switch self {
             case .large: CallWindowMetrics.splitControl
@@ -67,11 +65,9 @@ open class CallSplitControl: ProgrammaticView {
     private let mainButton: NSButton
     /// The fill of the shape.
     package let disc = NSView()
-    /// The glyph.
     package let glyph = NSImageView()
     /// The chevron segment's button, which opens the device menu; nil without a segment.
     private let chevronButton: NSButton?
-    /// The chevron's glyph.
     package let chevronGlyph = NSImageView()
     /// The divider between the segments.
     private let divider = NSView()
@@ -83,7 +79,6 @@ open class CallSplitControl: ProgrammaticView {
     /// The native cells currently pressing their own segments.
     private var pressedSegments: Set<Segment> = []
 
-    /// A segment of the control.
     package enum Segment: Hashable, Sendable {
         /// The main segment: the control itself, More's menu.
         case main

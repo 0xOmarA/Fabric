@@ -9,21 +9,17 @@ internal import FabricWork
 /// Every E2EE intent kind and `CryptoIngest` take it: Olm payloads name the user and device, key uploads sign
 /// with the device ID, and requests go out under the account's `RequestScope`.
 package struct OwnDevice: Sendable, Hashable {
-    /// The account's user.
     package let user: UserId
-    /// This device.
     package let device: DeviceId
     /// The account whose credentials and homeserver requests use.
     package let account: AccountKey
 
-    /// The device from its parts.
     package init(user: UserId, device: DeviceId, account: AccountKey) {
         self.user = user
         self.device = device
         self.account = account
     }
 
-    /// The scope of the account's requests.
     package var scope: RequestScope { .account(account) }
 }
 
@@ -111,7 +107,6 @@ enum CrashSite {
 
 /// The custody watermark as a payload member (`{"w": n}` inside intent payloads).
 extension CustodyWatermark {
-    /// The value as a JSON number.
     var json: JSONValue { .number(JSONNumber(Int64(clamping: value))) }
 
     /// Decodes a watermark stored by `json`.

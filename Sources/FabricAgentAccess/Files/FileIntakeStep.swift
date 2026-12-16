@@ -204,7 +204,6 @@ struct FileIntakeCall: Sendable {
     let clientName: String
     /// The resolved account's grant.
     let grant: AccessGrant
-    /// The tool.
     let tool: ToolName
     /// The tool's class, which takes files.
     let actionClass: ActionClass
@@ -230,7 +229,6 @@ package final class StagedFiles: Sendable {
     /// The staged files by field and whether the body took each.
     private let files: Mutex<[FieldName: TakenFile]>
 
-    /// Files staged by field.
     init(_ staged: [FieldName: StagedFileInput]) {
         files = Mutex(staged.mapValues { TakenFile(file: $0, taken: false) })
     }
@@ -268,7 +266,6 @@ package final class StagedFiles: Sendable {
 
 /// One staged file and whether the body took it.
 private struct TakenFile: Sendable {
-    /// The file.
     let file: StagedFileInput
     /// Whether the body took it.
     let taken: Bool
@@ -297,7 +294,6 @@ package struct FileServices: Sendable {
     let quota: any UploadQuota
     /// Each connection's bridge transfers.
     let transfers: any FileTransferSource
-    /// The accounts' staging folders.
     let staging: any StagingFolders
 
     /// Services from their parts.
@@ -320,7 +316,6 @@ package protocol UploadQuota: Sendable {
 /// frames of the connection's relay, which `RelayFileTransfers` adapts in production. `nil` for a connection that is
 /// no longer served.
 package protocol FileTransferSource: Sendable {
-    /// The transfers of `connection`.
     func transfers(for connection: Int) -> (any BridgeFileTransfers)?
 }
 
@@ -360,7 +355,6 @@ package enum BridgeReadRefusal: Sendable, Hashable {
 
 /// The accounts' staging folders (DC 12.5) and the census staging counts in.
 package protocol StagingFolders: Sendable {
-    /// The census.
     var census: ResourceCensus { get }
     /// The staging folder of `account`; an account whose directory is gone is `account_unavailable`.
     func folder(for account: AccountKey) throws(ToolError) -> AccountFolder

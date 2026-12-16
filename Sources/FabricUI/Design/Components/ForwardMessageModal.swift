@@ -34,9 +34,7 @@ package final class ForwardMessageModal {
 
     /// The dimmed window behind the card.
     package let scrim: ModalScrimView
-    /// The card.
     package let card: ForwardMessageCardView
-    /// The window it shows in.
     private weak var window: NSWindow?
     /// The keyboard monitor.
     private var monitor: Any?
@@ -47,7 +45,6 @@ package final class ForwardMessageModal {
     /// Whether the modal still shows.
     package private(set) var isShown = false
 
-    /// A modal in `window`.
     private init(recipients: [ForwardRecipient], subject: ForwardSubject, window: NSWindow, answer: @escaping (ForwardModalAnswer) -> Void) {
         scrim = ModalScrimView()
         card = ForwardMessageCardView(recipients: recipients, subject: subject)
@@ -144,7 +141,6 @@ package final class ForwardMessageModal {
 
 /// The modal's measures, from Slack's dialog.
 nonisolated enum ForwardModalLayout {
-    /// The card's width.
     static let width = AppKitConfirmationLayout.width
     /// The side inset of every part.
     static let inset: CGFloat = 28
@@ -174,7 +170,6 @@ nonisolated enum ForwardModalLayout {
     static let documentInset: CGFloat = 8
     /// The fixed recipient area meets the document in the middle of the field-to-comment gap.
     static var recipientHeight: CGFloat { fieldTop + fieldHeight + gap - documentInset }
-    /// The width of the parts.
     static func contentWidth(in width: CGFloat) -> CGFloat { max(width - 2 * inset, 1) }
 }
 
@@ -195,11 +190,8 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     package let comment: ForwardCommentBox?
     /// What the comment's composer asks of the card.
     private let commentHost = ForwardCommentHost()
-    /// The message's card.
     package let preview: ForwardPreviewCard
-    /// Copy Link.
     package let copyLinkButton: SlackModalButton
-    /// Forward.
     package let forwardButton: SlackModalButton
     /// ✕.
     package let closeButton = IconButton(
@@ -212,14 +204,12 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     private let scroll = NSScrollView()
     /// The scrolling part's content.
     private let content = FlippedContainerView()
-    /// The rule over the buttons.
     private let rule = FlippedContainerView()
     /// Hears the answer.
     var onAnswer: (ForwardModalAnswer) -> Void = { _ in }
     /// Hears the content's height change.
     var onHeightChange: () -> Void = {}
 
-    /// The search field.
     package var search: NSTextField { box.input.field }
 
     /// A card offering `recipients` for `subject`.
@@ -601,7 +591,6 @@ package final class ForwardRecipientInput: FlippedProgrammaticView {
 /// The chosen conversation's chip, as Slack's: its avatar or glyph, its name in bold and ✕.
 @MainActor
 package final class ForwardRecipientChip: RecipientTokenView {
-    /// The chip's height.
     static let height: CGFloat = 28
 
     /// The chip of `recipient`, its person's picture read from `avatars`.
@@ -644,14 +633,11 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
             needsLayout = true
         }
     }
-    /// The rows' scroll view.
     private let scroll = NSScrollView()
-    /// The rows' column.
     private let rowColumn = FlippedContainerView()
     /// Where the people's pictures come from.
     private let avatars: (any RoomAvatarImages)?
 
-    /// The row height.
     static let rowHeight: CGFloat = 32
     /// The space above the first row.
     private static let top: CGFloat = 12.5
@@ -795,7 +781,6 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
     private let face: NSView
     /// The name.
     private let name: NSTextField
-    /// Whether the row is highlighted.
     package var isHighlighted = false {
         didSet {
             if isHighlighted != oldValue {
@@ -819,7 +804,6 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
     private static let nameLeading: CGFloat = 50.5
     /// The keycap's trailing inset.
     private static let keyTrailing: CGFloat = 39
-    /// The face's side.
     static let faceSide: CGFloat = 20
 
     /// The row of `recipient`, its person's picture read from `avatars`.
@@ -921,7 +905,6 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
     package let composer: ComposerController
     /// The app's formatting choice, which Aa shows or hides the bar of.
     package let formatting: ComposerFormattingPreference
-    /// The message box's formatting bar.
     package private(set) lazy var formattingRow = ComposerFormattingRow(
         target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: Self.barStyle)
     /// Aa: shows or hides the bar, underlined while it shows.
@@ -933,7 +916,6 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
     /// Mention: starts an `@` at the caret.
     package let mentionButton = IconButton(
         image: IconOutline.mention.image(), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
-    /// The comment's scroll view.
     private let scroll = NSScrollView()
     /// "Add a message, if you'd like." while the comment is empty.
     private let placeholder = ComposerPlaceholderLabel.overlay()
@@ -948,7 +930,6 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
     private static let textHeight: CGFloat = 83.5
     /// The row of Aa, Emoji and Mention.
     private static let toolRowHeight = ComposerToolbarMetrics.height
-    /// The tools' top in their row.
     private static let toolTop: CGFloat = 6
     /// The bar on the box's own fill, as Slack's comment box draws it.
     private static let barStyle: ComposerFormattingRow.Style = {
@@ -1138,7 +1119,6 @@ package final class ForwardPreviewCard: FlippedProgrammaticView {
     private let avatar = AvatarView(side: ForwardPreviewCard.avatarSide, surface: .card)
     /// The sender's name.
     private let name: NSTextField
-    /// The time.
     private let time: NSTextField
     /// Where it was sent: "Posted in" or "Direct Message".
     private let source: NSTextField
@@ -1149,11 +1129,8 @@ package final class ForwardPreviewCard: FlippedProgrammaticView {
 
     /// The inset inside the edge.
     private static let padding: CGFloat = 13
-    /// The avatar's side.
     static let avatarSide: CGFloat = 36
-    /// The body's top.
     private static let bodyTop: CGFloat = 61
-    /// The name's top.
     private static let nameTop: CGFloat = 9
     /// The source line's top.
     private static let sourceTop: CGFloat = 31
@@ -1164,7 +1141,6 @@ package final class ForwardPreviewCard: FlippedProgrammaticView {
     /// The room glyph to the room's name.
     private static let sourceGlyphGap: CGFloat = 2
 
-    /// The card of `subject`.
     init(subject: ForwardSubject) {
         body = subject.body
         name = NSTextField(labelWithString: subject.preview.sender)
@@ -1301,7 +1277,6 @@ package final class ForwardPreviewBody: FlippedProgrammaticView, TimelineRowHand
     private var configuredWidth: CGFloat?
     /// The row's height at that width.
     private var rowHeight: CGFloat = 0
-    /// Whether text layout is running.
     private var layoutRunning = false
     /// The box a file's picture fits in, smaller than the transcript's, as Slack's card draws it.
     static let mediaBox: CGFloat = 204

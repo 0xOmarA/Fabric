@@ -18,7 +18,6 @@ package protocol KeychainBackend: Sendable {
     func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus
     /// Replaces the value of an existing item.
     func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus
-    /// Deletes the item.
     func delete(_ item: KeychainItemName) -> KeychainStatus
 }
 

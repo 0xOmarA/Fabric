@@ -11,7 +11,6 @@ import Testing
 struct ClientMeasurementTests {
     /// A table with a client at pid 100 and the helper at 200 under it.
     private struct World {
-        /// The table.
         let table: FakeProcessTable
         /// The helper, the connecting process.
         let peer: ProcessID

@@ -150,14 +150,10 @@ struct KindRegistrationTests {
 
 /// A command whose payload the importer kept, with its ID and kind.
 private struct KeptCommand: Sendable {
-    /// The command.
     let id = CommandID.random()
-    /// Its kind.
     let kind: CommandKindID
-    /// Its payload.
     let payload: JSONValue
 
-    /// The command of `payload`.
     init<Payload: CommandPayload>(_ payload: Payload) {
         kind = Payload.kind
         self.payload = payload.jsonValue()
@@ -168,6 +164,5 @@ private struct KeptCommand: Sendable {
 private struct KindSubmission: Sendable {
     /// Which contexts may submit it.
     let rule: SubmissionRule
-    /// The classes of its values.
     let classes: [PayloadActionClass]
 }

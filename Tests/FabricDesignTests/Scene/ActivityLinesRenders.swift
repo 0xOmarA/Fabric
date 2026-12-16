@@ -90,7 +90,6 @@ struct ActivityLinesRenders {
         }
     }
 
-    /// The sheet's states.
     @Test func activitySheetDrawsEachState() throws {
         let folder = try DesignRenders.folder(named: "activity-lines")
         let hiding: [ActivityLineKind: ActivityLineSetting] = [.joinsAndLeaves: .hide, .profileChanges: .hide]

@@ -77,11 +77,9 @@ struct FillHistoryTests {
 
 /// A history fill to queue and run.
 struct QueuedFill {
-    /// The fixture.
     let fixture: PaginationFixture
     /// Its kinds with `sync.fillHistory`.
     let kinds: IntentKindRegistry
-    /// The command.
     let command: FillHistoryCommand
 
     /// Queues the intent, runs an engine until everything it set in motion waits, and returns the intent's outcome.

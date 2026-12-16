@@ -11,7 +11,6 @@ import Testing
 /// limit, each under its disambiguated room name.
 @Suite(.scratchDirectory)
 struct MentionCandidatesTests {
-    /// The room.
     static let room = try! RoomId("!mentions:example.org")
     /// The first message's time.
     static let start: Int64 = 1_700_006_400_000

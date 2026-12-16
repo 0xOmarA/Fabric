@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RepliesBarHoverTests {
-    /// The room.
     static let room = try! RoomId("!hover:example.org")
     /// The strip outside the bar's box that must stay as it was when the bar is hovered.
     static let margin: CGFloat = 3

@@ -490,9 +490,7 @@ package final class PresenceSetting {
 /// The server's reports of an account's own presence that the Status field shows: the account's user, the reports
 /// (`m.presence` from sync and on-demand reads, the window's `AccountEphemeral`), and the on-demand read of it.
 package struct OwnPresenceReports: Sendable {
-    /// The account's own user.
     package let user: UserId
-    /// The reports.
     package let ephemeral: any EphemeralReading
     /// Asks the server for the account's own presence once (`GET /presence/{userId}/status`), joining a read under way
     /// or asking anew: how the read ended.

@@ -14,7 +14,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct MediaCaptionTests {
-    /// The room.
     static let room = try! RoomId("!captions:example.org")
 
     /// An image whose `filename` differs from its `body` carries the body as its caption.

@@ -12,11 +12,8 @@ import Synchronization
 /// One root with agent access's registry module, a memory anchor, per-account sealing keys and recorded signals: the
 /// app's writer and the agent's reader over the same files, as in production.
 struct GrantWorld {
-    /// Alice's account.
     static let alice = try! AccountKey("11111111111111111111111111111111")
-    /// Bob's account.
     static let bob = try! AccountKey("22222222222222222222222222222222")
-    /// A signed client.
     static let claude = ClientIdentity(
         code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("com.anthropic.claude-code")), kind: .commandLineAgent,
         displayName: "Claude Code", iconPath: "/Applications/Claude.app/Contents/Resources/icon.icns")
@@ -29,7 +26,6 @@ struct GrantWorld {
     let paths: FabricPaths
     /// The registry module.
     let registry: AgentAccessRegistry
-    /// The anchor.
     let anchor: MemoryGrantAnchor
     /// The keys.
     let sealing: TestSealing
@@ -74,7 +70,6 @@ struct GrantWorld {
         return request
     }
 
-    /// Approves `identity` on `accounts` with `body`.
     func approve(_ identity: ClientIdentity = GrantWorld.claude, on accounts: [AccountKey], body: GrantBody = GrantWorld.body()) async throws {
         try await writer.approve(try request(for: identity, verifiedFor: accounts), grants: Dictionary(uniqueKeysWithValues: accounts.map { ($0, body) }))
     }
@@ -136,7 +131,6 @@ final class TestSealing: AccountSealingSource {
         }
     }
 
-    /// The provider of `account`.
     func sealing(for account: AccountKey) -> any SealingKeyProvider {
         guard !locked.withLock({ $0.contains(account) }), let key = keys.withLock({ $0[account] }) else {
             return FixedSealing(read: .unavailable(.locked))
@@ -175,7 +169,6 @@ actor MemoryGrantAnchor: GrantAnchorWriting {
         locked = isLocked
     }
 
-    /// The contents.
     func contents() throws(GrantAnchorFailure) -> GrantAnchorContents {
         guard !locked else {
             throw .unavailable
@@ -186,7 +179,6 @@ actor MemoryGrantAnchor: GrantAnchorWriting {
         return GrantAnchorCodec.decode(value)
     }
 
-    /// Stages `next`.
     func stage(_ next: AccessMAC, for account: AccountKey) throws(GrantAnchorFailure) {
         var entries = Self.entries(value)
         entries[account] = GrantAnchorEntry(current: entries[account]?.current, next: next)
@@ -210,7 +202,6 @@ actor MemoryGrantAnchor: GrantAnchorWriting {
         write(entries)
     }
 
-    /// Deletes the item.
     func deleteAll() throws(GrantAnchorFailure) {
         value = nil
     }
@@ -231,7 +222,6 @@ actor MemoryGrantAnchor: GrantAnchorWriting {
         value = GrantAnchorCodec.encode(entries)
     }
 
-    /// The entries of `value`.
     private static func entries(_ value: [UInt8]?) -> [AccountKey: GrantAnchorEntry] {
         guard let value, case .present(let entries) = GrantAnchorCodec.decode(value) else {
             return [:]
@@ -245,7 +235,6 @@ struct HiddenRooms: GrantRoomVisibility {
     /// The hidden rooms.
     let hidden: Set<RoomId>
 
-    /// Whether `room` is visible.
     func visible(_ room: RoomId, on account: AccountKey, encrypted: EncryptedConversations) async -> Bool {
         !hidden.contains(room)
     }
@@ -261,7 +250,6 @@ enum GrantRowEdit: AgentAccessStatement {
     /// `body`: body, client, account; `generation`: generation as a blob-free integer, client, account.
     typealias Bindings = GrantEditBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .body: "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ?"
@@ -296,11 +284,8 @@ let grantTableSave: some StoreQuery<NoBindings, SavedGrantRow> = AgentAccessModu
 struct SavedGrantRow: Sendable, SQLRowDecodable {
     /// The columns.
     let client: [UInt8]
-    /// The account.
     let account: [UInt8]
-    /// The generation.
     let generation: Int64
-    /// The body.
     let body: [UInt8]
 
     /// Decodes the columns.
@@ -322,7 +307,6 @@ enum GrantTableRestore: AgentAccessStatement {
     /// `clear`: none (an empty row); `insert`: the row.
     typealias Bindings = GrantRestoreBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .clear: "DELETE FROM access_grant"
@@ -333,7 +317,6 @@ enum GrantTableRestore: AgentAccessStatement {
 
 /// The parameters of `GrantTableRestore`.
 enum GrantRestoreBindings: SQLBindable {
-    /// None.
     case none
     /// One row.
     case row(SavedGrantRow)

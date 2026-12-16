@@ -17,7 +17,6 @@ struct GapTarget: Sendable, Equatable {
     /// The room's `room_epoch` when the target was read.
     let roomEpoch: RoomEpoch
 
-    /// The gap.
     var gap: GapID { record.id }
 
     /// The request a page into this gap sends: backward from the newer side when the gap has a backward token,
@@ -215,9 +214,7 @@ struct GapFailureName: Sendable, Hashable {
 
 /// One gap row with its room and sequence role.
 private struct GapTargetRow: Sendable, SQLRowDecodable {
-    /// The gap row.
     let record: GapRecord
-    /// The room.
     let roomNid: RoomNid
     /// Main or island.
     let role: SequenceRole
@@ -252,12 +249,10 @@ private enum GapEdgeQuery: StoreQuery, SyncStatement {
     /// The gap with the smallest key.
     case oldestInMain
 
-    /// The room.
     typealias Bindings = RoomNid
     /// The gap ID.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .newestInMain:

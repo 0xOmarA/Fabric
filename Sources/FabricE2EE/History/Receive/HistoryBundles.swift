@@ -54,12 +54,7 @@ package enum HistoryBundles {
 /// Only an Olm-encrypted bundle reaches here (a plaintext one is refused by the ingest). Its arrival time is the
 /// homeserver's clock (EI E9); before any response has given that clock, the bundle cannot be placed in time and
 /// is dropped with a log, as is a content that does not decode.
-///
-/// ```swift
-/// let ingest = CryptoIngest(device: own, creator: creator, sources: sources, consumers: [RoomKeyBundleConsumer(clock: clock)])
-/// ```
 package struct RoomKeyBundleConsumer: ToDeviceConsumer {
-    /// The homeserver's clock.
     private let clock: any HomeserverClock
 
     /// A consumer stamping bundles with `clock`.

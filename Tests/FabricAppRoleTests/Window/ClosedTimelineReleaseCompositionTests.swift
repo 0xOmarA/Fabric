@@ -387,9 +387,7 @@ private struct MediaAsked: Equatable {
 /// What the timeline showed before the quit.
 @MainActor
 private struct ShownTimeline {
-    /// The kinds of the rows shown.
     let kinds: RowKinds
-    /// The room shown.
     let room: RoomId?
     /// The media sources the room asked.
     let asked: MediaAsked
@@ -403,7 +401,6 @@ private struct RowKinds: Equatable, CustomStringConvertible {
     /// The names.
     let names: Set<String>
 
-    /// The kinds named.
     init(names: Set<String>) {
         self.names = names
     }
@@ -435,7 +432,6 @@ private struct SessionMediaSources {
     let images: WeakObject<RepositoryMediaInterest>
     /// The timeline's inline image source.
     let inlineImages: WeakObject<RepositoryInlineImages>
-    /// The room list's avatar source.
     let avatars: WeakObject<RepositoryRoomAvatars>
     /// The pictures the window kept (R15).
     let keptPictures: WeakObject<KeptPictures>
@@ -451,11 +447,9 @@ private struct ClosedWindow {
     let restedBeforeQuit: SceneSettleEnd
     /// How the app's run ended.
     let end: AppRunEnd
-    /// The window's timeline controller.
     let controller: WeakObject<TimelineViewController>
     /// The timeline model the controller showed last.
     let model: WeakObject<TimelineModel>
-    /// The session's media sources.
     let sources: SessionMediaSources
     /// How many pictures the window kept before the quit.
     let keptBeforeQuit: Int

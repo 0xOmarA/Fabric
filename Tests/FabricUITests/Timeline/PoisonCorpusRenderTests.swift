@@ -18,7 +18,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct PoisonCorpusRenderTests {
-    /// The room.
     static let room = try! RoomId("!poison:example.org")
     /// The corpus prefix the test stores: more than two windows of the timeline model.
     static let count = 300

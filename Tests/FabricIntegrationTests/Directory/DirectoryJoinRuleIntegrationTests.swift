@@ -216,7 +216,6 @@ enum PublishedRooms {
 
 /// A room published in the directory, with the name it is listed under.
 struct PublishedRoom: Sendable, Equatable {
-    /// The room.
     let id: RoomId
     /// Its name, which carries the scenario's tag on a shared server.
     let name: String
@@ -232,7 +231,6 @@ enum PublishedRoomsError: Error {
 
 /// A member event as the server answers it.
 struct MemberRead: Sendable, Equatable {
-    /// Its `membership`.
     let membership: String
     /// Its `reason`, when it has one.
     let reason: String?

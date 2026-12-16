@@ -52,32 +52,26 @@ open class RowAccessibilityTarget: NSView {
         nil
     }
 
-    /// The row's element.
     override public func isAccessibilityElement() -> Bool {
         true
     }
 
-    /// The row's role.
     override public func accessibilityRole() -> NSAccessibility.Role? {
         role
     }
 
-    /// The row's name.
     override public func accessibilityLabel() -> String? {
         read()
     }
 
-    /// The row's value.
     override public func accessibilityValue() -> Any? {
         value()
     }
 
-    /// The row's custom actions.
     override public func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         actions()
     }
 
-    /// The row's press.
     override public func accessibilityPerformPress() -> Bool {
         press()
     }
@@ -120,7 +114,6 @@ open class RowAccessibilityTarget: NSView {
         selector == #selector(accessibilityPerformShowMenu) ? showMenu != nil : super.isAccessibilitySelectorAllowed(selector)
     }
 
-    /// Whether the row is expanded.
     override public func isAccessibilityExpanded() -> Bool {
         expanded() ?? false
     }

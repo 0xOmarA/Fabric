@@ -103,7 +103,6 @@ struct RenameDeviceSheetTests {
 /// The name the sheet's field edits.
 @MainActor
 final class RenameSheetName {
-    /// The text.
     var text: String
 
     /// A box holding `text`.

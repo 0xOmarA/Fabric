@@ -7,14 +7,9 @@ internal import FabricProtocol
 /// A top-level level counts as altered when it is added, changed or removed, so its presence is compared, not only
 /// its value (`RoomPowerLevels.stated`). Entries are walked in byte order, so the violation reported for a change
 /// that breaks several rules is always the same one.
-///
-/// ```swift
-/// let verdict = PowerLevelChangeRules(own: facts.power(of: me), creators: facts.creators, sender: me).check(from: current, to: proposed)
-/// ```
 struct PowerLevelChangeRules {
     /// The sender's current power.
     let own: EffectivePower
-    /// The room's creators.
     let creators: RoomCreators
     /// The sender, whose own `users` entry 10.9 leaves out.
     let sender: UserId

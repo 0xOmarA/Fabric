@@ -241,7 +241,6 @@ struct KeptFont: Sendable {
         self.bits = bits
     }
 
-    /// The font.
     var font: CTFont {
         CoreTextBridge.font(of: self)
     }

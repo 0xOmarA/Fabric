@@ -7,7 +7,6 @@ package struct CrashPointRule: Sendable, Equatable {
     /// What happens on a match.
     package let action: CrashPointAction
 
-    /// A rule.
     package init(name: String, index: CrashPointIndexPattern, action: CrashPointAction) {
         self.name = name
         self.index = index

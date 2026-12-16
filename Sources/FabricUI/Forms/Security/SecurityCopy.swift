@@ -5,14 +5,9 @@ internal import Foundation
 
 /// The sentences of the security pane and its confirmations (ES 1.8.11, EI E7): one exhaustive function per kind of
 /// fact, so a new terminal state of an identity operation cannot appear without a sentence for it.
-///
-/// ```swift
-/// Text(SecurityCopy.result(result))
-/// ```
 nonisolated package enum SecurityCopy {
     /// Title of the security pane.
     package static let title = "Security"
-    /// The button that sets recovery up.
     package static let setUpRecovery = "Set Up Recovery…"
     /// The button that changes the recovery key.
     package static let changeRecoveryKey = "Change Recovery Key…"
@@ -29,9 +24,7 @@ nonisolated package enum SecurityCopy {
     /// Why the reset asks for the recovery key.
     package static let resetBackupKeyHelp =
         "The new backup is protected with your recovery key, so your other devices can open it. Without the key, only this Mac can open it until you enter the key."
-    /// The button that resets the identity.
     package static let resetIdentity = "Reset Identity…"
-    /// The button that verifies this device.
     package static let verifyThisDevice = "Verify This Device"
     /// The button that exports keys.
     package static let exportKeys = "Export Room Keys…"
@@ -45,7 +38,6 @@ nonisolated package enum SecurityCopy {
     package static let decline = "Cancel"
     /// Progress text while an action runs.
     package static let working = "Working…"
-    /// Label of the passphrase field.
     package static let passphraseField = "Passphrase"
     /// The second field of a passphrase being made (recovery, a key export), which must hold the same text.
     package static let repeatPassphraseField = "Repeat passphrase"
@@ -57,11 +49,9 @@ nonisolated package enum SecurityCopy {
     package static let recoveryKeyPlaceholder = "Recovery key or passphrase"
     /// Label of the field for the older recovery key a repair may need.
     package static let olderRecoveryKeyField = "Older recovery key or passphrase"
-    /// What the older key's field is for.
     package static let olderRecoveryKeyHelp = "Needed only when this Mac doesn't hold the keys stored under the older recovery key."
     /// Label of the choice of a random recovery key.
     package static let randomKeyChoice = "Make a recovery key for me"
-    /// Label of the choice of a passphrase.
     package static let passphraseChoice = "Use a passphrase"
     /// Explanation shown with a recovery key that is shown once.
     package static let recoveryKeyOnce = "Keep this recovery key somewhere safe. It is the only way to recover your encrypted messages if you lose all your devices. Type its last group to confirm you saved it; until then this Mac keeps it and reminds you."
@@ -99,7 +89,6 @@ nonisolated package enum SecurityCopy {
         }
     }
 
-    /// The title of a confirmation.
     package static func confirmationTitle(_ action: SecurityAction) -> String {
         switch action {
         case .resetIdentity: "Reset your identity?"
@@ -260,7 +249,6 @@ nonisolated package enum SecurityPaneCopy {
     package static let createIdentity = "Create Identity"
     /// A device that is not verified.
     package static let unverified = "This device is not verified."
-    /// A verified device.
     package static let verified = "This device is verified."
     /// An identity that changed elsewhere.
     package static let identityChanged = "Your account's identity changed. If you did not do this, do not trust new devices."
@@ -268,7 +256,6 @@ nonisolated package enum SecurityPaneCopy {
     package static let acknowledge = "Accept the New Identity"
     /// Recovery settings are not loaded yet.
     package static let recoveryLoading = "Loading your recovery settings…"
-    /// Recovery is set up.
     package static let recoveryConfigured = "Recovery is set up."
     /// Recovery is not set up.
     package static let recoveryMissing = "Recovery is not set up. Without it, losing all your devices loses your encrypted messages."

@@ -8,10 +8,6 @@ internal import Synchronization
 /// The operating-system events of the host, driven by control lines (PN 4.3: sleep and wake, session lock, display
 /// sleep and path changes reach the runtime through the same `SystemEvents` stream `WorkspaceSystemEvents` feeds in
 /// the roles, so the same code paths run).
-///
-/// ```swift
-/// events.deliver(.willSleep)
-/// ```
 final class HostSystemEvents: SystemEvents {
     /// The runtime's subscription.
     private let broadcast = TrackedFanOut<SystemEvent>(buffering: .bufferingNewest(64))
@@ -84,7 +80,6 @@ private enum IdleSetting: Sendable {
 /// account when the host was started with `--homeserver` (a fault proxy in front of the server), or the URL
 /// `--homeserver-of` names for the server of its user ID (a fault proxy in front of each server).
 struct HostEndpoints: AccountEndpoints {
-    /// The registry.
     let registry: AccountRegistry
     /// The choice of the command line.
     let choice: HomeserverChoice
@@ -119,7 +114,6 @@ struct HostEndpoints: AccountEndpoints {
 struct HostMachine: HostIdentitySource {
     /// The system's answers.
     let system: HostIdentity
-    /// The boot session choice.
     let boot: BootSessionChoice
 
     /// This Mac's hardware UUID.

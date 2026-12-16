@@ -18,9 +18,7 @@ internal import FabricStore
 /// limited batch holding no event records its gap with nothing to add. These changes come from compaction, paging
 /// and empty limited batches, never from a new message, and each recount is bounded by its walk.
 struct RoomCountPlan {
-    /// The room's marks.
     let marks: RoomMarks
-    /// The room.
     let room: RoomNid
     /// The room's stored timeline rows.
     let rows: [TimelineScope: UnreadRow]
@@ -33,7 +31,6 @@ struct RoomCountPlan {
     /// The account, whose own member state key names the join term's chain start.
     let account: UserId
 
-    /// The plan.
     func decide(in txn: borrowing WriteTransaction) throws(StoreFailure) -> ScopePlan {
         if marks.levels.contains(.membership), try ownMemberStateWritten(in: txn) {
             return .rebuild
@@ -181,7 +178,6 @@ struct RoomCountPlan {
 
 /// The events a transaction placed in a room's main sequence.
 private struct PlacedEvents {
-    /// The events.
     let events: [ScopeEvent]
     /// The main sequence, when any event was placed.
     let main: SequenceID?
@@ -315,9 +311,7 @@ private let placedEventQuery: some HotQuery<Parameters<EventId, RoomNid>, Placed
 struct PlacedEventRow: Sendable, SQLRowDecodable {
     /// The event as the walk reads it.
     let item: ScopeItemRow
-    /// The sequence's role.
     let role: SequenceRole
-    /// The sequence.
     let sequence: SequenceID
 
     /// Decodes the walk's columns, then `role, sequence_id`.
@@ -365,11 +359,8 @@ private let tailItemsQuery: some HotQuery<Parameters<SequenceID, OrderKey>, Tail
 
 /// One item of a sequence's tail.
 struct TailItemRow: Sendable, SQLRowDecodable {
-    /// What the item is.
     let kind: ItemKind
-    /// The commit that inserted it.
     let insertedCommit: Int64
-    /// The gap a gap item holds.
     let gap: GapID?
 
     /// Decodes `kind, inserted_commit, gap_id`.

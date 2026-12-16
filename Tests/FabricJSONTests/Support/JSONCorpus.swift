@@ -11,7 +11,6 @@ struct JSONCorpus {
     /// The random source.
     private var generator: SplitMix64
 
-    /// A corpus from a seed.
     init(seed: UInt64) {
         generator = SplitMix64(seed: seed)
     }

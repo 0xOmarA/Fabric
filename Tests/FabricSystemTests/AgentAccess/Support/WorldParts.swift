@@ -50,13 +50,11 @@ actor WorldParts {
     private var peers: [WorldPerson: NioPeer] = [:]
     /// The fresh devices handed out so far, each once.
     private var devices: [FreshDevice] = []
-    /// The parts built.
     private var built: Set<WorldPart> = []
     /// How many parts were built so far, which a caller compares to know whether a read built one.
     var builtCount: Int {
         built.count
     }
-    /// The rooms the parts made.
     private var rooms: [WorldPart: RoomId] = [:]
     /// The public room's alias.
     private var alias: String?
@@ -419,13 +417,11 @@ actor WorldParts {
 struct FreshDevice: Sendable {
     /// The device's login.
     let account: TestAccount
-    /// nio on the device.
     let peer: NioPeer
 }
 
 /// One public room of the directory entries.
 struct DirectoryEntry: Sendable, Equatable {
-    /// The room.
     let room: RoomId
     /// Its name.
     let name: String
@@ -433,9 +429,7 @@ struct DirectoryEntry: Sendable, Equatable {
 
 /// One of bob's seeded messages.
 struct SeededMessage: Sendable, Equatable {
-    /// Its event ID.
     let eventID: String
-    /// What kind of message it is.
     let kind: SeededKind
     /// Its body, empty for a reaction.
     let body: String
@@ -457,7 +451,6 @@ enum SeededKind: Sendable, Equatable {
     case reaction
     /// An image of the corpus.
     case image
-    /// A long text.
     case long
 }
 

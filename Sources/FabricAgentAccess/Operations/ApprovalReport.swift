@@ -21,10 +21,8 @@ package struct ApprovalReport: ToolOutput, Hashable {
     package let state: OperationCode
     /// When a waiting approval lapses (or lapsed), in milliseconds since 1970 on the homeserver's clock.
     package let expiresAt: Int64?
-    /// Fabric's sentence.
     package let message: FabricSentence
 
-    /// The code of a waiting approval.
     package static let waitingCode = "waiting_for_approval"
     /// The code of a refusal.
     package static let refusedCode = "refused_by_user"
@@ -33,14 +31,12 @@ package struct ApprovalReport: ToolOutput, Hashable {
     /// The code of a step withdrawn before it was allowed.
     package static let withdrawnCode = "withdrawn"
 
-    /// A report from its parts.
     package init(state: OperationCode, expiresAt: Int64?, message: FabricSentence) {
         self.state = state
         self.expiresAt = expiresAt
         self.message = message
     }
 
-    /// The report of `approval`.
     package init(_ approval: StepApproval) {
         switch approval {
         case .waiting(let until):

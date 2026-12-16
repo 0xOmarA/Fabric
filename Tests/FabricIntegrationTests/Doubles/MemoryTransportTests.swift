@@ -183,7 +183,6 @@ struct MemoryTransportTests {
     private static let versions = RequestPattern(.get, "/_matrix/client/versions")
     /// The logout requests.
     private static let logout = RequestPattern(.post, "/_matrix/client/v3/logout")
-    /// A media download URL.
     private static let mediaURL = "https://example.org/_matrix/client/v1/media/download/example.org/abc"
 
     /// A coordinator on its own clock over `server` at `https://example.org`, for one account whose token is `token-1`.
@@ -213,9 +212,7 @@ struct MemoryTransportTests {
 
 /// A coordinator and the scope of its one account.
 private struct CoordinatorOverServer {
-    /// The coordinator.
     let coordinator: RequestCoordinator
-    /// The account's scope.
     let scope: RequestScope
 }
 

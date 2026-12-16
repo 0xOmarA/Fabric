@@ -90,7 +90,6 @@ struct FixedSealing: SealingKeyProvider {
     /// The key's repeated byte.
     var byte: UInt8 = 0x42
 
-    /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(try! SealingKey(SecretBytes(Array(repeating: byte, count: 32))))
     }

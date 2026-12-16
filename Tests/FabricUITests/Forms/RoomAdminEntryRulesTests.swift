@@ -16,9 +16,7 @@ import Testing
 struct RoomAdminEntryRulesTests {
     /// A room of the scenarios.
     nonisolated static let room = try! RoomId("!lobby:example.org")
-    /// A space.
     nonisolated static let space = try! RoomId("!space:example.org")
-    /// The settings the room has.
     nonisolated static let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
 
     /// A topic of `count` thumbs-up emoji with a skin-tone modifier: one character, two scalars and eight bytes each.

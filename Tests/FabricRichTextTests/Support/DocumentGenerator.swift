@@ -185,7 +185,6 @@ struct DocumentGenerator {
     /// A fixed server.
     static let server = try! ServerName("example.org")
 
-    /// A list start.
     static func start(_ value: Int) -> ListStart {
         try! ListStart(value)
     }

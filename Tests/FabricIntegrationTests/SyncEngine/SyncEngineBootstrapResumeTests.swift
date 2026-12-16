@@ -181,7 +181,6 @@ enum ChunkAnswer: String, CaseIterable, Sendable {
     /// A 500 `M_UNKNOWN`, as for one room's snapshot the server cannot build.
     case internalError
 
-    /// The replacement response.
     var response: ReplacementResponse {
         switch self {
         case .unreadable:

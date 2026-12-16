@@ -139,7 +139,6 @@ package enum DateBound: Sendable, Hashable, CaseIterable {
     /// Messages sent within the date (a month or a year, usually).
     case during
 
-    /// The modifier of the bound.
     package var modifier: SearchModifier {
         switch self {
         case .before: .before
@@ -168,7 +167,6 @@ package struct SearchDate: Sendable, Hashable {
     /// The local days it covers, midnight to midnight; nil when the value cannot be read (`someday`, `2026-02-30`).
     package let interval: DateInterval?
 
-    /// A read date.
     package init(value: DateValue, interval: DateInterval?) {
         self.value = value
         self.interval = interval
@@ -238,7 +236,6 @@ package enum EmojiValue: Sendable, Hashable {
 
 /// `hasmy:`'s value.
 package enum ReactionValue: Sendable, Hashable {
-    /// An emoji.
     case emoji(EmojiValue)
     /// Anything else, as typed.
     case unreadable(String)
@@ -256,7 +253,6 @@ package enum StateValue: Sendable, Hashable {
 
 /// One entry of `type:`'s list (2.3).
 package enum FileTypeValue: Sendable, Hashable {
-    /// A kind of file.
     case kind(FileKind)
     /// A file name extension, lowercase, without its dot.
     case fileExtension(String)

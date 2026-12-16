@@ -13,10 +13,6 @@ package import FabricStore
 /// of a held key is trusted, because each was checked against the published key or generated here). A
 /// signature by a device this store does not hold, or by a deleted or uncross-signed one, is ignored, not
 /// counted against the version.
-///
-/// ```swift
-/// let trust = try BackupTrustEvaluation.evaluate(state.version, own: own, in: snapshot)
-/// ```
 package enum BackupTrustEvaluation {
     /// The algorithm Fabric reads and writes.
     package static let algorithm = "m.megolm_backup.v1.curve25519-aes-sha2"

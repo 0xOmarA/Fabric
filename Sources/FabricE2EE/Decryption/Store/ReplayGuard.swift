@@ -19,7 +19,6 @@ internal import FabricStore
 /// }
 /// ```
 enum ReplayGuard {
-    /// Claims `index` of `session` for `event`.
     static func claim(session: InboundSessionNid, index: MessageIndex, by event: EventId, in txn: inout WriteTransaction)
         throws(StoreFailure) -> IndexClaim
     {
@@ -47,7 +46,6 @@ enum ReplayGuard {
 enum IndexClaim: Sendable, Equatable {
     /// The index was unused, or used by this same event.
     case claimed
-    /// Another event used the index.
     case usedByAnotherEvent
 }
 

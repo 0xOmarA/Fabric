@@ -29,7 +29,6 @@ package struct NormalizedSegment: Sendable, Equatable {
     /// The segment's content.
     package let part: SegmentPart
 
-    /// A segment from its parts.
     package init(
         continuity: SyncContinuity, nextBatch: SyncToken, kind: SyncBatchKind, issuedAtCommit: CommitSeq, finality: SegmentFinality,
         part: SegmentPart
@@ -89,7 +88,6 @@ package struct HeadSegment: Sendable, Equatable {
     /// Global account data, push rules first.
     package let accountData: [Decoded<AccountDataEvent>]
 
-    /// A head segment from its parts.
     package init(toDevice: [Decoded<ToDeviceEvent>], keyMetadata: KeyMetadata, accountData: [Decoded<AccountDataEvent>]) {
         self.toDevice = toDevice
         self.keyMetadata = keyMetadata
@@ -99,18 +97,15 @@ package struct HeadSegment: Sendable, Equatable {
 
 /// One state part of an oversized room (backbone 2.1): state events and other users' receipts only.
 package struct RoomStatePart: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The membership section the room appeared in.
     package let membership: MembershipGroup
     /// The part's position among the room's parts, from 0; the first part marks coverage as being applied.
     package let index: Int
-    /// The part's state events.
     package let events: StatePartEvents
     /// Other users' receipts carried with the part (presentation only).
     package let othersReceipts: [Decoded<ReceiptEntry>]
 
-    /// A state part from its parts.
     package init(room: RoomId, membership: MembershipGroup, index: Int, events: StatePartEvents, othersReceipts: [Decoded<ReceiptEntry>]) {
         self.room = room
         self.membership = membership

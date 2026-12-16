@@ -24,15 +24,12 @@ import Synchronization
 /// Everything runs on the test's manual clock, and one intent engine runs for the device's life as a tracked task, so
 /// `settle()` returns once the last stimulus's intents have finished or reached a wait.
 final class AlertDevice: Sendable {
-    /// The device.
     let own: OwnDevice
-    /// Its store.
     let store: E2EEStore
     /// The registered kinds.
     let kinds: IntentKindRegistry
     /// The ingest with the verification consumer.
     let ingest: CryptoIngest
-    /// The verification service.
     let service: VerificationService
     /// The homeserver clock fed by every response.
     let clock: ObservedHomeserverClock
@@ -43,7 +40,6 @@ final class AlertDevice: Sendable {
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
-    /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: VerificationService, clock: ObservedHomeserverClock,
         sender: any RequestSender, time: ManualTimeSource
@@ -178,7 +174,6 @@ final class AlertDevice: Sendable {
         try await settle()
     }
 
-    /// The flow `id`.
     func flow(_ id: FlowID) async throws -> FlowSummary? {
         let reader = VerificationFlowReader(device: own)
         return try await store.read { txn throws(StoreFailure) in try reader.flow(id, in: txn) }
@@ -235,7 +230,6 @@ struct StoredAlert: Sendable, Equatable {
 
 /// One presented row of an alert.
 struct PresentedAlert: Sendable, Equatable {
-    /// Its state.
     let state: PresentedState
     /// The request it carries while the operating system should show it.
     let request: PresentationRequest?

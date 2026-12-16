@@ -95,7 +95,6 @@ extension ReadTransaction: GuestUpgradeSource {
 
 /// One `guest_upgrade` row as stored.
 package struct GuestUpgradeRow: Sendable, Equatable, SQLRowDecodable {
-    /// The step code.
     let step: GuestUpgradeStepCode
     /// The other device of `answeredOnAnotherDevice`.
     let device: DeviceId?

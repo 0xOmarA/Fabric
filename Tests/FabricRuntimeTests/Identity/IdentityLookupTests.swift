@@ -275,7 +275,6 @@ struct IdentityLookupTests {
             source: .command(.ui), dependencies: [], trace: TraceID.random())
     }
 
-    /// The view of `value`.
     private static func view(_ value: JSONValue) throws -> JSONView {
         try JSONDocument.parse(value.encoded()).root
     }

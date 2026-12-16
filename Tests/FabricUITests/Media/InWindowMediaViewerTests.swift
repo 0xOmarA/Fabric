@@ -885,12 +885,10 @@ struct InWindowMediaViewerTests {
     /// A window with a text field that has the keyboard.
     @MainActor
     struct Stage {
-        /// The window.
         let window: NSWindow
         /// The field.
         let field = NSTextField(frame: CGRect(x: 20, y: 20, width: 200, height: 24))
 
-        /// A stage.
         init() throws {
             window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
@@ -1031,7 +1029,6 @@ final class ScriptedViewerSource: MediaViewerSource {
     var animationOptions: DisplayOptionsSource = .fixed(DisplayOptions())
     /// A clock supplied by the test that advances a manual run; a clock nobody advances until a test supplies its own.
     var animationTime: TimeSource = ManualTimeSource().timeSource
-    /// Whether a call is connected.
     var callConnected = false
     /// Controls whether players report readiness when asked or wait for the test.
     var holdsVideoReadiness = false
@@ -1093,13 +1090,10 @@ final class ScriptedViewerSource: MediaViewerSource {
         return player
     }
 
-    /// Whether the test's Reduce Motion is on.
     var reducesMotion = false
 
-    /// Whether the test's Reduce Transparency is on.
     var reducesTransparency = false
 
-    /// Whether the test's Increase Contrast is on.
     var increasesContrast = false
 
     /// What the viewer said it shows, in order; nil once it closed.
@@ -1161,7 +1155,6 @@ struct GlassForm {
     let fill: CGColor?
     /// Whether a 1 pt inside edge shows.
     let edge: Bool
-    /// The edge's colour.
     let edgeColour: CGColor?
     /// Its frame in the viewer.
     let frame: CGRect
@@ -1210,7 +1203,6 @@ final class RecordingPlayer: MediaViewerPlayer {
         isPlaying = true
     }
 
-    /// Records the pause.
     func pause() {
         isPlaying = false
         paused = true

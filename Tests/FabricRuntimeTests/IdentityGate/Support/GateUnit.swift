@@ -20,7 +20,6 @@ struct GateUnit {
     let kinds: IntentKindRegistry
     /// The gate under test.
     let gate: IdentityGate
-    /// The marker.
     let marker: MemoryMarkerDocument
     /// The retirements the kind asked for.
     let retirements: RecordingRetirements
@@ -114,7 +113,6 @@ struct GateUnit {
         }
     }
 
-    /// The store's identity as the marker names it.
     func storeIdentity() async throws -> MarkerStoreIdentity {
         try await write { txn throws(StoreFailure) in MarkerStoreIdentity(try txn.storeMeta().storeID) }
     }
@@ -156,9 +154,7 @@ private let confirmationStates: some StoreQuery<String, StateCount> = WorkModule
 
 /// One state and its count.
 private struct StateCount: SQLRowDecodable, Sendable {
-    /// The state.
     let state: IntentState
-    /// The count.
     let count: Int64
 
     /// Decodes `state, count`.

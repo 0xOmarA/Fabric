@@ -6,7 +6,6 @@ import Testing
 /// Forward…'s search lists every recipient for no text, and for a typed text those whose name starts with it, then
 /// those with a word that starts with it, then those holding it anywhere, ignoring case and accents.
 struct ForwardRecipientSearchTests {
-    /// A room recipient named `name`.
     static func room(_ name: String) throws -> ForwardRecipient {
         ForwardRecipient(room: try RoomId("!\(name.filter(\.isLetter)):example.org"), name: name, face: .room(.open))
     }

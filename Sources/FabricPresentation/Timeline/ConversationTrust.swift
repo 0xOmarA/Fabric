@@ -57,7 +57,6 @@ nonisolated package struct ConversationTrust: Sendable, Equatable {
     /// Nothing to say.
     package static let quiet = ConversationTrust(changed: [], unsigned: [])
 
-    /// A statement from its parts.
     package init(
         changed: [HeldPerson], unsigned: [UnsignedDevicesOwner], unreadDevices: [UnreadDevicesOwner] = [], unverifiedPeople: [UnsignedDevicesOwner]? = nil,
         wronglyListed: [UnsignedDevicesOwner] = [], thisMacUnverified: Bool = false
@@ -90,7 +89,6 @@ nonisolated package struct UnsignedDevicesOwner: Sendable, Equatable {
     /// Their names, in `deviceIDs`' order: the name the owner gave each, or its ID where the server shares none.
     package let deviceNames: [String]
 
-    /// An owner from their parts.
     package init(user: UserId, name: UserText, devices: Int, deviceIDs: [DeviceId] = [], deviceNames: [String] = []) {
         self.user = user
         self.name = name
@@ -107,7 +105,6 @@ nonisolated package struct UnreadDevicesOwner: Sendable, Equatable {
     /// Their name in the room.
     package let name: UserText
 
-    /// An owner from their parts.
     package init(user: UserId, name: UserText) {
         self.user = user
         self.name = name
@@ -186,7 +183,6 @@ package final class ConversationTrustModel: Observable {
 
 /// Reads the statement in one snapshot, off the main actor.
 nonisolated package struct ConversationTrustRead: Sendable {
-    /// The room.
     let room: RoomId
     /// This device of the account, whose trust graph decides each device's trust.
     let own: OwnDevice
@@ -214,7 +210,6 @@ nonisolated package struct ConversationTrustRead: Sendable {
         }
     }
 
-    /// The statement of `room` in `snapshot`.
     package static func statement(of room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationTrust {
         guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
             return .quiet

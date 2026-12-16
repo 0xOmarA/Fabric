@@ -70,7 +70,6 @@ nonisolated package enum Toast: Sendable, Hashable {
         }
     }
 
-    /// The toast's symbol.
     package var symbol: SymbolName {
         switch self {
         case .linkCopied: .link
@@ -97,7 +96,6 @@ package final class ToastPresenter {
     package let announce: (String) -> Void
     /// The toast showing now.
     package private(set) var showing: ToastView?
-    /// The departure of the toast showing.
     private var departure: ToastDeparture?
 
     /// A presenter over `host`; the words default to the string table's.

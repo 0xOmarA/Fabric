@@ -17,7 +17,6 @@ struct RankedFetchKind: IndependentIntentKind, ReplayableIntentKind {
     /// It never parks on the user.
     static let userParking = UserParking.never
 
-    /// The server.
     let server: FakeServer
     /// The ranking the kind reports.
     let board: RankingBoard
@@ -34,7 +33,6 @@ struct RankedFetchKind: IndependentIntentKind, ReplayableIntentKind {
         .failed(.localFault)
     }
 
-    /// Creates the payload's room.
     func runRemote(_ step: CreateRoomStep, _ payload: KeyPayload, trace: TraceID) async throws(RemoteFailure) -> String {
         try await server.createRoom(key: payload.key)
     }
@@ -63,7 +61,6 @@ struct UnrankedFetchKind: IntentKind {
     static let initialStep = CreateRoomStep.create
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Independent.
     static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The kind whose steps this one runs.

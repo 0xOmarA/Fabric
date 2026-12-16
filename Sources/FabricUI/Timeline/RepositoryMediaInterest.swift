@@ -304,13 +304,10 @@ package final class RepositoryMediaInterest: MediaInterestSource {
 nonisolated enum PictureSourceKind: String, PublicLogValue {
     /// An unencrypted original.
     case plainOriginal = "plain original"
-    /// An encrypted original.
     case encryptedOriginal = "encrypted original"
     /// The sender's unencrypted thumbnail.
     case plainSenderThumbnail = "plain sender's thumbnail"
-    /// The sender's encrypted thumbnail.
     case encryptedSenderThumbnail = "encrypted sender's thumbnail"
-    /// The server's thumbnail.
     case serverThumbnail = "server thumbnail"
 
     /// The kind `request` asks for.
@@ -333,7 +330,6 @@ nonisolated enum PictureSourceKind: String, PublicLogValue {
 
 /// The kinds of source a picture follows, in order, for the log: case names only.
 nonisolated struct PictureSources: PublicLogValue {
-    /// The kinds.
     let kinds: [PictureSourceKind]
 
     /// "server thumbnail, then plain original", or "no source".
@@ -362,6 +358,5 @@ private struct FollowedPicture {
 nonisolated private enum SubscriptionSlot {
     /// Asked for; the repository has not answered.
     case pending
-    /// Active.
     case active(MediaSubscription)
 }

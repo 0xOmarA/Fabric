@@ -278,7 +278,6 @@ package final class CapabilityServer: Sendable {
 /// One other person of a capability test: a nio client logged in straight at tuwunel, Fabric's oracle for what another
 /// implementation sends and sees (ES 1.13.2).
 package struct CapabilityCounterpart: Sendable {
-    /// The nio peer.
     package let nio: NioPeer
     /// The server it lives on.
     private let server: CapabilityServer
@@ -294,7 +293,6 @@ package struct CapabilityCounterpart: Sendable {
         nio.account
     }
 
-    /// Its user.
     package var user: UserId {
         nio.account.userID
     }
@@ -341,16 +339,12 @@ package struct CapabilityCounterpart: Sendable {
 /// One room event as tuwunel serves it or a counterpart received it: what a capability test compares with what the
 /// composition shows.
 package struct CapabilityEvent: Sendable, Equatable {
-    /// The event.
     package let event: EventId
-    /// Its sender.
     package let sender: UserId
-    /// Its type.
     package let type: String
     /// Its content's `body`, when it has a string one.
     package let body: String?
 
-    /// An event from its parts.
     package init(event: EventId, sender: UserId, type: String, body: String?) {
         self.event = event
         self.sender = sender
@@ -370,9 +364,7 @@ package struct CapabilityEvent: Sendable, Equatable {
 
 /// One event as the server stores it (`CapabilityServer.storedEvents(of:as:)`).
 package struct CapabilityStoredEvent: Sendable, Equatable {
-    /// Its sender.
     package let sender: UserId
-    /// Its type.
     package let type: String
     /// Its state key, for a state event.
     package let stateKey: String?
@@ -394,7 +386,6 @@ package enum CapabilityServerFailure: Error, Sendable, Equatable {
 
 /// A listener the server opened, the host that joined through it, and how it closed.
 private struct OpenedListener: Sendable {
-    /// The listener.
     let proxy: FaultProxy
     /// The host that joined the timeline through it last.
     var host: (any TimelineHost)?

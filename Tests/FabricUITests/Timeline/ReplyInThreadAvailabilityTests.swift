@@ -11,9 +11,7 @@ import Testing
 /// can build a nested or related thread root.
 @MainActor
 struct ReplyInThreadAvailabilityTests {
-    /// The thread's root.
     static let root = try! EventId("$root:example.org")
-    /// A message.
     static let message = try! EventId("$message:example.org")
 
     /// A message row of `event` whose relation makes it `rooting`.

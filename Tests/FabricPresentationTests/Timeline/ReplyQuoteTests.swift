@@ -13,9 +13,7 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ReplyQuoteTests {
-    /// The room.
     static let room = try! RoomId("!replies:example.org")
-    /// The reply target.
     static let target = try! EventId("$target")
 
     /// Alice's target and Bob's reply to it are both stored: the reply quotes Alice's text and nothing is fetched.

@@ -63,7 +63,6 @@ extension HostController {
         return ["confirmation": .string(String(describing: confirmation)), "outcome": .string(String(describing: outcome))]
     }
 
-    /// The outcome's case name.
     private static func name(of outcome: GuestUpgradeOutcome) -> String {
         switch outcome {
         case .upgraded: "upgraded"
@@ -125,7 +124,6 @@ private struct HostUpgradeResponder: UIAResponder {
     /// The token, `nil` to cancel.
     let token: String?
 
-    /// The answer.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         token.map(UIAAnswer.registrationToken) ?? .cancel
     }

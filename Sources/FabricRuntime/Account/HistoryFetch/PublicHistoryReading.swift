@@ -217,7 +217,6 @@ package struct PublicHistoryParts: Sendable {
     let list: @Sendable () async throws(NetworkFailure) -> [RoomId]
     /// The outsider reads.
     let directory: DirectoryReader
-    /// The account's user.
     let account: UserId
     /// The lease's pagination controller's `paginate`; nil once the lease ended.
     let paging: @Sendable (PaginationDemand) async -> PaginationResult?
@@ -255,12 +254,10 @@ package struct PublicHistoryLoop: SupervisedLoop {
     /// `publicHistory`.
     package static let name = LoopName("publicHistory")
 
-    /// The reading.
     private let reading: PublicHistoryReading
     /// The clocks of its waits.
     private let time: TimeSource
 
-    /// A loop over `reading`.
     package init(reading: PublicHistoryReading, time: TimeSource) {
         self.reading = reading
         self.time = time

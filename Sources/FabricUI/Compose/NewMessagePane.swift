@@ -64,7 +64,6 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         super.init()
     }
 
-    /// The token field.
     package var field: PeopleTokenField {
         picker.field
     }

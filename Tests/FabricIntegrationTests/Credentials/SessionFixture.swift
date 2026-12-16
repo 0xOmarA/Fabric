@@ -33,7 +33,6 @@ import Synchronization
 /// The coordinator reads its tokens through a forwarding source (`RejectionCountingCredentials`) that counts each token
 /// rejection it reports (`rejections`), so a test waits for the server's 401 to reach the coordinator as an event.
 final class SessionFixture: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy every request of Fabric goes through.
     let proxy: FaultProxy
@@ -41,7 +40,6 @@ final class SessionFixture: Sendable {
     let alice: TestAccount
     /// The coordinator's clocks.
     let clocks: TestTimeSource
-    /// The owner's clocks.
     let ownerClocks: TestTimeSource
     /// The coordinator under test.
     let coordinator: RequestCoordinator
@@ -55,9 +53,7 @@ final class SessionFixture: Sendable {
     let flows: SignInFlows
     /// What the sign-in produced.
     let session: SignedInSession
-    /// The account.
     let account: AccountKey
-    /// The account store.
     let store: StoreLocation
     /// The store's modules.
     let modules: SchemaModuleSet
@@ -65,7 +61,6 @@ final class SessionFixture: Sendable {
     let custodian: KeyCustodian
     /// Readers of the store.
     let readers: ReaderPool
-    /// The registry.
     let registry: AccountRegistry
     /// The credential store the coordinator reads tokens from.
     let credentials: CredentialStore
@@ -125,7 +120,6 @@ final class SessionFixture: Sendable {
         }
     }
 
-    /// The account's scope.
     var scope: RequestScope { .account(account) }
 
     /// Ends the current owner as a kill would (the writer closes, nothing else runs), then makes a new owner
@@ -486,7 +480,6 @@ extension MemoryKeychain: PlacingKeychain {}
 struct SessionOwner: Sendable {
     /// Its writer.
     let writer: FencedWriter
-    /// Its refresher.
     let refresher: TokenRefresher
     /// Its estimate of the homeserver clock.
     let estimate: ServerClockEstimate
@@ -512,11 +505,9 @@ enum SessionSetupError: Error {
 private struct NumberedWhoami: Endpoint {
     /// The underlying spec operation.
     static let operation = GetTokenOwner.operation
-    /// The read method.
     static let method = GetTokenOwner.method
     /// The normal token requirement.
     static let auth = GetTokenOwner.auth
-    /// The read's effect.
     static let effect = GetTokenOwner.effect
     /// The same authentication slot used by the refresh.
     static let rateClass = GetTokenOwner.rateClass

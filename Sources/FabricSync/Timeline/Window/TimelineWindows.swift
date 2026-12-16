@@ -39,7 +39,6 @@ extension ReadTransaction {
 
 /// Builds one window inside a snapshot.
 private struct WindowBuilder {
-    /// The room.
     let room: RoomId
 
     /// The window, or `focusNotPlaced`.
@@ -152,7 +151,6 @@ private enum CursorWindowQuery: StoreQuery, SyncStatement, HotStatement {
     /// One row.
     typealias Row = TimelineRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .before:

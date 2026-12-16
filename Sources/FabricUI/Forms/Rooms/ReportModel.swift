@@ -9,7 +9,6 @@ nonisolated package enum ReportTarget: Sendable, Equatable {
     case event(RoomId, EventId)
     /// A whole room.
     case room(RoomId)
-    /// A user.
     case user(UserId)
 }
 

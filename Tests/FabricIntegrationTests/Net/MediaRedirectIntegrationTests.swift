@@ -131,7 +131,6 @@ struct RedirectRig: Sendable {
     static let media = try! MxcUri("mxc://redirect.test/redirectedMedia")
     /// The bytes the other origin serves.
     static let payloadText = "bytes from the content delivery network"
-    /// `payloadText` as data.
     static let payload = Data(payloadText.utf8)
     /// The other origin's answer that serves `payload`.
     static let blob = ReplacementResponse(status: 200, body: .text(payloadText), contentType: "application/octet-stream")
@@ -144,7 +143,6 @@ struct RedirectRig: Sendable {
     let cdn: FaultProxy
     /// The coordinator under test.
     let coordinator: RequestCoordinator
-    /// The account.
     let account: AccountKey
     /// The account's token as the coordinator reads it, with every rejection the coordinator reported.
     let credentials: RecordingToken
@@ -189,7 +187,6 @@ struct RedirectRig: Sendable {
         return try result.get()
     }
 
-    /// The account's scope.
     var scope: RequestScope { .account(account) }
 
     /// Visible-priority options with a fresh trace.
@@ -249,7 +246,6 @@ enum RedirectRigError: Error {
 /// A token that never changes and keeps every rejection the coordinator reports, so a test can show that an answer
 /// did or did not end the session (backbone 5.1: a rejected token is the only path to a soft logout).
 final class RecordingToken: CredentialSource {
-    /// The token.
     private let token: AccessToken
     /// The rejections reported so far.
     private let reported = Mutex<[TokenRejection]>([])

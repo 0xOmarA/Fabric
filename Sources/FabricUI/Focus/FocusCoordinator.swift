@@ -26,12 +26,10 @@ package final class FocusCoordinator {
     /// A coordinator with nothing registered.
     package init() {}
 
-    /// The owner holding focus.
     package var current: FocusOwner? {
         stack.last
     }
 
-    /// Registers `view` in `window` as `owner`'s field.
     package func register(_ view: NSView, as owner: FocusOwner, in window: NSWindow) {
         registrations[owner] = FocusRegistration(view: view, window: window)
     }

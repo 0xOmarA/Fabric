@@ -418,7 +418,6 @@ private final class PresenceInbox: CommandSubmitter {
 
 /// The server's presence reports a test sets by hand, waking its observers as the account's relay does.
 private final class ReportedPresence: EphemeralReading {
-    /// The maps.
     private let maps = Mutex(EphemeralMaps())
     /// The observers.
     private let wakes = EphemeralWakes()
@@ -448,7 +447,6 @@ private final class ReportedPresence: EphemeralReading {
 
 /// The server's report of the account's own presence as offline, received at `received`, with no observers to wake.
 private final class OfflinePresence: EphemeralReading {
-    /// The maps.
     private let maps: EphemeralMaps
     /// The observers.
     private let wakes = EphemeralWakes()
@@ -463,7 +461,6 @@ private final class OfflinePresence: EphemeralReading {
         self.maps = maps
     }
 
-    /// The maps.
     func snapshot() -> EphemeralMaps {
         maps
     }

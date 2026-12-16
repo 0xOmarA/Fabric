@@ -10,10 +10,6 @@ package struct NoBindings: SQLBindable, Equatable {
 }
 
 /// Positional bindings of several values, bound in order.
-///
-/// ```swift
-/// try txn.execute(NoteStatement.insert, Parameters(Int64(7), "hello"), effect: .bookkeeping)
-/// ```
 package struct Parameters<each Value: SQLBindable>: SQLBindable {
     /// The values, in parameter order.
     private let values: (repeat each Value)
@@ -49,7 +45,6 @@ extension Int: SQLBindable {
 
 /// `Double` binds directly, so statements take it without a conversion at the call site.
 extension Double: SQLBindable {
-    /// Binds the double.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try cursor.bind(self)
     }
@@ -57,7 +52,6 @@ extension Double: SQLBindable {
 
 /// `String` binds directly, so statements take it without a conversion at the call site.
 extension String: SQLBindable {
-    /// Binds the text.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try cursor.bind(self)
     }
@@ -92,7 +86,6 @@ extension CommitSeq: SQLBindable {
 
 /// `OwnershipGeneration` binds directly, so statements take it without a conversion at the call site.
 extension OwnershipGeneration: SQLBindable {
-    /// Binds the generation.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try cursor.bind(value)
     }
@@ -100,7 +93,6 @@ extension OwnershipGeneration: SQLBindable {
 
 /// `BuildNumber` binds directly, so statements take it without a conversion at the call site.
 extension BuildNumber: SQLBindable {
-    /// Binds the build number.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try cursor.bind(value)
     }

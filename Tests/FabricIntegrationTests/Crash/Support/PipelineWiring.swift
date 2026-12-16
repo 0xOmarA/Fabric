@@ -84,7 +84,6 @@ struct PipelineWiringParts: Sendable {
     let own: OwnDevice
     /// The sender of every kind.
     let sender: any RequestSender
-    /// The account store.
     let store: StoreLocation
     /// The owner's readers.
     let readers: ReaderPool

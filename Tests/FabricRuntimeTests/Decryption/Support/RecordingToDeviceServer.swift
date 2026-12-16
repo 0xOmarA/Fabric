@@ -8,7 +8,6 @@ import Synchronization
 
 /// A homeserver that accepts every `PUT /sendToDevice`, records its target and body, and refuses everything else.
 final class RecordingToDeviceServer: SingleAttemptRequestSender {
-    /// The recorded requests.
     private let recorded = Mutex<[RecordedPut]>([])
 
     /// An empty server.
@@ -37,7 +36,6 @@ final class RecordingToDeviceServer: SingleAttemptRequestSender {
 
 /// One recorded `PUT`.
 struct RecordedPut: Sendable, Equatable {
-    /// The request target.
     let target: String
     /// The body bytes.
     let body: [UInt8]

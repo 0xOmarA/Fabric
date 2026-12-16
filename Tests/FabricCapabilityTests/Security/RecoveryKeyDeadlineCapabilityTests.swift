@@ -46,7 +46,6 @@ struct RecoveryKeyDeadlineCapabilityTests {
         /// Reset Identity, which makes a new recovery key too.
         case reset
 
-        /// The action.
         var action: SecurityAction {
             switch self {
             case .setUp: .setUpRecovery(.randomKey)

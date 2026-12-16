@@ -238,7 +238,6 @@ private final class ChangeSignal: Sendable {
     }
 }
 
-/// The state of a `ChangeSignal`.
 private struct ChangeSignalState {
     /// Advanced by every `notify()`.
     var generation = 0

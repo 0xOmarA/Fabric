@@ -33,7 +33,6 @@ nonisolated package enum SyncPageState: Sendable, Hashable {
 
 /// One conversation's history as the sync page shows it.
 nonisolated package struct SyncPageConversation: Sendable, Hashable, Identifiable {
-    /// The conversation.
     package let room: RoomId
     /// Its name as the sidebar shows it.
     package let name: String
@@ -47,10 +46,8 @@ nonisolated package struct SyncPageConversation: Sendable, Hashable, Identifiabl
     /// the conversation's life, which the row says when no estimate of what is left exists (N28M-8).
     package let coveredBack: Date?
 
-    /// The conversation's ID.
     package var id: RoomId { room }
 
-    /// A conversation from its parts.
     package init(room: RoomId, name: String, messagesOnDevice: Int, estimatedRemaining: Int?, state: SyncPageState, coveredBack: Date? = nil) {
         self.room = room
         self.name = name
@@ -83,9 +80,7 @@ nonisolated package enum SyncPagePause: Sendable, Hashable {
     case offline
     /// A limited connection (Low Data Mode, a phone's hotspot): older history waits for another connection.
     case limitedConnection
-    /// Low Power Mode is on.
     case lowPowerMode
-    /// The battery is low.
     case lowBattery
     /// The disk is almost full.
     case diskAlmostFull
@@ -131,13 +126,10 @@ nonisolated package struct SyncPageOverview: Sendable, Hashable {
 
     /// How many conversations stand where.
     package struct Counts: Sendable, Hashable {
-        /// Done.
         package var done = 0
-        /// In progress.
         package var inProgress = 0
         /// Not started.
         package var notStarted = 0
-        /// Failed.
         package var failed = 0
 
         /// All of them.
@@ -233,7 +225,6 @@ nonisolated package enum SyncPageGroup: Int, CaseIterable, Sendable {
     case inProgress
     /// Not started.
     case notStarted
-    /// Done.
     case done
 
     /// The group `state` falls in; a conversation in progress with under 1% fetched waits with those not started, so
@@ -338,15 +329,9 @@ package final class SyncPageWatch: Observable {
 
 /// A source with one fixed overview: what a copy of Fabric whose history sync does not run shows (`off`), and what
 /// tests and design renders show.
-///
-/// ```swift
-/// let watch = SyncPageWatch(source: FixedSyncPageSource.off)
-/// ```
 nonisolated package struct FixedSyncPageSource: SyncPageSource {
-    /// The overview.
     private let fixed: SyncPageOverview
 
-    /// A source of `overview`.
     package init(_ overview: SyncPageOverview) {
         fixed = overview
     }
@@ -354,7 +339,6 @@ nonisolated package struct FixedSyncPageSource: SyncPageSource {
     /// The overview of a copy whose history sync does not run.
     package static let off = FixedSyncPageSource(SyncPageOverview(activity: .off, conversations: []))
 
-    /// The overview.
     package func overview() async -> SyncPageOverview? {
         fixed
     }

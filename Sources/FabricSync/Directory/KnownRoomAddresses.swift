@@ -11,10 +11,6 @@ package import FabricStore
 /// The state is what the room's members with the power to publish addresses wrote, and a room can claim an alias it
 /// does not hold; the caller takes an answer only when exactly one room claims the alias, and the room is then one the
 /// account already has, so the claim leads nowhere new.
-///
-/// ```swift
-/// let rooms = try KnownRoomAddresses.rooms(publishing: alias, in: snapshot)
-/// ```
 package enum KnownRoomAddresses {
     /// The rooms the store holds whose current canonical-alias state publishes `alias`, in room order.
     package static func rooms(publishing alias: RoomAlias, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
@@ -59,7 +55,6 @@ private let canonicalAliasStateQuery: some StoreQuery<NoBindings, CanonicalAlias
 
 /// One room's canonical-alias event.
 private struct CanonicalAliasRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The content, `nil` when the stored event has none this type reads.
     let content: CanonicalAliasContent?

@@ -112,7 +112,6 @@ struct VerifiedPeopleCapabilityTests {
         }
     }
 
-    /// Whether `content` holds the static Verified row.
     static func showsVerifiedRow(_ content: ProfileContent) -> Bool {
         content.cards.flatMap(\.rows).contains { row in
             if case .staticValue(.checkmarkSealFill, let title, nil) = row { title == L10n.detailsVerified() } else { false }

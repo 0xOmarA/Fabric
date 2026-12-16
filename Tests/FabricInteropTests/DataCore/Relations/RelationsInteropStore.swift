@@ -17,7 +17,6 @@ import Foundation
 struct RelationsInteropStore {
     /// The writer, with the relations index registered.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The registry, for the audit.
     let registry: ProjectionRegistry
@@ -73,7 +72,6 @@ struct RelationsInteropStore {
         try await readers.read(body).value
     }
 
-    /// The audit of `room`.
     func audit(_ room: RoomId) async throws -> ProjectionAuditReport {
         try await ProjectionAudit(registry: registry, readers: readers).audit([.room(room)])
     }

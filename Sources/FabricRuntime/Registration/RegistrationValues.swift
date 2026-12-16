@@ -4,7 +4,6 @@ package import Foundation
 /// The path of one copy of `Fabric.app`, symlinks resolved and standardised, as the registration stamp records it and
 /// as the agent compares it (PN 1.2.3, 1.2.4): dormancy compares this path only, never the build.
 package struct BundlePath: Sendable, Hashable {
-    /// The path text.
     package let text: String
 
     /// The path of the bundle at `url`, symlinks resolved, so two spellings of one copy compare equal.
@@ -26,18 +25,15 @@ package struct RegistrationStamp: Sendable, Equatable {
     /// The bundle path of that build's copy.
     package let path: BundlePath
 
-    /// A stamp from its parts.
     package init(build: BuildStamp, path: BundlePath) {
         self.build = build
         self.path = path
     }
 }
 
-/// The stamp as read.
 package enum StampReading: Sendable, Equatable {
     /// No app has written a stamp in this root.
     case absent
-    /// The stamp.
     case present(RegistrationStamp)
 }
 

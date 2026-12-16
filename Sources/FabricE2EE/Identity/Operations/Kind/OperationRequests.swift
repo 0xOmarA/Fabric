@@ -11,7 +11,6 @@ internal import FabricWork
 /// a step resumes. A 404 `M_NOT_FOUND` of a version read is a confirmed absence, and of a version delete is an
 /// already deleted version.
 struct OperationRequests: Sendable {
-    /// This device.
     let device: OwnDevice
     /// The request coordinator.
     let sender: any RequestSender

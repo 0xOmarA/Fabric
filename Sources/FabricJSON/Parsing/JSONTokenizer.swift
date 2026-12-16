@@ -118,7 +118,6 @@ struct JSONTokenizer {
         }
     }
 
-    /// Reads an object key.
     private mutating func key(_ byte: UInt8, at offset: Int, capture: KeyCapture) throws(JSONParseError) -> JSONToken {
         guard byte == UInt8(ascii: "\"") else {
             throw .unexpectedByte(byte, offset: offset)
@@ -316,7 +315,6 @@ struct JSONTokenizer {
     private static let trueBytes = Array("true".utf8)
     /// The bytes of `false`.
     private static let falseBytes = Array("false".utf8)
-    /// The bytes of `null`.
     private static let nullBytes = Array("null".utf8)
 }
 
@@ -324,7 +322,6 @@ struct JSONTokenizer {
 private enum ContainerKind {
     /// An object.
     case object
-    /// An array.
     case array
 }
 

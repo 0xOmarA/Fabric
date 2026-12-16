@@ -249,7 +249,6 @@ struct HistoryPageCountsTests {
         #expect(mismatches.isEmpty, "seed \(seed): steps \(mismatches)")
     }
 
-    /// The messages of the room `overTheCap` builds.
     static let capRoomSize = 1_005
 
     /// A joined room with 1,005 unread messages in one batch and no read position, after a gap (`gapBelow`) or after
@@ -287,7 +286,6 @@ enum RelatedKind: Sendable, CustomStringConvertible {
     case redaction
     /// It edits it (`m.replace`).
     case edit
-    /// It replies to it.
     case reply
 
     /// The event, from Alice, relating to `target`.

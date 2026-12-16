@@ -54,7 +54,6 @@ struct ShareRow: Sendable, Equatable, SQLRowDecodable {
     /// `key_share.from_index`.
     let fromIndex: Int64
 
-    /// A row from its values.
     init(state: Int64, fromIndex: Int64) {
         self.state = state
         self.fromIndex = fromIndex

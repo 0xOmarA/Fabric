@@ -466,6 +466,5 @@ extension MCPScenario {
 /// What the generic tests need to call `message_person` (agent access 17.4): a message to carol, whom alice has never
 /// messaged, so the call creates a chat.
 extension MessagePersonToolTests: ToolCaseProvider {
-    /// The message.
     static let toolCase = ToolCase("message_person", arguments: ["person": .person(.carol), "markdown": .literal("Hello from the generic case")])
 }

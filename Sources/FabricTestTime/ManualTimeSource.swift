@@ -99,7 +99,6 @@ package final class ManualTimeSource: Sendable {
             held: continuous.heldWakeupCount + suspending.heldWakeupCount)
     }
 
-    /// The clock of `kind`.
     package func clock(of kind: ManualClockKind) -> ManualClock {
         switch kind {
         case .continuous: continuous

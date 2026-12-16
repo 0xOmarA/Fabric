@@ -16,7 +16,6 @@ internal import os
 /// if case .readers(let readers) = await seenBy.readers(of: event) { menu.list(readers) }
 /// ```
 nonisolated package struct MessageReadersReading: Sendable {
-    /// The room.
     let room: RoomId
     /// The timeline: the main one or a thread's.
     let thread: ThreadSelection
@@ -115,7 +114,6 @@ nonisolated package struct MessageReadersReading: Sendable {
 /// for await _ in changes.wakeups where changes.moved() { await lookForNewReaders() }
 /// ```
 nonisolated package final class RoomReceiptChanges: Sendable {
-    /// The room.
     private let room: RoomId
     /// The feed subscription, which leaves the feed when this goes.
     private let subscription: ChangeSubscription

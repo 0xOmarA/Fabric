@@ -18,7 +18,6 @@ package import FabricWork
 /// if case .requested(let attribution) = try await parked.attribution(of: command, account: account, readers: pool) { drawRequestedBy(attribution) }
 /// ```
 package struct ParkedAgentWork: Sendable {
-    /// The registered command kinds.
     private let kinds: RegisteredKinds
     /// Names and icons of measured clients.
     private let clients: any AgentClientDirectory
@@ -69,7 +68,6 @@ package struct ParkedAgentWork: Sendable {
         }
     }
 
-    /// The attribution of an operation of `origin`.
     private func attribution(of origin: AgentAccessOrigin, account: AccountKey, preview: PreviewLookup) async -> AgentAttribution {
         AgentAttribution(
             client: origin.client, display: await clients.display(of: origin.client), preview: preview,
@@ -79,7 +77,6 @@ package struct ParkedAgentWork: Sendable {
 
 /// One operation that waits for the user.
 package struct ParkedAgentOperation: Sendable, Hashable {
-    /// Its command.
     package let command: CommandID
     /// The tool that started it.
     package let tool: CommandTag
@@ -88,7 +85,6 @@ package struct ParkedAgentOperation: Sendable, Hashable {
     /// Who asked.
     package let attribution: AgentAttribution
 
-    /// An operation from its parts.
     package init(command: CommandID, tool: CommandTag, reason: NeedsUserReason, attribution: AgentAttribution) {
         self.command = command
         self.tool = tool
@@ -108,7 +104,6 @@ package struct AgentAttribution: Sendable, Hashable {
     /// Whether the client's grant still covers the operation; a sheet refuses an answer when it changed.
     package let coverage: GrantCoverage
 
-    /// An attribution from its parts.
     package init(client: ClientKey, display: ClientDisplay, preview: PreviewLookup, coverage: GrantCoverage) {
         self.client = client
         self.display = display
@@ -133,7 +128,6 @@ package enum ClientDisplay: Sendable, Hashable {
     case unknownClient
 }
 
-/// A client's icon.
 package enum ClientIcon: Sendable, Hashable {
     /// The icon file of the client's bundle.
     case file(String)
@@ -151,7 +145,6 @@ package enum GrantCoverage: Sendable, Hashable {
 
 /// Names measured clients (agent access 3.5): agent access's verified client rows, a fake in tests.
 package protocol AgentClientDirectory: Sendable {
-    /// The display of `client`.
     func display(of client: ClientKey) async -> ClientDisplay
 }
 
@@ -163,11 +156,9 @@ package protocol AgentGrantCoverage: Sendable {
 
 /// An operation that needs the user, as one snapshot read it.
 private struct NeedingUser: Sendable {
-    /// The operation.
     let operation: AgentOperation
     /// Why it needs the user.
     let reason: NeedsUserReason
-    /// Its preview.
     let preview: PreviewLookup
 }
 
@@ -175,6 +166,5 @@ private struct NeedingUser: Sendable {
 private enum OriginRead: Sendable {
     /// Not an agent-access command.
     case notAgentAccess
-    /// An agent-access command with its preview.
     case agentAccess(AgentAccessOrigin, PreviewLookup)
 }

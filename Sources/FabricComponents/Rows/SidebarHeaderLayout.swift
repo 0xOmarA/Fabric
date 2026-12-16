@@ -33,7 +33,6 @@ package enum SidebarHeaderLayout {
         let leading: CGFloat
         /// The controls' trailing edge.
         let trailing: CGFloat
-        /// The name's baseline.
         let baseline: CGFloat
         /// The standard glyph control's size.
         let button: CGSize

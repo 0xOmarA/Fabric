@@ -20,7 +20,6 @@ package protocol BundleMedia: Sendable {
 package struct LocatorBundleMedia: BundleMedia {
     /// Uploads and downloads.
     private let transfers: any TransferSender
-    /// The account's scope.
     private let scope: RequestScope
     /// The folder downloads land in, created when missing but never with the account directory.
     private let staging: AccountFolder

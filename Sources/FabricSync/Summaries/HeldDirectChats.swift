@@ -18,7 +18,6 @@ enum HeldDirectChats {
         try txn.execute(heldDirectWrite, Parameters(room, inviter), effect: .changes([.accountData: [.room(roomId)]]))
     }
 
-    /// Whether `room` is a held direct chat.
     static func isHeld<Store: RoomStateQuerying & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> Bool {
         try !store.query(heldDirectQuery, room).isEmpty
     }
@@ -41,7 +40,6 @@ enum HeldDirectChats {
 
 /// One held direct chat.
 struct HeldDirectChat: Sendable, Equatable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The member who invited the guest.
     let inviter: UserNid

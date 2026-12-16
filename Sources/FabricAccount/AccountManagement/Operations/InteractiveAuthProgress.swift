@@ -94,7 +94,6 @@ package enum InteractiveAuthProgress: Sendable, Equatable, JSONCodable {
 
 /// One stage answer on its way.
 package struct InteractiveAuthAttempt: Sendable, Equatable {
-    /// The `auth` object.
     package let auth: UIAAuthData
     /// The stages the server had completed when it was chosen: a dummy stage answered by a challenge with the
     /// same completed stages made no progress.
@@ -136,7 +135,6 @@ package struct InteractiveAuthPrompt: Sendable {
     /// The account's UIA context, its phone stage in the fallback page.
     private let context: UIAContext
 
-    /// The prompt of `challenge`.
     package init(challenge: UIAChallenge, context: UIAContext) {
         self.challenge = challenge
         self.context = context.with(phone: .fallbackPage)
@@ -217,7 +215,6 @@ package struct InteractiveAuthPrompt: Sendable {
 package enum InteractiveAuthPromptOutcome: Sendable, Equatable {
     /// Send this reply.
     case reply(InteractiveAuthReply)
-    /// Ask again with this request.
     case askAgain(UIAStageRequest)
     /// Open this page in the default browser, then ask with this request (the browser step opened, waiting for Done).
     case openPage(URL, UIAStageRequest)

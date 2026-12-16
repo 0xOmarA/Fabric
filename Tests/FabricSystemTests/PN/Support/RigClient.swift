@@ -11,7 +11,6 @@ import Foundation
 /// session that reads elsewhere and marks rooms unread, and what the server holds): each one request on the in-process
 /// server, which tells the rig of it as a stimulus, so a read that follows a settle sees the owner's final word.
 struct RigClient: Sendable {
-    /// The server.
     let server: MemoryHomeserver
     /// The user and device the calls are made as.
     let account: ModelAccount

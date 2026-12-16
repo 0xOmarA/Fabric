@@ -11,9 +11,7 @@ import FabricWork
 /// A bound crypto store for the key-backup unit tests (EI 1.12, 1.27): the backup state, held keys, the bootstrap
 /// checklist and the live intents, read and written in single transactions of the store's writer.
 struct KeyBackupUnit {
-    /// The store.
     let bound: BoundStore
-    /// This device.
     let own: OwnDevice
     /// A registry holding `ReadBackupVersionKind`, so a preference change can ask for the version.
     let kinds: IntentKindRegistry
@@ -35,7 +33,6 @@ struct KeyBackupUnit {
         try await CryptoStore.write(bound.writer, body).value
     }
 
-    /// The backup state.
     func state() async throws -> BackupState {
         try await write { txn throws(StoreFailure) in try BackupStateStore.current(in: txn) }
     }
@@ -55,7 +52,6 @@ struct KeyBackupUnit {
         }
     }
 
-    /// The `backupDecided` row's state.
     func backupDecided() async throws -> BootstrapState? {
         try await write { txn throws(StoreFailure) in try DeviceBootstrap.rows(in: txn).first { $0.item == .backupDecided }?.state }
     }

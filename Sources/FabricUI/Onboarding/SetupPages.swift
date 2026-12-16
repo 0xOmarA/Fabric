@@ -6,7 +6,6 @@ internal import Foundation
 /// Which page of the method page's family the window shows while the sign-in model offers the server's methods: the
 /// methods themselves, or one of the uncommon ways in that each has a page of its own (DESIGN 3.22.7, 3.22.11).
 nonisolated package enum SetupRoute: Sendable, Equatable {
-    /// The method page.
     case methods
     /// Use a Sign-In Code…'s page.
     case signInCode
@@ -75,7 +74,6 @@ nonisolated package struct SetupContext: Sendable, Equatable {
 /// let page = SetupPages.page(for: model.state, context: context)
 /// ```
 nonisolated package enum SetupPages {
-    /// The page of `state`.
     package static func page(for state: SignInState, context: SetupContext) -> SetupPage {
         switch state {
         case .askingServer(let problem):

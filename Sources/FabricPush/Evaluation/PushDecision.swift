@@ -16,9 +16,7 @@ package enum PushDecision: Sendable, Equatable {
 package struct NotifyPresentation: Sendable, Equatable {
     /// The matched rule.
     package let rule: PushRuleId
-    /// Its sound tweak.
     package let sound: SoundTweak
-    /// Its highlight tweak.
     package let highlight: HighlightTweak
 
     /// A presentation of the given parts.
@@ -43,9 +41,7 @@ package enum SilentCause: Sendable, Equatable {
 
 /// The decision used when context stays missing past the grace (unknown conditions as matches).
 package enum ProvisionalDecision: Sendable, Equatable {
-    /// Notifies with this presentation.
     case notify(NotifyPresentation)
-    /// Silent.
     case silent(SilentCause)
 }
 

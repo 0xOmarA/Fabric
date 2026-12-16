@@ -67,13 +67,9 @@ extension EngineFixture {
 
 /// One event as the server serves it.
 struct ServerEvent: Sendable, Equatable {
-    /// Its ID.
     let id: String
-    /// Its type.
     let type: String
-    /// Its sender.
     let sender: UserId
-    /// Its content.
     let content: JSONValue
     /// `unsigned.transaction_id`, on Alice's own events.
     let transaction: String?
@@ -432,15 +428,12 @@ extension NioPeer {
 
 /// One message nio read back.
 struct NioMessage: Sendable, Equatable {
-    /// Its body.
     let body: String
-    /// Whether nio decrypted it.
     let decrypted: Bool
 }
 
 /// One phase a `waitForPhase` read found, `nil` for a row that is gone.
 struct PhaseReading: Sendable {
-    /// The phase.
     let phase: OutgoingPhase?
 }
 
@@ -467,7 +460,6 @@ private enum ArrivalEnd: Sendable {
 
 /// An outgoing item that needs the user.
 private struct StuckItem: Sendable {
-    /// Its transaction.
     let transaction: TransactionId
     /// Why it waits for the user.
     let stop: SendStop
@@ -513,7 +505,6 @@ enum IntentSettlement: Sendable, Equatable {
     case succeeded
     /// Failed for good.
     case failed
-    /// Parked for the user.
     case parked
     /// Its row is gone: succeeded and deleted, or cancelled.
     case gone
@@ -530,7 +521,6 @@ enum IntentSettlement: Sendable, Equatable {
     }
 }
 
-/// Whether a phase is `sent`.
 func isSent(_ phase: OutgoingPhase?) -> Bool {
     guard case .sent = phase else {
         return false

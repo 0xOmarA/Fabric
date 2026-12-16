@@ -44,7 +44,6 @@ struct ListedDeviceShapesTests {
 struct ListedShape: Sendable, CustomTestStringConvertible {
     /// What the shape is, for the test's name.
     let name: String
-    /// The device ID.
     let device: String
     /// Extra signed members, as canonical `"key":value` text, sorted in with the rest.
     let signedExtras: [(key: String, value: String)]
@@ -59,7 +58,6 @@ struct ListedShape: Sendable, CustomTestStringConvertible {
     /// Whether the signature is made over other bytes than those listed (a forgery).
     let tampered: Bool
 
-    /// A shape.
     init(
         _ name: String, device: String = "JLAFKJWSCS", signedExtras: [(key: String, value: String)] = [],
         extraKeys: [(key: String, value: String)] = [], serverAdds: @escaping @Sendable (String) -> String = { _ in "" },
@@ -75,7 +73,6 @@ struct ListedShape: Sendable, CustomTestStringConvertible {
         self.tampered = tampered
     }
 
-    /// The test's description.
     var testDescription: String { name }
 
     /// The owner of every listed device.
@@ -190,7 +187,6 @@ struct ListedDeviceFixture {
 
 /// What the check made of a listing.
 enum ShapeOutcome {
-    /// Accepted as this device.
     case accepted(ValidatedDevice)
     /// Refused, and why.
     case refused(String)

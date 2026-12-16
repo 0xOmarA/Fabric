@@ -39,10 +39,6 @@ package enum AccountSetWake: Sendable, Equatable {
 /// and the number of reads that failed in a row; a read that succeeds resets the count. A failure that no wait
 /// resolves (`corrupt` and `schemaTooNew` under the registry's `salvageReadOnly` policy, a local fault) schedules no
 /// retry of its own: the next `accountsChanged` or safety pass reads again.
-///
-/// ```swift
-/// let wake = retry.wake(after: read, jitter: .random())
-/// ```
 package struct AccountSetRetry: Sendable {
     /// The reads that failed since the last one that succeeded.
     private var failures = FailedReads.none

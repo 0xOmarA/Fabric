@@ -99,7 +99,6 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
     private let readers: ReaderPool
     /// The writer's change feed.
     private let feed: ChangeFeed
-    /// This device.
     private let own: OwnDevice
     /// Starts the identity operation.
     private let operations: IdentityOperations
@@ -234,7 +233,6 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
 
 /// What one read found: the own cross-signing, this device's key publication and the two items' records.
 private struct ReadinessReading: Sendable {
-    /// The own cross-signing.
     let standing: OwnCrossSigning
     /// This device's key publication.
     let keys: OwnDeviceKeys
@@ -254,7 +252,6 @@ struct HeldRecord: Sendable, Equatable {
     /// Where the verified pins stand.
     let standing: HeldSigningStanding
 
-    /// The record in `snapshot`.
     static func of(_ own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> HeldRecord {
         let row = try DeviceBootstrap.rows(in: snapshot).first { $0.item == .heldVerificationsSigned }
         var live = false
@@ -295,7 +292,6 @@ enum BootstrapRecord: Sendable, CaseIterable {
     /// Pending without a recorded bootstrap (never started, or the user's prompt was recorded instead).
     case noBootstrap
 
-    /// The record in `snapshot`.
     static func of(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> BootstrapRecord {
         guard let row = try DeviceBootstrap.rows(in: snapshot).first(where: { $0.item == .crossSigningReady }) else {
             return .noBootstrap

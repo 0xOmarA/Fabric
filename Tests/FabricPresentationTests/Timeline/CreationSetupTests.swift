@@ -33,7 +33,6 @@ struct CreationSetupTests {
         #expect(Self.events(of: rows) == (direct ? ["$hello"] : ["$invite", "$hello"]))
     }
 
-    /// The room.
     static let room = try! RoomId("!setup:example.org")
 
     /// The creation, the creator's join, join rules, history visibility, encryption and name show no row; the invitation

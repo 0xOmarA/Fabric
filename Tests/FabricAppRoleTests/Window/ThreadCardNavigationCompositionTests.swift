@@ -17,9 +17,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadCardNavigationCompositionTests {
-    /// The thread's root.
     nonisolated static let root = ThreadCardCompositionTests.root
-    /// The thread's reply.
     nonisolated static let reply = ThreadCardCompositionTests.reply
 
     /// Launches over the thread's room and another, and shows the other one.

@@ -10,7 +10,6 @@ package enum AppKitSettingsPersonLayout {
         /// Roles shows a compact member and permission pill.
         case role
 
-        /// The side of the portrait.
         package var portraitSide: CGFloat { self == .role ? 20 : 28 }
         /// The minimum pitch of this row.
         package var pitch: CGFloat { self == .role ? 36 : 52 }

@@ -10,10 +10,6 @@ internal import FabricWork
 /// Only acts that belong to a conversation are read: an act's room comes from its lane (the room's lane, or a room's
 /// state document) or from its payload (a room administration action, a room setting, whose change of encryption runs
 /// on no lane). A room created offline has no conversation yet.
-///
-/// ```swift
-/// let acts = try HeldActs.inRoom(room, account: me, in: snapshot)
-/// ```
 package enum HeldActs {
     /// The held acts of `room`, oldest first.
     package static func inRoom(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [HeldAct] {
@@ -136,7 +132,6 @@ package struct HeldAct: Sendable, Hashable {
     /// Whether an older or another build wrote it (U-A-1): held, it says so instead of the hour without a connection.
     package let writtenInOlderVersion: Bool
 
-    /// A held act from its parts.
     package init(
         intent: IntentID, act: HeldActKind, standing: HeldActStanding, reach: HeldActReach, lanePosition: Int64? = nil, wait: HeldActWait = .held,
         writtenInOlderVersion: Bool = false
@@ -157,21 +152,15 @@ package struct HeldAct: Sendable, Hashable {
     }
 }
 
-/// What a held act does.
 package enum HeldActKind: Sendable, Hashable {
     /// Join the conversation.
     case join
     /// Ask to join it.
     case knock
-    /// Leave it.
     case leave
-    /// Forget it.
     case forget
-    /// Invite this person.
     case invite(UserId)
-    /// Remove this person.
     case remove(UserId)
-    /// Ban this person.
     case ban(UserId)
     /// Let this person back.
     case unban(UserId)

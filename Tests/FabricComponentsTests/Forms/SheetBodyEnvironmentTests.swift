@@ -41,7 +41,6 @@ struct SheetBodyEnvironmentTests {
 
     /// Records the environment value it is drawn with.
     private struct Probe: View {
-        /// The probe's name.
         let name: String
         /// Where it records.
         let heard: Heard

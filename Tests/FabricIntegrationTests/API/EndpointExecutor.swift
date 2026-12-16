@@ -14,7 +14,6 @@ struct EndpointExecutor: Sendable {
     /// The session; ephemeral, so no cookies or caches leak between tests.
     private let session: URLSession
 
-    /// An executor for the instance.
     init(instance: TuwunelInstance) throws {
         try self.init(base: instance.baseURL)
     }
@@ -116,7 +115,6 @@ struct Exchange<E: Endpoint>: Sendable {
         return String(decoding: bytes, as: UTF8.self)
     }
 
-    /// The body as a Matrix error.
     func errorBody() throws -> MatrixErrorBody {
         guard case .memory(let bytes) = response.body else {
             throw ExecutorFailure.notHTTP

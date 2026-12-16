@@ -356,7 +356,6 @@ extension DirtySet: Equatable {
 
 /// One input kind changed at one scope: the unit a savepoint journals and takes back.
 struct DirtyMark: Hashable {
-    /// The input kind.
     let kind: InputKind
     /// The scope it changed at.
     let scope: DirtyScope

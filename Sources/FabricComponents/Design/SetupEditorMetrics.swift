@@ -20,7 +20,6 @@ nonisolated package enum SetupEditorMetrics {
     package static let refusalAlpha: CGFloat = 0.52
     /// The trailing room around the select's native chevron image.
     package static let chevronInset: CGFloat = 9
-    /// The chevron point size.
     package static let chevronPointSize: CGFloat = 11
     /// The reserved slot when an appearance has no chevron image.
     package static let chevronFallback = CGSize(width: 12, height: 8)

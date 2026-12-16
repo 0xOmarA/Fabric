@@ -21,7 +21,6 @@ final class ComposerKeyboard {
     let view: ComposerTextView
     /// What the view asked of its controller.
     let actions = RecordingComposerActions()
-    /// The view's undo manager.
     let undo = EventUndoManager()
     /// Hands the undo manager to the view.
     private let undoSource: KeyboardUndoSource
@@ -49,7 +48,6 @@ final class ComposerKeyboard {
         window.makeFirstResponder(view)
     }
 
-    /// Closes the window.
     func close() {
         window.close()
     }
@@ -64,9 +62,7 @@ final class ComposerKeyboard {
         case right
         /// Up arrow.
         case up
-        /// Backspace.
         case backspace
-        /// Tab.
         case tab
         /// Shift-Tab.
         case backtab
@@ -170,7 +166,6 @@ final class ComposerKeyboard {
         view.setSelectedRange(range)
     }
 
-    /// The caret at the end of the text.
     func caretToEnd() {
         view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
     }
@@ -239,10 +234,8 @@ final class ComposerKeyboard {
 /// The text view's delegate in the keyboard tests: it only supplies the undo manager.
 @MainActor
 private final class KeyboardUndoSource: NSObject, NSTextViewDelegate {
-    /// The manager.
     let undo: UndoManager
 
-    /// A source of `undo`.
     init(undo: UndoManager) {
         self.undo = undo
     }

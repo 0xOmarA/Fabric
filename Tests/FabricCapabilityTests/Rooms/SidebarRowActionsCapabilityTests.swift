@@ -248,7 +248,6 @@ struct SidebarRowActionsCapabilityTests {
 
     // MARK: Support
 
-    /// Whether the list holds `room` as a held row.
     static func held(_ room: RoomId, in session: AccountSession) -> Bool {
         session.list.rows.contains { row in
             guard let item = row.item, item.id == room, case .held = item.standing else {
@@ -263,7 +262,6 @@ struct SidebarRowActionsCapabilityTests {
         list.rows.firstIndex { $0.id == .room(room, section) }
     }
 
-    /// The table row of `section`'s header.
     static func header(_ section: SidebarSectionID, _ list: RoomListViewController) -> Int? {
         list.rows.firstIndex { $0.id == .header(section) }
     }

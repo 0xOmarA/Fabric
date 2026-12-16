@@ -37,7 +37,6 @@ open class StateModel<State: Equatable>: Observable {
         stored = initial
     }
 
-    /// The state the form shows.
     package final var state: State {
         registrar.access(self, keyPath: \.state)
         return stored

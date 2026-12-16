@@ -45,10 +45,8 @@ struct StoragePanePressTests {
         (view as? BannerCardView).map { [$0] } ?? view.subviews.flatMap { banners(in: $0) }
     }
 
-    /// Ava's account.
     static let ava = SettingsAccount(
         key: try! AccountKey("0123456789abcdef0123456789abcdef"), userId: try! UserId("@ava:example.org"), displayName: UserText("Ava Chen"), access: .member)
-    /// Ben's account.
     static let ben = SettingsAccount(
         key: try! AccountKey("fedcba9876543210fedcba9876543210"), userId: try! UserId("@ben:example.org"), displayName: UserText("Ben Ortiz"), access: .member)
 }

@@ -4,7 +4,6 @@ package import AppKit
 nonisolated package enum SetupQuietActionMetrics {
     /// Reach of the plate past the title's native layout frame.
     package static let plate = (x: CGFloat(10), y: CGFloat(4), radius: CGFloat(6))
-    /// Alpha of the disabled title.
     package static let disabledAlpha: CGFloat = 0.45
 
     /// Expands the native title frame to the permanent hit, hover and focus footprint.

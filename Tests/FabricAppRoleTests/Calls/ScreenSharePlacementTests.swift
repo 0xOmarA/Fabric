@@ -121,7 +121,6 @@ import Testing
         return id
     }
 
-    /// The test room's ID.
     private static func roomID() -> RoomId {
         guard let id = try? RoomId("!share:fabric.test") else {
             preconditionFailure("the test room ID is valid")
@@ -133,13 +132,9 @@ import Testing
 /// A registry over a recording engine and sender, and the placement over it.
 @MainActor
 private struct Parts {
-    /// The engine.
     let engine = PlanEngine()
-    /// The sender.
     let sender = SignalLog()
-    /// The picked screens.
     let screens = PickedScreens()
-    /// The registry.
     let registry: CallSessionRegistry
     /// The placement under test.
     let placement: ScreenSharePlacement
@@ -244,7 +239,6 @@ private final class PlanEngine: CallMediaEngine {
         + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=sendrecv\r\n"
 }
 
-/// What the plan engine holds.
 private struct PlanEngineState: Sendable {
     /// Plans prepared, in order.
     var plans: [CapturePlan] = []
@@ -256,7 +250,6 @@ private struct PlanEngineState: Sendable {
 
 /// One screen shared again: the media session and the selection.
 private struct ScreenShare: Sendable, Equatable {
-    /// The media session.
     let session: MediaSessionID
     /// The content shared.
     let selection: ScreenShareSelection

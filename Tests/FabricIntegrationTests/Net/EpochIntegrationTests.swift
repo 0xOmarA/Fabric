@@ -255,6 +255,5 @@ struct EpochIntegrationTests {
 private struct FlowingTotals {
     /// The catch-up's.
     let sync: Int
-    /// The download's.
     let download: Int
 }

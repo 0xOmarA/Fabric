@@ -2,9 +2,7 @@ package import FabricJSON
 
 /// One specification version a server advertises: `v<major>.<minor>` with an optional patch.
 package struct MatrixVersion: Sendable, Hashable, Comparable, CustomStringConvertible {
-    /// The major number.
     package let major: Int
-    /// The minor number.
     package let minor: Int
     /// The patch number, when the server wrote one (`v1.11.1`).
     package let patch: Int?

@@ -244,7 +244,6 @@ package enum OlmMessageType: Sendable, Hashable {
         }
     }
 
-    /// The wire value.
     package var wire: Int {
         switch self {
         case .preKey: 0

@@ -14,12 +14,10 @@ final class ComposerHarness {
     let view: ComposerTextView
     /// What the view asked of its controller.
     let actions = RecordingComposerActions()
-    /// The view's undo manager.
     let undo = EventUndoManager()
     /// Hands the undo manager to the view.
     private let undoSource: UndoSource
 
-    /// A composer with the standard settings.
     init(settings: ShortcutSettings = .standard) {
         view = ComposerTextView(typography: .standard)
         undoSource = UndoSource(undo: undo)
@@ -68,7 +66,6 @@ final class ComposerHarness {
         endEvent()
     }
 
-    /// The composer's text.
     var text: String {
         view.string
     }
@@ -145,10 +142,8 @@ final class EventUndoManager: UndoManager {
 /// The text view's delegate in tests: it only supplies the undo manager.
 @MainActor
 private final class UndoSource: NSObject, NSTextViewDelegate {
-    /// The manager.
     let undo: UndoManager
 
-    /// A source of `undo`.
     init(undo: UndoManager) {
         self.undo = undo
     }
@@ -162,7 +157,6 @@ private final class UndoSource: NSObject, NSTextViewDelegate {
 /// Records every request the composer view makes.
 @MainActor
 final class RecordingComposerActions: ComposerTextViewActions {
-    /// What the popup shows.
     var popupVisibility = PopupVisibility.hidden
     /// Whether a reply or edit is active.
     var replyState = ReplyState.none
@@ -170,11 +164,9 @@ final class RecordingComposerActions: ComposerTextViewActions {
     private(set) var sends: [String] = []
     /// Committed changes heard.
     private(set) var commits = 0
-    /// Popup commands.
     private(set) var popupCommands: [AutocompleteCommand] = []
     /// Attachment pastes with their change counts.
     private(set) var attachmentPastes: [AttachmentPaste] = []
-    /// Texts offered as files.
     private(set) var offeredFiles: [String] = []
     /// HTML handed over for parsing.
     private(set) var htmlToParse: [String] = []
@@ -211,7 +203,6 @@ final class RecordingComposerActions: ComposerTextViewActions {
         popupCommands.append(command)
     }
 
-    /// Counts the change.
     func composerDidCommitChange(_ view: ComposerTextView) {
         commits += 1
     }

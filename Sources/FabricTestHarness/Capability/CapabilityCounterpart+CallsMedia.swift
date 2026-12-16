@@ -290,7 +290,6 @@ package struct CapabilityEncryptedFile: Sendable, Equatable {
     /// `hashes.sha256`.
     package let sha256: String
 
-    /// The file from its parts.
     package init(url: String, key: String, iv: String, sha256: String) {
         self.url = url
         self.key = key
@@ -322,13 +321,9 @@ package struct CapabilityEncryptedFile: Sendable, Equatable {
 /// of calls and media compares field by field with what the composition sent. In an encrypted room tuwunel serves the
 /// `m.room.encrypted` envelope, and a counterpart the plaintext it decrypted.
 package struct CapabilityRoomEvent: Sendable, Equatable {
-    /// The event.
     package let event: EventId
-    /// Its sender.
     package let sender: UserId
-    /// Its type.
     package let type: String
-    /// Its content's fields.
     package let content: ContentFields
     /// Whether the counterpart decrypted it: what it read arrived as `m.room.encrypted`. Never set for tuwunel's.
     package let decrypted: Bool
@@ -343,7 +338,6 @@ package struct CapabilityRoomEvent: Sendable, Equatable {
         }
     }
 
-    /// An event from its parts.
     private init(event: EventId, sender: UserId, type: String, content: ContentFields, decrypted: Bool) {
         self.event = event
         self.sender = sender
@@ -377,7 +371,6 @@ package struct ContentFields: Sendable, Equatable {
         strings[path]
     }
 
-    /// The integer at `path`.
     package func integer(_ path: String) -> Int64? {
         integers[path]
     }

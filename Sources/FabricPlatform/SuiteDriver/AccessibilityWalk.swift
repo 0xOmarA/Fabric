@@ -99,7 +99,6 @@ protocol AccessibilityMethods {
 /// backend (`SuiteDriverCommands`) sees the app only through these.
 @MainActor
 package struct AccessibilityElement {
-    /// The element.
     package let object: NSObject
 
     /// The element `object` is, when it is an Objective-C object.

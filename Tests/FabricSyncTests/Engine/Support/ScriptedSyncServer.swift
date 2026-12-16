@@ -336,12 +336,10 @@ final class ScriptedSyncServer: SingleAttemptRequestSender {
         }
     }
 
-    /// The chunk response for `rooms`.
     private func chunk(_ rooms: [RoomId]) -> [UInt8] {
         chunk(rooms.map(\.rawValue))
     }
 
-    /// The chunk response for the rooms named `rooms`.
     private func chunk(_ rooms: [String]) -> [UInt8] {
         let own = chunks.withLock { $0 }
         let fallback = chunkFallback.withLock { $0 }
@@ -439,7 +437,6 @@ private struct SyncScript {
 
 /// What a `/sync` request found in the script.
 private enum ScriptedSyncDecision {
-    /// An answer.
     case answered(ScriptedSyncAnswer)
     /// None: it parked.
     case parked
@@ -449,7 +446,6 @@ private enum ScriptedSyncDecision {
 
 /// A parked `/sync` request.
 private struct ParkedSync {
-    /// Its `since`.
     let since: String?
     /// Ends its wait with an answer or a failure.
     let resumer: TrackedResumer<ScriptedSyncAnswer, NetworkFailure>

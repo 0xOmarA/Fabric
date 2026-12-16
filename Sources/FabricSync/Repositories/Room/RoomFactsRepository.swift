@@ -15,9 +15,7 @@ package import FabricStore
 /// if case .allowed = try await facts.capabilities().sendState(EventType("m.room.name"), stateKey: "") { ... }
 /// ```
 package struct RoomFactsRepository: AgentRoomReadable {
-    /// The room.
     package let room: VisibleRoom
-    /// The account's readers.
     private let readers: ReaderPool
 
     /// The facts of `room` over `scope`'s readers.
@@ -31,12 +29,10 @@ package struct RoomFactsRepository: AgentRoomReadable {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.encryption(of: room, in: snapshot) }
     }
 
-    /// The room's history visibility.
     package func historyVisibility() async throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.historyVisibility(of: room, in: snapshot) }
     }
 
-    /// The user's own membership of the room.
     package func ownMembership() async throws(StoreFailure) -> Knowledge<OwnMembershipFact> {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.ownMembership(of: room, in: snapshot) }
     }

@@ -104,11 +104,8 @@ nonisolated package enum SetupStagePages {
 
     /// What one stage's page holds besides its header and leading button.
     private struct Stage {
-        /// The title.
         let title: String
-        /// The body.
         let body: SetupBody?
-        /// The parts.
         var parts: [SetupPart]
         /// The primary, absent where nothing can answer the stage.
         let primary: SetupFooterButton?

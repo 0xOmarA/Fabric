@@ -114,7 +114,6 @@ private final class PauseRecord: Sendable {
     /// The pauses so far.
     private let pauses = Mutex<[Duration]>([])
 
-    /// Records `pause`.
     func add(_ pause: Duration) {
         pauses.withLock { $0.append(pause) }
     }

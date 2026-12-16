@@ -120,7 +120,6 @@ private protocol AwakeReading: Sendable {
 
 /// Elapsed time on a clock of type `C`.
 private struct ClockReading<C: Clock<Duration>>: AwakeReading {
-    /// The clock.
     let clock: C
     /// Where the timeline started.
     let start: C.Instant

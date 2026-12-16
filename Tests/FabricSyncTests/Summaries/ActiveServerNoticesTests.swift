@@ -9,7 +9,6 @@ import Testing
 /// joined room tagged `m.server_notice`, with the members the special UI shows, and the commits that can change them.
 @Suite(.scratchDirectory)
 struct ActiveServerNoticesTests {
-    /// The notices room.
     static let room = try! RoomId("!notices:example.org")
 
     /// A usage-limit notice pinned in the tagged room is one active notice with its body, type, admin contact and limit

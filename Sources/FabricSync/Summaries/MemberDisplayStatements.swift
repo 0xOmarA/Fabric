@@ -98,7 +98,6 @@ enum MemberNameBatchQuery: StoreQuery, SyncStatement, HotStatement {
     /// One member with its stored name and its name's count.
     typealias Row = MemberNameCount
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .first:
@@ -125,14 +124,12 @@ enum MemberNameBatchQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// The bindings of `MemberNameBatchQuery`: the room, the user to start after (none for `first`), the batch size.
 struct MemberBatchBindings: SQLBindable {
-    /// The room.
     let room: RoomNid
     /// The last user of the previous batch.
     let after: UserNid?
     /// The most members to return.
     let limit: Int64
 
-    /// The query that takes these bindings.
     var query: MemberNameBatchQuery {
         after == nil ? .first : .after
     }
@@ -178,7 +175,6 @@ enum MemberDisplayOrphanDelete: SyncStatement {
     /// The room and the span's bounds.
     typealias Bindings = Parameters<RoomNid, UserSpan>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .all:
@@ -227,7 +223,6 @@ enum UserSpan: SQLBindable {
             }
     }
 
-    /// The delete for this span.
     var orphanDelete: MemberDisplayOrphanDelete {
         switch self {
         case .all: .all

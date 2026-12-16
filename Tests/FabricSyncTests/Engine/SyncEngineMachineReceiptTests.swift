@@ -89,7 +89,6 @@ enum StaleReceipt: String, Sendable, CaseIterable, RawValueTestArgument {
         }
     }
 
-    /// The clock of the next instance.
     func next(of local: LocalEngine) -> MachineClock {
         MachineReceiptScript.machine(of: local, boot: MachineReceiptScript.boot)
     }

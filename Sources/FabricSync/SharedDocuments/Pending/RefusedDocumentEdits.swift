@@ -41,7 +41,6 @@ nonisolated package struct RefusedDocumentEdit: Sendable, Hashable {
     /// The server's refusal as the intent keeps it; nil for a reason this build cannot read.
     package let reason: TerminalReason?
 
-    /// A refused edit of its parts.
     package init(intent: IntentID, setting: RefusedSetting, reason: TerminalReason?) {
         self.intent = intent
         self.setting = setting
@@ -63,7 +62,6 @@ nonisolated package enum RefusedSetting: Sendable, Hashable {
     case identityServer
     /// Settings' activity lines (`app.fabric.activity_lines`).
     case activityLines
-    /// A conversation's activity lines.
     case conversationActivityLines(RoomId)
     /// A notification rule (the account's push rules).
     case notifications

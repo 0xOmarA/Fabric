@@ -288,7 +288,6 @@ private struct VerificationSendRow: Sendable, Equatable, SQLRowDecodable {
     /// `intent.lane`.
     let lane: String
 
-    /// A row from its parts.
     init(kind: Int64, lane: String) {
         self.kind = kind
         self.lane = lane

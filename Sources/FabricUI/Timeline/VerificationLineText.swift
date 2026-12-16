@@ -4,7 +4,6 @@ internal import FabricStrings
 /// The words of an in-room verification's one system line (DESIGN.md 3.14.7, C46): the request while it is open, then
 /// its outcome in the past tense; the row, its VoiceOver label and the conversation's preview read the same sentence.
 nonisolated package enum VerificationLineText {
-    /// The sentence of `line`.
     package static func sentence(of line: VerificationRequestLine) -> String {
         let peer = line.peer
         switch (line.outcome, line.direction) {

@@ -217,7 +217,6 @@ enum MathsSymbols: Sendable {
 enum MathsSymbolEntry: Hashable, Sendable {
     /// One symbol of a class.
     case symbol(MathsAtomKind, String)
-    /// A large operator symbol.
     case largeOperator(String, takesLimits: Bool)
     /// A named function.
     case operatorName(String, takesLimits: Bool)

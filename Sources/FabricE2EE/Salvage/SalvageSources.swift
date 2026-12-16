@@ -33,7 +33,6 @@ package struct SalvageSource: Sendable, Hashable {
     /// Whether its verified pins are this Mac's evidence.
     package let pins: SalvagedPins
 
-    /// A source from its parts.
     package init(account: AccountKey, pins: SalvagedPins) {
         self.account = account
         self.pins = pins

@@ -19,10 +19,8 @@ package struct DataMigrationJob<Migration: DataMigration>: DeferredJob {
     /// The same cursor: a data migration does its work inside the transaction.
     package typealias Output = MigrationCursor
 
-    /// The migration.
     private let migration: Migration
 
-    /// The job of `migration`.
     package init(_ migration: Migration) {
         self.migration = migration
     }

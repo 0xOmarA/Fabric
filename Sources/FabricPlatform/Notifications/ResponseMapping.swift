@@ -31,7 +31,6 @@ package struct ResponseFields: Sendable, Equatable {
         self.activation = activation
     }
 
-    /// The fields of `response`.
     package init(_ response: UNNotificationResponse) {
         let request = response.notification.request
         identifier = request.identifier
@@ -73,7 +72,6 @@ package enum ResponseMapping {
         return .fabric(DeliveredResponse(identifier: identifier, category: category, action: action(of: fields), activation: fields.activation))
     }
 
-    /// The action of the fields.
     private static func action(of fields: ResponseFields) -> ResponseAction {
         if case .typed(let text) = fields.reply {
             return .reply(UserText(text))

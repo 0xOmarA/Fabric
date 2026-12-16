@@ -24,7 +24,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PinsTabCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
 
     /// Where the account's power reaches the pinned list's level, a card's menu is the message menu's Copy link and Copy

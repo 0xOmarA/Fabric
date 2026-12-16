@@ -18,7 +18,6 @@ extension CenterRecords {
 
 /// One health notice add.
 struct HealthNoticeAdd: Sendable {
-    /// The add.
     let add: CenterAdd
     /// The problem code of its tag.
     let problem: String

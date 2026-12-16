@@ -60,9 +60,7 @@ internal import os
 nonisolated package struct RoomActions: Sendable {
     /// The account's own user.
     private let user: UserId
-    /// The account's reader pool.
     private let readers: ReaderPool
-    /// The account's commands.
     private let commands: any CommandSubmitter
     /// The account's send path.
     private let sends: SendSubmitter
@@ -542,9 +540,7 @@ nonisolated let eventSourceQuery: some StoreQuery<Parameters<EventNid>, [UInt8]>
 /// A removal the window queued (`RoomActions.redact`): its command's intent, its room and its redaction's transaction,
 /// which a refusal is kept under.
 nonisolated package struct SubmittedRemoval: Sendable, Equatable {
-    /// The command's intent.
     let intent: IntentID
-    /// The room of the message.
     let room: RoomId
     /// The redaction's transaction.
     let transaction: TransactionId
@@ -552,7 +548,6 @@ nonisolated package struct SubmittedRemoval: Sendable, Equatable {
 
 /// A removal sync refused: the refusal it keeps for the window's alert is in the store (`OutgoingRedactions.refusals`).
 nonisolated private struct RemovalRefused: CommandEffect {
-    /// The room of the message.
     let room: RoomId
     /// The account.
     let user: UserId

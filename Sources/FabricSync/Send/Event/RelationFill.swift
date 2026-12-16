@@ -6,10 +6,6 @@ internal import FabricJSON
 /// target had an event ID, and the send resolved it in `prepare`.
 ///
 /// Only a missing `event_id` is filled; a relation that names its target already is never rewritten.
-///
-/// ```swift
-/// let content = RelationFill.apply(content, target: payload.target)
-/// ```
 enum RelationFill {
     /// The content with its relation pointed at `target`'s event.
     static func apply(_ content: JSONObject, target: SendTarget) -> JSONObject {

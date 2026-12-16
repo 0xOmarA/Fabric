@@ -33,10 +33,6 @@ package import UserNotifications
 ///
 /// The four `fab1.a.` categories are agent access's notices (agent access 2.7, PN 1.7.10; CR-W14-29): none has an
 /// action, so nothing an agent asked for can be allowed from a banner.
-///
-/// ```swift
-/// center.setNotificationCategories(NotificationCategoryTable.categories(vocabulary: .base))
-/// ```
 package enum NotificationCategoryTable {
     /// The actions of `category`, in display order.
     package static func actions(of category: NotificationCategory) -> [CategoryAction] {
@@ -103,7 +99,6 @@ package enum NotificationCategoryTable {
 
 /// One action of a category.
 package enum CategoryAction: Sendable, Equatable {
-    /// A button.
     case button(NotificationAction, ActionPresentation)
     /// A text field with a send button (Reply).
     case textInput(NotificationAction)

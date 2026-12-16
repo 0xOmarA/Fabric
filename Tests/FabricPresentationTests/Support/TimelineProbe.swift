@@ -7,7 +7,6 @@ import FabricSync
 /// waits for the window a later commit brings. Nothing waits on a clock: each wait ends when the model applied a read.
 @MainActor
 struct TimelineProbe {
-    /// The model.
     let model: TimelineModel
     /// The frames the model runs on.
     let frames: TestFrames
@@ -22,7 +21,6 @@ struct TimelineProbe {
         return TimelineProbe(model: model, frames: frames)
     }
 
-    /// The rows shown.
     var rows: [TimelineItem] {
         model.rows
     }
@@ -33,7 +31,6 @@ struct TimelineProbe {
         await frames.run { model.statistics.applications > applied }
     }
 
-    /// The content of the row of `event`.
     func content(of event: String) -> TimelineItemContent? {
         rows.first { $0.id == .item(.event(try! EventId(event))) }?.content
     }

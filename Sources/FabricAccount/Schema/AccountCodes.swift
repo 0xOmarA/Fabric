@@ -51,7 +51,6 @@ package enum BootstrapItem: Int64, PersistedCode, CaseIterable, Sendable {
 package enum BootstrapState: Int64, PersistedCode, CaseIterable, Sendable {
     /// Not done; retried on every acquisition and after every login.
     case pending = 1
-    /// Done.
     case done = 2
     /// Explicitly declined by the user; never retried.
     case declined = 3
@@ -63,7 +62,6 @@ package enum BootstrapState: Int64, PersistedCode, CaseIterable, Sendable {
 package enum TokenAccessCode {
     /// The code of `member`, the column's default.
     package static let member: Int64 = 1
-    /// The code of `guest`.
     package static let guest: Int64 = 2
 
     /// The stored code of `access`.

@@ -20,7 +20,6 @@ import Foundation
 /// The agent's state reaches the test only through files no event announces (`agent.sqlite`, the account store), so those
 /// waits poll them with this file's own helper (`agentPoll`), each bounded by its timeout, and no other test can call it.
 struct BundledAgentScenario: Sendable {
-    /// The system scenario.
     let scenario: SystemScenario
     /// The assembled bundle.
     let bundle: GuiAgentBundle
@@ -28,7 +27,6 @@ struct BundledAgentScenario: Sendable {
     let account: SystemAccount
     /// The prepared root.
     let root: AgentRoot
-    /// The agent's job.
     let job: AgentJob
 
     /// Runs `body` with the bundled agent owning one account; `environment` goes to the agent's job (the test-suite
@@ -137,7 +135,6 @@ struct BundledAgentScenario: Sendable {
         }
     }
 
-    /// The account store's path.
     var storePath: String {
         StoreLocation(root: FabricPaths(root: root.root), account: account.key).paths.store.path(percentEncoded: false)
     }

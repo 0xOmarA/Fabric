@@ -84,7 +84,6 @@ package struct ProxyLogEntry: Sendable, Equatable {
     package let index: Int
     /// The HTTP method.
     package let method: String
-    /// The request path.
     package let path: String
     /// The request's query parameters without the access token, so a test can check what a request asked for
     /// (`include=all`, the `from` token of a page).
@@ -141,7 +140,6 @@ package struct ProxyPending: Sendable, Equatable {
     /// How far the earliest sleeper on the virtual clock is from now; `nil` when nothing sleeps (always on a real
     /// clock), so a test advances exactly to the next thing that happens.
     package let nextDeadline: Duration?
-    /// Whether the listener is frozen.
     package let frozen: ListenerFreeze
     /// `finishedLog` calls the proxy holds until entries they picked finish (its `await_finished` commands still
     /// waiting), so a test can let an entry finish only once the wait for it is registered.
@@ -169,7 +167,6 @@ package enum ListenerFreeze: Sendable, Equatable {
 
 /// One answer a `ProxyFault.record` rule kept.
 package struct RecordedResponse: Sendable, Equatable {
-    /// The request path.
     package let path: String
     /// The status the client received.
     package let status: Int

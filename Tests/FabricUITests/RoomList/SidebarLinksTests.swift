@@ -39,7 +39,6 @@ struct SidebarLinksTests {
         return try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? View)
     }
 
-    /// The height of the row `id`.
     static func height(of id: SidebarRowID, in list: RoomListViewController) throws -> CGFloat {
         list.table.rect(ofRow: try #require(list.rows.firstIndex { $0.id == id })).height
     }

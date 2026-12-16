@@ -294,7 +294,6 @@ nonisolated package struct ConfirmationOption: Sendable, Equatable {
     /// Whether it starts checked.
     package let isOn: Bool
 
-    /// An option from its parts.
     package init(title: String, line: String, isOn: Bool) {
         self.title = title
         self.line = line
@@ -388,7 +387,6 @@ nonisolated package struct Confirmation: Sendable, Equatable {
 
 /// What the user pressed on a failure said with Try Again.
 nonisolated package enum RetryAnswer: Sendable, Equatable {
-    /// Try Again.
     case tryAgain
     /// Cancel, Escape or a dismissal.
     case cancelled
@@ -421,7 +419,6 @@ nonisolated package enum ReactionChoice: Sendable, Equatable {
 
 /// The conversation Forward… sends its copy to.
 nonisolated package enum ConversationAnswer: Sendable, Equatable {
-    /// This conversation.
     case chosen(RoomId)
     /// This conversation, after the comment written, formatted as the composer sends it.
     case chosenWithComment(RoomId, comment: FirstMessage)
@@ -433,7 +430,6 @@ nonisolated package enum ConversationAnswer: Sendable, Equatable {
 nonisolated package enum ReasonAnswer: Sendable, Equatable {
     /// Confirmed, with the reason typed (empty for none).
     case confirmed(reason: String)
-    /// Cancelled.
     case cancelled
 }
 
@@ -441,7 +437,6 @@ nonisolated package enum ReasonAnswer: Sendable, Equatable {
 nonisolated package enum OptionAnswer: Sendable, Equatable {
     /// The option at this index.
     case chosen(Int)
-    /// Cancelled.
     case cancelled
 }
 
@@ -888,7 +883,6 @@ nonisolated package enum LocationAnswer: Sendable, Equatable {
 /// The prompt of a picker or modal that answers later, filled in once it is made.
 @MainActor
 private final class PromptSlot {
-    /// The prompt.
     var shown: ShownPrompt?
 }
 

@@ -9,11 +9,8 @@ package import FabricSync
 /// A degraded room keeps its last good summary with a repair marker and never leaves the list (C88); failed and
 /// pending sends show in every filter (DC 10.6, R12).
 nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
-    /// The room.
     package let id: RoomId
-    /// Its section.
     package let section: ListSection
-    /// Its title.
     package let title: RoomTitle
     /// The same order key used to page this row in the store.
     package let sidebarOrder: [UInt8]
@@ -23,11 +20,9 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let pagedTags: [String: [UInt8]]?
     /// This row is outside the ordinary sections' pages.
     package let tagPageOnly: Bool
-    /// Its avatar.
     package let avatar: RoomAvatar
     /// What the second line shows.
     package let preview: RoomPreview
-    /// The badge.
     package private(set) var badge: RoomBadge
     /// Whether it is a direct chat.
     package let directness: Directness
@@ -186,7 +181,6 @@ nonisolated package struct RowUserTag: Sendable, Hashable {
     /// The tag's `order` as a number, when given.
     package let order: Double?
 
-    /// A tag from its parts.
     package init(name: TagName, displayName: String, order: Double?) {
         self.name = name
         self.displayName = displayName
@@ -194,7 +188,6 @@ nonisolated package struct RowUserTag: Sendable, Hashable {
     }
 }
 
-/// A room's avatar.
 nonisolated package enum RoomAvatar: Sendable, Hashable {
     /// The room's (or its only hero's) image, fetched through `MediaRepository` at the list's thumbnail size.
     case media(MxcUri)
@@ -205,7 +198,6 @@ nonisolated package enum RoomAvatar: Sendable, Hashable {
 /// What a room row's second line shows (DC 10.3).
 /// One member of a group conversation's two-person stack: who, and the photo their member event names.
 nonisolated package struct StackMember: Sendable, Hashable {
-    /// The member.
     package let user: UserId
     /// Their photo, nil without one.
     package let photo: MxcUri?
@@ -297,11 +289,9 @@ nonisolated package enum RoomBadge: Sendable, Hashable {
     case none
     /// Mentions and keywords: the most prominent badge.
     case highlight(BadgeCount)
-    /// Messages that notify.
     case notify(BadgeCount)
     /// Unread messages that do not notify: a quiet dot.
     case quiet
-    /// The user marked the room unread.
     case markedUnread
     /// The counts projection has not counted the room yet; nothing is claimed.
     case notCounted
@@ -334,7 +324,6 @@ nonisolated package enum RoomBadge: Sendable, Hashable {
 /// Who sent a pending invitation, as a row or the invitation's bar names them: the display name the invitation gives
 /// them, which they chose and which proves nothing, and their user ID, which every such surface shows beside it.
 nonisolated package struct InviterName: Sendable, Hashable {
-    /// The inviter's user ID.
     package let user: UserId
     /// The display name the invitation gives them; nil when it gives none, or only their ID.
     package let name: UserText?
@@ -345,7 +334,6 @@ nonisolated package struct InviterName: Sendable, Hashable {
         self.name = name.flatMap { $0.revealForDisplay() == user.rawValue ? nil : $0 }
     }
 
-    /// The inviter of `person`.
     package init(_ person: InvitingPerson) {
         self.init(user: person.user, name: person.name.map(UserText.init))
     }

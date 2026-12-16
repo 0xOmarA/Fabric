@@ -49,7 +49,6 @@ package struct EngineVideoSurfaces: CallVideoSurfaces {
     /// The engine, which lives on the main actor like the window.
     private let engine: WebRTCCallEngine
 
-    /// Surfaces over `engine`.
     package init(engine: WebRTCCallEngine) {
         self.engine = engine
     }

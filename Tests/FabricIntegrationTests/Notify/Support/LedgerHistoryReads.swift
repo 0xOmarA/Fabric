@@ -76,7 +76,6 @@ extension LedgerHistoryFixture {
         try await read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
     }
 
-    /// The gap-work rows of `room`.
     func gapWork(of room: RoomId) async throws -> [LedgerGapWork] {
         let nid = try await read { snapshot throws(StoreFailure) in try snapshot.query(roomNidQuery, room.rawValue).first }
         return try await gapWork().filter { $0.room.value == nid }
@@ -128,9 +127,7 @@ extension LedgerHistoryFixture {
 
 /// An intent engine running in a task.
 struct RunningIntents: Sendable {
-    /// The engine.
     let engine: IntentEngine
-    /// Its task.
     let task: Task<Void, any Error>
 
     /// The outcome of `intent`, once it settles.

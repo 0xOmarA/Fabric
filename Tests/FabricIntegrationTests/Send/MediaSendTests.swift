@@ -283,7 +283,6 @@ struct MediaSendTests {
 /// Whether a marker was ever found in a file under a folder, searched each time `look()` is called (from a commit
 /// wait's read, so its state is shared behind a lock).
 private final class MarkerSightings: Sendable {
-    /// The marker.
     private let marker: String
     /// The folder searched.
     private let folder: URL

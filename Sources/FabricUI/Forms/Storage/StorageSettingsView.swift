@@ -12,9 +12,7 @@ nonisolated package enum StorageCopy {
     package static let damagedExplanation = "Fabric found its interface data damaged and started with fresh data. Your messages and keys are not affected, and notifications behave as you set them. The damaged file is kept here until you remove it."
     /// Shown when nothing is kept.
     package static let nothingKept = "No damaged interface data is kept."
-    /// The recover button.
     package static let recover = "Recover Drafts"
-    /// The remove button.
     package static let remove = "Remove…"
     /// The confirmation's button.
     package static let confirmRemove = "Remove Damaged Interface Data"
@@ -92,7 +90,6 @@ nonisolated package enum StorageCopy {
 /// One signed-in account's block of Storage › On this Mac (3.24.11): what its store reports of itself, the space it uses
 /// on this Mac and the encrypted conversations' share of it, or that it is still being read or cannot be opened.
 nonisolated package struct StorageAccountFigures: Sendable, Equatable {
-    /// The account.
     package let account: SettingsAccount
     /// Its store's report.
     package let store: StorageStoreReading
@@ -147,10 +144,6 @@ nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
 
 /// Settings › Storage (3.24.11): the space each account uses on this Mac, then the damaged interface data, drawn only
 /// while a damaged file is kept, an outcome is shown or an operation runs on a file.
-///
-/// ```swift
-/// StoragePane(model: storage, accounts: figures)
-/// ```
 @MainActor
 struct StoragePane {
     /// The damaged files' model.
@@ -253,7 +246,6 @@ extension StorageSettingsModel {
 /// One account's block: the 28 pt monogram, the name over the user ID, and the space used trailing; under them, once
 /// the store was read, the encrypted share.
 struct StorageAccountRow: View {
-    /// The figures.
     let figures: StorageAccountFigures
     /// Measures the store again.
     let remeasure: () -> Void

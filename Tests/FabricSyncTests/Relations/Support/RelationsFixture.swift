@@ -24,7 +24,6 @@ struct RelationsFixture {
     let schema: SchemaFixture
     /// The writer, with the relations index registered.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The registry, for the audit.
     let registry: ProjectionRegistry
@@ -179,7 +178,6 @@ private final class CommitCounter: Sendable {
     /// The last number handed out.
     private let value = Mutex<Int64>(0)
 
-    /// The next number.
     func next() -> Int64 {
         value.withLock { current in
             current += 1
@@ -190,7 +188,6 @@ private final class CommitCounter: Sendable {
 
 /// The decrypted payloads a test has recorded, served from memory and keyed by event ID.
 final class TestPlaintexts: RelationPlaintextSource {
-    /// The payloads.
     private let payloads = Mutex<[EventId: DecryptedRelationContent]>([:])
 
     /// Records a payload.
@@ -230,17 +227,12 @@ struct TestEvent: Sendable {
         case redaction(EventId)
     }
 
-    /// The event ID.
     let id: EventId
-    /// The type.
     let type: String
-    /// The sender.
     let sender: UserId
     /// `origin_server_ts`.
     let timestamp: Int64
-    /// The state key of a state event.
     let stateKey: String?
-    /// What the event is.
     let kind: Kind
     /// The stored bytes.
     let raw: [UInt8]
@@ -270,7 +262,6 @@ struct TestEvent: Sendable {
         raw = JSONValue.object(JSONObject(members: members)).encoded()
     }
 
-    /// A text message.
     static func message(_ id: String, _ body: String, sender: UserId = RelationsFixture.bob, timestamp: Int64 = 1_000, unsigned: JSONValue? = nil)
         -> TestEvent
     {
@@ -329,7 +320,6 @@ enum EventID {
 
 /// User IDs from test literals.
 enum UserID {
-    /// The user ID `text`.
     static func make(_ text: String) -> UserId {
         guard let id = try? UserId(text) else {
             preconditionFailure("test user IDs are valid")

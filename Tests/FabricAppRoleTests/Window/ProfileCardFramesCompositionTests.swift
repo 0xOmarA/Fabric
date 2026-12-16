@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ProfileCardFramesCompositionTests {
-    /// Alice's photo.
     static let photo = "mxc://fabric.test/alice-face"
 
     /// What the card shows now: nothing, or its photo's kind.

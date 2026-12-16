@@ -181,7 +181,6 @@ extension RecentEmojiPatch: DocumentRule {
         return FabricProtocol.RecentEmoji(emoji: emoji, total: total)
     }
 
-    /// The emoji.
     private var emoji: RecentEmoji {
         switch self {
         case .used(let emoji): emoji
@@ -235,7 +234,6 @@ extension InvitePermissionPatch: DocumentRule {
         }
     }
 
-    /// The action set.
     private var action: InviteDefaultAction {
         switch self {
         case .setDefaultAction(let action): action
@@ -290,14 +288,12 @@ extension ImagePackRoomsPatch: DocumentRule {
         return .changed(object.setting(Self.roomsKey, .object(newRooms)))
     }
 
-    /// The room's key.
     private var roomKey: JSONKey {
         switch self {
         case .enable(let room, _), .disable(let room, _): JSONKey(room.rawValue)
         }
     }
 
-    /// The pack's key.
     private var packKey: JSONKey {
         switch self {
         case .enable(_, let key), .disable(_, let key): JSONKey(key.rawValue)

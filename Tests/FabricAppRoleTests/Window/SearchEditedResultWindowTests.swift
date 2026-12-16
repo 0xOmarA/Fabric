@@ -94,11 +94,9 @@ struct SearchEditedResultWindowTests {
     nonisolated static let anchor =
         #"{"event_id":"$anchor:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000000500,"content":{"msgtype":"m.text","body":"a message before the one searched for"}}"#
 
-    /// Alice's message.
     nonisolated static let original =
         #"{"event_id":"$orig:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000001000,"content":{"msgtype":"m.text","body":"we passed the glacierqq at dawn"}}"#
 
-    /// Alice's edit of it.
     nonisolated static let edit =
         #"{"event_id":"$edit:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000002000,"content":{"msgtype":"m.text","body":"* we passed the icebergqq at dawn","m.new_content":{"msgtype":"m.text","body":"we passed the icebergqq at dawn"},"m.relates_to":{"rel_type":"m.replace","event_id":"$orig:fabric.test"}}}"#
 

@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct PoisonCorpusRowTests {
-    /// The room.
     static let room = try! RoomId("!poison:example.org")
     /// The corpus prefix the test stores.
     static let count = 200

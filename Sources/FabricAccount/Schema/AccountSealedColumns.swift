@@ -7,10 +7,6 @@ package import FabricStore
 /// a `refresh_token`, and a credential copied from another store fails under that store's key. The
 /// credential store (EI 1.10) seals and opens through these descriptors, so the convention lives with the
 /// schema it describes.
-///
-/// ```swift
-/// let sealed = try txn.seal(tokenBytes, column: AccountSealedColumns.accessToken, rowKey: AccountSealedColumns.credentialsRowKey)
-/// ```
 package enum AccountSealedColumns {
     /// `credentials.access_token`: the sealed access token.
     package static let accessToken = SealedColumn(module: .account, table: "credentials", column: "access_token")

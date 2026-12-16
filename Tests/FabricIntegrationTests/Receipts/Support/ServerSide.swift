@@ -25,7 +25,6 @@ struct ServerSide: Sendable {
         return try RoomId(try created.document().root.decode(String.self, at: "room_id"))
     }
 
-    /// Joins `room`.
     func join(_ room: RoomId) async throws {
         _ = try await request(.post, "/rooms/\(Self.segment(room.rawValue))/join", [:], "join")
     }

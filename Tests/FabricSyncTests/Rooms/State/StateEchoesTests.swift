@@ -133,7 +133,6 @@ struct StateEchoesTests {
         try JSONObject(json: try JSONDocument.parse(Array(text.utf8)).root)
     }
 
-    /// The event ID `text`.
     static func eventID(_ text: String) throws(StoreFailure) -> EventId {
         do {
             return try EventId(text)

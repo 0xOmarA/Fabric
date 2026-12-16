@@ -22,7 +22,6 @@ package struct InboxCommand: Sendable, Equatable {
     /// When and by which build it was written (inbox version 2); nil only from a writer that has no clock to read.
     package let stamp: InboxStamp?
 
-    /// A command from its parts.
     package init(
         id: CommandID, kind: InboxCommandKind, payloadVersion: PayloadVersion, lane: InboxLane, envelope: [UInt8],
         origin: ProcessRole, trace: TraceID, stamp: InboxStamp? = nil
@@ -52,7 +51,6 @@ package struct InboxStamp: Sendable, Hashable {
     /// The writing build's stamp (the bundle's build ID).
     package let build: [UInt8]
 
-    /// A stamp from its parts.
     package init(wall: Int64, boot: [UInt8]?, continuous: Int64?, build: [UInt8]) {
         self.wall = wall
         self.boot = boot
@@ -71,13 +69,11 @@ package struct InboxRow: Sendable, Equatable {
     package let kind: InboxCommandKind
     /// The payload version, which may be newer than this build writes.
     package let payloadVersion: PayloadVersion
-    /// The lane.
     package let lane: InboxLane
     /// The unsealed envelope.
     package let envelope: [UInt8]
     /// The writing process's role, as that build named it.
     package let origin: InboxOrigin
-    /// The trace.
     package let trace: TraceID
     /// When and by which build it was written; nil for a row a build before inbox version 2 wrote.
     package let stamp: InboxStamp?
@@ -101,7 +97,6 @@ package enum InboxAppend: Sendable, Equatable {
 
 /// The identity of one command (backbone 4.2, 7.4): 16 random bytes, logged `.public`.
 package struct CommandID: Sendable, Hashable, PublicLogValue {
-    /// The bytes.
     package let bytes: [UInt8]
 
     /// Validates 16 bytes.
@@ -112,7 +107,6 @@ package struct CommandID: Sendable, Hashable, PublicLogValue {
         self.bytes = bytes
     }
 
-    /// A new random command ID.
     package static func random() -> CommandID {
         CommandID(validated: RandomBytes.sixteen())
     }

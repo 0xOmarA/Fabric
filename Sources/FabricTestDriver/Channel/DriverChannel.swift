@@ -12,7 +12,6 @@ internal import os
 /// platform` uses `jq`), leave a transcript of every exchange in the run folder, and need no pointer-based socket API.
 /// The poll timer does nothing while a command runs, because commands spin the run loop while they wait (`Deadline`).
 final class DriverChannel {
-    /// The channel folder.
     let folder: URL
     /// Performs the commands.
     private let executor: CommandExecutor
@@ -29,9 +28,7 @@ final class DriverChannel {
         self.executor = executor
     }
 
-    /// The request file.
     var requests: URL { folder.appending(path: "requests.jsonl") }
-    /// The response file.
     var responses: URL { folder.appending(path: "responses.jsonl") }
 
     /// Creates the files, skips requests written before this driver started, writes `hello` and starts polling.
@@ -118,7 +115,6 @@ enum ChannelState {
 
 /// The id of a request line that does not decode as a whole.
 struct RequestIdentity: Decodable {
-    /// The id.
     let id: String
 }
 

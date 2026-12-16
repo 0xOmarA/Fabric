@@ -160,7 +160,6 @@ struct SharedDocumentMergeRuleTests {
         ["devices": .object(JSONObject(members: entries.map { JSONObject.Member(key: JSONKey($0.key), value: .object($0.value)) }))]
     }
 
-    /// A marker object.
     static func marker(store: String, watermark: Int64, extra: Bool) -> JSONObject {
         JSONObject(
             members: (extra ? [JSONObject.Member(key: "org.example.extra", value: true)] : []) + [

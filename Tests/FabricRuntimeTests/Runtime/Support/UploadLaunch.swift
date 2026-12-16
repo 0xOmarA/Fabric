@@ -38,7 +38,6 @@ struct UploadLaunch: Sendable {
     /// The to-device messages the account sends (the room key shares of an encrypted room).
     static let toDevice = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/")
 
-    /// The homeserver.
     let server: MemoryHomeserver
     /// Its content repository.
     let media: MediaRepository

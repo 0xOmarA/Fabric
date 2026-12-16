@@ -297,7 +297,6 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     /// paths or pasted bytes into the draft text.
     package var files: DraftFiles?
 
-    /// A listing from its parts.
     package init(key: TimelineKey, document: RichDocument, savedAt: Int64, position: DraftEditingPosition? = nil) {
         self.key = key
         self.document = document
@@ -327,11 +326,9 @@ nonisolated package final class DraftFiles: Sendable, Equatable {
     package static func == (lhs: DraftFiles, rhs: DraftFiles) -> Bool { lhs === rhs }
 }
 
-/// A draft read.
 nonisolated package enum DraftRead: Sendable, Equatable {
     /// No draft is saved.
     case none
-    /// The saved document.
     case saved(RichDocument)
     /// A document kept in memory that could not be saved yet (`DraftKeeper`): the composer shows it and says so.
     case unsaved(RichDocument)

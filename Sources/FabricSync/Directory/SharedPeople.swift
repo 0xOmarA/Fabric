@@ -13,9 +13,7 @@ internal import FabricE2EE
 /// let contacts = try await account.read(SharedPeople.self).sharing([bob, carol])   // [carol] when bob's rooms are hidden
 /// ```
 package struct SharedPeople: AgentReadable {
-    /// The account's readers.
     private let readers: ReaderPool
-    /// The grant's room filter.
     private let rooms: GrantRoomFilter
 
     /// The reads over `scope`'s readers and room filter.

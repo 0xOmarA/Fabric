@@ -21,7 +21,6 @@ final class LockableKeychain: KeychainBackend {
         state.withLock { $0.lock = lock }
     }
 
-    /// Reads the item.
     func read(_ item: KeychainItemName) -> KeychainRead {
         state.withLock { state in
             switch state.lock {
@@ -55,10 +54,7 @@ enum KeychainLock: Sendable {
     case unlocked
 }
 
-/// The state of a `LockableKeychain`.
 private struct LockableKeychainState {
-    /// Item values.
     var items: [KeychainItemName: [UInt8]] = [:]
-    /// The lock.
     var lock = KeychainLock.unlocked
 }

@@ -160,7 +160,6 @@ struct RoomFormFlowTests {
     enum PeopleEntry: Sendable, CaseIterable {
         /// Typed on the keyboard, into the field editor.
         case typed
-        /// Set as the field's value through Accessibility.
         case setThroughAccessibility
     }
 
@@ -718,7 +717,6 @@ private actor PhotoGate {
     private var waiting: CheckedContinuation<Void, Never>?
     /// The test waiting for the read to begin.
     private var watching: CheckedContinuation<Void, Never>?
-    /// Whether the read has begun.
     private var begun = false
     /// Whether the gate is open.
     private var opened = false
@@ -753,7 +751,6 @@ private actor PhotoGate {
 /// A room settings editor that answers whether the room lets the account set its photo.
 /// A room settings editor that refuses every change for an account limit the server says can be raised, with `page`.
 private struct LimitEditor: RoomSettingsEditing {
-    /// The limit's page.
     let page: URL
 
     /// Refused for the limit.

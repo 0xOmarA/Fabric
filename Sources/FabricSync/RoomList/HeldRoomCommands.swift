@@ -16,7 +16,6 @@ package struct RemoveHeldRoomCommand: CommandPayload, SingleRoomPayload {
     /// `sync.removeHeldRoom`.
     package static let kind = CommandKindID("sync.removeHeldRoom")
 
-    /// The held room.
     package let room: RoomId
 
     /// A command removing `room` from the list.
@@ -26,15 +25,9 @@ package struct RemoveHeldRoomCommand: CommandPayload, SingleRoomPayload {
 }
 
 /// The handler of the held-room command, registered by the runtime with the other commands the owner imports.
-///
-/// ```swift
-/// try HeldRoomImport().register(into: &handlers)
-/// ```
 package struct HeldRoomImport: Sendable {
-    /// The import.
     package init() {}
 
-    /// Registers the handler.
     package func register(into registry: inout CommandHandlerRegistry) throws(CommandRegistrationError) {
         try registry.register(RemoveHeldRoomHandler())
     }
@@ -43,7 +36,6 @@ package struct HeldRoomImport: Sendable {
 /// Imports `RemoveHeldRoomCommand`: drops the held room; a room no longer held (joined again, forgotten, or removed
 /// by an earlier command) is left as it is.
 struct RemoveHeldRoomHandler: CommandHandler {
-    /// The payload.
     typealias Payload = RemoveHeldRoomCommand
 
     /// Drops the room.

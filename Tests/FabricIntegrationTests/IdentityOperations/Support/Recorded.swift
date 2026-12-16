@@ -9,7 +9,6 @@ final class Recorded<Value: Sendable>: Sendable {
     /// An empty record.
     init() {}
 
-    /// Records `value`.
     func record(_ value: Value) {
         values.withLock { $0.append(value) }
     }

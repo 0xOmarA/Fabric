@@ -234,9 +234,7 @@ private struct IdlePhase {
 
 /// The bench bundle over one seeded root, running scenarios one launch at a time.
 struct BenchRun {
-    /// The bundle.
     let bundle: GuiAgentBundle
-    /// The seeded root.
     let seeded: SeededAppRoot
 
     /// Assembles the bench bundle and seeds a root as `plan` says.

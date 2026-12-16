@@ -85,7 +85,6 @@ package actor SignInFlows {
         SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random())
     }
 
-    /// Options of a sign-in read.
     func readOptions() -> ReadOptions {
         ReadOptions(base: options())
     }

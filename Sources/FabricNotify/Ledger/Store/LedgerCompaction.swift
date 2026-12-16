@@ -59,9 +59,7 @@ package enum LedgerCompaction {
 
 /// Whether a candidate names an event.
 enum CandidateReferenceProbe: StoreQuery, NotifyStatement, CaseIterable {
-    /// As its subject.
     case subject
-    /// As its thread root.
     case threadRoot
 
     /// The room and the event.

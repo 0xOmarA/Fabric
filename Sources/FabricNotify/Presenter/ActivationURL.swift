@@ -22,7 +22,6 @@ package import FabricStore
 /// let back = try ActivationURL(parsing: url.text)
 /// ```
 package struct ActivationURL: Sendable, Equatable {
-    /// The scheme.
     package static let scheme = "x-fabric-open"
     /// The format version written by this build.
     static let version = "1"
@@ -30,12 +29,10 @@ package struct ActivationURL: Sendable, Equatable {
     /// Where the click goes.
     package let destination: ActivationDestination
 
-    /// The URL of `destination`.
     package init(_ destination: ActivationDestination) {
         self.destination = destination
     }
 
-    /// The URL text.
     package var text: String {
         let fields = ActivationFields(destination)
         let query = fields.parameters.map { "\($0.name)=\($0.value)" }.joined(separator: "&")
@@ -128,7 +125,6 @@ package struct ActivationBytes: Sendable, Hashable {
 /// A request code as an activation URL carries it (agent access 4.4): upper-case letters, digits and hyphens, 1 to
 /// 16 of them, so it needs no escaping.
 package struct ActivationRequestCode: Sendable, Hashable {
-    /// The code's text.
     package let text: String
 
     /// Validates a code.
@@ -157,7 +153,6 @@ private struct ActivationFields {
     /// The parameters after `v`, in their fixed order.
     let parameters: [Parameter]
 
-    /// The parameters of `destination`.
     init(_ destination: ActivationDestination) {
         switch destination {
         case .healthFix(.agent):
@@ -205,12 +200,10 @@ private struct ActivationFields {
         }
     }
 
-    /// The room parameter.
     private static func room(_ room: RoomNid) -> Parameter {
         Parameter(name: "r", value: String(room.value))
     }
 
-    /// An event parameter.
     private static func event(_ name: String, _ event: EventNid) -> Parameter {
         Parameter(name: name, value: String(event.value))
     }
@@ -305,12 +298,10 @@ private struct ActivationFields {
         return room
     }
 
-    /// The event nid of a parameter.
     private static func event(_ name: String, _ parameters: [String: String]) throws(ActivationURLError) -> EventNid {
         try eventNid(try required(name, parameters))
     }
 
-    /// An event nid from its text.
     private static func eventNid(_ text: String) throws(ActivationURLError) -> EventNid {
         guard let value = Int64(text), let event = try? EventNid(value) else {
             throw .malformed

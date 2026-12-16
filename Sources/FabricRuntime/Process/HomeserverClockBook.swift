@@ -211,7 +211,6 @@ private enum StandInReason: Sendable, Equatable {
 
 /// The Mac's clock standing in for one account's homeserver clock; it never goes back.
 private final class MacStandIn: Sendable {
-    /// The Mac's clock.
     private let clock: MacClock
     /// Why it stands in.
     let reason: StandInReason

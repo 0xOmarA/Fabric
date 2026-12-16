@@ -184,7 +184,6 @@ package struct NewIntent<Kind: IntentKind>: Sendable {
     /// The trace carried by its commits and requests.
     package let trace: TraceID
 
-    /// A new intent from its parts.
     package init(
         id: IntentID, payload: Kind.Payload, key: IdempotencyKey, source: IntentSource,
         dependencies: [IntentDependency], trace: TraceID
@@ -217,7 +216,6 @@ package struct IntentDependency: Sendable, Hashable {
     /// How.
     package let kind: DependencyKind
 
-    /// A dependency.
     package init(target: IntentID, kind: DependencyKind) {
         self.target = target
         self.kind = kind
@@ -226,9 +224,7 @@ package struct IntentDependency: Sendable, Hashable {
 
 /// A dependency whose target still has to complete, with the target's state at creation.
 private struct PendingDependency {
-    /// The dependency.
     let dependency: IntentDependency
-    /// The target's state.
     let targetState: IntentState
 }
 

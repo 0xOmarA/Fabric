@@ -147,7 +147,6 @@ final class KeychainDouble: KeychainBackend {
         return status
     }
 
-    /// Deletes the item.
     func delete(_ item: KeychainItemName) -> KeychainStatus {
         state.withLock { state in
             state.counts.deletes += 1
@@ -163,11 +162,8 @@ final class KeychainDouble: KeychainBackend {
 struct CallCounts: Equatable {
     /// Reads.
     var reads = 0
-    /// Adds.
     var adds = 0
-    /// Updates.
     var updates = 0
-    /// Deletes.
     var deletes = 0
 
     /// Adds, updates and deletes together.
@@ -186,9 +182,7 @@ private enum DoubleBehaviour {
     case blocksUpdates(DispatchSemaphore)
 }
 
-/// The double's state.
 private struct DoubleState {
-    /// Item values.
     var items: [KeychainItemName: [UInt8]] = [:]
     /// The configured behaviour.
     var behaviour = DoubleBehaviour.answers

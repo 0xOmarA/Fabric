@@ -27,7 +27,6 @@ struct ReaderFixture {
     /// Another conversation.
     static let other = TestIDs.room("other")
 
-    /// The file.
     let file: PlainSearchFile
     /// The builder, with the stand-in analyser.
     let builder: EngineQueryBuilder
@@ -80,7 +79,6 @@ struct ReaderFixture {
         try file.add(text, at: Self.ago(days: days), room: room, sender: sender, kinds: kinds, thread: thread)
     }
 
-    /// The engine query of `query`.
     func engine(_ query: StructuredQuery, sort: SearchSort = .relevance, scope: SearchScope = .account) throws -> EngineQuery {
         try builder.query(query, sort: sort, scope: scope)
     }
@@ -122,7 +120,6 @@ enum Q {
         QueryRequirement(anyOf: [QueryCondition(excluded: excluded, test: test)])
     }
 
-    /// A query of these requirements.
     static func all(_ requirements: QueryRequirement...) -> StructuredQuery {
         StructuredQuery(requirements: requirements)
     }

@@ -8,10 +8,6 @@ package import FabricCallMedia
 /// `SystemDeviceGate`, and the gated camera of `SystemQRCodeCameras`. A suite bundle's are `silent()`, a Mac without
 /// cameras; every test passes stand-ins of its own, so no test lists the Mac's cameras, reads its permissions, opens a
 /// camera or raises a prompt, and what a test sees never depends on the Mac it runs on.
-///
-/// ```swift
-/// let capture = devices == .system ? CaptureParts.system() : CaptureParts.silent()
-/// ```
 @MainActor
 package struct CaptureParts {
     /// The cameras connected now.
@@ -21,7 +17,6 @@ package struct CaptureParts {
     /// The verification sheet's camera.
     package let qrCameras: any QRCodeCameras
 
-    /// Parts from their values.
     package init(cameras: any CameraListing, access: any CaptureAccessProvider, qrCameras: any QRCodeCameras) {
         self.cameras = cameras
         self.access = access
@@ -54,7 +49,6 @@ package struct StandInCameras: CameraListing {
     /// One camera.
     package init() {}
 
-    /// The stand-in camera.
     package func cameras() -> [CameraDescription] {
         [CameraDescription(uniqueID: Self.uniqueID, name: "Stand-in Camera")]
     }

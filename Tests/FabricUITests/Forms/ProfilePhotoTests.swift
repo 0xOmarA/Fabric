@@ -287,7 +287,6 @@ private final class SheetHoldingWindow: NSWindow {
         held.last { sheet in !ended.contains { $0 === sheet } }
     }
 
-    /// Holds `sheetWindow`.
     override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
         held.append(sheetWindow)
     }

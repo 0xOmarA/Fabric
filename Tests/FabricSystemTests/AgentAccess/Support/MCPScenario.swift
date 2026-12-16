@@ -51,7 +51,6 @@ final class MCPScenario: Sendable {
     /// The parts of the world built on demand, the nio peers and the device pool (`WorldParts`).
     let parts: WorldParts
 
-    /// A scenario's parts.
     private init(
         rig: ProcessRig, start: ScenarioStart, catalog: ServedCatalog, seeded: HostSeededFault?, world: StandardWorld, parts: WorldParts,
         agent: ProcessRigHost, port: UInt16, app: ProcessRigHost?
@@ -652,7 +651,6 @@ final class MCPScenario: Sendable {
 
 /// The agent host serving a scenario's clients and the port it listens on.
 private struct AgentServing: Sendable {
-    /// The host.
     let host: ProcessRigHost
     /// Its access port.
     let port: UInt16
@@ -703,7 +701,6 @@ enum ScenarioStart: Sendable, CaseIterable {
 enum GrantScope: String, Sendable {
     /// Read Only.
     case read
-    /// Read and Send.
     case readAndSend
 }
 
@@ -960,9 +957,7 @@ struct RequestMark: Sendable {
 /// How a test's grant is stored: as this build writes it, or in the options' first form, as a build before the six asks
 /// left it (`setAgentGrantOptions` with `"form": "first"`).
 enum GrantForm: Sendable {
-    /// This build's form.
     case current
-    /// The first form.
     case first
 }
 

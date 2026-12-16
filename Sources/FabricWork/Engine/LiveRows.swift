@@ -73,7 +73,6 @@ struct LiveRowBuffer: LiveRowCollection {
 
 /// The buffer of a `LiveRowBuffer` and its rows' count in `work.engineSnapshotRows`, released when the buffer goes.
 private final class LiveRowStorage {
-    /// The rows.
     var rows: [IntentHeader]
     /// The rows' count in the census.
     let held: HeldAmount
@@ -100,7 +99,6 @@ private final class LiveRowStorage {
 /// are another matter: an array built from these rows once the snapshot is built (`Array(snapshot.headers)`, a `map`
 /// over them) is not counted anywhere, and review keeps it out, not a count.
 struct LiveRows: RandomAccessCollection, Sendable {
-    /// The rows.
     private let rows: [IntentHeader]
     /// Their count in the census, taken over from the buffer.
     private let held: HeldAmount

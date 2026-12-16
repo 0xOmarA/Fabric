@@ -12,7 +12,6 @@ package import QuickLookUI
 /// decrypted bytes live only as long as the user looks at them (ES 1.5.6). Plain media is previewed from its
 /// cache file, which stays.
 package final class QuickLookWindowController: NSWindowController, NSWindowDelegate {
-    /// The preview.
     package let previewView: QLPreviewView
     /// The file being shown.
     private let file: OpenedFile
@@ -55,7 +54,6 @@ package final class QuickLookWindowController: NSWindowController, NSWindowDeleg
 /// Opens images and files in Quick Look windows and keeps them alive until the user closes them, or until their owner
 /// closes them all (`closeAll()`).
 package final class QuickLookPresenter {
-    /// The windows that are open.
     private var open: [ObjectIdentifier: QuickLookWindowController] = [:]
     /// Whether the windows reach the screen: off screen a window is made and kept, never ordered front.
     private let presentation: SurfacePresentation
@@ -106,7 +104,6 @@ package final class QuickLookPresenter {
 nonisolated final class PreviewItem: NSObject, QLPreviewItem {
     /// The file.
     let url: URL
-    /// The title the preview shows.
     let title: String
 
     /// An item for `url` titled `title`.
@@ -115,8 +112,6 @@ nonisolated final class PreviewItem: NSObject, QLPreviewItem {
         self.title = title
     }
 
-    /// The file's URL.
     var previewItemURL: URL? { url }
-    /// The title.
     var previewItemTitle: String? { title }
 }

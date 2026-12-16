@@ -3,10 +3,6 @@ package import AppKit
 /// The template art of the message box's Paragraph menu, as Slack draws it, measured on 16x renders of the reference
 /// Slack's composer (2026-12-05): the formatting bar's cell, a pilcrow and a chevron, and the menu's glyphs, a pilcrow
 /// for Paragraph and an H with a small 1, 2 or 3 for the headings. Every stroke has round ends and joins.
-///
-/// ```swift
-/// cell.image = ComposerParagraphSymbols.image(.cell)
-/// ```
 package enum ComposerParagraphSymbols {
     /// One of the glyphs.
     package enum Symbol: Sendable, CaseIterable {

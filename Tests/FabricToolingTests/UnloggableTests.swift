@@ -256,7 +256,6 @@ struct UnloggableScriptTests {
 
 /// A checkout folder name and the package name SwiftPM derives from it.
 struct PackageFolder: Sendable, CustomTestStringConvertible {
-    /// The folder's name.
     let name: String
     /// The name SwiftPM gives the package in that folder.
     let packageName: String

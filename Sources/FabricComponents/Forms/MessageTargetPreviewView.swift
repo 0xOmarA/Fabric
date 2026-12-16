@@ -2,7 +2,6 @@ package import AppKit
 
 /// The sender, time and message excerpt shown before a C68 action.
 nonisolated package struct MessageTargetPreviewContent: Equatable, Sendable {
-    /// The sender as named in the row.
     package let sender: String
     /// The displayed time.
     package let time: String
@@ -24,7 +23,6 @@ package final class MessageTargetPreviewView: FlippedProgrammaticView {
     package static let portraitSide: CGFloat = 24
     /// The name and excerpt's text size.
     package static let bodySize: CGFloat = 15
-    /// The time's text size.
     package static let timeSize: CGFloat = 12
     /// The outline radius.
     private static let radius: CGFloat = 4

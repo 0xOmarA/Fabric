@@ -7,10 +7,6 @@ package import FabricWork
 /// The delivering transaction only flags the rooms with unread events and adds a `job_mark` per room; this
 /// job drains the marks a few rooms per chunk, rebuilding each room with the current rules (which clears the
 /// flag). Either owner may drain it, so the agent keeps counts right while the app is closed.
-///
-/// ```swift
-/// try registry.register(UnreadRecountJob(counts: counts))
-/// ```
 package struct UnreadRecountJob: DeferredJob {
     /// `recount`.
     package static let name = JobName("recount")
@@ -25,7 +21,6 @@ package struct UnreadRecountJob: DeferredJob {
     /// Rooms rebuilt per chunk, well under the 50 ms chunk budget at the 1,000-event cap.
     private static let roomsPerChunk = 4
 
-    /// A job over `counts`.
     package init(counts: UnreadCounts) {
         self.counts = counts
     }

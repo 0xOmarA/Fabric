@@ -68,7 +68,6 @@ struct GuestContinuityTests {
     }
 }
 
-/// The steps of the continuity test.
 enum GuestContinuitySteps {
     /// The refusals of the stored position that make a continuity loss (`FailurePolicy`'s limit).
     static let positionRefusals = 3

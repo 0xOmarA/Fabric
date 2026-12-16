@@ -14,15 +14,10 @@ package import FabricStore
 /// thread for a threaded receipt) only when the row changed; every other receipt marks `othersReceipts`, which
 /// no projection reads, so other users' receipt traffic recounts nothing (attack R1-P5). An own unthreaded
 /// receipt that moves clears the room's `m.marked_unread` flag locally (U13).
-///
-/// ```swift
-/// try ReceiptIngest(account: account).apply(delta.receipts.compactMap(\.value), room: delta.room, in: &txn)
-/// ```
 package struct ReceiptIngest: Sendable {
     /// The account whose receipts are its own.
     package let account: UserId
 
-    /// An ingest for `account`.
     package init(account: UserId) {
         self.account = account
     }
@@ -141,7 +136,6 @@ struct ReceiptPlacement {
     /// The room's main sequence, when one exists.
     let main: SequenceID?
 
-    /// The placement facts of `room`.
     init(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) {
         main = try txn.query(TimelineReadSQL.mainSequence, room).first?.sequence
     }
@@ -157,11 +151,9 @@ struct ReceiptPlacement {
 
 /// One receipt about to be stored.
 private struct StoredReceipt {
-    /// The room.
     let room: RoomId
     /// Its integer.
     let roomNid: RoomNid
-    /// The receipt's user.
     let user: UserNid
     /// Its type.
     let kind: StoredReceiptKind
@@ -169,7 +161,6 @@ private struct StoredReceipt {
     let scope: ReceiptScope
     /// The thread root's ID, for a threaded receipt whose root is known.
     let threadRoot: EventId?
-    /// The event it names.
     let event: EventNid
     /// `ts`, when sent.
     let timestamp: Int64?
@@ -185,7 +176,6 @@ private struct StoredReceipt {
 
 /// Whose receipt a row is.
 private enum ReceiptOwner {
-    /// The account's own.
     case own
     /// Another user's.
     case other
@@ -193,7 +183,6 @@ private enum ReceiptOwner {
 
 /// A receipt type as stored: the code and the raw type text (DC 3.4 keeps unknown types verbatim).
 struct StoredReceiptKind: Sendable, Equatable {
-    /// The code.
     let code: FabricStore.ReceiptType
     /// The raw type.
     let raw: String
@@ -203,7 +192,6 @@ struct StoredReceiptKind: Sendable, Equatable {
     /// `m.read.private`.
     static let readPrivate = StoredReceiptKind(code: .readPrivate, raw: "m.read.private")
 
-    /// A kind from its parts.
     init(code: FabricStore.ReceiptType, raw: String) {
         self.code = code
         self.raw = raw
@@ -252,7 +240,6 @@ package enum OwnReceiptKind: Sendable, Hashable {
     /// `m.read.private`: clears counts without advertising (spec private receipts).
     case readPrivate
 
-    /// The stored kind.
     var stored: StoredReceiptKind {
         switch self {
         case .read: .read

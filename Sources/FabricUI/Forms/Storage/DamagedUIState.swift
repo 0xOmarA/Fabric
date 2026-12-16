@@ -4,7 +4,6 @@ package import Foundation
 /// A damaged `ui.sqlite` that Fabric renamed aside and kept (`ui.sqlite.corrupt-<n>`, ES 1.8.14): never deleted
 /// automatically, listed in Settings → Storage until the user recovers its drafts or removes it.
 nonisolated package struct DamagedUIFile: Sendable, Equatable {
-    /// The file.
     package let url: URL
     /// Its name, which carries the number of the damage.
     package let name: String
@@ -36,7 +35,6 @@ nonisolated package struct SalvagedDraft: Sendable, Equatable {
     package let room: String
     /// The composer.
     package let thread: DraftThread
-    /// The sealed document.
     package let sealedDocument: [UInt8]
 }
 
@@ -49,7 +47,6 @@ nonisolated package struct DraftSalvage: Sendable, Equatable {
     /// Whether the pass reached the end of the table; `false` when damage stopped it.
     package let readToTheEnd: Bool
 
-    /// A salvage of its parts.
     package init(drafts: [SalvagedDraft], skippedRows: Int, readToTheEnd: Bool) {
         self.drafts = drafts
         self.skippedRows = skippedRows

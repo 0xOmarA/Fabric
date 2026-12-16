@@ -15,10 +15,6 @@ internal import os
 /// counts as in flight while its intent is live. A peer whose device is not in any stored list has its user's
 /// list marked dirty and the repair ends; so does a rejected claim or send, which the engine records as
 /// failed. Either way the next undecryptable message after the hour starts another.
-///
-/// ```swift
-/// try kinds.register(RepairChannelKind(device: own, sender: coordinator, custody: mirror, creator: creator))
-/// ```
 package struct RepairChannelKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.repairChannel`.
     package static let id = IntentKindID("e2ee.repairChannel")
@@ -31,7 +27,6 @@ package struct RepairChannelKind: IndependentIntentKind, ReplayableIntentKind {
     /// The `m.dummy` event type.
     package static let dummyType = "m.dummy"
 
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender

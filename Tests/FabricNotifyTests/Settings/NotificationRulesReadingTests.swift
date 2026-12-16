@@ -12,9 +12,7 @@ import Testing
 /// the way the ledger reads the same facts; and the keyword list the notification pane shows.
 @Suite(.scratchDirectory)
 struct NotificationRulesReadingTests {
-    /// Alice.
     static let alice = try! UserId("@alice:example.org")
-    /// Bob.
     static let bob = try! UserId("@bob:example.org")
     /// A group room: the user, Alice and Bob.
     static let group = try! RoomId("!group:example.org")
@@ -48,7 +46,6 @@ struct NotificationRulesReadingTests {
         }
     }
 
-    /// The state of `room` as the window reads it.
     static func state(of room: RoomId, in fixture: LedgerFixture) async throws -> RoomNotificationState {
         try await fixture.read { snapshot throws(StoreFailure) in try NotificationRulesReading.room(room, of: LedgerFixture.me, in: snapshot) }
     }

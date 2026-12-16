@@ -83,7 +83,6 @@ extension StateTypes {
 
 /// One room's pinned list, read at one snapshot.
 package struct RoomPins: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Every entry, in the event's order.
     package let entries: [PinnedEntry]
@@ -119,7 +118,6 @@ package struct RoomPins: Sendable, Equatable {
 
 /// One entry of a pinned list.
 package struct PinnedEntry: Sendable, Equatable {
-    /// The pinned event.
     package let event: EventId
     /// What the store knows of it.
     package let standing: PinStanding
@@ -139,12 +137,10 @@ package enum PinStanding: Sendable, Equatable {
 
 /// A stored ordinary pin: what a list row shows before it reads the event itself.
 package struct StoredPin: Sendable, Equatable {
-    /// The sender.
     package let sender: UserId
     /// Its `origin_server_ts` in milliseconds.
     package let originServerTimestamp: Int64
 
-    /// A stored pin.
     package init(sender: UserId, originServerTimestamp: Int64) {
         self.sender = sender
         self.originServerTimestamp = originServerTimestamp
@@ -169,9 +165,7 @@ package enum PinUndisplayable: Sendable, Equatable {
 /// An active server notice (`server_notices.md`; `m.room.message$m.server_notice.yaml`): a pinned `m.server_notice`
 /// message of the room tagged `m.server_notice`.
 package struct ActiveServerNotice: Sendable, Equatable {
-    /// The server-notices room.
     package let room: RoomId
-    /// The notice event.
     package let event: EventId
     /// Its `body`, the text to show (user text, never logged).
     package let body: UserText
@@ -184,7 +178,6 @@ package struct ActiveServerNotice: Sendable, Equatable {
     /// Its `origin_server_ts` in milliseconds, by which the notices card picks the newest (DESIGN.md 3.20.5).
     package let originServerTimestamp: Int64
 
-    /// A notice from its members.
     package init(
         room: RoomId, event: EventId, body: UserText, noticeType: ServerNoticeType, adminContact: String?, limitType: UsageLimitType?,
         originServerTimestamp: Int64

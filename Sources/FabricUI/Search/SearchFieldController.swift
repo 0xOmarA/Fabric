@@ -91,7 +91,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private var directAsked: Set<UserId> = []
     /// The view the panel sits in.
     private weak var host: NSView?
-    /// The window the field is in.
     private weak var window: NSWindow?
     /// Follows the window's first responder.
     private var responderObservation: NSKeyValueObservation?
@@ -114,7 +113,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         outsideClicks != nil
     }
 
-    /// A controller of `field`.
     package init(field: BandSearchField, census: ResourceCensus = .standalone()) {
         self.field = field
         tasks = ModelTasks(census: census)

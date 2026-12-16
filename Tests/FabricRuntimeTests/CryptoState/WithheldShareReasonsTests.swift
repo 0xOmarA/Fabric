@@ -12,9 +12,7 @@ import Testing
 /// the devices of a user whose device list had not arrived, told apart by whether their server failed to answer.
 @Suite(.serialized, .scratchDirectory)
 struct WithheldShareReasonsTests {
-    /// The session.
     static let session = try! MegolmSessionId("c2Vzc2lvbiB3aXRoIHJlYXNvbnM")
-    /// The room.
     static let room = try! RoomId("!reasons:example.org")
     /// A user whose server did not answer the device query.
     static let bob = try! UserId("@bob:silent.example")
@@ -32,7 +30,6 @@ struct WithheldShareReasonsTests {
     struct Row: Equatable {
         /// The device, "*" for all of a user's devices.
         let device: String
-        /// The reason.
         let reason: KeyRefusalReason
         /// The first index.
         let fromIndex: UInt32

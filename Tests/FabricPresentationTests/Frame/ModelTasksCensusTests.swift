@@ -96,6 +96,5 @@ private final class UncancellableGate: Sendable {
 private enum GateState {
     /// Closed, with the passer parked at it if one arrived.
     case closed(waiting: TrackedResumer<Void, Never>?)
-    /// Open.
     case open
 }

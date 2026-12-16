@@ -26,7 +26,6 @@ package enum RedecryptMarks {
         try source.query(markQuery, Int64(limit)).compactMap { try? MegolmSessionId($0) }
     }
 
-    /// Removes the mark of `session`.
     static func remove(_ session: MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(markDelete, session.rawValue, effect: .bookkeeping)
     }

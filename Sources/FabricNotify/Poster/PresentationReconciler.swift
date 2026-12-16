@@ -614,6 +614,5 @@ private enum AddStop: Sendable, Equatable {
 private enum LoopEnd: Sendable {
     /// Cancelled with the lease, or the feed ended.
     case stopped
-    /// The store failed.
     case failed(StoreFailure)
 }

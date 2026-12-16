@@ -13,7 +13,6 @@ import Foundation
 /// users' raw requests) talk to tuwunel directly. The coordinator and the device's engine run on `clocks`, which only
 /// the test moves.
 struct E2EEScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy in front of it for Fabric's requests.
     let proxy: FaultProxy
@@ -112,7 +111,6 @@ struct E2EEScenario: Sendable {
 
 /// What a peer's claim of one of alice's keys returned.
 enum ClaimedByPeer: Sendable, Equatable {
-    /// A key.
     case key(id: String, publicKey: String, fallback: Bool)
     /// No key was available.
     case none

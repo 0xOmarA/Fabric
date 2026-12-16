@@ -13,14 +13,12 @@ internal import os
 /// the conversation's sharing choice is every device (`SharingPolicy.allDevices`), one refused as unverified. The
 /// account's own devices are not listed either: Settings and the health line speak of them.
 nonisolated package struct UnreadablePerson: Sendable, Equatable {
-    /// The person.
     package let user: UserId
     /// Their name in the room.
     package let name: UserText
     /// Why their devices cannot read it.
     package let reason: UnreadableReason
 
-    /// A person from their parts.
     package init(user: UserId, name: UserText, reason: UnreadableReason) {
         self.user = user
         self.name = name
@@ -58,7 +56,6 @@ nonisolated package enum UnreadableReason: Sendable, Equatable {
 
 /// Reads who cannot read one of the account's messages, in one snapshot, off the main actor.
 nonisolated package struct UnreadableDevicesRead: Sendable {
-    /// The room.
     let room: RoomId
     /// This device of the account.
     let own: OwnDevice

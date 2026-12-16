@@ -173,7 +173,6 @@ struct ThreadsTabClickCompositionTests {
         #expect(tab == .threads)
     }
 
-    /// The card row view of `event`.
     static func rowView(of event: EventId, in list: ThreadListViewController) throws -> TimelineRowView {
         list.view.layoutSubtreeIfNeeded()
         let index = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(event)) })

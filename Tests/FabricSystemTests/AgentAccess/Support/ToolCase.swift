@@ -3,7 +3,6 @@ import FabricJSON
 
 /// Register the scenario in GenericCases.providers to run it against both client versions.
 protocol ToolCaseProvider: SendableMetatype {
-    /// The tool's case.
     static var toolCase: ToolCase { get }
     /// Every case of the tool the generic tests run, `toolCase` first; a tool with several values a case must reach
     /// (`fixture_moderate`'s four moderation values, AA-G23) lists one per value.
@@ -67,13 +66,10 @@ enum ToolCaseFailure: Error, Equatable {
 
 /// One symbolic argument (agent access 17.4), bound to the world when a test runs.
 enum ToolArgument: Sendable, Hashable {
-    /// A room of the world.
     case room(WorldRoom)
-    /// A person of the world.
     case person(WorldPerson)
     /// A fresh second device of alice's from the world's pool, unverified and never reused.
     case ownDevice(WorldDevice)
-    /// An event of the world.
     case event(WorldEvent)
     /// A matrix.to link to an event of the world, as Copy Link writes it.
     case messageLink(WorldEvent)
@@ -120,7 +116,6 @@ enum WorldDevice: Sendable, Hashable {
 
 /// An event role of the standard world.
 enum WorldEvent: Sendable, Hashable {
-    /// The latest event of a room.
     case latestIn(WorldRoom)
 }
 

@@ -9,7 +9,6 @@ package struct ToolOffers: Sendable {
     /// The catalog's tools in listing order.
     private let tools: [AnyAccessTool]
 
-    /// The offers of `catalog`'s tools.
     init(_ catalog: AccessCatalog) {
         tools = catalog.tools
     }
@@ -81,7 +80,6 @@ package struct ToolOffers: Sendable {
 
 /// One tool an account or a conversation does not offer, with the fact of 5.6's vocabulary that refuses it.
 package struct ToolUnavailability: Sendable, Hashable {
-    /// The tool.
     package let tool: ToolName
     /// Why: `account:guest`, `capability:m.set_displayname`, `power:m.room.name:50/0`, `membership:joined`.
     package let fact: GateFact

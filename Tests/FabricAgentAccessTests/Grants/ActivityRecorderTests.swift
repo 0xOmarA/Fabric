@@ -12,7 +12,6 @@ import Testing
 /// through the activity signal.
 @Suite(.scratchDirectory)
 struct ActivityRecorderTests {
-    /// The client.
     private static let client = AccessWorld.client
     /// The conversation.
     private static let room = AccessWorld.room
@@ -90,10 +89,8 @@ struct ActivityRecorderTests {
 private struct RecorderWorld {
     /// `agent.sqlite`.
     let store: AgentStatusStore
-    /// The recorder.
     let recorder: AgentStoreActivity
     /// The posted signals.
     let signals: CountingSignals
-    /// The activity signal.
     let signal: ActivitySignal
 }

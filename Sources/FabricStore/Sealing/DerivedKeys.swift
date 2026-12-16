@@ -67,7 +67,6 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
 /// let codes = key.truncatedCodes(for: [[1] + Array("hello".utf8)], length: 6)
 /// ```
 package struct DerivedKey: Sendable, CustomReflectable {
-    /// The derived key.
     fileprivate let key: SymmetricKey
     /// What it was derived for.
     fileprivate let purpose: DerivedKeyPurpose
@@ -149,7 +148,6 @@ extension ReadTransaction {
 /// The 16 random bytes drawn each time a search file is created (DC 2.8.3, finding 8), kept beside the key generation
 /// in the account store's `search_state`: no two files ever share a key.
 package struct SearchFileSalt: Sendable, Hashable, CustomReflectable {
-    /// The bytes.
     package let bytes: [UInt8]
 
     /// A fresh salt from the system's generator.

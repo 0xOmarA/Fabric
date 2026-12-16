@@ -19,9 +19,7 @@ import Foundation
 final class SystemHost: HostEndpoint {
     /// The role the host runs.
     let role: HostRoleArgument
-    /// The process.
     let controller: ProcessController
-    /// The control channel.
     let channel: JSONLinePeer
 
     /// Starts a host of `role` on `root`, with `arguments` added to its command line and `crashPoints` armed in its
@@ -71,7 +69,6 @@ final class SystemHost: HostEndpoint {
         self.channel = channel
     }
 
-    /// The host's pid.
     var pid: Int32 {
         controller.process.processIdentifier
     }
@@ -159,15 +156,11 @@ final class SystemHost: HostEndpoint {
 struct SubmittedSend: Sendable, Equatable {
     /// The command's ID, 32 hex digits.
     let command: String
-    /// The send's transaction ID.
     let transaction: String
 }
 
-/// The `--host-role` of a host.
 enum HostRoleArgument: String, Sendable {
-    /// The app role.
     case app
-    /// The agent role.
     case agent
 }
 
@@ -181,7 +174,6 @@ struct SystemAccount: Sendable {
 
 /// One `ownership` event of a host.
 struct OwnershipEvent: Sendable, Equatable {
-    /// The account.
     let account: AccountKey
     /// `observing`, `acquiring`, `owning` or `yielding`.
     let state: String
@@ -214,7 +206,6 @@ struct OwnershipEvent: Sendable, Equatable {
 
 /// One event's placements and decryption as a host's `events` probe reports them.
 struct EventState: Sendable, Equatable {
-    /// The event ID.
     let event: String
     /// How many main-sequence items hold it.
     let placements: Int64
@@ -227,7 +218,6 @@ struct EventState: Sendable, Equatable {
 
 /// One event of a room's main sequence as a host's probe reports it.
 struct TimelineEntry: Sendable, Equatable {
-    /// The event ID.
     let event: String
     /// The envelope type.
     let type: String

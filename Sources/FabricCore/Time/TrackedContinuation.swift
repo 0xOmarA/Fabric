@@ -160,7 +160,6 @@ package struct TrackedResumer<Value: Sendable, Failure: Error>: Sendable {
     /// The wait's state.
     private let box: ResumerBox<Value, Failure>
 
-    /// A resumer of `box`.
     init(box: ResumerBox<Value, Failure>) {
         self.box = box
     }

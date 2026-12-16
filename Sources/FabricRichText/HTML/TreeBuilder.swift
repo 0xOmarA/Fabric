@@ -44,7 +44,6 @@ enum HTMLNode: Sendable, Hashable {
 
 /// An element of the parsed tree.
 struct HTMLElement: Sendable, Hashable {
-    /// What the element is.
     let kind: HTMLElementKind
     /// The attributes in source order.
     let attributes: [HTMLAttribute]
@@ -63,9 +62,7 @@ private struct Builder {
     struct OpenElement {
         /// The tag name, which end tags match.
         let name: String
-        /// What the element is.
         let kind: HTMLElementKind
-        /// The attributes.
         let attributes: [HTMLAttribute]
         /// HTML, or the foreign namespace of an element inside `svg` or `math`.
         var namespace = Namespace.html
@@ -158,7 +155,6 @@ private struct Builder {
 
     /// The namespace of an element.
     enum Namespace {
-        /// HTML.
         case html
         /// SVG, from an `svg` element down.
         case svg

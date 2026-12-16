@@ -8,12 +8,7 @@ internal import os
 /// the room through the account's commands, so the owner (this process or another) reads `GET /members?at=` once and
 /// the list arrives through the feed. The owner's import queues nothing when the list is already complete and reuses a
 /// loading that is live, so asking again is harmless.
-///
-/// ```swift
-/// let members = MemberListModel(room: room, own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler, loading: surface.memberLoading)
-/// ```
 nonisolated package struct AccountMemberLoading: MemberListLoading {
-    /// The account's commands.
     private let commands: any CommandSubmitter
 
     /// Requests through `commands`.

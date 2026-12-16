@@ -160,7 +160,6 @@ final class ActivityDensityToggle: FlippedProgrammaticView {
     }
     private var style = ActivityFeedStyle.system
 
-    /// The toggle's size.
     static let size = CGSize(width: 60, height: 28)
 
     init(detailed: IconButtonView, dense: IconButtonView) {

@@ -26,7 +26,6 @@ enum SummaryState {
         return try event("m.room.create", "", #"{"room_version":"11"\#(typeMember)\#(predecessorMember)}"#, in: room)
     }
 
-    /// A member event.
     static func member(_ member: TestMember, in room: RoomId) throws -> Decoded<TimelineEvent> {
         let name = member.displayName.map { #","displayname":"\#($0)""# } ?? ""
         return try event("m.room.member", member.user, #"{"membership":"\#(member.membership)"\#(name)}"#, in: room, sender: member.user)
@@ -54,12 +53,10 @@ enum SummaryState {
 struct TestMember: Sendable {
     /// The user ID text.
     let user: String
-    /// The membership.
     let membership: String
     /// The display name, when set.
     let displayName: String?
 
-    /// A member.
     init(_ user: String, _ membership: String, name: String? = nil) {
         self.user = user
         self.membership = membership

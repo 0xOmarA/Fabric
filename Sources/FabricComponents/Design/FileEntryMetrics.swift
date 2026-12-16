@@ -6,9 +6,7 @@ nonisolated package enum FileEntryMetrics {
     package static let documentHeight: CGFloat = 56
     /// The gap between both document rows and visual tiles.
     package static let gap: CGFloat = 8
-    /// The document thumbnail's side.
     package static let documentThumbnail: CGFloat = 36
-    /// The document thumbnail's radius.
     static let documentThumbnailRadius: CGFloat = 6
     /// The rounded card's radius.
     static let radius: CGFloat = 8
@@ -36,9 +34,7 @@ nonisolated package enum FileEntryMetrics {
     static let defaultTabSize = CGSize(width: 720, height: 520)
     /// The Files card's header height: the search field, the pills and the space under them.
     package static let tabHeader: CGFloat = 122
-    /// The search field's top.
     static let searchTop: CGFloat = 20
-    /// The search field's height.
     static let searchHeight: CGFloat = 36
     /// The pills' and the select's top.
     static let pillTop: CGFloat = 78

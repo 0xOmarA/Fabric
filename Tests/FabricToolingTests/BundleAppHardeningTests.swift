@@ -188,7 +188,6 @@ struct BundleAppHardeningTests {
     /// The checked-in entitlements file `bundle.sh` signs the app with.
     private static let entitlementsFile = Tooling.repositoryRoot.appending(path: "Packaging/Fabric.entitlements")
 
-    /// Its path.
     private static var entitlementsPath: String {
         entitlementsFile.path(percentEncoded: false)
     }

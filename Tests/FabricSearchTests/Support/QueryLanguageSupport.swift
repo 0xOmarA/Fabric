@@ -15,7 +15,6 @@ enum LanguageFixture {
         try Date(text, strategy: .iso8601)
     }
 
-    /// A time zone by its identifier.
     static func zone(_ identifier: String) throws -> TimeZone {
         try #require(TimeZone(identifier: identifier))
     }
@@ -57,22 +56,18 @@ enum LanguageFixture {
 
 /// Short builders of clause meanings for expectations.
 enum Clause {
-    /// A word.
     static func word(_ text: String, excluded: Bool = false) -> SearchClauseMeaning {
         SearchClauseMeaning(excluded: excluded, body: .word(text))
     }
 
-    /// A prefix.
     static func prefix(_ text: String, excluded: Bool = false) -> SearchClauseMeaning {
         SearchClauseMeaning(excluded: excluded, body: .prefix(text))
     }
 
-    /// A phrase.
     static func phrase(_ text: String, excluded: Bool = false) -> SearchClauseMeaning {
         SearchClauseMeaning(excluded: excluded, body: .phrase(text))
     }
 
-    /// A filter.
     static func filter(_ filter: SearchFilter, excluded: Bool = false) -> SearchClauseMeaning {
         SearchClauseMeaning(excluded: excluded, body: .filter(filter))
     }
@@ -93,7 +88,6 @@ enum Clause {
 struct StandInSearchDirectory: SearchValueResolver {
     /// A conversation and, for a space, its children.
     struct Room: Sendable {
-        /// The room ID.
         let id: RoomId
         /// Its name.
         let name: String

@@ -102,7 +102,6 @@ private struct StandingSteps: AgentStartupSteps {
         .written
     }
 
-    /// The standing.
     func readWanted() async -> WantedOutcome {
         wanted
     }
@@ -114,7 +113,6 @@ private struct StartupCase {
     let name: String
     /// The lock step's behaviour.
     let lock: StepBehaviour<InstanceLockOutcome>
-    /// The readers step's behaviour.
     let readers: StepBehaviour<ReadersOutcome>
 
     /// A row.

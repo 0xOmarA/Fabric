@@ -46,7 +46,6 @@ private enum FillIndex: AgentStatement {
     /// How many rows.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString {
         """
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
@@ -62,5 +61,4 @@ private enum FillIndex: AgentStatement {
     }
 }
 
-/// Counts the index's rows.
 private let indexRowCount: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT COUNT(*) FROM access_operation")

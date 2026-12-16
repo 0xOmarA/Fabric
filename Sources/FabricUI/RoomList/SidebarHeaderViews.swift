@@ -39,14 +39,12 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     private let moreButton: IconButton
     /// Browse, between the + and More actions on the rooms heading, which opens the public room directory.
     private let browseButton: IconButton
-    /// The header shown.
     package private(set) var header: SidebarHeader?
     /// Collapses or expands the section: VoiceOver's press on the header (3.4.10), as a click on it does.
     package var onToggle: (SidebarSectionID) -> Void = { _ in }
     /// The section's menu (3.4.5), the one a secondary click on the heading opens; More actions shows only where there
     /// is one, asked again each time the buttons appear (Mark All as Read comes and goes with the unread rows).
     package var sectionMenu: (SidebarHeader) -> NSMenu? = { _ in nil }
-    /// The list size.
     private var listSize = ListSize.medium
     /// Whether the pointer is over the header.
     package private(set) var hovered = false
@@ -78,7 +76,6 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// What VoiceOver reads for the header ("Channels, 4 conversations, expanded").
     package private(set) var spokenLabel: String?
 
-    /// The reuse identifier of section headers.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.section")
     /// The icon's and the caret's cross-fade, Slack's `opacity 80ms ease`.
     nonisolated package static let crossFade: CFTimeInterval = 0.08
@@ -127,7 +124,6 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         button(image: glyph.outline == nil ? glyph.image(scale: SlackGlyph.sectionButtonScale, label: "") : glyph.image(label: ""), label: label)
     }
 
-    /// A section button showing `image`.
     private static func button(image: NSImage, label: String) -> IconButton {
         let button = IconButton(image: image, label: label, shape: .sectionHeading)
         button.colours = buttonColours(.workspace)
@@ -541,13 +537,10 @@ package final class ListHeaderView: FlippedProgrammaticView {
     package let filter = IconButton(image: nil, label: "")
     /// The New Message button, as Filter.
     package let newMessage = IconButton(image: nil, label: "")
-    /// Whether a filter is on.
     package private(set) var filterOn = false
     /// The DMs view's Unread switch (3.5.5), bound to the window's Unread filter: Slack's own switch.
     package let unreadSwitch = ListSwitch()
-    /// The switch's label.
     private let switchLabel = RowLabel()
-    /// What the header shows.
     package private(set) var content = ListHeaderContent(title: "", topic: nil, filter: nil)
     /// Whether the header tops a rail peek card: over the DMs list, Slack's smaller title and no New Message.
     package var isPeek = false {
@@ -619,7 +612,6 @@ package final class ListHeaderView: FlippedProgrammaticView {
         isPeek && content.kind == .directMessages
     }
 
-    /// The title's text role.
     private var titleRole: TextRole {
         peeks ? .peekTitle : .listScopeName
     }
@@ -668,7 +660,6 @@ package final class ListHeaderView: FlippedProgrammaticView {
         name.frame
     }
 
-    /// Shows `content`.
     package func show(_ content: ListHeaderContent) {
         self.content = content
         scopeButton.isHidden = content.kind == .directMessages
@@ -765,7 +756,6 @@ package final class ListHeaderView: FlippedProgrammaticView {
     }
 }
 
-/// What the list header shows.
 package struct ListHeaderContent: Equatable {
     /// The scope's or view's name (the account's server, a space's name, "Direct messages").
     package let title: String
@@ -925,7 +915,6 @@ package final class ListSwitch: NSControl, PointerHoverable {
     var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { needsDisplay = true } }
     }
-    /// The switch's size.
     package static let size = SidebarHeaderLayout.switchSize
     /// The knob's diameter.
     package static let knob = SidebarHeaderLayout.switchKnob
@@ -934,7 +923,6 @@ package final class ListSwitch: NSControl, PointerHoverable {
     /// The on knob and ring in dark mode.
     private static let darkKnob = NSColor(srgbRed: 32 / 255, green: 2 / 255, blue: 33 / 255, alpha: 1)
 
-    /// Whether the switch is on.
     package var state = NSControl.StateValue.off {
         didSet {
             if state != oldValue {
@@ -964,7 +952,6 @@ package final class ListSwitch: NSControl, PointerHoverable {
         nil
     }
 
-    /// The switch's size.
     package override var intrinsicContentSize: NSSize {
         Self.size
     }

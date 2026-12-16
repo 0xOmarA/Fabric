@@ -36,7 +36,6 @@ package enum PollNaming: Sendable, Hashable {
         }
     }
 
-    /// The key of an answer's ID.
     package var answerIdKey: JSONKey {
         switch self {
         case .stable: "m.id"
@@ -44,7 +43,6 @@ package enum PollNaming: Sendable, Hashable {
         }
     }
 
-    /// The key of text.
     package var textKey: JSONKey {
         switch self {
         case .stable: "m.text"
@@ -64,7 +62,6 @@ package struct ExtensibleText: JSONCodable, Sendable, Hashable {
         self.value = value
     }
 
-    /// A plain-string text.
     package init(plain: String) {
         value = .string(plain)
     }
@@ -119,7 +116,6 @@ package struct ExtensibleText: JSONCodable, Sendable, Hashable {
 package struct PollStartContent: JSONCodable, Sendable, Hashable {
     /// The spelling the content uses.
     package var naming: PollNaming
-    /// The poll itself.
     package var poll: PollDefinition
     /// The text shown by clients that do not know polls.
     package var fallbackText: ExtensibleText?
@@ -128,7 +124,6 @@ package struct PollStartContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A poll start.
     package init(
         naming: PollNaming, poll: PollDefinition, fallbackText: ExtensibleText? = nil,
         mentions: MentionsContent? = nil, extensions: JSONObject = JSONObject()
@@ -166,14 +161,12 @@ package struct PollDefinition: JSONCodable, Sendable, Hashable {
     package var kind: String?
     /// How many answers a voter may select; one when absent.
     package var maxSelections: Int64?
-    /// The question.
     package var question: ExtensibleText
     /// The answers a voter chooses from.
     package var answers: [PollAnswer]
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A poll.
     package init(
         kind: String? = nil, maxSelections: Int64? = nil, question: ExtensibleText, answers: [PollAnswer],
         extensions: JSONObject = JSONObject()
@@ -217,12 +210,10 @@ package struct PollAnswer: JSONCodable, Sendable, Hashable {
     package var naming: PollNaming
     /// The ID a response selects the answer by.
     package var id: String
-    /// The answer text.
     package var text: ExtensibleText
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// An answer.
     package init(naming: PollNaming, id: String, text: ExtensibleText, extensions: JSONObject = JSONObject()) {
         self.naming = naming
         self.id = id
@@ -280,7 +271,6 @@ package struct PollResponseContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A response.
     package init(
         naming: PollNaming, relatesTo: RelatesToContent?, selections: [String],
         responseExtensions: JSONObject = JSONObject(), extensions: JSONObject = JSONObject()

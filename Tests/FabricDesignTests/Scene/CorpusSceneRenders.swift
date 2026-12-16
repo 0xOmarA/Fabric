@@ -270,7 +270,6 @@ struct CorpusSceneRenders {
         }
     }
 
-    /// The render state's name of a variant.
     static func stateName(of variant: SignInVariant) -> String {
         switch variant {
         case .password: "password"

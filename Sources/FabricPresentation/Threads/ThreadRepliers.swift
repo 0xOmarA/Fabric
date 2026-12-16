@@ -27,14 +27,12 @@ nonisolated package struct ThreadRepliers: Sendable, Hashable {
 
 /// One replier of a thread.
 nonisolated package struct ThreadReplier: Sendable, Hashable {
-    /// The replier.
     package let user: UserId
     /// Their name in the room, when the member is named.
     package let name: UserText?
     /// Their picture in the room, which the bar's face shows once decoded (C28).
     package let avatar: MxcUri?
 
-    /// A replier from its parts.
     package init(user: UserId, name: UserText?, avatar: MxcUri? = nil) {
         self.user = user
         self.name = name
@@ -87,7 +85,6 @@ nonisolated private let threadRepliersQuery: some HotQuery<Parameters<Int64, Int
 
 /// One replier's row.
 nonisolated struct ThreadReplierRow: SQLRowDecodable, Sendable {
-    /// The replier.
     let sender: UserId
     /// Their latest reply's `origin_server_ts`.
     let latest: ServerInstant

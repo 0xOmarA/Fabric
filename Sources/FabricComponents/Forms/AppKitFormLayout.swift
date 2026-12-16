@@ -227,7 +227,6 @@ package enum AppKitFormLayout {
         package static let closeSide: CGFloat = 36
         /// The close target's distance from the top and trailing edges.
         package static let closeInset: CGFloat = 20
-        /// The footer's height.
         package static let footerHeight: CGFloat = 84
         /// The space between footer buttons.
         package static let actionGap: CGFloat = 12

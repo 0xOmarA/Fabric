@@ -17,10 +17,6 @@ internal import FabricStore
 /// (`room_state_by_commit`) with their stored names, one read of the members sharing an affected key
 /// (`room_member_by_fold`) with theirs, and a write per name that differs. It never reads the whole room.
 /// `rebuildChunk` rewrites a room's names in bounded batches for a repair (DC 6.9).
-///
-/// ```swift
-/// try MemberDisplay.update(room: nid, commit: commit, scopes: [.room(id)], in: &txn)
-/// ```
 enum MemberDisplay {
     /// Members read per batch of a chunked rebuild, between two checks of its budget (it divides
     /// `RoomRebuildBudget.standard`).
@@ -112,7 +108,6 @@ enum MemberDisplay {
         names(of: try store.query(MemberDisplaySQL.roomNames, room))
     }
 
-    /// The stored names of the room.
     static func stored<Store: SummaryReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> [UserNid: String]
     {
@@ -162,7 +157,6 @@ enum MemberNameKey {
 /// A text compared by its exact UTF-8 bytes, as SQLite's `BINARY` collation compares it (Swift's `String` equality
 /// would merge canonically equivalent spellings that SQLite keeps apart).
 struct ExactName: Sendable, Hashable {
-    /// The bytes.
     private let bytes: [UInt8]
 
     /// The exact form of `text`.
@@ -180,7 +174,6 @@ struct ExactName: Sendable, Hashable {
 struct MemberNameInput: Sendable, Equatable {
     /// The member's integer.
     let user: UserNid
-    /// The member's ID.
     let id: UserId
     /// The `displayname` of the member event as drawn (`DisplayNames.visible`), when present and not blank.
     let displayName: String?
@@ -198,7 +191,6 @@ struct MemberNameInput: Sendable, Equatable {
 
 /// One member with the name stored for it, when there is one.
 struct MemberNameState: Sendable, Equatable {
-    /// The member.
     let input: MemberNameInput
     /// Its row of `member_display`.
     let stored: String?
@@ -217,7 +209,6 @@ struct MemberNameCount: Sendable, Equatable {
 struct ChangedMember: Sendable, Equatable {
     /// The member's integer.
     let user: UserNid
-    /// The member's ID.
     let id: UserId
     /// Its index row now; `nil` once the member event reads as absent.
     let current: MemberNameInput?
@@ -229,7 +220,6 @@ struct ChangedMember: Sendable, Equatable {
 struct MemberDisplayRow: Sendable, Equatable {
     /// The member's integer.
     let user: UserNid
-    /// The member's ID.
     let id: UserId
     /// The stored name.
     let name: String

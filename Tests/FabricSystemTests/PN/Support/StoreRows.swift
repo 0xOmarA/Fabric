@@ -8,7 +8,6 @@ import Foundation
 /// candidates, episodes, gap work, alerts and summaries (PN 1.7.1) and DC's counts and receipts. A read takes no lock
 /// a host waits on, so a running owner is undisturbed.
 struct StoreRows: Sendable {
-    /// The account store file.
     let file: URL
 
     /// The one-column rows of `query`, as text.
@@ -79,7 +78,6 @@ struct StoreRows: Sendable {
         }
     }
 
-    /// The room nid of `room`.
     func roomNid(_ room: RoomId) throws -> Int64 {
         try integer("SELECT room_nid FROM room_ref WHERE room_id = '\(room.rawValue)'")
     }
@@ -157,23 +155,18 @@ struct GapWorkRow: Sendable, Equatable {
 
 /// A room's total counts (DC 11.3).
 struct RoomCounts: Sendable, Equatable {
-    /// Unread messages.
     let unread: Int64
     /// Notifying messages.
     let notify: Int64
-    /// Highlights.
     let highlight: Int64
     /// `UnreadUncertaintyCause` bits; 0 is exact.
     let certainty: Int64
-    /// Whether the room is marked unread.
     let markedUnread: Bool
 }
 
 /// A `notify_alert` row.
 struct AlertRow: Sendable, Equatable {
-    /// What the alert is about.
     let kind: AlertKind
-    /// The generation.
     let generation: Int64
     /// Where the generation stands.
     let state: AlertState

@@ -133,7 +133,6 @@ package struct BackupFetchPace: Sendable {
 
 /// A session that a fetch found missing from the current backup version and that a message still waits for.
 package struct WaitingFetch: Sendable, Equatable {
-    /// The session.
     package let session: MegolmSessionId
     /// The room the fetch asks under.
     package let room: RoomId
@@ -141,7 +140,6 @@ package struct WaitingFetch: Sendable, Equatable {
     /// 4 background).
     package let priority: Int64
 
-    /// A waiting session from its parts.
     package init(session: MegolmSessionId, room: RoomId, priority: Int64) {
         self.session = session
         self.room = room

@@ -27,10 +27,6 @@ internal import FabricWork
 /// | Starting SAS | needs a user action on this side (`startSas`, `accept`); never automatic |
 ///
 /// Unknown flow IDs and request age are decided before a flow exists (`VerificationService`).
-///
-/// ```swift
-/// let next = VerificationMachine.transition(phase, .message(ready), context: context)
-/// ```
 package enum VerificationMachine {
     /// The methods Fabric implements and advertises: SAS, and QR in both directions.
     package static let supportedMethods: [VerificationMethod] = [.sasV1, .qrCodeShowV1, .qrCodeScanV1, .reciprocateV1]
@@ -95,7 +91,6 @@ package enum VerificationMachine {
         }
     }
 
-    /// A peer message.
     private static func receive(_ message: PeerMessage, in phase: VerificationPhase, context: VerificationContext)
         -> VerificationTransition
     {

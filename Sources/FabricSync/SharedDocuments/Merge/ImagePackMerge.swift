@@ -111,7 +111,6 @@ extension ImagePackPatch: DocumentRule {
         object.contains(imagesKey)
     }
 
-    /// The pack's `pack` object.
     private static func packMember(of object: JSONObject) -> MemberShape<JSONObject> {
         object.objectMember(packKey)
     }

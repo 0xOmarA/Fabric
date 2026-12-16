@@ -56,9 +56,7 @@ package enum BackupEligibility {
 
 /// One eligible session: its ID, its room and the row version it was read at.
 package struct EligibleSession: Sendable, Hashable, SQLRowDecodable {
-    /// The session.
     package let session: MegolmSessionId
-    /// Its room.
     package let room: RoomId
     /// The row version it was read at.
     package let rowVersion: RowVersion

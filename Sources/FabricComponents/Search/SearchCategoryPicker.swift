@@ -127,7 +127,6 @@ package struct SearchCategoryChipColours {
     /// The outline, if any.
     package let edge: NSColor?
 
-    /// Colours of a chip.
     package init(ink: NSColor, fill: NSColor, edge: NSColor?) {
         self.ink = ink
         self.fill = fill
@@ -140,9 +139,7 @@ package struct SearchCategoryChipColours {
 package struct SearchCategoryChipLook {
     /// The chips' measured face.
     package let face: SearchFilterChipFace
-    /// The chips' height.
     package let height: CGFloat
-    /// The colours in an appearance.
     package let colours: (NSAppearance) -> SearchCategoryChipColours
     /// The chevron drawn in an ink.
     package let chevron: (NSColor) -> NSImage?

@@ -41,7 +41,6 @@ package final class HealthBannerView: NoticeCardSlot {
         setNotice(card.map(makeView))
     }
 
-    /// The view of `card`.
     private func makeView(_ card: HealthCard) -> BannerCardView {
         let appearance = DesignAppearance(effectiveAppearance)
         let actions = actions

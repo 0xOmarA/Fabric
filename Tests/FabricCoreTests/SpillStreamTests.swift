@@ -234,7 +234,6 @@ private struct ItemsRun {
 
 /// A body in memory read by range, recording every range read until the reads are taken.
 private final class RecordingBody: JSONByteSource, Sendable {
-    /// The bytes.
     private let bytes: [UInt8]
     /// The ranges read since the last `takeReads()`.
     private let reads = Mutex<[Range<Int>]>([])

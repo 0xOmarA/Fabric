@@ -28,7 +28,6 @@ struct SynapsePostgres: Sendable {
     static let host = "127.0.0.1"
     /// The role and database Synapse uses.
     static let user = "synapse"
-    /// The database's name.
     static let database = "synapse"
     /// What the server logs once it accepts connections.
     private static let readyMarker = "database system is ready to accept connections"

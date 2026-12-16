@@ -27,7 +27,6 @@ package struct CommitSignalPoster: Sendable {
     private let signals: any ProcessSignals
     /// The account the store belongs to.
     private let account: AccountKey
-    /// The clock of the window.
     private let clock: OpenedClock
 
     /// A poster for one account's store, subscribed to `feed` from now on.

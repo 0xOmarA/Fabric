@@ -21,9 +21,7 @@ struct FieldElement: Equatable {
     /// The low 51 bits.
     private static let mask: UInt64 = (1 << 51) - 1
 
-    /// Zero.
     static let zero = FieldElement(l0: 0, l1: 0, l2: 0, l3: 0, l4: 0)
-    /// One.
     static let one = FieldElement(l0: 1, l1: 0, l2: 0, l3: 0, l4: 0)
     /// The Edwards curve constant d = −121665/121666.
     static let edwardsD = FieldElement(littleEndian: [
@@ -113,7 +111,6 @@ struct FieldElement: Equatable {
     /// The square.
     var squared: FieldElement { self * self }
 
-    /// The element squared `count` times in a row.
     func squared(times count: Int) -> FieldElement {
         (0..<count).reduce(self) { value, _ in value.squared }
     }

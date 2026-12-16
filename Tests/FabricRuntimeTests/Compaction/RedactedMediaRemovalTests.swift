@@ -16,9 +16,7 @@ import Testing
 /// removes every cache file of each, read from the cache folder on disk.
 @Suite(.scratchDirectory)
 struct RedactedMediaRemovalTests {
-    /// The room.
     static let room = try! RoomId("!pictures:example.org")
-    /// The picture.
     static let picture = try! MxcUri("mxc://example.org/picture")
     /// Its thumbnail, a content URI of its own.
     static let thumbnail = try! MxcUri("mxc://example.org/thumbnail")

@@ -7,7 +7,6 @@ internal import Foundation
 
 /// One room or subspace of a space.
 nonisolated package struct SpaceChild: Sendable, Equatable {
-    /// The room.
     package let id: RoomId
     /// Its name, when it has one.
     package let name: UserText?
@@ -15,7 +14,6 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
     package let topic: UserText?
     /// How many members it has.
     package let memberCount: Int
-    /// Whether it is a space itself.
     package let isSpace: Bool
     /// Whether the user is in it already.
     package let joined: Bool
@@ -97,14 +95,12 @@ nonisolated package enum SpaceChildOffer: Sendable, Equatable {
 
 /// One page of a space's children.
 nonisolated package struct SpaceChildrenPage: Sendable, Equatable {
-    /// The children of the page.
     package let children: [SpaceChild]
     /// The token of the next page, absent on the last page.
     package let nextBatch: String?
     /// The browsed space's own main address, from its own chunk of the hierarchy, when the page carries it.
     package let spaceAddress: String?
 
-    /// A page of its parts.
     package init(children: [SpaceChild], nextBatch: String?, spaceAddress: String? = nil) {
         self.children = children
         self.nextBatch = nextBatch
@@ -114,9 +110,7 @@ nonisolated package struct SpaceChildrenPage: Sendable, Equatable {
 
 /// The answer to a request for children.
 nonisolated package enum SpaceChildrenAnswer: Sendable, Equatable {
-    /// A page.
     case page(SpaceChildrenPage)
-    /// The request failed.
     case failed(RoomAdminFailure)
 }
 
@@ -141,7 +135,6 @@ nonisolated package struct JoinAllReport: Sendable, Equatable {
     /// The rooms whose join did not finish in time, by name, in the question's order.
     package let unfinished: [String]
 
-    /// A report of its parts.
     package init(joined: Int, queued: Int, failed: [String] = [], unfinished: [String] = []) {
         self.joined = joined
         self.queued = queued
@@ -160,7 +153,6 @@ nonisolated package struct JoinAllQuestion: Sendable, Equatable {
     /// The rooms that take only a request to join, which Join All leaves.
     package let asking: [SpaceChild]
 
-    /// A question of its parts.
     package init(rooms: [SpaceChild], asking: [SpaceChild]) {
         self.rooms = rooms
         self.asking = asking
@@ -195,7 +187,6 @@ nonisolated package enum SpaceExplorerNotice: Sendable, Equatable {
     case nothingToJoin
 }
 
-/// What the space explorer shows.
 nonisolated package struct SpaceExplorerState: Sendable, Equatable {
     /// The children found so far.
     package let children: [SpaceChild]
@@ -256,7 +247,6 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     /// The progress of the running "Join all".
     private var report = JoinAllTally()
 
-    /// An explorer of `space`.
     package init(space: RoomId, browser: any SpaceBrowsing, time: TimeSource) {
         self.space = space
         self.browser = browser
@@ -501,7 +491,6 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
 nonisolated private struct JoinAllTally {
     /// Joined rooms.
     var joined = 0
-    /// Queued joins.
     var queued = 0
     /// Failed rooms, by name.
     var failed: [String] = []

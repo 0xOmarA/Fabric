@@ -751,7 +751,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case scrollerTrack
     /// The line down the leading side of that track
     case scrollerTrackEdge
-    /// The thumb on that track
     case scrollerTrackThumb
     /// The line between that track and a message box's edge
     case scrollerTrackEnd

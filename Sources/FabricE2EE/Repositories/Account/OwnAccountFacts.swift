@@ -9,7 +9,6 @@ package import FabricStore
 /// guard case .bound(let user, let device) = try await facts.identity() else { ... }
 /// ```
 package struct OwnAccountFacts: AgentReadable {
-    /// The account's readers.
     private let readers: ReaderPool
 
     /// The facts over `scope`'s readers.

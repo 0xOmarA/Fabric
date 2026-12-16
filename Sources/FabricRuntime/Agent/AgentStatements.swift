@@ -115,7 +115,6 @@ enum AgentAccountKeyStatement: AgentStatement {
     /// The account key bytes.
     typealias Bindings = [UInt8]
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .ensure:

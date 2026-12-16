@@ -19,13 +19,10 @@ import Synchronization
 /// device's manual clock, as the share waits, the intent engine's backoffs and the coordinator's deadlines do: a bound
 /// or a retry comes only when the test advances `time`.
 final class EncryptionDevice: Sendable {
-    /// The device.
     let own: OwnDevice
-    /// Its store.
     let store: E2EEStore
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The ingest.
     let ingest: CryptoIngest
     /// The service under test.
     let service: EncryptionService
@@ -38,7 +35,6 @@ final class EncryptionDevice: Sendable {
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
-    /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: EncryptionService,
         clock: ObservedHomeserverClock, sender: any RequestSender, time: ManualTimeSource
@@ -204,7 +200,6 @@ enum EncryptionDeviceError: Error {
 
 /// What one test sync applied.
 struct DeviceSync: Sendable {
-    /// The to-device step's summary.
     let summary: ToDeviceSummary
     /// The response bytes.
     let body: [UInt8]

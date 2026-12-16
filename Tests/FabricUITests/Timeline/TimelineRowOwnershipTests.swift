@@ -16,7 +16,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TimelineRowOwnershipTests {
-    /// The room of the window test.
     static let room = try! RoomId("!owned:example.org")
     /// The message the configured row shows.
     static let message = try! EventId("$owned:example.org")
@@ -57,7 +56,6 @@ struct TimelineRowOwnershipTests {
         #expect(shown.model.isFreed)
     }
 
-    /// A message row's configuration for `handler`.
     static func configuration(sendingTo handler: any TimelineRowHandling) throws -> TimelineRowConfiguration {
         let header = EventHeader(
             event: message, sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")), authorship: .others,
@@ -90,7 +88,6 @@ private struct ShownTimeline {
     let rowViews: Int
     /// Whether every loaded row view showed an item.
     let configuredBeforeRelease: Bool
-    /// The window's timeline controller.
     let controller: WeakObject<TimelineViewController>
     /// The timeline model it showed.
     let model: WeakObject<TimelineModel>

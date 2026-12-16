@@ -28,7 +28,6 @@ private enum SearchSuggestionLineMetrics {
     static let wordsGap: CGFloat = 6
     /// The gap between hint groups.
     static let hintGap: CGFloat = 10
-    /// The words' line height.
     static let wordsHeight: CGFloat = 16
     /// The padding a label keeps before its words.
     static let labelPadding: CGFloat = 2
@@ -37,7 +36,6 @@ private enum SearchSuggestionLineMetrics {
 /// A section header in the meta ink, with the space under it; Recent Searches has "Clear" trailing in `link`. A heading
 /// that follows other rows has a faint rule above it.
 open class SearchSuggestionHeader: FlippedProgrammaticView {
-    /// The title.
     private let title: NSTextField
     /// The rule above a heading that follows other rows.
     private let rule = NSView()
@@ -60,7 +58,6 @@ open class SearchSuggestionHeader: FlippedProgrammaticView {
     /// Called when Clear is clicked.
     package var clear: () -> Void = {}
 
-    /// The header of `header`.
     package init(title: String, actionTitle: String?, font: NSFont, palette: @escaping @MainActor () -> SearchSuggestionPalette) {
         self.title = suggestionLabel(font)
         self.palette = palette
@@ -174,7 +171,6 @@ package final class SearchSuggestionFooter: FlippedProgrammaticView {
 
     /// One keycap.
     private final class SearchSuggestionKeycap: FlippedProgrammaticView {
-        /// The key.
         let key: Key
         /// The glyph or symbol.
         private let mark = NSImageView()
@@ -238,7 +234,6 @@ package final class SearchSuggestionFooter: FlippedProgrammaticView {
     /// The rule along the top.
     private let rule = NSView()
 
-    /// A footer of `hints`.
     package init(hints: [([Key], String)], keyFont: NSFont, labelFont: NSFont, palette: @escaping @MainActor () -> SearchSuggestionPalette) {
         self.palette = palette
         super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchSuggestionsSurface.footerHeight))

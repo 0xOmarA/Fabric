@@ -92,7 +92,6 @@ package struct JoinedBadgeRoom: Sendable, Equatable {
     /// Whether the user marked it unread.
     package let marked: BadgeMark
 
-    /// A room of its parts.
     package init(notifications: UnreadCount, highlights: UnreadCount, conversation: BadgeConversation, alerts: BadgeAlerts, marked: BadgeMark) {
         self.notifications = notifications
         self.highlights = highlights
@@ -122,7 +121,6 @@ package enum BadgeAlerts: Sendable, Equatable {
 package enum BadgeMark: Sendable, Equatable {
     /// Not marked.
     case notMarked
-    /// Marked unread.
     case markedUnread
 }
 
@@ -153,6 +151,5 @@ extension BadgeRoom {
 package enum InviterStanding: Sendable, Equatable {
     /// The inviter is not ignored.
     case notIgnored
-    /// The inviter is ignored.
     case ignored
 }

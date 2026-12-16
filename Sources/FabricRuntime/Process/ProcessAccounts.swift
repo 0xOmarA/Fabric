@@ -21,7 +21,6 @@ internal import os
 /// let router = NotificationResponseRouter(routing: routing, resolver: StoreDestinationResolver(readers: accounts), submitters: accounts)
 /// ```
 package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
-    /// The process's environment.
     private let environment: RuntimeEnvironment
     /// The ownership coordinator, for the owner's components.
     private let coordinator: OwnershipCoordinator

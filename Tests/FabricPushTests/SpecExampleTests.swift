@@ -65,9 +65,7 @@ private struct VectorResult {
 private struct ConditionVector {
     /// What the vector exercises.
     let label: String
-    /// The condition object.
     let condition: String
-    /// The event.
     let event: String
     /// The room's member count.
     let members: Int
@@ -79,9 +77,7 @@ private struct ConditionVector {
 private struct RulesetVector {
     /// What the vector exercises.
     let label: String
-    /// The `global` ruleset.
     let global: String
-    /// The event.
     let event: String
     /// The room's member count.
     let members: Int
@@ -96,7 +92,6 @@ private enum SpecVectors {
         #"{"content": {"topic": \#(topic)}, "event_id": "$143273582443PhrSn:example.org", "room_id": "!636q39766251:example.com", "sender": "@example:example.org", "state_key": "", "type": "m.room.topic"}"#
     }
 
-    /// A message with `body`.
     static func body(_ body: String) -> String {
         #"{"content": {"body": "\#(body)"}, "event_id": "$143273976499sgjks:example.org", "room_id": "!636q39766251:example.com", "sender": "@example:example.org", "type": "m.room.message"}"#
     }
@@ -106,11 +101,9 @@ private enum SpecVectors {
         #"{"content": {"creator": "@example:example.org", "m.federate": \#(federate), "predecessor": {"event_id": "$something:example.org", "room_id": "!oldroom:example.org"}, "room_version": "1"}, "event_id": "$143273582443PhrSn:example.org", "room_id": "!636q39766251:example.com", "sender": "@example:example.org", "state_key": "", "type": "m.room.create"}"#
     }
 
-    /// The canonical alias example.
     static let aliases =
         ##"{"content": {"alias": "#somewhere:localhost", "alt_aliases": ["#somewhere:example.org", "#myroom:example.com"]}, "event_id": "$143273582443PhrSn:example.org", "origin_server_ts": 1432735824653, "room_id": "!jEsUZKDJdhlrceRyVU:example.org", "sender": "@example:example.org", "state_key": "", "type": "m.room.canonical_alias", "unsigned": {"age": 1234}}"##
 
-    /// The condition examples.
     static let conditions: [ConditionVector] = {
         let lunch = #"{"kind": "event_match", "key": "content.topic", "pattern": "lunc?*"}"#
         let example = #"{"kind": "event_match", "key": "content.body", "pattern": "ex*ple"}"#

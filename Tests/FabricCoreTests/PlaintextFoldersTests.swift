@@ -89,7 +89,6 @@ final class ListingLog: Sendable {
     /// Nothing listed.
     init() {}
 
-    /// Records a listing of `folder`.
     func record(_ folder: URL) {
         state.withLock { $0.append(folder.standardizedFileURL) }
     }

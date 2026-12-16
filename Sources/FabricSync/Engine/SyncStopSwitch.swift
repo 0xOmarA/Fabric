@@ -134,6 +134,5 @@ package enum SyncStopReason: Sendable, Equatable {
 package enum SyncStopState: Sendable, Equatable {
     /// No stop.
     case running
-    /// A stop for this reason.
     case stopping(SyncStopReason)
 }

@@ -37,7 +37,6 @@ package actor FailingListRetries {
     private let activity: Activity
     /// Told the users each pass asks again for (tests).
     private let observer: (@Sendable ([UserId]) -> Void)?
-    /// The pace.
     private var pace = FailingListPace()
 
     /// A timer for the owner whose intents `creator` creates, writing through `writer`, reading through `readers`, woken

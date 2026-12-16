@@ -29,7 +29,6 @@ package import FabricUI
 /// ```
 @MainActor
 package final class AccountUIScope {
-    /// The account.
     package let account: AccountKey
     /// Whether the account is still signed in: false once `tearDown()` ran.
     package private(set) var isLive = true
@@ -742,14 +741,12 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case detailsSheet
     /// The profile panel of a one-to-one conversation in the right card.
     case profilePanel
-    /// A View Source window.
     case sourceWindow
     /// A detached Activity window or an anchored menu holding that account's filters.
     case activityInbox
     /// A form's sheet on the window: New Room, Join Room, Invite People, Report, Explore Space, an authentication
     /// stage and re-authentication (the last two as a sign-in page in a sheet on the window that asked).
     case form
-    /// The verification window.
     case verification
     /// The Quick Look and player windows, which the account's `MediaViewing` opens.
     case mediaViewers
@@ -772,9 +769,7 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case quitQuestion
     /// The first-run pages after the account's sign-in (`FirstRunCoordinator`), a sheet on its window.
     case firstRun
-    /// A question on a window.
     case question
-    /// A message on a window.
     case message
     /// Work in flight that ends in something shown.
     case work
@@ -793,7 +788,6 @@ package final class PresentationSlot {
 /// The prompt a question shows, once `WindowPrompting` returned it.
 @MainActor
 private final class PromptSlot {
-    /// The prompt.
     var prompt: ShownPrompt?
 }
 

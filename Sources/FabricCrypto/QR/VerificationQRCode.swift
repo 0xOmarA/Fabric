@@ -105,10 +105,8 @@ package enum QRVerificationMode: UInt8, Sendable, Equatable, CaseIterable {
 /// Kept as bytes, not as a validated `Ed25519PublicKey`: the scanner's only question is whether the bytes
 /// equal a key it already holds, and a code naming a non-point simply matches nothing.
 package struct QRCodeKey: Sendable, Hashable {
-    /// The key bytes.
     package let bytes: [UInt8]
 
-    /// The key length.
     package static let length = 32
 
     /// Checks the length.

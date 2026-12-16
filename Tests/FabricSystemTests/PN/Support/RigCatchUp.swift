@@ -13,11 +13,8 @@ import Foundation
 /// clocks, and every read of the shared notification center or the store follows a settle, so a test reads the owner's
 /// final word with no wall-clock wait.
 struct CatchUpRig: Sendable {
-    /// The rig.
     let rig: HostRig
-    /// The account's owner.
     let owner: RigHost
-    /// The account.
     let account: RigAccount
     /// The sender.
     let bob: InProcessPeer
@@ -92,7 +89,6 @@ struct CatchUpRig: Sendable {
         return rooms
     }
 
-    /// The store of the account.
     var store: StoreRows {
         StoreRows(file: rig.root.appending(path: "accounts/\(account.key.rawValue)/store.sqlite", directoryHint: .notDirectory))
     }

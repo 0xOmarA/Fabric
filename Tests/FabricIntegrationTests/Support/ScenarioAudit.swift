@@ -198,7 +198,6 @@ final class ScenarioAuditFindings: Sendable {
 
 /// One store a scenario opened, with what its writers maintained.
 private struct AuditedStore: Sendable {
-    /// The store.
     let location: StoreLocation
     /// Opens its sealed columns.
     let sealing: any SealingKeyProvider
@@ -250,7 +249,6 @@ enum QueuedRecounts: StoreQuery, WorkStatement {
     /// The mark's item: the room integer, eight bytes big-endian.
     typealias Row = [UInt8]
 
-    /// The SQL.
     var sql: StaticString { "SELECT item FROM job_mark WHERE job = 'recount'" }  // UnreadRecountJob.name
 
     /// The scopes of the rooms with a queued recount in `snapshot`.

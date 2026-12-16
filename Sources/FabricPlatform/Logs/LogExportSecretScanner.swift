@@ -12,10 +12,6 @@
 /// Fabric's own identifiers in logs (lower-case hex keys and build IDs, nids, hash-masked values of 24 characters)
 /// have none of these shapes and survive the scan; a homeserver's random access token (tuwunel: 32 mixed-case
 /// alphanumerics) does not.
-///
-/// ```swift
-/// let line = LogExportSecretScanner.redact(entry.composedMessage)
-/// ```
 package enum LogExportSecretScanner {
     /// What replaces a recovery key.
     package static let recoveryKeyReplacement = "<redacted recovery key>"

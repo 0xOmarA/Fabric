@@ -53,7 +53,6 @@ package final class GroupGlyphView: FlippedProgrammaticView {
     /// The chip's frame, including the portion above the portrait.
     package var chipFrame: CGRect { glyph.chipFrame }
 
-    /// Shows a new count.
     package func update(count: Int) {
         self.count = count
         glyph.setCountText(count > 9 ? "9+" : String(count))

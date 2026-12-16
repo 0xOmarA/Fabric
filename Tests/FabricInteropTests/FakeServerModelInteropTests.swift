@@ -1807,7 +1807,6 @@ struct FakeServerModelInteropTests {
         }.joined(separator: "|")
     }
 
-    /// Peer credentials of a rule account.
     static func credentials(_ account: RuleAccount) throws -> PeerCredentials {
         PeerCredentials(
             userId: try UserId(account.userId), deviceId: try DeviceId(account.deviceId), accessToken: AccessToken(account.token))

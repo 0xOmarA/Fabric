@@ -15,7 +15,6 @@ import Foundation
 /// directly. The coordinator and the device share one manual clock (`time`): a backoff or a bounded wait passes only
 /// when the device's driver advances it.
 struct IdentityScenario: Sendable {
-    /// The server.
     let server: ScenarioServer
     /// The proxy in front of it for Fabric's requests.
     let proxy: FaultProxy

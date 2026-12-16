@@ -15,9 +15,7 @@ struct AgentAccessNoticeTests {
     private static let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
     /// A client key.
     private static let client = ClientKey(sha256Digest: Array(repeating: 7, count: 32))
-    /// An account.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// A token.
     private static let token = try! ActivationToken(bytes: Array(repeating: 0xA5, count: 16))
 
     /// A signed client's request is titled with its measured name and names the request code; its click carries the

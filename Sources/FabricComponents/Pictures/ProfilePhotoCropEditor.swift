@@ -146,7 +146,6 @@ package struct ProfilePhotoCropEditor: View {
 /// read the shapes, so no test sets the real one.
 @MainActor
 package final class CropCursor {
-    /// Shows a cursor.
     package var show: (NSCursor) -> Void = { $0.set() }
     /// Whether the pointer is over the picture, as its tracking region last told.
     private var over = false

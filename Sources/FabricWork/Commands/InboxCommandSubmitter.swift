@@ -15,7 +15,6 @@ internal import os
 /// let receipt = try await submitter.submit(command)
 /// ```
 package struct InboxCommandSubmitter: CommandSubmitter {
-    /// The account's inbox.
     private let inbox: InboxWriter
     /// The account, named in the cross-process signal.
     private let account: AccountKey

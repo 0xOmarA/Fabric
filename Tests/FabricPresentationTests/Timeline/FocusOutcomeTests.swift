@@ -22,7 +22,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct FocusOutcomeTests {
-    /// The room.
     static let room = try! RoomId("!outcome:example.org")
     /// Midnight UTC of 15 November 2023, in milliseconds.
     static let day: Int64 = 1_700_006_400_000
@@ -534,15 +533,12 @@ struct FocusOutcomeTests {
 /// it asks.
 @MainActor
 private struct FocusScene {
-    /// The store.
     let store: PresentationStore
-    /// The frames.
     let frames: TestFrames
     /// DC's stand-in.
     let pagination: FocusPagination
     /// The freshness reports.
     let board: FreshnessBoard
-    /// The context of the model.
     let context: TimelineContext
     /// The model of the room's main timeline.
     let model: TimelineModel
@@ -740,7 +736,6 @@ private struct FocusPaginationState {
 
 /// A test waiting for a condition of the stand-in's state.
 private struct FocusWatcher {
-    /// The condition.
     let condition: @Sendable (FocusPaginationState) -> Bool
     /// The waiting test.
     let continuation: CheckedContinuation<Void, Never>

@@ -32,7 +32,6 @@ package struct MemberNameRefoldJob: DeferredJob {
     /// Rooms per chunk: most rooms hold a handful of members.
     static let roomsPerChunk = 20
 
-    /// The job.
     package init() {}
 
     /// The next rooms to refold.

@@ -147,7 +147,6 @@ private final class HandClock: Sendable {
         start + elapsed.withLock { $0 }
     }
 
-    /// The clock as deadlines read it.
     var deadlineClock: DeadlineClock {
         DeadlineClock { [self] in now }
     }

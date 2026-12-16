@@ -133,7 +133,6 @@ struct BoundOnOneClockTests {
 
 /// A restart of the Mac with a message waiting.
 enum RestartCase: String, Sendable, RawValueTestArgument {
-    /// Off for a day.
     case dayOff
     /// Started again at once, the wall clock set a year forward.
     case clockAYearOn

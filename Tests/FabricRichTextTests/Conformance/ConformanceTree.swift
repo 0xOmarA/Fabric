@@ -9,9 +9,7 @@
 /// their `HTMLElementKind`, which is what Fabric's tree keeps of a name (`b` and `strong` are both bold); attributes
 /// are compared as a set; adjacent text is merged.
 indirect enum ConformanceNode: Equatable, CustomStringConvertible {
-    /// An element.
     case element(HTMLElementKind, [String: String], [ConformanceNode])
-    /// Text.
     case text(String)
 
     var description: String {
@@ -87,7 +85,6 @@ struct VisibleProjection: Equatable, CustomStringConvertible {
     enum Item: Equatable {
         /// A character with its link target, nil outside a link, and whether a spoiler covers it.
         case character(Character, link: String?, spoiler: Bool)
-        /// An image.
         case image(source: String?, alternative: String?)
     }
 

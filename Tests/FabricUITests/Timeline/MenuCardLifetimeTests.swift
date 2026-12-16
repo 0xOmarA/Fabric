@@ -13,9 +13,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MenuCardLifetimeTests {
-    /// The room.
     static let room = try! RoomId("!lifetime:example.org")
-    /// The room shown next.
     static let next = try! RoomId("!next:example.org")
 
     /// A window showing Alice's two messages, the first's menu card open; the card and the first message's row.

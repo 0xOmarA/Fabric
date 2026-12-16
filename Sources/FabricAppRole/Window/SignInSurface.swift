@@ -32,7 +32,6 @@ package final class SignInSurface: FrameClient {
     /// The device name the server lists for a Mac signed in by Fabric.
     package static let deviceName = SignInComposition.deviceName
 
-    /// The sign-in form's model.
     package let model: SignInModel
     /// The browser sheet of OAuth and single sign-on.
     package let authenticator: SystemWebAuthenticator
@@ -179,12 +178,10 @@ nonisolated private enum SignInAutomation {
 /// back somewhere. The form draws its own way back (the setup pages' quiet Back, DESIGN 3.22.1); the container draws no
 /// button of its own.
 package final class SignInContainer: NSViewController, NSMenuItemValidation {
-    /// The form shown.
     package private(set) var form: NSViewController?
     /// Where Back leads.
     private var back: (() -> Void)?
 
-    /// Builds the container.
     package override func loadView() {
         view = SetupPageHost.container()
     }

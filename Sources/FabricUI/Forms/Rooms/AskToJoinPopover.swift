@@ -14,7 +14,6 @@ package import FabricComponents
 package final class AskToJoinPopoverController: ProgrammaticViewController {
     /// Sends the request with the typed message.
     private let send: (String) -> Void
-    /// The request field.
     package let messageBox = FormTextBox(placeholder: FormsCopy.requestPlaceholder, lines: 2)
     /// Closes the popover.
     package var dismiss: (() -> Void)?

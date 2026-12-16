@@ -257,7 +257,6 @@ struct DetailsRenders {
 
 /// What the details' run produced.
 struct DetailsRun {
-    /// The renders.
     let outputs: [RenderOutput]
     /// The sheets' tabs: design-review's as a member, then as an admin, then the space's.
     let tabs: [[DetailsTab]]

@@ -16,10 +16,6 @@ internal import Synchronization
 /// crash or a handover simply starts again when the trigger next fires, and the trigger still fires because the
 /// record of the unfinished run was never written. A chunk is one transaction, so a crash at any point leaves either
 /// the whole chunk or none of it (`compaction.chunk` crash point).
-///
-/// ```swift
-/// try jobs.register(CompactionJob(services: services, policy: .standard, checkpointer: wal))
-/// ```
 package struct CompactionJob: DeferredJob {
     /// `compaction`.
     package static let name = JobName("compaction")
@@ -198,11 +194,8 @@ package enum CompactionOutput: Sendable, Equatable {
 
 /// The phases of a run, in order.
 enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
-    /// Forgotten rooms.
     case forgottenRooms
-    /// Pruning.
     case pruning
-    /// Interning residue.
     case interningResidue
     /// Free pages.
     case vacuum
@@ -232,7 +225,6 @@ struct RunProgress: Sendable, Equatable {
 
 /// Where the current run stands, shared by the job's chunks (the drain calls them one at a time).
 final class CompactionRunBox: Sendable {
-    /// The state.
     private let state = Mutex(RunState(phase: nil, progress: RunProgress(), chunks: 0))
 
     /// No run.

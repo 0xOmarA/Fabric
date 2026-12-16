@@ -56,7 +56,6 @@ package enum DiscoveryProblem: Sendable, Equatable {
 
 /// Everything sign-in needs, persisted at login so later starts need no network (C58).
 package struct HomeserverProfile: Sendable, Equatable {
-    /// Base URL.
     package let baseURL: HomeserverURL
     /// The identity server `.well-known` declared and discovery validated, the default until `m.identity_server`
     /// account data names another or none (client-server-api `m.identity_server`, EI 1.37).
@@ -66,7 +65,6 @@ package struct HomeserverProfile: Sendable, Equatable {
     /// Sign-in methods.
     package let auth: AuthenticationOptions
 
-    /// A profile.
     package init(baseURL: HomeserverURL, identityServer: IdentityServerChoice, versions: SupportedVersions, auth: AuthenticationOptions) {
         self.baseURL = baseURL
         self.identityServer = identityServer
@@ -95,7 +93,6 @@ package enum AuthenticationOptions: Sendable, Hashable {
 package enum LegacyFlowsAvailability: Sendable, Hashable {
     /// `/login` offered no flows or 404.
     case none
-    /// These flows.
     case flows(LoginFlows)
 }
 
@@ -134,6 +131,5 @@ package enum DiscoveryStep: Sendable, Equatable {
     case send([DiscoveryRequest])
     /// Nothing new to send: another request is still outstanding.
     case waiting
-    /// Discovery is over.
     case finished(DiscoveryOutcome)
 }

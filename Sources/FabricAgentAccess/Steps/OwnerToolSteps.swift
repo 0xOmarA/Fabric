@@ -141,7 +141,6 @@ enum RenameStep {
 /// {account}.", the prepared command shown, so the sheet shows the new name; confirm Allow. Nothing reaches the server
 /// before Allow, and Don't Allow ends the operation `cancelled`.
 enum DisplayNameStep {
-    /// The step for the account's display name.
     static func step() throws(ToolError) -> FabricStep {
         do {
             return try FabricStep(

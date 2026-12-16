@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct TranscriptPlacementTests {
-    /// The room.
     static let room = try! RoomId("!placement:example.org")
     /// The instant of the account's message the echoes follow (14 November 2023, 22:15 UTC).
     static let mine: Int64 = 1_700_000_100_000
@@ -213,7 +212,6 @@ struct TranscriptPlacementTests {
         if case .message(let message) = item.content { message.header } else { nil }
     }
 
-    /// The stamp of an echo row.
     static func stamp(of item: TimelineItem) -> EchoStamp? {
         if case .outgoing(let echo) = item.content { echo.stamp } else { nil }
     }
@@ -230,9 +228,7 @@ extension EventHeader {
 
 /// An outgoing repository stand-in holding one queued text message in its room.
 struct OneEcho: EchoSource {
-    /// The room.
     let room: RoomId
-    /// The message's transaction.
     let transaction = try! TransactionId("placement-echo")
 
     /// The message, in its room only.

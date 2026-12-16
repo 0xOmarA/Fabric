@@ -650,11 +650,8 @@ struct SideListsTests {
         await store.release()
     }
 
-    /// Zoe's photo.
     static let zoePhoto = "mxc://example.org/zoe"
-    /// Xia's photo.
     static let xiaPhoto = "mxc://example.org/xia"
-    /// Yan's photo.
     static let yanPhoto = "mxc://example.org/yan"
 
     /// A direct conversation's row draws the right people (C28): a one-to-one conversation its one other member, joined

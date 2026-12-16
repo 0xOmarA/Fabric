@@ -22,7 +22,6 @@ package final class TileAnimationContext {
 
     /// The clocks frames are timed on and the activity their task is counted in.
     package let time: TimeSource
-    /// The display options.
     private let options: DisplayOptionsSource
     /// Where window exposure is read; a change tells every player.
     package var surroundings: Surroundings {
@@ -34,7 +33,6 @@ package final class TileAnimationContext {
     private var players: [UInt64: () -> Void] = [:]
     /// The number of the last registration.
     private var lastPlayer: UInt64 = 0
-    /// The registration with the options.
     private var optionsRegistration: DisplayOptionsRegistration?
     /// The observation of the windows and application entering or leaving view.
     private var observation: NotificationObservation?
@@ -121,9 +119,7 @@ package final class TileAnimationContext {
 /// ```
 @MainActor
 package final class TileAnimationPlayer {
-    /// The animation.
     package let animation: AnimatedImage
-    /// The context.
     private let context: TileAnimationContext
     /// The cell's conditions now; nil when the cell went.
     private let conditions: () -> AnimationConditions?

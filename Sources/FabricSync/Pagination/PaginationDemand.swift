@@ -42,7 +42,6 @@ package enum PaginationDemand: Sendable, Equatable {
 
 /// How many rows a `visibleGap` demand wants added: at least one.
 package struct VisibleItemTarget: Sendable, Hashable {
-    /// The count.
     package let count: Int
 
     /// Validates a positive count.
@@ -76,7 +75,6 @@ package enum PaginationResult: Sendable, Equatable {
     case unavailable(GapID)
     /// The last request failed; the gap waits for its retry instant.
     case failing(GapID, FailureClass)
-    /// A focused view.
     case focused(FocusResult)
     /// A jump to date.
     case focusedDate(DateFocusResult)

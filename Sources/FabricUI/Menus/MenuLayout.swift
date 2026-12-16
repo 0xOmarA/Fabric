@@ -15,7 +15,6 @@ nonisolated package enum MenuLayout {
     /// The top-level menus.
     package static let menus: [MenuSpec] = [application, file, edit, view, conversation, format, window, help]
 
-    /// Fabric.
     static let application = MenuSpec(
         title: .menuFabric, role: .application,
         entries: [
@@ -33,7 +32,6 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.quit.menuItem),
         ])
 
-    /// File.
     static let file = MenuSpec(
         title: .menuFile, role: .file,
         entries: [
@@ -46,7 +44,6 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.closeWindow.menuItem),
         ])
 
-    /// Edit.
     static let edit = MenuSpec(
         title: .menuEdit, role: .edit,
         entries: [
@@ -105,7 +102,6 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.emojiAndSymbols.menuItem),
         ])
 
-    /// View.
     static let view = MenuSpec(
         title: .menuView, role: .view,
         entries: [
@@ -133,7 +129,6 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.enterFullScreen.menuItem),
         ])
 
-    /// Conversation.
     static let conversation = MenuSpec(
         title: .menuConversation, role: .conversation,
         entries: [
@@ -182,7 +177,6 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.firstUnpinned.menuItem),
         ])
 
-    /// Format.
     static let format = MenuSpec(
         title: .menuFormat, role: .format,
         entries: [
@@ -199,7 +193,6 @@ nonisolated package enum MenuLayout {
             .item(ComposerShortcuts.command(for: .codeBlock).menuItem),
         ])
 
-    /// Window.
     static let window = MenuSpec(
         title: .menuWindow, role: .window,
         entries: [
@@ -214,7 +207,6 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.bringAllToFront.menuItem),
         ])
 
-    /// Help.
     static let help = MenuSpec(
         title: .menuHelp, role: .help,
         entries: [
@@ -240,25 +232,17 @@ nonisolated package struct MenuSpec: Sendable {
 /// Which menu a built menu is, so the shell finds the ones it updates (Conversation, Help) and the ones AppKit must know
 /// (Window, Help, Services).
 nonisolated package enum MenuRole: Sendable, Hashable {
-    /// The application menu.
     case application
-    /// File.
     case file
-    /// Edit.
     case edit
     /// Edit › Find.
     case find
-    /// View.
     case view
-    /// Conversation.
     case conversation
     /// Conversation › Go to Favourite.
     case favourites
-    /// Format.
     case format
-    /// Window.
     case window
-    /// Help.
     case help
     /// A submenu the shell does not update.
     case other
@@ -266,9 +250,7 @@ nonisolated package enum MenuRole: Sendable, Hashable {
 
 /// One entry of a menu.
 nonisolated package indirect enum MenuEntry: Sendable {
-    /// An item.
     case item(MenuItemSpec)
-    /// A submenu.
     case submenu(MenuSpec)
     /// The system's Services submenu.
     case services
@@ -276,13 +258,11 @@ nonisolated package indirect enum MenuEntry: Sendable {
     case tags
     /// The native submenu for switching signed-in accounts.
     case accounts
-    /// A separator.
     case separator
 }
 
 /// One menu item.
 nonisolated package struct MenuItemSpec: Sendable {
-    /// Its title.
     package let title: MenuTitle
     /// Its key equivalent, if any.
     package let key: MenuKeyEquivalent?
@@ -315,7 +295,6 @@ nonisolated package enum MenuTitle: Sendable {
     case pinned(PinnedShortcut)
 }
 
-/// What a menu item does.
 nonisolated package enum MenuItemAction: Sendable {
     /// A `FabricMenuActions` action, with the tag it reads (a space's or a pin's place).
     case fabric(FabricMenuAction, tag: Int)
@@ -325,7 +304,6 @@ nonisolated package enum MenuItemAction: Sendable {
     case fontTrait(NSFontTraitMask)
     /// An action registered by its owning window.
     case shortcut(String)
-    /// An action of the application object.
     case application(String)
 }
 

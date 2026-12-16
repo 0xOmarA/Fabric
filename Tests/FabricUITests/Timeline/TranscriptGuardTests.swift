@@ -283,9 +283,7 @@ struct TranscriptHeldListTests {
 /// A bare timeline table of ten rows in a window, whose first row view a test moves off its row.
 @MainActor
 final class RestlessTable: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// The window.
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
-    /// The table.
     let table = TimelineTableView()
 
     /// A table of ten 40 pt rows, laid out.

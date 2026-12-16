@@ -65,7 +65,6 @@ struct LateSealingKeyAnswerTests {
         #expect(end == .quit)
     }
 
-    /// Whether `state` is owning.
     static func isOwning(_ state: OwnershipState?) -> Bool {
         guard case .owning = state else {
             return false

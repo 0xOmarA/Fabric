@@ -429,13 +429,11 @@ struct RefreshRound: Sendable {
 
 /// A user's revoked device with Bob's Megolm sessions of several rooms, retired as the server's revocation leaves it.
 struct SalvageSeed: Sendable {
-    /// The user.
     let user: ModelAccount
     /// The retired device's account.
     let account: AccountKey
     /// Bob's messages, one per room, in room order.
     let events: [EventId]
-    /// Their bodies.
     let bodies: [String?]
     /// The retired store's inbound session IDs, sorted.
     let sessions: [String]
@@ -510,7 +508,6 @@ struct SalvageSeed: Sendable {
 
 /// The account and messages of a seeding run.
 private struct SeededRooms: Sendable {
-    /// The account.
     let account: AccountKey
     /// Bob's messages.
     let events: [EventId]
@@ -654,9 +651,7 @@ private struct RelaunchedOffer: Sendable {
 
 /// What the next launch's new store holds.
 private struct SalvageEnd: Sendable {
-    /// The salvage's progress.
     let progress: SalvageProgress
-    /// Its inbound sessions.
     let sessions: [InboundSessionRow]
     /// Bob's messages, decrypted.
     let bodies: [String?]
@@ -809,7 +804,6 @@ struct CarryRound: Sendable {
 
 /// The room and event the guest read.
 private struct CarriedRead: Sendable {
-    /// The room.
     let room: RoomId
     /// The event read up to.
     let event: EventId
@@ -1129,7 +1123,6 @@ private struct RetiredGuestEnd: Sendable {
     let resolutions: [String]
     /// The guest's and the new device's stages.
     let stages: [String]
-    /// Whether it owned the guest.
     let ownedGuest: Bool
 }
 
@@ -1256,7 +1249,6 @@ struct UnreadableCreationRound: Sendable {
 
 /// What one launch's recovery did with an account.
 private struct RecoveryReading: Sendable {
-    /// The recovery's outcomes for it.
     let outcomes: [String]
     /// Its row's stage kind.
     let stages: [String]
@@ -1276,7 +1268,6 @@ enum UpgradeKillRun: String, CaseIterable, Sendable {
     /// On another device, the guest's token revoked at the answer.
     case anotherDeviceRevoked
 
-    /// The server's answer.
     var serverAnswer: FabricTestServer.GuestUpgrade {
         switch self {
         case .inPlaceKept: .inPlace(.kept)
@@ -1313,7 +1304,6 @@ enum UpgradeRelaunch: String, CaseIterable, Sendable {
 
 /// One crash point of a run and the end it must reach (EI 1.36's recovery table).
 struct UpgradeKillPoint: Sendable, CustomTestStringConvertible {
-    /// The run.
     let run: UpgradeKillRun
     /// The processes of the next launch.
     var relaunch = UpgradeRelaunch.app
@@ -1321,7 +1311,6 @@ struct UpgradeKillPoint: Sendable, CustomTestStringConvertible {
     let name: String
     /// Whether a `halt` kills the app there, or a `fail` fails the step once without a kill.
     let action: UpgradeKillAction
-    /// The end.
     let end: UpgradeEnd
 
     /// Every point of every run, in production's order per run, under each relaunch.
@@ -1456,7 +1445,6 @@ enum UpgradeEnd: String, Sendable, Equatable {
 struct GuestSeed: Sendable {
     /// The guest as the server registered it.
     let model: ModelAccount
-    /// The guest's account.
     let key: AccountKey
 
     /// Registers a guest at the Mac's server and creates its account through `AccountCreation`, in an incarnation of its
@@ -1695,7 +1683,6 @@ private struct SalvageReading: Sendable {
 
 /// Whether a folder exists, for the leftovers of an undone creation.
 enum FilePresenceProbe {
-    /// Whether `folder` exists.
     static func exists(_ folder: URL) -> Bool {
         FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
     }

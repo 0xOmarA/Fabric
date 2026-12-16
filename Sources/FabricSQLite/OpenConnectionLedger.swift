@@ -65,7 +65,6 @@
         }
     }
 
-    /// What the ledger holds.
     private struct LedgerState {
         /// Whether opens are recorded.
         var recording = false

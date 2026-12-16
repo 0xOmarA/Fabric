@@ -46,6 +46,5 @@ package struct DirectContent: JSONCodable, Sendable, Hashable {
 package struct DirectChats: Sendable, Hashable {
     /// The other user of the chats.
     package var userId: UserId
-    /// The rooms that are direct chats with `userId`.
     package var roomIds: [RoomId]
 }

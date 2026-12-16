@@ -7,7 +7,6 @@ package import FabricTestStore
 /// double itself sits in FabricTestStore, below FabricAccount, which is why its items and statuses are its own and
 /// this extension maps them.
 extension MemoryKeychain: KeychainBackend {
-    /// Reads the item.
     package func read(_ item: KeychainItemName) -> KeychainRead {
         switch read(MemoryKeychainItem(item)) {
         case .found(let value): .found(value)
@@ -25,7 +24,6 @@ extension MemoryKeychain: KeychainBackend {
         KeychainStatus(update(MemoryKeychainItem(item), value: value))
     }
 
-    /// Deletes the item.
     package func delete(_ item: KeychainItemName) -> KeychainStatus {
         KeychainStatus(delete(MemoryKeychainItem(item)))
     }

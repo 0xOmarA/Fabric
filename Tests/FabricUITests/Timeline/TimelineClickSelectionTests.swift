@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TimelineClickSelectionTests {
-    /// The room.
     static let room = try! RoomId("!clicks:example.org")
 
     /// Alice's three messages.
@@ -27,7 +26,6 @@ struct TimelineClickSelectionTests {
         }
     }
 
-    /// The index of `event`'s row.
     static func index(of event: String, in window: TimelineWindow) -> Int? {
         window.timeline.displayed.firstIndex { $0.id == .item(.event(try! EventId(event))) }
     }

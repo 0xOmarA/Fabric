@@ -27,7 +27,6 @@ struct ServerAdministrationCompositionTests {
     static let suspendPath = "/_matrix/client/v1/admin/suspend/@alice:fabric.test"
     /// Alice's lock path.
     static let lockPath = "/_matrix/client/v1/admin/lock/@alice:fabric.test"
-    /// Alice's whois path.
     static let whoisPath = "/_matrix/client/v3/admin/whois/@alice:fabric.test"
     /// A `/capabilities` answer granting suspend and lock.
     static let granting = #"{"capabilities":{"m.account_moderation":{"suspend":true,"lock":true}}}"#

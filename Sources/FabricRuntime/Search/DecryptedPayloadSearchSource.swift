@@ -10,15 +10,10 @@ package import FabricStore
 /// never readable; any other undecryptable event, and an encrypted event with no record yet, wait for keys. A stored payload that no longer parses is a corrupt row of EI's, which search
 /// reports as waiting rather than failing the transaction that indexes it: the event stays counted under
 /// `waitingForKeys`, never silently searchable or lost.
-///
-/// ```swift
-/// let index = SearchIndex(plaintext: DecryptedPayloadSearchSource(), clock: clock)
-/// ```
 package struct DecryptedPayloadSearchSource: SearchPlaintextSource {
     /// EI's reader.
     private let reader = DecryptedPayloadReader()
 
-    /// The source.
     package init() {}
 
     /// The decryption state of `event` in the writer's transaction.

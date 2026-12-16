@@ -334,7 +334,6 @@ private struct SetCookie {
 
 /// Whether a cookie an answer set is kept.
 private enum CookieLifetime {
-    /// It lives on.
     case lives
     /// Its lifetime ended with the answer: it is dropped, and removes a kept cookie of its name.
     case ended
@@ -397,15 +396,12 @@ enum BrowserFailure: Error {
 /// presented and every callback the real flow produced.
 @MainActor
 final class TestBrowser: WebAuthenticator {
-    /// The browser.
     private let browser = HeadlessBrowser()
     /// The user's local part.
     private let username: String
-    /// The user's password.
     private let password: String
     /// Callbacks handed back, one per presentation, before the real flow runs.
     private var queued: [URL] = []
-    /// The requests presented.
     private(set) var presented: [WebAuthRequest] = []
     /// The callbacks the real flow produced.
     private(set) var produced: [URL] = []

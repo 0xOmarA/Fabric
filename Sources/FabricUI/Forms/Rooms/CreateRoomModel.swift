@@ -43,7 +43,6 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
     /// The email addresses invited (DESIGN 3.17.4): each is looked up at the account's identity server, and one bound
     /// to nobody is invited by address (`invite_3pid`).
     package let emailInvitees: [String]
-    /// Whether this is a space.
     package let isSpace: Bool
     /// Who may join besides invited people: the visibility's rule, or the members of a space (`restricted`, R052).
     package let joining: CreationJoining
@@ -55,7 +54,6 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
     /// The message sent once the room exists (New Message to several people), if any.
     package let firstMessage: FirstMessage?
 
-    /// A spec of its parts.
     package init(
         name: String, topic: String?, visibility: RoomVisibility, encrypted: Bool, addressLocalPart: String?, invitees: [UserId], isSpace: Bool,
         joining: CreationJoining = .byVisibility, place: CreationPlace = .standalone, coCreators: [UserId] = [], emailInvitees: [String] = [],
@@ -182,7 +180,6 @@ nonisolated package enum RoomCreationRefusal: Sendable, Equatable {
 
 /// Creates rooms: the app role submits `CreateRoomCommand` (DC 12.1) and follows it.
 nonisolated package protocol RoomCreating: Sendable {
-    /// Creates the room of `spec`.
     func create(_ spec: CreateRoomSpec) async -> RoomCreationOutcome
 }
 
@@ -235,7 +232,6 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     /// How long creation may take before the form says so.
     package static let limit = Duration.seconds(60)
 
-    /// Creates rooms.
     private let creator: any RoomCreating
     /// Bounds the creation.
     private let runner: AttemptRunner<RoomCreationOutcome>
@@ -442,17 +438,14 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
 nonisolated package struct CreateRoomFields: Sendable, Equatable {
     /// The name field.
     package let name: String
-    /// The topic field.
     package let topic: String
     /// Who can find and join it.
     package let visibility: RoomVisibility
-    /// Whether it is encrypted.
     package let encrypted: Bool
     /// The address field (the local part).
     package let address: String
     /// The invitation field: Matrix IDs separated by commas or spaces.
     package let invitees: String
-    /// Whether it is a space.
     package let isSpace: Bool
     /// Who may join besides invited people.
     package let joining: CreationJoining

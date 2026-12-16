@@ -23,7 +23,6 @@ package enum HeadingLevel: Int, Sendable, Hashable, CaseIterable {
 package enum CodeLanguage: Sendable, Hashable {
     /// No usable language class was given.
     case unspecified
-    /// The named language.
     case named(CodeLanguageName)
 
     /// The language of a `class` attribute value: the first class that starts with `language-` and names a
@@ -126,7 +125,6 @@ package struct RichTable: Sendable, Hashable {
     /// Rows of `tbody`, `tfoot` and rows outside any section.
     package let body: [RichTableRow]
 
-    /// A table.
     package init(caption: TableCaption, header: [RichTableRow], body: [RichTableRow]) {
         self.caption = caption
         self.header = header
@@ -134,7 +132,6 @@ package struct RichTable: Sendable, Hashable {
     }
 }
 
-/// Whether a table has a caption.
 package enum TableCaption: Sendable, Hashable {
     /// No `caption` element.
     case absent
@@ -147,7 +144,6 @@ package struct RichTableRow: Sendable, Hashable {
     /// The row's `th` and `td` cells in order.
     package let cells: [RichTableCell]
 
-    /// A row of `cells`.
     package init(cells: [RichTableCell]) {
         self.cells = cells
     }
@@ -157,10 +153,8 @@ package struct RichTableRow: Sendable, Hashable {
 package struct RichTableCell: Sendable, Hashable {
     /// Whether the cell is a header cell.
     package let role: TableCellRole
-    /// The cell's content.
     package let content: [RichBlock]
 
-    /// A cell.
     package init(role: TableCellRole, content: [RichBlock]) {
         self.role = role
         self.content = content

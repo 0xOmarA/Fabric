@@ -21,7 +21,6 @@ import Testing
 /// without the endpoint says so.
 @Suite(.scratchDirectory)
 struct OlderMentionsLoaderTests {
-    /// Bob.
     static let bob = try! UserId("@bob:fabric.test")
     /// The joined room.
     static let archive = try! RoomId("!archive:fabric.test")
@@ -124,12 +123,9 @@ struct OlderMentionsLoaderTests {
 
 /// An app-role runtime owning Alice's account, joined to the archive with Bob.
 private struct LoaderUnit {
-    /// Alice.
     static let alice = try! UserId("@alice:fabric.test")
 
-    /// The unit.
     let unit: RuntimeUnit
-    /// The process runtime.
     let runtime: ProcessRuntime
     /// The account's lease.
     let owner: AccountRuntime

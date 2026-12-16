@@ -36,7 +36,6 @@ final class CapabilityMac {
     let root: URL
     /// The Keychain test run.
     let run: String
-    /// The Keychain.
     let keychain: MemoryKeychain
     /// The notification centre both roles' presenters post to.
     let notifications: SharedNotificationCenter
@@ -104,9 +103,7 @@ final class CapabilityMac {
 /// delivery counts the receiving subscription busy before it runs (`TrackedFanOut`), so the shared clock's settle
 /// waits for the other role to handle it.
 final class MacSignals: Sendable {
-    /// The app's end.
     let app: MacSignalEnd
-    /// The agent's end.
     let agent: MacSignalEnd
 
     /// Two ends, each delivering to the other.
@@ -147,7 +144,6 @@ final class MacSignalEnd: ProcessSignals {
 /// the app's view of the processes (`HolderProbe`): the agent's status row names this process, which it identifies as
 /// the headless role once the agent runs, and it never signals a process.
 final class CapabilityLaunchd: AgentRegistration, HolderProbe {
-    /// What launchd holds.
     private let state = Mutex(LaunchdState())
 
     /// Nothing registered.
@@ -204,7 +200,6 @@ final class CapabilityLaunchd: AgentRegistration, HolderProbe {
     func terminate(pid: Int32) async {}
 }
 
-/// launchd's state.
 private struct LaunchdState {
     /// Whether the background item is registered.
     var registered = false
@@ -222,7 +217,6 @@ final class CapabilityMacZone: Sendable {
     /// The zone now.
     private let zone: Mutex<TimeZone>
 
-    /// A Mac in `zone`.
     init(_ zone: TimeZone) {
         self.zone = Mutex(zone)
     }

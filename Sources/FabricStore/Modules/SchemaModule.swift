@@ -222,7 +222,6 @@ package struct MigrationStep: Sendable {
 
 /// The identifier of a resumable data migration job (`migration_job.job_id`, DC 2.6).
 package struct DataMigrationJobID: Sendable, Hashable {
-    /// The job name.
     package let rawValue: String
 
     /// A job identifier.

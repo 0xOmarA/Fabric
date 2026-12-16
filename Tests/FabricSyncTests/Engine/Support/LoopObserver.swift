@@ -13,7 +13,6 @@ final class LoopObserver: SyncObserver {
     /// An empty recorder.
     init() {}
 
-    /// Records an activity.
     func activity(_ activity: SyncActivity) {
         activities.withLock { $0.append(activity) }
     }

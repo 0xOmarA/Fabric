@@ -108,7 +108,6 @@ private struct TransfersRig {
         transfers = AccountTransfers(base: base, restrictions: watch, limits: limits)
     }
 
-    /// Downloads `download` as the account.
     func download(_ download: MediaDownload) async throws(NetworkFailure) -> DownloadReceipt {
         try await transfers.download(
             DownloadRequest(scope: .account(account), download: download, options: SendOptions(trace: .random())),

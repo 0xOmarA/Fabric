@@ -265,7 +265,6 @@ package enum RoomPowerReading: Sendable, Equatable {
 package struct RoomPowerFacts: Sendable, Equatable {
     /// The room version's rules.
     package let rules: RoomVersionRules
-    /// The room's creators.
     package let creators: RoomCreators
     /// The power levels in effect: the event's, or the version's defaults when the room has none.
     package let levels: RoomPowerLevels
@@ -300,7 +299,6 @@ package enum CapabilityMembership: Sendable, Equatable {
     /// Not known yet.
     case unknown(UnknownReason)
 
-    /// The capability membership of an own-membership reading.
     package init(_ reading: Knowledge<OwnMembershipFact>) {
         switch reading {
         case .known(.joined): self = .joined
@@ -343,7 +341,6 @@ package enum TargetMembership: Sendable, Equatable {
 
 /// Whose events a redaction removes.
 package enum RedactedSender: Sendable, Hashable {
-    /// The account's own.
     case own
     /// Another user's.
     case others
@@ -406,10 +403,8 @@ package enum CapabilityDenial: Sendable, Equatable {
 package struct RequiredLevel: Sendable, Equatable {
     /// The field the level comes from.
     package let source: LevelSource
-    /// The level.
     package let level: Int64
 
-    /// A requirement from its parts.
     package init(source: LevelSource, level: Int64) {
         self.source = source
         self.level = level
@@ -479,7 +474,6 @@ package enum CapabilityUnknown: Sendable, Equatable {
     case membership(UnknownReason)
     /// The room's encryption, on which the two readings of a send differ.
     case encryption
-    /// The target's membership.
     case targetMembership(UnknownReason)
 }
 
@@ -494,7 +488,6 @@ package enum RoomRole: Sendable, Hashable {
     /// Below 50.
     case member
 
-    /// The role of `power`.
     init(_ power: EffectivePower) {
         switch power {
         case .creator: self = .creator
@@ -513,11 +506,9 @@ enum WireTypes {
     static let reaction = "m.reaction"
     /// Redactions, never encrypted.
     static let redaction = "m.room.redaction"
-    /// Member events.
     static let member = "m.room.member"
     /// Third-party invites (auth rule 7).
     static let thirdPartyInvite = "m.room.third_party_invite"
-    /// Power levels.
     static let powerLevels = "m.room.power_levels"
 }
 
@@ -551,7 +542,6 @@ package enum RoomLinkPreviews: Sendable, Equatable {
     /// The room turned them off.
     case turnedOff
 
-    /// The event's type.
     package static let stateType = "org.matrix.room.preview_urls"
 
     /// The setting a reading of the event gives.

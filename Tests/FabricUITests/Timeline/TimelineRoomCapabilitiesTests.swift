@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TimelineRoomCapabilitiesTests {
-    /// The room.
     static let room = try! RoomId("!rules:example.org")
     /// The account's own message, which the update keeps unchanged.
     static let own = "$own"

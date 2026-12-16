@@ -114,7 +114,6 @@ private final class FootprintAtReads: Sendable {
 
 /// A source that reads the footprint before every read it passes on.
 private struct SampledSource: JSONByteSource {
-    /// The source read.
     let base: FileByteSource
     /// Where each read's footprint goes.
     let sampler: FootprintAtReads

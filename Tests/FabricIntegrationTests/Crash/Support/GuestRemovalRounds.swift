@@ -444,9 +444,7 @@ private struct OldSessionReading: Sendable {
     let room: RoomId
     /// The attempt's outcome.
     let upgrade: String
-    /// The confirmation.
     let confirmation: String
-    /// The removal.
     let removal: String
     /// The new row before.
     let before: String

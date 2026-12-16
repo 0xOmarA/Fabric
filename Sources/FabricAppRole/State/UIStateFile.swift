@@ -21,7 +21,6 @@ nonisolated package struct UIStateFile: Sendable {
     /// Whether opening recreated a damaged file.
     package let opening: UIStateOpening
 
-    /// The modules of the file.
     package static var modules: SchemaModuleSet {
         get throws(SchemaModuleSetError) {
             try SchemaModuleSet([DraftModule.self, SelectionModule.self, ThemeModule.self])
@@ -64,7 +63,6 @@ package actor SelectionStore {
         self.database = database
     }
 
-    /// The stored selection.
     package func selection() async throws(StoreFailure) -> StoredSelection {
         let row = try await database.read { txn throws(StoreFailure) in
             try txn.query(selectionQuery, NoBindings()).first
@@ -108,6 +106,5 @@ package actor SelectionStore {
 nonisolated package enum StoredSelection: Sendable, Equatable {
     /// No room was selected (or the row did not decode).
     case none
-    /// This room of this account.
     case room(AccountKey, RoomId)
 }

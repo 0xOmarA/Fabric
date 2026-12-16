@@ -104,10 +104,8 @@ private struct EncryptedReplyShown {
     let quotedDocument: RichDocument?
     /// The reply row's own document; `nil` when no message row shows.
     let replyDocument: RichDocument?
-    /// The message rows.
     let messages: Int
 
-    /// What `items` show.
     init(items: [TimelineItem]) {
         let quote = ReplyFetchCompositionTests.quote(in: items)
         quotedEvent = quote?.event
@@ -133,16 +131,11 @@ private enum ReplyRelationPlacement: Sendable {
 /// decrypts it, and the encrypted message it replies to, which the store never received and the homeserver serves by
 /// ID.
 private struct EncryptedReplyRoom: Sendable {
-    /// The target's text.
     static let targetBody = "lunch at noon?"
-    /// The reply's text.
     static let replyBody = "sure"
 
-    /// The room.
     let room: RoomId
-    /// The target.
     let target: EventId
-    /// The reply.
     let reply: EventId
     /// The path of the target's fetch, as the wire sees it.
     let targetPath: String

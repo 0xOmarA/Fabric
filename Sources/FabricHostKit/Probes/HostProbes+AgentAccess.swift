@@ -87,7 +87,6 @@ extension HostProbes {
         return row
     }
 
-    /// An intent state's case name.
     private static func intentStateName(_ state: IntentState) -> String {
         switch state {
         case .pending: "pending"
@@ -326,7 +325,6 @@ extension HostProbes {
         ]
     }
 
-    /// A status's case name.
     private static func statusName(_ status: KindStatus) -> String {
         switch status {
         case .queued: "queued"

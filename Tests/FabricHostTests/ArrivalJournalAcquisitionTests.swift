@@ -45,8 +45,6 @@ struct ArrivalJournalAcquisitionTests {
 
 /// One journal row's source and type.
 private struct JournalEntry: Equatable {
-    /// The source.
     let source: ArrivalSource?
-    /// The type.
     let type: String
 }

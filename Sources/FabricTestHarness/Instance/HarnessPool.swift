@@ -115,7 +115,6 @@ package final class PoolSlot: Sendable {
     /// Whether the slot is still held.
     private let state = Mutex<SlotState>(.held)
 
-    /// A slot of `pool`.
     fileprivate init(pool: HarnessPool) {
         self.pool = pool
     }
@@ -133,7 +132,6 @@ package final class PoolSlot: Sendable {
 }
 
 private enum SlotState: Sendable, Equatable {
-    /// The slot is in use.
     case held
     /// The slot went back to the pool.
     case returned

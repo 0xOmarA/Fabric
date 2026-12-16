@@ -17,7 +17,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CopySelectedTextTests {
-    /// The room.
     static let room = try! RoomId("!copy:example.org")
 
     /// One message of each kind, as `formatted_body` with its `body`, and a word it shows.

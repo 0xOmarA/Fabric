@@ -50,7 +50,6 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
         direct && !group
     }
 
-    /// An intro from its parts.
     package init(
         room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption, person: UserId? = nil, personAvatar: MxcUri? = nil,
         personName: UserText? = nil
@@ -91,7 +90,6 @@ nonisolated package enum IntroSetup: Sendable, Equatable {
 
 /// Who created a room and on which local day, as its intro says it.
 nonisolated package struct IntroCreation: Sendable, Equatable {
-    /// The creator.
     package let creator: UserId
     /// Whether the account created the room: the intro says "You created this room".
     package let isOwn: Bool
@@ -100,7 +98,6 @@ nonisolated package struct IntroCreation: Sendable, Equatable {
     /// The local day the room was created on.
     package let day: DayStamp
 
-    /// A creation from its parts.
     package init(creator: UserId, isOwn: Bool, name: UserText?, day: DayStamp) {
         self.creator = creator
         self.isOwn = isOwn
@@ -199,7 +196,6 @@ package final class TranscriptIntroModel: Observable {
         }
     }
 
-    /// The intro's facts.
     package var state: TranscriptIntroState {
         registrar.access(self, keyPath: \.state)
         return stored
@@ -222,7 +218,6 @@ package final class TranscriptIntroModel: Observable {
 /// When a model beside the timeline's rows starts reading: at once, or when the timeline asks, once its first rows show,
 /// so a cold room's first rows wait for no read but the window's (ES-B3).
 package enum ReadStart: Sendable, Equatable {
-    /// At once.
     case atOnce
     /// At the first `start()`.
     case whenAsked
@@ -232,7 +227,6 @@ package enum ReadStart: Sendable, Equatable {
 nonisolated struct IntroRead: Sendable {
     /// Keep setup eligibility cheap across message and summary updates.
     private let power = RoomPowerMemo()
-    /// The room.
     let room: RoomId
     /// The account, whose members are not the conversation's person.
     let own: UserId

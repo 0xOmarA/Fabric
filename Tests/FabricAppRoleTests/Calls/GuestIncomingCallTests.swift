@@ -246,7 +246,6 @@ enum InviteArrival: Sendable, Equatable {
 struct CallActionCase: Sendable, CustomTestStringConvertible {
     /// The account and its server.
     let account: StateWriteGateCase
-    /// The action.
     let action: CallAction
 
     /// The case, for the test's name.

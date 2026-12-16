@@ -33,7 +33,6 @@ extension ComposerController {
         stateChanged()
     }
 
-    /// A choice's remove button.
     package func removePollChoice(_ index: Int) {
         pollDraft?.removeChoice(index)
         stateChanged()

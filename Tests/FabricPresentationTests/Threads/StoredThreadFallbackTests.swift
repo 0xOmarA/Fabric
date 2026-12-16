@@ -10,9 +10,7 @@ import Testing
 /// the root when the thread holds nothing else.
 @Suite(.scratchDirectory)
 struct StoredThreadFallbackTests {
-    /// The room.
     static let room = try! RoomId("!fallback:example.org")
-    /// The thread's root.
     static let root = try! EventId("$root")
     /// The first message's time.
     static let start: Int64 = 1_700_006_400_000

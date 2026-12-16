@@ -143,7 +143,6 @@ package struct RedactionRefusal: Sendable, Hashable {
     /// Why it failed: the server's code, a give-up or a fault on this Mac.
     package let failure: SendFailure
 
-    /// A refusal from its parts.
     package init(transaction: TransactionId, target: EventId, purpose: RedactionPurpose, failure: SendFailure) {
         self.transaction = transaction
         self.target = target

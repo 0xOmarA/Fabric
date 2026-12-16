@@ -186,7 +186,6 @@ enum BackedUpSender: Sendable, Hashable {
         }
     }
 
-    /// The body of its message.
     var body: String {
         switch self {
         case .unseenDevice: "From a device this Mac never saw"
@@ -206,7 +205,6 @@ struct OtherClientRecovery {
     let app: CapabilityApp
     /// The scenario's server.
     let server: CapabilityServer
-    /// Alice.
     let alice: TestAccount
     /// Alice's phone, the other client.
     let phone: TestAccount
@@ -407,7 +405,6 @@ struct OtherClientRecovery {
 
 /// A backup entry the other client made and has not uploaded yet.
 struct HeldBackupEntry: Sendable {
-    /// The session it holds.
     let session: String
     /// The entry as `PUT /room_keys/keys` takes it.
     let entry: JSONValue
@@ -431,7 +428,6 @@ enum RecoveryDiagnostics: StoreQuery, E2EEStatement {
     /// One line per row.
     typealias Row = String
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .undecryptable: "SELECT reason || ':' || coalesce(session_id, '-') FROM undecryptable"

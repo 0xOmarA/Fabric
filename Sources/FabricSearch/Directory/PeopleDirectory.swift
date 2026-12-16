@@ -121,7 +121,6 @@ private struct DirectoryWork {
     /// Rooms whose membership changed: their changed members' people rows are refreshed.
     let memberRooms: [RoomId]
 
-    /// The work of `dirty`.
     init(_ dirty: DirtySet) {
         rooms = Self.rooms(of: [.summary, .membership, .roomState], in: dirty)
         memberRooms = Self.rooms(of: [.membership], in: dirty)

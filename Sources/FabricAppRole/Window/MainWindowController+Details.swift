@@ -40,7 +40,6 @@ package final class WindowDetails {
     var panelPerson: PanelPerson?
     /// The profile card a click on a person opened, while it is open.
     package internal(set) var card: ProfileCardController?
-    /// The popover holding the card on screen.
     var cardPopover: CardPopover?
     /// The card's registration with its account's scope, whose one close path runs when the card's popover closes itself
     /// or the account leaves.
@@ -1027,7 +1026,6 @@ nonisolated package struct DetailsKeySharingState: Sendable, Equatable {
     /// The conversation's override, nil while it follows the account.
     package let room: DetailsKeySharing?
 
-    /// A state of these parts.
     package init(account: DetailsKeySharing, room: DetailsKeySharing?) {
         self.account = account
         self.room = room
@@ -1047,7 +1045,6 @@ nonisolated package struct DetailsKeySharingState: Sendable, Equatable {
         room ?? account
     }
 
-    /// The details' name of `policy`.
     static func sharing(_ policy: SharingPolicy) -> DetailsKeySharing {
         switch policy {
         case .allDevices: .everyone
@@ -1057,7 +1054,6 @@ nonisolated package struct DetailsKeySharingState: Sendable, Equatable {
         }
     }
 
-    /// The policy `sharing` names.
     package static func policy(_ sharing: DetailsKeySharing) -> SharingPolicy {
         switch sharing {
         case .everyone: .allDevices
@@ -1076,12 +1072,10 @@ nonisolated package struct DetailsSwitches: Sendable, Equatable {
 
     /// Send Read Receipts.
     package let readReceipts: Bool
-    /// Show Joins and Leaves.
     package let joinsAndLeaves: Bool
     /// Whether the window offers the Activity row (`InterfaceParts.activityLinesOffered`).
     package let activityOffered: Bool
 
-    /// Switches of these values.
     package init(readReceipts: Bool, joinsAndLeaves: Bool, activityOffered: Bool = false) {
         self.readReceipts = readReceipts
         self.joinsAndLeaves = joinsAndLeaves
@@ -1091,7 +1085,6 @@ nonisolated package struct DetailsSwitches: Sendable, Equatable {
 
 /// A conversation Add Conversations… offers: its ID and its name as the list shows it.
 nonisolated package struct DetailsConversationEntry: Sendable, Equatable {
-    /// The conversation.
     package let room: RoomId
     /// Its name.
     package let name: String
@@ -1100,7 +1093,6 @@ nonisolated package struct DetailsConversationEntry: Sendable, Equatable {
     /// The compact shared result's summary state.
     package let style: DetailsConversationRow.Style
 
-    /// An entry of these parts.
     package init(room: RoomId, name: String, avatar: AvatarContent? = nil, style: DetailsConversationRow.Style = .shared) {
         self.room = room
         self.name = name
@@ -1118,7 +1110,6 @@ nonisolated package struct DetailsPeer: Sendable, Equatable {
     /// Their member event's display name, if any.
     package let name: String?
 
-    /// A peer of these parts.
     package init(user: UserId, avatar: MxcUri?, name: String? = nil) {
         self.user = user
         self.avatar = avatar
@@ -1138,7 +1129,6 @@ nonisolated struct DetailsPhotoKey: Hashable {
 
     /// The avatar.
     let uri: MxcUri
-    /// Its size.
     let size: Size
 }
 
@@ -1198,7 +1188,6 @@ package final class DetailsWatch {
 struct DetailsSettingsForm {
     /// The tab's controller.
     let controller: NSViewController
-    /// The form's model.
     let model: RoomSettingsModel
     /// The settings the store held when the form was built.
     let read: RoomSettings
@@ -1286,7 +1275,6 @@ nonisolated package enum DetailsEncryption: Sendable, Equatable {
 
 /// The user's own membership as the details read it (3.13.17).
 nonisolated package enum DetailsMembership: Sendable, Equatable {
-    /// Joined.
     case joined
     /// Left or banned: a held conversation.
     case held

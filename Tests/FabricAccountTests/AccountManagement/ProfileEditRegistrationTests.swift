@@ -77,7 +77,6 @@ enum ProfileEditValue: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Another field removed.
     case removeField
 
-    /// The command.
     var command: AccountOperationCommand<ProfileEditOperation> {
         switch self {
         case .setDisplayName: AccountOperationCommand(.set(field: "displayname", value: "Alice Liddell"))
@@ -102,9 +101,7 @@ enum ProfileEditValue: String, CaseIterable, Sendable, RawValueTestArgument {
 struct ProfileEditRig {
     /// The writer.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
-    /// The intent kinds.
     let intentKinds: IntentKindRegistry
     /// The registered kinds the status is read through.
     let kinds: RegisteredKinds
@@ -112,7 +109,6 @@ struct ProfileEditRig {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
-    /// The inbox.
     let inbox: InboxWriter
 
     /// A fresh rig.

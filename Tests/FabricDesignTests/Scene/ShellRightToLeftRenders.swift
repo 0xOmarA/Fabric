@@ -56,13 +56,9 @@ struct ShellRightToLeftChild {
 
 /// Where the ring mirror sits in a window launched right to left, in the window's coordinates.
 struct RingPlacement: Sendable {
-    /// The mirror.
     let mirror: CGRect
-    /// The rail.
     let rail: CGRect
-    /// The list pane.
     let list: CGRect
-    /// The window's content.
     let content: CGRect
     /// The shell's layout direction.
     let field: NSUserInterfaceLayoutDirection

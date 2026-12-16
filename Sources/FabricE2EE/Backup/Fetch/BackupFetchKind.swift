@@ -30,7 +30,6 @@ package struct BackupFetchKind: IndependentIntentKind, ReplayableIntentKind {
     /// It never waits for the user.
     package static let userParking = UserParking.never
 
-    /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
@@ -129,12 +128,7 @@ package struct BackupFetchKind: IndependentIntentKind, ReplayableIntentKind {
 }
 
 /// Creates on-demand fetches (EI 1.27): the focused room's undecryptable events and the notify candidates.
-///
-/// ```swift
-/// try BackupFetches(creator: creator).ensure(session, room: room, in: &txn)
-/// ```
 package struct BackupFetches: Sendable {
-    /// Creates the intents.
     private let creator: IntentCreator
 
     /// Fetches created through `creator`, whose registry holds `BackupFetchKind`.

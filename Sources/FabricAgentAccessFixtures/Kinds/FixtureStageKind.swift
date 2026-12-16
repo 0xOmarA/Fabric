@@ -92,7 +92,6 @@ extension FixtureStageCommand: RegisteredCommandPayload {
 
     /// A plan, a step or a raised submission.
     package static let submission = SubmissionRule.anyContext
-    /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
     /// It cannot fail on its own.
     package static let failureReasons: [KindFailureReason] = []
@@ -133,7 +132,6 @@ extension FixtureStageCommand: RegisteredCommandPayload {
 
 /// The steps of a staging: one.
 enum FixtureStagePhase: String, IntentStep {
-    /// Records the facts.
     case record
 }
 
@@ -195,10 +193,8 @@ extension FixtureStageSuccess: IntentPayload {}
 
 /// Imports a `fixture.access.stage` command as one intent of its kind.
 struct FixtureStageHandler: CommandHandler {
-    /// The command.
     typealias Payload = FixtureStageCommand
 
-    /// Creates the intent.
     let creator: IntentCreator
 
     /// One intent, with the facts as its payload.

@@ -118,7 +118,6 @@ enum ThreadHeaderControl: CaseIterable, CustomStringConvertible {
         }
     }
 
-    /// The control in `header`.
     @MainActor
     func button(of header: ThreadCardHeader) -> IconButton {
         switch self {

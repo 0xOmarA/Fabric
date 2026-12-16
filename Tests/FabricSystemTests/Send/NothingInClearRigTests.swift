@@ -134,21 +134,15 @@ struct NothingInClearRigTests {
 
 /// One kind without a file, built with the app's own builders.
 enum RigKind: String, CaseIterable, Sendable {
-    /// A text message.
     case text
-    /// An emote.
     case emote
-    /// A reply.
     case reply
     /// A message in a thread.
     case thread
     /// An edit of the first text.
     case edit
-    /// A reaction.
     case reaction
-    /// A sticker.
     case sticker
-    /// A location.
     case location
     /// An answer to a poll.
     case pollResponse
@@ -181,7 +175,6 @@ enum RigKind: String, CaseIterable, Sendable {
         }
     }
 
-    /// A composer send of `document`.
     private static func composed(
         _ room: RoomId, _ own: UserId, _ document: RichDocument, _ msgtype: TextMsgtype, _ mode: ComposerContent.Mode
     ) throws -> SendRoomEventCommand {

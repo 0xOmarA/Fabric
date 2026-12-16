@@ -178,7 +178,6 @@ private struct ScriptedThread {
         return ScriptedThread(fixture: fixture, olderGap: try ThreadGapID(gaps[0]), newerGap: try ThreadGapID(gaps[1]))
     }
 
-    /// The ID of event `index`.
     func id(_ index: Int) -> String {
         "$\(fixture.room.tag)e\(index)"
     }
@@ -253,14 +252,12 @@ private enum ThreadSetupFailure: Error {
     case gaps(Int)
 }
 
-/// A thread gap's tokens.
 private struct ThreadGapTokens: Sendable, Equatable, SQLRowDecodable {
     /// `from_token`.
     let from: String
     /// `to_token`.
     let to: String?
 
-    /// Tokens from their values.
     init(from: String, to: String?) {
         self.from = from
         self.to = to

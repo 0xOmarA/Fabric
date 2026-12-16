@@ -195,9 +195,7 @@ package final class MenuCard {
     /// How far above the window's bottom a `besideRail` card ends at the lowest.
     private static let railLift: CGFloat = 10
 
-    /// The card's view.
     package let view: MenuCardView
-    /// The window it shows in.
     private weak var window: NSWindow?
     /// The keyboard and outside-click monitor.
     private var monitor: Any?
@@ -289,7 +287,6 @@ package final class MenuCard {
     package func takeKey(_ event: NSEvent) -> Bool {
         isShown && event.type == .keyDown && view.key(event)
     }
-    /// The window's content view the card shows in.
     private weak var content: NSView?
 
     /// Uses the window's unobscured content for every menu level, in the overlay host's coordinates.
@@ -498,11 +495,9 @@ nonisolated package struct MenuCardRow: Sendable, Equatable {
     package enum Kind: Sendable, Equatable {
         /// The item at this index of the menu.
         case item(Int)
-        /// A separator.
         case separator
     }
 
-    /// What the row shows.
     package let kind: Kind
     /// Its frame in the card (flipped, from the card's top).
     package let frame: CGRect
@@ -677,14 +672,12 @@ package enum MenuCardLayout {
 /// The card's view: draws the rows of its menu and handles the pointer and the keyboard.
 @MainActor
 package final class MenuCardView: FlippedProgrammaticView {
-    /// The menu shown.
     package private(set) var cardMenu: NSMenu
     /// While a submenu shows in this card's place (no room beside it): the menu it replaced, the row it opened from, and
     /// the Back row and separator put at the submenu's top, which go when the card goes back or closes.
     private var inPlace: (parent: NSMenu, index: Int, added: [NSMenuItem])?
     /// The card this view belongs to (a submenu's view belongs to its parent's card).
     weak var owner: MenuCard?
-    /// The rows.
     package private(set) var rows: [MenuCardRow] = []
     /// The highlighted item's index in the menu, if any.
     package private(set) var highlighted: Int?
@@ -737,7 +730,6 @@ package final class MenuCardView: FlippedProgrammaticView {
         MenuCardLayout.height(of: rows, padding: MenuCardLayout.padding(of: cardMenu))
     }
 
-    /// A card of `menu`.
     package init(menu: NSMenu, least: CGFloat = AppKitMenuCardSurface.width) {
         cardMenu = menu
         self.least = least
@@ -772,7 +764,6 @@ package final class MenuCardView: FlippedProgrammaticView {
             height: MenuCardViewport.snappedHeight(fitted.height, natural: natural.height, rowBottoms: bottoms, pinnedHeight: pinnedHeight))
     }
 
-    /// The card's size for its rows.
     package override var fittingSize: NSSize {
         NSSize(width: MenuCardLayout.width(of: cardMenu, least: least), height: listHeight)
     }
@@ -1339,7 +1330,6 @@ package final class MenuCardView: FlippedProgrammaticView {
 
     // MARK: Accessibility
 
-    /// The rows as the card's accessibility children.
     package override func accessibilityChildren() -> [Any]? {
         elements
     }
@@ -1371,7 +1361,6 @@ package nonisolated final class MenuCardElement: NSAccessibilityElement {
     private let screenFrame: @MainActor () -> NSRect
     /// A press after the card is gone has no target.
     private let press: @MainActor () -> Bool
-    /// The item's index in the card's menu.
     let index: Int
 
     /// The element of the item at `index` of `card`, titled `label`.

@@ -95,7 +95,6 @@ struct LogExportExchangeTests {
 enum ExchangeResult: Sendable, Equatable {
     /// Written.
     case written(LogExportSummary)
-    /// Failed.
     case failed(LogExportError)
 
     /// The result of `export` of the samples' window to `destination`.
@@ -157,7 +156,6 @@ final class ExchangeLogs: ProcessLogSource {
     enum EveryProcess: Sendable {
         /// The store refuses (not an administrator).
         case refused
-        /// These entries.
         case entries([LogExportEntry])
     }
 
@@ -203,7 +201,6 @@ final class SignalBus: Sendable {
     /// A bus with no end.
     init() {}
 
-    /// The end of the process named `name`.
     func end(_ name: String) -> any ProcessSignals {
         BusEnd(name: name, bus: self)
     }
@@ -234,7 +231,6 @@ final class SignalBus: Sendable {
 
 /// What a `SignalBus` holds.
 private struct BusState: Sendable {
-    /// The subscriptions.
     var subscriptions: [BusSubscription] = []
     /// The posts.
     var posted: [ProcessSignal] = []
@@ -242,7 +238,6 @@ private struct BusState: Sendable {
 
 /// One subscription of one end.
 private struct BusSubscription: Sendable {
-    /// The end.
     let end: String
     /// Where its signals go.
     let continuation: TrackedStream<ProcessSignal>.Continuation
@@ -252,7 +247,6 @@ private struct BusSubscription: Sendable {
 private struct BusEnd: ProcessSignals {
     /// The process.
     let name: String
-    /// The bus.
     let bus: SignalBus
 
     /// Posts to the other ends.

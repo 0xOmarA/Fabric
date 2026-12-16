@@ -39,7 +39,6 @@ package actor CredentialStore: CredentialSource {
     /// The generation of each account's last rejected token whose recovery was to wait for the owner's refresh.
     private var ownerWaits: [AccountKey: CredentialGeneration] = [:]
 
-    /// A store over `registry`.
     package init(registry: AccountRegistry) {
         self.registry = registry
     }
@@ -319,7 +318,6 @@ package protocol RefreshRequesting: Sendable {
     func requestRefresh(for account: AccountKey) async
 }
 
-/// An attached account.
 private struct AttachedAccount: Sendable {
     /// Readers of its store.
     let readers: ReaderPool
@@ -341,7 +339,6 @@ private enum StoredCredentials: Sendable {
     case token(AccessToken, CredentialGeneration, TokenAccess)
     /// No row yet: login has not stored tokens.
     case notWritten
-    /// The read failed.
     case failed(StoreFailure)
 
     /// What the read tells the followers: a token is readable at its generation, anything else is not.
@@ -355,9 +352,7 @@ private enum StoredCredentials: Sendable {
 
 /// The `credentials` columns the transport needs.
 private struct CredentialsRow: SQLRowDecodable, Sendable {
-    /// The generation.
     let generation: CredentialGeneration
-    /// The sealed access token.
     let accessToken: SealedBlob
     /// The token's access; a code this build does not know reads as a guest's (EI 1.36).
     let access: TokenAccess

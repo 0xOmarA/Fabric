@@ -46,7 +46,6 @@ struct UndecryptableRowTests {
         (.unknown, "Unable to decrypt", false),
     ]
 
-    /// The row of an undecryptable event `id` for `reason`.
     static func row(_ reason: UndecryptableReason, id: String = "utd") throws -> TimelineItem {
         let event = try EventId("$\(id):example.org")
         let header = EventHeader(
@@ -71,7 +70,6 @@ struct UndecryptableRowTests {
         TimelineRowLines.drawing(for: item, width: 900, height: 120, context: context, reveal: .resting).lines.map(\.text).filter { $0 != "Bob" && $0 != "09:00" }
     }
 
-    /// Whether `drawing` draws the undecryptable shield.
     static func drawsShield(_ drawing: RowDrawing) -> Bool {
         drawing.marks.contains { mark in
             if case .symbol(.xmarkShield, _, _, _) = mark.shape {

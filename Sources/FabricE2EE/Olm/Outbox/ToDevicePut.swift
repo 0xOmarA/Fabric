@@ -27,10 +27,8 @@ package struct ToDevicePut: SpecEndpoint, Equatable {
     package static let rateClass = RateClass.keys
     /// `/_matrix/client/v3`.
     package static let base = APIBase.clientV3
-    /// The spec's path.
     package static let pathTemplate = "/sendToDevice/{eventType}/{txnId}"
 
-    /// The frozen request.
     package let frozen: FrozenToDevice
 
     /// The request of `frozen`.

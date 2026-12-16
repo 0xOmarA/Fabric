@@ -8,9 +8,7 @@ import Synchronization
 final class FakeProcessTable: ProcessTable, Sendable {
     /// One fake process.
     struct Entry: Sendable {
-        /// Its record.
         var record: ProcessRecord
-        /// Its code.
         var code: CodeRecord?
     }
 
@@ -55,7 +53,6 @@ final class FakeProcessTable: ProcessTable, Sendable {
         hooks.withLock { $0[pid] = hook }
     }
 
-    /// The record.
     func process(_ pid: Int32) throws(ProcessTableFault) -> ProcessRecord {
         guard let entry = entries.withLock({ $0[pid] }) else {
             throw .gone
@@ -130,9 +127,7 @@ enum Codes {
     static let login = platform("com.apple.login", path: "/usr/bin/login")
     /// `/usr/bin/sudo`.
     static let sudo = platform("com.apple.sudo", path: "/usr/bin/sudo")
-    /// Terminal.
     static let terminal = platform("com.apple.Terminal", path: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal")
-    /// Claude Desktop.
     static let claudeDesktop = vouched(
         "com.anthropic.claudefordesktop", team: "Q6L2SF6YDW", path: "/Applications/Claude.app/Contents/MacOS/Claude")
     /// Claude Desktop's `disclaimer` helper.

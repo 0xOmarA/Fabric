@@ -61,7 +61,6 @@ enum KeptRooms {
     /// The initial state that lets guests join.
     static let canJoin: JSONValue = ["type": "m.room.guest_access", "state_key": "", "content": ["guest_access": "can_join"]]
 
-    /// A room `creator` creates with `body`.
     static func create(by creator: ModelAccount, body: JSONValue, on world: GuestUpgradeWorld) async throws -> RoomId {
         let reply = await world.server.exchange(
             ServerRequest(.post, "/_matrix/client/v3/createRoom", body: .bytes(body.encoded()), caller: .bearer(creator.accessToken)))

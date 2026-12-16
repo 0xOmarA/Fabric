@@ -6,9 +6,7 @@ internal import FabricStore
 /// An invite's stripped state as DC stores it (`room_invite.stripped`, a JSON array of stripped events, DC 9.2):
 /// what the invite notification is built and evaluated from, with no fetch the invitee cannot make (N10).
 struct InviteStripped {
-    /// The stripped events.
     private let events: [JSONView]
-    /// The account's user.
     private let ownUser: UserId
 
     /// The stripped state of `bytes`; bytes that do not parse hold no events.
@@ -68,7 +66,6 @@ struct InviteStripped {
             senderPower: .unknown(.partialData), notificationPowers: .unknown(.partialData))
     }
 
-    /// The member event of `user`.
     private func member(of user: UserId) -> JSONView? {
         event(type: "m.room.member", key: user.rawValue)
     }

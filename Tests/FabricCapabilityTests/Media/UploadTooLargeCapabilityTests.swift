@@ -45,7 +45,6 @@ struct UploadTooLargeCapabilityTests {
 
     /// What a file send whose upload was refused left behind.
     struct RefusedSend {
-        /// The file's echo.
         let echo: OutgoingEchoItem?
         /// The failure lines the timeline shows.
         let lines: [String]

@@ -299,7 +299,6 @@ private enum FetchProgress {
 
 /// The outcome of one fetch.
 private enum TurnFetch: Sendable {
-    /// Servers with the response's `ttl`.
     case servers(TurnConfiguration, ttl: Duration)
     /// 404.
     case absent

@@ -7,12 +7,7 @@ internal import FabricCore
 /// repository's `preview_url` fetch, which keeps answers and shares requests, and each preview's image through the
 /// media pipeline like any other image, as a server thumbnail of the `previews` pool, decoded at the card's size and
 /// cached on disk. The app never fetches the linked page itself.
-///
-/// ```swift
-/// let source = RepositoryLinkPreviews(previews: repository, files: repository, scale: 2)
-/// ```
 package final class RepositoryLinkPreviews: LinkPreviewSource {
-    /// The previews.
     private let previews: any LinkPreviewFetching
     /// The images.
     private let files: any MediaFiles

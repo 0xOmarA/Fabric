@@ -24,11 +24,9 @@ import Synchronization
 /// FabricAccount's codec. Reads through the store are counted, so a request spinning through `unavailable`
 /// shows as extra reads.
 struct CredentialWakeFixture: Sendable {
-    /// The account.
     let account: AccountKey
     /// The keychain the custody check reads.
     let keychain: LockableKeychain
-    /// The custody check.
     let custody: StoreCustody
     /// The custodian, for the account's sealing-key slot.
     let custodian: KeyCustodian
@@ -267,9 +265,7 @@ private struct AnsweredExchange: TransportHandle {
 
 /// One account with a fixed homeserver.
 private struct OneAccount: AccountEndpoints {
-    /// The account.
     let account: AccountKey
-    /// Its homeserver.
     let homeserver: HomeserverURL
 
     /// The homeserver of the fixture's account.
@@ -288,12 +284,10 @@ private struct NoRefresh: CredentialRefreshing {
 
 /// This Mac, with fixed answers.
 private struct FixedHost: HostIdentitySource {
-    /// A fixed host UUID.
     func hostUUID() throws(HostIdentityError) -> HostUUID {
         try HostUUID(bytes: Array(repeating: 0x33, count: 16))
     }
 
-    /// A fixed boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x44, count: 16))
     }

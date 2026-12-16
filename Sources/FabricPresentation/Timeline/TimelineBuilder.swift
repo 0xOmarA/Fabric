@@ -25,7 +25,6 @@ internal import FabricSync
 /// declining, an invitation withdrawn) ends the opening and shows, so a conversation nobody else is in says why. A
 /// later change shows as itself.
 nonisolated struct TimelineBuilder {
-    /// The event classifier.
     let classifier: EventClassifier
     /// The formatter of day separators.
     let formatter: TimeFormatter
@@ -321,7 +320,6 @@ nonisolated struct BuiltRows {
 
 /// How a row shows before collapsing.
 nonisolated private enum EntryKind {
-    /// As this item.
     case visible(TimelineItemContent, Dating)
     /// As a membership change that may collapse.
     case membership(StateChangeItem)
@@ -340,7 +338,6 @@ nonisolated private enum Dating {
 
 /// An item with its key and dating.
 nonisolated private struct PlacedItem {
-    /// The item.
     let item: TimelineItem
     /// The key of its first row.
     let order: OrderKey
@@ -355,7 +352,6 @@ nonisolated private struct PlacedItem {
 
 /// Membership changes and hidden events waiting to be placed as one item or a collapsed run.
 nonisolated private struct PendingRun {
-    /// The changes with their rows.
     private var changes: [RunChange] = []
     /// Hidden events since the first change.
     private var hidden = 0
@@ -404,12 +400,10 @@ nonisolated private struct PendingRun {
 
 /// One membership change of a run.
 nonisolated private struct RunChange {
-    /// The change's item.
     let item: StateChangeItem
     /// Its row's identity.
     let id: TimelineItemID
     /// Its key.
     let order: OrderKey
-    /// Its timestamp.
     let timestamp: ServerInstant?
 }

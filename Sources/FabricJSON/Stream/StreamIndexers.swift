@@ -90,7 +90,6 @@ enum StreamPlacement {
 
 /// Tracks the key path while tokens stream past and records indexed ranges.
 private struct IndexWalker {
-    /// The layout.
     private let layout: JSONStreamLayout
     /// Open containers, innermost last.
     private var frames: [IndexFrame] = []
@@ -153,7 +152,6 @@ private struct IndexWalker {
         record(frame.role, range: frame.start..<end, count: frame.elementCount)
     }
 
-    /// A scalar value.
     private mutating func scalar(_ range: JSONByteRange) throws(JSONStreamError) {
         let role = try childRole(.scalar)
         countInTrackedArray()
@@ -257,7 +255,6 @@ private struct IndexFrame {
 private enum FrameRole {
     /// The top-level object.
     case root
-    /// The fan-out object.
     case fanOut
     /// One group of the fan-out object.
     case group(JSONKey)
@@ -277,7 +274,6 @@ private enum FrameRole {
 private enum ValueShape {
     /// An object.
     case object
-    /// An array.
     case array
     /// A string, number or literal.
     case scalar

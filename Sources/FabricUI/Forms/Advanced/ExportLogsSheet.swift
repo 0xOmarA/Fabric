@@ -13,7 +13,6 @@ internal import FabricPresentation
 /// SheetWindow(fitting: sheet).begin(on: window)
 /// ```
 package final class ExportLogsSheet: FormSheetHostingController<AnyView> {
-    /// The form's model.
     package let model: LogExportModel
     /// Called when the user closes the sheet.
     private let close: (ExportLogsSheet) -> Void

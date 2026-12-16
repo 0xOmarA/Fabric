@@ -29,7 +29,6 @@ struct EveryUpdateKeepsRowsOnTheirRows {
     static let long = "Sharing a few field notes from our launch research before the review, the strongest signal is keeping the first week simple and visible for everyone."
     /// The first message's time.
     static let start: Int64 = 1_700_000_000_000
-    /// A day.
     static let day: Int64 = 86_400_000
 
     /// What changes.
@@ -220,7 +219,6 @@ struct EveryUpdateKeepsRowsOnTheirRows {
 
     /// What one change did to the list.
     struct Outcome {
-        /// Whether the rows shown changed.
         let changed: Bool
         /// How the list settled.
         let settling: TimelineSettling

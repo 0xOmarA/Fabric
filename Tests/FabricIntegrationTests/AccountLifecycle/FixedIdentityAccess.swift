@@ -12,7 +12,6 @@ struct FixedIdentityAccess: IdentityAccess {
         credentials = IdentityServerCredentials(server: try IdentityServerURL(validating: server), token: IdentityAccessToken(token))
     }
 
-    /// The fixed credentials.
     func credentials(interaction: IdentityInteraction, trace: TraceID) async throws(IdentityAccessFailure) -> IdentityServerCredentials {
         credentials
     }

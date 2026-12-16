@@ -10,10 +10,6 @@ internal import FabricSync
 /// Markdown markers such as a code fence, "> " or "- " are written), or "Photo", "Video" or the file's name for media, "Location", "Poll: <question>", the transcript's
 /// words for a message it can't show ("Message deleted", "Waiting for this message", "Unable to decrypt"), or the waiting state when
 /// the original is not shown.
-///
-/// ```swift
-/// let preview = ComposerReplyPreview.of(event, in: timeline.displayed)
-/// ```
 nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     /// The sender's name as the transcript shows it, if known.
     package let sender: UserText?
@@ -24,7 +20,6 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     /// The original was removed, so its preview has a removal symbol.
     package let isRemoved: Bool
 
-    /// A preview from its parts.
     package init(sender: UserText?, quote: String, thumbnail: CGImage? = nil, isRemoved: Bool = false) {
         self.sender = sender
         self.quote = quote

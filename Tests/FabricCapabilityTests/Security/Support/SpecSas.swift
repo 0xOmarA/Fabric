@@ -41,7 +41,6 @@ final class SpecSas {
     /// The peer's ephemeral public key.
     private var ownKey: String?
 
-    /// A flow from its parts.
     private init(peer: SecurityPeer, user: UserId, device: DeviceId, txn: String, start: JSONValue) {
         self.peer = peer
         self.user = user
@@ -164,10 +163,7 @@ final class SpecSas {
 
 /// One to-device event the EI driver captured.
 struct CapturedToDevice: Sendable {
-    /// Its type.
     let type: String
-    /// Its sender.
     let sender: UserId
-    /// Its content.
     let content: JSONView
 }

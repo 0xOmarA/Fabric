@@ -170,7 +170,6 @@ package struct SyntheticTimelineSeeder: Sendable {
 
 /// How many rooms one seeding transaction writes: at least one.
 package struct RoomBatchSize: Sendable, Hashable {
-    /// The number of rooms.
     package let rooms: Int
 
     /// Validates a positive count.
@@ -200,7 +199,6 @@ package struct SeedingReport: Sendable, Equatable {
     /// Transactions committed.
     package let commits: Int
 
-    /// A report from its parts.
     package init(rooms: Int, events: Int, commits: Int) {
         self.rooms = rooms
         self.events = events
@@ -217,7 +215,6 @@ package struct SeedingReport: Sendable, Equatable {
 package struct SeededRoot: Sendable {
     /// The data root holding the store.
     package let paths: FabricPaths
-    /// The seeded account store.
     package let store: StoreLocation
     /// What was written.
     package let report: SeedingReport

@@ -15,11 +15,8 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SetupStagePagesTests {
-    /// The server the pages name.
     static let server = SetupServer(name: "example.org")
-    /// A registration token stage.
     static let token = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
-    /// A password stage.
     static let password = UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none)
 
     /// Starts the exchange side as a tracked task of `activity`, asking `model` for `request` and keeping the answer;

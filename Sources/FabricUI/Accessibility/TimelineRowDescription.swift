@@ -26,7 +26,6 @@ package import Foundation
 /// row.setAccessibilityLabel(description.label)
 /// ```
 package struct TimelineRowDescription {
-    /// The label.
     package let label: String
     /// The actions, in menu order.
     package let actions: [TimelineRowAction]
@@ -99,7 +98,6 @@ package struct TimelineRowDescription {
             listItem: L10n.a11yListItem())
     }
 
-    /// The label of `item`.
     private static func label(of item: TimelineItem, context: TimelineRowContext, spoilers: SpoilerSpeech) -> String {
         if case .outgoing(let echo) = item.content {
             return echoLabel(of: item, echo: echo, context: context)
@@ -417,9 +415,7 @@ nonisolated package struct TimelineRowContext: Equatable {
 /// An action on a timeline row: in the context menu, the hover bar, the keyboard commands and the row's accessibility
 /// actions alike (ES 1.8.5, 1.8.9).
 nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
-    /// Reply to the message.
     case reply
-    /// React to the message.
     case react
     /// Show everyone who reacted to the message, with every reaction (View reactions, owner report R3; DESIGN.md C66).
     case viewReactions
@@ -429,7 +425,6 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case edit
     /// Copy the message's text.
     case copy
-    /// Copy a link to the event.
     case copyLink
     /// Send a copy of the message to a conversation the user chooses (Forward…, DESIGN.md 3.8.5).
     case forward
@@ -442,7 +437,6 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case markUnreadFromHere
     /// Delete (redact) an own event.
     case delete
-    /// Show the event's source.
     case viewSource
     /// Report another person's event to the server's administrators (`POST /rooms/{roomId}/report/{eventId}`).
     case report

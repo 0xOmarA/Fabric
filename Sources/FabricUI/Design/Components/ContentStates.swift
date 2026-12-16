@@ -6,7 +6,6 @@ internal import FabricTextLayout
 /// A button a content state, banner or notice offers: its title and what it does.
 @MainActor
 package struct StateAction {
-    /// The title.
     package let title: String
     /// Whether the action destroys something (its text takes `destructive`).
     package let isDestructive: Bool
@@ -18,7 +17,6 @@ package struct StateAction {
         StateAction(title: L10n.designTryAgain(), perform: perform)
     }
 
-    /// An action.
     package init(title: String, isDestructive: Bool = false, perform: @escaping () -> Void) {
         self.title = title
         self.isDestructive = isDestructive
@@ -37,7 +35,6 @@ final class ClosureButtonTarget: NSObject {
         self.perform = perform
     }
 
-    /// Runs the action.
     @objc func run(_ sender: Any?) {
         perform()
     }
@@ -82,7 +79,6 @@ func statePushButton(_ action: StateAction, size: NSControl.ControlSize, appeara
 package final class TextStateView: ContentStateView {
     /// The title, when the state has one.
     package let titleLabel: NSTextField?
-    /// The body.
     package let bodyLabel: NSTextField?
     /// The buttons, at most two.
     package let buttons: [NSButton]
@@ -122,10 +118,8 @@ package final class TextStateView: ContentStateView {
 package final class EmojiStateView: ContentStateView {
     /// The emoji, hidden from accessibility.
     package let emojiLabel: NSTextField
-    /// The line.
     package let lineLabel: NSTextField
 
-    /// A state of `emoji` over `line`.
     package init(emoji: String, line: String, appearance: DesignAppearance) {
         let emojiField = ContentStateView.makeEmoji(emoji, font: FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard))
         emojiField.hideFromVoiceOver(because: .readByItsCard)
@@ -134,7 +128,6 @@ package final class EmojiStateView: ContentStateView {
         super.init(placement: .emojiCard, spokenText: line, illustration: emojiLabel, heading: lineLabel)
     }
 
-    /// The emoji's size.
     package static let emojiSize: CGFloat = 28
     /// The space between the emoji and the line.
     package static let gap = ContentStateView.emojiGap
@@ -201,11 +194,9 @@ package final class FullPageStateView: ContentStateView {
     package let primary: TintedPushButton?
     /// The untinted second button.
     package let secondary: NSButton?
-    /// The headline.
     package let headlineLabel: NSTextField
     /// The sentence and, on a locked page whose error carries one, the server's reason under it.
     package let sentenceLabels: [NSTextField]
-    /// The symbol.
     private let symbol: NSImageView
     /// The destructive untinted button's title, which takes `destructive` (none for any other).
     private let destructiveTitle: String?
@@ -357,7 +348,6 @@ nonisolated package enum SkeletonSurface: Sendable, Hashable, CaseIterable {
     /// The field: `railSkeleton`.
     case field
 
-    /// The role.
     package var role: PaintRole {
         switch self {
         case .card: .fixed(.skeleton)
@@ -377,7 +367,6 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
     /// skeleton has the shape of the tile it stands for (3.5.10).
     case railTile(origin: CGPoint)
 
-    /// The shape's frame.
     package var frame: CGRect {
         switch self {
         case .block(let origin, let side): CGRect(origin: origin, size: CGSize(width: side, height: side))
@@ -387,7 +376,6 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
         }
     }
 
-    /// The shape's radius.
     package var radius: CGFloat {
         switch self {
         case .block(_, let side): PersonPictureTokens.radius(side: side)

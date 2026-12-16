@@ -472,7 +472,6 @@ nonisolated package struct ActivationStatistics: Sendable, Equatable {
     package var queued = 0
     /// Destinations opened.
     package var opened = 0
-    /// Request rows opened.
     package var requestsOpened = 0
     /// `x-fabric-open:` URLs refused by the codec, and `matrix:` URLs that name nothing Fabric opens or arrived with no
     /// account to open them in.
@@ -521,7 +520,6 @@ nonisolated private enum QueuedActivation: Sendable {
 private enum QueuePhase {
     /// Not yet: these arrived meanwhile, oldest first.
     case waiting([QueuedActivation])
-    /// The window is ready.
     case ready(ActivationServices)
 }
 

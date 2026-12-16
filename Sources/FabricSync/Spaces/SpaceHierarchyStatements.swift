@@ -34,7 +34,6 @@ enum SpaceHierarchySQL {
 
 /// One stored page.
 struct HierarchyPageRow: Sendable, SQLRowDecodable {
-    /// The page number.
     let page: Int64
     /// The response bytes as received.
     let body: [UInt8]

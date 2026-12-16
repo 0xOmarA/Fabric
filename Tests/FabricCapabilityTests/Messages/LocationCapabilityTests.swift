@@ -184,11 +184,9 @@ struct LocationCapabilityTests {
 
 /// A location message as nio received it.
 struct ReceivedLocation: Equatable {
-    /// Its sender.
     let sender: UserId
     /// Its `geo_uri`.
     let geo: String
-    /// Its `body`.
     let body: String
 }
 

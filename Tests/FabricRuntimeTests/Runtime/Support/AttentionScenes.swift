@@ -4,9 +4,7 @@ import Synchronization
 
 /// Attention facts of one visible timeline, built relative to a reference instant.
 struct AttentionScene {
-    /// The account.
     static let account = try! AccountKey("00112233445566778899aabbccddeeff")
-    /// The room.
     static let room = try! RoomId("!room:example.org")
 
     /// The reference instant ("now" of the scene).

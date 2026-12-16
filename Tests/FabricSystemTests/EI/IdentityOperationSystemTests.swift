@@ -200,12 +200,9 @@ struct AfterReset: Sendable {
 
 /// The role that owns the account whose cross-signing is bootstrapped.
 enum BootstrapOwner: String, Sendable, CaseIterable, RawValueTestArgument {
-    /// The app.
     case app
-    /// The agent.
     case agent
 
-    /// The host role.
     var role: HostRoleArgument {
         switch self {
         case .app: .app

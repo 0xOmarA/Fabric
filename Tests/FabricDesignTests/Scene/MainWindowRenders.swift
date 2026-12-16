@@ -70,7 +70,6 @@ struct MainWindowRenders {
 struct MainWindowConversation: Sendable, CustomTestStringConvertible {
     /// The parts the scene seeds.
     let parts: [CorpusPart]
-    /// What the window shows.
     let shown: MainWindowShows
     /// The render's state name.
     let state: String
@@ -107,11 +106,9 @@ enum MainWindowShows: Sendable {
 
 /// What the main window's run produced.
 struct MainWindowRun {
-    /// The renders.
     let outputs: [RenderOutput]
     /// What the corpus seeded.
     let manifest: CorpusManifest
-    /// The media reads.
     let mediaReads: [MediaRead]
     /// The window's media interest after the renders.
     let interest: String

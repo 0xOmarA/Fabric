@@ -8,10 +8,6 @@ package import FabricUI
 ///
 /// The newest row that is the account's own text message and offers Edit under the account's and the room's rules is
 /// the one; another member's later message never is, and nothing is offered when no own row offers Edit.
-///
-/// ```swift
-/// let lookup = NewestOwnMessage.lookup(in: timeline.displayed, capabilities: account, room: .read(room), thread: .main)
-/// ```
 nonisolated package enum NewestOwnMessage {
     /// The newest own message of `items` (oldest first) that offers Edit with `capabilities` in a room whose rules are
     /// `room`, in the timeline `thread`, with the mentions its shown revision makes; none when no row qualifies.

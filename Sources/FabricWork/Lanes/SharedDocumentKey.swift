@@ -80,7 +80,6 @@ package enum SharedDocumentKey: Sendable, Hashable, JSONCodable {
         /// The rule ID text.
         package let rawValue: String
 
-        /// A rule ID.
         package init(_ rawValue: String) {
             self.rawValue = rawValue
         }

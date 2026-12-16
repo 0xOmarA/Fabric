@@ -87,7 +87,6 @@ struct BackupSessionCase: Sendable {
 
 /// A vodozemac session exported at index 0.
 private struct CaseSession: Sendable {
-    /// Its ID.
     let sessionId: String
     /// The export, Base64.
     let exported: String
@@ -107,7 +106,6 @@ private enum Recipe: String, CaseIterable {
     case macAltered = "mac altered"
     /// The MAC cut to one byte.
     case macOneByte = "mac one byte"
-    /// An empty MAC.
     case macEmpty = "mac empty"
     /// The ciphertext's last byte flipped.
     case ciphertextAltered = "ciphertext last byte altered"

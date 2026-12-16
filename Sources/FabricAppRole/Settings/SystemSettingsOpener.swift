@@ -4,7 +4,6 @@ package import AppKit
 /// tests record which pane a button asked for instead of opening System Settings on the machine.
 @MainActor
 package protocol SystemSettingsOpening: AnyObject {
-    /// Opens `pane`.
     func open(_ pane: SystemSettingsPane)
 }
 
@@ -35,10 +34,8 @@ nonisolated package enum SystemSettingsPane: Sendable, Equatable {
 
 /// The running app's opener: `NSWorkspace` opens the pane's URL.
 package final class WorkspaceSettingsOpener: SystemSettingsOpening {
-    /// The opener.
     package init() {}
 
-    /// Opens `pane` in System Settings.
     package func open(_ pane: SystemSettingsPane) {
         guard let url = pane.url else {
             return

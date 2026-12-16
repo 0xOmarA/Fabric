@@ -8,7 +8,6 @@ internal import FabricStrings
 nonisolated package struct ProfileCardContent: Sendable, Hashable {
     /// The display name, or the user ID without one.
     package let name: String
-    /// The user ID.
     package let userID: String
     /// The photo or the default avatar.
     package let avatar: AvatarContent
@@ -28,7 +27,6 @@ nonisolated package struct ProfileCardContent: Sendable, Hashable {
     /// (C-431).
     package let role: String?
 
-    /// A card of these parts.
     package init(
         name: String, userID: String, avatar: AvatarContent, isVerified: Bool, presence: PresenceMark?, status: String?, localTime: String?,
         offersMessage: Bool, isYou: Bool = false, role: String? = nil
@@ -71,12 +69,9 @@ nonisolated package enum ProfileCardCommand: Sendable, Hashable {
 /// popover.contentViewController = card
 /// ```
 package final class ProfileCardController: ProgrammaticViewController {
-    /// The card's width.
     package static let width = ProfilePopoverMetrics.width
-    /// The photo's side.
     package static let photoSide = ProfilePopoverMetrics.photoSide
 
-    /// What the card shows.
     package let content: ProfileCardContent
     /// Whether it is Slack's hover card over a message's picture: no user ID, and Set a status and Upload Photo on the
     /// user's own, Message on anyone else's.
@@ -219,11 +214,9 @@ package final class ProfileCardButton: PillAction, PointerHoverable {
 package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     /// What it shows.
     private let content: ProfileCardContent
-    /// The photo.
     private let photo: AvatarView
     /// The name, the seal and the presence dot.
     private let name: NSTextField
-    /// The user ID.
     private let userID: NSTextField
     /// The status line, if any.
     private let status: NSTextField?
@@ -292,7 +285,6 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         return true
     }
 
-    /// The photo shown.
     var photoContent: AvatarContent {
         photo.content
     }

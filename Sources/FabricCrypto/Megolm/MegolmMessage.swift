@@ -3,10 +3,6 @@
 ///
 /// The exact bytes are kept so the MAC and the signature are checked over what arrived. Decoding follows
 /// vodozemac's rules (`MessageFields`), including its 32-bit reading of the index field.
-///
-/// ```swift
-/// let message = try MegolmMessage(base64: content.ciphertext)
-/// ```
 package struct MegolmMessage: Sendable, Hashable {
     /// The ratchet index i the message was encrypted at.
     package let index: MessageIndex
@@ -21,7 +17,6 @@ package struct MegolmMessage: Sendable, Hashable {
 
     /// The only message version Megolm v1 defines.
     static let version: UInt8 = 3
-    /// The MAC length.
     static let macLength = 8
 
     /// Payload field numbers.

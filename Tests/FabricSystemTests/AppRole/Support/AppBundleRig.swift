@@ -165,7 +165,6 @@ enum AppBundleRig {
 
 /// The suite report of one launch (`FABRIC_APP_REPORT`): one JSON object per line, as `SuiteReportFile` writes it.
 struct AppReport: Sendable {
-    /// The file.
     let file: URL
 
     /// A report file of the running test's scratch scope.
@@ -192,7 +191,6 @@ struct AppReport: Sendable {
 /// each holding one message. The writers take their time from one manual clock that nothing advances, so every commit
 /// is stamped with the same instant and no step waits on time.
 struct SeededAppRoot: Sendable {
-    /// The data root.
     let root: URL
     /// The Keychain run of the root's sealing item.
     let keychainRun: String

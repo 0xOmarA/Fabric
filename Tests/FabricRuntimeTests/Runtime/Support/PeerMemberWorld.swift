@@ -19,7 +19,6 @@ import FabricWork
 struct PeerMemberWorld: Sendable {
     /// The process clocks, which also date the server's answers.
     let time: ManualTimeSource
-    /// The server.
     let server: MemoryHomeserver
     /// Its accounts, rooms, keys and syncs.
     let model: ServerModel
@@ -27,15 +26,12 @@ struct PeerMemberWorld: Sendable {
     let member: ModelAccount
     /// The member's process environment.
     let unit: RuntimeUnit
-    /// The member's account.
     let key: AccountKey
     /// The runtime that owns it.
     let runtime: ProcessRuntime
     /// Its run.
     let running: Task<Void, Never>
-    /// Alice's account.
     let aliceAccount: ModelAccount
-    /// Alice.
     let alice: InProcessPeer
 
     /// The world, settled: the runtime owns the member, whose keys are up, and Alice's keys and identity are up.

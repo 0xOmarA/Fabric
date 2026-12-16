@@ -87,7 +87,6 @@ struct DepartureWarningCardTests {
     struct AnswerRow: CustomStringConvertible {
         /// Cancel's leading edge, measured from the window's trailing edge.
         let cancelFromTrailing: CGFloat
-        /// The destructive button's width.
         let destructiveWidth: CGFloat
         /// Every button face found, by title.
         let faces: [String: CGRect]

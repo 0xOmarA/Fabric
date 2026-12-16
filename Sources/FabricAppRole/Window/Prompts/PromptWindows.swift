@@ -23,10 +23,6 @@ internal import FabricPresentation
 /// sheet begins on its window as it is, as it always did. On a closed or never-shown window AppKit runs it at once as
 /// a window of its own, where AppKit puts it; on a miniaturised window or a hidden app's window it waits and shows when
 /// the window comes back. Either way no question is cancelled and no message is lost.
-///
-/// ```swift
-/// let prompts = SheetPrompts(windows: .running(screen: .process))
-/// ```
 @MainActor
 package struct PromptWindows {
     /// The run's placement: a window is brought forward only while it has a target.

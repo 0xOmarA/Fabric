@@ -23,20 +23,17 @@ struct CatchUpDigest: Sendable, Equatable {
     let events: Int64
     /// Events placed in a timeline.
     let timelineEvents: Int64
-    /// State keys.
     let stateKeys: Int64
     /// Indexed members.
     let members: Int64
     /// Users EI tracks.
     let trackedUsers: Int64
-    /// Summaries.
     let summaries: Int64
     /// SHA-256 over every room's events in order.
     let order: [UInt8]
     /// The stored position.
     let position: String?
 
-    /// The digest of `snapshot`.
     static func of(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CatchUpDigest {
         let counts = try snapshot.query(catchUpCounts, NoBindings()).first ?? CatchUpCountRow.empty
         let order = try snapshot.query(catchUpOrder, NoBindings()).joined(separator: "\n")
@@ -64,7 +61,6 @@ struct CatchUpCountRow: Sendable, SQLRowDecodable {
     /// No rows.
     static let empty = CatchUpCountRow(events: 0, timeline: 0, state: 0, members: 0, tracked: 0, summaries: 0)
 
-    /// A row from its parts.
     init(events: Int64, timeline: Int64, state: Int64, members: Int64, tracked: Int64, summaries: Int64) {
         self.events = events
         self.timeline = timeline

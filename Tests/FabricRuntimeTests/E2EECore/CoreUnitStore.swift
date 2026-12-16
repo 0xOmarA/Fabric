@@ -15,11 +15,8 @@ struct CoreUnitStore {
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
-    /// The device.
     let own: OwnDevice
-    /// Creates intents.
     let creator: IntentCreator
-    /// The ingest.
     let ingest: CryptoIngest
 
     /// A fresh bound store for `@alice:fabric.test` on `ALICEDEVICE` whose kinds send through `sender`; its ingest times

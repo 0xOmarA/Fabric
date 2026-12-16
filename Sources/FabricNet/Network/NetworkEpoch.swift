@@ -63,7 +63,6 @@ package struct PrimaryInterface: Sendable, Hashable {
     /// The BSD interface name.
     package let name: String
 
-    /// An interface called `name`.
     package init(name: String) {
         self.name = name
     }
@@ -71,7 +70,6 @@ package struct PrimaryInterface: Sendable, Hashable {
 
 /// One epoch advance, as published to subscribers.
 package struct EpochAdvance: Sendable, Equatable {
-    /// The new epoch.
     package let epoch: NetworkEpoch
     /// Why it advanced.
     package let cause: EpochCause

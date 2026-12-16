@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct PolicyStateTileTests {
-    /// The policy list room.
     static let room = try! RoomId("!policies:example.org")
 
     /// A user rule shows its entity, recommendation and reason; a server rule without an entity and a room rule that

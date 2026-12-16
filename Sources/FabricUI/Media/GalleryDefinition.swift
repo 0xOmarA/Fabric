@@ -131,7 +131,6 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
 
 /// What a gallery asks for.
 nonisolated package struct GalleryParameters: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// Which kinds are listed.
     package let filter: GalleryFilter
@@ -209,7 +208,6 @@ nonisolated struct GalleryContinuation: Sendable, Equatable {
     let cursor: WindowCursor
 }
 
-/// What a gallery shows.
 nonisolated package struct GalleryOutput: Sendable, Equatable {
     /// The files, newest first.
     package let entries: [GalleryEntry]

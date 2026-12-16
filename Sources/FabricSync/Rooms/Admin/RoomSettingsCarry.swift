@@ -40,7 +40,6 @@ enum SuccessorJoin {
 ///
 /// A setting the store cannot read (a malformed document) is left behind rather than guessed.
 enum RoomSettingsToCarry {
-    /// The edits that carry `predecessor`'s settings to `successor`.
     static func read<Store: RoomStateQuerying & ~Copyable>(from predecessor: RoomId, to successor: RoomId, in store: borrowing Store)
         throws(StoreFailure) -> [KeyedDocumentEdit]
     {

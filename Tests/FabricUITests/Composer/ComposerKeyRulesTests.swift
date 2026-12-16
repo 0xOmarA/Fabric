@@ -8,11 +8,8 @@ import Testing
 struct ComposerKeyRulesTests {
     /// One row: a key in a context and the action it must give.
     struct Row: Sendable, CustomTestStringConvertible {
-        /// What the row checks.
         let name: String
-        /// The key.
         let key: ComposerKey
-        /// The context.
         let context: ComposerKeyContext
         /// The expected action.
         let action: ComposerKeyAction

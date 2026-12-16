@@ -12,9 +12,7 @@ package import AppKit
 package final class UnreadSinceBar: NSGlassEffectView {
     /// The words, a transparent button over the leading side: a click scrolls to the New line.
     package let jump: NSButton
-    /// The words the bar shows.
     package let words: NSTextField
-    /// Mark as Read.
     package let markRead: UnreadBarMarkReadButton
     /// The content view, which lays the words and the button out.
     private let content: UnreadSinceBarContent
@@ -162,11 +160,9 @@ package final class UnreadBarMarkReadButton: NSButton {
 
 /// The bar's content: the words at the leading padding under their button, Mark as Read at the trailing padding.
 private final class UnreadSinceBarContent: ProgrammaticView {
-    /// The words.
     private let words: NSTextField
     /// The button over the words.
     private let jump: NSButton
-    /// Mark as Read.
     private let markRead: NSButton
     /// The card's surface, filling the bar so no row under it shows through (V2N-21).
     private let surface: NSColor

@@ -24,10 +24,6 @@ internal import os
 /// batch's keys are kept as published, since the server may have stored some of them and other devices may claim
 /// those, its device keys stay unpublished so the next batch carries them again, and a fallback key it carried is
 /// carried anew. Keys are never regenerated under the same IDs, and upkeep never stops for good on one refusal.
-///
-/// ```swift
-/// try kinds.register(UploadKeysKind(device: own, sender: coordinator, custody: mirror))
-/// ```
 package struct UploadKeysKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.uploadKeys`.
     package static let id = IntentKindID("e2ee.uploadKeys")
@@ -260,7 +256,6 @@ package struct UploadKeysKind: IndependentIntentKind, ReplayableIntentKind {
 
 /// What the server answered an upload.
 package enum UploadKeysAnswer: Sendable, Equatable {
-    /// It stored the keys.
     case stored(UploadKeysOutcome)
     /// It refused the batch.
     case refused(UploadRefusal)
@@ -268,7 +263,6 @@ package enum UploadKeysAnswer: Sendable, Equatable {
 
 /// How the server refused an upload.
 package enum UploadRefusal: Sendable, Equatable {
-    /// With this error code.
     case code(ErrorCode)
     /// With a 4xx and no code, or an interactive-auth challenge no key upload can satisfy.
     case withoutCode
@@ -299,7 +293,6 @@ private struct FrozenUploadParts {
     /// Whether the body carries one-time keys.
     let oneTimeKeys: Inclusion
 
-    /// The parts of `body`.
     init(_ body: JSONValue) {
         guard case .object(let object) = body else {
             deviceKeys = .omit

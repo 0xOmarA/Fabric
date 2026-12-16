@@ -11,10 +11,6 @@ package import FabricStore
 /// reads one call's own rows, so `apply` is bounded by the delta, never by the room. Every changed or removed
 /// record marks `callState` at its room and at its invite event, the scopes `CallStateReader.changes(in:)`
 /// reads.
-///
-/// ```swift
-/// let registry = try ProjectionRegistry([CallStateProjection(ownUser: account, plaintext: payloads), ...])
-/// ```
 package struct CallStateProjection: Projection {
     /// `CallState`.
     package static let name = ProjectionName("CallState")
@@ -22,10 +18,8 @@ package struct CallStateProjection: Projection {
     package static let stage = ProjectionStage.perRoom
     /// The inputs of backbone 2.3's table.
     package static let inputs: Set<InputKind> = [.timeline, .decryption, .redactions, .membership, .roomState]
-    /// Call state.
     package static let output = InputKind.callState
 
-    /// The row formula.
     private let formula: CallRowFormula
 
     /// The projection for `ownUser`'s account, reading encrypted call events through `plaintext`.

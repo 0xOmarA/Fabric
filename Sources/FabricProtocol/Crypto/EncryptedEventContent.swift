@@ -58,7 +58,6 @@ package enum EncryptedPayload: Sendable, Hashable {
     /// An algorithm Fabric does not support; the other members are in the content's `extensions`.
     case unsupported(algorithm: String)
 
-    /// The algorithm of the payload.
     package var algorithm: EncryptionAlgorithm {
         switch self {
         case .megolm: .megolmV1
@@ -160,7 +159,6 @@ package struct OlmMessageForDevice: Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A message for a device.
     package init(recipientKey: String, type: Int64, body: String, extensions: JSONObject = JSONObject()) {
         self.recipientKey = recipientKey
         self.type = type

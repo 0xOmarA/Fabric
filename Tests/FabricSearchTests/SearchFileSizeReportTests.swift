@@ -163,11 +163,9 @@ struct SearchFileSizeReportTests {
 private struct SyntheticMessage {
     /// The document key.
     let key: Int64
-    /// The event ID.
     let event: String
     /// The conversation.
     let room: RoomId
-    /// The sender.
     let sender: UserId
     /// The kinds' bits.
     let kinds: Int64
@@ -184,13 +182,11 @@ private struct SyntheticMessage {
 /// A repeatable corpus: 60,000 pseudo-words drawn by a Zipf law (exponent 1.07), 3 to 30 words a message (about 12),
 /// a form colocated with 30% of words and an accented spelling with 4%, 2,000 conversations and 400 senders.
 private struct SyntheticMessages {
-    /// The words.
     private let words: [String]
     /// The Zipf law's cumulative weights.
     private let cumulative: [Double]
     /// The conversations.
     private let rooms: [RoomId]
-    /// The senders.
     private let senders: [UserId]
     /// The generator.
     private var random: SplitMix64
@@ -219,7 +215,6 @@ private struct SyntheticMessages {
         self.random = random
     }
 
-    /// Message `index`.
     mutating func message(_ index: Int) -> SyntheticMessage {
         let count = 3 + Int(random.next() % 10) + Int(random.next() % 10) + Int(random.next() % 9)
         var tokens: [IndexToken] = []

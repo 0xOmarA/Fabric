@@ -31,7 +31,6 @@ package enum InteractionRoute: Sendable, Hashable {
 /// and the prompts this call already confirmed. A confirmation is an honest client's "are you sure", never a security
 /// control: a payload whose class needs a step still gets one after it.
 package struct Interaction: Sendable {
-    /// The route.
     package let route: InteractionRoute
     /// The prompt keys confirmed in this call's earlier rounds.
     let confirmed: Set<String>

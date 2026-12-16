@@ -15,7 +15,6 @@ import Testing
 struct PasswordResetModelTests {
     /// The account the scripted completion would create; a reset never asks for it.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// A server that takes passwords.
     nonisolated private static let passwordServer = AuthFixtures.legacyProfile([LoginFlow(type: .password)])
     /// A validation without `submit_url`: the user follows a link.
     nonisolated private static let linkValidation = ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil)
@@ -451,7 +450,6 @@ struct PasswordResetModelTests {
 private struct ResetHarness {
     /// The sheet.
     let signIn: SignInModel
-    /// The scripted backend.
     let backend: ScriptedSignInBackend
 }
 
@@ -471,7 +469,6 @@ private final class Counter: Sendable {
 
 /// Answers handed out in order, one per call; `true` once they run out.
 final class AnswerQueue: Sendable {
-    /// The answers left.
     private let left: Mutex<[Bool]>
 
     /// A queue of `answers`.
@@ -479,7 +476,6 @@ final class AnswerQueue: Sendable {
         left = Mutex(answers)
     }
 
-    /// The next answer.
     func next() async -> Bool {
         left.withLock { $0.isEmpty ? true : $0.removeFirst() }
     }

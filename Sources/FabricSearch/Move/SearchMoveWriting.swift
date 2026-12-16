@@ -23,7 +23,6 @@ package struct SearchMoveState: Sendable, Equatable {
     /// Whether the store's `SearchStateKey.moved` names this file's salt.
     package let moved: Bool
 
-    /// A state from its parts.
     package init(salt: [UInt8], conversations: [RoomId: SearchMoveProgress], moved: Bool) {
         self.salt = salt
         self.conversations = conversations
@@ -72,7 +71,6 @@ package struct SearchMoveProgress: Sendable, Hashable {
     /// The walk events its batches handed over (`moved`).
     package let moved: Int
 
-    /// A row from its parts.
     package init(below: EventNid?, done: Bool, toMove: Int, moved: Int) {
         self.below = below
         self.done = done
@@ -86,7 +84,6 @@ package struct SearchMoveProgress: Sendable, Hashable {
 
 /// One batch of a conversation's walk.
 package struct SearchMoveBatch: Sendable, Equatable {
-    /// The conversation.
     package let conversation: RoomId
     /// Its events, newest first, as the store numbers them in the batch's snapshot.
     package let events: [EventId]
@@ -97,7 +94,6 @@ package struct SearchMoveBatch: Sendable, Equatable {
     /// The use facts of the batch's events: the person's newest own send among them (R7).
     package let uses: [UseEvent]
 
-    /// A batch from its parts.
     package init(conversation: RoomId, events: [EventId], below: EventNid?, done: Bool, uses: [UseEvent] = []) {
         self.conversation = conversation
         self.events = events

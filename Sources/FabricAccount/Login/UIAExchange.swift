@@ -282,6 +282,5 @@ package enum PhoneTokenOutcome: Sendable, Equatable {
     /// The server sent it but named a `submit_url` Fabric does not send a code to: malformed, or on a host
     /// `ValidationHosts` does not admit.
     case unusableSubmitURL
-    /// The request failed.
     case failed(NetworkFailure)
 }

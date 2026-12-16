@@ -21,10 +21,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TimelineAssistiveTests {
-    /// The room.
     static let room = try! RoomId("!assistive:example.org")
 
-    /// The row of `event`.
     static func row(_ event: String) -> TimelineRowID {
         .item(.event(try! EventId(event)))
     }

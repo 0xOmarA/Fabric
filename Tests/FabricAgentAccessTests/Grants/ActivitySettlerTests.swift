@@ -16,7 +16,6 @@ import Testing
 /// answer once, at the time it learned of it, naming the same app, action and conversation.
 @Suite(.scratchDirectory)
 struct ActivitySettlerTests {
-    /// The operation the rows name.
     private static let operation = try! CommandID(bytes: Array(repeating: 4, count: 16))
 
     /// A call answered with each report state and approval is recorded as the matching outcome: waiting for approval is
@@ -102,7 +101,6 @@ struct ActivitySettlerTests {
         await world.finish()
     }
 
-    /// The kind the records name.
     private static let kind = CommandKindID("sync.setState")
 
     /// A record of the operation in `status` with `approval`.
@@ -116,11 +114,8 @@ struct ActivitySettlerTests {
 
 /// A settler over a fresh `agent.sqlite` and scripted operations.
 private struct SettlerWorld {
-    /// The store.
     let store: AgentStatusStore
-    /// The scripted operations.
     let operations: ScriptedOperations
-    /// The settler.
     let settler: ActivitySettler
     /// The signal it announces through.
     let signal: ActivitySignal
@@ -176,7 +171,6 @@ private final class ScriptedOperations: ActivityOperations {
     /// The reading every lookup answers.
     private let reading = Mutex<ActivityOperationReading>(.gone)
 
-    /// Sets the reading.
     func set(_ next: ActivityOperationReading) {
         reading.withLock { $0 = next }
     }

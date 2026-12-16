@@ -62,7 +62,6 @@ enum ArrivalPrune: SyncStatement {
     /// The bound.
     typealias Bindings = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .upToSeq: "DELETE FROM access_arrival WHERE seq <= ?1"
@@ -77,13 +76,11 @@ enum ArrivalReset: SyncStatement {
     case moveOldest
     /// Deletes every row.
     case deleteRows
-    /// Deletes the epoch.
     case deleteEpoch
 
     /// No parameters.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .moveOldest: "UPDATE access_arrival_epoch SET oldest_seq = COALESCE((SELECT MIN(seq) FROM access_arrival), oldest_seq) WHERE id = 1"
@@ -119,7 +116,6 @@ enum ArrivalScalarQuery: StoreQuery, SyncStatement {
 
 /// The epoch and the oldest sequence kept.
 struct ArrivalEpochRow: Sendable, SQLRowDecodable {
-    /// The epoch.
     let epoch: ArrivalEpoch
     /// The oldest sequence.
     let oldest: Int64
@@ -135,15 +131,10 @@ struct ArrivalEpochRow: Sendable, SQLRowDecodable {
 struct ArrivalPendingRow: Sendable, SQLRowDecodable {
     /// Its sequence.
     let seq: Int64
-    /// Its type.
     let type: String
-    /// Its room.
     let room: RoomNid?
-    /// Its sender.
     let sender: UserNid?
-    /// Its state key.
     let stateKey: String?
-    /// Its flags.
     let flags: ArrivalFlags
 
     /// Decodes `seq, type, room_nid, sender_nid, state_key, flags`.

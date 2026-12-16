@@ -62,7 +62,6 @@ struct SyncEngineRunHealthTests {
 
 /// One report of a sync engine, as `RunReportLog` keeps it.
 enum RunReport: Sendable, Equatable {
-    /// The stream's freshness.
     case freshness(StreamFreshness)
     /// The engine's health.
     case health(SyncHealth)
@@ -88,12 +87,10 @@ final class RunReportLog: SyncObserver {
         }
     }
 
-    /// Records the health.
     func health(_ health: SyncHealth) {
         recorded.withLock { $0.append(.health(health)) }
     }
 
-    /// Records the freshness.
     func freshness(_ freshness: StreamFreshness) {
         recorded.withLock { $0.append(.freshness(freshness)) }
     }

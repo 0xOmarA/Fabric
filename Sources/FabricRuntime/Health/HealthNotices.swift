@@ -156,7 +156,6 @@ private enum NoticePosting: Sendable, Equatable {
 package struct HealthNoticePass: Sendable, Equatable {
     /// The notices added, in the plan's order.
     package let added: [NotificationIdentifier]
-    /// The notices removed.
     package let removed: [NotificationIdentifier]
     /// How many `health_notice` rows were written (only rows whose content changed).
     package let recorded: Int

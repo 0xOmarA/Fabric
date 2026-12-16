@@ -129,6 +129,5 @@ struct AgentApprovalSheetTests {
 struct HostedSheet {
     /// The hosting view.
     let view: NSView
-    /// Its window.
     let window: NSWindow
 }

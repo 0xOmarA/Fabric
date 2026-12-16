@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EditedTooltipTests {
-    /// The room.
     static let room = try! RoomId("!edited:example.org")
     /// The first message's time.
     static let base: Int64 = 1_699_950_000_000

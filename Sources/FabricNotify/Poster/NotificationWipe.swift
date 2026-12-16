@@ -22,7 +22,6 @@ internal import os
 /// await wipe.removeDelivered(account: key)
 /// ```
 package struct NotificationWipe: Sendable {
-    /// The presenter.
     private let presenter: any NotificationPresenter
     /// The clock the later listings wait on; none lists only once.
     private let later: TimeSource?

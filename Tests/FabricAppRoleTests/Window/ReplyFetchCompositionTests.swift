@@ -15,7 +15,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReplyFetchCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
     /// The path of the target's fetch, as the wire sees it.
     static let targetPath = "/_matrix/client/v3/rooms/!room0:fabric.test/event/$target:fabric.test"

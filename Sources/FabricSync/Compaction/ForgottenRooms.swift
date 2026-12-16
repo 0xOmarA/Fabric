@@ -20,10 +20,6 @@ internal import FabricWork
 /// restarted) or an event stored behind the pass while it ran is still deleted. Between the last pass and the timeline,
 /// delete remaining notification history and retained search entries, at most `rows` a chunk,
 /// so the room stays waiting until they are gone and no chunk outgrows its bound.
-///
-/// ```swift
-/// try ForgottenRooms.schedule(room, in: &txn)
-/// ```
 package enum ForgottenRooms {
     /// Records that `room`'s history is to be deleted.
     package static func schedule(_ room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -145,7 +141,6 @@ package enum ForgottenRooms {
 
 /// Where a run's deletion of one forgotten room stands (the job's memory only, DC 16 "Run").
 struct ForgottenScan: Sendable, Equatable {
-    /// The room.
     let room: RoomNid
     /// What its next chunk does.
     let stage: ForgottenStage
@@ -171,9 +166,7 @@ enum ForgottenScanStart: Sendable, Equatable {
 
 /// A row's place in `event_room_type` order: its type, then its integer.
 struct ForgottenScanPosition: Sendable, Equatable {
-    /// The event's type.
     let type: String
-    /// The event.
     let event: EventNid
 }
 
@@ -187,9 +180,7 @@ enum ForgottenPass: Sendable, Equatable {
 
 /// What one events chunk did and what the next one does.
 private struct ForgottenStep {
-    /// The chunk's work.
     let work: ChunkWork
-    /// The next stage.
     let next: ForgottenStage
 }
 
@@ -205,9 +196,7 @@ enum ChunkWork: Sendable, Equatable {
 
 /// One timeline item of a forgotten room.
 struct ForgottenItem: Sendable, SQLRowDecodable {
-    /// Its sequence.
     let sequence: SequenceID
-    /// Its key.
     let key: OrderKey
 
     /// Decodes `sequence_id, order_key`.
@@ -232,7 +221,6 @@ private let forgottenMarkQuery: some StoreQuery<Parameters<String, [UInt8]>, Int
 
 /// One row of a pass over a forgotten room's events.
 struct ForgottenScanRow: Sendable, SQLRowDecodable {
-    /// The event.
     let event: EventNid
     /// Its type, the first key of the pass's order.
     let type: String
@@ -291,10 +279,8 @@ enum ForgottenStructureDelete: SyncStatement, CaseIterable {
     /// The room's sequences.
     case sequences
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .gaps: "DELETE FROM timeline_gap WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1)"

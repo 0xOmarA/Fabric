@@ -14,7 +14,6 @@ nonisolated package struct AutocompleteQuery: Sendable, Equatable {
     /// The UTF-16 range of the trigger and the typed text in the composer, which an accepted suggestion replaces.
     package let range: NSRange
 
-    /// A query from its parts.
     package init(kind: AutocompleteKind, text: String, range: NSRange) {
         self.kind = kind
         self.text = text
@@ -111,7 +110,6 @@ nonisolated package struct AutocompleteSuggestion: Sendable, Equatable {
     /// A person's presence, drawn after their name as Slack's list draws it; nil draws none.
     package let presence: PresenceMark?
 
-    /// A suggestion from its parts.
     package init(
         title: String, insertion: AutocompleteInsertion, leading: SuggestionLeading = .none, detail: String? = nil, section: String? = nil,
         presence: PresenceMark? = nil

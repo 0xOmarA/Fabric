@@ -192,9 +192,7 @@ private struct EditComparison: Sendable {
 
 /// One served event with Fabric's thread assignment.
 private struct ThreadMember: Sendable {
-    /// The event.
     let id: EventId
-    /// Its assignment.
     let assignment: ThreadAssignmentRead
 }
 

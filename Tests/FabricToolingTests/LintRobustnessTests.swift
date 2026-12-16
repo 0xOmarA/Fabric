@@ -6,7 +6,6 @@ import Testing
 struct BrokenTool: Sendable, CustomTestStringConvertible {
     /// The command name that is shadowed on `PATH`.
     let tool: String
-    /// The rule that uses the tool.
     let rule: String
     /// The violating fixture the rule would otherwise report.
     let fixture: String

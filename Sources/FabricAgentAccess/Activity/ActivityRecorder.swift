@@ -49,7 +49,6 @@ package final class CallAudit: Sendable {
     }
 }
 
-/// The audit's facts.
 package struct AuditFacts: Sendable, Hashable {
     /// The account the call acted on.
     package var account: AccountKey?
@@ -74,18 +73,15 @@ package struct AuditFacts: Sendable, Hashable {
 
 /// One call to record (agent access 11).
 package struct CallActivity: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
     /// The catalog's tool name, never echoed from the request.
     package let tool: ToolName
     /// Whether the call is listed or counted.
     package let counting: ActivityCounting
-    /// The outcome.
     package let outcome: ActivityOutcome
     /// What the steps resolved.
     package let facts: AuditFacts
 
-    /// An activity.
     package init(client: ClientKey, tool: ToolName, counting: ActivityCounting, outcome: ActivityOutcome, facts: AuditFacts) {
         self.client = client
         self.tool = tool
@@ -107,7 +103,6 @@ package enum ActivityCounting: Sendable, Hashable {
 /// Where step 16 records (agent access 11): one write per call in `agent.sqlite`. A failure to write is logged as an
 /// `error` and never fails the call.
 package protocol ActivityRecorder: Sendable {
-    /// Records `activity`.
     func record(_ activity: CallActivity) async
     /// Adds the refusals a client with no grant collected since its last write (4.4 step 2: at most one write per 10
     /// minutes per client), each to its account-less counted row, in one write.
@@ -117,16 +112,13 @@ package protocol ActivityRecorder: Sendable {
 /// Refusals of one client with no grant (unapproved or denied), one tool and one code, counted in memory since the
 /// client's last write (agent access 4.4 step 2, 11).
 package struct RefusalCount: Sendable, Hashable {
-    /// The client.
     package let client: ClientKey
     /// The catalog's tool name.
     package let tool: ToolName
-    /// The refusal's code.
     package let code: String
     /// How many, at least 1.
     package let count: Int64
 
-    /// A count.
     package init(client: ClientKey, tool: ToolName, code: String, count: Int64) {
         self.client = client
         self.tool = tool
@@ -140,7 +132,6 @@ package struct RefusalCount: Sendable, Hashable {
 /// the account's homeserver clock; each write is announced through `signal` (`agentStatusChanged`, at most once a
 /// second).
 package struct AgentStoreActivity: ActivityRecorder {
-    /// The store.
     private let store: AgentStatusStore
     /// The accounts' keys.
     private let sealing: any AccountSealingSource

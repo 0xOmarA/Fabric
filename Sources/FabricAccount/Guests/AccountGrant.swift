@@ -20,7 +20,6 @@ package enum AccountGrant: Sendable, Equatable {
     /// `replaces` and becomes `active` in the compare-and-set that retires that guest (EI 1.8).
     case replacingGuest(SignedInSession, AccountKey)
 
-    /// The homeserver of the grant.
     package var homeserver: HomeserverURL {
         switch self {
         case .member(let session), .replacingGuest(let session, _): session.homeserver
@@ -36,7 +35,6 @@ package enum AccountGrant: Sendable, Equatable {
         }
     }
 
-    /// The new device.
     package var deviceId: DeviceId {
         switch self {
         case .member(let session), .replacingGuest(let session, _): session.deviceId
@@ -52,7 +50,6 @@ package enum AccountGrant: Sendable, Equatable {
         }
     }
 
-    /// The account's access.
     package var access: AccountAccess {
         switch self {
         case .member, .replacingGuest: .member

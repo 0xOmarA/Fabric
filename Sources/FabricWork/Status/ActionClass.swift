@@ -52,7 +52,6 @@ package enum PayloadActionClass: Sendable, Hashable {
 
 /// A sender-dependent class: the event whose sender decides, and the class for each answer.
 package struct SenderClassRule: Sendable, Hashable {
-    /// The room of the event.
     package let room: RoomId
     /// The event whose sender decides.
     package let event: EventId
@@ -61,7 +60,6 @@ package struct SenderClassRule: Sendable, Hashable {
     /// The class when someone else sent it, or the sender is not known.
     package let others: ActionClass
 
-    /// A rule from its parts.
     package init(room: RoomId, event: EventId, own: ActionClass, others: ActionClass) {
         self.room = room
         self.event = event

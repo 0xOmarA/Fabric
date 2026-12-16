@@ -18,7 +18,6 @@ final class PeopleTrustWatch {
 
     /// The conversation followed, if any.
     let room: RoomId?
-    /// Its account.
     let account: AccountKey
     /// The trust last read, by person.
     private(set) var people: [UserId: PersonTrust] = [:]

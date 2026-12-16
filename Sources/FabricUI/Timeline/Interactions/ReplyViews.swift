@@ -11,7 +11,6 @@ internal import FabricTextLayout
 /// "replied to Ava Chen" in 12.5 pt `metaText`, the name in Semibold body ink. It is part of the reply's button that
 /// scrolls to the original.
 package final class ReplyContextView: FlippedProgrammaticView, SuiteNontrackingPress {
-    /// The words shown.
     private(set) var words: ReplyQuoteText?
     /// Where a click goes.
     package var onActivate: () -> Void = {}
@@ -39,7 +38,6 @@ package final class ReplyContextView: FlippedProgrammaticView, SuiteNontrackingP
         words?.opensOriginal == true
     }
 
-    /// Shows `words`.
     package func show(_ words: ReplyQuoteText?) {
         guard words != self.words else {
             return
@@ -89,7 +87,6 @@ package final class ReplyContextView: FlippedProgrammaticView, SuiteNontrackingP
 /// A rich reply's one-line quote under the name row (DESIGN.md C52): a 4 pt `quoteBar`, an 8 pt gap and the original's
 /// first line in 13/18 `metaText`, tail-truncated; a state's sentence in italic with its symbol.
 package final class ReplyQuoteView: FlippedProgrammaticView, SuiteNontrackingPress {
-    /// The words shown.
     private(set) var words: ReplyQuoteText?
     /// Where a click goes.
     package var onActivate: () -> Void = {}
@@ -122,7 +119,6 @@ package final class ReplyQuoteView: FlippedProgrammaticView, SuiteNontrackingPre
         words?.line
     }
 
-    /// Shows `words`.
     package func show(_ words: ReplyQuoteText?) {
         guard words != self.words else {
             return

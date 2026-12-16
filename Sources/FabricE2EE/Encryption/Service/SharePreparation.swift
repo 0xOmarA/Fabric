@@ -124,10 +124,8 @@ package enum ShareRecheck: Sendable, Equatable {
 package struct DeviceAddress: Sendable, Hashable, JSONCodable {
     /// The owner.
     package let user: UserId
-    /// The device.
     package let device: DeviceId
 
-    /// An address from its parts.
     package init(user: UserId, device: DeviceId) {
         self.user = user
         self.device = device

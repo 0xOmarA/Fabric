@@ -15,11 +15,9 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct OwnMentionTests {
-    /// The room.
     static let room = try! RoomId("!mentions:example.org")
     /// A pill of the account's user.
     static let pillOfMe = #"<a href=\"https://matrix.to/#/@me:example.org\">Me</a>"#
-    /// A pill of Bob.
     static let pillOfBob = #"<a href=\"https://matrix.to/#/@bob:example.org\">Bob</a>"#
 
     /// A received pill of the user names the user whether or not the push rules highlighted the message: with

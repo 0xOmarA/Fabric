@@ -7,7 +7,6 @@ struct NoticeRow: View {
     /// The sentence.
     let text: String
 
-    /// The row.
     var body: some View {
         FormRefusalLine(text, symbol: SymbolName.exclamationmarkTriangle.rawValue)
     }

@@ -86,7 +86,6 @@ package enum RetiredOutboundStore {
 
 /// A retired session of a room and when it was replaced.
 struct RetiredSession: Sendable, Equatable, SQLRowDecodable {
-    /// The session.
     let session: FabricCore.MegolmSessionId
     /// When it was replaced, on the homeserver's clock.
     let retiredAt: ServerInstant
@@ -103,9 +102,7 @@ struct RetiredSession: Sendable, Equatable, SQLRowDecodable {
 
 /// One `retired_outbound` row with its secrets still sealed.
 private struct RetiredRow: SQLRowDecodable, Sendable {
-    /// The session ID.
     let sessionId: String
-    /// The room.
     let room: RoomNid
     /// The sealed ratchet.
     let state: SealedBlob
@@ -117,7 +114,6 @@ private struct RetiredRow: SQLRowDecodable, Sendable {
     let messages: Int64
     /// The rotation snapshot.
     let rotation: RotationSettings
-    /// The shared-history flag.
     let sharedHistory: SharedHistory
 
     /// Decodes `session_id, room_nid, state, initial_key, created_at, messages, rotation, shared_history`.
@@ -146,7 +142,6 @@ private let retiredBySession: some StoreQuery<String, RetiredRow> = E2EEModule.q
     """
 )
 
-/// Lists a room's retired sessions.
 private let retiredByRoom: some StoreQuery<RoomNid, RetiredSession> = E2EEModule.query(
     "SELECT session_id, retired_at FROM retired_outbound WHERE room_nid = ? ORDER BY retired_at, session_id"
 )

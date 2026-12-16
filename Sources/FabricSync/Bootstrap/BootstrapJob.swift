@@ -426,9 +426,7 @@ private struct PlannedChunk: Sendable {
 private struct ChunkRead: Sendable {
     /// The store's lifecycle: chunks run only once the skeleton committed.
     let lifecycle: StoreLifecycle
-    /// The stream position.
     let position: StoredStreamPosition
-    /// The pending rooms.
     let pending: [PlannedRoom]
     /// The presence the user chose.
     let presence: OwnPresence

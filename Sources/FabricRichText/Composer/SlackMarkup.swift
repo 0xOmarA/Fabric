@@ -17,7 +17,6 @@ package enum SlackMarkup {
 
     /// One line of a run of paragraphs.
     private struct Line {
-        /// What the line shows.
         var inlines: [RichInline]
         /// Whether a paragraph starts with it.
         var opensParagraph: Bool

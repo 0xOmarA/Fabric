@@ -191,7 +191,6 @@ struct LaggingStateAfterSyncTests {
         #expect(lowered == "1|2")
     }
 
-    /// The room.
     private static let room = "!lag:example.org"
     /// The room's creator.
     private static let alice = "@alice:example.org"
@@ -220,7 +219,6 @@ struct LaggingStateAfterSyncTests {
 struct OtherStateChange: Sendable, CustomTestStringConvertible {
     /// The event type, with an empty state key.
     let type: String
-    /// The event's content.
     let content: String
 
     /// The changes tuwunel was seen to tear, and a name.

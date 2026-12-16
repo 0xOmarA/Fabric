@@ -22,10 +22,6 @@ internal import os
 /// with the user's profile edits (`edge.profileEdit`) and never behind an identity operation, a password change or a
 /// device's removal, which run in `.serial(.accountSecurity)`. Removing the photo is `edge.profileEdit`'s `remove` of
 /// `avatar_url`.
-///
-/// ```swift
-/// try kinds.register(ProfilePhotoKind(context: photoContext))
-/// ```
 package struct ProfilePhotoKind: IntentKind {
     /// `edge.profilePhoto`.
     package static let id = IntentKindID("edge.profilePhoto")
@@ -59,7 +55,6 @@ package struct ProfilePhotoKind: IntentKind {
         }
     }
 
-    /// The profile's lane.
     package func lane(for payload: ProfilePhotoPayload) -> Lane {
         .serial(.profile)
     }
@@ -205,9 +200,7 @@ package struct ProfilePhotoContext: Sendable {
     package let sender: any RequestSender
     /// The coordinator's uploads.
     package let transfers: any TransferSender
-    /// The account.
     package let account: AccountKey
-    /// The account's user.
     package let user: UserId
     /// Where the pictures wait for their upload.
     package let staging: ProfilePhotoStaging
@@ -216,7 +209,6 @@ package struct ProfilePhotoContext: Sendable {
     /// The server's `m.upload.size`, as last stored.
     package let limit: any StoredUploadLimitSource
 
-    /// A context of its parts.
     package init(
         sender: any RequestSender, transfers: any TransferSender, account: AccountKey, user: UserId, staging: ProfilePhotoStaging,
         facts: any StoredServerFactsSource, limit: any StoredUploadLimitSource
@@ -230,7 +222,6 @@ package struct ProfilePhotoContext: Sendable {
         self.limit = limit
     }
 
-    /// The account's request scope.
     var scope: RequestScope {
         .account(account)
     }
@@ -277,7 +268,6 @@ package enum ProfilePhotoResponse: Sendable, Equatable {
     case createUnrecognized
     /// The picture is at this URI.
     case uploaded(MxcUri)
-    /// The profile names it.
     case avatarSet
 }
 
@@ -295,7 +285,6 @@ package struct ProfilePhotoPayload: IntentPayload {
         self.init(photo: photo, upload: .pending)
     }
 
-    /// A payload of its parts.
     package init(photo: StagedPhoto, upload: PhotoUploadState) {
         self.photo = photo
         self.upload = upload
@@ -393,7 +382,6 @@ package enum PhotoUploadState: Sendable, Equatable, JSONCodable {
 /// (`AccountFolder`), and a picture staged after the wipe is not written, instead of bringing the directory back with
 /// the user's picture in it while the other process's journal waits on its wipe lease (backbone 3.1, CR-W13-71).
 package struct ProfilePhotoStaging: Sendable {
-    /// The folder.
     package let folder: AccountFolder
 
     /// The folder under the account's staging folder `staging`.

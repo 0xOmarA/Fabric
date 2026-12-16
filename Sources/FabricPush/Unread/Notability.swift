@@ -4,7 +4,6 @@ internal import FabricJSON
 
 /// Whether an event counts toward a room's unread state (PN 1.6.3; U4).
 package enum UnreadEffect: Sendable, Equatable {
-    /// Counts.
     case counts
     /// Does not count.
     case doesNotCount(NotCountedReason)
@@ -14,9 +13,7 @@ package enum UnreadEffect: Sendable, Equatable {
 package enum NotCountedReason: Sendable, Equatable {
     /// Sent by the user.
     case ownEvent
-    /// Sender ignored.
     case ignoredSender
-    /// Redacted.
     case redacted
     /// A type that never counts (reaction, edit, redaction, call answer/hangup/candidates/negotiate/
     /// select_answer/reject, receipt, most state events).
@@ -32,7 +29,6 @@ package enum NotCountedReason: Sendable, Equatable {
 /// summary, so a badged undecryptable DM always has a visible notification (attack R1-B13); both are
 /// classified again when it decrypts.
 package struct Notability: Sendable, Equatable {
-    /// Unread effect.
     package let unread: UnreadEffect
     /// Push decision (same evaluator, same context).
     package let push: PushDecision
@@ -81,13 +77,11 @@ package enum EventRedactionState: Sendable, Equatable {
 
 /// The senders of `m.ignored_user_list` (`ignore_users.md`).
 package struct IgnoredUsers: Sendable, Equatable {
-    /// The ignored users.
     package let users: Set<UserId>
 
     /// No one ignored.
     package static let none = IgnoredUsers(users: [])
 
-    /// The given users.
     package init(users: Set<UserId>) {
         self.users = users
     }

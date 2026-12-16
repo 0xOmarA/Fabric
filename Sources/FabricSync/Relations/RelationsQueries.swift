@@ -165,10 +165,8 @@ enum RelationDependentQuery: StoreQuery, SyncStatement, HotStatement {
 
     /// The event depended on.
     typealias Bindings = EventNid
-    /// A dependent event.
     typealias Row = EventNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .relatingTo: "SELECT relating_nid FROM event_relation WHERE target_nid = ?"
@@ -193,7 +191,6 @@ enum OutgoingRelationQuery: StoreQuery, SyncStatement, HotStatement {
     /// One item.
     typealias Row = OutgoingRelationRow
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .ofRoom:

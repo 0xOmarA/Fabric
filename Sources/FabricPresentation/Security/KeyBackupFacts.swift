@@ -5,10 +5,8 @@ package import FabricE2EE
 nonisolated package struct KeyBackupFacts: Sendable, Equatable {
     /// The stored choice.
     package let choice: KeyBackupChoice
-    /// What the backup does.
     package let activity: KeyBackupActivity
 
-    /// The facts from their parts.
     package init(choice: KeyBackupChoice, activity: KeyBackupActivity) {
         self.choice = choice
         self.activity = activity

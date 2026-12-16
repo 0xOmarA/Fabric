@@ -22,16 +22,10 @@ internal import os
 ///
 /// Registration is issued on demand outside the intent engine, as the OpenID token it spends is: repeating it only
 /// mints another token, which replaces the stored one, so a lost answer costs nothing a retry does not repair.
-///
-/// ```swift
-/// let credentials = try await session.credentials(interaction: .none, trace: trace)
-/// ```
 package actor IdentitySession: IdentityAccess {
-    /// The account.
     private let account: AccountKey
     /// The account's user, whose OpenID token registers.
     private let user: UserId
-    /// The account's request sender.
     private let sender: any RequestSender
     /// Where the session's state is read and written.
     private let storage: IdentitySessionStorage
@@ -462,7 +456,6 @@ package enum IdentityServerQuestion: Sendable, Equatable {
 
 /// What the user chose, as the store holds it.
 package enum IdentityServerAnswered: Sendable, Equatable {
-    /// This server.
     case server(IdentityServerURL)
     /// No identity server.
     case disabled

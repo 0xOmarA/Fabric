@@ -26,7 +26,6 @@ final class GuestScenario: Sendable {
     let instance: TuwunelInstance
     /// The proxy Fabric's requests go through.
     let proxy: FaultProxy
-    /// The coordinator.
     let coordinator: RequestCoordinator
     /// The homeserver as Fabric knows it: the proxy.
     let homeserver: HomeserverURL
@@ -34,13 +33,10 @@ final class GuestScenario: Sendable {
     let paths: FabricPaths
     /// The Keychain double.
     let keychain: MemoryKeychain
-    /// The custodian.
     let custodian: KeyCustodian
-    /// The registry.
     let registry: AccountRegistry
     /// The pending server logouts.
     let logouts: PendingServerLogouts
-    /// The runtime's environment.
     let environment: RuntimeEnvironment
 
     /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on and whose `/sync` long
@@ -128,7 +124,6 @@ final class GuestScenario: Sendable {
         return GuestSignIn(methods: methods, end: end)
     }
 
-    /// The password sign-in on the main actor.
     @MainActor
     private func passwordOnMain(user: String, password: String) async -> SignInState {
         let signIn = composition()
@@ -222,7 +217,6 @@ final class GuestScenario: Sendable {
             custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host), environment: environment)
     }
 
-    /// A scenario of its parts.
     private init(
         instance: TuwunelInstance, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
         keychain: MemoryKeychain, custodian: KeyCustodian, registry: AccountRegistry, logouts: PendingServerLogouts,
@@ -273,7 +267,6 @@ enum GuestLongPolls: Sendable {
     /// in flight, parked, until the test advances the clock past its timeout.
     case proxyClock
 
-    /// The proxy's clock.
     var clock: ProxyClock {
         switch self {
         case .server: .real

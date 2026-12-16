@@ -80,7 +80,6 @@ struct HostPairRestTests {
 enum MemberRestEnd: Sendable, Equatable {
     /// It returned.
     case rested
-    /// The rig refused it.
     case refused(RigFailure)
     /// It failed otherwise, as described.
     case failed(String)

@@ -72,6 +72,5 @@ package struct StatePartsWait: Sendable {
 private struct PartsLook: Sendable {
     /// Whether a stream delta of the room is being applied in state parts (`PartsCoverageStore.holds`).
     let applying: Bool
-    /// The stored stream position.
     let position: StoredStreamPosition
 }

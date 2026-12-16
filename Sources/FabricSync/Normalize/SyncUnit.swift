@@ -81,7 +81,6 @@ package enum UnitRoom: Sendable {
     /// A room whose section is structurally defective: quarantined behind a gap (DC 6.9).
     case malformed(MalformedRoom)
 
-    /// The room.
     package var room: RoomId {
         switch self {
         case .delta(let unit): unit.delta.room
@@ -118,7 +117,6 @@ package enum RoomShape: Sendable, Equatable {
 
 /// A room section that could not be read (`SyncSectionView.malformed`).
 package struct MalformedRoom: Sendable {
-    /// The room.
     package let room: RoomId
     /// The section it appeared in.
     package let group: MembershipGroup
@@ -133,7 +131,6 @@ package struct MalformedRoom: Sendable {
 /// One state part with the scope of its room's whole state block (DC 6.4 step 5a): the create event of a large
 /// join travels in the first part, so only the normaliser, which reads the whole block, can apply D24.
 package struct StatePartUnit: Sendable {
-    /// The part.
     package let part: RoomStatePart
     /// The scope of the room's whole block.
     package let scope: SnapshotScope
@@ -141,14 +138,12 @@ package struct StatePartUnit: Sendable {
 
 /// The state block of a state update, whichever semantics it has.
 extension RoomStateUpdate {
-    /// The block.
     package var block: StateBlock {
         switch self {
         case .after(let block, _), .beforeThenTimeline(let block, _): block
         }
     }
 
-    /// The scope.
     package var scope: SnapshotScope {
         switch self {
         case .after(_, let scope), .beforeThenTimeline(_, let scope): scope

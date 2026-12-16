@@ -210,7 +210,6 @@ extension NotificationActivationTests {
 
 /// The scene's stores as the resolver reads them.
 struct SceneReaders: AccountReaders {
-    /// The scene.
     let scene: AppScene
 
     /// A reader pool of `account`'s store.

@@ -24,9 +24,7 @@ import Synchronization
 /// request on the wire is a wait the clock's activity does not see, so there `settle()` also waits for every live
 /// E2EE intent to end (`VerificationServer.remote`).
 final class VerificationDevice: Sendable {
-    /// The device.
     let own: OwnDevice
-    /// Its store.
     let store: E2EEStore
     /// The registered kinds.
     let kinds: IntentKindRegistry
@@ -53,7 +51,6 @@ final class VerificationDevice: Sendable {
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
-    /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: VerificationService,
         answers: AnswerSecretRequestsJob, creator: IntentCreator, clock: ObservedHomeserverClock, time: ManualTimeSource, sender: any RequestSender,
@@ -169,13 +166,11 @@ final class VerificationDevice: Sendable {
         try await settle()
     }
 
-    /// The flow `id`.
     func flow(_ id: FlowID) async throws -> FlowSummary? {
         let reader = VerificationFlowReader(device: own)
         return try await store.read { txn throws(StoreFailure) in try reader.flow(id, in: txn) }
     }
 
-    /// The phase of flow `id`.
     func phase(_ id: FlowID) async throws -> VerificationPhase? {
         try await flow(id)?.phase
     }
@@ -282,7 +277,6 @@ final class VerificationDevice: Sendable {
 /// `e2ee.uploadSignatures` reports to and the `DeviceListAnswers` `e2ee.queryKeys` tells, so an answer the engine records
 /// releases the steps a flow holds for the peer device's keys.
 private struct KindParts {
-    /// The device.
     let own: OwnDevice
     /// The request sender every kind uses.
     let sender: any RequestSender
@@ -295,7 +289,6 @@ private struct KindParts {
     /// The store's readers, on which the to-device kind reads its recipients' trust.
     let readers: ReaderPool
 
-    /// The verification service creating intents of `registry`.
     func service(over registry: IntentKindRegistry) -> VerificationService {
         VerificationService(
             device: own, creator: IntentCreator(kinds: registry), clock: clock, room: UnavailableRoomTransport(),
@@ -322,7 +315,6 @@ private struct KindParts {
 struct PlantedKey: Sendable {
     /// Which key it is.
     let usage: PrivateKeyUsage
-    /// The key.
     let key: Ed25519PrivateKey
 }
 
@@ -332,7 +324,6 @@ private struct PlantedMaterial: Sendable {
     let usage: PrivateKeyUsage
     /// Its secret.
     let material: PrivateKeyMaterial
-    /// Its public key.
     let publicKey: [UInt8]
 }
 

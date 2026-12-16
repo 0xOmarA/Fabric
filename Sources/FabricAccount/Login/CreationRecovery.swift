@@ -42,7 +42,6 @@ package struct CreationRecovery: Sendable {
     package let live: LiveCreations
     /// The data root of the account directories.
     private let paths: FabricPaths
-    /// The connection profile of the reads.
     private let profile: ConnectionProfile
 
     /// A recovery over the app's registry and Keychain custody, under `paths`, skipping the creations in `live`.
@@ -257,12 +256,10 @@ package final class LiveCreations: Sendable {
 
 /// One row a recovery run resolved.
 package struct CreationResolution: Sendable, Equatable {
-    /// The account.
     package let account: AccountKey
     /// What became of it.
     package let outcome: CreationRecoveryOutcome
 
-    /// A resolution from its parts.
     package init(account: AccountKey, outcome: CreationRecoveryOutcome) {
         self.account = account
         self.outcome = outcome

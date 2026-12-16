@@ -71,7 +71,6 @@ package enum KeyAvailability: Sendable, Equatable {
 
 /// The custodian's slots, one per account, shared without the actor so the provider answers synchronously.
 final class SealingKeySlots: Sendable {
-    /// The slots by account.
     private let slots = Mutex<[AccountKey: AccountSealingKey]>([:])
 
     /// An empty set.

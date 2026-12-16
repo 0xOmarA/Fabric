@@ -19,7 +19,6 @@ import Testing
 /// each card's kind, words, buttons and close button, and the footer's rows.
 @MainActor
 struct HealthTierTests {
-    /// The account's wording.
     static let wording = HealthWording(server: "example.org", user: "@you:example.org")
 
     /// Facts with `session`, `delivery` (with every problem of `problems` beside the one it shows) and the network gone

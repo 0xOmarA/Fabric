@@ -300,7 +300,6 @@ struct ReadToolsCompositionTests {
 
 /// The scripted `/sync` answers of the read tools' tests: Bob's room `!room` (Alice joined) and its messages.
 enum ReadToolsSyncs {
-    /// The room.
     static let room = "!room:fabric.test"
     /// The room's `/messages` requests, which the owner's history pages send.
     static let history = RequestPattern(.get, "/_matrix/client/v3/rooms/%21room%3Afabric.test/messages")

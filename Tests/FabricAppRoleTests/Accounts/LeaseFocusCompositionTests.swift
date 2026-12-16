@@ -335,9 +335,7 @@ private final class HeldElsewhere {
 /// A foreign lease held in a scene.
 @MainActor
 private struct HeldLease {
-    /// The scene.
     let scene: AppScene
-    /// The holder.
     let holder: ForeignLeaseHolder
 }
 

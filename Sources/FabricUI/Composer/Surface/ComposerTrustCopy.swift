@@ -4,7 +4,6 @@ internal import FabricStrings
 
 /// The trust row's words for a conversation's statement, or nil where it says nothing.
 nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
-    /// The sentence.
     package let sentence: String
     /// Whether Review Devices… is offered (someone's identity changed).
     package let offersReview: Bool

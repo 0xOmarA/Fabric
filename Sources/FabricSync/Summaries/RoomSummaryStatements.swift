@@ -43,7 +43,6 @@ enum RoomSummarySQL {
 
 /// One `room_summary` row as stored, before the preview is opened.
 struct StoredSummaryRow: Sendable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The encoded display name.
     let displayName: [UInt8]
@@ -123,7 +122,6 @@ struct StoredSummaryRow: Sendable, SQLRowDecodable {
             predecessor: predecessor.map(RoomReference.interned), successor: successor.map(RoomReference.interned), health: health)
     }
 
-    /// The preview the row stores.
     private func preview<Store: SummaryReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> SummaryPreview {
         switch (previewState, previewText) {
         case (.text, .some(let bytes)):

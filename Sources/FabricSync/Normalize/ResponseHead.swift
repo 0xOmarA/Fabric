@@ -170,7 +170,6 @@ private struct HeadCollector {
     var toDevice: [ToDeviceSource] = []
     /// Global account data.
     var accountData: [Decoded<AccountDataEvent>] = []
-    /// Presence.
     var presence: [Decoded<PresenceEvent>] = []
     /// `device_lists`.
     var deviceLists: Knowledge<DeviceListChanges> = .unknown(.notReportedByServer)

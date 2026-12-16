@@ -166,12 +166,10 @@ package struct SecretEntryChange: Sendable, Hashable, JSONCodable {
 /// An entry a `SecretEntryChange` expects in a secret's `encrypted` map: the entry under `keyId` is one of `acceptable`
 /// (`nil` for no entry).
 package struct SecretEntryExpectation: Sendable, Hashable, JSONCodable {
-    /// The key ID.
     package let keyId: SecretStorageKeyId
     /// The values the entry may hold; `nil` stands for no entry.
     package let acceptable: [JSONValue?]
 
-    /// An expectation from its parts.
     package init(keyId: SecretStorageKeyId, acceptable: [JSONValue?]) {
         self.keyId = keyId
         self.acceptable = acceptable
@@ -202,7 +200,6 @@ package struct SecretEntryCopy: Sendable, Hashable, JSONCodable {
     /// The encrypted object, written as given.
     package let encrypted: JSONObject
 
-    /// A copy from its parts.
     package init(keyId: SecretStorageKeyId, encrypted: JSONObject) {
         self.keyId = keyId
         self.encrypted = encrypted
@@ -273,7 +270,6 @@ package enum DefaultKeySwitch: Sendable, Hashable, JSONCodable {
 package enum DefaultKeyName: Sendable, Hashable, JSONCodable {
     /// No default key.
     case none
-    /// This key.
     case key(SecretStorageKeyId)
 
     /// Decodes `null` or a key ID string.

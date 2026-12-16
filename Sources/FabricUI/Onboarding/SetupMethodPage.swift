@@ -12,13 +12,11 @@ internal import FabricPresentation
 nonisolated struct MethodPage {
     /// The server's methods.
     let options: SignInOptions
-    /// The server the page names.
     let server: SetupServer
     /// The failure of the last attempt.
     let notice: SignInNotice?
     /// The attempt that runs, if one does.
     let work: SignInWork?
-    /// The window's context.
     let context: SetupContext
 
     /// Whether a request the page sent is running.
@@ -26,7 +24,6 @@ nonisolated struct MethodPage {
         work != nil
     }
 
-    /// The page.
     var page: SetupPage {
         var parts: [SetupPart] = Self.browserMethods(of: options, server: server).map(SetupPart.method)
         if options.oauth?.signsInWithAnotherDevice == true {

@@ -12,7 +12,6 @@ package enum PersonPictureAccessibility {
 
 /// The identity and optional room-local photo address supplied to either UI framework.
 nonisolated package struct PersonPictureInput: Equatable, Sendable {
-    /// The person to show.
     package let user: UserId
     /// A known photo address from the same account.
     package let photo: MxcUri?

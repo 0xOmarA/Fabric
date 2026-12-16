@@ -4,17 +4,14 @@ package import FabricVoIP
 
 /// One `notify_ring` row (PN 1.9).
 struct RingRow: Sendable, Equatable, SQLRowDecodable {
-    /// The room.
     let room: RoomNid
     /// The opaque call ID, byte-exact.
     let callId: String
-    /// The invite event.
     let invite: EventNid
     /// The invite's declared lifetime.
     let lifetimeMilliseconds: Int64
     /// When the ring ends on the homeserver's clock, when that clock was known.
     let end: RingEnd
-    /// The ring's state.
     let state: RingState
     /// How it ended, for ended rings.
     let outcome: RingOutcome?
@@ -45,7 +42,6 @@ struct RingRow: Sendable, Equatable, SQLRowDecodable {
         }
     }
 
-    /// A row from its parts.
     init(room: RoomNid, callId: String, invite: EventNid, lifetimeMilliseconds: Int64, end: RingEnd, state: RingState, outcome: RingOutcome?) {
         self.room = room
         self.callId = callId
@@ -115,13 +111,11 @@ private let ringWrite: some HotStatement<
 
 /// One `notify_alert` row (PN 1.7.3).
 struct AlertRow: Sendable, Equatable, SQLRowDecodable {
-    /// The key.
     let key: AlertKey
     /// The room, for kinds that name one.
     let room: RoomNid?
     /// The current generation.
     let generation: Int64
-    /// Its state.
     let state: AlertState
     /// When this generation was presented, on the homeserver's clock.
     let shownAt: ServerInstant
@@ -156,7 +150,6 @@ struct AlertRow: Sendable, Equatable, SQLRowDecodable {
         }
     }
 
-    /// A row from its parts.
     init(key: AlertKey, room: RoomNid?, generation: Int64, state: AlertState, shownAt: ServerInstant, expiresAt: ServerInstant?) {
         self.key = key
         self.room = room
@@ -215,12 +208,9 @@ enum RingAlertStore {
 /// it: the in-app ring at launch presents exactly the invites the system ring still rings for (spec `voip_events.md`
 /// "Call Event Liveness": a still-valid invite found on startup is signalled once a sync completed).
 package struct OpenRing: Sendable, Equatable {
-    /// The call.
     package let call: CallKey
-    /// Its invite event.
     package let invite: EventNid
 
-    /// A ring from its parts.
     package init(call: CallKey, invite: EventNid) {
         self.call = call
         self.invite = invite

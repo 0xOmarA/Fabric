@@ -157,7 +157,6 @@ package enum IdentityPins {
 package enum PinState: Int64, PersistedCode, CaseIterable, Sendable {
     /// Pinned on first sight.
     case pinned = 1
-    /// Verified by this account.
     case verified = 2
     /// The pinned key changed and the change is not acknowledged.
     case changedUnacknowledged = 3
@@ -174,7 +173,6 @@ package struct StoredPin: Sendable, Equatable, SQLRowDecodable {
     /// The key that was trusted before a change; present exactly in the two changed states.
     package let previousKey: [UInt8]?
 
-    /// A pin from its parts.
     package init(masterKey: [UInt8], state: PinState, previousKey: [UInt8]?) {
         self.masterKey = masterKey
         self.state = state

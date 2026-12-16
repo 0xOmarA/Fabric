@@ -33,10 +33,8 @@ package struct RefreshRoomStateKind: IndependentIntentKind, ReplayableIntentKind
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
 
-    /// The snapshot steps.
     private let steps: StateSnapshotSteps
 
-    /// A refresh kind over `steps`.
     package init(steps: StateSnapshotSteps) {
         self.steps = steps
     }
@@ -133,12 +131,10 @@ package struct RefreshRoomStateKind: IndependentIntentKind, ReplayableIntentKind
 package struct RefreshRoomStatePayload: IntentPayload {
     /// The intent's own ID, which names its spill file.
     package let intent: IntentID
-    /// The room.
     package let room: RoomId
     /// Where the refresh stands.
     package let progress: RefreshProgress
 
-    /// A payload from its parts.
     package init(intent: IntentID, room: RoomId, progress: RefreshProgress) {
         self.intent = intent
         self.room = room

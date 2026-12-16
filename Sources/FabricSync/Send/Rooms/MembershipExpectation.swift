@@ -23,7 +23,6 @@ internal import FabricStore
 struct MembershipExpectation {
     /// Whose member event.
     let user: UserId
-    /// The membership it states.
     let membership: ExpectedMembership
     /// The memberships the target can hold when the server accepts the change as this change (the auth rules of
     /// `m.room.member`, read for what the action means: an unban starts from `ban`).

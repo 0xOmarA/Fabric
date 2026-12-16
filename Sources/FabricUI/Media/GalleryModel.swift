@@ -23,7 +23,6 @@ package struct GalleryContext {
     /// The formatter of times and days.
     package let formatter: TimeFormatter
 
-    /// A context from its parts.
     package init(
         own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, eviction: any MediaEvicting, formatter: TimeFormatter
@@ -59,9 +58,7 @@ package final class GalleryModel {
     /// asks for a full window per request.
     package static let pageTarget = 400
 
-    /// The room.
     package let room: RoomId
-    /// The live query.
     private let query: LiveQuery<GalleryDefinition>
     /// Where history is asked for.
     private let pagination: any PaginationRequesting
@@ -69,7 +66,6 @@ package final class GalleryModel {
     private let eviction: any MediaEvicting
     /// The pagination and eviction tasks.
     private let tasks = ModelTasks()
-    /// What the gallery shows.
     private var storedContent = GalleryContent.loading
     /// Files & links reads a superset once. A filter only changes the projection of that same version.
     private var localFilter: GalleryFilter = .all
@@ -136,7 +132,6 @@ package final class GalleryModel {
         continueHistory()
     }
 
-    /// What the gallery shows.
     package var content: GalleryContent {
         guard localFilter != .all else { return storedContent }
         switch storedContent {
@@ -301,7 +296,6 @@ package final class GalleryModel {
     }
 }
 
-/// What a gallery shows.
 package enum GalleryContent {
     /// The first read has not finished.
     case loading

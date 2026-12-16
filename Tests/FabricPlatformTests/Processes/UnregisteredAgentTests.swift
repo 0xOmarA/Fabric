@@ -63,11 +63,8 @@ struct RegistrarParts {
     /// This copy's stamp.
     static let own = RegistrationStamp(build: build, path: BundlePath(stored: "/Applications/Fabric.app"))
 
-    /// The registry.
     let registry: AccountRegistry
-    /// The device preferences.
     let preferences: DevicePreferences
-    /// The agent's status store.
     let agentStatus: AgentStatusStore
 
     /// The parts, opened on a new scratch root.

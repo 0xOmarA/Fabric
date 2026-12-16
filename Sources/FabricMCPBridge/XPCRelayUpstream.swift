@@ -163,9 +163,7 @@ enum PingOutcome: Sendable {
 private actor BodyDecoder {
     /// The answers.
     private var bodies: AsyncStream<Data>.Iterator
-    /// The cutter.
     private var cutter = FrameBodies()
-    /// Frames ready.
     private var ready: [AgentFrame] = []
 
     /// A decoder over the answers.

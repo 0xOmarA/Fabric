@@ -171,13 +171,11 @@ private final class WashedPane: NSView {
 /// One row of a sample pane: its item and what the row is given beside it.
 @MainActor
 struct SidebarSample {
-    /// The item.
     let item: RoomListItem
     /// The standard row's time.
     var time = ""
     /// The person's presence on a one-to-one row.
     var presence: PresenceSource?
-    /// Whether the row is selected.
     var selected = false
     /// Whether the pointer is over the row.
     var hovered = false
@@ -238,7 +236,6 @@ enum SidebarSamples {
         ]
     }
 
-    /// A room.
     static func item(
         _ name: String, badge: RoomBadge = .none, alerts: RowAlerts = .shown, access: RoomAccessGlyph = .closed, send: SendQueueState = .empty,
         health: SummaryHealth = .healthy

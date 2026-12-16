@@ -326,7 +326,6 @@ private enum RelationOutputsWipe: SyncStatement, CaseIterable {
     /// None.
     typealias Bindings = NoBindings
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .relations: "DELETE FROM event_relation"

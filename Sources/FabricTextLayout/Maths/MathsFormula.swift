@@ -55,7 +55,6 @@ enum MathsMode: Hashable {
 
 /// A typeset formula: the box the builder reserves in the text and the items `PlacedFormula` draws.
 struct TypesetFormula {
-    /// The formula's box.
     let box: MathsBox
     /// The colour of the text around it, which its glyphs carry and its rules and strokes are filled with.
     let color: TextColor
@@ -120,7 +119,6 @@ struct PlacedFormula {
         PlacedFormula(drawables: drawables, origin: LayoutPoint(x: origin.x, y: origin.y - distance), ink: ink)
     }
 
-    /// A formula of these parts.
     private init(drawables: [MathsDrawable], origin: LayoutPoint, ink: MathsInk) {
         self.drawables = drawables
         self.origin = origin

@@ -135,7 +135,6 @@ extension VerificationMachine {
 
 /// The keys a shown QR code carries for its mode.
 private struct ShownKeys {
-    /// The mode.
     let mode: QRVerificationMode
     /// The displaying side's own key.
     let first: Ed25519PublicKey

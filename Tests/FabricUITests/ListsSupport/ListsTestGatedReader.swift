@@ -74,7 +74,6 @@ final class GatedReader: SnapshotReading {
     }
 }
 
-/// A gate's state.
 private struct GateState {
     /// Whether reads wait.
     var closed = false
@@ -154,7 +153,6 @@ final class RulesGate: SnapshotReading {
     }
 }
 
-/// A rules gate's state.
 private struct RulesGateState {
     /// Whether the gate let its reads go.
     var released = false

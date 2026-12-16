@@ -176,7 +176,6 @@ private final class ThreadResourceTable {
     var fonts: [FontKey: CTFont] = [:]
     /// Attribute dictionaries created on this thread.
     private(set) var attributes: [AttributeKey: NSDictionary] = [:]
-    /// Paragraph styles created on this thread.
     private(set) var paragraphStyles: [ParagraphStyleKey: CTParagraphStyle] = [:]
 
     /// The calling thread's table, created on its first layout.
@@ -215,11 +214,9 @@ private struct AttributeKey: Hashable {
     let appearance: Appearance
 }
 
-/// What a paragraph style is made from.
 private struct ParagraphStyleKey: Hashable {
     /// The base writing direction.
     let direction: TextDirection
-    /// Tab stops.
     let tabStops: [TextTab]
     /// The interval of the tabs after them.
     let tabInterval: Double

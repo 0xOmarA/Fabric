@@ -14,7 +14,6 @@ nonisolated package struct PeerPresence: Sendable, Equatable {
     /// `presence`, when reported.
     package let state: PresenceState?
 
-    /// A presence of `state`.
     package init(state: PresenceState?) {
         self.state = state
     }
@@ -36,7 +35,6 @@ final class PeerPresenceWatch {
 
     /// The person.
     let peer: UserId
-    /// Their account.
     let account: AccountKey
     /// The listener and the reads, counted in the account feed's census, so a scene at rest has heard every report.
     private let tasks: ModelTasks

@@ -12,7 +12,6 @@ import Synchronization
 protocol RuleServer: Sendable {
     /// A new full user with a first device.
     func user(_ prefix: String) async throws -> RuleAccount
-    /// A new guest.
     func guest() async throws -> RuleAccount
     /// A second device of `account`'s user: a password login.
     func login(_ account: RuleAccount) async throws -> RuleAccount
@@ -73,9 +72,7 @@ extension RuleServer {
 
 /// An account of a rule server.
 struct RuleAccount: Sendable, Equatable {
-    /// The user ID.
     let userId: String
-    /// The device ID.
     let deviceId: String
     /// The access token.
     let token: String
@@ -85,7 +82,6 @@ struct RuleAccount: Sendable, Equatable {
 
 /// An answer: its status and its body as JSON (`null` when it has none).
 struct RuleAnswer: Sendable, Equatable {
-    /// The status.
     let status: Int
     /// The body.
     let json: JSONValue
@@ -104,9 +100,7 @@ struct RuleAnswer: Sendable, Equatable {
 /// The in-process server model behind a rule server: requests go through `MemoryHomeserver.exchange` with the
 /// account's bearer token, as FabricNet's requests over `MemoryTransport` do.
 final class ModelRuleServer: RuleServer {
-    /// The server.
     let server: MemoryHomeserver
-    /// Its model.
     let model: ServerModel
     /// The model's accounts by token.
     private let accounts = AccountBook()
@@ -212,7 +206,6 @@ private final class AccountBook: Sendable {
     }
 }
 
-/// What an `AccountBook` holds.
 private struct AccountBookState {
     /// Accounts by token.
     var accounts: [String: ModelAccount] = [:]
@@ -222,7 +215,6 @@ private struct AccountBookState {
 
 /// A tuwunel tenant behind a rule server: raw HTTP requests to the shared server of the configuration.
 struct TuwunelRuleServer: RuleServer {
-    /// The tenant.
     let tenant: TestTenant
 
     /// A tenant on the shared server with guests allowed (and its operator) when `guests`, else the standard one.
@@ -299,7 +291,6 @@ struct TuwunelRuleServer: RuleServer {
 
     func endHeldRequests() {}
 
-    /// The harness's method for a client-API method.
     static func harnessMethod(_ method: FabricAPI.HTTPMethod) -> FabricTestHarness.HTTPMethod {
         switch method {
         case .get: .get
@@ -319,7 +310,6 @@ struct TuwunelRuleServer: RuleServer {
 
 /// An `InProcessPeer`'s requests carried to a tuwunel tenant in plain HTTP, as `account`.
 struct TenantConnection: PeerConnection {
-    /// The tenant.
     let tenant: TestTenant
     /// The peer's account.
     let account: RuleAccount

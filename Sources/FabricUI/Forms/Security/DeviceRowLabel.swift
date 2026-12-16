@@ -9,13 +9,10 @@ internal import FabricTextLayout
 /// One row of the devices list (DESIGN.md 3.14.13): the device's glyph, its name, "This Mac" or when it was last seen,
 /// and whether its owner cross-signed it.
 nonisolated package struct DeviceRowContent: Sendable, Equatable, Identifiable {
-    /// The device's ID.
     package let id: String
-    /// The name the row shows.
     package let name: String
     /// The line under the name: "This Mac", when it was last seen, or its ID, with the note of an old session of this Mac.
     package private(set) var detail: String
-    /// The device's glyph.
     package let glyph: DeviceGlyph
     /// Whether the seal shows: the account's owner cross-signed this device.
     package let isVerified: Bool
@@ -80,14 +77,12 @@ nonisolated package enum DeviceRowCopy {
 
 /// The visible tile, name, detail and verification seal used by the Devices tab (DESIGN.md 3.14.13).
 struct DeviceRowLabel: View {
-    /// The row.
     let row: DeviceRowContent
     /// Whether it is the persistent current choice.
     let selected: Bool
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The label of `row`.
     init(_ row: DeviceRowContent, selected: Bool = false) {
         self.row = row
         self.selected = selected

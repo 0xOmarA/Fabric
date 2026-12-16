@@ -298,12 +298,9 @@ private enum RoomItem {
 
 /// The events and bytes a room adds to a unit.
 private struct RoomSize {
-    /// Events.
     let events: Int
-    /// Bytes.
     let bytes: Int
 
-    /// A size from its parts.
     init(events: Int, bytes: Int) {
         self.events = events
         self.bytes = bytes
@@ -319,7 +316,6 @@ private struct RoomSize {
 
 /// The identity of a room being split, for the malformed fallback.
 private struct SplitRoom {
-    /// The room.
     let room: RoomId
     /// Its winning section.
     let group: MembershipGroup

@@ -72,11 +72,8 @@ struct JoinLaunch: Sendable {
     /// The join (`POST /_matrix/client/v3/join/{roomIdOrAlias}`).
     static let joinRequest = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/join/")
 
-    /// The homeserver.
     let server: MemoryHomeserver
-    /// The runtime unit.
     let unit: RuntimeUnit
-    /// The account.
     let account: RegisteredAccount
     /// The process runtime and the account's runtime.
     let launch: PolicyLaunch
@@ -178,12 +175,8 @@ struct JoinLaunch: Sendable {
 
 /// What the store holds for alice's and carol's bundles after the join.
 struct JoinBundleOutcome: Sendable, Equatable {
-    /// Alice's recorded join.
     let aliceJoin: RecordedJoin
-    /// Carol's recorded join.
     let carolJoin: RecordedJoin
-    /// Alice's bundle's state.
     let alice: BundleState?
-    /// Carol's bundle's state.
     let carol: BundleState?
 }

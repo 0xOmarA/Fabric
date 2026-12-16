@@ -7,7 +7,6 @@ package struct JSONObject: Sendable, Hashable {
     /// The members in order.
     package private(set) var members: [Member]
 
-    /// An object with these members.
     package init(members: [Member] = []) {
         self.members = members
     }
@@ -36,12 +35,10 @@ package struct JSONObject: Sendable, Hashable {
 
     /// One member.
     package struct Member: Sendable, Hashable {
-        /// The key.
         package let key: JSONKey
         /// The value.
         package let value: JSONValue
 
-        /// A member.
         package init(key: JSONKey, value: JSONValue) {
             self.key = key
             self.value = value

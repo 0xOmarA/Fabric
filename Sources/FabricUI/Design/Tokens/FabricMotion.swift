@@ -64,11 +64,8 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
 nonisolated package enum AnimatedProperty: String, Sendable, Hashable, CaseIterable {
     /// Opacity, the one property Reduce Motion keeps.
     case opacity
-    /// Position.
     case position
-    /// Scale.
     case scale = "transform.scale"
-    /// Bounds.
     case bounds
 
     /// Whether animating the property moves, scales or resizes something, which Reduce Motion replaces with a fade.

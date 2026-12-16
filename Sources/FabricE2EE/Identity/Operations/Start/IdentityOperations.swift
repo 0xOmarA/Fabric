@@ -250,7 +250,6 @@ package enum AuthenticationReply: Sendable, Equatable {
 package enum IdentityOperationStatus: Sendable, Equatable {
     /// No journal row: never started, cancelled, or dismissed.
     case unknown
-    /// Running at this journal step.
     case running(JournalStepNumber)
     /// Undoing its secret-storage entries (compensation step k).
     case compensating(Int64)

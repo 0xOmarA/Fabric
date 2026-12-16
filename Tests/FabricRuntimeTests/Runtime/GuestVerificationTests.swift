@@ -86,9 +86,7 @@ struct GuestVerificationTests {
 
 /// Which side of the pair starts a flow.
 enum GuestVerificationSide: Sendable, CustomTestStringConvertible {
-    /// The guest.
     case guest
-    /// The member.
     case member
 
     /// The case's name in the test report.
@@ -112,17 +110,14 @@ struct GuestSasEnd: Sendable, Equatable {
 /// A guest and a member, each owned by its own process runtime on one server and clock, both joined to Hosty's
 /// encrypted group room and holding each other's device keys.
 struct GuestVerificationPair: Sendable {
-    /// The guest's world.
     let world: GuestWorld
     /// The guest's runtime.
     let guestLaunch: GuestLaunch
     /// The member's process environment.
     let memberUnit: RuntimeUnit
-    /// The member's runtime.
     let memberRuntime: ProcessRuntime
     /// Its run.
     let memberRunning: Task<Void, Never>
-    /// The member's account.
     let memberKey: AccountKey
     /// The member as the model registered it.
     let member: ModelAccount

@@ -35,7 +35,6 @@ nonisolated package struct DockMenuFacts: Sendable, Equatable {
 
 /// One signed-in account as the Dock reads it.
 nonisolated package struct DockAccount: Sendable, Equatable {
-    /// The account.
     package let key: AccountKey
     /// Its display name, or its user ID while it has none.
     package let name: String
@@ -44,7 +43,6 @@ nonisolated package struct DockAccount: Sendable, Equatable {
     /// Its conversations holding a message that was not delivered, newest first (none unless readable).
     package let undelivered: [DockConversation]
 
-    /// An account from its parts.
     package init(key: AccountKey, name: String, standing: DockAccountStanding = .readable, undelivered: [DockConversation] = []) {
         self.key = key
         self.name = name
@@ -65,16 +63,13 @@ nonisolated package enum DockAccountStanding: Sendable, Equatable {
 
 /// One conversation a Dock section lists.
 nonisolated package struct DockConversation: Sendable, Equatable {
-    /// Its account.
     package let account: AccountKey
-    /// The room.
     package let room: RoomId
     /// Its name as the list shows it.
     package let name: String
     /// The store's commit number, replaced with the order of observation before merging accounts.
     package let recency: Int64
 
-    /// A conversation from its parts.
     package init(account: AccountKey, room: RoomId, name: String, recency: Int64) {
         self.account = account
         self.room = room
@@ -154,7 +149,6 @@ nonisolated package struct DockFailureOrder: Sendable {
 
 /// One account's conversation in `DockFailureOrder`.
 nonisolated private struct DockFailureKey: Sendable, Hashable {
-    /// The account.
     let account: AccountKey
     /// The conversation.
     let room: RoomId

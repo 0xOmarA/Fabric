@@ -25,6 +25,5 @@ struct FixtureGatedToolTests {
 
 /// What the generic tests need to call `fixture_gated` (agent access 17.4): the `action` case, a read with no effect.
 extension FixtureGatedToolTests: ToolCaseProvider {
-    /// The action case.
     static let toolCase = ToolCase("fixture_gated", arguments: ["gate": .literal("action")])
 }

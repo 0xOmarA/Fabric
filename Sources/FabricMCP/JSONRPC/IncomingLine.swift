@@ -115,9 +115,7 @@ package enum IncomingLine: Sendable {
 
 /// A request as received.
 package struct IncomingRequest: Sendable {
-    /// Its id.
     package let id: RPCID
-    /// Its method.
     package let method: MCPMethod
     /// Its `params` object, when present.
     package let params: JSONView?
@@ -130,7 +128,6 @@ package struct IncomingRequest: Sendable {
 
 /// A notification as received.
 package struct IncomingNotification: Sendable {
-    /// Its method.
     package let method: MCPNotificationMethod
     /// Its `params` object, when present.
     package let params: JSONView?
@@ -146,7 +143,6 @@ package struct IncomingResponse: Sendable {
 
 /// What a client's response carried.
 package enum ResponseOutcome: Sendable {
-    /// A result object.
     case result(JSONView)
     /// An error object (its contents are not used).
     case error
@@ -194,7 +190,6 @@ package enum ParseFailureCase: Sendable, Equatable {
     case invalidEscape(offset: Int)
     /// Bytes after the value.
     case trailingContent(offset: Int)
-    /// Too large to parse.
     case tooLarge
     /// A byte sequence that is not well-formed UTF-8 starts here.
     case notUTF8(offset: Int)

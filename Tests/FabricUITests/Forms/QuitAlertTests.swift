@@ -11,7 +11,6 @@ import FabricTestScratchTesting
 /// or one row per reason; never the system's alert.
 @MainActor
 struct QuitAlertTests {
-    /// A concern of `name` with `problem`.
     static func concern(_ number: Int, _ name: String, _ problem: DeliveryProblem) throws -> QuitConcern {
         QuitConcern(account: try AccountKey(String(repeating: String(number), count: 32)), name: name, state: .onlyWhileOpen(problem))
     }

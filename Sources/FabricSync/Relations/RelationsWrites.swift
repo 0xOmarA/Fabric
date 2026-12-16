@@ -19,7 +19,6 @@ enum RelationsWrite {
             effect: .changes([.relations: scopes]))
     }
 
-    /// Deletes the relation row of `relating`.
     static func deleteRow(of relating: EventNid, marking scopes: Set<DirtyScope>, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -232,7 +231,6 @@ private enum RelationDeleteWrite: SyncStatement, HotStatement {
     /// The key.
     typealias Bindings = EventNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .relation: "DELETE FROM event_relation WHERE relating_nid = ?"
@@ -257,10 +255,8 @@ private enum RoomClearWrite: SyncStatement, CaseIterable {
     /// Summaries of the room's threads.
     case summaries
 
-    /// The room.
     typealias Bindings = RoomNid
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .relations:

@@ -22,7 +22,6 @@ enum FixtureCommand: CommandTool {
         /// How the run ends when it should not succeed.
         let failWith: FixtureStepEnding?
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:label:holdSteps:failWith:), .account(\.account),
             Field("label", \.label, doc: "A snake_case label the outcome repeats; `fixture` by default."),
@@ -34,12 +33,10 @@ enum FixtureCommand: CommandTool {
 
     /// The run's label and the steps it held.
     struct Outcome: ToolOutput, Hashable {
-        /// The label.
         let label: OperationCode
         /// The steps held.
         let steps: Int64
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(label:steps:), Field("label", \.label, doc: "The run's label."), Field("steps", \.steps, doc: "How many steps the run held."))
     }
@@ -49,12 +46,10 @@ enum FixtureCommand: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "fixture_command"
-    /// The title.
     static let title: StaticString = "Fixture Command"
     /// What the model reads.
     static let description: ToolDescription =
         "Test fixture: starts a durable fixture run that holds a number of steps and ends; check it later with get_operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// The run acts in `converse`.
     static let actionClass = ActionClass.converse

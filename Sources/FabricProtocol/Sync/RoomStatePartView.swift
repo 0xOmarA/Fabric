@@ -17,7 +17,6 @@ package import FabricJSON
 /// }
 /// ```
 package struct RoomStatePartView: Sendable, Equatable {
-    /// The room.
     package let room: RoomId
     /// The membership section the room appeared in.
     package let membership: MembershipGroup
@@ -25,7 +24,6 @@ package struct RoomStatePartView: Sendable, Equatable {
     package let array: StateArrayKind
     /// The part's position in its array, from 0.
     package let index: Int
-    /// The part's events.
     package let events: StatePartEvents
 
     /// Decodes one part of `array` of `member`.

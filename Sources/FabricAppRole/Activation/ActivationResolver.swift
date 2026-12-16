@@ -14,7 +14,6 @@ nonisolated package protocol ActivationResolving: Sendable {
 
 /// What an activation URL resolved to.
 nonisolated package enum ResolvedActivation: Sendable, Equatable {
-    /// A destination of the window.
     case destination(Destination)
     /// Nothing this build can open from the store: the window comes forward as it was.
     case lastState
@@ -48,12 +47,10 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
         lookups = StoreDestinationResolver(readers: readers)
     }
 
-    /// A resolver over `lookups`.
     package init(lookups: any DestinationResolving) {
         self.lookups = lookups
     }
 
-    /// The destination of `url`.
     package func destination(of url: ActivationURL) async -> ResolvedActivation {
         switch url.destination {
         case .healthFix:

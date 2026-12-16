@@ -21,7 +21,6 @@ package import FabricProtocol
 /// keep(prepared.madeKey)                            // once it succeeded: the new default key
 /// ```
 package struct PreparedIdentityOperation: Sendable, CustomReflectable {
-    /// The operation.
     package let kind: IdentityOperationKind
     /// Its sealed-to-be material.
     let material: OperationMaterial
@@ -169,7 +168,6 @@ package enum NewRecoverySecret: Sendable {
 
 /// A new key with its description choice and the recovery key to show, when random.
 private struct MadeKey {
-    /// The key.
     let key: SecretStorageKey
     /// What its description records.
     let choice: RecoveryKeyChoice

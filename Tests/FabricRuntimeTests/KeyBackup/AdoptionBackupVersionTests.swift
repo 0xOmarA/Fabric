@@ -66,11 +66,9 @@ struct AdoptionBackupVersionTests {
 struct UnlockScene {
     /// The store.
     let unit: KeyBackupUnit
-    /// The operation's payload at its unlock check.
     let payload: IdentityOperationPayload
     /// The secret documents the unlock read, in `SecretName.held` order.
     let documents: [CheckResult]
-    /// The own keys the unlock read.
     let ownKeys: DeviceKeysQueryResult
     /// The backup key in secret storage.
     let backupKey: BackupPrivateKey
@@ -154,7 +152,6 @@ struct UnlockScene {
 struct UnlockOutcome: Sendable {
     /// Whether the operation moved on to its next phase.
     let advanced: Bool
-    /// The backup state.
     let state: BackupState
     /// The held backup key's source.
     let heldBackupKey: KeySource?

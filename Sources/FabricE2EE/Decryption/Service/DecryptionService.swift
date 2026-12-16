@@ -22,7 +22,6 @@ internal import os
 /// try decryption.eventRedacted(nid, room: room, event: eventId, in: &txn)                 // DC's redaction step
 /// ```
 package struct DecryptionService: Sendable {
-    /// This device.
     let device: OwnDevice
     /// What other subsystems answer.
     let sources: DecryptionSources
@@ -194,9 +193,7 @@ package struct DeliverySummary: Sendable, Equatable {
 
 /// A session ID in both forms: the event's text and FabricCrypto's key-derived ID the session store reads by.
 struct CryptoSessionID {
-    /// The text form.
     let text: FabricCore.MegolmSessionId
-    /// The crypto form.
     let crypto: FabricCrypto.MegolmSessionId
 
     /// The crypto ID of `text`; a text that is not an Ed25519 key names no session Fabric can hold.

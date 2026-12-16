@@ -105,15 +105,12 @@ package enum UndecryptableLookup: Sendable, Equatable {
 
 /// An undecryptable row to write.
 struct NewUndecryptable: Sendable {
-    /// The event.
     let event: EventNid
     /// Its container room.
     let room: RoomNid
     /// The session it names; absent only when it names none.
     let session: FabricCore.MegolmSessionId?
-    /// The sender.
     let sender: UserNid
-    /// The reason.
     let reason: UndecryptableReason
     /// The re-decryption priority.
     let priority: RedecryptPriority
@@ -121,7 +118,6 @@ struct NewUndecryptable: Sendable {
 
 /// One waiting event of a session.
 struct WaitingEvent: SQLRowDecodable, Sendable, Hashable {
-    /// The event.
     let event: EventNid
     /// Its container room.
     let room: RoomNid

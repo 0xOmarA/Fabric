@@ -39,7 +39,6 @@ internal import os
 /// }
 /// ```
 package final class AccountRestrictionWatch: Sendable {
-    /// The account.
     package let account: AccountKey
     /// The restriction last learned and the request count.
     private let state: Mutex<WatchState>
@@ -179,7 +178,6 @@ package struct RequestOrder: Sendable, Hashable, Comparable {
     /// How many requests began before this one.
     private let count: UInt64
 
-    /// The first request's order.
     static let first = RequestOrder(count: 0)
 
     /// The order of the next request; it wraps only after 2^64 requests, which no process reaches.
@@ -283,7 +281,6 @@ package enum AccountRestrictionSignal: Sendable, Hashable {
 
 /// How the watch names a restriction in the log.
 extension AccountRestriction {
-    /// The restriction's name in the log.
     fileprivate var logName: String {
         switch self {
         case .locked: "locked"

@@ -12,9 +12,7 @@ internal import os
 /// when it closes, after pausing the player, so decrypted bytes do not outlive the viewing. The player view uses
 /// the system's inline controls, which are accessible and need no labels of Fabric's own.
 package final class AVMediaViewerController: NSWindowController, NSWindowDelegate {
-    /// The player.
     package let player: AVPlayer
-    /// The player view.
     package let playerView: AVPlayerView
     /// The file being played.
     private let file: OpenedFile
@@ -65,7 +63,6 @@ package final class AVMediaViewerController: NSWindowController, NSWindowDelegat
 /// paused, the refusal is counted (`refusedPlays`) and a fault logged, so no test reaches the speakers whatever
 /// presentation it was given. There is no default presentation: each owner says where its windows go.
 package final class AVMediaViewers {
-    /// The windows that are open.
     private var open: [ObjectIdentifier: AVMediaViewerController] = [:]
     /// Whether the windows reach the screen: off screen a viewer's window is made and kept, never ordered front, and its
     /// player does not play.

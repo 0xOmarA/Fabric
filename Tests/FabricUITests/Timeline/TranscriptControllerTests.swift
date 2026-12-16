@@ -211,7 +211,6 @@ final class SteppedDay: TranscriptDayReading, Observable {
         }
     }
 
-    /// The day.
     func today() -> TranscriptToday {
         current
     }
@@ -219,9 +218,7 @@ final class SteppedDay: TranscriptDayReading, Observable {
 
 /// An outgoing repository stand-in holding one queued text message in its room.
 struct ListsOneEcho: EchoSource {
-    /// The room.
     let room: RoomId
-    /// The message's transaction.
     let transaction = try! TransactionId("lists-echo")
 
     /// The message, in its room only.
@@ -236,10 +233,8 @@ struct ListsOneEcho: EchoSource {
 
 /// An echo clock that always reads one instant.
 struct ListsFixedClock: EchoClock {
-    /// The instant.
     let instant: ServerInstant
 
-    /// The instant.
     nonisolated func now() -> ServerInstant {
         instant
     }

@@ -69,9 +69,7 @@ nonisolated package struct ComposerPollDraft: Sendable, Equatable {
 /// the poll, then the choice fields, 32 pt fill rows 6 pt apart, each after the second with a trailing
 /// `xmark.circle.fill` remove button while it holds a choice. The question stays above the scrollable answers.
 package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate {
-    /// The header's height.
     static let headerHeight = ComposerPollChoiceList.headerHeight
-    /// A choice field's height.
     static let fieldHeight = ComposerPollChoiceList.fieldHeight
     /// Between two choice fields.
     static let fieldGap = ComposerPollChoiceList.fieldGap
@@ -90,7 +88,6 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     package private(set) var fields: [NSTextField] = []
     /// The remove buttons, by field.
     package private(set) var removeButtons: [IconButton] = []
-    /// The draft shown.
     package private(set) var draft = ComposerPollDraft()
     /// Tracks the native field editor before any text has been changed.
     private var focusObservation: NSKeyValueObservation?

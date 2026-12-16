@@ -13,7 +13,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AttentionThroughTimelineTests {
-    /// The room.
     static let room = try! RoomId("!attention:example.org")
 
     /// A message from Alice at `second` seconds past the fixture's base time.

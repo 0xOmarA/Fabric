@@ -18,16 +18,9 @@ internal import os
 /// carry out what the user submits as commands of the shown account, recorded in its inbox through whichever process
 /// owns it (backbone 3.4), and follow them through the account's change feed. Nothing here reaches the network except
 /// the directory search, an idempotent read through the request coordinator.
-///
-/// ```swift
-/// let model = CreateRoomModel(creator: RoomFormBackends(surface: surface, sender: sender).creator, time: time)
-/// ```
 nonisolated package struct RoomFormBackends: Sendable {
-    /// The account's user.
     private let user: UserId
-    /// The account's commands.
     private let commands: any CommandSubmitter
-    /// The account's reader pool.
     private let readers: ReaderPool
     /// The account's UI feed, which the relay keeps moving whoever owns the store.
     private let feed: ChangeFeed
@@ -202,7 +195,6 @@ nonisolated package struct RoomFormBackends: Sendable {
 
 /// What reading a room's settings found.
 nonisolated package enum RoomSettingsReading: Sendable, Equatable {
-    /// The settings.
     case settings(RoomSettings)
     /// The room's state is not in the store, or the store cannot be read now.
     case unavailable
@@ -219,7 +211,6 @@ nonisolated package enum RoomSettingsReading: Sendable, Equatable {
 nonisolated private struct CommandRoomCreator: RoomCreating {
     /// The account's user, whose server leads every `via`.
     let user: UserId
-    /// The account's commands.
     let commands: any CommandSubmitter
     /// The account's reader pool, where the server facts and the space's rules are read.
     let readers: ReaderPool
@@ -388,11 +379,8 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
     /// How long a join is followed before it is reported queued.
     static let outcomeWait = Duration.seconds(10)
 
-    /// The directory reader.
     let directory: DirectoryReader
-    /// The account's commands.
     let commands: any CommandSubmitter
-    /// The account's token access.
     let access: TokenAccess
     /// The account's homeserver, whose directory a guest lists when the query names no server.
     let server: ServerName
@@ -550,7 +538,6 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
 nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     /// The account's user, whose power the capabilities read.
     let user: UserId
-    /// The account's commands.
     let commands: any CommandSubmitter
     /// The account's reader pool, where the room's rules are read.
     let readers: ReaderPool

@@ -51,7 +51,6 @@ final class JobCommitProbe: Projection {
 
 /// One recorded job transaction.
 private struct JobBeginning: Sendable {
-    /// The job.
     let job: JobName
     /// The transaction's `now`.
     let now: ContinuousClock.Instant

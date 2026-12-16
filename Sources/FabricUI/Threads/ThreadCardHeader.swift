@@ -17,9 +17,7 @@ package import FabricPresentation
 package final class ThreadCardHeader: ThreadPanelHeader {
     /// The header's height: the title row alone, as Slack's pane header has no rule under it.
     package static let height = ThreadHeaderTokens.height
-    /// The title row's height.
     package static let titleRow = ThreadHeaderTokens.height
-    /// A button's side.
     package static let buttonSide = IconButtonShape.header.side
 
     /// Where the close button goes.

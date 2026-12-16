@@ -33,7 +33,6 @@ package enum StoreFailureName: Sendable, Hashable {
     /// A name this build does not know, written by a newer build; the stored text is kept as it was.
     case unknown(UnknownFailureName)
 
-    /// The name of `failure`'s case.
     package init(_ failure: StoreFailure) {
         self =
             switch failure {

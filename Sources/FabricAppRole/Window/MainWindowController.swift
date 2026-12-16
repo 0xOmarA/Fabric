@@ -29,16 +29,13 @@ internal import os
 /// window.show(session: AccountSession(surface: surface, services: window.services(drafts: drafts, selection: selection)))
 /// ```
 package final class MainWindowController: NSWindowController {
-    /// The autosave name of the window's frame.
     package static let frameAutosaveName = "FabricMainWindow"
     /// The window's first content size (2.5 `windowDefault`).
     package static let initialSize = FabricMetric.windowDefault
 
     /// The AppKit parts of the composition.
     package let parts: InterfaceParts
-    /// The window's frame scheduler.
     package let scheduler: FrameScheduler
-    /// The window's attention publisher.
     package let publisher: AttentionPublisher
     /// Where the publisher's facts go once the runtime exists.
     package let attention = AttentionForwarder()
@@ -49,7 +46,6 @@ package final class MainWindowController: NSWindowController {
     package private(set) lazy var typingAnnouncer = makeTypingAnnouncer()
     /// The timeline controller, shared by every room the window shows.
     package let timeline: TimelineViewController
-    /// The content pane.
     package let pane: RoomPaneController
     /// Whether Activity is presenting a conversation or thread as its detail.
     var activitySourceShown = false {
@@ -65,7 +61,6 @@ package final class MainWindowController: NSWindowController {
     var activityWindows: [AccountKey: NSWindowController] = [:]
     /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
     package let threadCard: ThreadCardController
-    /// The sidebar.
     package let sidebar = SidebarController()
     /// The right card's content: a thread, a profile, members, room information or search results.
     package let inspector = InspectorController()
@@ -216,7 +211,6 @@ package final class MainWindowController: NSWindowController {
     var linkQuestion: ShownPrompt?
     /// The notice of a link from outside Fabric that opened nothing, while it shows: a newer link takes it down.
     var refusalNotice: ShownPrompt?
-    /// The shown account's history.
     package internal(set) var history: NavigationHistory {
         get {
             session.flatMap { histories[$0.surface.key] } ?? NavigationHistory()
@@ -277,7 +271,6 @@ package final class MainWindowController: NSWindowController {
     package private(set) var orderInWaitsForLaunchEnd = false
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
-    /// The shown account's session.
     package private(set) var session: AccountSession? {
         didSet {
             if session !== oldValue {
@@ -1955,7 +1948,6 @@ extension MainWindowController: DestinationNavigating {
 package final class SidebarController: NSViewController {
     /// The controller shown, if any.
     package private(set) var shown: NSViewController?
-    /// The status line.
     private let status = CenteredStatusLine(color: SystemColour.secondaryLabel.color)
     /// Holds the shown controller's view and the status line, filling the sidebar; the locked account's state hides it
     /// whole (`LockedAccountSlots`), and the sidebar never hides it itself.
@@ -1978,7 +1970,6 @@ package final class SidebarController: NSViewController {
         status.center(in: body.bounds, region: .sidebar)
     }
 
-    /// Shows `controller` in the sidebar.
     package func show(_ controller: NSViewController) {
         remove()
         addChild(controller)
@@ -1995,7 +1986,6 @@ package final class SidebarController: NSViewController {
         view.needsLayout = true
     }
 
-    /// Removes the shown controller.
     private func remove() {
         shown?.view.removeFromSuperview()
         shown?.removeFromParent()
@@ -2075,7 +2065,6 @@ private final class TimelineActionRelay: TimelineActionHandling {
 
 /// Counts of the main window, so tests check its behaviour with numbers.
 nonisolated package struct MainWindowStatistics: Sendable, Equatable {
-    /// Account sessions shown.
     package var sessionsShown = 0
     /// Navigations handled.
     package var navigations = 0
@@ -2100,7 +2089,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var formsPresented = 0
     /// Password sheets that waited for a form holding what the person typed to close (S-B1).
     package var stagesHeldForForms = 0
-    /// Verification sheets shown.
     package var verificationSheets = 0
     /// Account-management links opened.
     package var externalLinksOpened = 0
@@ -2110,11 +2098,9 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mismatchedLinksAsked = 0
     /// Pressed links that opened nothing and said why.
     package var refusedLinks = 0
-    /// Authentication sheets shown.
     package var authenticationSheets = 0
     /// Re-authentication sheets shown.
     package var reauthenticationSheets = 0
-    /// Quit sheets shown.
     package var quitSheets = 0
     /// Media rows asked to open.
     package var mediaOpens = 0
@@ -2201,7 +2187,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
 /// What opening another account's session for the window found (3.19).
 @MainActor
 package enum AccountOpening {
-    /// The account's session.
     case opened(AccountSession)
     /// The account is not signed in on this Mac (signed out, removed, or still being signed out): nothing of it may be
     /// shown, whatever named it.

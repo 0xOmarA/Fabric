@@ -57,7 +57,6 @@ package enum ClientCode: Sendable, Hashable, JSONCodable {
 
 /// A code-signing team identifier (`TESTTEAM01`), as the signature states it.
 package struct TeamIdentifier: Sendable, Hashable {
-    /// The identifier.
     package let rawValue: String
 
     /// Wraps an identifier.
@@ -68,7 +67,6 @@ package struct TeamIdentifier: Sendable, Hashable {
 
 /// A code-signing identifier (`com.anthropic.claudefordesktop`, `com.apple.python3`).
 package struct SigningIdentifier: Sendable, Hashable {
-    /// The identifier.
     package let rawValue: String
 
     /// Wraps an identifier.
@@ -79,7 +77,6 @@ package struct SigningIdentifier: Sendable, Hashable {
 
 /// A code directory hash (20 bytes for SHA-1 directories, 20 leading bytes of SHA-256 ones).
 package struct CodeDirectoryHash: Sendable, Hashable {
-    /// The hash bytes.
     package let bytes: [UInt8]
 
     /// Wraps hash bytes.

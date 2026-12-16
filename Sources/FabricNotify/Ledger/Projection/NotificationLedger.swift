@@ -33,7 +33,6 @@ internal import Synchronization
 package struct NotificationLedger: Projection {
     /// `NotificationLedger`.
     package static let name = ProjectionName("NotificationLedger")
-    /// Cross-room.
     package static let stage = ProjectionStage.crossRoom
     /// Backbone 2.3's inputs plus `accountData`, `roomState` and `health`.
     package static let inputs: Set<InputKind> = [
@@ -122,7 +121,6 @@ package struct NotificationLedger: Projection {
 package struct LedgerConfiguration: Sendable {
     /// Decoding shared by consecutive ledger transactions for this account.
     let pushRules = StoredPushRules()
-    /// The account's user.
     package let account: UserId
     /// The account's key (in every identifier).
     package let accountKey: AccountKey
@@ -184,7 +182,6 @@ package protocol HomeserverClock: Sendable {
 /// A homeserver clock that never knows the time: rings end at the next owner's check and quarantine alerts
 /// re-announce only after a withdrawal.
 package struct UnknownHomeserverClock: HomeserverClock {
-    /// The clock.
     package init() {}
 
     /// Always unknown.
@@ -357,16 +354,12 @@ enum CatchUpEvaluation {
 struct LiveSoundRecord: Sendable, Equatable {
     /// The commit being built when it was presented.
     let commit: Int64
-    /// Its identifier.
     let identifier: NotificationIdentifier
     /// The `decision_seq` its present took.
     let decisionSeq: Int64
 }
 
-/// A candidate's key.
 struct CandidateKey: Sendable, Hashable {
-    /// The room.
     let room: RoomNid
-    /// The subject.
     let subject: Int64
 }

@@ -5,7 +5,6 @@ import FabricTestHarness
 
 /// One timeline event of a `/sync` response, reduced to what the profile tests compare.
 struct ObservedEvent: Equatable {
-    /// The event ID.
     let eventID: String
     /// The `unsigned.age`, when the response carries one.
     let age: Int64?
@@ -15,7 +14,6 @@ struct ObservedEvent: Equatable {
 
 /// Reads the parts of a `/sync` response the tests assert on.
 struct SyncInspection {
-    /// The response.
     let response: RawJSONResponse
 
     /// The timeline events of a joined room, in order.

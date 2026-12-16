@@ -209,7 +209,6 @@ struct InboundSummary: Sendable, Equatable {
     let capability: SessionProvenanceKind
     /// The most authentic provenance.
     let provenance: SessionProvenance
-    /// The shared-history flag.
     let sharedHistory: SharedHistory
     /// The row version.
     let rowVersion: Int64

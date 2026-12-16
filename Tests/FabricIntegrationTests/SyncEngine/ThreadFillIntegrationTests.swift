@@ -69,7 +69,6 @@ struct ThreadFillIntegrationTests {
 /// The pagination controller over the owner's writer, as `AccountRuntime.paginationController` wires it: the page
 /// exchange, the context loader and the thread loader share one settlement that decrypts through the owner's service.
 private struct ThreadPages: Sendable {
-    /// The controller.
     let controller: PaginationController
 
     /// A controller over `owner` against `fixture`'s server.

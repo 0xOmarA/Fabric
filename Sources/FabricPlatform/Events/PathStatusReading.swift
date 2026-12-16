@@ -17,7 +17,6 @@ internal import FabricNet
 /// }
 /// ```
 package enum PathStatusReading: Sendable, Equatable {
-    /// The status to report.
     case report(PathStatus)
     /// Satisfied, but no interface is listed: nothing is reported.
     case satisfiedWithoutInterface

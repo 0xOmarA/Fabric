@@ -111,7 +111,6 @@ extension String {
 
 /// Reads bits most significant first.
 nonisolated private struct BitReader {
-    /// The bytes.
     let bytes: [UInt8]
     /// The position of the next bit.
     private var position = 0

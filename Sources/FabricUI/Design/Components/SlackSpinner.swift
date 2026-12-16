@@ -8,10 +8,6 @@ package import SwiftUI
 /// turns only through a Core Animation animation, which a render (the layer's model values) never draws, so an
 /// offscreen render always draws the same frame; it stands still under Reduce Motion. It is
 /// hidden from VoiceOver: the words beside it ("Working…") say what runs.
-///
-/// ```swift
-/// let spinner = SlackSpinnerView(side: SlackSpinnerView.side)
-/// ```
 package final class SlackSpinnerView: ProgressArcView {
     /// The display options' contrast from the current AppKit or SwiftUI host.
     package var contrast: ContrastSetting = .standard {
@@ -43,11 +39,9 @@ package final class SlackSpinnerView: ProgressArcView {
 
 /// Slack's spinner in SwiftUI (`SlackSpinnerView`), `side` points across, in the environment's contrast.
 package struct SlackSpinner: NSViewRepresentable {
-    /// The side.
     let side: CGFloat
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
-    /// Whether Reduce Motion is on.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// A spinner `side` points across.
@@ -55,7 +49,6 @@ package struct SlackSpinner: NSViewRepresentable {
         self.side = side
     }
 
-    /// The spinner.
     package func makeNSView(context: Context) -> SlackSpinnerView {
         SlackSpinnerView(side: side)
     }

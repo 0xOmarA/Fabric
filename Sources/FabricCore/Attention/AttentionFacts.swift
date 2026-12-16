@@ -72,7 +72,6 @@ extension AttentionFacts {
     }
 }
 
-/// The app's attention facts.
 package struct AppAttention: Sendable, Equatable {
     /// App active, main window key, not occluded, not miniaturised.
     package let window: WindowAttention
@@ -143,7 +142,6 @@ package enum TimelineView: Sendable, Equatable {
 package struct VisibleTimeline: Sendable, Equatable {
     /// Account, room and thread shown.
     package let account: AccountKey
-    /// The room.
     package let room: RoomId
     /// The thread or main timeline.
     package let thread: ThreadSelection
@@ -152,7 +150,6 @@ package struct VisibleTimeline: Sendable, Equatable {
     /// Each visible row with the instant it became at least half visible without interruption.
     package let rows: [VisibleRowFact]
 
-    /// A visible timeline.
     package init(
         account: AccountKey, room: RoomId, thread: ThreadSelection, liveEdge: LiveEdgeVisibility, rows: [VisibleRowFact]
     ) {
@@ -166,9 +163,7 @@ package struct VisibleTimeline: Sendable, Equatable {
 
 /// The same account, room and thread identify a transcript, its draft and its read position.
 nonisolated package struct TimelineKey: Sendable, Hashable {
-    /// The account.
     package let account: AccountKey
-    /// The room.
     package let room: RoomId
     /// The timeline of the room.
     package let thread: ThreadSelection
@@ -215,14 +210,12 @@ package enum LiveEdgeVisibility: Sendable, Equatable {
 
 /// One visible row.
 package struct VisibleRowFact: Sendable, Equatable {
-    /// The event.
     package let event: EventKey
     /// When the row became at least 50% visible without interruption (`ContinuousClock`).
     package let visibleSince: ContinuousClock.Instant
     /// Whether the user sent it.
     package let authorship: Authorship
 
-    /// A visible row.
     package init(event: EventKey, visibleSince: ContinuousClock.Instant, authorship: Authorship) {
         self.event = event
         self.visibleSince = visibleSince

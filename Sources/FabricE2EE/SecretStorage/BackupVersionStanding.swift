@@ -90,7 +90,6 @@ package enum BackupVersionStanding: Sendable, Equatable {
 
 /// Evaluates a version's standing from its auth data, the own identity and the held backup key.
 enum BackupStandingEvaluation {
-    /// The standing of `authData` for `own`'s account.
     static func standing<Source: TrustSource & ~Copyable>(
         of authData: BackupAuthData, own: OwnDevice, heldBackupKey: HeldKey, in source: borrowing Source
     ) throws(StoreFailure) -> BackupVersionStanding {
@@ -160,7 +159,6 @@ private struct BackupStateRow: SQLRowDecodable, Sendable {
     }
 }
 
-/// Reads the backup state.
 private let backupStateRead: some StoreQuery<NoBindings, BackupStateRow> = E2EEModule.query(
     "SELECT version, read_state, auth_data, generation FROM backup_state WHERE id = 1"
 )

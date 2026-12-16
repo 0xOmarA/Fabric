@@ -110,7 +110,6 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     /// The account is offline: a ringing call's Join answers nothing then (3.25.3).
     case offline
 
-    /// The help text.
     package var help: String {
         switch self {
         case .notConnected: CallStrings.availableOnConnect

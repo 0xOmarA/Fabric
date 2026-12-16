@@ -141,9 +141,7 @@ private enum SettleScope: Sendable, Equatable {
 
 /// One waiting event of a session with its room.
 private struct WaitingRow: Sendable, SQLRowDecodable {
-    /// The event.
     let event: EventNid
-    /// Its room.
     let room: RoomId
 
     /// Decodes `event_nid, room_id`.

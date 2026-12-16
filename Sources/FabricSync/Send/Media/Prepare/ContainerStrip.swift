@@ -8,7 +8,6 @@ internal import FabricJSON
 /// agent's decode budget is not touched; only chunks known to describe the image itself are kept, and the orientation
 /// goes into a new EXIF block of that one field.
 enum ContainerStrip {
-    /// The PNG signature.
     static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 
     /// The PNG chunks that describe the image (structure, pixels, colour, transparency, density, animation); every other
@@ -230,7 +229,6 @@ private struct CachedBytes {
     let source: any JSONByteSource
     /// The window's first offset.
     private var start = 0
-    /// The window.
     private var window: [UInt8] = []
 
     /// Bytes of `source`.

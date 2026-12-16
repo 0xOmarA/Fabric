@@ -31,7 +31,6 @@ enum JoinConversation: CommandTool {
         /// Up to three servers to join through.
         let via: [ServerName]
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:via:), .account(\.account), .conversation(\.conversation),
             Field("via", \.via, doc: "Up to three servers to join through, for a room on another server.", rule: .count(0...3), default: []))
@@ -46,7 +45,6 @@ enum JoinConversation: CommandTool {
         /// True when the joined conversation is one the grant hides; absent otherwise.
         let hiddenByGrant: Bool?
 
-        /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:membership:hiddenByGrant:),
             Field("conversation", \.conversation, doc: "The conversation joined; absent when this app may not see it."),
@@ -56,12 +54,10 @@ enum JoinConversation: CommandTool {
 
     /// The wire name.
     static let name: ToolName = "join_conversation"
-    /// The title.
     static let title: StaticString = "Join Conversation"
     /// What the model reads.
     static let description: ToolDescription =
         "Join a conversation by room ID or alias (#name:server). If you were invited, this accepts the invitation. via lists up to three servers to join through when the room is on another server. Returns an operation."
-    /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// The user's own membership.
     static let actionClass = ActionClass.membership

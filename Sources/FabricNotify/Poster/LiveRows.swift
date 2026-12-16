@@ -274,11 +274,9 @@ package struct DeliveredList: Sendable {
 
 /// One live row of `LivePage`, in identifier order.
 struct LiveRowText: Sendable, SQLRowDecodable {
-    /// The identifier.
     let identifier: NotificationIdentifier
     /// Whether the OS was given the current revision.
     let state: LiveState
-    /// The row's revision.
     let revision: Int64
     /// Whether the OS was ever given a revision, and by which build.
     let addition: LiveAddition
@@ -299,9 +297,7 @@ struct LiveRowText: Sendable, SQLRowDecodable {
 
 /// One pending row of `PendingPage`, in pass order.
 struct PendingRowText: Sendable, SQLRowDecodable {
-    /// The identifier.
     let identifier: NotificationIdentifier
-    /// The row's revision.
     let revision: Int64
     /// Whether the OS was ever given a revision, and by which build.
     let addition: LiveAddition
@@ -336,7 +332,6 @@ package enum LiveAddition: Sendable, Equatable {
 /// Which build added a row's last added revision (`added_build`), compared in SQL with the running build so a pass
 /// does not copy every row's build bytes.
 package enum AddingBuild: Sendable, Equatable {
-    /// The running build.
     case running
     /// Another build: under `codeIdentityBoundList` its notifications are not in this build's list (PN 1.8.5).
     case another

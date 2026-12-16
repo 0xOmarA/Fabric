@@ -94,7 +94,6 @@ enum DeviceQueryAnswer: String, Sendable, CaseIterable, RawValueTestArgument {
     /// Answered 500 without reaching the server; the app asks again after its back-off.
     case failsOnce
 
-    /// The path of a device query.
     static let path = "/_matrix/client/v3/keys/query"
 
     /// How far the rig's clocks move after the send: past the hold, or through the back-off of the query's retry.
@@ -114,7 +113,6 @@ enum DeviceQueryAnswer: String, Sendable, CaseIterable, RawValueTestArgument {
         }
     }
 
-    /// Arms the hold at `listener`.
     func arm(at listener: FaultProxy) async throws {
         let match = ProxyMatch.exactPath(Self.path, method: .post)
         switch self {

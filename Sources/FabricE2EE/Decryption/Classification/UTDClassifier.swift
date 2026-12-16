@@ -10,10 +10,6 @@ package import FabricCrypto
 /// known and admit the event is the key simply not received yet. Anything less certain is `unknown`, never a guess
 /// (backbone 5.5). A withheld notice is no fact here: it never changes what the message waits for and how the key is
 /// asked for, and `UndecryptableStore` reads the sender's notice over the stored reason when the row is shown.
-///
-/// ```swift
-/// let reason = UTDClassifier.classify(facts)
-/// ```
 package enum UTDClassifier {
     /// The reason the facts establish.
     package static func classify(_ facts: UTDFacts) -> UndecryptableReason {
@@ -43,7 +39,6 @@ package enum UTDClassifier {
 
 /// The stored facts about one event that has no usable session copy.
 package struct UTDFacts: Sendable, Equatable {
-    /// What is held of the event's session.
     package let session: HeldSession
     /// Our membership when the event was sent.
     package let membership: Knowledge<MembershipAtEvent>

@@ -105,7 +105,6 @@ final class RigSignalBus: Sendable {
 /// One member's signals as its platform carries them (`HostPlatform.signals`): its posts go to the rig's bus, the
 /// other members' arrive in its subscribers.
 final class RigSignalPort: HostSignalPort {
-    /// The bus.
     private let bus: RigSignalBus
     /// The member's pid.
     private let member: Int32
@@ -156,19 +155,15 @@ struct RigSignalCounts: Sendable, Equatable {
 private struct BusMember {
     /// Its subscribers.
     let received: TrackedFanOut<ProcessSignal>
-    /// What it does with yield requests.
     let yieldRequests: YieldRequestHandling
-    /// Whether the member is paused.
     var paused = false
     /// Signals held while it is paused, in post order.
     var held: [ProcessSignal] = []
 }
 
-/// What the bus holds.
 private struct BusState {
     /// The members, by pid.
     var members: [Int32: BusMember] = [:]
-    /// The counts.
     var counts = RigSignalCounts()
 
     /// Delivers `signal` to `member`: dropped for a member that ignores yield requests (or that is gone), held for a

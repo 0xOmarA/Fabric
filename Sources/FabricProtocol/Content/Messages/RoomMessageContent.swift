@@ -6,10 +6,6 @@ package import FabricJSON
 /// is an open enum: an unknown msgtype decodes as `.unknown` and keeps every other member in
 /// `extensions`. The relation, the mentions and the replacement content are lenient, so a malformed one
 /// leaves a displayable message rather than an inert one.
-///
-/// ```swift
-/// let content = RoomMessageContent(body: "hello", kind: .text(TextMessage()))
-/// ```
 package struct RoomMessageContent: JSONCodable, Sendable, Hashable {
     /// The plain-text fallback or caption.
     package var body: String
@@ -24,7 +20,6 @@ package struct RoomMessageContent: JSONCodable, Sendable, Hashable {
     /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
-    /// A message.
     package init(
         body: String,
         kind: MessageKind,

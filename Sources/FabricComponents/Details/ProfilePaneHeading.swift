@@ -2,7 +2,6 @@ public import AppKit
 
 /// The profile title row, as Slack's flexpane header heads its profile pane.
 nonisolated package enum ProfilePaneHeadingMetrics {
-    /// Height of the title row.
     package static let titleHeight: CGFloat = 49
     /// The title inset for the first page.
     package static let inset: CGFloat = 16

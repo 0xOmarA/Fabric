@@ -276,7 +276,6 @@ struct HealthRenders {
 
 /// A suppression store that silenced nothing and remembers nothing.
 private struct NothingSilenced: QuitPromptSuppression {
-    /// Nothing is silenced.
     func suppressedCodes() async -> Set<String> {
         []
     }
@@ -287,7 +286,6 @@ private struct NothingSilenced: QuitPromptSuppression {
 
 /// What a health run produced.
 struct HealthRun {
-    /// The renders.
     let outputs: [RenderOutput]
     /// The card at each step.
     let cards: [HealthCard?]

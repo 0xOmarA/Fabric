@@ -37,7 +37,6 @@ package enum ReadEvidenceBasis: Sendable, Equatable {
 /// The event the receipt gate saw (`AttentionFacts.isSeen` held for its row) and the timeline it was
 /// seen in. Holds no clock instant, so commands carrying it can be persisted (backbone 3.7).
 package struct SeenProof: Sendable, Equatable {
-    /// The seen event.
     package let event: EventKey
     /// The timeline it was displayed in.
     package let thread: ThreadSelection
@@ -53,7 +52,6 @@ package struct SeenProof: Sendable, Equatable {
 package enum UserReadAction: Sendable, Equatable {
     /// Mark as Read on a notification.
     case notificationAction
-    /// Mark room as read in the room list.
     case markRoomRead
     /// Explicitly opening a conversation from its list.
     case openConversation

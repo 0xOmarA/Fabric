@@ -10,9 +10,7 @@ import Testing
 /// the badges, and the app-wide rows writing each change once.
 @MainActor
 struct SettingsWindowTests {
-    /// Ava's account.
     let ava: SettingsAccount
-    /// Ben's account.
     let ben: SettingsAccount
 
     /// The two accounts.

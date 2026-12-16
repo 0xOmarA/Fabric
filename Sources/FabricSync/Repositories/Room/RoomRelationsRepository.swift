@@ -13,9 +13,7 @@ package import FabricStore
 /// if case .inRoom(let groups) = try await relations.reactions(on: event) { ... }
 /// ```
 package struct RoomRelationsRepository: AgentRoomReadable {
-    /// The room.
     package let room: VisibleRoom
-    /// The account's readers.
     private let readers: ReaderPool
 
     /// The relations of `room`'s events over `scope`'s readers.

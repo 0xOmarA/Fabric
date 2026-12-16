@@ -49,7 +49,6 @@ struct DriverBackstopTests {
         let opens: String
     }
 
-    /// The driver's backstops.
     static let backstops = [
         Backstop(file: "Sources/FabricTestDriver/Settings/SystemSettingsUI.swift", anchor: "static func withPane(", opens: "NSWorkspace.shared.open("),
         Backstop(file: "Sources/FabricTestDriver/Settings/ControlCenterUI.swift", anchor: "static func withFocusList(", opens: "MenuExtras.item("),
@@ -193,7 +192,6 @@ struct PlatformSkipTraitTests {
         ]
     }
 
-    /// The rule of `trait`.
     static func rule(_ trait: String) -> Rule {
         rules.first { $0.trait == trait } ?? Rule(trait: trait, reaches: [])
     }

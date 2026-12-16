@@ -20,18 +20,14 @@ nonisolated package struct SearchTextLink: Sendable, Hashable {
 package final class SearchLinkTextView: FlippedProgrammaticView {
     /// Told the link pressed.
     package var followed: (String) -> Void = { _ in }
-    /// The text.
     private let storage = NSTextStorage()
-    /// Its layout.
     private let layoutManager = NSLayoutManager()
-    /// Its container.
     private let container = NSTextContainer(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
     /// The links and their ranges.
     package private(set) var links: [SearchTextLink] = []
     /// The link whose text received the current pointer press.
     private var pressedLink: SearchTextLink?
 
-    /// A text.
     package init() {
         super.init(frame: .zero)
         container.lineFragmentPadding = 0

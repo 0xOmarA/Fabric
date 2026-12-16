@@ -26,7 +26,6 @@ enum ChildStateOutcome: Sendable, Equatable {
 
 /// How a connect to a loopback port ended (`KernelCalls.connectLoopback(to:)`).
 enum LoopbackConnectOutcome: Sendable, Equatable {
-    /// The socket is connected.
     case connected(LoopbackSocket)
     /// Nothing listens on the port: the kernel refused the connect (`ECONNREFUSED`).
     case refused

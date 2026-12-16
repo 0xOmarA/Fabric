@@ -134,7 +134,6 @@ enum ParityInbox {
 
 /// What the inbox successor did.
 struct ParityInboxSuccession: Sendable {
-    /// The import.
     let report: ImportReport
     /// Where the engine stood when it was quiescent.
     let quiescence: EngineQuiescence

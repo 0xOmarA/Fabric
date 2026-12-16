@@ -20,7 +20,6 @@ import Testing
 struct RoomSettingsPowerCapabilityTests {
     /// One setting of the tab: its card's title and its state event.
     struct Setting: Sendable, CustomStringConvertible {
-        /// The card's title.
         let card: String
         /// The state event the room's power levels gate.
         let type: String

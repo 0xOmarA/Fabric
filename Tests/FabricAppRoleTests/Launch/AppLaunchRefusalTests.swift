@@ -28,7 +28,6 @@ struct AppLaunchRefusalTests {
         /// The development channel's data folder.
         var channelData: String { applicationSupport.appending(path: "Fabric Dev").path(percentEncoded: false) }
 
-        /// A new Library.
         static func make() throws -> Library {
             let base = try TestScratch.newFolder(named: "library")
             let library = Library(applicationSupport: base.appending(path: "Application Support"), own: base.appending(path: "own"))

@@ -25,13 +25,11 @@ import Foundation
 /// (docs/TESTING.md 2): a backoff fires only when the test advances the clocks by it, and a wait reads at the owner's
 /// commits (`untilCommitted`) or at the recorder's and the mirror's own events, never on a timer.
 struct SendOwner: Sendable {
-    /// The fixture.
     let fixture: EngineFixture
     /// The fenced writer.
     let writer: FencedWriter
     /// Reader snapshots.
     let readers: ReaderPool
-    /// The change feed.
     let feed: ChangeFeed
     /// The registered kinds.
     let kinds: IntentKindRegistry
@@ -46,11 +44,8 @@ struct SendOwner: Sendable {
     /// The sender every kind and the sync engine use: the test's recorder, with each answer's `Date` fed to this
     /// owner's homeserver clock.
     let sender: ServerDateSender
-    /// The inbox submitter.
     let submitter: InboxCommandSubmitter
-    /// The importer.
     let importer: CommandImporter
-    /// The inbox.
     let inbox: InboxWriter
     /// The account's staging folder.
     let staging: URL
@@ -278,12 +273,10 @@ struct SendOwner: Sendable {
         return IntentID(command.id)
     }
 
-    /// The repository over this owner.
     var repository: OutgoingRepository {
         OutgoingRepository(readers: readers, submissions: setup.submissions, inbox: .inbox(inbox))
     }
 
-    /// The outgoing row of `transaction`.
     func outgoing(_ transaction: TransactionId) async throws -> OutgoingLookup {
         try await read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }
     }
@@ -293,7 +286,6 @@ struct SendOwner: Sendable {
         try await read { snapshot throws(StoreFailure) in try IntentRecords.payload(of: intent, as: SendRoomEventKind.self, in: snapshot) }
     }
 
-    /// The header of an intent.
     func intent(_ intent: IntentID) async throws -> IntentLookup<IntentHeader> {
         try await read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }
     }
@@ -423,9 +415,7 @@ enum SyncMode: Sendable {
 
 /// The engines of one `running(_:)` scope.
 struct SendRun: Sendable {
-    /// The owner.
     let owner: SendOwner
-    /// The intent engine.
     let engine: IntentEngine
     /// Its tracked run (`work.intentEngine`), which ends by itself when the engine loses ownership (a crash point).
     let engineRun: Task<Void, Never>
@@ -516,7 +506,6 @@ enum SendSyncPassFailure: Error {
 
 /// A sync engine running as tracked work of the fixture's clocks.
 struct SendSyncRun: Sendable {
-    /// Its stop.
     let stopSwitch: SyncStopSwitch
     /// Its task, whose value is the engine's end.
     let task: Task<Result<SyncStopReason, SyncEngineFailure>, Never>

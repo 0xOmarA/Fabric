@@ -169,7 +169,6 @@ package struct PasswordReset: Sendable {
 package enum ResetContact: Sendable, Equatable {
     /// An email address on the account.
     case email(String)
-    /// A phone number on the account.
     case phone(PhoneNumber)
 
     /// The identity stage that presents a validation of this medium.
@@ -247,7 +246,6 @@ package struct ResetSend: Sendable, Equatable {
     /// The `send_attempt`, from 1.
     package let attempt: Int64
 
-    /// The pair of these values.
     package init(clientSecret: String, attempt: Int64) {
         self.clientSecret = clientSecret
         self.attempt = attempt
@@ -313,7 +311,6 @@ package enum ResetMedia: Sendable, Equatable {
         }
     }
 
-    /// Whether the reset takes a phone number.
     package var acceptsPhone: Bool {
         switch self {
         case .phone, .emailAndPhone: true

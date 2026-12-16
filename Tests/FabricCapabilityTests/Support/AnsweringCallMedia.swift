@@ -162,7 +162,6 @@ final class AnsweringCallEngine: CallMediaEngine {
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
-    /// Records the tone.
     func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {
         state.withLock { $0.tones.append(SentTone(session: session, tone: tone)) }
     }
@@ -240,8 +239,6 @@ private struct AnsweringEngineRecord {
 
 /// A tone the answering engine was asked to send.
 struct SentTone: Sendable, Equatable {
-    /// Its session.
     let session: MediaSessionID
-    /// The tone.
     let tone: DialTone
 }

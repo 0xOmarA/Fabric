@@ -215,7 +215,6 @@ enum PageCommit: Sendable, Equatable {
 
 /// What a merged page did.
 struct PageEffect: Sendable, Equatable {
-    /// The merge's report.
     let report: MergeReport
     /// Events newly placed in any sequence.
     let placed: Int

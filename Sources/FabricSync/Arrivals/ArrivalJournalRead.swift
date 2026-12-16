@@ -53,19 +53,12 @@ package struct ArrivalRecord: Sendable, Hashable, SQLRowDecodable {
     package let seq: Int64
     /// Where it came from; a code a newer build wrote reads as `nil`.
     package let source: ArrivalSource?
-    /// Its type.
     package let type: String
-    /// Its room.
     package let room: RoomId?
-    /// Its event.
     package let event: EventId?
-    /// Its sender.
     package let sender: UserId?
-    /// Its state key.
     package let stateKey: String?
-    /// The row a settle row settles.
     package let settles: Int64?
-    /// Its flags.
     package let flags: ArrivalFlags
 
     /// Decodes `seq, source, type, room_id, event_id, user_id, state_key, settles_seq, flags`; identifiers resolved through
@@ -87,7 +80,6 @@ package struct ArrivalRecord: Sendable, Hashable, SQLRowDecodable {
 private enum ArrivalReadScalar: StoreQuery, SyncStatement {
     /// The first row whose highlight is undecided.
     case firstPending
-    /// The newest row.
     case newest
     /// The rows.
     case count
@@ -97,7 +89,6 @@ private enum ArrivalReadScalar: StoreQuery, SyncStatement {
     /// The integer.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .firstPending: "SELECT seq FROM access_arrival WHERE (flags & 32) != 0 ORDER BY seq LIMIT 1"

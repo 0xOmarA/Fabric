@@ -9,7 +9,6 @@ package import FabricWork
 package struct AccessToolDescriptor: Sendable, Hashable {
     /// The wire name.
     package let name: ToolName
-    /// The title.
     package let title: String
     /// The description: the tool's own text, then what other people see and whether it asks (`OthersSee`).
     package let description: String
@@ -21,7 +20,6 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let asksAbout: Set<AskKind>
     /// Which protocol the tool conforms to.
     package let kind: ToolKind
-    /// The base scope.
     package let baseScope: AccessScope
     /// The arguments that raise the scope, with the scope and class each raises to.
     package let raises: [RaiseDescriptor]
@@ -31,11 +29,8 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let alsoActsIn: Set<ActionClass>
     /// What it changes.
     package let effect: ToolEffect
-    /// Its rate class.
     package let rate: AccessRateClass
-    /// Its latency class.
     package let latency: LatencyClass
-    /// Its deadline.
     package let deadline: ToolDeadline
     /// The account gates anywhere in its gate.
     package let accountGates: [AccountGate]
@@ -119,9 +114,7 @@ package struct AccessToolDescriptor: Sendable, Hashable {
 
 /// Which protocol a tool conforms to, with what the catalog checks of each.
 package enum ToolKind: Sendable, Hashable {
-    /// A `QueryTool`.
     case query
-    /// A `PagedTool` with its page size.
     case paged(PageSize)
     /// A `CommandTool` with its outcome's schema, which `get_operation`'s union lists.
     case command(outcome: JSONValue)
@@ -143,7 +136,6 @@ package struct RaiseDescriptor: Sendable, Hashable {
 
 /// One room gate as data.
 package struct RoomGateDescriptor: Sendable, Hashable {
-    /// The gate.
     package let gate: RoomGate
     /// The `ConversationRef` argument it names.
     package let argument: FieldName

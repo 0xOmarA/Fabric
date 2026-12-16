@@ -8,7 +8,6 @@ import Testing
 /// typed unlinked.
 @MainActor
 struct ComposerAddLinkTests {
-    /// The address the tests link to.
     static let address = "https://example.org/x"
 
     /// The message box's HTML, as a send serialises it.
@@ -65,7 +64,6 @@ struct ComposerAddLinkTests {
         #expect(Self.html(of: view) == "go <a href=\"https://example.org/x\">https://example.org/x</a>")
     }
 
-    /// A cancelled prompt changes nothing.
     @Test func cancelledPromptChangesNothing() {
         let fixture = ComposerControllerFixture()
         fixture.type("see site")

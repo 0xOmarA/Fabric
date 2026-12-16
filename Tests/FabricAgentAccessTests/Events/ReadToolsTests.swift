@@ -171,7 +171,6 @@ struct ReadToolsTests {
             text: nil, replyTo: nil, threadRoot: nil, decryption: .clear, clear: .unmarked, redacted: false, turnsEncryptionOn: settings)
     }
 
-    /// The parts of a text message with `relation`.
     private static func message(relation: String?) -> ArrivalEventParts {
         ArrivalEventParts(
             type: "m.room.message", stateKey: nil, content: ["msgtype": "m.text", "body": "hi"], previousContent: nil, relation: relation,

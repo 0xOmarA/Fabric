@@ -165,7 +165,6 @@ nonisolated enum CallStrings {
     static var close: String { L10n.callClose() }
     /// The ended window's Call Back.
     static var callBack: String { L10n.callCallBack() }
-    /// The window's title.
     static func windowTitle(with person: UserText) -> String { L10n.callWindowTitleWith(person: person) }
     /// The other side holds the call.
     static func peerHeld(_ person: UserText) -> String { L10n.callPeerHeld(person: person) }

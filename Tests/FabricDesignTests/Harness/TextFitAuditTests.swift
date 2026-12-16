@@ -251,7 +251,6 @@ private final class FarTitleCell: NSButtonCell {
 /// Four hosted texts at known places from the top left: "Hilfe" over "Herunterladen", "Speicher" alone, and "Cache"
 /// where the test puts an AppKit label over it.
 private struct OverlappingHostedTexts: View {
-    /// The texts.
     var body: some View {
         ZStack(alignment: .topLeading) {
             Text("Herunterladen").padding(.leading, 10).padding(.top, 10)
@@ -268,7 +267,6 @@ private struct OverlappingHostedTexts: View {
 /// below the fold, "Seitlich abgeschnitten" starting near the document's right edge and running past it, and "Über"
 /// drawn over "Darunter".
 private struct ScrolledHostedTexts: View {
-    /// The texts.
     var body: some View {
         ZStack(alignment: .topLeading) {
             Text("Oben").padding(.leading, 10).padding(.top, 10)
@@ -285,7 +283,6 @@ private struct ScrolledHostedTexts: View {
 /// A text 120 pt down a hosting view 160 pt tall, which the test places so that its lower part, the text included,
 /// lies past the window's bottom edge inside a clipping view that does not scroll.
 private struct UnscrolledHostedText: View {
-    /// The text.
     var body: some View {
         ZStack(alignment: .topLeading) {
             Text("Abgeschnitten").padding(.leading, 10).padding(.top, 120)

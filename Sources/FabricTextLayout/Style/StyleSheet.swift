@@ -63,7 +63,6 @@ package struct BodyTypography: Sendable, Hashable {
 
 /// The colours a layout bakes into styled text, as sRGB components.
 package struct TextInks: Sendable, Hashable {
-    /// A link's text.
     package let link: InkColour
     /// The text of a pill naming a person, a room or a message.
     package let mention: InkColour
@@ -72,7 +71,6 @@ package struct TextInks: Sendable, Hashable {
     /// The appearance's code block ink, when supplied by the transcript; the body's otherwise.
     package let codeBlock: InkColour?
 
-    /// Inks from their colours.
     package init(link: InkColour, mention: InkColour, inlineCode: InkColour? = nil, codeBlock: InkColour? = nil) {
         self.link = link
         self.mention = mention
@@ -92,11 +90,8 @@ package struct TextInks: Sendable, Hashable {
 
 /// One opaque sRGB colour, components 0 to 1.
 package struct InkColour: Sendable, Hashable {
-    /// Red.
     package let red: Double
-    /// Green.
     package let green: Double
-    /// Blue.
     package let blue: Double
 
     /// A colour from components.
@@ -117,7 +112,6 @@ package struct InkColour: Sendable, Hashable {
 package struct StyleRevision: Sendable, Hashable {
     /// The sheet's text size.
     let textSize: TextSize
-    /// The inline code point size.
     let inlineCodePointSize: Double
     /// The sheet's appearance.
     let appearance: Appearance
@@ -137,7 +131,6 @@ package struct TextSize: Sendable, Hashable, Comparable {
     /// Slack's body size, Fabric's default (DESIGN.md 2.2 `messageBody`).
     package static let standard = TextSize(valid: 15)
 
-    /// The size in points.
     package let points: Double
 
     /// Validates a size.

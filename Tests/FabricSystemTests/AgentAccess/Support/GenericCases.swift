@@ -402,7 +402,6 @@ extension MCPScenario {
 
 /// One event of a room as the server returns it: its type and whether it is a state event.
 struct ServerEvent: Sendable, Equatable {
-    /// The event type.
     let type: String
     /// Whether it has a `state_key`.
     let isState: Bool

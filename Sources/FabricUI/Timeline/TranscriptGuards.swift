@@ -24,7 +24,6 @@ nonisolated package enum TranscriptAlarm: Sendable, Hashable, CaseIterable {
 /// if alarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) { holdHistory() }
 /// ```
 nonisolated package struct ListLoopAlarm: Sendable, Equatable {
-    /// The swaps in a row that hold the list.
     package static let swapsBeforeHold = 3
 
     /// The last two sets of rows shown, oldest first, as their rows' identities.

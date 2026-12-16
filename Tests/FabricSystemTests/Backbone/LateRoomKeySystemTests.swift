@@ -213,7 +213,6 @@ struct OneAnswer: Sendable, Equatable {
     /// `rooms` or `to_device`, whichever the body names first; `none` when it names neither.
     let listedFirst: String
 
-    /// An answer from its parts.
     init(carriesTheMessage: Bool, carriesToDevice: Bool, listedFirst: String) {
         self.carriesTheMessage = carriesTheMessage
         self.carriesToDevice = carriesToDevice

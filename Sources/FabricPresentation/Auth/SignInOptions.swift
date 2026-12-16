@@ -252,7 +252,6 @@ nonisolated package enum SingleSignOnRegistration {
 nonisolated private struct LegacyMethods {
     /// Whether `m.login.password` is offered.
     let password: Bool
-    /// The single sign-on choices.
     let singleSignOn: [SingleSignOnChoice]
     /// Whether `m.login.token` is offered with `get_login_token: true` and no flow prefers OAuth.
     let signInCode: Bool
@@ -284,7 +283,6 @@ nonisolated private struct LegacyMethods {
             icons: Self.icons(of: flows))
     }
 
-    /// The given methods.
     private init(password: Bool, singleSignOn: [SingleSignOnChoice], signInCode: Bool, icons: [String: MxcUri]) {
         self.password = password
         self.singleSignOn = singleSignOn
@@ -347,7 +345,6 @@ nonisolated package struct OAuthOffer: Sendable, Equatable {
     /// Whether the device authorisation grant is supported, for "Sign in with another device".
     package let signsInWithAnotherDevice: Bool
 
-    /// The offer `metadata` makes.
     package init(_ metadata: AuthServerMetadata) {
         self.metadata = metadata
         createsAccounts = metadata.promptValuesSupported?.contains("create") ?? false

@@ -276,7 +276,6 @@ nonisolated package enum AppEvent: Sendable, Equatable {
     case open([String])
     /// A text a person asked Fabric to open as a link: the Service "Open in Fabric", text dropped on the Dock icon.
     case openLink(String)
-    /// The app became active.
     case becameActive
     /// AppKit asked to terminate; the task replies when every account yielded.
     case terminate
@@ -289,9 +288,7 @@ nonisolated package enum AppEvent: Sendable, Equatable {
 /// The delegate's events as a stream the role's task reads: a `TrackedStream`, so the task parked between events is a
 /// tracked wait (backbone 3.7) and an event counts it busy before it is handled.
 nonisolated package final class AppEvents: Sendable {
-    /// The events.
     package let stream: TrackedStream<AppEvent>
-    /// Their continuation.
     private let continuation: TrackedStream<AppEvent>.Continuation
 
     /// An empty stream.

@@ -235,13 +235,9 @@ struct PerfScenarioTests {
 /// A composition driving one scenario over a seeded account until its result is written.
 @MainActor
 struct ScenarioRun {
-    /// The scene.
     let scene: AppScene
-    /// The account.
     let account: RegisteredAccount
-    /// The launch.
     let launch: ScenarioLaunch
-    /// Its run.
     let run: Task<AppRunEnd, Never>
 
     /// Seeds one room of `count` portrait photos and starts the composition driving `app.mediaScroll` with a pacing whose
@@ -347,11 +343,8 @@ struct ScenarioRun {
 /// homeserver with a password sign-in and a first sync of a number of rooms.
 @MainActor
 struct FirstSyncScenarioRun {
-    /// The scene.
     let scene: AppScene
-    /// The launch.
     let launch: ScenarioLaunch
-    /// Its run.
     let run: Task<AppRunEnd, Never>
 
     /// Scripts discovery, the password sign-in of `@me:fabric.test` and a first `/sync` of `count` rooms (each with

@@ -23,9 +23,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PinsCompositionTests {
-    /// The room.
     static let room = try! RoomId("!room0:fabric.test")
-    /// The path of the room's pinned list.
     static let pinsPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.pinned_events/"
 
     /// The room's state pins `$a` and an event the store lacks, and the account's power reaches the state default;

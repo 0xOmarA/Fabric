@@ -13,7 +13,6 @@ package import Foundation
 package struct QueryDateContext: Sendable {
     /// The instant "today" and the month names are counted from.
     package let now: Date
-    /// The person's time zone.
     package let timeZone: TimeZone
     /// Month names after `QueryFolding.fold`, English and the person's language, to the month (1 to 12).
     let monthNames: [String: Int]

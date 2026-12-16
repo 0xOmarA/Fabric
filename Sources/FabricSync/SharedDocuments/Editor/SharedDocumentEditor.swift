@@ -179,7 +179,6 @@ private struct PushRuleAnchors {
     /// `after`.
     let after: String?
 
-    /// The parameters of `placement`.
     init(_ placement: PushRulePlacement) {
         switch placement {
         case .unspecified:

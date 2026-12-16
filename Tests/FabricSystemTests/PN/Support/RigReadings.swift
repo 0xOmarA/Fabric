@@ -43,7 +43,6 @@ extension [CenterAdd] {
         return found
     }
 
-    /// The adds of `category`.
     func ofCategory(_ category: NotificationCategory) -> [CenterAdd] {
         var found: [CenterAdd] = []
         for add in self where add.request.category == category {

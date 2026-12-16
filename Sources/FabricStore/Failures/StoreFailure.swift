@@ -84,7 +84,6 @@ package struct RowLocation: Sendable, Hashable {
     /// What was wrong with the value.
     package let defect: RowDefect
 
-    /// A location from its parts.
     package init(module: SchemaModuleID, column: String, defect: RowDefect) {
         self.module = module
         self.column = column
@@ -126,13 +125,11 @@ package enum StoredValueKind: Sendable, Hashable {
 
 /// The constraint a failing statement violated (`StoreFailure.constraint`).
 package struct ConstraintName: Sendable, Hashable {
-    /// The kind of constraint.
     package let kind: ConstraintKind
     /// SQLite's description of it (for example `UNIQUE constraint failed: command.command_id`), or Fabric's
     /// own for invariants checked in Swift.
     package let detail: String
 
-    /// A constraint name from its parts.
     package init(kind: ConstraintKind, detail: String) {
         self.kind = kind
         self.detail = detail
@@ -162,7 +159,6 @@ package struct ProjectionName: Sendable, Hashable, CustomStringConvertible {
     /// The name, such as `RoomSummary`.
     package let rawValue: String
 
-    /// A projection name.
     package init(_ rawValue: String) {
         self.rawValue = rawValue
     }

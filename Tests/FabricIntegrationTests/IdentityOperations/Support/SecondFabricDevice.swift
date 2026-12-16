@@ -57,6 +57,5 @@ extension IdentityScenario {
 struct JournalRun: Sendable {
     /// The operation.
     let id: IntentID
-    /// Its journal's status.
     let status: IdentityOperationStatus
 }

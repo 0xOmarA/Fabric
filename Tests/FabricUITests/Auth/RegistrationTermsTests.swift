@@ -18,7 +18,6 @@ import Testing
 /// are `SignInCompositionTests`'s terms scenarios.
 @MainActor
 struct RegistrationTermsTests {
-    /// The account the registration creates.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
     /// The form and its sheet over `server`, composed the way `SignInSurface` composes them.

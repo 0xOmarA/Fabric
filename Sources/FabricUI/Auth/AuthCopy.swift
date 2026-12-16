@@ -10,10 +10,6 @@ internal import FabricStrings
 /// without the compiler asking for its sentence here. The text is English and lives in this one place until
 /// FabricStrings carries these keys (a package request of W11.4); no view writes a sentence of its own, and user
 /// text (provider names) is only ever an argument.
-///
-/// ```swift
-/// Text(AuthCopy.notice(.wrongCredentials))
-/// ```
 nonisolated package enum AuthCopy {
     /// Label of the server field.
     package static let serverField = "Server or Matrix ID"
@@ -31,19 +27,14 @@ nonisolated package enum AuthCopy {
     package static let signingIn = "Signing in…"
     /// Progress text while the account is created locally.
     package static let creatingAccount = "Setting up your account…"
-    /// Label of the password field.
     package static let passwordField = "Password"
     /// The back button of the methods screen.
     package static let chooseAnotherServer = "Use a Different Server"
     /// Warning about a plain http server on the local network.
     package static let insecureWarning = "This server is on your local network and does not use an encrypted connection."
-    /// Title of the device grant step.
     package static let deviceGrantTitle = "Approve on Another Device"
-    /// Label of the registration token field.
     package static let tokenField = "Registration token"
-    /// Title of the confirm-address step.
     package static let confirmTitle = "Check the Server Address"
-    /// Label of the confirmation field.
     package static let confirmationField = "Confirm password"
     /// Progress text while the name is checked.
     package static let checkingName = "Checking the name…"

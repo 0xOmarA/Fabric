@@ -19,19 +19,15 @@ struct PaginationFixture {
     let schema: SchemaFixture
     /// The writer, with `projections` registered.
     let writer: FencedWriter
-    /// The readers.
     let readers: ReaderPool
     /// The change feed the engine follows.
     let feed: ChangeFeed
-    /// The homeserver.
     let server: ScriptedHomeserver
     /// The room's script.
     let room: ServerRoom
     /// The registered intent kinds.
     let kinds: IntentKindRegistry
-    /// The page exchange.
     let exchange: PageExchange
-    /// The controller.
     let controller: PaginationController
     /// PN's work rows, faked.
     let work: FakeGapWork
@@ -147,7 +143,6 @@ struct PaginationFixture {
 /// when PN deletes it (PN 1.7.7 step 4), coalescing re-points it (step 5), and the rows' fill order is the most
 /// urgent priority first, then the oldest row.
 final class FakeGapWork: GapFillWorkSource {
-    /// The rows by intent.
     private let rows = Mutex<[IntentID: FakeWorkRow]>([:])
 
     /// An empty set of rows.
@@ -179,7 +174,6 @@ final class FakeGapWork: GapFillWorkSource {
 
 /// One fake work row.
 private struct FakeWorkRow: Sendable {
-    /// The gap.
     let gap: GapID
     /// Its priority.
     let priority: GapPriority
@@ -196,7 +190,6 @@ struct GapFillRow: Sendable, Equatable, SQLRowDecodable {
     /// `last_failure`.
     let lastFailure: String?
 
-    /// A row from its values.
     init(fill: GapFill, attempts: Int64, lastFailure: String?) {
         self.fill = fill
         self.attempts = attempts

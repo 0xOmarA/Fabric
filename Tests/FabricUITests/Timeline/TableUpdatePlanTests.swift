@@ -11,7 +11,6 @@ struct TableUpdatePlanTests {
     struct Item: Identifiable, Equatable {
         /// Identity.
         let id: Int
-        /// Content.
         let content: Int
     }
 

@@ -267,12 +267,10 @@ struct SequenceGenerator: RandomNumberGenerator {
     /// The next position.
     private var position = 0
 
-    /// A generator over `values`.
     init(values: [UInt64]) {
         self.values = values
     }
 
-    /// The next value.
     mutating func next() -> UInt64 {
         defer { position += 1 }
         return values[min(position, values.count - 1)]

@@ -29,7 +29,6 @@ package enum DirectPatch: Sendable, Hashable, JSONCodable {
 
 /// An edit of `m.ignored_user_list` (DC 13.3): one key of `ignored_users`.
 package enum IgnorePatch: Sendable, Hashable, JSONCodable {
-    /// Ignores `user`.
     case add(UserId)
     /// Stops ignoring `user`.
     case remove(UserId)

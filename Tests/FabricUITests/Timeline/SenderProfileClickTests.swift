@@ -69,7 +69,6 @@ struct SenderProfileClickTests {
         #expect(opened == [.mention(.user(ListsStore.bob))])
     }
 
-    /// The row of `event`.
     static func row(of event: String, in scene: PreviewScene) -> TimelineRowView? {
         guard let id = try? EventId(event) else {
             return nil

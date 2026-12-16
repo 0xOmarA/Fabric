@@ -58,7 +58,6 @@ enum RuleEvaluation {
         }
     }
 
-    /// Whether a condition makes its rule malformed.
     private static func isMalformed(_ condition: PushCondition) -> Bool {
         switch condition {
         case .malformed: true

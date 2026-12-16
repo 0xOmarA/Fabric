@@ -531,7 +531,6 @@ struct MenuRulesCompositionTests {
 /// What `everySurfaceOffersOnlyWhatTheServerAndRoomSupport` read in one room: the Fabric actions the menu bar shows, the
 /// titles of the first message's menu items and whether that message had a menu.
 private struct SurfaceReading {
-    /// The menu bar's shown Fabric actions.
     let menuBar: Set<FabricMenuAction>
     /// The message menu's shown action titles.
     let message: Set<String>
@@ -542,6 +541,5 @@ private struct SurfaceReading {
 /// How many times a sign-in form's way back was taken.
 @MainActor
 private final class BackCount {
-    /// The count.
     var count = 0
 }

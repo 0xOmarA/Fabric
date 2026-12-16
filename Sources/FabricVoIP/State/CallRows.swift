@@ -4,7 +4,6 @@ internal import FabricStore
 
 /// One `call_event` row: a stored settling event of a call, with the facts the reduction reads.
 struct CallEventRow: Sendable, Hashable {
-    /// The event.
     let event: EventNid
     /// The room it was stored in.
     let room: RoomNid
@@ -12,7 +11,6 @@ struct CallEventRow: Sendable, Hashable {
     let call: CallID
     /// What it says.
     let fact: CallEventFact
-    /// Its sender.
     let sender: UserNid
     /// Its `party_id`, absent for version 0 events.
     let party: CallPartyID?
@@ -77,9 +75,7 @@ enum CallEventFact: Sendable, Hashable {
 
 /// A call within the store: its room's integer and its ID.
 struct CallSlot: Sendable, Hashable, Comparable {
-    /// The room.
     let room: RoomNid
-    /// The call.
     let call: CallID
 
     /// Orders by room, then call ID.
@@ -90,15 +86,12 @@ struct CallSlot: Sendable, Hashable, Comparable {
 
 /// One `call` row with Swift types.
 struct CallRow: Sendable, Equatable {
-    /// The call.
     let slot: CallSlot
     /// Incoming or outgoing.
     let direction: CallDirection
-    /// The caller.
     let caller: UserNid
     /// The caller's party, absent for version 0 invites.
     let callerParty: CallPartyID?
-    /// The invite event.
     let invite: EventNid
     /// Who the invite is for.
     let invitee: InviteeScope
@@ -120,11 +113,8 @@ struct CallRow: Sendable, Equatable {
 
 /// One stored event as the projection reads it from `event`.
 struct StoredEventRow: Sendable {
-    /// Its room.
     let room: RoomNid
-    /// Its sender.
     let sender: UserNid
-    /// Its type.
     let type: String
     /// Its `origin_server_ts`.
     let originTimestamp: Int64
@@ -209,7 +199,6 @@ extension StoredEventRow: SQLRowDecodable {
 
 /// The persisted forms of the call columns.
 extension CallRow {
-    /// The `level` code.
     var levelCode: CallLevelCode {
         switch level {
         case .legacy: .legacy
@@ -252,7 +241,6 @@ enum CallColumns {
         try interned(row.int64(index), row, index)
     }
 
-    /// A call ID.
     static func call(_ row: borrowing RowCursor, _ index: Int32) throws(StoreFailure) -> CallID {
         let text = try row.text(index)
         do {
@@ -262,7 +250,6 @@ enum CallColumns {
         }
     }
 
-    /// A party ID read from `text`.
     static func party(_ text: String, _ row: borrowing RowCursor, _ index: Int32) throws(StoreFailure) -> CallPartyID {
         do {
             return try CallPartyID(text)

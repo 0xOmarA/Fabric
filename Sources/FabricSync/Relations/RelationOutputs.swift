@@ -13,15 +13,12 @@ enum EventThreadAssignment: Sendable, Hashable {
 
 /// One `event_thread` row.
 struct StoredAssignment: Sendable, Equatable {
-    /// The event.
     let event: EventNid
-    /// Its assignment.
     let assignment: EventThreadAssignment
 }
 
 /// One `event_effective` row: the effective content pointer of a stored event (DC 8.3).
 struct EffectiveContentValue: Sendable, Equatable {
-    /// The event.
     let event: EventNid
     /// The winning valid replacement, when the event is edited and not redacted.
     let edit: EventNid?
@@ -55,7 +52,6 @@ struct ReactionAggregateValue: Sendable, Equatable {
 struct ThreadSummaryValue: Sendable, Equatable {
     /// The root, stored or not.
     let root: EventNid
-    /// The room of the thread.
     let room: RoomNid
     /// Known valid replies, placed or not.
     let replyCount: Int64

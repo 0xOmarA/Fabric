@@ -21,7 +21,6 @@ enum SearchPeople: QueryTool {
         /// The most people to return.
         let limit: Int64
 
-        /// The shape.
         static let shape = ObjectShape(
             Input.init(account:query:limit:), .account(\.account),
             Field("query", \.query, doc: "A name or a Matrix ID; it is sent to the user's server.", rule: .length(1...200)),
@@ -35,7 +34,6 @@ enum SearchPeople: QueryTool {
         /// Whether more matched than were returned, or the server's directory could not be read.
         let limited: Bool
 
-        /// The shape.
         static let shape = ObjectShape(
             Output.init(people:limited:), Field("people", \.people, doc: "The people found, best first."),
             Field("limited", \.limited, doc: "Whether more people matched than were returned, or the server's directory could not be searched."))
@@ -43,7 +41,6 @@ enum SearchPeople: QueryTool {
 
     /// The wire name.
     static let name: ToolName = "search_people"
-    /// The title.
     static let title: StaticString = "Search People"
     /// What the model reads.
     static let description: ToolDescription =
@@ -54,9 +51,7 @@ enum SearchPeople: QueryTool {
     static let effect = ToolEffect.reads
     /// A guest cannot search the user directory.
     static let gate = ToolGate<Input>.account(.action(.searchUsers))
-    /// A homeserver read.
     static let rate = AccessRateClass.homeserverRead
-    /// A homeserver read.
     static let latency = LatencyClass.homeserverRead
 
     /// The merged search, cut to `limit`, each person with the visible direct chat.
@@ -88,7 +83,6 @@ enum SearchPeople: QueryTool {
 
 /// One person `search_people` found.
 struct FoundPerson: ToolOutput, Hashable {
-    /// The person.
     let person: UserId
     /// Their display name, when known.
     let name: UntrustedText?
@@ -97,7 +91,6 @@ struct FoundPerson: ToolOutput, Hashable {
     /// The direct chat the account already has with them.
     let directConversation: RoomId?
 
-    /// The shape.
     static let shape = ObjectShape(
         FoundPerson.init(person:name:source:directConversation:), Field("person", \.person, doc: "The person's Matrix ID."),
         Field("name", \.name, doc: "Their display name, for reading only."),

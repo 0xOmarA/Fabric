@@ -18,7 +18,6 @@ package enum StoreLifecycle: Int64, PersistedCode, Sendable {
 
 /// The 16 random bytes that name a store for life (`store_meta.store_id`).
 package struct StoreID: Sendable, Hashable {
-    /// The bytes.
     package let bytes: [UInt8]
 
     /// Validates 16 bytes.
@@ -29,7 +28,6 @@ package struct StoreID: Sendable, Hashable {
         self.bytes = bytes
     }
 
-    /// A new random store ID.
     package static func random() -> StoreID {
         StoreID(validated: RandomBytes.sixteen())
     }
@@ -133,7 +131,6 @@ enum CoreWriterQuery: StoreQuery, CoreStatement {
     /// One integer.
     typealias Row = Int64
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .generation: "SELECT generation FROM ownership WHERE id = 1"
@@ -153,7 +150,6 @@ enum CoreCreationStatement: CoreStatement {
     /// Store ID and lifecycle.
     typealias Bindings = Parameters<[UInt8], StoreLifecycle>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .meta: "INSERT INTO store_meta (id, store_id, commit_seq, lifecycle) VALUES (1, ?, 0, ?)"
@@ -165,7 +161,6 @@ enum CoreCreationStatement: CoreStatement {
 /// Writes the first `ownership` row of a new account store: generation 0, held by its creator; or rewrites a copied
 /// store's row to the same values for its own creator (`AccountStoreFile.adopt`, CR-W13-28).
 enum CoreCreationOwnershipStatement: CoreStatement {
-    /// The `ownership` row.
     case ownership
     /// The copied `ownership` row, rewritten to what `ownership` writes.
     case adoptedOwnership
@@ -173,7 +168,6 @@ enum CoreCreationOwnershipStatement: CoreStatement {
     /// Holder role, pid and build.
     typealias Bindings = Parameters<String, Int64, BuildNumber>
 
-    /// The SQL.
     var sql: StaticString {
         switch self {
         case .ownership:

@@ -60,11 +60,9 @@ struct ProcessSettleTests {
 private struct SettleLaunch {
     /// The clocks and the activity every task of the process runs in.
     let time: ManualTimeSource
-    /// The homeserver.
     let server: GatedHomeserver
     /// The signed-in, initialised account (the agent owns only an initialised store).
     let account: RegisteredAccount
-    /// The process runtime.
     let runtime: ProcessRuntime
 
     /// A signed-in account whose store is initialised and a process runtime of `role` over it, not running yet.

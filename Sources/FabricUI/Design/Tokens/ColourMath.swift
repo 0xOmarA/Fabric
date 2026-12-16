@@ -250,7 +250,6 @@ nonisolated private enum CIEDE2000 {
         return angle < 0 ? angle + 360 : angle
     }
 
-    /// Degrees to radians.
     private static func radians(_ degrees: CGFloat) -> CGFloat {
         degrees * .pi / 180
     }

@@ -62,7 +62,6 @@ package enum MessageReadersRead: Sendable, Equatable {
 
 /// One user whose receipt covers the message.
 package struct MessageReader: Sendable, Equatable {
-    /// The user.
     package let user: UserId
     /// The receipt's `ts`, when it carried a valid one. The server keeps one receipt per person and timeline, their
     /// newest, so this is when they read up to where their receipt now stands: at the message (`atMessage`), or a later
@@ -71,7 +70,6 @@ package struct MessageReader: Sendable, Equatable {
     /// Whether the receipt stands on the message itself rather than on a later one.
     package let atMessage: Bool
 
-    /// A reader from its parts.
     package init(user: UserId, readAt: ServerInstant?, atMessage: Bool = false) {
         self.user = user
         self.readAt = readAt
@@ -138,7 +136,6 @@ private let othersReadReceiptsQuery: some StoreQuery<
 
 /// One reader row.
 struct MessageReaderRow: Sendable, SQLRowDecodable {
-    /// The reader.
     let reader: MessageReader
 
     /// Decodes `user_id, receipt_ts`, and whether the greatest key is the message's own (NULL, for a receipt outside a

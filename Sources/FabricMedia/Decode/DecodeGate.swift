@@ -112,7 +112,6 @@ private enum GateAdmission {
     case queued(UInt64)
 }
 
-/// The gate's state.
 private struct GateState {
     /// Decodes holding a slot.
     var running = 0

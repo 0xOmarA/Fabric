@@ -58,7 +58,6 @@ struct ServingOnDemandTests {
 
 /// A standing source answering one reading.
 private struct ReadStanding: AgentStandingSource {
-    /// The reading.
     let reading: StandingRead
 
     /// The reading.

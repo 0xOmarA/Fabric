@@ -11,7 +11,6 @@ package struct ImagePackID: Sendable, Hashable {
     /// The state key of the pack's event.
     package let stateKey: String
 
-    /// An identifier from its parts.
     package init(room: RoomId, stateKey: String) {
         self.room = room
         self.stateKey = stateKey
@@ -104,7 +103,6 @@ package struct ImagePackSet: Sendable, Equatable {
     /// The rooms whose state coverage is not full, so packs may be missing from `packs`.
     package let incompleteRooms: [RoomId]
 
-    /// A set from its parts.
     package init(packs: [ImagePack], incompleteRooms: [RoomId]) {
         self.packs = packs
         self.incompleteRooms = incompleteRooms
@@ -112,10 +110,6 @@ package struct ImagePackSet: Sendable, Equatable {
 }
 
 /// The image packs a room offers its user, from the account store (`image_packs.md`).
-///
-/// ```swift
-/// let set = try ImagePacks.available(in: room, in: snapshot)
-/// ```
 package enum ImagePacks {
     /// How many canonical spaces above a room are searched for packs (`image_packs.md`: "implementations SHOULD impose a
     /// reasonable limit on the traversal depth"): the room's canonical space is the first.

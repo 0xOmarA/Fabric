@@ -6,10 +6,6 @@ package import FabricTextLayout
 /// close ×, the controls, the step at the footer's leading end and the buttons at its trailing end), its 36 pt bordered
 /// field, its radio list with a grey line under each choice, and the switch row. Every colour is a role of DESIGN.md
 /// 2.6 resolved in the view's own appearance, so one view draws light, dark and Increase Contrast alike.
-///
-/// ```swift
-/// let name = FormKit.label("Name", font: FormKit.fieldLabelFont, ink: .bodyText)
-/// ```
 @MainActor
 package enum FormKit {
     /// A field's label above it: 15 pt Bold, as Slack's dialogs label their fields and lists ("Name", "Visibility",
@@ -225,7 +221,6 @@ package enum FormKit {
 package class FormButton: ContentButtonView, PointerHoverable {
     /// The style from the app's button tokens.
     package let style: ContentButtonStyle
-    /// The title's font.
     package let titleFont: NSFont
     /// The title's or symbol's role.
     package let ink: ColourRole
@@ -572,7 +567,6 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// The space from a dialog field's prefix to its text.
     static let dialogPrefixGap: CGFloat = 7
 
-    /// The box of its parts.
     private init(
         text: String, placeholder: String, icon: NSImageView?, iconGap: CGFloat?, restEdge: ColourRole, placeholderInk: ColourRole, lines: Int, height: CGFloat,
         radius: CGFloat = TextFieldChromeVariant.radius, textInk: ColourRole = .bodyText, font: NSFont? = nil
@@ -598,7 +592,6 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// The standard room sheet field height.
     package static let sheetHeight = AppKitFormLayout.sheetFieldHeight
 
-    /// The text.
     package var text: String {
         get { field.stringValue }
         set { field.stringValue = newValue }
@@ -699,13 +692,11 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
 /// The radio and the words (a click on them presses the radio) show the pointing hand while the radio is enabled, and the
 /// radio, holding the keyboard, the system's focus ring round its circle (DESIGN.md 3.32.5).
 package final class FormChoiceRow: ProgrammaticView {
-    /// The radio button.
     package let radio: NSButton
     /// The pointing hand over the radio.
     package let pointerHand: PointerHand
     /// The pointing hand over the words, which press the radio.
     package let wordsHand = PointerHand()
-    /// The label.
     package let label: NSTextField
     /// The line under it.
     package let line: NSTextField?
@@ -771,7 +762,6 @@ package final class FormChoiceList: NSStackView {
 /// A switch row (Slack's settings switch, [C69], `channel-management/012`'s Make private): a leading symbol, the title
 /// in 15 pt Bold with a 13 pt `metaText` line under it, and Slack's toggle (`FormToggle`) at the trailing end.
 package final class FormSwitchRow: ProgrammaticView {
-    /// The toggle.
     package let toggle = FormToggle()
 
     /// A row with a confirmed value, or a loading placeholder in its switch slot.
@@ -863,7 +853,6 @@ package final class FormSheetView: FormSurfaceView {
         shortcut(event) || super.performKeyEquivalent(with: event)
     }
 
-    /// The title.
     package let titleLabel: NSTextField
     /// The close ×, which cancels as Escape does.
     package let close: FormButton
@@ -1034,7 +1023,6 @@ package class FormSheetController: ProgrammaticViewController {
         AppKitFormLayout.publishSize(of: sheet, to: self)
     }
 
-    /// The window showing the sheet.
     package var hostWindow: NSWindow? {
         isViewLoaded ? FormKit.window(of: view) : nil
     }
@@ -1101,7 +1089,6 @@ package final class SheetLineTextField: AccessibleTextField {
 /// The cell of `SheetLineTextField`: the kit's `SetupLineTextCell`, a placeholder given as a plain string in the field's
 /// font and the placeholder role.
 final class SheetLineCell: SetupLineTextCell {
-    /// The field's font in `placeholder`.
     override var placeholderFallback: (font: NSFont, ink: NSColor) {
         (font ?? FormKit.inputFont, FabricColor.color(.placeholder))
     }

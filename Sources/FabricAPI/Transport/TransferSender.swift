@@ -44,7 +44,6 @@ package struct TransferID: Sendable, Hashable {
     /// Which file of the owner moves.
     package let part: TransferPart
 
-    /// The transfer of `part` of `owner`.
     package init(owner: String, part: TransferPart) {
         self.owner = owner
         self.part = part
@@ -68,7 +67,6 @@ package struct UploadRequest: Sendable, Equatable {
     /// Priority, breaker and trace options.
     package let options: SendOptions
 
-    /// An upload.
     package init(scope: RequestScope, operation: UploadOperation, options: SendOptions) {
         self.scope = scope
         self.operation = operation
@@ -91,7 +89,6 @@ package struct UploadReceipt: Sendable, Hashable {
     /// The response's `Date` header (homeserver clock).
     package let serverDate: Knowledge<ServerInstant>
 
-    /// A receipt for `uri`.
     package init(uri: MxcUri, serverDate: Knowledge<ServerInstant>) {
         self.uri = uri
         self.serverDate = serverDate
@@ -147,7 +144,6 @@ package struct DownloadTarget: Sendable, Hashable {
     /// The final file.
     package let destination: URL
 
-    /// A download into `destination`.
     package init(destination: URL) {
         self.destination = destination
     }

@@ -68,8 +68,6 @@ package final class WindowInlineImages: InlineImageSource {
 
 /// One inline image interest of the window: the source it went to and that source's token.
 private struct IssuedInlineImage {
-    /// The source.
     let source: any InlineImageSource
-    /// Its token.
     let token: MediaInterestToken
 }

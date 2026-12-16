@@ -84,7 +84,6 @@ open class DetailsRowFace: FlippedProgrammaticView {
     package let title: NSTextField
     /// The label row value or trailing detail.
     package let detail: NSTextField?
-    /// A value row’s subtitle.
     package let subtitle: NSTextField?
     /// A title's leading symbol.
     package let symbol: NSImageView?
