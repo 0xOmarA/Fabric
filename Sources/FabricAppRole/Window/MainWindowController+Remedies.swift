@@ -47,7 +47,6 @@ extension MainWindowController {
             }
         }
         timeline.undecryptableRemedies = remedies
-        mentionsList?.undecryptableRemedies = remedies
         search?.presenter.host.page.undecryptableRemedies = remedies
     }
 

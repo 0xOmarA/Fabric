@@ -34,8 +34,6 @@ DraftsPageRowView part:DraftsPageController
 DraftsPageView part:DraftsPageController
 DraftsSelectAllBar part:DraftsPageController
 FilterDocument legacy
-MentionsFailureState legacy
-MentionsListViewController legacy
 PaneCurtainView legacy
 RoomPaneController legacy
 RoomStandingBar legacy
@@ -414,7 +412,6 @@ ListContentHost legacy
 ListPaneView legacy
 ListScrollView legacy
 MemberListPane legacy
-MentionsEndCell legacy
 MentionsListPane legacy
 MentionsTable legacy
 RowActionsBar kit:row-actions-bar

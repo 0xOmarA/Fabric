@@ -1,9 +1,9 @@
 package import FabricRuntime
 package import FabricStore
 
-/// Where the Mentions list asks the server for its older mentions (DESIGN.md 3.5.6; spec `push.md` "Listing
+/// Where Activity asks the server for its older mentions (DESIGN.md 3.5.6; spec `push.md` "Listing
 /// Notifications"): the account's `OlderMentionsLoader` while this process owns the account. Each page commits its
-/// events and their highlight records, and the list's live query shows them; the call itself only says how the request
+/// events and their highlight records, and the Activity feed shows them; the call itself only says how the request
 /// ended.
 nonisolated package protocol OlderMentionsRequesting: Sendable {
     /// Fetches and stores the page of the server's mentions at `token` (the newest when absent).
@@ -36,14 +36,6 @@ nonisolated package enum OlderMentions: Sendable, Equatable {
     /// The last request failed or could not be made; asking again starts from where it stopped.
     case failed(resumeFrom: String?)
 
-    /// Whether the last request failed.
-    package var isFailed: Bool {
-        if case .failed = self {
-            return true
-        }
-        return false
-    }
-
     /// Whether the list may have older mentions it does not show.
     package var mayHaveMore: Bool {
         switch self {
@@ -63,11 +55,11 @@ nonisolated package struct OlderMentionsBatch: Sendable {
 
 extension OlderMentionsRequesting {
     /// Fetches the server's mentions from `token`, page after page until a page adds a mention, the server has no more,
-    /// `pageLimit` pages added nothing, or a request ends without a page; returns what the server may still hold,
+    /// ten pages added nothing, or a request ends without a page; returns what the server may still hold,
     /// and the commit the rows must show first when the last page added a mention.
-    package func fetchOlder(from token: String?, pageLimit: Int) async -> OlderMentionsBatch {
+    package func fetchOlder(from token: String?) async -> OlderMentionsBatch {
         var token = token
-        for _ in 0..<pageLimit {
+        for _ in 0..<10 {
             if Task.isCancelled { break }
             switch await olderMentions(from: token) {
             case .stored(let page):

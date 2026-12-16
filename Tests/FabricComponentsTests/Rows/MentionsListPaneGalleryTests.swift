@@ -4,26 +4,9 @@ import FabricCore
 import FabricTestScratchTesting
 import Testing
 
-/// The neutral activity viewport shows the full empty state and fits the history status at minimum width.
+/// The neutral viewport used by All Unreads retains its table across failures, and its cards fit at minimum width.
 @MainActor
 struct MentionsListPaneGalleryTests {
-    /// The end line keeps the supplied compact action and its target fully below the reason.
-    @Test func theOlderMentionsRetryFitsItsOwnRow() {
-        // Arrange
-        let retry = NSButton(title: "Try Again", target: nil, action: nil)
-        let footer = MentionsEndCell(line: "Older mentions couldn't be loaded from the server.", font: .systemFont(ofSize: 12), ink: .secondaryLabelColor,
-                                    retryButton: retry)
-
-        // Act
-        let height = MentionsEndCell.height(forWidth: 200, text: footer.line.stringValue, font: .systemFont(ofSize: 12), showsRetry: true)
-        footer.frame = CGRect(x: 0, y: 0, width: 200, height: height)
-        footer.layoutSubtreeIfNeeded()
-
-        // Assert
-        #expect(footer.retry === retry && retry.isEnabled && !retry.isHidden)
-        #expect(retry.frame.height == 22 && retry.frame.maxY <= footer.line.frame.minY)
-    }
-
     /// The empty state keeps the header, at sign and C38 spacing in the same viewport as the list.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func emptyMentionsShowsTheAtSignAndTheTwoTextRoles(appearance: ComponentGalleryAppearance) throws {
@@ -156,80 +139,6 @@ struct MentionsListPaneGalleryTests {
         #expect(!pane.subviews.contains { $0 === notice })
     }
 
-    /// The failed older page and the unreadable older history end the shipping pane's list below its 46 pt header and a
-    /// loaded card, each with its reason and, for the failed page only, its Retry (C-7).
-    @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
-    func olderHistoryFootersEndTheListInsideThePane(appearance: ComponentGalleryAppearance, refused: Bool) throws {
-        // Arrange
-        let size = CGSize(width: 200, height: 300)
-        let dark = appearance == .dark || appearance == .increasedDark
-        let ink: NSColor = dark ? .white : .black
-        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
-        let table = MentionsTable()
-        table.tableColumns.first?.width = size.width
-        let picture = PersonPictureView(size: .avatar(28))
-        let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear,
-            selection: .systemIndigo.withAlphaComponent(0.22), focus: .systemIndigo, unread: .clear)
-        let style = ActivityMentionCard.Style(
-            contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
-            contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
-        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
-        card.show(.init(event: try EventId("$loaded:example.org"), address: nil, context: "Reading circle · 09:00", sender: "Tern",
-                        excerpt: "The notes from Tuesday are in the shared folder.", picture: .generated(try UserId("@tern:example.org")))) { true }
-        let font = NSFont.systemFont(ofSize: 12)
-        let sentence = refused ? "Older mentions couldn't be loaded from the server." :
-            "Older encrypted messages are checked for mentions once this Mac can read them."
-        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryButton: refused ? NSButton(title: "Try Again", target: nil, action: nil) : nil)
-        let footerHeight = MentionsEndCell.height(forWidth: size.width, text: sentence, font: font, showsRetry: refused)
-        let fixture = MentionsSceneFixture(rows: [(card, 96), (footer, footerHeight)])
-        defer { withExtendedLifetime(fixture) {} }
-        table.dataSource = fixture
-        table.delegate = fixture
-        table.reloadData()
-        let pane = MentionsListPane(heading: "Mentions", font: .systemFont(ofSize: 18, weight: .black), ink: ink, fill: fill, table: table)
-        pane.scrollView.scrollerStyle = .overlay
-
-        // Act
-        pane.frame = CGRect(origin: .zero, size: size)
-        pane.layoutSubtreeIfNeeded()
-        let last = try checkedRow(1, of: table.numberOfRows, "the footer after the loaded card")
-        _ = table.view(atColumn: 0, row: last, makeIfNecessary: true)
-        pane.layoutSubtreeIfNeeded()
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try RowsGalleryArtifact.write(bitmap, named: refused ? "mentions-pane-older-failed" : "mentions-pane-encrypted-history", appearance: appearance)
-        let viewport = pane.scrollView.convert(pane.scrollView.bounds, to: pane)
-        let footerFrame = footer.convert(footer.bounds, to: pane)
-        let cardFrame = card.convert(card.bounds, to: pane)
-
-        // Assert
-        #expect(!pane.scrollView.isHidden && pane.heading.stringValue == "Mentions")
-        #expect(viewport.contains(footerFrame) && viewport.contains(cardFrame))
-        #expect(footerFrame.maxY <= cardFrame.minY && cardFrame.maxY <= pane.heading.frame.minY)
-        #expect(footer.line.stringValue == sentence && footer.retry.isHidden == !refused)
-    }
-
-    /// Supplies a loaded card and an end-of-list footer to the pane's native table, each at its own height.
-    private final class MentionsSceneFixture: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-        /// The row views top to bottom, with their heights.
-        private let rows: [(view: NSView, height: CGFloat)]
-
-        /// Keeps the rows for the table's lifetime.
-        init(rows: [(view: NSView, height: CGFloat)]) { self.rows = rows }
-
-        /// One row per view.
-        func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-
-        /// The view of `row`.
-        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            rows.indices.contains(row) ? rows[row].view : nil
-        }
-
-        /// The height of `row`.
-        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            rows.indices.contains(row) ? rows[row].height : 1
-        }
-    }
-
     /// A short room name keeps the time beside it, "Reading room · 9:35 PM", never with the separator stranded at the
     /// card's far edge.
     @Test(arguments: ComponentGalleryAppearance.allCases)
@@ -279,41 +188,6 @@ struct MentionsListPaneGalleryTests {
         /// Retains the production card as the cell of the selected row.
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             card
-        }
-    }
-
-    /// Refusal and encrypted-history text wrap at the same measured width the native footer uses.
-    @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
-    func narrowFooterKeepsTheReasonAndItsOptionalRetry(appearance: ComponentGalleryAppearance, refused: Bool) throws {
-        // Arrange
-        let width: CGFloat = 200
-        let font = NSFont.systemFont(ofSize: 12)
-        let sentence = refused ? "Older mentions couldn't be loaded from the server." :
-            "Older encrypted messages are checked for mentions once this Mac can read them."
-        let dark = appearance == .dark || appearance == .increasedDark
-        let ink: NSColor = dark ? .white : .black
-        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
-        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryButton: refused ? NSButton(title: "Try Again", target: nil, action: nil) : nil)
-
-        // Act
-        let height = MentionsEndCell.height(forWidth: width, text: sentence, font: font, showsRetry: refused)
-        let size = CGSize(width: width, height: height)
-        let field = ActivityCardField(fill: fill)
-        field.addSubview(footer)
-        footer.frame = CGRect(origin: .zero, size: size)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try RowsGalleryArtifact.write(bitmap, named: refused ? "mentions-older-failed" : "mentions-encrypted-history", appearance: appearance)
-
-        // Assert
-        #expect(footer.line.stringValue == sentence)
-        #expect(footer.line.frame.height > 16)
-        #expect(footer.line.frame.width == width - 32)
-        #expect(footer.line.frame.midX == width / 2)
-        #expect(footer.retry.isHidden == !refused)
-        if refused {
-            #expect(height > MentionsEndCell.minimumHeight)
-            #expect(footer.retry.frame.maxY < footer.line.frame.minY)
-            #expect(footer.retry.frame.midX == width / 2)
         }
     }
 

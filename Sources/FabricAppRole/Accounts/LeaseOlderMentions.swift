@@ -3,9 +3,9 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
 
-/// Where the Mentions list asks the server for its older mentions (DESIGN.md 3.5.6, `GET /notifications`): the account's
+/// Where Activity asks the server for older mentions (`GET /notifications`): the account's
 /// `OlderMentionsLoader` while this process owns the account. A page commits through the fenced writer, so it is owner
-/// work: a request made while another process owns answers `notOwned`, and the list says its older mentions could not
+/// work: a request made while another process owns answers `notOwned`, and Activity says older mentions could not
 /// be loaded.
 ///
 /// The loader of a lease is the runtime's (`AccountRuntime.olderMentionsLoader`), decrypting through the lease's own
@@ -13,7 +13,7 @@ package import FabricRuntime
 ///
 /// ```swift
 /// let mentions = LeaseOlderMentions(account: key, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
-/// let model = MentionsListModel(own: device, rooms: .every, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, older: mentions)
+/// let page = await mentions.fetchOlder(from: token)
 /// ```
 package actor LeaseOlderMentions: OlderMentionsRequesting {
     /// The account.

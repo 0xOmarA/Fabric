@@ -743,23 +743,16 @@ final class ActivityInboxController: ProgrammaticViewController {
         return !query.unreadOnly && !query.cleared && types.contains(.otherHighlight) && types.subtracting(.mentions).isEmpty
     }
 
-    private var mentionHistoryNotice: String? {
-        guard showsMentionHistory, page?.more == nil, page != nil else { return nil }
+    /// Show the server's history boundary only after the last local page.
+    private var mentionHistory: (notice: String?, action: String?) {
+        guard showsMentionHistory, let page, page.more == nil else { return (nil, nil) }
         switch olderMentions {
-        case .notAsked: return L10n.mentionsOlderNotLoaded()
-        case .loading: return L10n.mentionsOlderLoading()
-        case .more, .none: return nil
-        case .unsupported: return L10n.activityInboxOlderUnavailable()
-        case .failed: return L10n.mentionsOlderFailed()
-        }
-    }
-
-    private var mentionHistoryAction: String? {
-        guard showsMentionHistory, page?.more == nil, page != nil else { return nil }
-        switch olderMentions {
-        case .notAsked, .more: return L10n.activityInboxLoadOlderMentions()
-        case .failed: return L10n.mentionsOlderRetry()
-        case .loading, .unsupported, .none: return nil
+        case .notAsked: return (L10n.mentionsOlderNotLoaded(), L10n.activityInboxLoadOlderMentions())
+        case .loading: return (L10n.mentionsOlderLoading(), nil)
+        case .more: return (nil, L10n.activityInboxLoadOlderMentions())
+        case .failed: return (L10n.mentionsOlderFailed(), L10n.mentionsOlderRetry())
+        case .unsupported: return (L10n.activityInboxOlderUnavailable(), nil)
+        case .none: return (nil, nil)
         }
     }
 
@@ -776,7 +769,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         olderMentions = .loading
         render()
         readingOlder = tasks.spawnCancellable { [weak self] in
-            let result = await loader.fetchOlder(from: token, pageLimit: MentionsListModel.serverPagesPerAsk)
+            let result = await loader.fetchOlder(from: token)
             guard let self, self.session?.ui.isLive == true, !Task.isCancelled else { return }
             self.readingOlder = nil
             if let version = result.shownAt, self.page.map({ $0.commit < version.commitSeq }) ?? true {
@@ -911,7 +904,8 @@ final class ActivityInboxController: ProgrammaticViewController {
         let filterCount = typeCount + query.scopes.count + (query.cleared ? 1 : 0)
             + (query.vipOnly ? 1 : 0) + (query.senders == .all ? 0 : 1)
         let historyUnknown = !query.cleared && !query.unreadOnly && (importingHistory || (showsMentionHistory && olderMentions.mayHaveMore))
-        let historyNotice = importingHistory && !query.cleared ? L10n.activityInboxImportingHistory() : mentionHistoryNotice
+        let history = mentionHistory
+        let historyNotice = importingHistory && !query.cleared ? L10n.activityInboxImportingHistory() : history.notice
         let failureMessage = actionFailure?.message ?? (readFailed ? L10n.activityInboxLoadFailed() : nil)
         let matchingUnread = rows.contains { displayedUnread($0) > 0 && checked[$0.id] != nil }
             || !unreadInFrozenSelection.intersection(checked.keys).subtracting(rows.map(\.id)).isEmpty
@@ -934,7 +928,7 @@ final class ActivityInboxController: ProgrammaticViewController {
                 selectAllOffered: !selectionExpanded && count > 0 && (page?.matchingGroups ?? 0) > count,
                 canReset: refined,
                 notices: rows.isEmpty ? nil : failureMessage ?? historyNotice,
-                olderMentionsAction: mentionHistoryAction, retryTitle: failureMessage == nil ? nil : L10n.searchTryAgain(),
+                olderMentionsAction: history.action, retryTitle: failureMessage == nil ? nil : L10n.searchTryAgain(),
                 oldestFirst: query.oldestFirst, emptyEmoji: caughtUp ? "✅" : nil, emptyLink: narrowed ? L10n.activityFeedShowAll() : nil))
     }
 

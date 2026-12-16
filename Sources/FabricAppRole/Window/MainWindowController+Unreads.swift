@@ -44,7 +44,7 @@ extension MainWindowController {
         let account = session.surface.key
         let actions = session.actions
         let list = UnreadsListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] destination in
-            self?.openMention(destination)
+            self?.openUnread(destination)
         } markRead: { [weak self] room in
             session.ui.spawn { ui in
                 await PressRecording.record(.markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
@@ -63,6 +63,22 @@ extension MainWindowController {
         session.sidebar.showReplacement(list)
         if let window {
             focus.register(list.keyboardTarget, as: .roomList, in: window)
+        }
+    }
+
+    /// Opens an unread message with the same jump flash as a search result.
+    /// A thread reply opens its thread beside the conversation (`showEvent`).
+    private func openUnread(_ destination: Destination) {
+        guard case .event(let account, let room, let event, let thread) = destination else {
+            navigate(to: destination)
+            return
+        }
+        guard case .main = thread else {
+            showEvent(event, in: room, of: account, thread: thread)
+            return
+        }
+        show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event)) { [weak self] _ in
+            self?.timeline.flashSearchResult(event, marks: [])
         }
     }
 }
