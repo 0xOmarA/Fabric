@@ -4,9 +4,7 @@ package import FabricStrings
 /// Builds the menu bar in code (ES 1.8.1: menus in code, no nibs) from `MenuLayout`, with titles from the strings table
 /// in the user's language.
 ///
-/// A Fabric item sends its `FabricMenuActions` selector with no target, so AppKit walks the responder chain from the
-/// focused view to the window's delegate, the window's `FabricMenuRouter`, which hands it to the registered responder;
-/// with none registered AppKit finds no target and the item is disabled (DESIGN.md 3.29's stub validation).
+/// Leave a Fabric item's target nil so AppKit resolves the focused view or the window's delegate.
 ///
 /// ```swift
 /// let bar = MainMenuBuilder.build()
@@ -355,8 +353,7 @@ nonisolated package enum MenuItemAppearance: Sendable, Equatable {
     case titled(String)
 }
 
-/// Who decides the gated items of the menu bar: the main window's controller, from the shown conversation's facts and
-/// the registered responders' `FabricMenuVisibility`.
+/// Supplies the main window's facts when a menu opens.
 @MainActor package protocol MenuBarFacts: AnyObject {
     /// The rules for one menu validation. No snapshot lives past that pass.
     func menuAppearance() -> @MainActor (MenuBarItem) -> MenuItemAppearance

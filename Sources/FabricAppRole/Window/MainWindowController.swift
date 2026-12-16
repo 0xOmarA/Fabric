@@ -21,8 +21,7 @@ internal import os
 ///
 /// It owns the window's frame scheduler (one display link, paused while nothing waits), the attention publisher, the
 /// focus coordinator, the timeline controller and the content pane, and it is the window's navigator for the activation
-/// queue and the handler of Fabric's menu commands (installed through `MenuCommandResponder` as the window's delegate,
-/// so every command is reachable whatever has focus).
+/// queue and the handler for the window's menu commands.
 ///
 /// ```swift
 /// let window = MainWindowController(parts: parts)
@@ -95,7 +94,7 @@ package final class MainWindowController: NSWindowController {
     package let searchField: SearchFieldController
     /// The shown account's search: the model and the results card (3.6.3).
     package internal(set) var search: WindowSearch?
-    /// Hands the menu bar's actions to their registered responders (the window's delegate).
+    /// The window delegate and its menu target.
     package let router = FabricMenuRouter()
     /// The menu bar, whose Conversation and Help menus ask this window what to show.
     package let menuBar = MainMenuBuilder.build()
@@ -279,8 +278,6 @@ package final class MainWindowController: NSWindowController {
     package private(set) var orderInWaitsForLaunchEnd = false
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
-    /// The shell's own responder of the menu bar.
-    package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
     package private(set) var session: AccountSession? {
         didSet {
@@ -588,9 +585,7 @@ package final class MainWindowController: NSWindowController {
         sideCard.header.onClose = { [weak self] in
             self?.closeRightCard()
         }
-        let responder = MenuCommandResponder(handler: self)
-        commands = responder
-        router.register(responder, for: MenuCommandResponder.answered)
+        router.handler = self
         window.delegate = router
         router.closing = { [weak self, weak window] in
             self?.closeRoomBrowser()

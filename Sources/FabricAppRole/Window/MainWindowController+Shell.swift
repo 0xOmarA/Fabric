@@ -25,14 +25,13 @@ internal import os
 /// joining shows after the sync that brings it. The header and title name the new conversation from its list row
 /// while its facts are read (3.7.3).
 extension MainWindowController: MenuBarFacts {
-    /// Read the window and sidebar once per menu pass. Ask the registered responders about each action (3.29).
+    /// Read the window and sidebar once per menu pass.
     package func menuAppearance() -> @MainActor (MenuBarItem) -> MenuItemAppearance {
         let image = MediaViewer.showing(in: window)?.zoomsAnImage
         let rules = menuRules
-        let router = router
         return { item in
             if let image, let zoom = Self.viewerZoomAppearance(of: item, imageShown: image) { return zoom }
-            return rules.appearance(of: item) { action in router.presence(of: action) }
+            return rules.appearance(of: item)
         }
     }
 
@@ -59,11 +58,9 @@ extension MainWindowController: MenuBarFacts {
 
     /// The window's facts now.
     package var menuFacts: WindowMenuFacts {
-        let router = router
-        return WindowMenuFacts(
+        WindowMenuFacts(
             capabilities: session?.capabilities.current ?? .member, conversation: roomBrowser == nil ? conversation : .none, calls: callActivity,
             connection: session?.health.isOffline == true ? .offline : .online,
-            registered: { action in router.isRegistered(action) },
             callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
             panes: MenuPanes(listPaneShown: signInPage == nil && !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil),
             read: shownReadState, person: verifiablePerson.map { $0.name ?? $0.user.rawValue },
@@ -1522,7 +1519,7 @@ extension MainWindowController: MenuBarFacts {
                     return found
                 }
                 guard MenuKeyEquivalent(of: item) == key, let selector = item.action, let action = FabricMenuAction(selector: selector),
-                    action.routing == .registered
+                    action.routing == .window
                 else {
                     continue
                 }

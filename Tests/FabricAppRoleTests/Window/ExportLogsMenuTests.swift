@@ -42,10 +42,6 @@ struct ExportLogsMenuTests {
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         let report = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.reportProblem.selector })
-        let unanswered = Self.items(of: window.menuBar.menu).filter { $0.action == FabricMenuAction.toggleShowTimes.selector }
-
-        let delivered = window.router.perform(.toggleShowTimes, sender: nil)
-        let presentedByUnanswered = window.statistics.exportSheetsPresented
         window.router.perform(.reportProblem, sender: report)
         let sheet = try #require(window.exportSheet)
         let beforeSave = sheet.savedReport
@@ -56,9 +52,6 @@ struct ExportLogsMenuTests {
         sheet.showReportInFinder()
         sheet.closeSheet(nil)
 
-        #expect(unanswered.isEmpty)
-        #expect(delivered == .noResponder)
-        #expect(presentedByUnanswered == 0)
         #expect(sheet.title == LogExportCopy.reportTitle)
         #expect(beforeSave == nil && scene.exports.destinations == [scene.exportFile])
         #expect(afterSave.shown && afterSave.saved == scene.exportFile && afterSave.revealed.isEmpty)
@@ -85,10 +78,5 @@ struct ExportLogsMenuTests {
 
         #expect(saved == nil)
         #expect(scene.links.emailed.isEmpty && scene.links.revealed.isEmpty)
-    }
-
-    /// Every item of `menu` and its submenus.
-    static func items(of menu: NSMenu) -> [NSMenuItem] {
-        menu.items.flatMap { item in [item] + (item.submenu.map { items(of: $0) } ?? []) }
     }
 }

@@ -96,13 +96,12 @@ struct FocusCoordinatorTests {
         fixture.focus.register(field, as: .searchField, in: fixture.window)
         fixture.focus.roomOpened(ComposerFixture.room)
         let commands = SearchCommands(focus: fixture.focus)
-        let shell = MenuCommandResponder(handler: commands)
         let router = FabricMenuRouter()
-        router.register(shell, for: MenuCommandResponder.answered)
+        router.handler = commands
         let item = try #require(Self.searchItem())
         let typed = "abcdefghijklmnopqrst"
 
-        let delivery = router.perform(.searchConversations, sender: item)
+        router.perform(.searchConversations, sender: item)
         let ownerAfterShortcut = fixture.focus.current
         for character in typed {
             if let event = Self.key(String(character), in: fixture.window) {
@@ -112,7 +111,6 @@ struct FocusCoordinatorTests {
 
         #expect(item.keyEquivalent == "g")
         #expect(item.keyEquivalentModifierMask == .command)
-        #expect(delivery == .delivered)
         #expect(ownerAfterShortcut == .searchField)
         #expect(field.stringValue == typed)
         #expect(fixture.composer.text.isEmpty)

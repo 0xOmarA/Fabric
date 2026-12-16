@@ -83,13 +83,13 @@ struct MenuReachabilityTests {
         #expect(Set(emptySubmenus).isSubset(of: Set(Self.openUntilTheirBranchesLand.keys)), "shown submenus with nothing in them: \(emptySubmenus)")
         let verify = L10n.menuVerifyPerson(name: UserText("Alice"))
         #expect(shownTitles.isSuperset(of: ["Team", verify, "Mark as Unread", "Pin", "Share My Screen…", "Edit Last Message"]), "\(shownTitles.sorted())")
-        let fromComposer = Set(fabric.filter { $0.action?.routing == .registered && !$0.hidden && $0.enabled }.map(\.path))
+        let fromComposer = Set(fabric.filter { $0.action?.routing == .window && !$0.hidden && $0.enabled }.map(\.path))
         for (name, entries) in readings {
             for entry in entries where !entry.hidden {
                 switch entry.action?.routing {
-                case .registered? where Self.openUntilTheirBranchesLand[entry.item.title] != nil:
+                case .window? where Self.openUntilTheirBranchesLand[entry.item.title] != nil:
                     #expect(entry.target == nil, "from the \(name): \(entry)")
-                case .registered?:
+                case .window?:
                     #expect(entry.target is FabricMenuRouter, "from the \(name): \(entry)")
                 case .focusedText?:
                     let reachesComposer = entry.target is ComposerTextView && entry.enabled
@@ -98,7 +98,7 @@ struct MenuReachabilityTests {
                     continue
                 }
             }
-            let enabled = Set(entries.filter { $0.action?.routing == .registered && !$0.hidden && $0.enabled }.map(\.path))
+            let enabled = Set(entries.filter { $0.action?.routing == .window && !$0.hidden && $0.enabled }.map(\.path))
             #expect(enabled == fromComposer, "from the \(name)")
         }
     }
@@ -252,7 +252,7 @@ struct MenuReachabilityTests {
     /// until its branch lands reaches nothing).
     static func strayTargets(_ entries: [MenuSweep.Entry]) -> [String] {
         entries.filter { entry in
-            guard !entry.hidden, entry.action?.routing == .registered else {
+            guard !entry.hidden, entry.action?.routing == .window else {
                 return false
             }
             if openUntilTheirBranchesLand[entry.item.title] != nil {
@@ -266,7 +266,7 @@ struct MenuReachabilityTests {
     static func enabledWindowItems(_ entries: [MenuSweep.Entry]) -> Set<String> {
         let messageItems: Set<FabricMenuAction> = [.reply, .replyInThread, .tapback]
         return Set(
-            entries.filter { !$0.hidden && $0.enabled && $0.action?.routing == .registered && $0.action.map(messageItems.contains) == false }.map(\.path))
+            entries.filter { !$0.hidden && $0.enabled && $0.action?.routing == .window && $0.action.map(messageItems.contains) == false }.map(\.path))
     }
 
     /// The composer takes its formatting keys first. This sweep checks the remaining menu equivalents from the
@@ -404,7 +404,7 @@ struct MenuReachabilityTests {
         let open = try await OpenWindow.launch(rooms: 1)
         let delegate = AppDelegate(composition: open.composition, events: AppEvents())
         let sweep = MenuSweep(window: open.window)
-        let items = ExportLogsMenuTests.items(of: open.window.menuBar.menu)
+        let items = sweep.entries(from: nil).map(\.item)
         let show = try #require(items.first { $0.action == FabricMenuAction.showMainWindow.selector })
         let settings = try #require(items.first { $0.action == FabricMenuAction.openSettings.selector })
         let reply = try #require(items.first { $0.action == FabricMenuAction.reply.selector })
@@ -446,7 +446,7 @@ struct MenuReachabilityTests {
         case .editLastMessage: .edit
         case .toggleRead: .markRead
         case .toggleAlerts: .setRoomNotificationLevel
-        case .togglePin, .toggleLowPriority, .toggleUserTag, .newTag: .tagRoom
+        case .togglePin, .toggleLowPriority: .tagRoom
         case .startVideoCall, .startVoiceCall, .shareMyScreen: .placeCall
         case .jumpToDate: .jumpToDate
         case .verifyPerson: .verifyOtherDevice

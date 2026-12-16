@@ -122,7 +122,7 @@ struct DockCompositionTests {
         rail.onTab(.directMessages)
         await Self.showsRows(open)
 
-        let delivered = open.window.router.perform(.showMessagesScope, sender: nil)
+        open.window.router.perform(.showMessagesScope, sender: nil)
         await Self.showsRows(open)
         let fromDirect = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
         session.rail.click(Self.space)
@@ -141,7 +141,6 @@ struct DockCompositionTests {
         let byTabRing = session.rail.chosen
         await open.close()
 
-        #expect(delivered == .delivered)
         #expect(fromDirect == RailStep(filter: .all, tab: .home))
         #expect(fromMentions == RailStep(filter: .all, tab: .home))
         #expect(byTab == RailStep(filter: .all, tab: .home))

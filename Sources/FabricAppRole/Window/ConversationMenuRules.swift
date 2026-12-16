@@ -30,8 +30,8 @@ package struct ConversationMenuRules {
         self.facts = facts
     }
 
-    /// How `item` appears; `presence` answers the registered responders' `FabricMenuVisibility`.
-    package func appearance(of item: MenuBarItem, presence: (FabricMenuAction) -> FabricMenuPresence) -> MenuItemAppearance {
+    /// Whether to draw an item and which title it takes in this conversation.
+    package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
         switch item {
         case .tags:
             return tagItemsShown ? .shown : .absent
@@ -46,12 +46,12 @@ package struct ConversationMenuRules {
             }
             return .titled(facts.favourites[place.rawValue - 1])
         case .action(let action):
-            return appearance(of: action, presence: presence)
+            return appearance(of: action)
         }
     }
 
     /// How the item of `action` appears.
-    private func appearance(of action: FabricMenuAction, presence: (FabricMenuAction) -> FabricMenuPresence) -> MenuItemAppearance {
+    private func appearance(of action: FabricMenuAction) -> MenuItemAppearance {
         switch action {
         case .togglePin:
             guard tagItemsShown else {
@@ -104,19 +104,15 @@ package struct ConversationMenuRules {
             guard isHeld, facts.capabilities.availability(of: .forget) == .offered, !facts.capabilities.policy.forgetsOnLeave else {
                 return .absent
             }
-            return presence(action) == .shown && facts.registered(action) ? .shown : .absent
+            return .shown
         case .removeFromList:
-            guard isHeld else {
-                return .absent
-            }
-            return presence(action) == .shown && facts.registered(action) ? .shown : .absent
+            // This action lives on the room's context menu only.
+            return .absent
         case .reply, .replyInThread, .tapback, .editLastMessage:
             guard !isHeld, facts.messageSends.allows(action) else {
                 return .absent
             }
-            return presence(action) == .absent ? .absent : .shown
-        case .contactServerSupport:
-            return presence(action) == .absent ? .absent : .shown
+            return .shown
         default:
             return .shown
         }
@@ -236,8 +232,6 @@ package struct WindowMenuFacts {
     package let calls: AccountCallActivity
     /// Whether the account is online.
     package let connection: MenuConnection
-    /// Whether a responder is registered for an action.
-    package let registered: (FabricMenuAction) -> Bool
     /// Whether the shown conversation's call under way has negotiated video, so its header button draws `video.fill`.
     package let callHasVideo: Bool
     /// The shown conversation's read state, which Mark as Read or Unread's title follows.
@@ -257,7 +251,7 @@ package struct WindowMenuFacts {
     /// Facts of a window.
     package init(
         capabilities: AccountCapabilities, conversation: MenuConversation, calls: AccountCallActivity, connection: MenuConnection,
-        registered: @escaping (FabricMenuAction) -> Bool, callHasVideo: Bool = false, panes: MenuPanes = MenuPanes(), read: ShownReadState = .unknown,
+        callHasVideo: Bool = false, panes: MenuPanes = MenuPanes(), read: ShownReadState = .unknown,
         person: String? = nil, spaces: [String] = [], favourites: [String] = [], messageSends: MessageSends = MessageSends()
     ) {
         self.favourites = favourites
@@ -266,7 +260,6 @@ package struct WindowMenuFacts {
         self.conversation = conversation
         self.calls = calls
         self.connection = connection
-        self.registered = registered
         self.callHasVideo = callHasVideo
         self.read = read
         self.person = person

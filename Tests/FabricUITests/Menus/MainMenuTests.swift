@@ -4,7 +4,7 @@ import FabricUI
 import Testing
 
 /// The menu bar (DESIGN.md 3.29, ES 1.8.8 as CR-W14-6 changes it, DESKTOP-04), enumerated: the menus, titles, keys and
-/// order of 3.29's table, every Fabric item on a `FabricMenuActions` selector and a row of 1.5's feature trace,
+/// order of 3.29's table, every Fabric item on a `FabricMenuAction` selector and a row of 1.5's feature trace,
 /// shortcuts unique and never reserved, the text system's standard shortcuts on their standard actions except ⌘F and ⌘E,
 /// and every item without a registered responder disabled rather than missing.
 @MainActor
@@ -134,9 +134,9 @@ struct MainMenuTests {
         #expect(!conversation.items.contains { $0.action == FabricMenuAction.goToPinned.selector })
     }
 
-    /// The menus, their titles, keys and order are 3.29's table; every Fabric item sends a `FabricMenuActions` selector,
+    /// The menus, their titles, keys and order are 3.29's table; every Fabric item sends a `FabricMenuAction` selector,
     /// each selector and tag belongs to one command, including its aliases,
-    /// and with no responder registered every Fabric item is disabled, not missing (CR-W14-6).
+    /// and with no command handler every Fabric item is disabled, not missing (CR-W14-6).
     @Test func mainMenuFollowsTheSpecTable() throws {
         let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
@@ -163,10 +163,10 @@ struct MainMenuTests {
         }.map(\.id)
         let missingScopedItems = ShortcutRegistry.registered.filter { byID[$0.id] == nil }.map(\.id)
         let enabledStubs = fabricItems.filter { item in
-            guard let action = item.action.flatMap(FabricMenuAction.init(selector:)), action.routing == .registered else {
+            guard let action = item.action.flatMap(FabricMenuAction.init(selector:)), action.routing == .window else {
                 return false
             }
-            return router.validateMenuItem(item) || router.responds(to: item.action)
+            return router.validateMenuItem(item)
         }
 
         #expect(built.map(\.menu) == Self.table.map(\.menu))
@@ -174,7 +174,7 @@ struct MainMenuTests {
         for (builtMenu, expected) in zip(built, Self.table) {
             #expect(builtMenu.items == expected.items, "the \(expected.menu) menu")
         }
-        #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag, .toggleShowTimes, .showMentions]))
+        #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.showMentions]))
         #expect(competingCommands.isEmpty, "\(competingCommands)")
         #expect(keyMismatches.isEmpty)
         #expect(missingScopedItems.isEmpty)
@@ -277,31 +277,6 @@ struct MainMenuTests {
         #expect(commandE == FabricMenuAction.editLastMessage.selector)
     }
 
-    /// A registered responder takes its actions whatever the window's focus, through the router, which validates by the
-    /// responder's own answer; withdrawing it disables the items again, and a later registration takes over an action.
-    @Test func registeredRespondersCarryTheirActionsAndOthersStayDisabled() throws {
-        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
-        let router = FabricMenuRouter()
-        let first = RecordingResponder(enabled: true)
-        let second = RecordingResponder(enabled: false)
-        let reply = try #require(Self.items(of: bar.menu).first { $0.action == FabricMenuAction.reply.selector })
-
-        let token = router.register(first, for: [.reply, .tapback])
-        let enabledWithFirst = router.validateMenuItem(reply)
-        router.perform(.reply, sender: reply)
-        let secondToken = router.register(second, for: [.reply])
-        let enabledWithSecond = router.validateMenuItem(reply)
-        router.withdraw(secondToken)
-        router.withdraw(token)
-        let enabledAfterWithdrawal = router.validateMenuItem(reply)
-
-        #expect(enabledWithFirst)
-        #expect(first.performed == [.reply])
-        #expect(enabledWithSecond == false)
-        #expect(enabledAfterWithdrawal == false)
-        #expect(router.responds(to: FabricMenuAction.reply.selector) == false)
-    }
-
     /// With no window facts every gated item shows with its base title (only keyless shortcut items and the hidden items
     /// that carry a command's further keys stay hidden, A147); a fact that hides an item hides it and the separators it
     /// would leave doubled, and a fact's title replaces the base title until the fact goes.
@@ -352,35 +327,6 @@ struct MainMenuTests {
         #expect(shown.first?.isSeparatorItem == false)
         #expect(shown.last?.isSeparatorItem == false)
         #expect(shown.contains { $0.action == FabricMenuAction.startVideoCall.selector } == false)
-    }
-}
-
-/// A responder that records the actions it carries out and enables its items as told.
-@MainActor
-final class RecordingResponder: NSObject, FabricMenuActions, NSMenuItemValidation {
-    /// What it was asked to do.
-    private(set) var performed: [FabricMenuAction] = []
-    /// Whether its items are enabled.
-    let enabled: Bool
-
-    /// A responder whose items are `enabled`.
-    init(enabled: Bool) {
-        self.enabled = enabled
-    }
-
-    /// Conversation › Reply….
-    func reply(_ sender: Any?) {
-        performed.append(.reply)
-    }
-
-    /// Conversation › Tapback….
-    func tapback(_ sender: Any?) {
-        performed.append(.tapback)
-    }
-
-    /// As told.
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        enabled
     }
 }
 

@@ -53,7 +53,7 @@ struct CallStartRefusalsCompositionTests {
         let joined = JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(refusal), alerts: .loading)
         let facts = WindowMenuFacts(
             capabilities: open.window.menuRules.facts.capabilities, conversation: .joined(joined), calls: .none,
-            connection: .online, registered: { _ in true })
+            connection: .online)
         let previous = open.scene.prompts.informations.count
 
         open.window.explainRefusedCall(ConversationMenuRules(facts: facts))

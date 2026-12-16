@@ -568,12 +568,19 @@ struct WindowCommandsTests {
     /// View › Bigger, Smaller and Actual Size step the timeline's text size, keep it in the window's preferences, and
     /// disable themselves at the limits.
     @Test func textSizeCommandsStepTheSizeAndKeepIt() async throws {
-        let open = try await OpenWindow.launch(rooms: 1)
-        let actualSizeAtLaunch = open.window.canPerform(.actualSize)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let composer = try #require(open.window.pane.composer?.textView)
+        open.window.window?.makeFirstResponder(composer)
+        let items = try #require(open.window.menuBar.menu(.view)?.items)
+        let increase = try #require(items.first { $0.action == FabricMenuAction.makeTextBigger.selector })
+        let reset = try #require(items.first { $0.action == FabricMenuAction.makeTextActualSize.selector })
+        let actualSizeAtLaunch = open.window.router.validateMenuItem(reset)
 
-        open.window.perform(.bigger)
+        #expect(open.window.router.validateMenuItem(increase))
+        #expect(composer.tryToPerform(FabricMenuAction.makeTextBigger.selector, with: increase))
         let bigger = open.scene.preferences.textSize.points
-        open.window.perform(.actualSize)
+        #expect(composer.tryToPerform(FabricMenuAction.makeTextActualSize.selector, with: reset))
         let actual = open.window.textLayout.style.textSize.points
         for _ in 0..<10 {
             open.window.perform(.smaller)
@@ -726,33 +733,30 @@ struct WindowCommandsTests {
         let split = open.window.split
         let router = open.window.router
         let item = try #require(
-            ExportLogsMenuTests.items(of: open.window.menuBar.menu).first { MenuKeyEquivalent(of: $0) == MenuKeyEquivalent("s", [.command, .control]) })
+            open.window.menuBar.menu(.view)?.items.first { MenuKeyEquivalent(of: $0) == MenuKeyEquivalent("s", [.command, .control]) })
         let action = try #require(item.action)
         let list = open.session.list.table
         window.makeFirstResponder(list)
         let focused = window.firstResponder === list
         let shownBefore = split.listItem.isCollapsed == false
-        let forwardedBefore = router.statistics.forwarded
 
         let enabled = router.validateMenuItem(item)
         let answered = list.tryToPerform(action, with: item)
-        let collapsed = (pane: split.listItem.isCollapsed, by: split.listCollapse, forwarded: router.statistics.forwarded - forwardedBefore)
+        let collapsed = (pane: split.listItem.isCollapsed, by: split.listCollapse)
         let enabledWhileCollapsed = router.validateMenuItem(item)
         let answeredAgain = list.tryToPerform(action, with: item)
-        let reopened = (pane: split.listItem.isCollapsed, by: split.listCollapse, forwarded: router.statistics.forwarded - forwardedBefore)
+        let reopened = (pane: split.listItem.isCollapsed, by: split.listCollapse)
         await open.close()
 
         #expect(item.title == "Show Sidebar")
         #expect(focused)
         #expect(shownBefore)
         #expect(answered)
-        #expect(collapsed.forwarded == 1)
         #expect(enabled)
         #expect(collapsed.pane)
         #expect(collapsed.by == .byPerson)
         #expect(answeredAgain)
         #expect(enabledWhileCollapsed)
-        #expect(reopened.forwarded == 2)
         #expect(reopened.pane == false)
         #expect(reopened.by == .shown)
     }

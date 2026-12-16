@@ -27,7 +27,7 @@ struct UnreadsViewCompositionTests {
         let open = try await OpenWindow.launch(rooms: 2, extra: unread)
         let window = open.window
 
-        let delivered = window.router.perform(.showAllUnreads, sender: nil)
+        window.router.perform(.showAllUnreads, sender: nil)
         await open.scene.settle { window.unreadsList?.entries.contains { Self.isHeader($0, of: Self.room) } == true }
         let list = try #require(window.unreadsList)
         let lines = list.entries.compactMap(Self.line)
@@ -48,7 +48,6 @@ struct UnreadsViewCompositionTests {
         let ended = window.unreadsList == nil && !open.session.listView.showsUnreads
         await open.close()
 
-        #expect(delivered == .delivered)
         #expect(Array(lines.drop { $0 != "room:\(Self.room.rawValue)" }.prefix(4)) == [
             "room:\(Self.room.rawValue)", "$u0:fabric.test", "$u1:fabric.test", "$u2:fabric.test",
         ])

@@ -452,9 +452,9 @@ package final class AccountSession {
         ]
         return choices.compactMap { action, title in
             let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: "")
-            guard router.presence(of: action) == .shown, router.validateMenuItem(item) else { return nil }
+            guard router.validateMenuItem(item) else { return nil }
             return StateAction(title: title) { [weak router] in
-                guard let router, router.presence(of: action) == .shown, router.validateMenuItem(item) else { return }
+                guard let router, router.validateMenuItem(item) else { return }
                 router.perform(action, sender: item)
             }
         }

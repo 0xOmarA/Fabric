@@ -1,9 +1,4 @@
-/// A command the main window's shell carries out itself (DESIGN.md 3.29, ES 1.8.8): the menu bar's actions that W14.3's
-/// responder answers, and the inspector commands the Details panel and the checks start.
-///
-/// The shell's `ShellMenuResponder` maps each `FabricMenuActions` action it answers to one of these, so the window's
-/// controller decides in one place when a command applies and what it does, and a check can drive a command without a
-/// menu item.
+/// A command the main window handles, from its menus, shortcuts or controls.
 nonisolated package enum MenuCommand: Sendable, Hashable {
     /// Fabric › Settings….
     case settings

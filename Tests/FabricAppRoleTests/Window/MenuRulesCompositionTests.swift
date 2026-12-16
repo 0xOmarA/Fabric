@@ -72,7 +72,7 @@ struct MenuRulesCompositionTests {
         #expect(!enabledUnder.isEmpty)
         #expect(enabledUnder.isSubset(of: appWide), "\(enabledUnder.subtracting(appWide).sorted())")
         let windowItems = under.filter { entry in
-            !entry.hidden && entry.action?.routing == .registered && ["File", "View", "Conversation"].contains(Self.menu(of: entry))
+            !entry.hidden && entry.action?.routing == .window && ["File", "View", "Conversation"].contains(Self.menu(of: entry))
         }
         #expect(windowItems.count > 20)
         #expect(windowItems.allSatisfy { !$0.enabled }, "\(windowItems.filter(\.enabled))")
@@ -114,7 +114,7 @@ struct MenuRulesCompositionTests {
         await open.close()
 
         let windowItems = under.filter { entry in
-            !entry.hidden && entry.action?.routing == .registered && ["File", "View", "Conversation"].contains(Self.menu(of: entry))
+            !entry.hidden && entry.action?.routing == .window && ["File", "View", "Conversation"].contains(Self.menu(of: entry))
         }
         #expect(windowItems.count > 20)
         #expect(windowItems.filter(\.enabled).map(\.path) == ["View › \(L10n.menuHideDetails())"], "\(windowItems.filter(\.enabled))")
@@ -373,7 +373,7 @@ struct MenuRulesCompositionTests {
                 let shell = try #require(window.window)
                 shell.makeFirstResponder(window.timeline.table)
                 let entries = MenuSweep(window: window).entries(from: shell.firstResponder).filter { $0.action != nil && !$0.hidden }
-                for entry in entries where !entry.enabled && entry.action?.routing == .registered && Self.temporaryReason(of: entry) == nil {
+                for entry in entries where !entry.enabled && entry.action?.routing == .window && Self.temporaryReason(of: entry) == nil {
                     findings.append("\(label): \(entry.path) is shown disabled")
                 }
                 if let header = window.headerMenu() {
@@ -481,7 +481,7 @@ struct MenuRulesCompositionTests {
 
     /// The enabled Fabric items of `entries`, by path.
     static func enabledFabricItems(_ entries: [MenuSweep.Entry]) -> Set<String> {
-        Set(entries.filter { !$0.hidden && $0.enabled && $0.action?.routing == .registered }.map(\.path))
+        Set(entries.filter { !$0.hidden && $0.enabled && $0.action?.routing == .window }.map(\.path))
     }
 
     /// The menu-bar menu `entry` is in.

@@ -27,7 +27,7 @@ struct ConversationMenuRulesTests {
         return ConversationMenuRules(
             facts: WindowMenuFacts(
                 capabilities: AccountCapabilities(access: access, versions: .known(supported)), conversation: conversation, calls: calls,
-                connection: connection, registered: { _ in false }))
+                connection: connection))
     }
 
     /// A joined conversation where a call can be placed unless `placing` says otherwise.
@@ -44,7 +44,7 @@ struct ConversationMenuRulesTests {
             ("none selected on v1.5", Self.rules(versions: ["v1.5"], conversation: .none)),
         ]
 
-        let shown = cases.map { name, rules in (name, rules.appearance(of: .action(.jumpToDate)) { _ in .shown }) }
+        let shown = cases.map { name, rules in (name, rules.appearance(of: .action(.jumpToDate))) }
 
         #expect(shown.map(\.0) == ["v1.6", "v1.5", "guest", "held", "none selected on v1.5"])
         #expect(shown.map(\.1) == [.shown, .absent, .absent, .absent, .absent])
@@ -88,7 +88,7 @@ struct ConversationMenuRulesTests {
         ]
 
         let readings = cases.map { rules in
-            (rules.appearance(of: .action(.startVideoCall)) { _ in .shown }, rules.isEnabled(.startVideoCall), rules.callItem)
+            (rules.appearance(of: .action(.startVideoCall)), rules.isEnabled(.startVideoCall), rules.callItem)
         }
 
         #expect(readings.map(\.0) == [.shown, .shown, .shown, .absent, .absent])
@@ -104,7 +104,7 @@ struct ConversationMenuRulesTests {
         let none = Self.rules(conversation: .none)
 
         let titles: [[MenuItemAppearance]] = [pinned, low, none].map { rules in
-            [rules.appearance(of: .action(.togglePin)) { _ in .shown }, rules.appearance(of: .action(.toggleLowPriority)) { _ in .shown }]
+            [rules.appearance(of: .action(.togglePin)), rules.appearance(of: .action(.toggleLowPriority))]
         }
 
         #expect(titles[0] == [.titled("Unpin"), .titled("Move to Low Priority")])

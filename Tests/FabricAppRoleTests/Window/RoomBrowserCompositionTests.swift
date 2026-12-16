@@ -313,7 +313,7 @@ struct RoomBrowserCompositionTests {
         let originalRoom = open.rooms[0]
         let window = try #require(open.window.window)
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
-        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        open.window.router.perform(.browsePublicRooms, sender: browse)
         let directory = try #require(open.window.directoryPage)
         let search = directory.roomsField
 
@@ -684,7 +684,7 @@ struct RoomBrowserCompositionTests {
     @Test func roomsBannerClosesForGoodAndTheMenusNarrowTheList() async throws {
         let open = try await Self.launch()
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
-        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        open.window.router.perform(.browsePublicRooms, sender: browse)
         let directory = try #require(open.window.directoryPage)
         directory.show(.rooms)
         _ = try await Self.firstResult(in: directory, open: open)
@@ -704,7 +704,7 @@ struct RoomBrowserCompositionTests {
         let shownAfter = directory.showsBanner
         let kept = open.window.parts.preferences.roomsBannerDismissed
         _ = open.window.leaveRoomBrowserPage()
-        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        open.window.router.perform(.browsePublicRooms, sender: browse)
         let reopened = try #require(open.window.directoryPage)
         reopened.show(.rooms)
         let shownAgain = reopened.showsBanner
@@ -791,7 +791,7 @@ struct RoomBrowserCompositionTests {
         open.session.chooseScope(.space(try RoomId("!space:fabric.test")))
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
 
-        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        open.window.router.perform(.browsePublicRooms, sender: browse)
         let directory = try #require(open.window.directoryPage)
         directory.show(.rooms)
         await open.scene.settle { directory.model.state.rooms.count == 1 && directory.model.isSettled && directory.rooms.rows.count == 1 }
@@ -807,7 +807,7 @@ struct RoomBrowserCompositionTests {
         let open = try await Self.launch(space: "Work", spaceChildren: [0], crowdedIn: [1])
         let carol = try UserId("@carol:fabric.test")
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
-        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        open.window.router.perform(.browsePublicRooms, sender: browse)
         let directory = try #require(open.window.directoryPage)
         directory.show(.people)
         await open.scene.settle { directory.people.people.contains { $0.user == carol } }

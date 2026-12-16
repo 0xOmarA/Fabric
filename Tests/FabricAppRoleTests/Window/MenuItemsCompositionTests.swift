@@ -34,13 +34,13 @@ struct MenuItemsCompositionTests {
         let before = try await bench.commandKinds()
 
         let unreadItem = try Self.entry(.toggleRead, in: open)
-        let first = open.window.router.perform(.toggleRead, sender: unreadItem.item)
+        open.window.router.perform(.toggleRead, sender: unreadItem.item)
         let firstRest = await open.scene.rest()
         let afterFirst = try await bench.commandKinds()
         try await open.show(open.rooms[1])
         await open.scene.settle { (try? Self.entry(.toggleRead, in: open).item.title) == L10n.menuMarkAsRead() }
         let readItem = try Self.entry(.toggleRead, in: open)
-        let second = open.window.router.perform(.toggleRead, sender: readItem.item)
+        open.window.router.perform(.toggleRead, sender: readItem.item)
         let secondRest = await open.scene.rest()
         let afterSecond = try await bench.commandKinds()
         let flags = try await bench.commands(of: SetMarkedUnreadCommand.self)
@@ -48,7 +48,6 @@ struct MenuItemsCompositionTests {
         await bench.close()
 
         #expect(unreadItem.enabled && readItem.enabled)
-        #expect(first == .delivered && second == .delivered)
         #expect(firstRest == .resting && secondRest == .resting)
         #expect(afterFirst == before + [SetMarkedUnreadCommand.kind.rawValue])
         #expect(afterSecond == afterFirst + [MarkRoomReadCommand.kind.rawValue])
@@ -194,13 +193,12 @@ struct MenuItemsCompositionTests {
         let item = try Self.entry(.editLastMessage, in: bench.open)
         let editingBefore = pane.inlineEditor?.message.event
 
-        let delivery = bench.window.router.perform(.editLastMessage, sender: item.item)
+        bench.window.router.perform(.editLastMessage, sender: item.item)
         let editing = pane.inlineEditor?.message.event
         let focused = pane.inlineEditor.map { bench.window.window?.firstResponder === $0.composer.textView } ?? false
         await bench.close()
 
         #expect(item.enabled)
-        #expect(delivery == .delivered)
         #expect(editingBefore == nil)
         #expect(editing == own)
         #expect(focused)
