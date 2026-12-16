@@ -22,8 +22,21 @@ package final class MemoryKeychain: Sendable {
     /// The items, the lock and the count of dropped calls.
     private let state = Mutex(MemoryKeychainState())
 
+    /// The scene may block an item before it reaches the store, without holding the items lock.
+    private let beforeRead: @Sendable (MemoryKeychainItem) -> Void
+
     /// An empty, unlocked keychain.
-    package init() {}
+    package init(beforeRead: @escaping @Sendable (MemoryKeychainItem) -> Void = { _ in }) {
+        self.beforeRead = beforeRead
+    }
+
+    /// Copy a template's items into a new, independently writable store. No waits or failures carry over.
+    package func duplicate() -> MemoryKeychain {
+        let copy = MemoryKeychain()
+        let items = state.withLock { $0.items }
+        copy.state.withLock { $0.items = items }
+        return copy
+    }
 
     /// Every item the Keychain holds now, whatever the lock (what a test asserts is left after a sign-out, not a Keychain
     /// call).
@@ -54,7 +67,8 @@ package final class MemoryKeychain: Sendable {
 
     /// Reads an item.
     package func read(_ item: MemoryKeychainItem) -> MemoryKeychainRead {
-        call { state in
+        beforeRead(item)
+        return call { state in
             state.items[item].map(MemoryKeychainRead.found) ?? .failed(.itemNotFound)
         } refused: { status in
             .failed(status)

@@ -30,7 +30,7 @@ package final class HandOffGate: Sendable {
 
     /// Holds every later request for `path` (percent-encoded, as on the wire) until `open()`; others pass.
     package func close(holding path: String) {
-        state.withLock { $0.holding = .path(path) }
+        state.withLock { $0.holding = path }
     }
 
     /// The requests held now.
@@ -41,7 +41,7 @@ package final class HandOffGate: Sendable {
     /// Opens the gate and hands every held request on to its wire from the calling task, oldest first; returns how many.
     package func open() -> Int {
         let held = state.withLock { state -> [GatedRequest] in
-            state.holding = .nothing
+            state.holding = nil
             defer { state.held = [] }
             return state.held
         }
@@ -55,7 +55,7 @@ package final class HandOffGate: Sendable {
     fileprivate func start(_ request: TransportRequest, observer: any TransportObserver, wire: any HTTPTransport) -> any TransportHandle {
         let handle = GatedHandle()
         let holding = state.withLock { state -> Bool in
-            guard case .path(let path) = state.holding, request.url.path(percentEncoded: true) == path else {
+            guard let path = state.holding, request.url.path(percentEncoded: true) == path else {
                 return false
             }
             state.held.append(GatedRequest(request: request, observer: observer, wire: wire, handle: handle))
@@ -68,18 +68,10 @@ package final class HandOffGate: Sendable {
     }
 }
 
-/// Which requests a `HandOffGate` holds.
-private enum GateHolding {
-    /// None: it is open.
-    case nothing
-    /// Those for this path.
-    case path(String)
-}
-
 /// What a `HandOffGate` holds.
 private struct HandOffGateState {
     /// Open until closed.
-    var holding = GateHolding.nothing
+    var holding: String?
     /// The requests held, oldest first.
     var held: [GatedRequest] = []
 }

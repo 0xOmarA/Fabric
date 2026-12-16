@@ -15,6 +15,7 @@ import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestScratch
 import FabricTestServer
 import FabricTestStore
@@ -69,7 +70,9 @@ final class AppScene {
     /// Every folder the process listed under `temporary`, through its listing seam.
     let listings: TemporaryListings
     /// The Keychain.
-    let keychain = MemoryKeychain()
+    let keychain: MemoryKeychain
+    /// Delays individual reads to simulate a stalled keychain.
+    private let reads = SceneReadGate()
     /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
     /// The scene's one clock: every clock of the process reads it and its activity counts the composition's tasks.
@@ -163,6 +166,7 @@ final class AppScene {
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
         plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex)
     ) throws {
+        keychain = MemoryKeychain(beforeRead: reads.wait)
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
         self.wake = wake
@@ -205,7 +209,7 @@ final class AppScene {
         testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
         var system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
-            platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: FixedHost(),
+            platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: SceneHostIdentity(),
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location, temporary: temporary)
         system.plaintextSweep = plaintextSweep
@@ -636,14 +640,14 @@ final class AppScene {
     /// Holds every later read of `account`'s sealing item, as a Keychain that answers late does: the custodian's wait for
     /// it becomes one only the test ends, until `openSealingReads(of:)`.
     func holdSealingReads(of account: AccountKey) {
-        keychain.holdReads(of: namespace.sealingKeyItem(account))
+        reads.holdReads(of: MemoryKeychainItem(namespace.sealingKeyItem(account)))
         testEndedWaits.insert(Self.keychainLane)
     }
 
     /// Lets the held reads of `account`'s sealing item answer.
     func openSealingReads(of account: AccountKey) {
         testEndedWaits.remove(Self.keychainLane)
-        keychain.openReads(of: namespace.sealingKeyItem(account))
+        reads.openReads(of: MemoryKeychainItem(namespace.sealingKeyItem(account)))
     }
 
     /// The custodian's wait for a Keychain call on its item's lane.
@@ -761,7 +765,7 @@ final class AppScene {
         try await template.clone(into: paths.root)
         let account = template.account.key
         keychain.place(namespace.sealingKeyItem(account), bytes: template.sealingItem)
-        let custody = StoreCustody(custodian: custodian, host: FixedHost(), bindings: StoreBindingReader(profile: .host), root: paths)
+        let custody = StoreCustody(custodian: custodian, host: SceneHostIdentity(), bindings: StoreBindingReader(profile: .host), root: paths)
         guard case .usable = await custody.check(account, deadline: .background) else {
             throw AppSceneError.custody
         }

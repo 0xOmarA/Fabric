@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricNet
+import FabricTestDoubles
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
@@ -225,7 +226,8 @@ struct AppSceneRestTests {
     /// with one exchange more on the wire than the wire holds, without moving the clock (CR-W13-168); once the gate lets
     /// it through, the scene rests.
     @Test func aRequestHeldBetweenTheProcessAndItsWireFailsTheScenesRest() async throws {
-        let gate = SceneHandOffGate(holding: Self.syncPath)
+        let gate = HandOffGate()
+        gate.close(holding: Self.syncPath)
         let scene = try AppScene(handOff: { gate.transport(over: $0) })
         _ = try await scene.signIn()
         let composition = scene.composition()
@@ -263,142 +265,6 @@ struct AppSceneRestTests {
             method: .get, url: URL(string: "https://fabric.test\(path)") ?? URL(filePath: "/"), headers: [], authorization: .none, body: .none,
             session: .api, backstop: .none, destination: .memory)
     }
-}
-
-/// A gate between a scene's process and its wire that no activity tracks: it holds every request for one path until
-/// `open()`, which hands them on from the calling task, standing for a hand-off FabricNet's activity does not count (a
-/// callback, a detached task). Requests for other paths, and every request once it is open, go straight on. This
-/// target does not link FabricTestDoubles, so it keeps its own copy of `HandOffGate`.
-private final class SceneHandOffGate: Sendable {
-    /// The path it holds while closed.
-    private let path: String
-    /// Whether it is closed, and what it holds.
-    private let state = Mutex(SceneGateState())
-
-    /// A closed gate holding the requests for `path`.
-    init(holding path: String) {
-        self.path = path
-    }
-
-    /// The process's transport through the gate, over `wire`.
-    func transport(over wire: any HTTPTransport) -> any HTTPTransport {
-        SceneGatedTransport(gate: self, wire: wire)
-    }
-
-    /// The requests held now.
-    var heldCount: Int {
-        state.withLock { $0.held.count }
-    }
-
-    /// Opens the gate and hands every held request on to its wire from the calling task; how many.
-    func open() -> Int {
-        let held = state.withLock { state -> [SceneGatedRequest] in
-            state.phase = .open
-            defer { state.held = [] }
-            return state.held
-        }
-        for request in held {
-            request.handle.started(request.wire.start(request.request, observer: request.observer))
-        }
-        return held.count
-    }
-
-    /// Hands `request` to `wire` now, or holds it while the gate is closed and it is for the gate's path.
-    fileprivate func start(_ request: TransportRequest, observer: any TransportObserver, wire: any HTTPTransport) -> any TransportHandle {
-        let handle = SceneGatedHandle()
-        let holding = state.withLock { state -> Bool in
-            guard case .closed = state.phase, request.url.path(percentEncoded: false) == path else {
-                return false
-            }
-            state.held.append(SceneGatedRequest(request: request, observer: observer, wire: wire, handle: handle))
-            return true
-        }
-        if !holding {
-            handle.started(wire.start(request, observer: observer))
-        }
-        return handle
-    }
-}
-
-/// Whether a `SceneHandOffGate` holds requests.
-private enum SceneGatePhase {
-    /// It holds the requests for its path.
-    case closed
-    /// Everything goes straight on.
-    case open
-}
-
-/// What a `SceneHandOffGate` holds.
-private struct SceneGateState {
-    /// Closed until opened.
-    var phase = SceneGatePhase.closed
-    /// The requests held, oldest first.
-    var held: [SceneGatedRequest] = []
-}
-
-/// A request a gate holds, with the wire it goes on to.
-private struct SceneGatedRequest: Sendable {
-    /// The request.
-    let request: TransportRequest
-    /// FabricNet's exchange.
-    let observer: any TransportObserver
-    /// The scene's wire.
-    let wire: any HTTPTransport
-    /// The handle FabricNet holds.
-    let handle: SceneGatedHandle
-}
-
-/// The process's transport through a `SceneHandOffGate`.
-private struct SceneGatedTransport: HTTPTransport {
-    /// The gate.
-    let gate: SceneHandOffGate
-    /// The scene's wire.
-    let wire: any HTTPTransport
-
-    /// Hands `request` to the gate.
-    func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
-        gate.start(request, observer: observer, wire: wire)
-    }
-
-    /// Nothing is pooled.
-    func flushConnections() async {}
-}
-
-/// The handle of a gated request: cancels the wire's handle once the request went on, or as it goes on.
-private final class SceneGatedHandle: TransportHandle {
-    /// The wire's handle, once the request went on, and whether FabricNet cancelled first.
-    private let state = Mutex(SceneGatedHandleState())
-
-    /// A handle of a request not yet sent on.
-    init() {}
-
-    /// The request went on with `handle`; a cancellation that came first cancels it now.
-    func started(_ handle: any TransportHandle) {
-        let cancelled = state.withLock { state -> Bool in
-            state.inner = handle
-            return state.cancelled
-        }
-        if cancelled {
-            handle.cancel()
-        }
-    }
-
-    /// Cancels the request on the wire, or once it goes on.
-    func cancel() {
-        let inner = state.withLock { state -> (any TransportHandle)? in
-            state.cancelled = true
-            return state.inner
-        }
-        inner?.cancel()
-    }
-}
-
-/// A gated handle's state.
-private struct SceneGatedHandleState {
-    /// The wire's handle, once the request went on.
-    var inner: (any TransportHandle)?
-    /// Whether FabricNet cancelled.
-    var cancelled = false
 }
 
 /// One exchange's observer that records how it finished, and the status and body text of an answer, and wakes the test.

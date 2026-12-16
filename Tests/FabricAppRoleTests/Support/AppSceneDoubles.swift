@@ -11,6 +11,7 @@ import FabricPlatform
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
+import FabricTestStore
 import FabricUI
 import FabricVoIP
 import QuartzCore
@@ -18,75 +19,35 @@ import Testing
 import Foundation
 import Synchronization
 
-/// A Keychain in memory: the sealing items the scene places, read and written by `KeyCustodian` as the system Keychain
-/// would be, so no test touches the login keychain. A test can hold the reads of one item (`holdReads(of:)`), as a
-/// Keychain that answers late under load or behind its dialog does, and let them answer when it chooses.
-final class MemoryKeychain: KeychainBackend {
-    /// The items.
-    private let items = Mutex<[KeychainItemName: [UInt8]]>([:])
+/// Simulate delayed reads on the item's lane, outside the shared store's lock.
+final class SceneReadGate: Sendable {
     /// The items whose reads wait for `openReads(of:)`.
-    private let heldReads = Mutex<Set<KeychainItemName>>([])
+    private let heldReads = Mutex<Set<MemoryKeychainItem>>([])
     /// Where held reads wait.
     private let readsOpened = NSCondition()
 
-    /// An empty keychain.
-    init() {}
-
-    /// Writes an item as login leaves it.
-    func place(_ item: KeychainItemName, bytes: [UInt8]) {
-        items.withLock { $0[item] = bytes }
-    }
-
     /// Holds every later read of `item` on its calling thread until `openReads(of:)`.
-    func holdReads(of item: KeychainItemName) {
+    func holdReads(of item: MemoryKeychainItem) {
         readsOpened.lock()
         _ = heldReads.withLock { $0.insert(item) }
         readsOpened.unlock()
     }
 
     /// Lets the held and later reads of `item` answer.
-    func openReads(of item: KeychainItemName) {
+    func openReads(of item: MemoryKeychainItem) {
         readsOpened.lock()
         _ = heldReads.withLock { $0.remove(item) }
         readsOpened.broadcast()
         readsOpened.unlock()
     }
 
-    /// Reads, after waiting while the item's reads are held.
-    func read(_ item: KeychainItemName) -> KeychainRead {
+    /// Wait for this item alone.
+    func wait(for item: MemoryKeychainItem) {
         readsOpened.lock()
         while heldReads.withLock({ $0.contains(item) }) {
             readsOpened.wait()
         }
         readsOpened.unlock()
-        return items.withLock { items in items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
-    }
-
-    /// Adds without replacing.
-    func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        items.withLock { items in
-            guard items[item] == nil else {
-                return .duplicateItem
-            }
-            items[item] = value.withSecretBytes { $0 }
-            return .success
-        }
-    }
-
-    /// Replaces an existing item.
-    func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        items.withLock { items in
-            guard items[item] != nil else {
-                return .itemNotFound
-            }
-            items[item] = value.withSecretBytes { $0 }
-            return .success
-        }
-    }
-
-    /// Deletes.
-    func delete(_ item: KeychainItemName) -> KeychainStatus {
-        items.withLock { items in items.removeValue(forKey: item) == nil ? .itemNotFound : .success }
     }
 }
 
@@ -757,59 +718,6 @@ private struct HeldHandle: TransportHandle {
     /// Ends the held request cancelled.
     func cancel() {
         end()
-    }
-}
-
-/// A presenter with permission that delivers nothing and counts its adds.
-actor QuietPresenter: NotificationPresenter {
-    /// The number of adds.
-    private(set) var adds = 0
-
-    /// No adds yet.
-    init() {}
-
-    /// Authorized.
-    func authorization() async -> PresenterAuthorization {
-        .authorized
-    }
-
-    /// Already authorized; never shows a prompt.
-    func requestAuthorization() async -> AuthorizationRequestOutcome {
-        .granted
-    }
-
-    /// Nothing delivered.
-    func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
-        []
-    }
-
-    /// Counts the add.
-    func add(_ request: PresenterRequest) async throws(PresenterFailure) {
-        adds += 1
-    }
-
-    /// Nothing to remove.
-    func remove(_ identifiers: [NotificationIdentifier]) async {}
-}
-
-/// This Mac, with fixed answers.
-struct FixedHost: HostIdentitySource {
-    /// A fixed host UUID.
-    func hostUUID() throws(HostIdentityError) -> HostUUID {
-        try HostUUID(bytes: Array(repeating: 0x12, count: 16))
-    }
-
-    /// A fixed boot session.
-    func bootSession() throws(HostIdentityError) -> BootSessionUUID {
-        try BootSessionUUID(bytes: Array(repeating: 0x21, count: 16))
-    }
-}
-
-/// Input happened a second ago, always.
-struct RecentInput: InputIdleSource {
-    /// One second.
-    func idleNow() -> Duration {
-        .seconds(1)
     }
 }
 

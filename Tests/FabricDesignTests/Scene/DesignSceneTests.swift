@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricSQLite
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
@@ -104,7 +105,7 @@ struct DesignSceneTests {
     /// the gate lets it through, the world parks it and the scene rests.
     @Test
     func aRequestHeldBetweenFabricNetAndTheWorldsFailsTheScenesRest() async throws {
-        let gate = DesignHandOffGate()
+        let gate = HandOffGate()
 
         let run = try await DesignScene.run(cloning: .signedIn, handOff: { gate.transport(over: $0) }) { scene, _ in
             await scene.rest()

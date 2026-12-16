@@ -5,6 +5,7 @@ import FabricCore
 import FabricE2EE
 import FabricRuntime
 import FabricStore
+import FabricTestDoubles
 import FabricTestStore
 import FabricWork
 import Foundation
@@ -28,7 +29,7 @@ extension AppScene {
         try await StoreTemplates.createAccountStore(store, identity: storeID, modules: try AccountComposition.accountModules(), creator: .app)
         let key = (0..<32).map { UInt8(($0 * 13 + 7) % 256) }
         keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
-        let host = FixedHost()
+        let host = SceneHostIdentity()
         let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
         let binding = NewIdentityBinding(
             storeID: storeID, userId: AppScene.me, deviceId: device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),

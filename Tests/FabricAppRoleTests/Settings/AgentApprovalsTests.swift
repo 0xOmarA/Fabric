@@ -6,6 +6,7 @@ import FabricNotify
 import FabricPlatform
 import FabricRuntime
 import FabricStore
+import FabricTestDoubles
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore

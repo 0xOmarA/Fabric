@@ -6,6 +6,7 @@ import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricStore
+import FabricTestDoubles
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -73,7 +74,7 @@ struct SignInCompositionTests {
         let toolbarAfterSignIn = composition.window?.toolbar.state
         let shownAfterSignIn = covered.map(\.isHiddenOrHasHiddenAncestor)
         let verdict = await StoreCustody(
-            custodian: scene.custodian, host: FixedHost(), bindings: StoreBindingReader(profile: .host), root: scene.paths
+            custodian: scene.custodian, host: SceneHostIdentity(), bindings: StoreBindingReader(profile: .host), root: scene.paths
         ).check(shown.key, deadline: .background)
         let checklist = try await scene.read(shown.key) { snapshot throws(StoreFailure) in try DeviceBootstrap.rows(in: snapshot).count }
         let end = await scene.quit(composition, run: run)

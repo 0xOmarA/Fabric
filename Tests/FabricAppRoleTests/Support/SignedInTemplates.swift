@@ -7,6 +7,7 @@ import FabricPlatform
 import FabricRuntime
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestScratch
 import FabricTestStore
 import FabricTestTime
@@ -64,7 +65,7 @@ actor SignedInTemplates {
         let key = (0..<32).map { UInt8(($0 * 11 + 5) % 256) }
         let sealingItem = [1] + storeID.bytes + key + Array(repeating: 0, count: 8)
         keychain.place(namespace.sealingKeyItem(account), bytes: sealingItem)
-        let host = FixedHost()
+        let host = SceneHostIdentity()
         let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
         let binding = NewIdentityBinding(
             storeID: storeID, userId: AppScene.me, deviceId: device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),

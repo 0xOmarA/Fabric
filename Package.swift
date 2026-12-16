@@ -377,7 +377,8 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
 let unitTestExcludes: [String: [String]] = ["FabricStore": ["Fixtures"], "FabricRichText": ["Fixtures"]]
 
 /// The test-support target a unit-test target links when its library's closure holds the key: unit tests build
-/// stores and servers from these instead of FabricTestDoubles. Only UI tests need the AppKit fixtures.
+/// stores and servers from these. Only UI tests need the AppKit fixtures. The window and design scenes
+/// also use the full-process doubles for transports, notifications and account custody.
 let unitTestSupportByReach: [String: String] = [
     "FabricStore": "FabricTestStore", "FabricAPI": "FabricTestServer", "FabricComponents": "FabricTestViews",
 ]
@@ -391,7 +392,7 @@ func unitTestDependencies(of library: String) -> [String] {
 /// Test support a library's unit tests take beyond what its reach calls for: the search writer's tests drive the
 /// generated corpus of the search yardstick (`FabricTestSearchQuality`).
 let unitTestExtras: [String: [String]] = [
-    "FabricAppRole": ["FabricComponents"],
+    "FabricAppRole": ["FabricComponents", "FabricTestDoubles"],
     "FabricCallMedia": ["FabricTestHarness"],
     "FabricComponents": ["FabricRichText", "FabricTextLayout"],
     "FabricPlatform": ["FabricNet"],
@@ -421,7 +422,7 @@ let suiteTests: [Target] = [
         depending: [
             "FabricAppRole", "FabricUI", "FabricComponents", "FabricPresentation", "FabricRuntime", "FabricAccount", "FabricStore", "FabricNet", "FabricTestHarness",
             "FabricTestServer", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestStore", "FabricStrings", "FabricMedia",
-            "FabricTestSearchQuality", "FabricTestViews",
+            "FabricTestSearchQuality", "FabricTestViews", "FabricTestDoubles",
         ],
         exclude: ["Fixtures"]),
     testTarget(

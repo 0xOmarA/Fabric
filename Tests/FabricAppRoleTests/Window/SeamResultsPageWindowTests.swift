@@ -8,6 +8,7 @@ import FabricPresentation
 import FabricSearch
 import FabricPlatform
 import FabricStore
+import FabricTestDoubles
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
