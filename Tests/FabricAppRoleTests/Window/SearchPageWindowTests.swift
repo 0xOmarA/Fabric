@@ -5,6 +5,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRichText
+import FabricRuntime
 import FabricSearch
 import FabricSync
 import FabricTestScratchTesting
@@ -524,34 +525,54 @@ struct SearchPageWindowTests {
         return TimelineRowHeader.header(of: item.content)?.senderAvatar
     }
 
-    // MARK: Support
-
-    /// OWNER 2026-11-18, item 2. Mistake: the People kind listing only the people the engine knows from conversations,
-    /// so someone on the server the person never wrote to is not found. The window's page asks the account's
-    /// homeserver's user directory, the suggestions panel's one people source, and lists who it answers.
+    /// Counts stay local. Opening People adds server-only users after local matches, without duplicates.
     @Test func thePeopleKindFindsSomeoneOnTheServerNeverWrittenTo() async throws {
+        let room = try RoomId("!room0:fabric.test")
         let stranger = try UserId("@nadia:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 1, state: Self.privateRooms)
-        open.scene.transport.answer(
-            .post, "/_matrix/client/v3/user_directory/search", status: 200,
-            body: #"{"limited":false,"results":[{"user_id":"@nadia:fabric.test","display_name":"Nadia Shah"}]}"#)
-        let page = try await Self.usePage(in: open, corpus: try Self.corpus(of: open.rooms, messages: 1), query: "nadia") { page in
-            if case .shown = page.model.state { true } else { false }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, state: Self.privateRooms) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Shah", in: room, of: account.key)
         }
+        await open.waitUntilOwned()
+        let search = try #require(open.window.search)
+        let page = search.page
+        let source = page.model.source
+        let route = "/_matrix/client/v3/user_directory/search"
+        open.scene.transport.answer(
+            .post, route, status: 200,
+            body: #"""
+            {"limited":false,"results":[
+                {"user_id":"@nadia:fabric.test","display_name":"Nadia Shah"},
+                {"user_id":"@alice:fabric.test","display_name":"Alice Shah"},
+                {"user_id":"@nadia:fabric.test","display_name":"Nadia Shah"}]}
+            """#)
+        await open.scene.settle(untilAsync: {
+            let local = try? await open.session.surface.searches.directory.people(matching: UserText("shah"), limit: 1)
+            return local?.first?.user == AppScene.alice
+        })
+        let counts = try await source.counts(SearchPageRequest(text: "shah", kind: .messages, sort: .relevance))
+        let filtered = try await source.page(SearchPageRequest(text: "shah from:me", kind: .people, sort: .relevance))
+        #expect(counts[.people] == .exact(1))
+        #expect(filtered.items.isEmpty)
+        #expect(open.scene.transport.count(.post, route) == 0)
 
-        await open.scene.settled { page.model.choose(SearchResultKind.people) }
+        await open.scene.settled { search.search(for: "shah") }
+        await open.scene.settle { if case .shown = page.model.state { true } else { false } }
+        if page.model.kind != .people {
+            await open.scene.settled { page.model.choose(SearchResultKind.people) }
+        }
         await open.scene.settle { if case .shown(let shown) = page.model.state { shown.request.kind == .people } else { false } }
-        let listed: [UserId] =
+        let listed: [SearchPersonHit] =
             if case .shown(let shown) = page.model.state {
-                shown.items.compactMap { item in if case .person(let hit) = item { hit.user } else { nil } }
+                shown.items.compactMap { item in if case .person(let hit) = item { hit } else { nil } }
             } else {
                 []
             }
-        let asked = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
+        let asked = open.scene.transport.count(.post, route)
         await open.close()
 
-        #expect(listed == [stranger])
-        #expect(asked >= 1)
+        #expect(listed.map(\.user) == [AppScene.alice, stranger])
+        #expect(listed.last?.matches == [SearchMatchSpan(6..<10, grade: .beginning)])
+        #expect(asked == 1)
     }
 
     /// Starting a toolbar edit or submitting a replacement query dismisses the previous results picker.

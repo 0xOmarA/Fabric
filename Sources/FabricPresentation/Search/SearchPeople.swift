@@ -2,6 +2,12 @@ package import FabricCore
 package import FabricSearch
 internal import Foundation
 
+extension LocalPerson {
+    nonisolated var searchPerson: SearchPerson {
+        SearchPerson(user: user, name: displayNames.first?.revealForDisplay() ?? user.rawValue)
+    }
+}
+
 /// Where search finds people for a typed name (the owner's report of 2026-11-18: someone on his server he never wrote
 /// to did not appear): the people this Mac knows, from the local people directory, at once and without a request; and
 /// the people of the account's own homeserver, from its user directory (`POST /user_directory/search`, to that server
@@ -25,7 +31,7 @@ nonisolated package protocol SearchPeopleSource: Sendable {
 nonisolated package struct AccountSearchPeople: SearchPeopleSource {
     /// The most people asked of each.
     package static let limit = 20
-    private let local: DirectorySearch
+    let local: DirectorySearch
     /// The homeserver's user directory, if the account may ask it.
     private let server: (any PeopleDirectorySource)?
 
@@ -38,7 +44,7 @@ nonisolated package struct AccountSearchPeople: SearchPeopleSource {
     /// The local people matching `text`, named by their first display name.
     package func known(matching text: String) async -> [SearchPerson] {
         let found = (try? await local.people(matching: UserText(text), limit: Self.limit)) ?? []
-        return found.map { SearchPerson(user: $0.user, name: $0.displayNames.first?.revealForDisplay() ?? $0.user.rawValue) }
+        return found.map(\.searchPerson)
     }
 
     /// The homeserver's people matching `text`, with the directory's pictures: only those a word of whose name, or of

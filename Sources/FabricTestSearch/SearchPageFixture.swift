@@ -111,7 +111,7 @@ package struct SearchPageFixture: SearchResultsSource {
         case .people:
             guard !text.hasFilters else { return [] }
             return people.compactMap { person in
-                matches(person.name).map { .person(SearchPersonHit(user: person.user, name: person.name, direct: person.direct, matches: $0)) }
+                matches(person.name).map { .person(SearchPersonHit(user: person.user, name: person.name, matches: $0)) }
             }
         case .messages, .files:
             let authors = text.values(of: .from)

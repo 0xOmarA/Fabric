@@ -7,30 +7,10 @@ internal import FabricProtocol
 internal import FabricSync
 internal import Synchronization
 
-/// The results page's source in the app (`docs/research/search-spec-proposal.md#the-search-engine-contract`): the account's message search through the
-/// seam (`AccountMessageSearch`), whichever engine answers it, and the account's directories for the rest.
-///
-/// - Messages are the seam's pages, from the engine that answered the query's first page. Files are the same pages with
-///   `has:file` added where the engine answering takes filters, and otherwise the hits whose kinds say file or image.
-/// - People and conversation filters are resolved by the directory resolver before any engine is asked: a filter that
-///   names no one, or several, gives a page of no items that says so (S7), whatever the engine.
-/// - The sorts are those the engine answering the account honours (`abilities`): Newest always, Most Relevant and Oldest
-///   only from an engine that ranks and reads back, so the menu never offers an order the answer would not be in.
-/// - Counts come from the seam (none from an engine that cannot count) and from the directories.
-/// - Corrections are the seam's.
-/// - Each first page carries its coverage as the answering engine states it (`SearchResultsPage.coverage`), so the
-///   coverage note is true for the engine that answered.
-/// - Public conversations are searchable once the history reader has stored them, with the same Not joined standing.
-///
-/// A cursor is the seam's own, written with the kind, the order and the text it was made for, so a cursor of another
-/// request is expired, never continued.
-///
-/// ```swift
-/// let source = SeamResultsSource(search: surface.messageSearch, resolver: resolver, directory: directory, readers: readers,
-///     own: own.user, locale: locale, title: title, dates: dates)
-/// ```
+/// Pages the account’s local history and directory. A cursor belongs to a single kind, order and query.
+/// Missing or ambiguous filters stay visible with their candidate values, so the user can resolve them.
 nonisolated package struct SeamResultsSource: SearchResultsSource {
-    /// The most conversations or people one page lists, and the most a count counts.
+    /// The maximum number of local directory matches before adding suggestions.
     static let directoryLimit = 24
     /// The most filter values a popover offers.
     static let valueLimit = 8
@@ -46,8 +26,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     let countPages: any MessageSearchPaging
     /// The people and conversations of the account, for filters and popovers.
     let resolver: DirectoryValueResolver
-    /// The room and people directories, for the conversations and people kinds.
-    let directory: DirectorySearch
+    /// Room and people matches are local. Only opening the People tab can query the homeserver.
+    private let people: AccountSearchPeople
     /// The account's store, for a hit's names and a conversation's facts.
     let readers: ReaderPool
     /// The account's device, whose trust the event reader needs.
@@ -65,7 +45,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// A source over the account's `search`, its directories and its store.
     package init(
-        search: AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: OwnDevice,
+        search: AccountMessageSearch, resolver: DirectoryValueResolver, people: AccountSearchPeople, readers: ReaderPool, own: OwnDevice,
         locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext
     ) {
         self.search = search
@@ -73,7 +53,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         filePages = search.pager()
         countPages = search.pager()
         self.resolver = resolver
-        self.directory = directory
+        self.people = people
         self.readers = readers
         device = own
         self.locale = locale
@@ -121,7 +101,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         case .conversations:
             return SearchResultsPage(items: await conversations(matching: request.text).map(SearchResultItem.conversation))
         case .people:
-            return SearchResultsPage(items: await people(matching: request.text).map(SearchResultItem.person))
+            return SearchResultsPage(items: await peopleResults(request, counting: false).items)
         }
     }
 
@@ -147,7 +127,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             }
         }
         counts[.conversations] = Self.count(await conversations(matching: request.text).count)
-        counts[.people] = Self.count(await people(matching: request.text).count)
+        counts[.people] = await peopleResults(request, counting: true).count
         return counts
     }
 
@@ -467,12 +447,12 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// The conversations whose shown name matches `text`, best first; none for a query with a filter.
     func conversations(matching text: String) async -> [SearchConversationHit] {
-        guard let words = Self.plainWords(of: text) else {
+        guard let words = Self.plainWords(of: SearchFilterText(text)) else {
             return []
         }
         let rooms: [RoomId]
         do throws(StoreFailure) {
-            rooms = try await directory.rooms(matching: UserText(words.joined(separator: " ")), limit: Self.directoryLimit)
+            rooms = try await people.local.rooms(matching: UserText(words.joined(separator: " ")), limit: Self.directoryLimit)
         } catch {
             return []
         }
@@ -481,29 +461,51 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
     }
 
-    /// The people whose name or user ID matches `text`, best first; none for a query with a filter.
-    func people(matching text: String) async -> [SearchPersonHit] {
-        guard let words = Self.plainWords(of: text) else {
-            return []
-        }
-        let found: [LocalPerson]
-        do throws(StoreFailure) {
-            found = try await directory.people(matching: UserText(words.joined(separator: " ")), limit: Self.directoryLimit)
-        } catch {
-            return []
-        }
-        var hits: [SearchPersonHit] = []
-        for person in found where person.user != own {
+    /// Quoted and wildcard terms can make the directory query differ from the plain suggestion words.
+    /// Reuse its matches when the words agree. Suggestions can include the account itself, after other locals.
+    /// Only the first page asks the server. Counts are always local, even for accounts with remote search.
+    private func peopleResults(_ request: SearchPageRequest, counting: Bool) async -> (items: [SearchResultItem], count: SearchCount) {
+        let query = SearchFilterText(request.text)
+        guard !query.hasFilters else { return ([], .exact(0)) }
+        let words = Self.plainWords(of: query) ?? []
+        let text = words.joined(separator: " ")
+        let local: [LocalPerson]? = text.isEmpty ? [] : (try? await people.local.people(matching: UserText(text), limit: Self.directoryLimit))
+        var seen = Set<UserId>()
+        var items: [SearchResultItem] = []
+        for person in local ?? [] where person.user != own && seen.insert(person.user).inserted {
+            if counting { continue }
             let name = person.displayNames.first?.revealForDisplay() ?? Self.localPart(of: person.user)
-            let direct: Bool
-            if case .conversations(let rooms) = await resolver.resolve(conversation: .direct(.userID(person.user.rawValue))) {
-                direct = !rooms.isEmpty
-            } else {
-                direct = false
-            }
-            hits.append(SearchPersonHit(user: person.user, name: name, direct: direct, matches: Self.beginnings(of: words, in: name)))
+            items.append(.person(SearchPersonHit(user: person.user, name: name, matches: Self.beginnings(of: words, in: name))))
         }
-        return hits
+        let full = seen.count >= Self.directoryLimit
+        let terms = query.words.joined(separator: " ")
+        if !terms.isEmpty, counting || request.cursor == nil {
+            var suggestions: [SearchPerson]
+            if let local, text == terms {
+                suggestions = local.prefix(AccountSearchPeople.limit).filter { !seen.contains($0.user) }.map(\.searchPerson)
+            } else {
+                suggestions = await people.known(matching: terms)
+            }
+            if !counting { suggestions += await people.directory(matching: terms) ?? [] }
+            for person in suggestions where seen.insert(person.user).inserted {
+                if counting { continue }
+                items.append(.person(SearchPersonHit(user: person.user, name: person.name, matches: Self.spans(of: terms, in: person.name))))
+            }
+        }
+        return (items, full ? .atLeast(seen.count) : .exact(seen.count))
+    }
+
+    /// Where each of `words` is found in `name`, case and accents folded: a word's beginning, or a part of it.
+    static func spans(of words: String, in name: String) -> [SearchMatchSpan] {
+        let text = name as NSString
+        return words.split(separator: " ").compactMap { word in
+            let found = text.range(of: String(word), options: [.caseInsensitive, .diacriticInsensitive])
+            guard found.location != NSNotFound else {
+                return nil
+            }
+            let atStart = found.location == 0 || text.substring(with: NSRange(location: found.location - 1, length: 1)) == " "
+            return SearchMatchSpan(found.location..<(found.location + found.length), grade: atStart ? .beginning : .part)
+        }
     }
 
     /// The facts of `rooms`, in order; none when the store cannot be read.
@@ -530,9 +532,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     }
 
     /// The words of `text` when it has no filter clause, nil otherwise (a filter lists messages, not names).
-    static func plainWords(of text: String) -> [String]? {
+    static func plainWords(of text: SearchFilterText) -> [String]? {
         var words: [String] = []
-        for clause in SearchFilterText(text).clauses {
+        for clause in text.clauses {
             switch clause.kind {
             case .words(let raw):
                 guard !clause.excluded, raw != "OR" else {

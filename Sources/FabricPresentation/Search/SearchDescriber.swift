@@ -25,7 +25,7 @@ nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
 
     @concurrent package func people(matching text: String) async -> [SearchPerson] {
         let found = (try? await directory.people(matching: UserText(text), limit: Self.limit)) ?? []
-        return found.map { SearchPerson(user: $0.user, name: $0.displayNames.first?.revealForDisplay() ?? $0.user.rawValue) }
+        return found.map(\.searchPerson)
     }
 
     @concurrent package func conversations(matching text: String) async -> [SearchPanelConversation] {

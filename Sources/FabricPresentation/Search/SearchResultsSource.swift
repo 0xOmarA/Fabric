@@ -366,15 +366,12 @@ nonisolated package struct SearchPersonHit: Sendable, Equatable {
     package let user: UserId
     /// Their display name.
     package let name: String
-    /// Whether a direct conversation with them exists.
-    package let direct: Bool
     /// The matched spans of the name.
     package let matches: [SearchMatchSpan]
 
-    package init(user: UserId, name: String, direct: Bool, matches: [SearchMatchSpan]) {
+    package init(user: UserId, name: String, matches: [SearchMatchSpan]) {
         self.user = user
         self.name = name
-        self.direct = direct
         self.matches = matches
     }
 }

@@ -7,14 +7,12 @@ package import Foundation
 package struct SampleSearchPerson: Sendable {
     let user: UserId
     let name: String
-    let direct: Bool
     let recent: Bool
     let photo: MxcUri?
 
-    package init(user: UserId, name: String, direct: Bool = false, recent: Bool = false, photo: MxcUri? = nil) {
+    package init(user: UserId, name: String, recent: Bool = false, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
-        self.direct = direct
         self.recent = recent
         self.photo = photo
     }

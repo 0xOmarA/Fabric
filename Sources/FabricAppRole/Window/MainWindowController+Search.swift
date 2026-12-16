@@ -269,7 +269,7 @@ extension MainWindowController {
         let now: @Sendable () -> Date = { TimeFormatter.date(of: echo.now()) }
         let resolver = surface.searches.valueResolver
         return SeamResultsSource(
-            search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
+            search: surface.messageSearch, resolver: resolver, people: searchPeople(of: session), readers: surface.readers,
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), locale: locale,
             title: { RoomListText.title($0, locale: locale) },
             dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })

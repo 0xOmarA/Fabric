@@ -19,7 +19,7 @@ extension SearchPageFixture {
         let people = [
             SampleSearchPerson(user: ava, name: "Ava Chen"),
             SampleSearchPerson(user: sara, name: "Sara Chen", recent: true),
-            SampleSearchPerson(user: daniel, name: "Daniel Kim", direct: true, recent: true),
+            SampleSearchPerson(user: daniel, name: "Daniel Kim", recent: true),
             SampleSearchPerson(user: maya, name: "Maya Patel", recent: true),
             SampleSearchPerson(user: jonah, name: "Jonah Lee"),
             SampleSearchPerson(user: priya, name: "Priya Shah"),
