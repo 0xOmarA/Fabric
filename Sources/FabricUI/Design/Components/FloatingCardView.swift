@@ -33,7 +33,7 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
     /// The separation 2.9.12 gives the card in this placement. Above the narrow width the list pane and the cards are
     /// one container, as Slack's sidebar and conversation are: in light nothing separates them but a 1 pt `hairline`
     /// along the leading edge of a card that follows another card (the thread card after the conversation); in dark
-    /// each card carries its 1 pt `cardRim` inside its outline, which draws Slack's dark rim, except along the leading
+    /// each card carries its 1 pt `containerRim` inside its outline, which draws Slack's dark rim, except along the leading
     /// edge of a card that follows the list pane, which draws the one divider in its own last column, as Slack's
     /// sidebar draws its `border-right` (x 388 at 1399 pt, the conversation from 389), and of a card that follows
     /// another card, which draws Slack's grey pane divider (`paneDivider`) there instead, the card before leaving its
@@ -103,14 +103,14 @@ nonisolated package enum CardNeighbour: Sendable, Hashable, CaseIterable {
 
 /// How a card separates from what is around it (2.9.6, 2.9.12).
 nonisolated package enum CardSeparation: Sendable, Hashable {
-    /// Floating: `cardShadow` in light, `cardRim` and `cardHighlight` in dark.
+    /// Floating: `cardShadow` in light, `containerRim` and `cardHighlight` in dark.
     case floating
     /// Edge to edge against the list pane or the window: nothing, since the colours differ.
     case none
     /// Edge to edge after another card, and in light after another card in the container: a 1 pt `hairline` along
     /// the leading edge.
     case leadingHairline
-    /// Dark, in the container, as its leading pane: the 1 pt `cardRim` inside the outline, no shadow and no highlight.
+    /// Dark, in the container, as its leading pane: the 1 pt `containerRim` inside the outline, no shadow and no highlight.
     case rim
     /// Dark, in the container, after the list pane: the rim along every edge but the leading one, which the pane draws,
     /// so the divider between them is one rim wide.
@@ -134,7 +134,7 @@ nonisolated package enum CardLayout: Sendable, Hashable, CaseIterable {
 
 /// The opaque rounded card of DESIGN.md C30 and 2.9.6: `cardBackground`, the container's outer corners in `cardRadius`
 /// through 2.4's corner configuration, separated by its placement's `CardSeparation`: nothing or a leading hairline in
-/// light and `cardRim` in dark inside Slack's container, `cardShadow` or the rim and `cardHighlight` for a card that
+/// light and `containerRim` in dark inside Slack's container, `cardShadow` or the rim and `cardHighlight` for a card that
 /// floats alone, and `cardEdge` under Increase Contrast. Used by the conversation and right cards.
 ///
 /// On macOS 27 the card reports the same corners through `cornerConfiguration` that it uses to paint its surface.

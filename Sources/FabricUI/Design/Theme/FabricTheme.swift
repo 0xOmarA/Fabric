@@ -99,6 +99,8 @@ nonisolated package struct AppearanceValues<Value: Sendable & Equatable>: Sendab
     }
 }
 
+nonisolated extension AppearanceValues: Hashable where Value: Hashable {}
+
 nonisolated extension AppearanceValues: Codable where Value: Codable {
     /// The fixture's keys, the columns of 2.6's tables.
     private enum CodingKeys: String, CodingKey {

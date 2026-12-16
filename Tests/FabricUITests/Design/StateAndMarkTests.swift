@@ -158,7 +158,8 @@ struct StateAndMarkTests {
     @Test func darkCardsMeetOverSlacksPaneDivider() throws {
         // Arrange
         let red = SRGBValue(hex: 0xFF0000)
-        let host = SurfaceHost(colour: SRGBValue(hex: 0x000000), size: CGSize(width: 240, height: 80))
+        let backdrop = SRGBValue(hex: 0x000000)
+        let host = SurfaceHost(colour: backdrop, size: CGSize(width: 240, height: 80))
         host.appearance = NSAppearance(named: .darkAqua)
         let placements = [
             CardPlacement(layout: .floating, isTrailingPane: false, follows: .listPane), CardPlacement(layout: .floating, isTrailingPane: true, follows: .card),
@@ -176,7 +177,7 @@ struct StateAndMarkTests {
         let divider = (236..<244).map { grid[x: $0, y: 80] }
 
         // Assert
-        let rim = FabricColor.resolved(.cardRim, in: .dark).over(red)
+        let rim = FabricColor.resolved(.containerRim, in: .dark).over(backdrop)
         let grey = FabricColor.resolved(.paneDivider, in: .dark).over(red)
         let isGrey = divider.map { $0.deltaE(to: grey) < 1.5 }
         let isRed = divider.map { $0.deltaE(to: red) < 1 }

@@ -14,7 +14,7 @@ import Testing
 struct ComponentGalleryTests {
     /// Laid out in `appearance` and described without drawing, a sheet's sidecar holds exactly the states its
     /// component's enumerations define, each with its component, at scale 2 in whole points, and no layout shows its
-    /// window; on the field sheet the field records the theme, its glow count (two in dark, none in light, none for the
+    /// window; on the field sheet the field records the theme, its glow count (one in dark, none in light, none for the
     /// flat form) and its veil; on the colour sheet every swatch fills with its role's resolved value (5.4 step 6).
     @Test(arguments: GallerySheet.allCases, DesignAppearance.allCases)
     func gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches(sheet: GallerySheet, appearance: DesignAppearance) throws {
@@ -41,7 +41,7 @@ struct ComponentGalleryTests {
         func field(_ state: String) -> GallerySidecar.FieldRecord? {
             sidecar.cells.first { $0.state == state }?.views.compactMap(\.field).first
         }
-        let lifts = appearance == .dark ? 2 : 0
+        let lifts = appearance == .dark ? 1 : 0
         #expect(field("field-floating") == GallerySidecar.FieldRecord(theme: "Aubergine", glows: lifts, veil: false, flat: appearance.isHighContrast))
         #expect(field("field-reduce-transparency")?.glows == 0 && field("field-reduce-transparency")?.flat == true)
         #expect(field("field-inactive")?.veil == true)

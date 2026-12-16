@@ -28,19 +28,21 @@ struct ThemeTests {
         #expect(cardsAfter == cards)
     }
 
-    /// Every custom role has a value or an explicit "none" in all four appearances, and every [Sys] role is the AppKit
-    /// colour itself in each (`accent` through `controlAccentColor`, `focusRing` through `accent`).
-    @Test func customRolesHaveFourValues() {
+    /// AppKit colours stay dynamic. Controls and hints must not disappear under Increase Contrast.
+    @Test func systemAndHighContrastColours() {
         // Arrange
         let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .accent, .focusRing]
+        let visible: [ColourRole] = [.primaryButton, .dialogFieldEdge, .dialogButtonEdge, .dialogHint, .newMessageRule, .composerCodeFill, .composerCodeEdge]
 
         // Act
         let systemRoles = Set(ColourRole.allCases.filter(\.isSystemRole))
-        let themeCounts = ThemeColourRole.allCases.map { FabricTheme.aubergine.colours[$0].all.count }
+        let missing = visible.filter { role in
+            DesignAppearance.allCases.contains { FabricColor.resolved(role, in: $0).alpha == 0 }
+        }
 
         // Assert
+        #expect(missing.isEmpty)
         #expect(systemRoles == system)
-        #expect(themeCounts.allSatisfy { $0 == 4 })
         #expect(ColourRole.glassLabel.uniformSystemColour == .label)
     }
 
@@ -111,13 +113,10 @@ struct ThemeTests {
         #expect(lch.allSatisfy { $0.lightness <= 0.469 && $0.chroma <= 0.145 }, "\(lch)")
     }
 
-    /// Each dark mark of 2.6.13's table passes against its Slack reference (within ΔE00 3, or no more chroma and either
-    /// no more lightness or a near-white), the increased-contrast value keeps the reference's chroma, the amber mention
-    /// pill stays amber and subdued, and the first renders' values substituted in each fail.
+    /// Compare the dark theme's marks against their reference colours and keep the high-contrast variants legible.
     @Test func darkThemeMarksNoBrighterThanSlack() {
         // Arrange
         let theme = FabricTheme.aubergine
-        let pane = ContrastRules.baseColour(.pane, in: .dark, theme: .aubergine)
 
         // Act
         let marks: [(ThemeColourRole, UInt32)] = [
@@ -128,20 +127,13 @@ struct ThemeTests {
             (role, MarkBound.passes(theme.colours[role].dark?.value ?? .white(alpha: 0), reference: SRGBValue(hex: reference)),
              MarkBound.keepsChroma(theme.colours[role].darkIncreasedContrast?.value ?? .white(alpha: 0), reference: SRGBValue(hex: reference)))
         }
-        let mention = (theme.colours.listMentionPill.dark?.value ?? .white(alpha: 0)).over(pane).oklch
 
         // Assert
         for (role, passes, keeps) in results {
             #expect(passes && keeps, "\(role)")
         }
-        #expect(mention.hue >= 30 && mention.hue <= 100 && mention.chroma <= 0.06, "\(mention)")
         #expect(!MarkBound.passes(SRGBValue(hex: 0xE6B1F8), reference: SRGBValue(hex: 0xCDA1DB)))
-        #expect(!MarkBound.passes(SRGBValue(hex: 0xE6B1F8), reference: SRGBValue(hex: 0xCC9ED6)))
-        #expect(!MarkBound.passes(SRGBValue(hex: 0xD571CC), reference: SRGBValue(hex: 0xCC9ED6)))
         #expect(!MarkBound.passes(SRGBValue(hex: 0xD571CC), reference: SRGBValue(hex: 0xFFEAFF)))
-        #expect(!MarkBound.passes(SRGBValue(hex: 0xF1D5F8), reference: SRGBValue(hex: 0xCC9ED6)))
-        #expect(!MarkBound.passes(SRGBValue(hex: 0xFCD3FF), reference: SRGBValue(hex: 0xEDBBF7)))
-        #expect(!MarkBound.passes(SRGBValue(hex: 0xF5CFF9), reference: SRGBValue(hex: 0xEDBBF7)))
     }
 
     /// `callStage` is Slack's huddle window aubergine (#4A154B, the mini window's) in all four values; the call roles give

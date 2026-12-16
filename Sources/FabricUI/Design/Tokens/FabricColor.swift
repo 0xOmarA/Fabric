@@ -1,36 +1,5 @@
 package import AppKit
 
-/// A role's four values (DESIGN.md 2.6.1): light, dark, light Increase Contrast and dark Increase Contrast; nil where
-/// the table says "none", so the role draws nothing there.
-nonisolated package struct ColourDefinition: Sendable, Hashable {
-    /// Aqua.
-    package let light: ColourValue?
-    /// Dark Aqua.
-    package let dark: ColourValue?
-    /// High-contrast Aqua.
-    package let highContrastLight: ColourValue?
-    /// High-contrast Dark Aqua.
-    package let highContrastDark: ColourValue?
-
-    /// The four values in the tables' column order.
-    package init(_ light: ColourValue?, _ dark: ColourValue?, _ highContrastLight: ColourValue?, _ highContrastDark: ColourValue?) {
-        self.light = light
-        self.dark = dark
-        self.highContrastLight = highContrastLight
-        self.highContrastDark = highContrastDark
-    }
-
-    /// The value in `appearance`.
-    package func value(in appearance: DesignAppearance) -> ColourValue? {
-        appearance.pick(light, dark, highContrastLight, highContrastDark)
-    }
-
-    /// The four values in column order.
-    package var values: [ColourValue?] {
-        [light, dark, highContrastLight, highContrastDark]
-    }
-}
-
 /// Where one of a role's values comes from.
 nonisolated package enum ColourValue: Sendable, Hashable {
     /// A custom sRGB value with its alpha, written in the table ("#1D1A20", "white 3.5%").
@@ -292,7 +261,7 @@ nonisolated package enum FabricColor {
 nonisolated extension ColourRole {
     /// The system colour the role is in every appearance, when it is one ([Sys] roles such as `glassLabel`).
     package var uniformSystemColour: SystemColour? {
-        let values = definition.values
+        let values = definition.all
         guard case .some(.system(let first)) = values[0], values.allSatisfy({ $0 == .system(first) }) else {
             return nil
         }
@@ -302,7 +271,7 @@ nonisolated extension ColourRole {
     /// Whether the role is a [Sys] role: the AppKit colour itself in every appearance, directly or through another
     /// [Sys] role (`focusRing` is `accent`, which is `controlAccentColor`).
     package var isSystemRole: Bool {
-        definition.values.allSatisfy { value in
+        definition.all.allSatisfy { value in
             switch value {
             case .some(.system): true
             case .some(.role(let other)): other != self && other.isSystemRole

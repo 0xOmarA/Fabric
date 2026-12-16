@@ -59,7 +59,7 @@ struct ShellIncreaseContrastTests {
 
     /// With Increase Contrast in the window's display options, the conversation card and the right card beside it carry
     /// `cardEdge`'s increased-contrast value as a 1 pt edge all round, in light and in dark, where the standard shell
-    /// draws nothing in light and the dark `cardRim`; the setting turned off while the window is up gives the standard
+    /// draws nothing in light and the dark `containerRim`; the setting turned off while the window is up gives the standard
     /// separation back, and turned on again the edge, on the same cards.
     @Test(arguments: [DesignAppearance.light, .dark])
     func shellCardsCarryTheirEdgeUnderIncreaseContrast(_ appearance: DesignAppearance) throws {
@@ -87,7 +87,7 @@ struct ShellIncreaseContrastTests {
         }
         #expect(standard.allSatisfy { $0.separation != .edge })
         if appearance.isDark {
-            #expect(standard.allSatisfy { Self.same($0.stroke?.colour, FabricColor.resolved(.cardRim, in: .dark)) }, "\(standard.map(\.stroke))")
+            #expect(standard.allSatisfy { Self.same($0.stroke?.colour, FabricColor.resolved(.containerRim, in: .dark)) }, "\(standard.map(\.stroke))")
         } else {
             #expect(standard.allSatisfy { $0.stroke == nil }, "\(standard.map(\.stroke))")
         }

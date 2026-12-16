@@ -137,7 +137,7 @@ nonisolated package enum ThemeRoleCatalog {
         if role.rawValue.hasPrefix("call") || role.rawValue.hasPrefix("ring") {
             return .call
         }
-        if role.isSystemRole || role.definition.values.contains(where: Self.followsTheSystem) {
+        if role.isSystemRole || role.definition.all.contains(where: Self.followsTheSystem) {
             return .system
         }
         return nil
