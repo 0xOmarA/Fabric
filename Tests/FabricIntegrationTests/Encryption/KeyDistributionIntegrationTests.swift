@@ -45,7 +45,7 @@ struct KeyDistributionIntegrationTests {
                     retries.append(sleepers)
                     await scenario.time.advance(by: try #require(scenario.time.nextDeadline).after)
                 }
-                return RetriedSend(sent: try await sending.value.sent(), retries: retries, sleepersAfter: scenario.time.sleeperCount)
+                return (sent: try await sending.value.sent(), retries: retries, sleepersAfter: scenario.time.sleeperCount)
             }
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "after the keys")
@@ -152,7 +152,7 @@ struct KeyDistributionIntegrationTests {
                 else {
                     throw SendDriverError.notSent("the message was not sent after re-preparing")
                 }
-                return LaneResult(held: held, refused: refused, call: callEvent, message: messageEvent)
+                return (held: held, refused: refused, call: callEvent, message: messageEvent)
             }
             try await nio.syncOnce()
             let receivedMessage = try await nio.waitForMessage(body: "message on the room lane")
@@ -174,26 +174,4 @@ struct KeyDistributionIntegrationTests {
             #expect(try receivedCall.data.decode(Bool.self, at: "decrypted"))
         }
     }
-}
-
-/// A send whose key share failed three times, with the sleepers seen after each failure.
-private struct RetriedSend: Sendable {
-    /// The event that went out.
-    let sent: SentEvent
-    /// The parked sleepers after each failed share, before the clock moved.
-    let retries: [[SleeperInfo]]
-    /// The sleepers left once the send was done.
-    let sleepersAfter: Int
-}
-
-/// What the two lanes of `callEventAndMessageInOneRoomBothDecrypt` did.
-private struct LaneResult: Sendable {
-    /// The session the message was first prepared with.
-    let held: OutboundSessionRef
-    /// The first transmit of the message.
-    let refused: TransmitResult
-    /// The call event.
-    let call: SentEvent
-    /// The message, after re-preparing.
-    let message: SentEvent
 }

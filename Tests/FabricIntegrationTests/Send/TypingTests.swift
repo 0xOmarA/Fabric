@@ -51,7 +51,7 @@ struct TypingTests {
                 try #require(both.count == 2)
                 try #require(both.allSatisfy { $0.path == alicesTyping && $0.progress == .finished && $0.status == 200 })
                 let stopped = try await bob.waitForTyping(of: alice, in: room, typing: false)
-                return ObservedTyping(typing: typing, stopped: stopped)
+                return (typing: typing, stopped: stopped)
             }
             await owner.release()
             let puts = try await proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/typing/") }
@@ -66,14 +66,6 @@ struct TypingTests {
             #expect(puts.allSatisfy { $0.progress == .finished && $0.status == 200 })
         }
     }
-}
-
-/// What Bob's nio saw after each of Alice's commands.
-private struct ObservedTyping: Sendable {
-    /// After the start.
-    let typing: TypingObservation
-    /// After the stop.
-    let stopped: TypingObservation
 }
 
 /// The typers nio held when a wait for a typing state ended.

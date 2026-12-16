@@ -24,7 +24,7 @@ struct CustodianLaneScopeTests {
         // Act
         let scoped = await CrashPoints.withRules([], world: world) { scope in
             let read = await custodian.readSealingItem(account, deadline: .background)
-            return ScopedRead(scope: ObjectIdentifier(scope), absent: Self.isAbsent(read))
+            return (scope: ObjectIdentifier(scope), absent: Self.isAbsent(read))
         }
         let unscoped = await custodian.readSealingItem(account, deadline: .background)
 
@@ -41,14 +41,6 @@ struct CustodianLaneScopeTests {
         }
         return false
     }
-}
-
-/// A read made inside a scope.
-private struct ScopedRead: Sendable {
-    /// The scope.
-    let scope: ObjectIdentifier
-    /// Whether the read found no item.
-    let absent: Bool
 }
 
 /// A backend that holds no item and records the crash scope each read runs in.

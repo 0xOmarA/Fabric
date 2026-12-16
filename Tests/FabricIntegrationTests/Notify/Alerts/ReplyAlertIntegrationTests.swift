@@ -67,7 +67,7 @@ struct ReplyAlertIntegrationTests {
                 let intent = record.intent
                 let settlement = try await owner.settled(intent, "the reply parks")
                 let alert = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(intent), in: snapshot) }
-                return ParkedReply(intent: intent, settlement: settlement, alert: alert)
+                return (intent: intent, settlement: settlement, alert: alert)
             }
             _ = try await owner.submitter.submit(try Command(PinCommand(.acknowledgeChange, user: bobAccount.userID), lane: .independent, origin: .ui))
             _ = try await owner.importer.importPending()
@@ -110,14 +110,4 @@ struct ReplyAlertIntegrationTests {
 private enum ReplyAlertTestFailure: Error {
     /// The reply had no outgoing row right after its import.
     case notImported
-}
-
-/// What the test saw once the reply parked.
-private struct ParkedReply: Sendable {
-    /// The reply's intent.
-    let intent: IntentID
-    /// How it settled.
-    let settlement: IntentSettlement
-    /// Its alert as the ledger stored it.
-    let alert: StoredAlert
 }

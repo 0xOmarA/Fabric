@@ -222,7 +222,7 @@ package actor SyncEngine {
     /// The stored position, the store's lifecycle and commit, and the user's presence choice, read in one snapshot.
     private func readPosition() async throws(StoreFailure) -> PositionSnapshot {
         let read = try await parts.readers.read { snapshot throws(StoreFailure) in
-            PositionRead(
+            (
                 position: try snapshot.streamPosition(), lifecycle: try snapshot.storeMeta().lifecycle, presence: try PresenceOutbox.chosen(in: snapshot))
         }
         return PositionSnapshot(
@@ -312,14 +312,4 @@ struct PositionSnapshot {
     var stream: StoredStream {
         StoredStream(position: position, lifecycle: lifecycle, commit: commit)
     }
-}
-
-/// What the snapshot read returns.
-private struct PositionRead: Sendable {
-    /// The stored position.
-    let position: StoredStreamPosition
-    /// The lifecycle.
-    let lifecycle: StoreLifecycle
-    /// The presence the user chose.
-    let presence: OwnPresence
 }

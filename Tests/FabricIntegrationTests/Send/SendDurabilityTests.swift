@@ -147,7 +147,7 @@ struct SendDurabilityTests {
                     }
                     return nil
                 }
-                return RefusedHead(transaction: first, items: try await owner.repository.items(in: room))
+                return (transaction: first, items: try await owner.repository.items(in: room))
             }
             let failedPhase = refused.items
             let beforeRetry = try await fixture.sent("m.room.message", in: room)
@@ -323,12 +323,4 @@ private enum WaitEnd: Sendable, Equatable {
     case returned(OutgoingPhase?)
     /// It threw this failure.
     case failed(SendPhaseWaitFailure)
-}
-
-/// The first of the order test's five rows to reach a terminal phase, and the room's items then.
-private struct RefusedHead: Sendable {
-    /// Its transaction, which the user's retry names.
-    let transaction: TransactionId
-    /// The room's outgoing items, in queue order.
-    let items: [OutgoingItem]
 }

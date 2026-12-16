@@ -160,7 +160,7 @@ struct SharingPolicyIntegrationTests {
                 try await EncryptionInspection.pinVerified(bob.userID, in: device.store)
                 let sentFirst = try await driver.send(first, to: room, send: firstSend).sent()
                 let sentSecond = try await driver.send(second, to: room, send: secondSend).sent()
-                return BlockOutcome(
+                return (
                     blocks: [blockedFirst.block, blockedSecond.block], sentWhileBlocked: sentWhileBlocked,
                     sent: [sentFirst.event.rawValue, sentSecond.event.rawValue])
             }
@@ -178,16 +178,6 @@ struct SharingPolicyIntegrationTests {
             #expect(try delivered.map { try $0.data.decode(Bool.self, at: "decrypted") } == [true, true])
         }
     }
-}
-
-/// What the blocked-sends test observed.
-private struct BlockOutcome: Sendable {
-    /// The blocks the two sends met.
-    let blocks: [PolicyBlock?]
-    /// The room-event `PUT`s seen while they were blocked.
-    let sentWhileBlocked: Int
-    /// The event IDs sent after the acknowledgement, in send order.
-    let sent: [String]
 }
 
 /// The block of a driven send.

@@ -56,7 +56,7 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
     package func availability() async -> LoginTokenAvailability {
         do throws(StoreFailure) {
             let gate = try await readers.read { snapshot throws(StoreFailure) in
-                LoginTokenGate(issuer: try CredentialsIssuer.read(in: snapshot), facts: try ServerFactsRecord.read(in: snapshot))
+                (issuer: try CredentialsIssuer.read(in: snapshot), facts: try ServerFactsRecord.read(in: snapshot))
             }.value
             switch gate.issuer {
             case .issuedBy(let api, let access): return LoginTokenAvailability(api: api, access: access, capabilities: gate.facts.capabilities)
@@ -105,12 +105,4 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
         case .abandoned(let reason): .failed(.authenticationAbandoned(reason))
         }
     }
-}
-
-/// The two stored facts that gate generating, read in one snapshot so they agree.
-nonisolated private struct LoginTokenGate: Sendable {
-    /// The API that issued the account's tokens, and their access.
-    let issuer: CredentialsIssuer
-    /// The server facts the owner recorded.
-    let facts: StoredServerFacts
 }

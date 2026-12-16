@@ -29,7 +29,7 @@ struct BackupImportInteropTests {
         let keys = try await core.keys()
         let built = try await EIPeer.with(.vodozemac) { oracle in
             let cases = try await BackupSessionCases.build(recipient: key.publicKey, sender: keys, oracle: oracle)
-            return BuiltCases(cases: cases, expected: try await BackupSessionCases.expectations(cases, key: key, oracle: oracle))
+            return (cases: cases, expected: try await BackupSessionCases.expectations(cases, key: key, oracle: oracle))
         }
         let room = try RoomId("!backup:fabric.test")
         let version = try BackupVersion("1")
@@ -56,14 +56,6 @@ struct BackupImportInteropTests {
         #expect(summary == RestoreSummary(pending: 0, done: 1, failed: 0, imported: Int64(expected.count), rejected: Int64(built.cases.count - expected.count)))
         #expect(server.fetchCount == 1)
     }
-}
-
-/// The cases with vodozemac's verdicts.
-private struct BuiltCases: Sendable {
-    /// The cases.
-    let cases: [BackupSessionCase]
-    /// Whether each case, by label, is importable.
-    let expected: [String: Bool]
 }
 
 /// The store side of the restore job tests of this target.

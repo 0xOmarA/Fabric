@@ -126,7 +126,7 @@ struct RoomStateModelTests {
         try await harness.apply(delta)
         let rows = try await harness.stateRows(RoomEvents.room)
         let read = try await harness.read { txn throws(StoreFailure) in
-            ReadBack(
+            (
                 visibility: try facts.historyVisibility(of: RoomEvents.room, in: txn),
                 topic: try facts.state("m.room.topic", of: RoomEvents.room, in: txn).isConfirmedAbsent,
                 members: try facts.members(of: RoomEvents.room, in: txn).members.map(\.user.rawValue))
@@ -226,16 +226,6 @@ private enum EncryptionStep {
     case delta(RoomDelta)
     /// The state endpoint answered 404.
     case notFound
-}
-
-/// Facts read back after an invalid delta.
-private struct ReadBack: Sendable {
-    /// The history visibility.
-    let visibility: Knowledge<HistoryVisibility>
-    /// Whether the topic reads as confirmed absent.
-    let topic: Bool
-    /// The member list's user IDs.
-    let members: [String]
 }
 
 extension StateKeyReading {

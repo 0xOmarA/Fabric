@@ -180,7 +180,7 @@ struct AccountReadsIntegrationTests {
             let outcome = try await owner.running(sync: .off) { _ in
                 let intent = try await owner.submit(RoomAdminCommand(.inviteByThirdParty(room, invitee)), lane: .independent)
                 let settled = try await owner.settledOnCommits(intent)
-                return InviteOutcome(settled: settled, reason: try await owner.terminalReason(of: intent))
+                return (settled: settled, reason: try await owner.terminalReason(of: intent))
             }
             await owner.release()
 
@@ -189,14 +189,6 @@ struct AccountReadsIntegrationTests {
             #expect(outcome.reason == .some(.known(.rejected(denied))))
         }
     }
-}
-
-/// What the invitation test saw.
-private struct InviteOutcome: Sendable {
-    /// How the intent ended.
-    let settled: IntentSettlement
-    /// Why it failed.
-    let reason: ReasonColumn<TerminalReason>?
 }
 
 /// The bridge FixtureHTTP plays for the third-party lookups: one `irc` protocol with one instance and an unknown key,

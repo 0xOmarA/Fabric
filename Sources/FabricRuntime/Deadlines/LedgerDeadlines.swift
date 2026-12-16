@@ -253,7 +253,7 @@ package actor LedgerDeadlines {
     private func refresh() async throws(StoreFailure) {
         let ledger = ledger
         let state = try await readers.read { snapshot throws(StoreFailure) in
-            StoredDeadlines(
+            (
                 pending: try ledger.pendingDeadlines(in: snapshot), rings: try snapshot.query(RingEndsQuery.open, NoBindings()),
                 alerts: try snapshot.query(AlertExpiriesQuery.shown, NoBindings()))
         }.value
@@ -390,14 +390,4 @@ private enum DeadlineLoopEnd: Sendable {
     case stopped
     /// The store failed.
     case failed(StoreFailure)
-}
-
-/// What one refresh read.
-private struct StoredDeadlines: Sendable {
-    /// The pending deadlines' identities, the ledger's held updates among them.
-    let pending: [LedgerDeadline]
-    /// The open rings' ends.
-    let rings: [RingEndRow]
-    /// The shown alerts' expiries.
-    let alerts: [AlertExpiryRow]
 }

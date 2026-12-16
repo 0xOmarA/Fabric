@@ -30,7 +30,7 @@ struct SpaceGraphClosureTests {
         let belowA = try await fixture.countedWalk(from: spaces.a)
         let belowB = try await fixture.countedWalk(from: spaces.b)
         let closures = try await fixture.store.read { snapshot throws(StoreFailure) in
-            SpaceClosures(
+            (
                 a: try SpaceChildren.descendants(of: spaces.a, in: snapshot), b: try SpaceChildren.descendants(of: spaces.b, in: snapshot))
         }
         let audit = try await fixture.store.audit([spaces.a, spaces.b])
@@ -203,12 +203,4 @@ private struct SpaceRooms {
     let b: RoomId
     /// A room under A.
     let c: RoomId
-}
-
-/// The closures of the two spaces.
-private struct SpaceClosures: Sendable {
-    /// A's descendants.
-    let a: [RoomId]
-    /// B's descendants.
-    let b: [RoomId]
 }

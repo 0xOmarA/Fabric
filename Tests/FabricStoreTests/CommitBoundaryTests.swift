@@ -26,7 +26,7 @@ struct CommitBoundaryTests {
             for task in tasks {
                 sequences.append(try await task.value)
             }
-            return ParallelRun(own: own, sequences: sequences, faults: scope.faults)
+            return (own: own, sequences: sequences, faults: scope.faults)
         }
         let labelsA = try await worldA.labels()
         await writerA.release()
@@ -51,7 +51,7 @@ struct CommitBoundaryTests {
         // Act
         let run = try await CrashPoints.withRules([], world: world.root.root) { scope in
             let sequence = try await Task.detached { try await writer.insertProbe(label: "detached").commitSeq.value }.value
-            return FaultRun(sequence: sequence, faults: scope.faults)
+            return (sequence: sequence, faults: scope.faults)
         }
         await writer.release()
 
@@ -107,7 +107,7 @@ struct CommitBoundaryTests {
             let database = try await SharedDatabase.open(url, kind: .agentStatus, modules: try SchemaModuleSet([NoteModule.self]), profile: .agent).database
             let write = await Self.outcome { try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "lost") } }
             let notes = try await database.read { txn throws(StoreFailure) in try txn.query(NoteBodies.all, NoBindings()) }
-            return SharedRun(write: write, notes: notes, listed: scope.boundaries.map(\.text), faults: scope.faults)
+            return (write: write, notes: notes, listed: scope.boundaries.map(\.text), faults: scope.faults)
         }
 
         // Assert
@@ -186,34 +186,4 @@ private enum CommitOutcome: Equatable {
     case failed(StoreFailure)
     /// It threw something else.
     case unexpected(String)
-}
-
-/// What the armed world and the 20 other stores saw.
-private struct ParallelRun {
-    /// World A's own write.
-    let own: CommitOutcome
-    /// The commit sequence of each other store's write.
-    let sequences: [Int64]
-    /// World A's faults.
-    let faults: [CrashScopeFault]
-}
-
-/// An unscoped commit under the root.
-private struct FaultRun {
-    /// Its commit sequence.
-    let sequence: Int64
-    /// The world's faults.
-    let faults: [CrashScopeFault]
-}
-
-/// A shared database's run inside a scope.
-private struct SharedRun {
-    /// The failed write.
-    let write: CommitOutcome
-    /// The notes afterwards.
-    let notes: [String]
-    /// The world's boundaries.
-    let listed: [String]
-    /// The world's faults.
-    let faults: [CrashScopeFault]
 }

@@ -41,7 +41,7 @@ struct BackupVersionChangeWorkTests {
                     let stepsBefore = txn.statementSteps
                     try BackupStateStore.recordRead(.known(version), trust: .untrusted, in: &txn)
                     let stepsAfter = txn.statementSteps
-                    return VersionChangeSample(steps: stepsAfter - stepsBefore, changedRows: try BackupUnitStore.totalChanges(in: txn) - changesBefore)
+                    return (steps: stepsAfter - stepsBefore, changedRows: try BackupUnitStore.totalChanges(in: txn) - changesBefore)
                 }.value
                 changedRows[sessions, default: []].append(sample.changedRows)
                 steps += sample.steps
@@ -58,12 +58,4 @@ struct BackupVersionChangeWorkTests {
         #expect(changedRows[40_000] == Array(repeating: 1, count: Self.changes))
         #expect(eligible == [1_000: 1_000, 40_000: 40_000])
     }
-}
-
-/// One recorded version change.
-private struct VersionChangeSample: Sendable {
-    /// The SQLite steps of the recording.
-    let steps: Int64
-    /// Rows it changed.
-    let changedRows: Int64
 }

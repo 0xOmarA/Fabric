@@ -75,7 +75,7 @@ struct BackupRestoreIntegrationTests {
             let sharedRoom = try RoomId("!shared:example.org")
             let otherRoom = try RoomId("!other:example.org")
             let sessions = try await VodozemacPeer.with { oracle in
-                RoomSessions(
+                (
                     shared: try await BackedUpSessions.put(2, room: sharedRoom, sender: bobKeys, key: key, version: version, oracle: oracle, scenario: scenario),
                     other: try await BackedUpSessions.put(3, room: otherRoom, sender: bobKeys, key: key, version: version, oracle: oracle, scenario: scenario))
             }
@@ -103,14 +103,6 @@ struct BackupRestoreIntegrationTests {
             #expect(summary == RestoreSummary(pending: 0, done: 2, failed: 0, imported: 5, rejected: 0))
         }
     }
-}
-
-/// The backed-up session IDs of the two rooms of the history share test.
-private struct RoomSessions: Sendable {
-    /// The room the share restores.
-    let shared: [String]
-    /// The room only the full restore fetches.
-    let other: [String]
 }
 
 /// Backed-up sessions made by vodozemac and put on the server with raw requests, as another client would.

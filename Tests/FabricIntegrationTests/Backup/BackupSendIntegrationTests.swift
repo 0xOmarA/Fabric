@@ -65,7 +65,7 @@ struct BackupSendIntegrationTests {
             let pending = try await scenario.proxy.pending()
             let backup = try await device.store.read { txn throws(StoreFailure) in
                 let generation = try BackupStateStore.current(in: txn).generation
-                return BackupProgressRead(
+                return (
                     eligible: try BackupEligibility.count(generation: generation, in: txn),
                     held: try txn.query(HeldSessionCount.all, NoBindings()).first ?? 0)
             }
@@ -79,14 +79,6 @@ struct BackupSendIntegrationTests {
             #expect(backup.eligible == 4)
         }
     }
-}
-
-/// What the backup holds of a device's sessions.
-private struct BackupProgressRead: Sendable {
-    /// Sessions not held by the current backup generation.
-    let eligible: Int64
-    /// Every inbound session held.
-    let held: Int64
 }
 
 /// Counts every inbound session.

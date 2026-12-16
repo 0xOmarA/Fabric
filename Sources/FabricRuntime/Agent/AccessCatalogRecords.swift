@@ -37,7 +37,7 @@ extension AgentStatusStore {
     /// The summary the running agent published, or `notPublished` before any agent of this build started.
     package func catalogSummary() async throws(StoreFailure) -> PublishedCatalogSummary {
         let read = try await database.read { txn throws(StoreFailure) in
-            CatalogRows(header: try txn.query(AccessCatalogQuery.header, NoBindings()).first, tools: try txn.query(AccessCatalogToolQuery.all, NoBindings()))
+            (header: try txn.query(AccessCatalogQuery.header, NoBindings()).first, tools: try txn.query(AccessCatalogToolQuery.all, NoBindings()))
         }
         guard let header = read.header, let digest = CatalogDigest(bytes: header.digest) else {
             return .notPublished
@@ -51,14 +51,6 @@ extension AgentStatusStore {
         }
         return .published(CatalogSummary(digest: digest, build: BuildStamp(bytes: header.build), tools: tools))
     }
-}
-
-/// The two reads of one summary, taken in one transaction.
-private struct CatalogRows: Sendable {
-    /// The header row, absent before the first publication.
-    let header: AccessCatalogHeaderRow?
-    /// The tool rows in listing order.
-    let tools: [AccessCatalogToolRow]
 }
 
 /// `access_catalog_tool.files` as stored.

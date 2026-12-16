@@ -31,7 +31,7 @@ import Testing
 
         // Act
         let outcome = try await Vodozemac.with { vodozemac in
-            MegolmOutcome(
+            (
                 fromVodozemac: try await Self.vodozemacToFabric(vodozemac),
                 fromFabric: try await fabricSessions.asyncMap { try await Self.fabricToVodozemac($0, vodozemac) })
         }
@@ -76,14 +76,6 @@ import Testing
         let sameCiphertextAndMac: Bool
         /// Fabric's decision on the last message using vodozemac's export of Fabric's session.
         let exportDecrypts: Decision
-    }
-
-    /// Both halves.
-    private struct MegolmOutcome: Sendable {
-        /// vodozemac sessions into Fabric.
-        let fromVodozemac: VodozemacSide
-        /// Fabric sessions into vodozemac.
-        let fromFabric: [FabricSide]
     }
 
     /// A vodozemac outbound session sends 300 messages; Fabric imports its session key and exports.

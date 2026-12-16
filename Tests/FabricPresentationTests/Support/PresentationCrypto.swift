@@ -62,7 +62,7 @@ struct PresentationCrypto: Sendable {
     func decrypt(_ messages: [TestMessage], in room: RoomId) async throws {
         let ingest = ingest
         let pending = try messages.map { message in
-            PendingDecryption(
+            (
                 id: try EventId(message.id), sender: message.sender, timestamp: ServerInstant(milliseconds: message.timestamp),
                 content: try EncryptedEventContent(json: try JSONDocument.parse(Array(message.content.utf8)).root))
         }
@@ -78,18 +78,6 @@ struct PresentationCrypto: Sendable {
             _ = try ingest.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
         }
     }
-}
-
-/// An encrypted event about to be decrypted.
-private struct PendingDecryption: Sendable {
-    /// Its ID.
-    let id: EventId
-    /// Its sender.
-    let sender: UserId
-    /// `origin_server_ts`.
-    let timestamp: ServerInstant
-    /// Its encrypted content.
-    let content: EncryptedEventContent
 }
 
 /// A session's creating device: owner, keys and the secrets that sign its device keys.

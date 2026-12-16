@@ -37,7 +37,7 @@ struct RedactionCascadeTests {
         let settlement = try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
             let outcome = try TimelineMerge.apply(contextBatch, at: .island(focus: target.id), evidence: .none, in: &txn)
             let settled = try RedactionCascade(eraser: NoStoredPayloads()).settle(stored: [target.id], room: room, rules: rules, in: &txn)
-            return CascadeMerge(outcome: outcome, settlement: settled)
+            return (outcome: outcome, settlement: settled)
         }
         let stored = try await fixture.read { snapshot throws(StoreFailure) in
             try snapshot.query(StoredEventProbe.byID, target.id.rawValue).first
@@ -126,14 +126,6 @@ struct RedactionCascadeTests {
         #expect(settlement.redacted == [EventID.make("encryption")])
         #expect(after == .encrypted(settings, downgrade: .encryptionStateMissingOrInvalid))
     }
-}
-
-/// What the act of the merge test returns from its transaction.
-private struct CascadeMerge: Sendable {
-    /// The merge of the target.
-    let outcome: MergeOutcome
-    /// The settlement after it.
-    let settlement: RedactionSettlement
 }
 
 /// Batches of `TestEvent`s for `TimelineMerge.apply`, and the encryption event the state tests deliver.

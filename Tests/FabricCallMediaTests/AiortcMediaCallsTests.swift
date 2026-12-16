@@ -76,7 +76,7 @@ import Testing
             _ = try await rig.peerCall(in: "connected", .any)
             let peerStats = try await rig.peer.send("stats")
             let answer = try #require(rig.sender.sent.first { $0.type == "m.call.answer" })
-            return AnswerOutcome(
+            return (
                 answerSections: try SDPSection.sections(ofContent: answer.content, description: "answer"),
                 fabricCounters: fabricFrames,
                 peerVideoDirection: try peerStats.member("transceivers").elements()
@@ -253,18 +253,6 @@ enum GlareSide: String, CaseIterable, Sendable {
         case .greater: String(repeating: "z", count: 25)
         }
     }
-}
-
-/// What the answer test observed.
-private struct AnswerOutcome: Sendable {
-    /// The sections of Fabric's answer.
-    let answerSections: [SDPSection]
-    /// Counters Fabric decoded from aiortc's frames.
-    let fabricCounters: [UInt16]
-    /// aiortc's negotiated video direction.
-    let peerVideoDirection: String
-    /// Video packets aiortc received.
-    let peerVideoPacketsIn: Int64
 }
 
 /// What the glare test observed.

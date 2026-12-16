@@ -77,7 +77,7 @@ struct SegmentBookkeepingWorkTests {
             let before = txn.bookkeepingVisits
             let narrowed = txn.dirty.restricted(to: [.timeline], .everything).subtracting(DirtySet())
                 .restricted(to: [.timeline], .room(rooms[0]))
-            return NarrowedWalk(visits: txn.bookkeepingVisits - before, result: narrowed)
+            return (visits: txn.bookkeepingVisits - before, result: narrowed)
         }.value
 
         // Assert
@@ -114,14 +114,6 @@ private struct SegmentWork: Sendable, CustomStringConvertible {
     var description: String {
         "visits \(visits), summary \(summaryScopes), timeline \(timelineScopes)"
     }
-}
-
-/// What a narrowed walk over a transaction's marks counted and returned.
-private struct NarrowedWalk: Sendable {
-    /// `WriteTransaction.bookkeepingVisits` the walk added.
-    let visits: Int64
-    /// The one room's marks the walk returned.
-    let result: DirtySet
 }
 
 /// The rooms and events of one synthetic segment.

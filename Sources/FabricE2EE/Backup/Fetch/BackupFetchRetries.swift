@@ -84,7 +84,7 @@ package actor BackupFetchRetries {
     /// Reads the waiting sessions, starts the asks due now and returns when to look again.
     private func pass() async throws(StoreFailure) -> ClockReading? {
         let read = try await readers.read { snapshot throws(StoreFailure) in
-            WaitingRead(waiting: try snapshot.query(WaitingFetches.read, NoBindings()), mark: try BackupStateStore.keysMark(in: snapshot))
+            (waiting: try snapshot.query(WaitingFetches.read, NoBindings()), mark: try BackupStateStore.keysMark(in: snapshot))
         }.value
         let now = clock.now
         pace.observe(read.waiting, mark: read.mark, at: now)
@@ -105,14 +105,6 @@ package actor BackupFetchRetries {
     }
 }
 
-
-/// One read of the waiting sessions and the backup's mark.
-private struct WaitingRead: Sendable {
-    /// The waiting sessions.
-    let waiting: [WaitingFetch]
-    /// The mark.
-    let mark: BackupKeysMark?
-}
 
 extension WaitingFetch: SQLRowDecodable {
     /// Decodes `session_id, room_id, priority`.

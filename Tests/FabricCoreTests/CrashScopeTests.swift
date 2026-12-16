@@ -23,7 +23,7 @@ struct CrashScopeTests {
         let run = await CrashPoints.withRules([rule], world: root) { armed in
             let own = CrashPoint("core.shared").reach()
             let concurrent = await Self.reachFromDetachedTasks(scopes: others, unscoped: 25)
-            return ArmedRun(own: own, concurrent: concurrent, armedCount: armed.occurrences(of: "core.shared"))
+            return (own: own, concurrent: concurrent, armedCount: armed.occurrences(of: "core.shared"))
         }
 
         // Assert
@@ -48,7 +48,7 @@ struct CrashScopeTests {
                 return await group.next()
             }
             let unstructured = await Task { CrashPoint("core.inherited").reach() }.value
-            return InheritedRun(child: child, unstructured: unstructured, counted: scope.occurrences(of: "core.inherited"))
+            return (child: child, unstructured: unstructured, counted: scope.occurrences(of: "core.inherited"))
         }
 
         // Assert
@@ -67,7 +67,7 @@ struct CrashScopeTests {
         // Act
         let run = await CrashPoints.withRules([rule], world: root) { scope in
             let outcomes = (0..<3).map { _ in CrashPoint("core.boundary").reach() }
-            return OrdinalRun(outcomes: outcomes, listed: scope.boundaries.map(\.text))
+            return (outcomes: outcomes, listed: scope.boundaries.map(\.text))
         }
 
         // Assert
@@ -153,7 +153,7 @@ struct CrashScopeTests {
             var iterator = events.makeAsyncIterator()
             let first = await iterator.next()
             pause.release()
-            return PauseRun(first: first, outcome: await reaching.value)
+            return (first: first, outcome: await reaching.value)
         }
 
         // Assert
@@ -252,7 +252,7 @@ struct CrashScopeTests {
 
         // Act
         let run = await CrashPoints.withRules([rule], world: root, onHalt: kills.record) { scope in
-            ReleaseRun(outcome: CrashPoint("core.release").reach(in: .release), counted: scope.occurrences(of: "core.release"))
+            (outcome: CrashPoint("core.release").reach(in: .release), counted: scope.occurrences(of: "core.release"))
         }
 
         // Assert
@@ -294,34 +294,6 @@ struct CrashScopeTests {
     }
 }
 
-/// What the armed task and the concurrent tasks saw.
-private struct ArmedRun {
-    /// The armed task's own outcome.
-    let own: CrashPointOutcome
-    /// The other tasks' outcomes.
-    let concurrent: [CrashPointOutcome]
-    /// The armed world's count of the point.
-    let armedCount: Int
-}
-
-/// What inherited reaches saw.
-private struct InheritedRun {
-    /// The task-group child's outcome.
-    let child: CrashPointOutcome?
-    /// The unstructured task's outcome.
-    let unstructured: CrashPointOutcome
-    /// The world's count of the point.
-    let counted: Int
-}
-
-/// Outcomes and the listed boundaries of an ordinal rule.
-private struct OrdinalRun {
-    /// One outcome per reach.
-    let outcomes: [CrashPointOutcome]
-    /// The scope's boundaries as text.
-    let listed: [String]
-}
-
 /// What a halted world saw.
 private struct HaltRun {
     /// One outcome per reach.
@@ -332,28 +304,12 @@ private struct HaltRun {
     let life: CrashWorldLife
 }
 
-/// What a paused reach saw.
-private struct PauseRun {
-    /// The first event of the pause test: the arrival or the reach's return.
-    let first: PauseEvent?
-    /// The reach's outcome after the release.
-    let outcome: CrashPointOutcome
-}
-
 /// One event of the pause test.
 private enum PauseEvent: Sendable, Equatable {
     /// `arrival()` resumed with this boundary.
     case arrived(String)
     /// The reach returned.
     case returned
-}
-
-/// What a release-build reach saw.
-private struct ReleaseRun {
-    /// The outcome.
-    let outcome: CrashPointOutcome
-    /// The world's count of the point.
-    let counted: Int
 }
 
 /// The boundaries a halt handler was called with.

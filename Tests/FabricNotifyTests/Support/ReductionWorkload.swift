@@ -48,7 +48,7 @@ enum ReductionWorkload {
             try txn.execute(TestReceiptWrite.unthreaded, Parameters(first, user, reference.nid, key), effect: .changes([.receipts: [.room(roomIds[0])]]))
             let statementsBefore = txn.connectionExecutedStatements
             try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
-            return ProjectionWork(steps: txn.projectionSteps, statements: txn.connectionExecutedStatements - statementsBefore)
+            return (steps: txn.projectionSteps, statements: txn.connectionExecutedStatements - statementsBefore)
         }
         return ReductionWork(
             projectionSteps: work.steps, projectionStatements: work.statements,
@@ -75,14 +75,6 @@ enum ReductionWorkload {
     private static func eventId(_ room: RoomId, _ index: Int) -> String {
         "$\(room.rawValue.dropFirst())_\(index)"
     }
-}
-
-/// What the projection pass of the marking segment ran, read inside its transaction.
-private struct ProjectionWork: Sendable {
-    /// The SQLite steps of the projections' statements (`WriteTransaction.projectionSteps`).
-    let steps: Int64
-    /// The statement runs the writer connection started during the pass (`WriteTransaction.connectionExecutedStatements`).
-    let statements: Int64
 }
 
 /// What the marking segment cost.

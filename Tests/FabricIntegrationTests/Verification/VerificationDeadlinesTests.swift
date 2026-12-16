@@ -94,7 +94,7 @@ struct VerificationDeadlinesTests {
             unit.clock.observe(firstResponse)
             try await unit.commitSomething()
             await unit.time.settle()
-            return ParkedPhase(parks: parked, phase: phase)
+            return (parks: parked, phase: phase)
         }
 
         // Assert
@@ -180,12 +180,4 @@ private struct DeadlineSteps: Sendable {
     let second: VerificationPhase?
     /// The sleepers left once both requests ended.
     let sleepers: Int
-}
-
-/// The timer's parks and a flow's phase, read together.
-private struct ParkedPhase: Sendable {
-    /// The parks so far.
-    let parks: [DeadlinePark]
-    /// The phase.
-    let phase: VerificationPhase?
 }

@@ -135,7 +135,7 @@ package actor VerificationDeadlines {
         }
         homeserverTime = .known
         let plan = try await readers.read { snapshot throws(StoreFailure) in
-            DeadlinePlan(
+            (
                 anyDue: !(try VerificationFlowStore.due(at: now, in: snapshot)).isEmpty,
                 next: try VerificationFlowStore.nextDeadline(after: now, in: snapshot))
         }.value
@@ -211,14 +211,6 @@ package enum DeadlineObservation: Sendable {
         case .observed(let observer): observer.timerParks(park)
         }
     }
-}
-
-/// What one pass read from a snapshot.
-private struct DeadlinePlan: Sendable {
-    /// Whether a flow is due now.
-    let anyDue: Bool
-    /// The next deadline after now.
-    let next: ServerInstant?
 }
 
 /// Whether the last pass knew the homeserver's time.

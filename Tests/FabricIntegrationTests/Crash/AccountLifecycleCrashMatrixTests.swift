@@ -1086,7 +1086,7 @@ struct CreationRound: Sendable {
             for row in rows where await app.runtime.coordinator.runtime(of: row.key) != nil {
                 owned.insert(row.key)
             }
-            return LaunchReading(resolutions: resolutions, rows: rows.map { "\($0.key.rawValue) \($0.stage)" }, owned: owned)
+            return (resolutions: resolutions, rows: rows.map { "\($0.key.rawValue) \($0.stage)" }, owned: owned)
         }
         let launch = try next.outcome.get()
         let after = Array(mac.server.exchanges.dropFirst(requestsAtKill))
@@ -1322,16 +1322,6 @@ private struct RecoveryReading: Sendable {
     let stages: [String]
     /// 1 when the launch owns it.
     let owned: Int
-}
-
-/// What a launch resolved and left.
-private struct LaunchReading: Sendable {
-    /// The creation recovery's resolutions.
-    let resolutions: [CreationResolution]
-    /// The rows, as `key stage`.
-    let rows: [String]
-    /// The accounts owned.
-    let owned: Set<AccountKey>
 }
 
 /// Which upgrade path a run kills, with which treatment of the guest's token (the server's answer, `ServerModel`'s port of
@@ -1715,7 +1705,7 @@ struct UpgradeRound: Sendable {
     /// Whether the new store recorded the guest store's salvage `done`, and the sources its `carryHeld` recorded.
     private static func salvage(of guest: AccountKey, into account: AccountKey, in app: LifecycleProcess) async throws -> SalvageReading {
         let read = try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in
-            SalvageRows(progress: try RetiredSalvageRecords.progress(of: guest, in: snapshot), carried: try snapshot.query(CarriedSourcesQuery.all, NoBindings()))
+            (progress: try RetiredSalvageRecords.progress(of: guest, in: snapshot), carried: try snapshot.query(CarriedSourcesQuery.all, NoBindings()))
         }.value
         let carried = try read.carried.map { try AccountKey($0) }
         if case .finished(.done, _) = read.progress {
@@ -1761,14 +1751,6 @@ private struct SalvageReading: Sendable {
     let done: Bool
     /// The sources `carryHeld` recorded.
     let carried: [AccountKey]
-}
-
-/// The new store's salvage row of the guest store and its carried sources, as stored.
-private struct SalvageRows: Sendable {
-    /// The salvage's progress.
-    let progress: SalvageProgress
-    /// The carried sources' keys.
-    let carried: [String]
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).

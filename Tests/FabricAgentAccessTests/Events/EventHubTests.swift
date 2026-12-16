@@ -178,7 +178,7 @@ struct EventHubTests {
         // Act
         let judged = witnesses.map { witness in
             let filter = ArrivalFilter(sources: [.roomEvent], types: [], discriminator: witness.discriminator)
-            return JudgedWitness(
+            return (
                 form: witness.discriminator.form, holding: filter.matches(arrival(witness.holding)),
                 failing: witness.failing.map { filter.matches(arrival($0)) }, unknown: filter.matches(arrival(.unknown)))
         }
@@ -594,18 +594,6 @@ private struct DiscriminatorWitness {
     let holding: ArrivalFacts
     /// Facts it fails for, `nil` for `.any`.
     let failing: ArrivalFacts?
-}
-
-/// How a filter of one witness judged its arrivals.
-private struct JudgedWitness {
-    /// The discriminator's case.
-    let form: ArrivalDiscriminatorForm
-    /// Whether the satisfying facts matched.
-    let holding: Bool
-    /// Whether the other facts matched, `nil` for `.any`.
-    let failing: Bool?
-    /// Whether unknown facts matched.
-    let unknown: Bool
 }
 
 /// One rename the fold test appends.

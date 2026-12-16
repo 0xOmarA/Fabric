@@ -39,7 +39,7 @@ struct RedactionQueueTests {
             return try SendFailureTests.hasFailed(removalIntent, in: snapshot)
         }
         let reads = try await harness.read { snapshot throws(StoreFailure) in
-            RedactionReads(
+            (
                 pending: try OutgoingRedactions.pending(in: SendHarness.room, account: SendHarness.me, in: snapshot),
                 refusals: try OutgoingRedactions.refusals(in: SendHarness.room, account: SendHarness.me, in: snapshot))
         }
@@ -189,14 +189,6 @@ struct RedactionQueueTests {
         #expect(harness.server.puts.isEmpty)
         #expect(harness.server.redactions.isEmpty)
     }
-}
-
-/// The two redaction reads of one snapshot.
-private struct RedactionReads: Sendable {
-    /// The pending redactions by target.
-    let pending: [EventId: PendingRedaction]
-    /// The refusals.
-    let refusals: [RedactionRefusal]
 }
 
 /// No network path: remote steps, and the local steps that freeze their request, wait.

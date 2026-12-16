@@ -57,7 +57,7 @@ import Testing
             let upgraded = await rig.registry.change(.turnOnCamera(Self.camera), in: rig.room)
             let peer = try await rig.peerCall()
             let party = try await rig.currentParty()
-            return ChangeOutcome(outcome: upgraded, peer: peer, party: party)
+            return (outcome: upgraded, peer: peer, party: party)
         }
 
         // Assert
@@ -84,7 +84,7 @@ import Testing
             let stopped = await rig.registry.change(.stopSharing, in: rig.room)
             let peerStopped = try await rig.peerCall()
             let party = try await rig.currentParty()
-            return ShareOutcome(
+            return (
                 changes: ChangePair(first: shared, second: stopped, peerAfterFirst: peerSharing, peerAfterSecond: peerStopped, party: party),
                 screenPurpose: try offer.map { try Self.purpose(of: LocalStream.screenShareID.rawValue, in: $0.content) },
                 sentTypes: rig.sender.sent.map(\.type))
@@ -152,7 +152,7 @@ import Testing
                 }
                 return media.remote?.video == 1
             }
-            return UpgradeOutcome(party: party, phase: snapshot.phase, peer: peer)
+            return (party: party, phase: snapshot.phase, peer: peer)
         }
 
         // Assert
@@ -182,7 +182,7 @@ import Testing
             await rig.advance(.seconds(90))
             let afterLifetime = await holding.settledOutcome()
             let party = try await rig.currentParty()
-            return ExpiryOutcome(peer: peer, beforeLifetime: beforeLifetime, afterLifetime: afterLifetime, party: party)
+            return (peer: peer, beforeLifetime: beforeLifetime, afterLifetime: afterLifetime, party: party)
         }
 
         // Assert
@@ -224,26 +224,6 @@ private struct ChangePair: Sendable {
     let party: ConnectedParty
 }
 
-/// One change Fabric made, the peer after it, and Fabric's party.
-private struct ChangeOutcome: Sendable {
-    /// The change's outcome.
-    let outcome: MediaChangeOutcome
-    /// The peer after it.
-    let peer: PeerCall
-    /// Fabric's party.
-    let party: ConnectedParty
-}
-
-/// A share and its stop, with the purpose Fabric described the screen stream with and every event it sent.
-private struct ShareOutcome: Sendable {
-    /// Both changes.
-    let changes: ChangePair
-    /// The screen stream's purpose in the share's offer, when it was sent.
-    let screenPurpose: String?
-    /// The event types Fabric sent, in order.
-    let sentTypes: [String]
-}
-
 /// Two changes the peer made, Fabric's party after each, the peer after each, and Fabric's negotiate description types.
 private struct PeerChangeOutcome: Sendable {
     /// Fabric's party after the first.
@@ -256,26 +236,4 @@ private struct PeerChangeOutcome: Sendable {
     let peerAfterSecond: PeerCall
     /// The description types of Fabric's `m.call.negotiate` events.
     let fabricSent: [String]
-}
-
-/// Fabric's call after the peer's upgrade, and the peer once Fabric's answer reached it.
-private struct UpgradeOutcome: Sendable {
-    /// Fabric's party once its answer reached the peer.
-    let party: ConnectedParty
-    /// Fabric's phase once the engine reported the peer's video.
-    let phase: CallSessionPhase
-    /// The peer.
-    let peer: PeerCall
-}
-
-/// An expired hold: the peer after its delivery, the outcome before and after the lifetime, and Fabric's party.
-private struct ExpiryOutcome: Sendable {
-    /// The peer after the delivery.
-    let peer: PeerCall
-    /// The outcome before the lifetime passed.
-    let beforeLifetime: MediaChangeOutcome?
-    /// The outcome after it, once the deadline was applied.
-    let afterLifetime: MediaChangeOutcome?
-    /// Fabric's party at the end.
-    let party: ConnectedParty
 }

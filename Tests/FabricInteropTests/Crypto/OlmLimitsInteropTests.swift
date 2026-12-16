@@ -51,7 +51,7 @@ import Testing
                 }
                 held.append(try await twin.decrypt(link.fabric, kept, label: "turns \(turns): held").decision)
             }
-            return LimitsOutcome(recovered: recovered, gap: gapDecisions, held: held, disagreements: twin.disagreements)
+            return (recovered: recovered, gap: gapDecisions, held: held, disagreements: twin.disagreements)
         }
 
         // Assert
@@ -59,18 +59,6 @@ import Testing
         #expect(outcome.recovered == [39, 40, 40, 40])
         #expect(outcome.gap == [.accepted(Array("n2000".utf8)), .refused])
         #expect(outcome.held == [.accepted(Array("n0".utf8)), .accepted(Array("n0".utf8)), .accepted(Array("n0".utf8)), .refused, .refused])
-    }
-
-    /// What the limit scenarios produced.
-    private struct LimitsOutcome: Sendable {
-        /// Messages recovered after skipping 39, 40, 41 and 50.
-        let recovered: [Int]
-        /// Fabric's decisions on the messages 2,000 and 2,001 ahead.
-        let gap: [Decision]
-        /// Fabric's decisions on the held message after 3, 4, 5, 6 and 8 turns.
-        let held: [Decision]
-        /// Every twin disagreement.
-        let disagreements: [String]
     }
 
     /// An established session from a vodozemac account to Fabric, both sides having decrypted a message.

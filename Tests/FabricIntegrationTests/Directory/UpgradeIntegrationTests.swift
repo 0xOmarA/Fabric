@@ -28,7 +28,7 @@ struct UpgradeIntegrationTests {
                 let upgrade = try await owner.submit(RoomAdminCommand(.upgradeRoom(old, version: "11", additionalCreators: [])), lane: .independent)
                 let settled = try await owner.settledOnCommits(upgrade)
                 let payload = try await owner.read { snapshot throws(StoreFailure) in try IntentRecords.payload(of: upgrade, as: RoomAdminKind.self, in: snapshot) }
-                return UpgradeOutcome(settled: settled, payload: payload)
+                return (settled: settled, payload: payload)
             }
             await owner.release()
             guard case .found(let kept) = outcome.payload, case .upgraded(let replacement) = kept.stage else {
@@ -83,7 +83,7 @@ struct UpgradeIntegrationTests {
                     let listed = try AdminOwner.listedRooms(in: snapshot)
                     return migrations == 0 && edits == 0 && listed.contains(replacement) && !listed.contains(old) ? listed : nil
                 }
-                return UpgradeSettingsOutcome(settled: settled, replacement: replacement, listed: listed)
+                return (settled: settled, replacement: replacement, listed: listed)
             }
             await owner.release()
             let tags = try await fixture.tags(of: outcome.replacement)
@@ -190,24 +190,6 @@ private func tombstoneNames(_ tombstone: JSONValue, _ replacement: RoomId) -> Bo
         return false
     }
     return named == replacement.rawValue
-}
-
-/// What the upgrade test saw.
-private struct UpgradeOutcome: Sendable {
-    /// How the intent ended.
-    let settled: IntentSettlement
-    /// What the intent kept.
-    let payload: IntentPayloadLookup<RoomAdminPayload>
-}
-
-/// What the settings test saw.
-private struct UpgradeSettingsOutcome: Sendable {
-    /// How the upgrade intent ended.
-    let settled: IntentSettlement
-    /// The new room.
-    let replacement: RoomId
-    /// The room list at the end.
-    let listed: [RoomId]
 }
 
 /// Why a test could not go on.

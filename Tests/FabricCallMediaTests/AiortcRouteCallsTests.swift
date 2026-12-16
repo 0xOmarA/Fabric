@@ -52,7 +52,7 @@ struct AiortcRouteCallsTests {
             }
             let peer = try await rig.peerCall()
             let offers = rig.sender.sent.filter { $0.type == "m.call.negotiate" }.count
-            return RouteOutcome(rounds: rounds, peer: peer, negotiations: offers, hungUp: rig.sender.sent.contains { $0.type == "m.call.hangup" })
+            return (rounds: rounds, peer: peer, negotiations: offers, hungUp: rig.sender.sent.contains { $0.type == "m.call.hangup" })
         }
 
         // Assert
@@ -84,16 +84,4 @@ private struct RouteRound: Sendable, Equatable {
     let restarted: Bool
     /// The call was connected with ICE connected once the route returned.
     let recovered: Bool
-}
-
-/// The rounds, the peer's call at the end, Fabric's negotiate events and whether Fabric hung up.
-private struct RouteOutcome: Sendable {
-    /// Each cut.
-    let rounds: [RouteRound]
-    /// The peer's call.
-    let peer: PeerCall
-    /// Fabric's `m.call.negotiate` events.
-    let negotiations: Int
-    /// Whether Fabric sent a hangup.
-    let hungUp: Bool
 }

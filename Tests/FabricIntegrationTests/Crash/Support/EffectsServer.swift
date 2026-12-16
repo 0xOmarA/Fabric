@@ -125,7 +125,7 @@ final class EffectsServer: Sendable {
             return ServerResponse.matrixError(status: 400, errcode: "M_NOT_JSON", message: "not JSON")
         }
         let keys = (root.field("one_time_keys")?.objectMembers ?? []).map { member in
-            UploadedKey(id: member.key.rawValue, key: String(decoding: member.value.encoded(), as: UTF8.self))
+            (id: member.key.rawValue, key: String(decoding: member.value.encoded(), as: UTF8.self))
         }
         return change { ledger in
             if keys.contains(where: { key in ledger.oneTimeKeys[key.id].map { $0 != key.key } ?? false }) {
@@ -181,14 +181,6 @@ private enum LedgerChange {
     case unchanged(ServerResponse)
     /// The ledger changed; the answer is given once the file holds it.
     case changed(ServerResponse)
-}
-
-/// One one-time key of an upload.
-private struct UploadedKey {
-    /// `signed_curve25519:<id>`.
-    let id: String
-    /// The signed key object as JSON text.
-    let key: String
 }
 
 /// Everything the effects server applied.

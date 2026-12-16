@@ -84,7 +84,7 @@ package struct Migrator: Sendable {
                 try txn.startDataJob(job, from: dataMigrations)
             }
             try CrashSite.reach(CrashPoint("migration.inStep", index: position))
-            return SchemaWorkResult(outcome: outcome, statementSteps: txn.statementSteps)
+            return (outcome: outcome, statementSteps: txn.statementSteps)
         }.value
         let duration = stopwatch.elapsed()
         guard case .applied = result.outcome else {
@@ -131,14 +131,6 @@ package struct AppliedSchemaWork: Sendable {
     /// The SQLite steps the unit's transaction ran before its commit: the counted work of the unit, which tests
     /// compare across store sizes in place of the 100 ms (docs/TESTING.md rule 4). Never an input to a decision.
     package let statementSteps: Int64
-}
-
-/// What one unit's transaction returned: whether it applied, and the steps it ran.
-private struct SchemaWorkResult: Sendable {
-    /// Applied, or already applied by an earlier run.
-    let outcome: SchemaWorkOutcome
-    /// `WriteTransaction.statementSteps` before the commit.
-    let statementSteps: Int64
 }
 
 /// What a unit of schema work did to its module.

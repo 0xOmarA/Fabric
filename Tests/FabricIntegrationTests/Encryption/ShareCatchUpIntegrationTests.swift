@@ -128,7 +128,7 @@ struct ShareCatchUpIntegrationTests {
                     let states = try await EncryptionInspection.shares(of: OutboundSessionRef(sessionId: session), in: device.store)
                     shares.append(states[people.phoneDevice.rawValue] ?? 0)
                 }
-                return LeftOutcome(sent: sent, keys: Self.roomKeys(at: people.phone), shares: shares)
+                return (sent: sent, keys: Self.roomKeys(at: people.phone), shares: shares)
             }
 
             // Assert
@@ -359,14 +359,4 @@ private struct CatchUpOutcome: Sendable {
     let after: [Read]
     /// The sessions of the room keys the phone received.
     let keys: [String]
-}
-
-/// What the left-room case observed.
-private struct LeftOutcome: Sendable {
-    /// The three sends.
-    let sent: [SentEvent]
-    /// The sessions of the room keys the phone received.
-    let keys: [String]
-    /// The phone's share state in each session.
-    let shares: [Int64]
 }

@@ -106,7 +106,7 @@ struct AdmissionTests {
             await fixture.settle()
             let sentWhileOffline = fixture.transport.requests.count
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
-            return OfflineObservation(immediate: immediate.failure, sentWhileOffline: sentWhileOffline, waited: await waiting.value.failure)
+            return (immediate: immediate.failure, sentWhileOffline: sentWhileOffline, waited: await waiting.value.failure)
         }
 
         // Assert
@@ -291,7 +291,7 @@ struct AdmissionTests {
             let sentBeforeStable = fixture.transport.requests.count
             await network.advance(by: .nanoseconds(1))
             await fixture.transport.next().respond(status: 200, body: #"{"access_token":"token-1"}"#)
-            return StableObservation(sentBeforeStable: sentBeforeStable, failure: await refreshed.value.failure)
+            return (sentBeforeStable: sentBeforeStable, failure: await refreshed.value.failure)
         }
 
         // Assert
@@ -299,22 +299,4 @@ struct AdmissionTests {
         #expect(result.failure == nil)
         #expect(fixture.transport.requests.count == 1)
     }
-}
-
-/// What the offline test saw.
-private struct OfflineObservation: Sendable {
-    /// The failure of the request that must not wait.
-    let immediate: NetworkFailure?
-    /// Requests on the wire while offline.
-    let sentWhileOffline: Int
-    /// The failure of the request that waited, `nil` when it succeeded.
-    let waited: NetworkFailure?
-}
-
-/// What the stable-path test saw.
-private struct StableObservation: Sendable {
-    /// Requests on the wire before 5 s of stable path.
-    let sentBeforeStable: Int
-    /// The refresh's failure, `nil` when it succeeded.
-    let failure: NetworkFailure?
 }

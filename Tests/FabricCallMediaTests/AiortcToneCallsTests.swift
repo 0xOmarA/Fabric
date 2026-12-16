@@ -56,7 +56,7 @@ import Testing
             // Act
             let engine = await rig.engine.sessions[media]?.keypad
             let snapshot = try await rig.session("the connected call without telephone events") { if case .connected = $0 { true } else { false } }
-            return ToneAbsence(engine: engine, phase: snapshot.phase)
+            return (engine: engine, phase: snapshot.phase)
         }
 
         // Assert
@@ -79,12 +79,4 @@ import Testing
         }
         return call
     }
-}
-
-/// What a call without telephone tones showed.
-private struct ToneAbsence: Sendable {
-    /// The engine's own reading of whether the session's audio carries tones.
-    let engine: KeypadAvailability?
-    /// The session's phase.
-    let phase: CallSessionPhase
 }

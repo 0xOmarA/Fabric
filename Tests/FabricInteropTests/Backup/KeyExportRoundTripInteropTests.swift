@@ -48,7 +48,7 @@ struct KeyExportRoundTripInteropTests {
         // Act
         _ = try await drain.drainAvailable()
         let nio = try await EIPeer.with(.nio) { nio in
-            NioObservation(
+            (
                 imported: try NioRead(
                     try await nio.send(
                         "import_keys",
@@ -411,14 +411,6 @@ private struct NioRead: Sendable {
 private struct NioRefusal: Error {
     /// nio's error.
     let reason: String
-}
-
-/// What nio reported for Fabric's file and for its own export.
-private struct NioObservation: Sendable {
-    /// Its import of Fabric's export.
-    let imported: NioRead
-    /// Its own export.
-    let exported: NioRead
 }
 
 /// Fabric's two-pass import of a file, each element decoded as `e2ee.importKeys` decodes it

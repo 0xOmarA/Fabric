@@ -73,7 +73,7 @@ struct SettingsIntegrationTests {
                     let arrived = settings.packs.packs.count == 2 && guestsKnown && invitesStored && settings.emoji.recent.count == 2
                     return arrived ? settings : nil
                 }
-                return SettingsRoundTrip(settlements: settlements, settings: settings)
+                return (settlements: settlements, settings: settings)
             }
             await owner.release()
 
@@ -171,15 +171,6 @@ struct SettingsIntegrationTests {
             acl: try ServerACLDisplay.read(of: home, in: snapshot), invites: try InvitePermissionSetting.read(in: snapshot),
             emoji: try RecentEmojiOrder.read(in: snapshot))
     }
-}
-
-/// What the settings round trip saw.
-private struct SettingsRoundTrip: Sendable {
-    /// How the guest-access command and each shared-document edit settled, in submission order: a succeeded state
-    /// write or edit deletes its row in the transaction that records the success, so success reads as `gone`.
-    let settlements: [IntentSettlement]
-    /// What the readers showed once every setting had arrived.
-    let settings: SettingsOutcome
 }
 
 /// What the settings readers showed.

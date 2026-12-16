@@ -81,7 +81,7 @@ struct SignInIntegrationTests {
 
         // Act
         let followed = try await LoginEnvironment.with(configuration: published) { env in
-            DiscoveryRun(
+            (
                 outcome: await env.flows.discover(.serverName(name)), paths: try await env.proxy.log().map(\.path),
                 server: try HomeserverURL(validating: env.server.serverURL.absoluteString))
         }
@@ -102,7 +102,7 @@ struct SignInIntegrationTests {
                 group.cancelAll()
                 return await group.next() ?? nil
             }
-            return FallbackRun(
+            return (
                 slow: slow, watchedAtLastMillisecond: watchedAtLastMillisecond, cancelled: cancelled, wellKnownStatuses: wellKnownStatuses)
         }
 
@@ -294,28 +294,6 @@ private struct ScriptedUIAState {
     var answers: [UIAAnswer]
     /// The requests seen.
     var asked: [UIAStageRequest] = []
-}
-
-/// What discovery against a server publishing `.well-known` gave.
-private struct DiscoveryRun: Sendable {
-    /// The outcome.
-    let outcome: DiscoveryOutcome
-    /// The paths the proxy saw, in order.
-    let paths: [String]
-    /// The server's own base URL, which `.well-known` names.
-    let server: HomeserverURL
-}
-
-/// What discovery against a server without `.well-known` gave.
-private struct FallbackRun: Sendable {
-    /// The outcome with a `/versions` answered 1 ms before its first-byte deadline.
-    let slow: DiscoveryOutcome
-    /// Whether the held `/versions` still had its deadline watch asleep 1 ms before the deadline.
-    let watchedAtLastMillisecond: Bool
-    /// The outcome of a discovery cancelled while `/versions` never answered.
-    let cancelled: DiscoveryOutcome?
-    /// The statuses of every `.well-known` request.
-    let wellKnownStatuses: [Int?]
 }
 
 /// A user on a device, as `whoami` names them.

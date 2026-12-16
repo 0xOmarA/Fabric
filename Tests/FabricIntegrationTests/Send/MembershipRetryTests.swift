@@ -72,7 +72,7 @@ struct MembershipRetryTests {
                 let settled = try await owner.settled(leave, "the leave settles")
                 let header = try await owner.intent(leave)
                 let reason: ReasonColumn<TerminalReason>? = if case .found(let found) = header { found.terminalReason } else { nil }
-                return RefusedLeave(settled: settled, reason: reason)
+                return (settled: settled, reason: reason)
             }
             let membership = try await owner.read { snapshot throws(StoreFailure) in
                 try RoomFacts(account: fixture.alice).ownMembership(of: room, in: snapshot)
@@ -89,12 +89,4 @@ struct MembershipRetryTests {
             #expect(server == [fixture.alice.rawValue])
         }
     }
-}
-
-/// How a refused leave ended.
-private struct RefusedLeave: Sendable {
-    /// Its settlement.
-    let settled: IntentSettlement
-    /// Its terminal reason; `nil` when its row is gone.
-    let reason: ReasonColumn<TerminalReason>?
 }

@@ -517,7 +517,7 @@ struct OwnedGuest: Sendable {
                     throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "a guest store without credentials or an Olm account"))
                 }
                 let keys = account.identityKeys
-                return GuestStoreRead(
+                return (
                     token: credentials.access, step: try GuestUpgradeRecord.read(in: txn),
                     keys: DeviceIdentityKeys(ed25519: keys.ed25519, curve25519: keys.curve25519))
             }.value
@@ -543,16 +543,6 @@ struct OwnedGuest: Sendable {
         let now = time.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
-}
-
-/// What the store gave the upgrade.
-private struct GuestStoreRead: Sendable {
-    /// The access token.
-    let token: AccessToken
-    /// The journal step.
-    let step: GuestUpgradeLookup
-    /// The device's identity keys.
-    let keys: DeviceIdentityKeys
 }
 
 /// Whether a guest is owned here.

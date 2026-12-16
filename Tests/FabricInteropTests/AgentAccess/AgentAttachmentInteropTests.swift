@@ -43,7 +43,7 @@ import Testing
             // Act
             let readings = try await InteropCoordinator.with(instance: instance, account: alice) { sender, key in
                 let reads = AttachmentReads(sender: sender, scope: .account(key)) { .authenticated }
-                return AttachmentReadings(
+                return (
                     encrypted: await Self.outcome(reads, .encrypted(encrypted)), plain: await Self.outcome(reads, .plain(plain)),
                     tampered: await Self.outcome(reads, .encrypted(tampered)), oversized: await Self.outcome(reads, .encrypted(oversized)))
             }
@@ -180,16 +180,4 @@ private enum ReadOutcome: Sendable, Equatable {
     case tooLarge(Int64)
     /// Another failure.
     case failed(String)
-}
-
-/// The four reads of the first test.
-private struct AttachmentReadings: Sendable {
-    /// nio's encrypted upload.
-    let encrypted: ReadOutcome
-    /// nio's plain upload.
-    let plain: ReadOutcome
-    /// The upload with a flipped byte.
-    let tampered: ReadOutcome
-    /// The upload over 4 MiB.
-    let oversized: ReadOutcome
 }

@@ -22,7 +22,7 @@ enum RoomDecryption {
             return seen.insert(id).inserted
         }
         let encrypted = try events.filter { try $0.decode(String.self, at: "type") == "m.room.encrypted" }.map { event in
-            EncryptedRoomEvent(
+            (
                 session: try event.member("content").decode(String.self, at: "session_id"),
                 ciphertext: try event.member("content").decode(String.self, at: "ciphertext"))
         }
@@ -39,12 +39,4 @@ enum RoomDecryption {
         }
         return bodies
     }
-}
-
-/// One encrypted room event's Megolm part.
-private struct EncryptedRoomEvent {
-    /// `session_id`.
-    let session: String
-    /// `ciphertext`.
-    let ciphertext: String
 }

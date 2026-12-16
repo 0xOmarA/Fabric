@@ -29,7 +29,7 @@ package enum StoredStream: Sendable, Equatable {
     /// The stream `readers` show now, the position and the lifecycle read in one snapshot.
     package static func read(from readers: ReaderPool) async throws(StoreFailure) -> StoredStream {
         let read = try await readers.read { snapshot throws(StoreFailure) in
-            StoredStreamRead(position: try snapshot.streamPosition(), lifecycle: try snapshot.storeMeta().lifecycle)
+            (position: try snapshot.streamPosition(), lifecycle: try snapshot.storeMeta().lifecycle)
         }
         return StoredStream(position: read.value.position, lifecycle: read.value.lifecycle, commit: read.version.commitSeq)
     }
@@ -41,12 +41,4 @@ package enum StoredStream: Sendable, Equatable {
         case .loaded(let commit): .catchingUp(since: commit)
         }
     }
-}
-
-/// One snapshot's reading of the stream.
-private struct StoredStreamRead: Sendable {
-    /// The stored position.
-    let position: StoredStreamPosition
-    /// The store's lifecycle.
-    let lifecycle: StoreLifecycle
 }

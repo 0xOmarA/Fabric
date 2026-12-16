@@ -101,7 +101,7 @@ enum FixtureSamples {
         let pages = RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
         let page = try await pages.firstPage(limit: try PageLimit(60)).value
         let snapshot = try await readers.read { txn throws(StoreFailure) in
-            SyncSnapshotLines(
+            (
                 position: positionLine(try txn.streamPosition()), encryption: try encryptionLines(txn),
                 counts: try countLine(txn))
         }.value
@@ -238,16 +238,6 @@ enum FixtureSamples {
         }
         return "items \(counts[0]) gaps \(counts[1]) receipts \(counts[2]) accountData \(counts[3]) members \(counts[4]) state \(counts[5])"
     }
-}
-
-/// The sync lines read in one snapshot.
-private struct SyncSnapshotLines {
-    /// The stream position.
-    let position: String
-    /// Each sample room's encryption.
-    let encryption: [String]
-    /// The row counts.
-    let counts: String
 }
 
 /// Single integers of the core and work samples.
