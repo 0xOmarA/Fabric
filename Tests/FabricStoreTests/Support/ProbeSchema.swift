@@ -41,8 +41,7 @@ enum ProbeModuleV2: SchemaModule {
     /// The step from version 1.
     static let steps: [MigrationStep] = [
         MigrationStep(
-            from: .first, statements: ["ALTER TABLE probe_item ADD COLUMN note TEXT NOT NULL DEFAULT ''"],
-            followUp: .schemaOnly)
+            from: .first, statements: ["ALTER TABLE probe_item ADD COLUMN note TEXT NOT NULL DEFAULT ''"])
     ]
 }
 

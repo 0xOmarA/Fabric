@@ -9,22 +9,30 @@ import Testing
 @Suite(.scratchDirectory)
 struct ActivityHistoryMigrationTests {
     @Test func interruptedHighlightImportResumesWithoutInflatingUnread() async throws {
-        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let legacy = try await LedgerFixture.make(initialSchema: NotifyMigrationTests.versionTwoModules())
         let room = try RoomId("!archive:example.org")
         let sender = try UserId("@sender:example.org")
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
-        let inbox = ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext, vocabulary: words)
+        let inbox = ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: legacy.plaintext, vocabulary: words)
         var mentionQuery = ActivityQuery()
         mentionQuery.types = .mentions
         let query = mentionQuery
-        try await owner.createRoom(room, members: [sender])
+        try await legacy.createRoom(room, members: [sender])
         let prior = (0..<501).map { TestEvent.text("$history-\($0)", from: sender, "Archived \($0)") }
-        try await owner.sync(room, prior, origin: LedgerOrigins.live())
-        let migration = ActivityHistoryMigration()
-        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+        try await legacy.sync(room, prior, origin: LedgerOrigins.live())
+        try await legacy.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try txn.execute(legacyHighlights, NoBindings(), effect: .bookkeeping)
-            try txn.startMigrationJob(ActivityHistoryMigration.id, total: migration.estimateTotal(in: txn))
         }
+        let now = legacy.instants.now
+        let steps = try await legacy.writer.runPendingMigrations(
+            LedgerFixture.modules(), trace: .random(), context: CommitContext(attention: .none, now: now, receivedAt: now))
+        #expect(steps.count == 6)
+
+        let owner = try await legacy.reopened(projectsActivity: true)
+        let pending = try await owner.read { txn throws(StoreFailure) in try txn.runningMigrationJobs() }
+        #expect(pending.map(\.job) == [ActivityHistoryMigration.id])
+        #expect(pending.first?.fraction.total == 501)
+        let migration = ActivityHistoryMigration()
 
         #expect(try await advance(migration, using: owner) == .progressed(processed: 250))
         let live = TestEvent.text("$during-migration", from: sender, "Current mention", mentions: [LedgerFixture.me])

@@ -30,7 +30,7 @@ package enum InboxModule: SchemaModule {
         """
     ] + versionTwo
     /// Version 1 to 2: the stamp's columns, `NULL` in the rows that exist (an older build wrote them).
-    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
+    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo)]
 
     /// What version 2 adds to `command`, each column defaulting to `NULL`, "an older build wrote it" (an older build keeps
     /// writing the inbox, and leaves them so): `written_at`, this Mac's wall clock in Unix milliseconds; `written_boot` and

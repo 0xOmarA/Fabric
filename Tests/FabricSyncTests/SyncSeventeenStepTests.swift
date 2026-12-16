@@ -27,7 +27,7 @@ struct SyncSeventeenStepTests {
         }
         let read = try await harness.outgoing(send.transaction)
 
-        #expect(SyncModule.steps.contains { $0.from == .sixteenth && $0.statements.isEmpty && $0.followUp == .schemaOnly })
+        #expect(SyncModule.steps.contains { $0.from == .sixteenth && $0.statements.isEmpty && $0.backfill == nil })
         guard case .found(let record) = read else {
             Issue.record("the row is gone")
             return

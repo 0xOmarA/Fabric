@@ -21,7 +21,7 @@ package enum DevicePreferenceModule: SchemaModule {
     /// The preference and the stamp of PN 1.2.3, and the agent access preference.
     package static let creation: [StaticString] = versionOne + versionTwo
     /// Version 1 to 2: the agent access preference's table, created empty (its absent row is the default `on`).
-    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
+    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo)]
 
     /// What version 1 created: the preference and the stamp of PN 1.2.3 (a registry created before agent access holds
     /// these alone).

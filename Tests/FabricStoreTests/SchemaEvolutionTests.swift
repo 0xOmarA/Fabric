@@ -95,8 +95,8 @@ struct SchemaEvolutionTests {
             try snapshot.query(probeNotes, NoBindings())
         }
 
-        #expect(first == .migrated(steps: 1, followUps: []))
-        #expect(second == .upToDate)
+        #expect(first.count == 1)
+        #expect(second.isEmpty)
         #expect(notes.value == [])
     }
 
@@ -111,7 +111,7 @@ struct SchemaEvolutionTests {
         let outcome = try await writer.runPendingMigrations(extended.modules, trace: StoreFixture.trace, context: StoreFixture.context)
         try await writer.insertProbe(label: "after creation")
 
-        #expect(outcome == .migrated(steps: 1, followUps: []))
+        #expect(outcome.count == 1)
         #expect(try await extended.labels() == ["after creation"])
     }
 
@@ -183,7 +183,7 @@ private enum NoteModuleAddedColumn: SchemaModule {
         NoteModule.creation + ["ALTER TABLE note ADD COLUMN mood INTEGER NOT NULL DEFAULT 0"]
     /// The step from version 1.
     static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: ["ALTER TABLE note ADD COLUMN mood INTEGER NOT NULL DEFAULT 0"], followUp: .schemaOnly)
+        MigrationStep(from: .first, statements: ["ALTER TABLE note ADD COLUMN mood INTEGER NOT NULL DEFAULT 0"])
     ]
 }
 

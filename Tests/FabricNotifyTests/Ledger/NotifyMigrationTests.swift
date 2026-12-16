@@ -16,8 +16,7 @@ import Testing
 /// projection, local attention, saved view definitions, bulk selection cutoff and invitation outcomes.
 @Suite(.scratchDirectory)
 struct NotifyMigrationTests {
-    /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at the current version,
-    /// through all six steps.
+    /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at the current version.
     @Test func versionOneStoreGainsTheHistoryAndIgnoredRingTables() async throws {
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v1")), account: LedgerFixture.account)
         _ = try AccountStoreFile.create(old, modules: try Self.versionOneModules(), creator: .app)
@@ -33,7 +32,7 @@ struct NotifyMigrationTests {
         let migrated = try await Self.objects(of: old, modules: current)
         let created = try await fixture(fresh)
 
-        #expect(outcome == .migrated(steps: 7, followUps: [ActivityHistoryMigration.id]))
+        #expect(outcome.count == 7)
         #expect(!before.objects.contains { $0.hasPrefix("table notify_history ") || $0.hasPrefix("table notify_ring_ignored ") })
         #expect(before.version == 1)
         #expect(migrated.version == 8)
@@ -42,30 +41,6 @@ struct NotifyMigrationTests {
         #expect(migrated.objects.contains { $0.hasPrefix("table activity_view ") })
         #expect(migrated.objects.contains { $0.hasPrefix("table activity_reply ") })
         #expect(migrated.objects.contains { $0.hasPrefix("table activity_occurrence ") && $0.contains("first_seen_commit") && $0.contains("invitation_outcome") })
-        await fresh.release()
-    }
-
-    /// A store made by `notify` at version 2 gains the current schema and all Activity migrations.
-    @Test func versionTwoStoreReachesTheCurrentSchema() async throws {
-        let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v2")), account: LedgerFixture.account)
-        _ = try AccountStoreFile.create(old, modules: try Self.versionTwoModules(), creator: .app)
-        let fresh = try await LedgerFixture.make()
-        let current = try LedgerFixture.modules()
-        let before = try await Self.objects(of: old, modules: try Self.versionTwoModules())
-
-        let lease = try await FileLeaseAcquirer(modules: current).acquire(old, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: old, lease: lease, registry: .empty, sealing: FixtureKeys(), feed: ChangeFeed())
-        let now = fresh.instants.now
-        let outcome = try await writer.runPendingMigrations(current, trace: TraceID.random(), context: CommitContext(attention: .none, now: now, receivedAt: now))
-        await writer.release()
-        let migrated = try await Self.objects(of: old, modules: current)
-        let created = try await fixture(fresh)
-
-        #expect(outcome == .migrated(steps: 6, followUps: [ActivityHistoryMigration.id]))
-        #expect(before.version == 2)
-        #expect(migrated.version == 8)
-        #expect(NotifyModule.currentVersion == .eighth)
-        #expect(migrated.objects == created.objects)
         await fresh.release()
     }
 

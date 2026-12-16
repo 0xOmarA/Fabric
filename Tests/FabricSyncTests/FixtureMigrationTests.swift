@@ -95,10 +95,10 @@ struct FixtureMigrationTests {
     /// `event_member_key` and nothing else (3 steps per event). The live call index checks the arrival and type of
     /// each row once. The ordinary room messages in this growth fixture add no entries.
     static let growingUnits = [
-        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .fourth, .schemaOnly)), stepsPerEvent: 12),
-        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .sixth, .schemaOnly)), stepsPerEvent: 4),
-        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.unreadIndexVersion.previous, .schemaOnly)), stepsPerEvent: 10),
-        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.liveCallIndexVersion.previous, .schemaOnly)), stepsPerEvent: 12),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .fourth)), stepsPerEvent: 12),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .sixth)), stepsPerEvent: 4),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.unreadIndexVersion.previous)), stepsPerEvent: 10),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.liveCallIndexVersion.previous)), stepsPerEvent: 12),
     ]
 
     /// Every checked-in fixture holds exactly the objects its modules create at the versions its catalog
@@ -175,8 +175,7 @@ struct FixtureMigrationTests {
             "SELECT version FROM schema_module WHERE module = '\(fixture.module.rawValue)'", on: target.store)
         try growth.grow(target.store)
         let writer = try await target.writer()
-        let report = try await target.migrator().runPendingSteps(
-            writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        let report = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let readers = try target.readers()
         let registry =
@@ -188,7 +187,7 @@ struct FixtureMigrationTests {
             target.store, modules: target.modules, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
         return FixtureResult(
             fixture: fixture, recordedVersion: recorded,
-            units: report.applied.map { FixtureUnit(work: FixtureUnitWork(module: $0.module, kind: $0.kind), steps: $0.statementSteps) },
+            units: report.map { FixtureUnit(work: FixtureUnitWork(module: $0.module, kind: $0.kind), steps: $0.statementSteps) },
             state: OpenedStore.summary(outcome), auditMismatches: audit.mismatches.count,
             events: try RawStore.integer("SELECT count(*) FROM event", on: target.store),
             rowsWithoutKeptGap: try RawStore.integer(
@@ -267,7 +266,7 @@ struct FixtureUnitWork: Sendable, Equatable, CustomStringConvertible {
     var description: String {
         switch kind {
         case .created(let version): "\(module.rawValue) created v\(version.value)"
-        case .stepped(let from, _): "\(module.rawValue) from v\(from.value)"
+        case .stepped(let from): "\(module.rawValue) from v\(from.value)"
         }
     }
 }

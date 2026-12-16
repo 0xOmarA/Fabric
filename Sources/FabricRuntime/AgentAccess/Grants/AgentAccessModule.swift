@@ -27,7 +27,7 @@ package enum AgentAccessModule: SchemaModule {
     /// Version 1 to 2: `access_control.client_key`, the client a `forget_client` request (kind 4, Remove…) names.
     /// Version 2 to 3: no table changes; it marks a file whose grant bodies may hold the second form of the options.
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly), MigrationStep(from: .second, statements: [], followUp: .schemaOnly),
+        MigrationStep(from: .first, statements: versionTwo), MigrationStep(from: .second, statements: []),
     ]
 
     /// What version 2 adds: the column of the client a `forget_client` request names (kind 4), absent for every other

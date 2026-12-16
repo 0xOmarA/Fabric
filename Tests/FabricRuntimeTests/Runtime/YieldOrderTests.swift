@@ -26,7 +26,7 @@ struct YieldOrderTests {
     func yieldStopsTheJobDrainBeforeTheLastPassOnManualTime() async throws {
         let time = ManualTimeSource()
         let gate = ChunkGate()
-        let unit = try await RuntimeUnit.make(time: time.timeSource, migrations: try DataMigrationSet([GatedMigration(gate: gate)]))
+        let unit = try await RuntimeUnit.make(time: time.timeSource, fixtureMigration: GatedMigration(gate: gate))
         let account = try await unit.signIn()
         try await unit.startMigration(GatedMigration.id, total: GatedMigration.items, of: account.key)
         unit.presenter.listings.hold(after: 1)

@@ -28,10 +28,10 @@ struct RoomListRekeyMigrationTests {
             UPDATE room_list_entry SET section = 3, sort_key = x'0301' WHERE room_nid = 1;
             """, on: target.store)
         let writer = try await target.writer()
-        let first = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        let first = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let reopened = try await target.writer()
-        let second = try await target.migrator().runPendingSteps(writer: reopened, context: SchemaFixture.context, trace: TraceID.random())
+        let second = try await reopened.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await reopened.release()
 
         let pageSQL = """
@@ -39,8 +39,8 @@ struct RoomListRekeyMigrationTests {
             JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sidebar_order LIMIT 1
             """
         let steps = SyncModule.steps.filter { $0.from >= .eighteenth }.count
-        #expect(first.outcome == .migrated(steps: steps, followUps: []))
-        #expect(second.outcome == .upToDate)
+        #expect(first.count == steps)
+        #expect(second.isEmpty)
         #expect(try await Self.listedRooms(target) == ["!alpha:fixture.example", "!beta:fixture.example"])
         #expect(try RawStore.texts(pageSQL, on: target.store) == ["!beta:fixture.example"])
         let plan = try RawStore.texts("EXPLAIN QUERY PLAN " + pageSQL, on: target.store, column: 3)
@@ -69,7 +69,7 @@ struct RoomListRekeyMigrationTests {
         let before = try await Self.listedRooms(target)
         let writer = try await target.writer()
 
-        _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         let stepped = try RoomListRekeyState.read(target.store)
         let afterStep = try await Self.listedRooms(target)
         var jobs = DeferredJobRegistry()

@@ -245,14 +245,14 @@ package enum NotifyModule: SchemaModule {
     ]
     /// Version 1 to 2: the two tables, created empty (schema only).
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
+        MigrationStep(from: .first, statements: versionTwo),
         // Version 2 to 3: no schema change; a stored payload of version 2 reads the same at version 3.
-        MigrationStep(from: .second, statements: [], followUp: .schemaOnly),
-        MigrationStep(from: .third, statements: versionFour, followUp: .dataJob(ActivityHistoryMigration.id)),
-        MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
-        MigrationStep(from: .fifth, statements: versionSix, followUp: .schemaOnly),
-        MigrationStep(from: .sixth, statements: versionSeven, followUp: .schemaOnly),
-        MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
+        MigrationStep(from: .second, statements: []),
+        MigrationStep(from: .third, statements: versionFour, backfill: ActivityHistoryMigration()),
+        MigrationStep(from: .fourth, statements: versionFive),
+        MigrationStep(from: .fifth, statements: versionSix),
+        MigrationStep(from: .sixth, statements: versionSeven),
+        MigrationStep(from: .seventh, statements: versionEight),
     ]
 
     /// Private reply state links to the normal outbox without duplicating the message or its content.

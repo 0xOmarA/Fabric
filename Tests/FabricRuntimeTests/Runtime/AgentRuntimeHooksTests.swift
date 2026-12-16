@@ -9,7 +9,7 @@ import Testing
 
 /// The runtime's hooks for the headless role (PN 1.2.4, 1.4; DC 2.6, 5.5): its activity assertions reach the owned
 /// account's reconciler passes, its safety pass tells the environment's observer on the pass's own wakeup, and the
-/// data migrations it registers run in the agent role in bounded chunks to the end.
+/// data fixtureMigration it registers run in the agent role in bounded chunks to the end.
 @Suite(.scratchDirectory)
 struct AgentRuntimeHooksTests {
     /// The agent owns an account whose homeserver never answers: the reconciler's passes at the lease's start each
@@ -67,7 +67,7 @@ struct AgentRuntimeHooksTests {
         let time = ManualTimeSource()
         let log = ChunkLog()
         let migration = CountingMigration(total: 25, chunk: 10, log: log)
-        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, migrations: try DataMigrationSet([migration]))
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, fixtureMigration: migration)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in
             try txn.setLifecycle(.initialized)

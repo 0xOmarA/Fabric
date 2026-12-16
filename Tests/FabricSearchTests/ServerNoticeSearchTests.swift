@@ -104,15 +104,14 @@ struct ServerNoticeSearchTests {
         await original.close()
         try StoreSurgery.downgradeSearchToVersionOne(original.location)
         let store = try await SearchStore.open(root: original.root, plaintext: original.plaintext)
-        let migrator = Migrator(modules: try SearchStore.modules(), dataMigrations: .empty, profile: .host)
 
-        let report = try await migrator.runPendingSteps(writer: store.writer, context: SearchStore.context, trace: TraceID.random())
+        let report = try await store.writer.runPendingMigrations(try SearchStore.modules(), trace: .random(), context: SearchStore.context)
         let requested = try await store.read { snapshot throws(StoreFailure) in try SearchVerificationJob.requestedRebuilds(in: snapshot) }
         let beforeRebuild = try await store.searchAll("quota")
         let chunks = try await store.drain()
         let afterRebuild = try await store.searchAll("quota")
 
-        #expect(report.applied.map(\.kind) == [.stepped(from: .first, .schemaOnly), .stepped(from: .second, .schemaOnly)])
+        #expect(report.map(\.kind) == [.stepped(from: .first), .stepped(from: .second)])
         #expect(requested == [.messageIndex])
         #expect(beforeRebuild.map(\.event) == [notice.id, ordinary.id])
         #expect(chunks.contains(SearchVerificationJob.name))

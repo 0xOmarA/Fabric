@@ -5,9 +5,7 @@ internal import os
 /// The fixture data migration of DC's data-job tests (DC 2.6, 5.5; R3-PERFORMANCE-09): the gate
 /// `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` and the report figure
 /// `AgentBundleGuiReportTests/dataJobFootprintReport`. Registered only by the agent of a bundle assembled for a test
-/// suite and started with `FABRIC_DATA_JOB=footprint` (`AgentLaunchOptions`), because this build releases no data
-/// migration and the agent running one to its end must still be checked, and its footprint reported, on the shipped
-/// code path.
+/// suite and started with `FABRIC_DATA_JOB=footprint` (`AgentLaunchOptions`).
 ///
 /// It walks every stored event in `event_nid` order, `chunkSize` per chunk, reading each event's stored bytes as a
 /// real transform would, and changes nothing but its own cursor.

@@ -195,7 +195,7 @@ nonisolated package struct AppProcess: Sendable {
             board: board, attention: AttentionSource(idle: system.inputIdle, time: system.time), time: system.time, build: system.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: system.temporary,
             deliveredList: .shared, probe: system.probe, resources: system.census,
-            migrations: system.migrations, syncJitter: system.syncJitter,
+            fixtureMigration: system.fixtureMigration, syncJitter: system.syncJitter,
             grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness,
             plaintextSweep: system.plaintextSweep, attendanceSession: system.attendanceSession, search: system.search, historyFetch: system.historyFetch,
             searchMovePower: system.searchMovePower, historyNetwork: system.historyNetwork, historyPower: system.historyPower, historyDisk: system.historyDisk)

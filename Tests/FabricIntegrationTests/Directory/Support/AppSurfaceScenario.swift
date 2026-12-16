@@ -100,7 +100,7 @@ final class AppSurfaceScenario {
             keychain: MemoryKeychain(), transport: try wire.transport(serverName: server.serverName, proxy: proxy.url),
             presenter: RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 2]), label: "app"),
             platformSignals: CountingSignals(), systemEvents: NoSystemEvents(), inputIdle: ScenarioInput(), host: LogoutHost(),
-            build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
+            build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, time: time.timeSource,
             syncJitter: .none)
         let process = try await AppProcess.open(system)
         let changes = process.runtime.coordinator.stateChanges()

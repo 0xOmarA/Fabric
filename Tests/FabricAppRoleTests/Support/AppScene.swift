@@ -148,7 +148,7 @@ final class AppScene {
     /// Whether `signIn()` already placed the account (a scene signs in one account).
     private var signedIn = false
 
-    /// A scene over a new scratch root whose accounts register `migrations`, posting through `presenter`, its process
+    /// A scene over a new scratch root whose accounts register `fixtureMigration`, posting through `presenter`, its process
     /// on the clocks of `time` (a test that keeps its own handle passes its source; otherwise the scene makes one; only
     /// the test moves it) with the backoff jitter `syncJitter` of its sync and intent engines (fixed jitter makes a delay
     /// the test drives exact), sending through `wire` (the held wire unless the test answers as a homeserver), observing
@@ -160,7 +160,7 @@ final class AppScene {
     /// `attention`: as observed (input always recent) unless a test gives a test copy's stand-in. The runtime's sweep of
     /// ended processes' decrypted files starts at once unless a test holds it with `plaintextSweep`.
     init(
-        migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
+        fixtureMigration: (any DataMigration)? = nil, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
@@ -210,7 +210,7 @@ final class AppScene {
         var system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
             platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: SceneHostIdentity(),
-            build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
+            build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, fixtureMigration: fixtureMigration, time: time.timeSource,
             syncJitter: syncJitter, location: location, temporary: temporary)
         system.plaintextSweep = plaintextSweep
         system.search = search

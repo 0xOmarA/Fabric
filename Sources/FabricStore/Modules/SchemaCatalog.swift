@@ -11,6 +11,11 @@ package struct SchemaModuleSet: Sendable {
     /// The modules, in registration order (creation order for a new file).
     let modules: [any SchemaModule.Type]
 
+    /// Include earlier steps so an interrupted job is still registered on the next launch.
+    package var backfills: [any DataMigration] {
+        modules.flatMap { $0.steps.compactMap(\.backfill) }
+    }
+
     /// Validates `modules`.
     package init(_ modules: [any SchemaModule.Type]) throws(SchemaModuleSetError) {
         var seen: Set<SchemaModuleID> = []

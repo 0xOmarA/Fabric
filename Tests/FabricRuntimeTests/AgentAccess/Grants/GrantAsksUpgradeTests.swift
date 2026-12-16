@@ -112,7 +112,7 @@ private enum AgentAccessModuleVersionTwo: SchemaModule {
     /// Versions 1 and 2's tables.
     static let creation = AgentAccessModule.versionOne + AgentAccessModule.versionTwo
     /// Version 1 to 2.
-    static let steps = [MigrationStep(from: .first, statements: AgentAccessModule.versionTwo, followUp: .schemaOnly)]
+    static let steps = [MigrationStep(from: .first, statements: AgentAccessModule.versionTwo)]
 }
 
 /// The version `schema_module` records for `agent_access`.

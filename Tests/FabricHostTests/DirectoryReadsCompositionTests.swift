@@ -160,7 +160,7 @@ private struct NonOwningProcess {
             signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter, authorization: base.authorization, board: base.board,
             attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
             temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe, resources: census, registrations: base.registrations,
-            activity: base.activity, safetyPasses: base.safetyPasses, migrations: base.migrations, boundaryYield: base.boundaryYield,
+            activity: base.activity, safetyPasses: base.safetyPasses, fixtureMigration: base.fixtureMigration, boundaryYield: base.boundaryYield,
             accountSet: base.accountSet, creationRecoveries: base.creationRecoveries, syncJitter: base.syncJitter, machine: .clock(base.machine),
             process: base.process, salvageChunk: base.salvageChunk, serverClocks: base.serverClocks, grantPresence: base.grantPresence,
             freshness: base.freshness)

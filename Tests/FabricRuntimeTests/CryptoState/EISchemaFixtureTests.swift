@@ -52,7 +52,7 @@ struct EISchemaFixtureTests {
         #expect(migrations.count == cases.count)
         for migration in migrations {
             #expect(migration.versionAfter == migration.current.value, "\(migration.fixture)")
-            #expect((migration.outcome == .upToDate) == (migration.behindModules == 0), "\(migration.fixture)")
+            #expect(migration.upToDate == (migration.behindModules == 0), "\(migration.fixture)")
         }
         #expect(e2ee.olmPlaintext == Array(try Base64.decode(e2eeSidecar.olm.plaintext)))
         #expect(e2ee.megolmPlaintext == Array(try Base64.decode(e2eeSidecar.megolm.plaintext)))
@@ -136,7 +136,7 @@ struct FixtureMigration: Sendable {
     /// This build's version.
     let current: SchemaVersion
     /// The owner's migration outcome.
-    let outcome: MigrationOutcome
+    let upToDate: Bool
     /// The module's catalog version afterwards.
     let versionAfter: Int64
     /// How many of the store's registered modules the fixture lacks or recorded below this build's version: its own
@@ -161,7 +161,7 @@ struct FixtureMigration: Sendable {
         await writer.release()
         let version = try RawFile.integer(
             "SELECT version FROM schema_module WHERE module = '\(fixture.module.rawValue)'", on: store.store.paths.store)
-        return FixtureMigration(fixture: fixture, current: fixture.current, outcome: outcome, versionAfter: version, behindModules: behind)
+        return FixtureMigration(fixture: fixture, current: fixture.current, upToDate: outcome.isEmpty, versionAfter: version, behindModules: behind)
     }
 }
 

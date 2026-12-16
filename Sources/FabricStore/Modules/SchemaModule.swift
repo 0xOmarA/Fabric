@@ -210,23 +210,14 @@ package struct MigrationStep: Sendable {
     package let from: SchemaVersion
     /// DDL and small DML run in one transaction together with the version update.
     package let statements: [StaticString]
-    /// Whether a data transform too large for one step follows, run after the first frame as a resumable job.
-    package let followUp: MigrationFollowUp
+    /// Queued in the same commit as the schema step. Both owners resume it in bounded chunks.
+    package let backfill: (any DataMigration)?
 
-    /// A step from `from` to the next version.
-    package init(from: SchemaVersion, statements: [StaticString], followUp: MigrationFollowUp) {
+    package init(from: SchemaVersion, statements: [StaticString], backfill: (any DataMigration)? = nil) {
         self.from = from
         self.statements = statements
-        self.followUp = followUp
+        self.backfill = backfill
     }
-}
-
-/// What follows a schema step (DC 2.6).
-package enum MigrationFollowUp: Sendable, Equatable {
-    /// The step is complete in itself.
-    case schemaOnly
-    /// A resumable data job runs after the first frame.
-    case dataJob(DataMigrationJobID)
 }
 
 /// The identifier of a resumable data migration job (`migration_job.job_id`, DC 2.6).

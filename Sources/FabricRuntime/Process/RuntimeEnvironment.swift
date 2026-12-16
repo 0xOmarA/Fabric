@@ -95,8 +95,8 @@ package struct RuntimeEnvironment: Sendable {
     package let activity: any ActivityAssertions
     /// Hears each safety pass: the agent's disk-build check (PN 1.4), nobody elsewhere.
     package let safetyPasses: any SafetyPassObserver
-    /// The data migrations every account registers as jobs: `current` in every production composition root (DC 2.6).
-    package let migrations: DataMigrationSet
+    /// Extra job for runtime tests and footprint measurements in suite builds.
+    package let fixtureMigration: (any DataMigration)?
     /// Sessions per `e2ee.salvageRetired` transaction (EI 1.11): `standard` (500) in every composition root; a crash
     /// test chooses fewer to kill a salvage at each of several chunk commits.
     package let salvageChunk: SalvageChunkSize
@@ -152,7 +152,7 @@ package struct RuntimeEnvironment: Sendable {
     package let historyDisk: (any HistoryFetchDisk)?
     package let historyNetwork: any HistoryFetchNetwork
 
-    /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
+    /// An environment from its parts; `registrations` stays `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
     /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, the account set is read from
     /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
@@ -170,7 +170,7 @@ package struct RuntimeEnvironment: Sendable {
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
         temporary: TemporaryPlaintextRoot, deliveredList: DeliveredListMode, probe: any HolderProbe,
         resources: ResourceCensus, registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
-        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
+        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), fixtureMigration: (any DataMigration)? = nil,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
@@ -223,7 +223,7 @@ package struct RuntimeEnvironment: Sendable {
         self.registrations = registrations
         self.activity = activity
         self.safetyPasses = safetyPasses
-        self.migrations = migrations
+        self.fixtureMigration = fixtureMigration
         self.boundaryYield = boundaryYield
         self.accountSet = accountSet
         self.creationRecoveries = creationRecoveries

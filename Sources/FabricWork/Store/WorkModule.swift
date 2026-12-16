@@ -95,10 +95,10 @@ package enum WorkModule: SchemaModule {
     /// markers' table, created empty (every intent frozen before it reads "may have left"); 3 to 4: the bounds' table,
     /// created empty; 4 to 5: the bounds' wait columns, `NULL` in the rows that exist.
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
-        MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
-        MigrationStep(from: .third, statements: versionFour, followUp: .schemaOnly),
-        MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
+        MigrationStep(from: .first, statements: versionTwo),
+        MigrationStep(from: .second, statements: versionThree),
+        MigrationStep(from: .third, statements: versionFour),
+        MigrationStep(from: .fourth, statements: versionFive),
     ]
 
     /// What version 2 adds (agent access 6.3, 7.3): `withdrawn_command`, the commands `work.withdrawCommand` dropped

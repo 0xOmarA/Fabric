@@ -41,17 +41,15 @@ enum LedgerV4Module: SchemaModule {
     /// Version 1 to 2 adds a column, 2 to 3 adds and fills the totals table, 3 to 4 adds an index.
     static let steps: [MigrationStep] = [
         MigrationStep(
-            from: .first, statements: ["ALTER TABLE ledger_entry ADD COLUMN memo TEXT NOT NULL DEFAULT ''"],
-            followUp: .schemaOnly),
+            from: .first, statements: ["ALTER TABLE ledger_entry ADD COLUMN memo TEXT NOT NULL DEFAULT ''"]),
         MigrationStep(
             from: Versions.two,
             statements: [
                 "CREATE TABLE ledger_total (id INTEGER PRIMARY KEY CHECK (id = 1), total INTEGER NOT NULL) STRICT",
                 "INSERT INTO ledger_total (id, total) SELECT 1, coalesce(sum(amount), 0) FROM ledger_entry",
-            ], followUp: .schemaOnly),
+            ]),
         MigrationStep(
-            from: Versions.three, statements: ["CREATE INDEX ledger_entry_amount ON ledger_entry (amount)"],
-            followUp: .schemaOnly),
+            from: Versions.three, statements: ["CREATE INDEX ledger_entry_amount ON ledger_entry (amount)"]),
     ]
 }
 
@@ -92,7 +90,7 @@ enum DigestV2Module: SchemaModule {
         MigrationStep(
             from: .first,
             statements: ["CREATE TABLE event_digest (event_nid INTEGER PRIMARY KEY, digest BLOB NOT NULL) STRICT"],
-            followUp: .dataJob(EventDigestBackfill.id))
+            backfill: EventDigestBackfill())
     ]
 }
 
@@ -282,11 +280,6 @@ enum MigrationScenarioModules {
     /// DC's modules with the digest module at version 1.
     static func digestV1() throws -> SchemaModuleSet {
         try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [DigestV1Module.self])
-    }
-
-    /// The data migrations of the digest scenario, its chunks of `chunkSize` events.
-    static func digestMigrations(chunkSize: Int64 = 500) throws -> DataMigrationCatalog {
-        try DataMigrationCatalog([EventDigestBackfill(chunkSize: chunkSize)])
     }
 
     /// The deferred jobs of the digest scenario, its chunks of `chunkSize` events.

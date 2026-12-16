@@ -1,7 +1,7 @@
 /// A data transform too large for one schema step, run after the first frame as a resumable deferred job
-/// (DC 2.6, `MigrationFollowUp.dataJob`; C24, C84).
+/// (DC 2.6, `MigrationStep.backfill`; C24, C84).
 ///
-/// The schema step that names the job starts it in its own transaction (`Migrator`), so a kill between the
+/// The owner queues the job in the transaction that updates the schema version, so a kill between the
 /// step and the job can never lose it. Each chunk runs in one fenced transaction that applies the transform
 /// to the next items after the stored cursor and moves the cursor in `migration_job` together with them, so a
 /// kill inside a chunk rolls both back and the next owner resumes exactly where the last committed chunk
@@ -17,7 +17,7 @@
 /// }
 /// ```
 package protocol DataMigration: Sendable {
-    /// The job's identifier, as the schema step's `MigrationFollowUp.dataJob` names it.
+    /// The job's stable identifier in `migration_job`.
     static var id: DataMigrationJobID { get }
     /// The number of items the job will process, fixed when the job starts; read in the step's transaction.
     func estimateTotal(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64
@@ -98,49 +98,6 @@ package struct MigrationFraction: Sendable, Hashable {
         }
         return min(1, Double(processed) / Double(total))
     }
-}
-
-/// Lookup of the backfill a schema step requests.
-package struct DataMigrationCatalog: Sendable {
-    /// Migrations by identifier.
-    private let migrations: [DataMigrationJobID: any DataMigration]
-
-    /// A catalog of `migrations`; two migrations with one identifier are refused.
-    package init(_ migrations: [any DataMigration]) throws(DataMigrationCatalogError) {
-        var byID: [DataMigrationJobID: any DataMigration] = [:]
-        for migration in migrations {
-            guard byID.updateValue(migration, forKey: type(of: migration).id) == nil else {
-                throw .duplicateJob(type(of: migration).id)
-            }
-        }
-        self.migrations = byID
-    }
-
-    /// A catalog without migrations.
-    package static let empty = DataMigrationCatalog(validated: [:])
-
-    /// The migration registered for `id`.
-    package func migration(_ id: DataMigrationJobID) -> DataMigrationRegistration {
-        migrations[id].map(DataMigrationRegistration.registered) ?? .unregistered
-    }
-
-    private init(validated migrations: [DataMigrationJobID: any DataMigration]) {
-        self.migrations = migrations
-    }
-}
-
-/// Whether the build registers a data migration.
-package enum DataMigrationRegistration: Sendable {
-    /// The migration.
-    case registered(any DataMigration)
-    /// The build has no migration with that identifier.
-    case unregistered
-}
-
-/// Why a data migration catalog was refused.
-package enum DataMigrationCatalogError: Error, Sendable, Equatable {
-    /// Two migrations share an identifier.
-    case duplicateJob(DataMigrationJobID)
 }
 
 /// Why counts were refused as a `MigrationFraction`.

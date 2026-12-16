@@ -22,7 +22,7 @@ struct PresenceStatusMigrationTests {
             "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, 2, 3, 2)", on: target.store)
 
         let writer = try await target.writer()
-        _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let readers = try target.readers()
         let chosen = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }

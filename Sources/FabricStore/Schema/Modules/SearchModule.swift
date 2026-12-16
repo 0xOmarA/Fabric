@@ -145,12 +145,11 @@ package enum SearchModule: SchemaModule {
             statements: [
                 "ALTER TABLE search_doc ADD COLUMN kind INTEGER NOT NULL DEFAULT 1",
                 "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES ('searchVerification', x'02', 0)",
-            ],
-            followUp: .schemaOnly),
+            ]),
         // Version 2 to 3: the outbox, the move's state and the kept facts, all empty, so the step is constant time
         // (backbone 3.8); messages evicted before it have no record in a search file yet, so nothing is owed to them.
         // The search file itself is created when the account store opens at version 3 and the file is missing.
-        MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
+        MigrationStep(from: .second, statements: versionThree),
     ]
 }
 

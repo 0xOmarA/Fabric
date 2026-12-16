@@ -40,15 +40,15 @@ struct MigrationResumeTests {
             let newer = try SchemaFixture(rootURL: process.incarnation.root, modules: try MigrationScenarioModules.ledgerV4(), creation: .useExisting)
             let writer = try await newer.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
-            _ = try await newer.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+            _ = try await writer.runPendingMigrations(newer.modules, trace: .random(), context: SchemaFixture.context)
         }
         let recovered = try await world.run { process async throws -> LedgerRecovery in
             let newer = try SchemaFixture(rootURL: process.incarnation.root, modules: try MigrationScenarioModules.ledgerV4(), creation: .useExisting)
             let versionAfterKill = try await Self.ledgerVersion(newer)
             let writer = try await newer.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
-            let resumed = try await newer.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
-            let repeated = try await newer.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+            let resumed = try await writer.runPendingMigrations(newer.modules, trace: .random(), context: SchemaFixture.context)
+            let repeated = try await writer.runPendingMigrations(newer.modules, trace: .random(), context: SchemaFixture.context)
             let snapshot = try await newer.readers().read { txn throws(StoreFailure) in
                 LedgerSnapshot(
                     version: try txn.query(CatalogVersionQuery.version, LedgerV4Module.id.rawValue),
@@ -56,17 +56,17 @@ struct MigrationResumeTests {
                     indexes: try txn.query(LedgerIndexQuery.names, NoBindings()))
             }.value
             return LedgerRecovery(
-                versionAfterKill: versionAfterKill, resumed: resumed.applied.map(\.kind), resumedModules: Set(resumed.applied.map(\.module)),
-                repeated: repeated.outcome, snapshot: snapshot)
+                versionAfterKill: versionAfterKill, resumed: resumed.map(\.kind), resumedModules: Set(resumed.map(\.module)),
+                repeated: repeated.isEmpty, snapshot: snapshot)
         }
 
         let recovery = try recovered.outcome.get()
         #expect(killed.end.text == crash.boundary)
         #expect(recovered.end == .survived)
         #expect(recovery.versionAfterKill == [Int64(crash.stepsBeforeDeath) + 1])
-        #expect(recovery.resumed == LedgerCrash.steps.dropFirst(crash.stepsBeforeDeath).map { .stepped(from: $0, .schemaOnly) })
+        #expect(recovery.resumed == LedgerCrash.steps.dropFirst(crash.stepsBeforeDeath).map { .stepped(from: $0) })
         #expect(recovery.resumedModules.isSubset(of: [LedgerV4Module.id]))
-        #expect(recovery.repeated == .upToDate)
+        #expect(recovery.repeated)
         #expect(recovery.snapshot == LedgerSnapshot(version: [4], total: [23], indexes: ["ledger_entry_amount"]))
     }
 
@@ -176,7 +176,7 @@ struct LedgerRecovery: Sendable {
     /// The modules they belong to.
     let resumedModules: Set<SchemaModuleID>
     /// What a second run found.
-    let repeated: MigrationOutcome
+    let repeated: Bool
     /// The store afterwards.
     let snapshot: LedgerSnapshot
 }
@@ -307,9 +307,8 @@ struct DigestSeed: Sendable {
     static func migrateAndDrain(root: URL) async throws -> DigestResult {
         let fixture = try SchemaFixture(rootURL: root, modules: try MigrationScenarioModules.digestV2(), creation: .useExisting)
         let writer = try await fixture.writer(checkpoints: .manual)
-        let migrations = try MigrationScenarioModules.digestMigrations(chunkSize: Int64(chunkSize))
         do {
-            _ = try await fixture.migrator(migrations).runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+            _ = try await writer.runPendingMigrations(fixture.modules, trace: .random(), context: SchemaFixture.context)
             _ = try await JobDrain(
                 writer: writer, readers: try fixture.readers(), jobs: try MigrationScenarioModules.digestJobs(chunkSize: Int64(chunkSize)),
                 role: .app, time: ManualTimeSource().timeSource, jitter: .none

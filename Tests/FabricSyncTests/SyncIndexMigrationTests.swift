@@ -36,7 +36,7 @@ struct SyncIndexMigrationTests {
         let before = try RawStore.texts(values, on: target.store)
 
         let writer = try await target.writer()
-        _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let after = try RawStore.texts(values, on: target.store)
         let plan = try RawStore.texts("EXPLAIN QUERY PLAN " + read, on: target.store, column: 3)
@@ -70,7 +70,7 @@ struct SyncIndexMigrationTests {
         let built = Set(["room_summary_successor", "timeline_gap_sequence", "event_member_key"])
 
         let writer = try await target.writer()
-        let report = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        let report = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let after = try SchemaObjects.read(target.store.paths.store)
         let reached = try RawStore.moduleVersions(on: target.store)
@@ -82,8 +82,8 @@ struct SyncIndexMigrationTests {
         #expect(
             [WorkModule.id, SearchModule.id].map { reached[$0.rawValue] } == [WorkModule.currentVersion.value, SearchModule.currentVersion.value])
         #expect(
-            report.applied.filter { $0.module == SyncModule.id }.map(\.kind)
-                == SyncModule.steps.filter { $0.from >= .fifth }.map { AppliedSchemaWorkKind.stepped(from: $0.from, $0.followUp) })
+            report.filter { $0.module == SyncModule.id }.map(\.kind)
+                == SyncModule.steps.filter { $0.from >= .fifth }.map { AppliedSchemaWorkKind.stepped(from: $0.from) })
         #expect(fromFive == ["room_summary_successor", "timeline_gap_sequence"])
         #expect(fromSix == ["event_member_key"])
         #expect(SyncModule.steps.first { $0.from == .sixth }?.statements.count == 1)
@@ -108,10 +108,10 @@ struct SyncIndexMigrationTests {
 
     /// The `from` versions of each module's applied steps, in the order they ran; a module created by the run maps to
     /// version 0 so it cannot pass as a step.
-    private static func stepsPerModule(_ report: MigrationReport) -> [String: [Int64]] {
-        report.applied.reduce(into: [:]) { steps, unit in
+    private static func stepsPerModule(_ report: [AppliedSchemaWork]) -> [String: [Int64]] {
+        report.reduce(into: [:]) { steps, unit in
             switch unit.kind {
-            case .stepped(let from, _): steps[unit.module.rawValue, default: []].append(from.value)
+            case .stepped(let from): steps[unit.module.rawValue, default: []].append(from.value)
             case .created: steps[unit.module.rawValue, default: []].append(0)
             }
         }

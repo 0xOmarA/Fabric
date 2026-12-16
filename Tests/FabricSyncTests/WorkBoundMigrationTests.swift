@@ -20,7 +20,7 @@ struct WorkBoundMigrationTests {
         let intentsBefore = try RawStore.integer("SELECT count(*) FROM intent", on: target.store)
 
         let writer = try await target.writer()
-        _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let version = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'work'", on: target.store)
         let bounds = try RawStore.integer("SELECT count(*) FROM intent_bound", on: target.store)
@@ -63,7 +63,7 @@ struct WorkBoundMigrationTests {
         let target = try Self.copy(of: .fourth)
 
         let writer = try await target.writer()
-        _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let version = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'work'", on: target.store)
         let since = try RawStore.integer("SELECT since_ms FROM intent_bound", on: target.store)

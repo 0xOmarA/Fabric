@@ -13,8 +13,7 @@ struct DataMigrationTests {
     @Test func committedChunkReportsItsProgress() async throws {
         let fixture = try await Self.digestStore(events: 1_200)
         let writer = try await fixture.writer()
-        let catalog = try MigrationScenarioModules.digestMigrations()
-        _ = try await fixture.migrator(catalog).runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(fixture.modules, trace: .random(), context: SchemaFixture.context)
         _ = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
             try txn.runMigrationChunk(EventDigestBackfill(), expecting: .start)
         }
@@ -29,8 +28,7 @@ struct DataMigrationTests {
     @Test func chunkPlannedFromAMovedCursorIsStaleAndWritesNothing() async throws {
         let fixture = try await Self.digestStore(events: 1_200)
         let writer = try await fixture.writer()
-        _ = try await fixture.migrator(try MigrationScenarioModules.digestMigrations()).runPendingSteps(
-            writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(fixture.modules, trace: .random(), context: SchemaFixture.context)
         _ = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
             try txn.runMigrationChunk(EventDigestBackfill(), expecting: .start)
         }
@@ -46,35 +44,9 @@ struct DataMigrationTests {
         #expect(digests == [500])
     }
 
-    /// A schema step that names a data job this build does not register fails as a store invariant and leaves
-    /// the module at its old version.
-    @Test func stepNamingAnUnregisteredJobFailsAndLeavesTheVersion() async throws {
-        let fixture = try await Self.digestStore(events: 10)
-        let writer = try await fixture.writer()
-
-        let failure = await #expect(throws: StoreFailure.self) {
-            _ = try await fixture.migrator(.empty).runPendingSteps(
-                writer: writer, context: SchemaFixture.context, trace: TraceID.random())
-        }
-        let version = try await fixture.readers().read { txn throws(StoreFailure) in
-            try txn.query(CatalogVersionQuery.version, DigestV2Module.id.rawValue)
-        }.value
-
-        #expect(
-            failure
-                == .constraint(
-                    ConstraintName(kind: .storeInvariant, detail: "a schema step names data job eventDigest, which this build lacks")))
-        #expect(version == [1])
-    }
-
-    /// Two migrations with one identifier are refused, and the deferred job of a migration is named after it,
-    /// drains in either owner and runs first among jobs.
-    @Test func catalogRefusesDuplicatesAndJobsAreUrgentAndAnyOwner() {
-        let migrations: [any DataMigration] = [EventDigestBackfill(), EventDigestBackfill()]
-
-        let refusal = #expect(throws: DataMigrationCatalogError.self) { try DataMigrationCatalog(migrations) }
-
-        #expect(refusal == .duplicateJob(EventDigestBackfill.id))
+    @Test func digestIsRegisteredFromItsSchemaInEitherOwner() throws {
+        let modules = try MigrationScenarioModules.digestV2()
+        #expect(modules.backfills.map { type(of: $0).id } == [EventDigestBackfill.id])
         #expect(DataMigrationJob<EventDigestBackfill>.name == JobName("migration.eventDigest"))
         #expect(DataMigrationJob<EventDigestBackfill>.drainPolicy == .anyOwner)
         #expect(DataMigrationJob<EventDigestBackfill>.priority == .urgent)

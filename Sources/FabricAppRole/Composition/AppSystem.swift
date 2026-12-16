@@ -54,8 +54,8 @@ nonisolated package struct AppSystem: Sendable {
     package let probe: any HolderProbe
     /// The agent registrar's platform side, or none when registration is skipped.
     package let registration: RegistrationSetup
-    /// The data migrations every account registers (`current` in production, DC 2.6).
-    package let migrations: DataMigrationSet
+    /// Extra job for runtime tests and footprint measurements in suite builds.
+    package let fixtureMigration: (any DataMigration)?
     /// The clocks.
     package let time: TimeSource
     /// The backoff jitter of the owners' sync engines: `random` in production; a test that drives sync's backoff on
@@ -93,14 +93,14 @@ nonisolated package struct AppSystem: Sendable {
     package init(
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
-        host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
+        host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, fixtureMigration: (any DataMigration)? = nil,
         time: TimeSource, syncJitter: SyncJitter, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
         temporary: TemporaryPlaintextRoot = .current
     ) {
         self.init(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: platformSignals,
             systemEvents: systemEvents, inputIdle: inputIdle, host: host, build: build, probe: probe, registration: registration,
-            migrations: migrations, time: time, syncJitter: syncJitter, location: location, census: ResourceCensus(activity: time.activity),
+            fixtureMigration: fixtureMigration, time: time, syncJitter: syncJitter, location: location, census: ResourceCensus(activity: time.activity),
             temporary: temporary)
     }
 
@@ -108,7 +108,7 @@ nonisolated package struct AppSystem: Sendable {
     package init(
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
-        host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
+        host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, fixtureMigration: (any DataMigration)? = nil,
         time: TimeSource, syncJitter: SyncJitter, location: any LocationSource, census: ResourceCensus,
         temporary: TemporaryPlaintextRoot = .current
     ) {
@@ -127,7 +127,7 @@ nonisolated package struct AppSystem: Sendable {
         self.build = build
         self.probe = probe
         self.registration = registration
-        self.migrations = migrations
+        self.fixtureMigration = fixtureMigration
         self.time = time
         self.syncJitter = syncJitter
     }
@@ -175,7 +175,7 @@ nonisolated package struct AppSystem: Sendable {
             presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace),
             systemEvents: events,
             inputIdle: attention.inputIdle(observed: SystemInputIdle()),
-            host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
+            host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, time: time,
             syncJitter: .random, location: options.location.source(time: time), census: census)
         system.attendanceSession = attendanceSession(for: attention)
         let mac = time.mac

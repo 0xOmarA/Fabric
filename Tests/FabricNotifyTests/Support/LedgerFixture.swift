@@ -70,11 +70,11 @@ struct LedgerFixture: Sendable {
     /// ledger writes `arrivals` (with its projection registered).
     @concurrent static func make(
         policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard,
-        arrivals: ArrivalJournal = .notRecording(), projectsActivity: Bool = false
+        arrivals: ArrivalJournal = .notRecording(), projectsActivity: Bool = false, initialSchema: SchemaModuleSet? = nil
     ) async throws -> LedgerFixture {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try initialSchema ?? modules(), creator: .app)
         let time = ManualTimeSource()
         return try await open(
             store,
@@ -107,12 +107,12 @@ struct LedgerFixture: Sendable {
     /// it: a kill or a handover. The test's controls (plaintext, authenticity, homeserver clock, commit instants) and
     /// the arrival journal carry over, as they stand for the world outside the owner; the new owner posts with the
     /// standard profile, as one taking a silent owner's store over does (agent access 2.4).
-    @concurrent func reopened() async throws -> LedgerFixture {
+    @concurrent func reopened(projectsActivity: Bool? = nil) async throws -> LedgerFixture {
         await writer.release()
         return try await Self.open(
             store,
             parts: OwnerParts(plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, instants: instants, time: time),
-            policy: policy, incomingCalls: incomingCalls, arrivals: arrivals, projectsActivity: projectsActivity)
+            policy: policy, incomingCalls: incomingCalls, arrivals: arrivals, projectsActivity: projectsActivity ?? self.projectsActivity)
     }
 
     /// The account store's modules.

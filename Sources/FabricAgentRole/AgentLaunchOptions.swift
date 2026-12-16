@@ -123,9 +123,9 @@ package struct AgentLaunchOptions: Sendable {
 
 /// Which data migrations the agent's accounts register (DC 2.6).
 package enum AgentDataJob: Sendable, Equatable {
-    /// The migrations this build releases (`DataMigrationSet.current`).
+    /// Only the migrations declared by the store schema.
     case released
-    /// The fixture migration `SuiteFootprintMigration` alone (test-suite bundles only).
+    /// Also register `SuiteFootprintMigration` (test-suite bundles only).
     case footprintFixture
 }
 

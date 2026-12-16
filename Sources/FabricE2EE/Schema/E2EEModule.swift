@@ -91,22 +91,22 @@ package enum E2EEModule: SchemaModule {
     /// is discarded at once, and the owner's first transaction seals the rest (`PendingBundleStore.sealClearFiles`).
     /// Version 16 to 17: `incoming_request.answer_batch`, added empty; no earlier row is answering or undelivered.
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
-        MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
-        MigrationStep(from: .third, statements: E2EETables.heldBackupCopiesStep, followUp: .schemaOnly),
-        MigrationStep(from: .fourth, statements: E2EETables.heldImportCopies, followUp: .schemaOnly),
-        MigrationStep(from: .fifth, statements: E2EETables.backupKeysMark, followUp: .schemaOnly),
-        MigrationStep(from: .sixth, statements: E2EETables.withheldShares, followUp: .schemaOnly),
-        MigrationStep(from: .seventh, statements: E2EETables.withheldShareReasons, followUp: .schemaOnly),
-        MigrationStep(from: .eighth, statements: [], followUp: .schemaOnly),
-        MigrationStep(from: .ninth, statements: E2EETables.retiredOutbound, followUp: .schemaOnly),
-        MigrationStep(from: .tenth, statements: E2EETables.withheldNoticeFromSenderStep, followUp: .schemaOnly),
-        MigrationStep(from: .eleventh, statements: E2EETables.shareCatchUp, followUp: .schemaOnly),
-        MigrationStep(from: .twelfth, statements: E2EETables.keyRequestAsks, followUp: .schemaOnly),
-        MigrationStep(from: .thirteenth, statements: E2EETables.wrongListings, followUp: .schemaOnly),
-        MigrationStep(from: .fourteenth, statements: [], followUp: .schemaOnly),
-        MigrationStep(from: .fifteenth, statements: E2EETables.sealedBundleFiles, followUp: .schemaOnly),
-        MigrationStep(from: .sixteenth, statements: E2EETables.incomingAnswers, followUp: .schemaOnly),
+        MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures),
+        MigrationStep(from: .second, statements: E2EETables.sharingPolicy),
+        MigrationStep(from: .third, statements: E2EETables.heldBackupCopiesStep),
+        MigrationStep(from: .fourth, statements: E2EETables.heldImportCopies),
+        MigrationStep(from: .fifth, statements: E2EETables.backupKeysMark),
+        MigrationStep(from: .sixth, statements: E2EETables.withheldShares),
+        MigrationStep(from: .seventh, statements: E2EETables.withheldShareReasons),
+        MigrationStep(from: .eighth, statements: []),
+        MigrationStep(from: .ninth, statements: E2EETables.retiredOutbound),
+        MigrationStep(from: .tenth, statements: E2EETables.withheldNoticeFromSenderStep),
+        MigrationStep(from: .eleventh, statements: E2EETables.shareCatchUp),
+        MigrationStep(from: .twelfth, statements: E2EETables.keyRequestAsks),
+        MigrationStep(from: .thirteenth, statements: E2EETables.wrongListings),
+        MigrationStep(from: .fourteenth, statements: []),
+        MigrationStep(from: .fifteenth, statements: E2EETables.sealedBundleFiles),
+        MigrationStep(from: .sixteenth, statements: E2EETables.incomingAnswers),
     ]
 }
 

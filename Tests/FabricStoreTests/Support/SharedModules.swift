@@ -34,8 +34,7 @@ enum NoteModuleRaisedWriters: SchemaModule {
     /// The step from version 1.
     static let steps: [MigrationStep] = [
         MigrationStep(
-            from: .first, statements: ["ALTER TABLE note ADD COLUMN flavour INTEGER NOT NULL DEFAULT 1"],
-            followUp: .schemaOnly)
+            from: .first, statements: ["ALTER TABLE note ADD COLUMN flavour INTEGER NOT NULL DEFAULT 1"])
     ]
 }
 
@@ -56,8 +55,7 @@ enum InboxModuleV2: SchemaModule {
     /// The step from version 1.
     static let steps: [MigrationStep] = [
         MigrationStep(
-            from: .first, statements: ["ALTER TABLE command ADD COLUMN urgency INTEGER NOT NULL DEFAULT 0"],
-            followUp: .schemaOnly)
+            from: .first, statements: ["ALTER TABLE command ADD COLUMN urgency INTEGER NOT NULL DEFAULT 0"])
     ]
 }
 

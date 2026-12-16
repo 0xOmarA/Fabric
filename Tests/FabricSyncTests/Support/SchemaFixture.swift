@@ -8,7 +8,7 @@ import FabricTestTime
 import Foundation
 
 /// A temporary Fabric root with one account store of DC's modules (or a caller's module list), and the
-/// writer, readers and migrator built around it.
+/// writer and readers built around it.
 struct SchemaFixture {
     /// The folder of the root.
     let rootURL: URL
@@ -57,11 +57,6 @@ struct SchemaFixture {
     /// A reader pool on the store.
     func readers() throws -> ReaderPool {
         try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
-    }
-
-    /// The migrator of this fixture's modules with `migrations`.
-    func migrator(_ migrations: DataMigrationCatalog = .empty) -> Migrator {
-        Migrator(modules: modules, dataMigrations: migrations, profile: .host)
     }
 
     /// Runs `body` in one fenced write as a test commit.

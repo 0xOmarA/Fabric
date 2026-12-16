@@ -178,7 +178,7 @@ final class DesignScene {
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(wire), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: SceneHostIdentity(),
-            build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
+            build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, time: time.timeSource,
             syncJitter: .none)
         inFlight = system.census.counter(CensusName("net.inFlight"))
         var interface = InterfaceParts(

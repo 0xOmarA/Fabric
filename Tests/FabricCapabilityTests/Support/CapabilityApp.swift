@@ -195,7 +195,7 @@ final class CapabilityApp {
             transport: wire(systemTransport(appVersion: "capability", census: census), listener),
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: events.map { $0 as any SystemEvents } ?? NoSystemEvents(), inputIdle: input, host: FixedHost(), build: build, probe: mac.probe,
-            registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
+            registration: mac.registration, time: time.timeSource, syncJitter: .none,
             location: location, census: census)
         self.system = system
         let frames = HandFrames()

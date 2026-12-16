@@ -118,8 +118,7 @@ package enum SyncModule: SchemaModule {
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
-            statements: [SyncTables.directHeld, SyncTables.carriedFrom],
-            followUp: .schemaOnly),
+            statements: [SyncTables.directHeld, SyncTables.carriedFrom]),
         MigrationStep(
             from: .second,
             statements: [
@@ -130,12 +129,10 @@ package enum SyncModule: SchemaModule {
                 WHERE length(sort_key) = 25
                 """,
                 "INSERT INTO room_list_rekey (room_nid) SELECT room_nid FROM room_list_entry",
-            ],
-            followUp: .schemaOnly),
+            ]),
         MigrationStep(
             from: .third,
-            statements: ["ALTER TABLE presence_outbox ADD COLUMN status TEXT"],
-            followUp: .schemaOnly),
+            statements: ["ALTER TABLE presence_outbox ADD COLUMN status TEXT"]),
         MigrationStep(
             from: .fourth,
             statements: [
@@ -151,31 +148,26 @@ package enum SyncModule: SchemaModule {
                 ) WHERE typeof(token) = 'text'
                 ON CONFLICT (room_nid, token) DO NOTHING
                 """,
-            ],
-            followUp: .schemaOnly),
+            ]),
         MigrationStep(
             from: .fifth,
-            statements: [SyncTables.successorIndex, SyncTables.gapSequence],
-            followUp: .schemaOnly),
+            statements: [SyncTables.successorIndex, SyncTables.gapSequence]),
         MigrationStep(
             from: .sixth,
-            statements: [SyncTables.eventMemberKey],
-            followUp: .schemaOnly),
-        MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
-        MigrationStep(from: .eighth, statements: versionNine, followUp: .schemaOnly),
-        MigrationStep(from: .ninth, statements: versionTen, followUp: .schemaOnly),
-        MigrationStep(from: .tenth, statements: versionEleven, followUp: .schemaOnly),
+            statements: [SyncTables.eventMemberKey]),
+        MigrationStep(from: .seventh, statements: versionEight),
+        MigrationStep(from: .eighth, statements: versionNine),
+        MigrationStep(from: .ninth, statements: versionTen),
+        MigrationStep(from: .tenth, statements: versionEleven),
         MigrationStep(
-            from: .eleventh, statements: versionTwelve + ["INSERT INTO member_name_refold (room_nid) SELECT DISTINCT room_nid FROM room_member"],
-            followUp: .schemaOnly),
-        MigrationStep(from: .twelfth, statements: [], followUp: .schemaOnly),
+            from: .eleventh, statements: versionTwelve + ["INSERT INTO member_name_refold (room_nid) SELECT DISTINCT room_nid FROM room_member"]),
+        MigrationStep(from: .twelfth, statements: []),
         MigrationStep(
-            from: .thirteenth, statements: ["INSERT OR IGNORE INTO member_name_refold (room_nid) SELECT room_nid FROM room_invite"],
-            followUp: .schemaOnly),
-        MigrationStep(from: .fourteenth, statements: versionFifteen, followUp: .schemaOnly),
-        MigrationStep(from: unreadIndexVersion.previous, statements: [SyncTables.roomSender], followUp: .schemaOnly),
-        MigrationStep(from: .sixteenth, statements: [], followUp: .schemaOnly),
-        MigrationStep(from: ownEmojiVersion.previous, statements: versionEighteen, followUp: .schemaOnly),
+            from: .thirteenth, statements: ["INSERT OR IGNORE INTO member_name_refold (room_nid) SELECT room_nid FROM room_invite"]),
+        MigrationStep(from: .fourteenth, statements: versionFifteen),
+        MigrationStep(from: unreadIndexVersion.previous, statements: [SyncTables.roomSender]),
+        MigrationStep(from: .sixteenth, statements: []),
+        MigrationStep(from: ownEmojiVersion.previous, statements: versionEighteen),
         MigrationStep(
             from: sidebarOrderVersion.previous,
             statements: sidebarOrderColumns + [
@@ -188,8 +180,8 @@ package enum SyncModule: SchemaModule {
                   ELSE e.sort_key
                 END
                 """
-            ] + sidebarOrderIndex, followUp: .schemaOnly),
-        MigrationStep(from: liveCallIndexVersion.previous, statements: liveCallIndex, followUp: .schemaOnly),
+            ] + sidebarOrderIndex),
+        MigrationStep(from: liveCallIndexVersion.previous, statements: liveCallIndex),
     ]
 
     /// Match LiveCallCandidatesQuery. A call cursor can stand still through an entire history import.

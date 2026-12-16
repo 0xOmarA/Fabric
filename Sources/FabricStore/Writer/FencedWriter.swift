@@ -182,7 +182,7 @@ package actor FencedWriter {
     /// next one and a repeated run changes nothing.
     package func runPendingMigrations(
         _ modules: SchemaModuleSet, trace: TraceID, context: CommitContext, build: BuildNumber = BuildIdentity.buildNumber
-    ) throws(StoreFailure) -> MigrationOutcome {
+    ) throws(StoreFailure) -> [AppliedSchemaWork] {
         let verdict = SchemaVerdict(
             records: try SchemaCatalog.records(on: connection), modules: modules, build: build,
             evolution: .ownerMigrated)
@@ -190,24 +190,31 @@ package actor FencedWriter {
         case .writable: break
         case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
         }
-        var applied = 0
-        var followUps: [DataMigrationJobID] = []
-        for work in verdict.pending {
+        var applied: [AppliedSchemaWork] = []
+        for (position, work) in verdict.pending.enumerated() {
             let interval = Signposts.begin(.storeMigrationStep)
             defer { interval.end() }
-            let outcome = try write(.job(.schemaMigration, trace), context: context) { txn throws(StoreFailure) in
-                try txn.applySchemaWork(work)
+            let result = try write(.job(.schemaMigration, trace), context: context) { txn throws(StoreFailure) -> AppliedSchemaWork? in
+                guard try SchemaCatalog.apply(work, on: txn.connection) == .applied else { return nil }
+                let kind: AppliedSchemaWorkKind
+                switch work {
+                case .create(let module):
+                    kind = .created(module.currentVersion)
+                case .step(_, let step):
+                    kind = .stepped(from: step.from)
+                    if let job = step.backfill {
+                        try txn.startMigrationJob(type(of: job).id, total: try job.estimateTotal(in: txn))
+                    }
+                }
+                try CrashSite.reach(CrashPoint("migration.inStep", index: position))
+                return AppliedSchemaWork(module: work.module.id, kind: kind, statementSteps: txn.statementSteps)
             }
-            guard case .applied = outcome.value else {
-                continue
+            if let unit = result.value {
+                applied.append(unit)
+                Log.migration.notice("schema step applied to module \(unit.module.rawValue, privacy: .public)")
             }
-            applied += 1
-            if case .step(_, let step) = work, case .dataJob(let job) = step.followUp {
-                followUps.append(job)
-            }
-            Log.migration.notice("schema step applied to module \(work.module.id.rawValue, privacy: .public)")
         }
-        return applied == 0 ? .upToDate : .migrated(steps: applied, followUps: followUps)
+        return applied
     }
 
     /// The durability pragmas of the writer connection (store probe, weaker oracle).
@@ -363,17 +370,14 @@ private enum WriterState {
     case revoked(found: OwnershipGeneration)
 }
 
-/// What a migration run did (DC 2.7 step 3).
-package enum MigrationOutcome: Sendable, Equatable {
-    /// Every module was current.
-    case upToDate
-    /// Steps ran; `followUps` are the data jobs to schedule after the first frame.
-    case migrated(steps: Int, followUps: [DataMigrationJobID])
+package struct AppliedSchemaWork: Sendable {
+    package let module: SchemaModuleID
+    package let kind: AppliedSchemaWorkKind
+    /// SQLite VM steps before commit, for checking how upgrade work scales with store size.
+    package let statementSteps: Int64
 }
 
-extension WriteTransaction {
-    /// Applies one unit of schema work (migrator only).
-    mutating func applySchemaWork(_ work: PendingSchemaWork) throws(StoreFailure) -> SchemaWorkOutcome {
-        try SchemaCatalog.apply(work, on: connection)
-    }
+package enum AppliedSchemaWorkKind: Sendable, Equatable {
+    case created(SchemaVersion)
+    case stepped(from: SchemaVersion)
 }

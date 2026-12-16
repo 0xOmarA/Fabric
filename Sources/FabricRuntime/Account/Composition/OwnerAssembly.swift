@@ -25,7 +25,7 @@ internal import Foundation
 /// (backbone 10.3), so the agent stays light.
 ///
 /// ```swift
-/// let assembly = try OwnerAssembly(context: context, lease: parts)
+/// let assembly = try OwnerAssembly(context: context, backfills: modules.backfills, lease: parts)
 /// let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: assembly.kinds, conditions: conditions)
 /// ```
 package struct OwnerAssembly: Sendable {
@@ -44,7 +44,9 @@ package struct OwnerAssembly: Sendable {
     let send: SendContext
 
     /// The assembly of one lease.
-    package init(context: AccountContext, lease: LeaseParts) throws(CompositionFailure) {
+    package init(
+        context: AccountContext, backfills: [any DataMigration], lease: LeaseParts
+    ) throws(CompositionFailure) {
         let empty = IntentKindRegistry()
         let first = try Self.services(context: context, lease: lease, kinds: empty)
         let firstIdentity = Self.identity(context: context, lease: lease, kinds: empty)
@@ -60,7 +62,9 @@ package struct OwnerAssembly: Sendable {
         self.identity = identity
         self.send = send
         handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services, identity: identity, send: send)
-        jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
+        jobs = try Self.jobs(
+            context: context, lease: lease, kinds: kinds, services: services, creator: creator,
+            backfills: backfills)
     }
 
     /// EI's services creating and reopening intents of `kinds`; verification with another user goes through
@@ -276,12 +280,17 @@ package struct OwnerAssembly: Sendable {
         return try context.registrations.handlers(handlers, kinds: kinds)
     }
 
-    /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15), the context's data migrations
+    private static func register(_ migration: some DataMigration, into jobs: inout DeferredJobRegistry) throws(JobRegistrationError) {
+        try jobs.register(DataMigrationJob(migration))
+    }
+
+    /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15), the schema's data migrations
     /// last (DC 2.6). A guest owner registers no backup, secret or salvage job (PN 1.3.7): a guest has no backup and no
     /// secrets, and salvages no retired store.
-    private static func jobs(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, creator: IntentCreator)
-        throws(CompositionFailure) -> DeferredJobRegistry
-    {
+    private static func jobs(
+        context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, creator: IntentCreator,
+        backfills: [any DataMigration]
+    ) throws(CompositionFailure) -> DeferredJobRegistry {
         var jobs = DeferredJobRegistry()
         let plaintext = DecryptedRelationPlaintext()
         do throws(JobRegistrationError) {
@@ -329,7 +338,9 @@ package struct OwnerAssembly: Sendable {
                 AccountCompaction.job(
                     decryption: services.decryption,
                     checkpointer: WALCheckpointer(writer: lease.writer, profile: context.role.connectionProfile, census: lease.census)))
-            try context.migrations.register(into: &jobs)
+            for migration in backfills {
+                try register(migration, into: &jobs)
+            }
         } catch {
             throw .jobs(error)
         }

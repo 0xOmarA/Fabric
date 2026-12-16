@@ -43,8 +43,8 @@ nonisolated package enum DraftModule: SchemaModule {
     ] + versionTwo + versionThree
     /// Version 1 to 2: `draft_sent`, created empty (schema only); 2 to 3: `saved_at`, 0 in the drafts that exist.
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
-        MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
+        MigrationStep(from: .first, statements: versionTwo),
+        MigrationStep(from: .second, statements: versionThree),
     ]
     /// What version 3 adds: when each draft was last saved, in Unix milliseconds.
     package static let versionThree: [StaticString] = [

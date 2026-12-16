@@ -12,7 +12,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Deferred data migrations and the interface (DC 2.6, ES C84): data transforms run as resumable jobs after the first
+/// Deferred data fixtureMigration and the interface (DC 2.6, ES C84): data transforms run as resumable jobs after the first
 /// frame, in the owner, one bounded chunk per fenced transaction; the window draws, switches rooms and takes input
 /// while a chunk holds the writer, and shows the job's progress in the footer's migration line, which never blocks.
 ///
@@ -35,7 +35,7 @@ struct DeferredMigrationTests {
     /// let go the job finishes and the line goes. No chunk ran on the main thread.
     @Test func heldMigrationChunkLeavesTheRoomTheComposerAndTheProgressBannerWorking() async throws {
         let gate = MigrationGate(holdAt: 2)
-        let scene = try AppScene(migrations: try DataMigrationSet([GatedMigration(total: 6, gate: gate)]), wire: .homeserver)
+        let scene = try AppScene(fixtureMigration: GatedMigration(total: 6, gate: gate), wire: .homeserver)
         scene.waitEndedOnlyByTheTest(MigrationGate.heldChunk)
         let account = try await scene.signIn()
         let rooms = try (0..<3).map { SceneRoom(room: try RoomId("!migrate\($0):fabric.test"), name: "Migrate \($0)") }

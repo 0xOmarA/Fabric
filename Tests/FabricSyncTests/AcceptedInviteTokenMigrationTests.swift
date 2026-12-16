@@ -32,7 +32,7 @@ struct AcceptedInviteTokenMigrationTests {
             """, on: target.store)
 
         let writer = try await target.writer()
-        _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        _ = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         await writer.release()
         let readers = try target.readers()
         let beta = try await readers.read { snapshot throws(StoreFailure) in

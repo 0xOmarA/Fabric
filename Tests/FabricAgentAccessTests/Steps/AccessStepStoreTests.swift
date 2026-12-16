@@ -205,5 +205,5 @@ private enum AgentModuleVersionTwo: SchemaModule {
     /// Version 2's tables: every table but those versions 3 and 4 add.
     static let creation = Array(AgentModule.creation.dropLast(AgentModule.versionThree.count + AgentModule.versionFour.count + AgentModule.versionFive.count + AgentModule.versionSix.count))
     /// Version 1 to 2, which a fresh version 2 file never runs.
-    static let steps = [MigrationStep(from: .first, statements: [], followUp: .schemaOnly)]
+    static let steps = [MigrationStep(from: .first, statements: [])]
 }

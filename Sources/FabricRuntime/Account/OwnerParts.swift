@@ -130,8 +130,10 @@ struct OwnerParts: Sendable {
             gate: IdentityGateObserver(readers: readers, feed: feed, time: environment.time), mirror: mirror, initial: await mirror.state)
         let assembly: OwnerAssembly
         do {
+            var backfills = composition.modules.backfills
+            if let fixture = environment.fixtureMigration { backfills.append(fixture) }
             assembly = try OwnerAssembly(
-                context: context,
+                context: context, backfills: backfills,
                 lease: LeaseParts(
                     writer: writer, readers: readers, feed: feed, projections: composition.projections, registryOfProjections: composition.registry,
                     custody: custody, registry: environment.registry, inputIdle: environment.attention.idleSource, time: environment.time,

@@ -77,11 +77,11 @@ package enum AgentModule: SchemaModule {
     /// Version 1 to 2: the operation index; 2 to 3: the steps; 3 to 4: requests, quotas, activity and applied
     /// controls; 4 to 5: the catalog summary; 5 to 6: the step displays; each created empty (schema only).
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
-        MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
-        MigrationStep(from: .third, statements: versionFour, followUp: .schemaOnly),
-        MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
-        MigrationStep(from: .fifth, statements: versionSix, followUp: .schemaOnly),
+        MigrationStep(from: .first, statements: versionTwo),
+        MigrationStep(from: .second, statements: versionThree),
+        MigrationStep(from: .third, statements: versionFour),
+        MigrationStep(from: .fourth, statements: versionFive),
+        MigrationStep(from: .fifth, statements: versionSix),
     ]
 
     /// What version 6 adds: `access_step_display` (agent access 4.7), one row per step the agent stored, holding what the

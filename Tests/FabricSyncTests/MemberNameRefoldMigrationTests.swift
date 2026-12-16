@@ -41,7 +41,7 @@ struct MemberNameRefoldMigrationTests {
             """, on: target.store)
         let writer = try await target.writer()
 
-        let report = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        let report = try await writer.runPendingMigrations(target.modules, trace: .random(), context: SchemaFixture.context)
         let named = try RawStore.integer("SELECT count(*) FROM member_name_refold", on: target.store)
         let invitationNamed = try RawStore.integer(
             "SELECT count(*) FROM member_name_refold AS f JOIN room_ref AS r ON r.room_nid = f.room_nid WHERE r.room_id = '!invited:fixture.example'",
@@ -64,8 +64,8 @@ struct MemberNameRefoldMigrationTests {
             """, on: target.store)
 
         #expect(
-            report.applied.filter { $0.module == SyncModule.id }.map(\.kind)
-                == SyncModule.steps.filter { $0.from >= .eleventh }.map { AppliedSchemaWorkKind.stepped(from: $0.from, $0.followUp) })
+            report.filter { $0.module == SyncModule.id }.map(\.kind)
+                == SyncModule.steps.filter { $0.from >= .eleventh }.map { AppliedSchemaWorkKind.stepped(from: $0.from) })
         #expect(named >= 1)
         #expect(invitationNamed == 1)
         #expect(index == 1)

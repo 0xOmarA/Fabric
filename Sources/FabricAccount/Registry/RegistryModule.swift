@@ -84,12 +84,10 @@ package enum RegistryModule: SchemaModule {
                   PRIMARY KEY (account_key, room_id)
                 ) STRICT, WITHOUT ROWID
                 """,
-            ],
-            followUp: .schemaOnly),
+            ]),
         MigrationStep(
             from: .second,
-            statements: ["ALTER TABLE account ADD COLUMN sign_in INTEGER NOT NULL DEFAULT 1"],
-            followUp: .schemaOnly),
+            statements: ["ALTER TABLE account ADD COLUMN sign_in INTEGER NOT NULL DEFAULT 1"]),
         MigrationStep(
             from: .third,
             statements: [
@@ -101,8 +99,7 @@ package enum RegistryModule: SchemaModule {
                   kind           INTEGER NOT NULL
                 ) STRICT
                 """,
-            ],
-            followUp: .schemaOnly),
+            ]),
     ]
 }
 

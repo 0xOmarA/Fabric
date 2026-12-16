@@ -58,20 +58,6 @@ package struct AgentRuntimes: AgentRuntimeFactory {
         return ProcessRuntimeHandle(runtime: runtime, access: accounts)
     }
 
-    /// The data migrations `job` asks for.
-    package static func migrations(for job: AgentDataJob) throws(AgentStartFailure) -> DataMigrationSet {
-        switch job {
-        case .released:
-            return .current
-        case .footprintFixture:
-            do {
-                return try DataMigrationSet([SuiteFootprintMigration()])
-            } catch {
-                throw .composition(String(describing: error))
-            }
-        }
-    }
-
     /// The environment of one episode over `parts`, with fresh per-episode parts: the table above, in role `.agent`.
     package static func environment(of parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) -> RuntimeEnvironment {
         let time = parts.options.time
@@ -94,7 +80,8 @@ package struct AgentRuntimes: AgentRuntimeFactory {
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
             deliveredList: .shared, probe: NoHolderProbe(), resources: census,
             activity: parts.system.activity,
-            safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob), serverClocks: parts.serverClocks,
+            safetyPasses: safetyPasses, fixtureMigration: parts.options.dataJob == .footprintFixture ? SuiteFootprintMigration() : nil,
+            serverClocks: parts.serverClocks,
             grantPresence: RegistryGrantPresence(paths: parts.paths, profile: .agent),
             search: parts.options.searchEngine == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { time.mac.now().milliseconds }) : nil)
     }

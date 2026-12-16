@@ -48,7 +48,7 @@ final class RuntimeUnit: Sendable {
     /// permission monitor run on `time` (awake time on its suspending clock, backoff and deadlines on its continuous
     /// one, tracked tasks in its activity; a fresh manual source nothing advances unless the test passes its own), hears
     /// the operating system's events from `systemEvents` (none unless a test passes its own),
-    /// holds `activity` around its batches and passes, tells `safetyPasses` of each safety pass, registers `migrations`,
+    /// holds `activity` around its batches and passes, tells `safetyPasses` of each safety pass, registers `fixtureMigration`,
     /// reads its account set as `accountSet` says, posts and hears its process signals as `signals` says (its registry
     /// posts through them too), and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
@@ -62,7 +62,7 @@ final class RuntimeUnit: Sendable {
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = ManualTimeSource().timeSource,
         activity: any ActivityAssertions = NoActivityAssertions(),
-        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
+        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), fixtureMigration: (any DataMigration)? = nil,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
         sender: (any RequestSender)? = nil, transfers: (any TransferSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
         syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
@@ -121,7 +121,7 @@ final class RuntimeUnit: Sendable {
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
-            safetyPasses: safetyPasses, migrations: migrations,
+            safetyPasses: safetyPasses, fixtureMigration: fixtureMigration,
             accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter, grantPresence: grantPresence,
             search: search == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { time.mac.now().milliseconds }) : nil, historyFetch: historyFetch)
         return RuntimeUnit(
@@ -194,7 +194,7 @@ final class RuntimeUnit: Sendable {
             host: base.host, bindings: base.bindings, signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: base.authorization, board: base.board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer,
             vocabulary: base.vocabulary, temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe, resources: base.resources,
-            activity: base.activity, safetyPasses: base.safetyPasses, migrations: base.migrations, accountSet: base.accountSet)
+            activity: base.activity, safetyPasses: base.safetyPasses, fixtureMigration: base.fixtureMigration, accountSet: base.accountSet)
         return try ProcessRuntime(environment: spare, agentStatus: .none, logouts: logouts)
     }
 

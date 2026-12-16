@@ -116,8 +116,7 @@ package enum AccountModule: SchemaModule {
                   CHECK ((step = 3) = (device_id IS NOT NULL))
                 ) STRICT
                 """,
-            ],
-            followUp: .schemaOnly),
+            ]),
         MigrationStep(
             from: .second,
             statements: [
@@ -128,9 +127,8 @@ package enum AccountModule: SchemaModule {
                   unhashed   INTEGER NOT NULL DEFAULT 1
                 ) STRICT, WITHOUT ROWID
                 """
-            ],
-            followUp: .schemaOnly),
-        MigrationStep(from: .third, statements: [], followUp: .schemaOnly),
+            ]),
+        MigrationStep(from: .third, statements: []),
     ]
 }
 
