@@ -214,21 +214,12 @@ def sheet_text(app: kit.App, button: str) -> str:
                           if n["path"].startswith(prefix) and n["role"] == "AXStaticText").strip())
 
 
-def names(node: dict, name: str) -> bool:
-    """Whether `node` is named `name` by its title or by its description: a SwiftUI button with an accessibility label
-    (Create an Account's Continue) has an empty AXTitle and the name as its AXDescription, an AppKit button the name as
-    its AXTitle, and VoiceOver reads either."""
-    return name in (node.get("title"), node.get("description"))
-
-
-def sheet_continue(app: kit.App) -> dict:
-    """Create an Account's Continue: the Continue next to its password fields."""
-    tree = app.tree()
+def sheet_continue(tree: List[dict]) -> dict:
+    """Create an Account's Continue, in the window with the new password field."""
     field = next((n for n in tree if n["subrole"] == "AXSecureTextField" and "New password" in (n.get("description") or "")), None)
     if not field:
         return {}
-    window = field["path"].split("/")[0] + "/"
-    return next((n for n in tree if n["role"] == "AXButton" and names(n, "Continue") and n["path"].startswith(window)), {})
+    return kit.find_named(tree, "AXButton", "Continue", within=field["path"].split("/")[0]) or {}
 
 
 def answer_token_stage(t: Row, app: kit.App) -> None:
@@ -236,9 +227,14 @@ def answer_token_stage(t: Row, app: kit.App) -> None:
     field = app.find(role="AXTextField", label="Registration token")
     app.set(f"path={field['path']}", kit.REGISTRATION_TOKEN)
     window = field["path"].split("/")[0] + "/"
-    button = t.wait("the token stage's Continue", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXButton" and names(n, "Continue") and n["path"].startswith(window)
-         and n.get("enabled", True) and n["path"] != sheet_continue(app).get("path")), None), 15)
+
+    def token_continue() -> Optional[dict]:
+        tree = app.tree()
+        other = sheet_continue(tree).get("path")
+        return next((n for n in tree if n["role"] == "AXButton" and kit.named(n, "Continue")
+                     and n["path"].startswith(window) and n["path"] != other and n.get("enabled", True)), None)
+
+    button = t.wait("the token stage's Continue", token_continue, 15)
     app.press(f"path={button['path']}")
 
 
@@ -370,13 +366,13 @@ def guest_row(t: Row) -> None:
     app.wait_for("Create an Account", 20, subrole="AXSecureTextField", label="New password")
     words = sheet_text(app, "Continue")
     t.check(guest in words, f"Create an Account opened; it says “{words}”")
-    if not sheet_continue(app):
+    if not sheet_continue(app.tree()):
         raise Fail("Create an Account shows no Continue beside its password fields (no AXButton titled or described "
                    "“Continue” in the sheet's window)")
-    empty = "enabled" if sheet_continue(app).get("enabled") else "disabled"
+    empty = "enabled" if sheet_continue(app.tree()).get("enabled") else "disabled"
     for label in ("New password", "Verify password"):
         app.set(f"subrole=AXSecureTextField;label={label}", chosen)
-    by_value = findings.within("Continue to be enabled after AXValue was set", lambda: sheet_continue(app).get("enabled"), 8)
+    by_value = findings.within("Continue to be enabled after AXValue was set", lambda: sheet_continue(app.tree()).get("enabled"), 8)
     t.note(f"Continue is {empty} with the fields empty and {'enabled' if by_value else 'still disabled'} after both "
            f"fields' AXValue was set to the same password")
     typed = []
@@ -385,7 +381,7 @@ def guest_row(t: Row) -> None:
         result = app.ax("insert", f"subrole=AXSecureTextField;label={label}", chosen, check=False)
         typed.append((result.stdout.strip() or result.stderr.strip()).splitlines()[-1:] or ["?"])
     by_insert = findings.within("Continue to be enabled after the password was inserted into both fields",
-                                lambda: sheet_continue(app).get("enabled"), 15)
+                                lambda: sheet_continue(app.tree()).get("enabled"), 15)
     dots = [len(n.get("value") or "") for n in app.tree() if n["subrole"] == "AXSecureTextField"]
     # How each set reached the fields, as the app logs it (the route only, never the text): which route a SwiftUI-hosted
     # field's element takes is known only in the real app.
@@ -398,7 +394,7 @@ def guest_row(t: Row) -> None:
                    f"app's record of the sets: {routes or 'none'}")
     t.note(f"after focus and insertion ({typed[0][0]}), the fields show {dots} characters and Continue is enabled")
     registers_before = len(register_answers(server))
-    app.press(f"path={sheet_continue(app)['path']}")
+    app.press(f"path={sheet_continue(app.tree())['path']}")
     continued = time.monotonic()
 
     def shown_outcome() -> Optional[str]:

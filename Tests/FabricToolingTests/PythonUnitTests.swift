@@ -110,7 +110,7 @@ struct PythonUnitTests {
         "test_the_summary_counts_not_applicable_apart", "test_l1_is_the_row_that_declares_fault_injection",
         "test_a_button_found_by_its_title_alone_is_found",
         "test_a_control_found_by_its_description_alone_or_its_start_is_found",
-        "test_either_field_a_window_a_sheet_or_a_menu_item_is_allowed", "test_a_listed_exception_is_not_reported_and_says_why",
+        "test_either_field_a_window_a_sheet_or_a_menu_item_is_allowed",
         "test_the_drivers_raise_in_a_rows_file_is_found", "test_notify_raise_app_and_words_about_raising_are_allowed",
     ]
 

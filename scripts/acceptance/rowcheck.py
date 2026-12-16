@@ -26,8 +26,7 @@ A fifth rule: a row finds a control by the name an assistive tool reads, its tit
 empty title and carries its name as the description, an AppKit one often the other way round; on 2026-11-17 A7, B20 and
 K11 each waited for a button that was there under the other field. Found: in one `and` condition that compares a
 control role (`CONTROL_ROLES`), an equality or `startswith` on `title` alone or `description` alone. A window, a sheet
-or a menu item looked up by its title is not a control and stays allowed. The files still being repaired by their
-owners are listed in `SINGLE_FIELD_EXCEPTIONS` with the reason; take a file out when its repair lands.
+or a menu item looked up by its title is not a control and stays allowed.
 
 A sixth rule: a rows file never sets the search switch (`RUNNER_ONLY`): it never names `FABRIC_SUITE_SEARCH_ENGINE` and
 never assigns `kit.SEARCH_ENGINE`; reading `kit.SEARCH_ENGINE` (to wait for the move when the file is selected) is allowed.
@@ -73,11 +72,6 @@ PEER_HOST = "peer_host.py"
 CONTROL_ROLES = {"AXButton", "AXRadioButton", "AXCheckBox", "AXPopUpButton", "AXMenuButton", "AXLink", "AXTextField",
                  "AXTextArea", "AXSlider", "AXComboBox", "AXDisclosureTriangle", "AXIncrementor", "AXSegmentedControl"}
 NAME_FIELDS = {"title", "description"}
-# Rows files that still look a control up by one field, each with why it is allowed for now.
-SINGLE_FIELD_EXCEPTIONS = {
-    "rows_a7.py": "its Continue lookups (lines 224, 233) are repaired on branch row-a7-finds-continue (`names`); "
-                  "take this out when that lands",
-}
 # Names of the shared steps that are gone, with what a row uses instead.
 RENAMED = {"steps": {
     "shows": "steps.transcript_shows(app, room, text) for a message of the open conversation, "
@@ -141,8 +135,7 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
     found += debug_only_violations(tree, name)
     found += stored_path_violations(tree, name, source)
     found += forward_violations(tree, name)
-    if name not in SINGLE_FIELD_EXCEPTIONS:
-        found += single_field_violations(tree, name)
+    found += single_field_violations(tree, name)
     return sorted(set(found), key=lambda line: (line.split(":")[0], int(line.split(":")[1])))
 
 

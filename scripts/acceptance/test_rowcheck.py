@@ -138,7 +138,8 @@ class ControlNames(unittest.TestCase):
     """A control is found by its title or its description (`kit.named`), never by one of the two alone."""
 
     def test_a_button_found_by_its_title_alone_is_found(self) -> None:
-        self.assertEqual(len(found('x = [n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save"]\n')), 1)
+        source = 'x = [n for n in tree if n["role"] == "AXButton" and n.get("title") == "Continue"]\n'
+        self.assertEqual(len(rowcheck.violations(source, "rows_a7.py")), 1)
         self.assertEqual(len(found('x = [n for n in tree if n["role"] == "AXCheckBox" and n["title"] == "Share"]\n')), 1)
 
     def test_a_control_found_by_its_description_alone_or_its_start_is_found(self) -> None:
@@ -155,11 +156,6 @@ class ControlNames(unittest.TestCase):
         self.assertEqual(found('x = [n for n in t if n["role"] == "AXWindow" and n.get("title") == "Settings"]\n'), [])
         self.assertEqual(found('x = [n for n in t if n["role"] == "AXMenuItem" and n.get("title", "").startswith("Add")]\n'),
                          [])
-
-    def test_a_listed_exception_is_not_reported_and_says_why(self) -> None:
-        source = 'x = [n for n in tree if n["role"] == "AXButton" and n.get("title") == "Continue"]\n'
-        self.assertEqual(rowcheck.violations(source, "rows_a7.py"), [])
-        self.assertTrue(all(reason for reason in rowcheck.SINGLE_FIELD_EXCEPTIONS.values()))
 
 
 class ComingForward(unittest.TestCase):

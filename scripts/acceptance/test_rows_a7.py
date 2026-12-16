@@ -16,6 +16,7 @@ import sys
 import unittest
 from pathlib import Path
 from typing import Any, Dict, List
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -44,20 +45,10 @@ def sheet(continue_enabled: bool, other_windows: bool = True) -> List[Dict[str, 
     return nodes
 
 
-class TreeApp:
-    """An app whose window tree is `nodes`."""
-
-    def __init__(self, nodes: List[Dict[str, Any]]) -> None:
-        self.nodes = nodes
-
-    def tree(self) -> List[Dict[str, Any]]:
-        return self.nodes
-
-
 class SheetContinueTests(unittest.TestCase):
     def test_a_described_continue_is_found_with_its_state(self) -> None:
-        enabled = rows_a7.sheet_continue(TreeApp(sheet(continue_enabled=True)))
-        disabled = rows_a7.sheet_continue(TreeApp(sheet(continue_enabled=False)))
+        enabled = rows_a7.sheet_continue(sheet(continue_enabled=True))
+        disabled = rows_a7.sheet_continue(sheet(continue_enabled=False))
         self.assertEqual(enabled.get("path"), "w0/3/0/9")
         self.assertTrue(enabled.get("enabled"))
         self.assertEqual(disabled.get("path"), "w0/3/0/9")
@@ -67,17 +58,24 @@ class SheetContinueTests(unittest.TestCase):
         nodes = sheet(continue_enabled=True, other_windows=False)
         nodes[-1] = node("w0/3/0/9", "AXButton", title="Continue")
         nodes.append(node("w1/9", "AXButton", title="Continue", enabled=False))
-        found = rows_a7.sheet_continue(TreeApp(nodes))
+        found = rows_a7.sheet_continue(nodes)
         self.assertEqual(found.get("path"), "w0/3/0/9")
 
     def test_no_password_field_finds_nothing(self) -> None:
         nodes = [n for n in sheet(continue_enabled=True) if n["subrole"] != "AXSecureTextField"]
-        self.assertEqual(rows_a7.sheet_continue(TreeApp(nodes)), {})
+        self.assertEqual(rows_a7.sheet_continue(nodes), {})
 
-    def test_names_reads_title_or_description(self) -> None:
-        self.assertTrue(rows_a7.names(node("p", "AXButton", title="Continue"), "Continue"))
-        self.assertTrue(rows_a7.names(node("p", "AXButton", description="Continue"), "Continue"))
-        self.assertFalse(rows_a7.names(node("p", "AXButton", title="Cancel", description="Cancel"), "Continue"))
+    def test_token_stage_ignores_the_account_and_other_windows_buttons(self) -> None:
+        app, row = Mock(), Mock()
+        app.find.return_value = node("w0/7/1", "AXTextField", description="Registration token")
+        app.tree.return_value = sheet(continue_enabled=True) + [
+            node("w0/7/2", "AXButton", title="Continue", enabled=False),
+            node("w0/7/3", "AXButton", description="Continue"),
+        ]
+        row.wait.side_effect = lambda _, find, timeout: find()
+        rows_a7.answer_token_stage(row, app)
+        app.tree.assert_called_once_with()
+        app.press.assert_called_once_with("path=w0/7/3")
 
 
 if __name__ == "__main__":
