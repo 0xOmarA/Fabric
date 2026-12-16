@@ -1,9 +1,10 @@
 import FabricCore
-import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import Testing
+
+@testable import FabricPresentation
 
 /// The Sent tab of the Drafts & sent page: the account's own messages across its rooms, newest first, a thread reply
 /// with its root, 50 at a time, grouped by day.
@@ -43,6 +44,37 @@ struct SentMessagesTests {
         #expect(output.items.map(\.root?.rawValue) == ["$alice", nil, nil])
         #expect(output.more == .complete)
         await store.release()
+    }
+
+    /// Other senders' history must not turn a read of this account's messages into a scan of every event.
+    /// Even one extra SQLite step per unrelated message indicates a scan.
+    @Test func sentWorkDoesNotGrowWithOtherSendersHistory() async throws {
+        // Arrange
+        let store = try await Self.store()
+        try await store.sync([TestMessage("$mine", in: Self.design, from: PresentationStore.me, body: "ready", at: 1)])
+        func read() async throws -> (events: [EventId], steps: Int64) {
+            try await store.readers.read { snapshot throws(StoreFailure) in
+                let query = SentMessagesDefinition(own: PresentationStore.own)
+                let parameters = SentMessagesParameters(rows: PageRows(clamping: 50), formatter: .current)
+                let start = snapshot.statementSteps
+                let page = try query.read(parameters, in: snapshot)
+                return (page.rows.map(\.event), snapshot.statementSteps - start)
+            }.value
+        }
+
+        // Act
+        let small = try await read()
+        let others = (0..<200).map { index in
+            TestMessage("$other\(index)", in: Self.design, from: PresentationStore.alice, body: "hello", at: Int64(index + 2))
+        }
+        try await store.sync(others)
+        let large = try await read()
+        await store.release()
+
+        // Assert
+        #expect(small.events.map(\.rawValue) == ["$mine"])
+        #expect(large.events == small.events)
+        #expect(large.steps - small.steps < Int64(others.count))
     }
 
     /// 52 messages: the first read lists the newest 50 and says more follow; the next page lists all 52.

@@ -351,12 +351,12 @@ nonisolated enum SentMessagesQuery: StoreQuery {
     /// One message.
     typealias Row = SentMessageRow
 
-    /// The SQL; the room list, the references and the relation probe seek their primary keys.
+    /// Keep the room list outside the event lookup so SQLite seeks by room and sender even without statistics.
     var sql: StaticString {
         """
         SELECT er.event_id, rr.room_id, e.origin_ts, ro.event_id
         FROM room_list_entry AS rl
-        JOIN event AS e ON e.room_nid = rl.room_nid AND e.sender_nid = ?1
+        CROSS JOIN event AS e ON e.room_nid = rl.room_nid AND e.sender_nid = ?1
         JOIN room_ref AS rr ON rr.room_nid = rl.room_nid
         JOIN event_ref AS er ON er.event_nid = e.event_nid
         LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid AND et.thread = 2
