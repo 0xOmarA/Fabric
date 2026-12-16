@@ -272,7 +272,7 @@ extension MainWindowController {
         let locale = parts.locale
         let echo = parts.echoClock
         let now: @Sendable () -> Date = { TimeFormatter.date(of: echo.now()) }
-        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: now)
+        let resolver = surface.searches.valueResolver
         return SeamResultsSource(
             search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), locale: locale,
@@ -290,7 +290,7 @@ extension MainWindowController {
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
         let echo = parts.echoClock
-        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
+        let resolver = surface.searches.valueResolver
         feeds.resolveConversation = { value in
             let kind: ConversationValue = value.hasPrefix("#") ? .alias(value) : .name(value)
             guard case .conversations(let matches) = await resolver.resolve(conversation: kind), matches.count == 1 else { return nil }

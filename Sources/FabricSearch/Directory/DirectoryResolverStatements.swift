@@ -63,12 +63,4 @@ enum DirectoryResolverSQL {
         WHERE c.space_nid = ? AND c.room_nid <> c.space_nid AND r.own_membership = 1 AND coalesce(s.kind, 1) <> 2
         """
     )
-
-    /// The rooms a user is joined or invited in.
-    /// Once per person a limited caller is offered.
-    /// Binds the user.
-    /// Over `room_member_by_user`.
-    static let memberRooms: some HotQuery<UserNid, RoomNid> = SyncModule.hotQuery(
-        "SELECT room_nid FROM room_member WHERE user_nid = ? AND membership IN (1, 2)"
-    )
 }

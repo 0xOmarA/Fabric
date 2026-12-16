@@ -12,8 +12,6 @@ package struct SearchPanelFeeds {
     package var reader: any SearchTextReader = SearchTextReaderStandIn()
     /// The conversations and people.
     package var directory: (any SearchPanelDirectory)?
-    /// R12's use signals.
-    package var use: any SearchUseSignals = NoSearchUse()
     /// Recent searches.
     package var recents: (any RecentSearchKeeping)?
     /// Whether "Remember recent searches" is on (V4; on by default).
@@ -319,7 +317,7 @@ package final class SearchPanelDriver {
         let number = askNumber
         let reading = reading
         asked.append(reading.text)
-        let sources = SearchPanelAskSources(directory: feeds.directory, use: feeds.use, recents: feeds.recents)
+        let sources = SearchPanelAskSources(directory: feeds.directory, recents: feeds.recents)
         let remembers = feeds.remembersSearches()
         let rooms = reading.place == .nothing ? Array(feeds.recentRooms().prefix(SearchPanelRules.recentConversationLimit)) : []
         if reading.place == .nothing {
@@ -328,9 +326,8 @@ package final class SearchPanelDriver {
             if remembers, let cached = feeds.recents?.cachedRecents { inputs.recentSearches = cached }
             inputs.recentConversations = rooms.compactMap { feeds.conversation($0) }
         }
-        let now = feeds.now()
         tasks.spawn { [weak self] in
-            let answer = await Self.answer(for: reading, feeds: sources, remembers: remembers, rooms: rooms, now: now)
+            let answer = await Self.answer(for: reading, feeds: sources, remembers: remembers, rooms: rooms)
             guard let self, self.askNumber == number else {
                 return
             }
@@ -340,7 +337,7 @@ package final class SearchPanelDriver {
 
     /// What the feeds answer for `reading`.
     @concurrent private nonisolated static func answer(
-        for reading: SearchTextReading, feeds: SearchPanelAskSources, remembers: Bool, rooms: [RoomId], now: Date
+        for reading: SearchTextReading, feeds: SearchPanelAskSources, remembers: Bool, rooms: [RoomId]
     ) async -> SearchPanelAnswer {
         var answer = SearchPanelAnswer()
         let directory = feeds.directory
@@ -357,10 +354,10 @@ package final class SearchPanelDriver {
             switch modifier.values {
             case .people:
                 let people = typed.isEmpty ? [] : await directory?.people(matching: typed) ?? []
-                answer.valuePeople = await ordered(people, query: typed, use: feeds.use, now: now)
+                answer.valuePeople = SearchNameOrder.ordered(people, query: typed, name: \.name)
             case .conversations:
                 let found = typed.isEmpty ? [] : await directory?.conversations(matching: typed) ?? []
-                answer.valueConversations = await ordered(found, query: typed, use: feeds.use, now: now)
+                answer.valueConversations = SearchNameOrder.ordered(found, query: typed, name: \.conversation.name)
             case .dates, .fixed, .none:
                 break
             }
@@ -371,27 +368,14 @@ package final class SearchPanelDriver {
             }
             let conversations = await directory?.conversations(matching: terms) ?? []
             let people = await directory?.people(matching: terms) ?? []
-            answer.conversations = await ordered(conversations, query: terms, use: feeds.use, now: now)
-            answer.people = await ordered(people, query: terms, use: feeds.use, now: now)
+            answer.conversations = SearchNameOrder.ordered(conversations, query: terms, name: \.conversation.name)
+            answer.people = SearchNameOrder.ordered(people, query: terms, name: \.name)
         case .missing, .unreadableDate, .prefixTooShort:
             break
         }
         return answer
     }
 
-    /// `conversations` in R12's order for `query`.
-    private nonisolated static func ordered(_ conversations: [SearchPanelConversation], query: String, use: any SearchUseSignals, now: Date) async -> [SearchPanelConversation] {
-        let openings = await use.openings(of: conversations.map(\.conversation.room))
-        return SearchNameOrder.ordered(conversations, query: query, name: \.conversation.name, use: { openings[$0.conversation.room] ?? [] }, now: now)
-    }
-
-    /// `people` in R12's order for `query`.
-    private nonisolated static func ordered(_ people: [SearchPerson], query: String, use: any SearchUseSignals, now: Date) async -> [SearchPerson] {
-        let openings = await use.openings(ofPeople: people.map(\.user))
-        return SearchNameOrder.ordered(people, query: query, name: \.name, use: { openings[$0.user] ?? [] }, now: now)
-    }
-
-    /// Takes the feeds' answer for the newest text.
     private func answered(_ answer: SearchPanelAnswer) {
         answeredNumber = askNumber
         // A typed query doesn't need another trip through recent-room storage on every letter.
@@ -1056,8 +1040,6 @@ private struct SearchPanelAnswer: Sendable {
 private struct SearchPanelAskSources: Sendable {
     /// The conversations and people.
     let directory: (any SearchPanelDirectory)?
-    /// R12's use signals.
-    let use: any SearchUseSignals
     /// Recent searches.
     let recents: (any RecentSearchKeeping)?
 }

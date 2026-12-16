@@ -1,60 +1,9 @@
 package import FabricCore
 package import FabricStore
-package import Foundation
+import Foundation
 
-/// The conversations a caller may see (agent access: a connected program sees only the conversations its access
-/// names). A conversation outside them is never resolved, offered or listed as a candidate: to the caller it does
-/// not exist.
-package enum ConversationVisibility: Sendable, Equatable {
-    /// Every conversation of the account (the window).
-    case everyConversation
-    /// Only these.
-    case only(Set<RoomId>)
-
-    /// Whether `room` may be shown.
-    package func allows(_ room: RoomId) -> Bool {
-        switch self {
-        case .everyConversation: true
-        case .only(let rooms): rooms.contains(room)
-        }
-    }
-}
-
-/// `SearchValueResolver` over the account's room and people directories (spec Q10, Q11; DC 14.6), and the two lists
-/// the search window offers from them: the people after `from:`, `with:` and `mentions:` and the conversations after
-/// `in:` in the suggestions panel, and the values of the results page's From and In popovers, ordered as spec R12 says.
-///
-/// People (Q10): `me` is the account; a well-formed user ID always that user, named as this store knows them from any
-/// room, left ones included, else by local part; `@local` every person of the people directory whose user ID has that local part, on any server; a
-/// display name every person of the people directory (members of joined conversations) with that name, folded as the
-/// index folds text. One is `.person`, several `.ambiguous`, none `.notFound`.
-///
-/// Conversations (Q11): `#name:server` the conversation with that address, `#name` every conversation with an
-/// address of that local part on any server; a room ID that room when the account is in it, was invited to, knocked
-/// or left it; `@person` every direct conversation with the person the value names; a name every conversation of that
-/// name or whose address has that local part; a space's name, when it is the one match, every joined conversation of
-/// the space and its subspaces. Only conversations `visibility` allows are ever answered or offered.
-///
-/// Several answers come as candidates in R12's order: a name beginning with what was typed before one whose later word
-/// does, then by use (`SearchUseHistory`, `SearchFrecency` at `now`), then alphabetical; the query language's echo
-/// gives each unresolved clause its stable reason (`not_found`, `ambiguous`, `unreadable`).
-///
-/// A directory that cannot be read answers `.lookupFailed`, never `.notFound` (the echo for programs says
-/// `lookup_failed`): nothing is known about the value, so nothing may say it names no one. Directory damage is
-/// reported to `damage` first, as `DirectorySearch` reports it.
-///
-/// People follow the caller's visibility as `search_people` follows a grant (agent access 4.10, 15.7): by display name, by
-/// local part and in the lists only people joined or invited in a conversation the caller may see; a well-formed user
-/// ID always resolves (it was typed, so it reveals nothing), with the person's display name only when they are seen in
-/// such a conversation and their local part otherwise, so an ID known only from hidden conversations reads exactly
-/// like an unknown one; `@person` as a conversation answers only the direct conversations the caller may see.
-///
-/// ```swift
-/// let resolver = DirectoryValueResolver(readers: readers, account: me, damage: sink, use: NoSearchUse(),
-///     visibility: .everyConversation, now: { clock.now })
-/// let resolved = await query.resolved(by: resolver)
-/// let offered = try await resolver.people(beginning: "av", limit: 8)
-/// ```
+/// The signed-in user's full directory, used by the window for names, filters and suggestions.
+/// External tools do their own grant-scoped reads and never get this resolver.
 package struct DirectoryValueResolver: SearchValueResolver {
     /// The most directory rows one resolution or list reads before ranking.
     static let candidateLimit = 200
@@ -67,24 +16,11 @@ package struct DirectoryValueResolver: SearchValueResolver {
     private let account: UserId
     /// Where directory damage is reported.
     private let damage: any SearchDamageSink
-    /// How much each item is used.
-    private let use: any SearchUseHistory
-    /// The conversations the caller may see.
-    private let visibility: ConversationVisibility
-    /// The time use is weighed at.
-    private let now: @Sendable () -> Date
 
-    /// A resolver for `account` over `readers`.
-    package init(
-        readers: ReaderPool, account: UserId, damage: any SearchDamageSink, use: any SearchUseHistory, visibility: ConversationVisibility,
-        now: @escaping @Sendable () -> Date
-    ) {
+    package init(readers: ReaderPool, account: UserId, damage: any SearchDamageSink) {
         self.readers = readers
         self.account = account
         self.damage = damage
-        self.use = use
-        self.visibility = visibility
-        self.now = now
     }
 
     // MARK: Resolving
@@ -101,7 +37,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
         switch found.count {
         case 0: return .notFound
         case 1: return .person(found[0].resolved)
-        default: return .ambiguous(await ranked(found, typed: "").map(\.resolved))
+        default: return .ambiguous(ranked(found, typed: "").map(\.resolved))
         }
     }
 
@@ -111,7 +47,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
             switch value {
             case .direct(let person):
                 let people = try await personCandidates(of: person)
-                let rooms = await ranked(try await directConversations(with: people.map(\.user)).filter { visibility.allows($0.room) }, typed: "")
+                let rooms = ranked(try await directConversations(with: people.map(\.user)), typed: "")
                 guard !rooms.isEmpty else {
                     return .notFound
                 }
@@ -125,13 +61,9 @@ package struct DirectoryValueResolver: SearchValueResolver {
         }
     }
 
-    // MARK: Lists (R12)
+    // MARK: Suggestions
 
-    /// The people the panel offers after a person modifier, and the From popover, for `text` typed after it: every
-    /// person whose display name or user ID's local part has a word beginning with each typed word (DC 14.6), in R12's
-    /// order, then those a word of whose names begins with a typed word but for one typing mistake from its fourth
-    /// letter on (spec T7, `TypoQuery`), in R12's order too, at most `limit`. With nothing typed: the most used people,
-    /// then the rest alphabetically.
+    /// Rank exact matches ahead of typo corrections. Empty popovers are alphabetical.
     package func people(beginning text: String, limit: Int) async throws(StoreFailure) -> [ResolvedPerson] {
         guard limit > 0 else {
             return []
@@ -145,25 +77,18 @@ package struct DirectoryValueResolver: SearchValueResolver {
             case .word: try snapshot.query(PeopleQuery.word, Parameters(match.peopleExpression, Int64(Self.candidateLimit)))
             }
         }
-        let visible = try await visiblePeople(rows.compactMap(PersonCandidate.init))
-        let exact = await ranked(visible, typed: text)
+        let exact = ranked(rows.compactMap(PersonCandidate.init), typed: text)
         guard exact.count < limit, let typo = TypoQuery(text) else {
-            return Array(exact.prefix(limit).map(\.resolved))
+            return exact.prefix(limit).map(\.resolved)
         }
         let listed = Set(exact.map(\.user))
         let typoRows = try await reading { snapshot throws(StoreFailure) in
             try snapshot.query(PeopleQuery.word, Parameters(typo.match.peopleExpression, Int64(Self.candidateLimit)))
         }
         let corrected = typoRows.compactMap(PersonCandidate.init).filter { !listed.contains($0.user) && typo.matches($0.names + [$0.localPart]) }
-        let shown = await ranked(try await visiblePeople(corrected), typed: text)
-        return Array((exact + shown).prefix(limit).map(\.resolved))
+        return (exact + ranked(corrected, typed: text)).prefix(limit).map(\.resolved)
     }
 
-    /// The conversations the panel offers after `in:`, and the In popover, for `text` typed after it: every
-    /// conversation the caller may see whose shown name has a word beginning with each typed word (DC 14.6), spaces
-    /// included, in R12's order, then those whose names begin so but for one typing mistake from the fourth letter on
-    /// (spec T7, `TypoQuery`), at most `limit`. With nothing typed: the most used conversations, then the rest
-    /// alphabetically.
     package func conversations(beginning text: String, limit: Int) async throws(StoreFailure) -> [ResolvedConversation] {
         guard limit > 0 else {
             return []
@@ -180,9 +105,9 @@ package struct DirectoryValueResolver: SearchValueResolver {
                 }
             return try Self.candidates(read.filter { match.names($0.shownName(account: account)) }, account: account, in: snapshot)
         }
-        let exact = await ranked(rows.filter { visibility.allows($0.room) }, typed: text)
+        let exact = ranked(rows, typed: text)
         guard exact.count < limit, let typo = TypoQuery(text) else {
-            return Array(exact.prefix(limit).map(\.resolved))
+            return exact.prefix(limit).map(\.resolved)
         }
         let listed = Set(exact.map(\.room))
         let typoRows = try await reading { snapshot throws(StoreFailure) -> [ConversationCandidate] in
@@ -190,8 +115,8 @@ package struct DirectoryValueResolver: SearchValueResolver {
             let named = read.filter { typo.matches($0.shownName(account: account).split(separator: "\n").map(String.init)) }
             return try Self.candidates(named, account: account, in: snapshot)
         }
-        let corrected = typoRows.filter { !listed.contains($0.room) && visibility.allows($0.room) }
-        return Array((exact + (await ranked(corrected, typed: text))).prefix(limit).map(\.resolved))
+        let corrected = typoRows.filter { !listed.contains($0.room) }
+        return (exact + ranked(corrected, typed: text)).prefix(limit).map(\.resolved)
     }
 
     // MARK: People
@@ -205,21 +130,18 @@ package struct DirectoryValueResolver: SearchValueResolver {
             guard let user = try? UserId(text) else {
                 return []
             }
-            guard let person = try await known(user), try await !visiblePeople([person]).isEmpty else {
-                return [PersonCandidate(user: user, names: [])]
-            }
-            return [person]
+            return [try await known(user) ?? PersonCandidate(user: user, names: [])]
         case .localpart(let local):
             let wanted = local.lowercased()
             let rows = try await peopleRows("{user_id} : ^" + DirectoryMatch.literal(SearchNormalizer.normalize(local)))
-            return try await visiblePeople(rows.compactMap(PersonCandidate.init).filter { $0.localPart.lowercased() == wanted })
+            return rows.compactMap(PersonCandidate.init).filter { $0.localPart.lowercased() == wanted }
         case .name(let name):
             let wanted = SearchNormalizer.normalize(name)
             guard !wanted.isEmpty else {
                 return []
             }
             let rows = try await peopleRows("{display_name} : " + DirectoryMatch.literal(wanted))
-            return try await visiblePeople(rows.compactMap(PersonCandidate.init).filter { $0.names.contains { SearchNormalizer.normalize($0) == wanted } })
+            return rows.compactMap(PersonCandidate.init).filter { $0.names.contains { SearchNormalizer.normalize($0) == wanted } }
         }
     }
 
@@ -246,59 +168,16 @@ package struct DirectoryValueResolver: SearchValueResolver {
         }
     }
 
-    /// The empty From popover: the most used people this store knows, then the people directory alphabetically.
     private func popoverPeople(limit: Int) async throws(StoreFailure) -> [ResolvedPerson] {
-        var listed: [ResolvedPerson] = []
-        var seen = Set<UserId>()
-        for user in await use.mostUsedPeople(limit: limit, now: now()) where listed.count < limit {
-            if let person = try await known(user), try await !visiblePeople([person]).isEmpty, seen.insert(user).inserted {
-                listed.append(person.resolved)
-            }
-        }
-        let wanted: Int64 =
-            switch visibility {
-            case .everyConversation: Int64(limit + seen.count)
-            case .only: Int64(Self.popoverScanLimit)
-            }
         let rows = try await reading { snapshot throws(StoreFailure) in
-            try snapshot.query(DirectoryResolverSQL.alphabeticalPeople, wanted)
+            try snapshot.query(DirectoryResolverSQL.alphabeticalPeople, Int64(limit))
         }
-        for person in try await visiblePeople(rows.compactMap(PersonCandidate.init)) where listed.count < limit && seen.insert(person.user).inserted {
-            listed.append(person.resolved)
-        }
-        return listed
-    }
-
-    /// Those of `people` the caller may know of: everyone for `.everyConversation`; for a limited visibility only
-    /// those joined or invited in a conversation it may see (agent access 4.10: who shares a conversation with the
-    /// user is derived from the conversations, so a person seen only in hidden ones is not offered, by name, by local
-    /// part or in a list), in the order given.
-    private func visiblePeople(_ people: [PersonCandidate]) async throws(StoreFailure) -> [PersonCandidate] {
-        guard case .only(let rooms) = visibility, !people.isEmpty else {
-            return people
-        }
-        let users = people.map(\.user)
-        let shown = try await reading { snapshot throws(StoreFailure) -> Set<UserId> in
-            var shown = Set<UserId>()
-            for user in users {
-                guard case .interned(let nid) = try snapshot.lookup(user) else {
-                    continue
-                }
-                for room in try snapshot.query(DirectoryResolverSQL.memberRooms, nid) {
-                    if case .interned(let id) = try snapshot.identifier(of: room), rooms.contains(id) {
-                        shown.insert(user)
-                        break
-                    }
-                }
-            }
-            return shown
-        }
-        return people.filter { shown.contains($0.user) }
+        var seen = Set<UserId>()
+        return rows.compactMap(PersonCandidate.init).filter { seen.insert($0.user).inserted }.map(\.resolved)
     }
 
     // MARK: Conversations
 
-    /// The conversations `value` (an address, a room ID or a name) may name, unranked, visibility not applied.
     private func conversationCandidates(of value: ConversationValue) async throws(StoreFailure) -> [ConversationCandidate] {
         let account = self.account
         switch value {
@@ -364,16 +243,15 @@ package struct DirectoryValueResolver: SearchValueResolver {
         }
     }
 
-    /// The answer for `found`: the visible ones only; several are ambiguous; one space is its visible conversations.
+    /// Several names are ambiguous. A single space resolves to its member conversations.
     private func answer(_ found: [ConversationCandidate]) async throws(StoreFailure) -> ConversationResolution {
-        let visible = found.filter { visibility.allows($0.room) }
-        guard !visible.isEmpty else {
+        guard !found.isEmpty else {
             return .notFound
         }
-        guard visible.count == 1 else {
-            return .ambiguous(await ranked(visible, typed: "").map(\.resolved))
+        guard found.count == 1 else {
+            return .ambiguous(ranked(found, typed: "").map(\.resolved))
         }
-        let only = visible[0]
+        let only = found[0]
         let account = self.account
         let children = try await reading { snapshot throws(StoreFailure) -> [ConversationCandidate]? in
             guard try snapshot.query(DirectoryResolverSQL.roomKind, only.nid).first == RoomKind.space.rawValue else {
@@ -390,31 +268,19 @@ package struct DirectoryValueResolver: SearchValueResolver {
         guard let children else {
             return .conversations([only.resolved])
         }
-        let shown = await ranked(children.filter { visibility.allows($0.room) }, typed: "")
+        let shown = ranked(children, typed: "")
         return shown.isEmpty ? .notFound : .conversations(shown.map(\.resolved))
     }
 
-    /// The empty In popover: the most used visible conversations, then every other alphabetically.
     private func popoverConversations(limit: Int) async throws(StoreFailure) -> [ResolvedConversation] {
         let account = self.account
         let all = try await reading { snapshot throws(StoreFailure) in
             try Self.candidates(try snapshot.query(DirectoryResolverSQL.allRooms, Int64(Self.popoverScanLimit)), account: account, in: snapshot)
-        }.filter { visibility.allows($0.room) }
-        let byRoom = Dictionary(all.map { ($0.room, $0) }, uniquingKeysWith: { first, _ in first })
-        var listed: [ResolvedConversation] = []
-        var seen = Set<RoomId>()
-        for room in await use.mostUsedConversations(limit: limit, now: now()) where listed.count < limit {
-            if let candidate = byRoom[room], seen.insert(room).inserted {
-                listed.append(candidate.resolved)
-            }
         }
-        for candidate in all.sorted(by: ConversationCandidate.alphabetical) where listed.count < limit && seen.insert(candidate.room).inserted {
-            listed.append(candidate.resolved)
-        }
-        return listed
+        // The directory is keyed by room number. Each room occurs once.
+        return all.sorted(by: ConversationCandidate.alphabetical).prefix(limit).map(\.resolved)
     }
 
-    /// The candidates of directory `rows`, their rooms read back from their numbers.
     private static func candidates(
         _ rows: [RoomDirectoryRowRead], account: UserId, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> [ConversationCandidate] {
@@ -459,27 +325,21 @@ package struct DirectoryValueResolver: SearchValueResolver {
         return members.joined(separator: ", ")
     }
 
-    // MARK: Order (R12)
+    // MARK: Order
 
-    /// `people` in R12's order for `typed`.
-    private func ranked(_ people: [PersonCandidate], typed: String) async -> [PersonCandidate] {
-        let openings = await use.openings(ofPeople: people.map(\.user))
-        let at = now()
+    private func ranked(_ people: [PersonCandidate], typed: String) -> [PersonCandidate] {
         let prefix = SearchNormalizer.normalize(typed)
         return people.map { person in
-            (person, R12Key(begins: person.names.isEmpty ? person.localPart : person.names[0], also: [person.localPart] + person.names, typed: prefix,
-                use: SearchFrecency.score(of: openings[person.user] ?? [], now: at), name: person.shown, id: person.user.rawValue))
+            (person, DirectoryOrder(begins: person.names.isEmpty ? person.localPart : person.names[0], also: [person.localPart] + person.names, typed: prefix,
+                name: person.shown, id: person.user.rawValue))
         }.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
-    /// `conversations` in R12's order for `typed`.
-    private func ranked(_ conversations: [ConversationCandidate], typed: String) async -> [ConversationCandidate] {
-        let openings = await use.openings(ofConversations: conversations.map(\.room))
-        let at = now()
+    private func ranked(_ conversations: [ConversationCandidate], typed: String) -> [ConversationCandidate] {
         let prefix = SearchNormalizer.normalize(typed)
         return conversations.map { room in
-            (room, R12Key(begins: room.title, also: room.names.split(separator: "\n").map(String.init), typed: prefix,
-                use: SearchFrecency.score(of: openings[room.room] ?? [], now: at), name: room.title, id: room.room.rawValue))
+            (room, DirectoryOrder(begins: room.title, also: room.names.split(separator: "\n").map(String.init), typed: prefix,
+                name: room.title, id: room.room.rawValue))
         }.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
@@ -500,29 +360,25 @@ package struct DirectoryValueResolver: SearchValueResolver {
     }
 }
 
-/// R12's order of one item: a name that begins with what was typed first, then by use, then alphabetical.
-struct R12Key: Comparable {
+/// Directory entries with a matching prefix come first. The ID breaks ties between equal names.
+private struct DirectoryOrder: Comparable {
     /// 0 when a name begins with what was typed (or nothing was typed), 1 when only a later word does.
     let tier: Int
-    /// The frecency score, higher first.
-    let use: Int
     /// The folded name, alphabetical.
     let name: String
     /// The ID, so the order is total.
     let id: String
 
     /// The key of an item whose shown name is `begins` and whose other names are `also`, for the folded `typed`.
-    init(begins: String, also: [String], typed: String, use: Int, name: String, id: String) {
+    init(begins: String, also: [String], typed: String, name: String, id: String) {
         let names = [begins] + also
         tier = typed.isEmpty || names.contains { SearchNormalizer.normalize($0).hasPrefix(typed) } ? 0 : 1
-        self.use = use
         self.name = SearchNormalizer.normalize(name)
         self.id = id
     }
 
-    /// Tier, then more use, then name, then ID.
-    static func < (lhs: R12Key, rhs: R12Key) -> Bool {
-        (lhs.tier, -lhs.use, lhs.name, lhs.id) < (rhs.tier, -rhs.use, rhs.name, rhs.id)
+    static func < (lhs: DirectoryOrder, rhs: DirectoryOrder) -> Bool {
+        (lhs.tier, lhs.name, lhs.id) < (rhs.tier, rhs.name, rhs.id)
     }
 }
 

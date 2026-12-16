@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricSearch
-package import Foundation
+import Foundation
 internal import Synchronization
 
 // Where the new suggestions panel's data comes from, each behind one small protocol so the parts being built elsewhere
@@ -162,51 +162,17 @@ nonisolated package protocol SearchPanelDirectory: Sendable {
     func conversations(of rooms: [RoomId]) async -> [SearchConversation]
 }
 
-/// The use signals R12 orders by: the times each conversation and person was last opened, newest first, up to ten each.
-/// The store keeps no such facts yet; `NoSearchUse` answers none until the store step that adds them.
-nonisolated package protocol SearchUseSignals: Sendable {
-    /// The last openings of `rooms`.
-    func openings(of rooms: [RoomId]) async -> [RoomId: [Date]]
-    /// The last openings of the direct conversations with `people`.
-    func openings(ofPeople people: [UserId]) async -> [UserId: [Date]]
-}
-
-/// No use known: R12 then orders by the name's beginning and alphabetically.
-nonisolated package struct NoSearchUse: SearchUseSignals {
-    /// No use.
-    package init() {}
-
-    /// None.
-    package func openings(of rooms: [RoomId]) async -> [RoomId: [Date]] {
-        [:]
-    }
-
-    /// None.
-    package func openings(ofPeople people: [UserId]) async -> [UserId: [Date]] {
-        [:]
-    }
-}
-
-/// R12's order of conversations and people: a name that begins with the query before one where a later word begins with
-/// it, before the rest the directory matched (by topic, address or members); then by use, with Slack's frecency (the
-/// last ten openings, weighted 100, 80, 60, 40, 20, 10 and 0 for 4 hours, a day, 3 days, a week, a month, 90 days and
-/// older); then alphabetically.
+/// Whole-name prefixes precede later matching words, with localized sorting within each group.
 nonisolated package enum SearchNameOrder {
-    /// The most openings counted per item.
-    package static let openingsCounted = 10
-
-    /// `items` in R12's order for `query`, named by `name`, used at `use`'s times, as of `now`.
-    package static func ordered<Item>(_ items: [Item], query: String, name: (Item) -> String, use: (Item) -> [Date], now: Date) -> [Item] {
+    package static func ordered<Item>(_ items: [Item], query: String, name: (Item) -> String) -> [Item] {
         let typed = SearchPanelRules.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
         let keyed = items.enumerated().map { offset, item in
-            (item: item, offset: offset, tier: tier(of: name(item), query: typed), score: frecency(use(item), now: now), name: name(item))
+            let title = name(item)
+            return (item: item, offset: offset, tier: tier(of: title, query: typed), name: title)
         }
         return keyed.sorted { left, right in
             if left.tier != right.tier {
                 return left.tier < right.tier
-            }
-            if left.score != right.score {
-                return left.score > right.score
             }
             let byName = left.name.localizedStandardCompare(right.name)
             if byName != .orderedSame {
@@ -228,26 +194,6 @@ nonisolated package enum SearchNameOrder {
         }
         let words = folded.split { !$0.isLetter && !$0.isNumber }
         return words.dropFirst().contains { $0.hasPrefix(typed) } ? 1 : 2
-    }
-
-    /// Slack's frecency of `openings` as of `now`.
-    package static func frecency(_ openings: [Date], now: Date) -> Int {
-        openings.sorted(by: >).prefix(openingsCounted).reduce(0) { total, opened in
-            let age = now.timeIntervalSince(opened)
-            let hour: TimeInterval = 3600
-            let day = 24 * hour
-            let weight =
-                switch age {
-                case ..<(4 * hour): 100
-                case ..<day: 80
-                case ..<(3 * day): 60
-                case ..<(7 * day): 40
-                case ..<(30 * day): 20
-                case ..<(90 * day): 10
-                default: 0
-                }
-            return total + weight
-        }
     }
 }
 

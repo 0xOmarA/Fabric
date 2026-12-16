@@ -2,23 +2,10 @@ package import FabricAPI
 package import FabricCore
 package import FabricSearch
 package import FabricStore
-package import Foundation
 
-/// The local and server searches of one account as the window uses them (DC 14.6; SEARCH-06): the room and people
-/// directories, and people search merging the local people with the server's user directory
-/// (`POST /user_directory/search`) and a typed user ID's profile, all reporting FTS5 damage to one sink. Message search
-/// is not here: it comes from the process's engines (`RuntimeEnvironment.search`), the seam behind which today's engine
-/// and the search file both stand (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
-///
-/// Built here, once per account, so the quick switcher, the search pane, the invite form and a profile view cannot
-/// drift apart: each of them used to compose its own search, and the people search and the room directory reported
-/// damage to a sink that only logged it, so a damaged directory leaf that only queries see was never rebuilt
-/// (CR-W6-3). The production sink is `AccountSearchDamage`, which writes the rebuild request through the account's
-/// owner.
-///
-/// ```swift
-/// let people = try await searches.people.people(matching: UserText("ann"))
-/// ```
+/// One directory per account supplies the quick switcher, search panel, invites and profiles.
+/// Local queries share the damage sink so even a failure first seen by a read triggers a rebuild.
+/// People search adds matches from the server and profile lookups for typed IDs.
 package struct AccountSearches: Sendable {
     /// The account's reader pool, which every local query reads.
     private let readers: ReaderPool
@@ -43,14 +30,9 @@ package struct AccountSearches: Sendable {
         DirectorySearch(readers: readers, damage: damage, account: user)
     }
 
-    /// The resolver of the query language's people and conversations over the directories, and the window's lists
-    /// after `from:`, `with:`, `mentions:` and `in:` (DC 14.6): for the window every conversation, for a connected
-    /// program only those `visibility` names; use weighed at `now` from `use` (`NoSearchUse` until the search store
-    /// keeps openings).
-    package func valueResolver(
-        use: any SearchUseHistory, visibility: ConversationVisibility, now: @escaping @Sendable () -> Date
-    ) -> DirectoryValueResolver {
-        DirectoryValueResolver(readers: readers, account: user, damage: damage, use: use, visibility: visibility, now: now)
+    /// Resolve names in the signed-in user's own directory.
+    package var valueResolver: DirectoryValueResolver {
+        DirectoryValueResolver(readers: readers, account: user, damage: damage)
     }
 
     /// People search: the local people first, then the server's user directory, and a typed user ID through its

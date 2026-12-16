@@ -190,8 +190,7 @@ extension MainWindowController {
 
     /// The account's known people whose names begin with the words, as People lists them; nil when unreadable.
     private func knownPeople(of session: AccountSession) -> (String) async -> [SearchPerson]? {
-        let echo = parts.echoClock
-        let resolver = session.surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
+        let resolver = session.surface.searches.valueResolver
         let readers = session.surface.readers
         return { text in
             do throws(StoreFailure) {

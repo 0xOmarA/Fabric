@@ -195,17 +195,10 @@ struct SearchPanelRulesTests {
         #expect(written == .write(SearchFieldEdit(text: "budget from:", caret: 12)))
     }
 
-    /// R12: a name beginning with the query before one whose later word begins with it, before the rest; then by use
-    /// (Slack's frecency); then alphabetically. Fails if use outranks the name's beginning, or ties are not alphabetical.
-    @Test func namesOrderByBeginningThenUseThenAlphabet() {
+    @Test func namesOrderByBeginningThenAlphabet() {
         let names = ["Zed design", "design review", "design ops", "Other", "designers"]
-        let recent = Self.now.addingTimeInterval(-3600)
-
-        let ordered = SearchNameOrder.ordered(names, query: "des", name: { $0 }, use: { $0 == "designers" || $0 == "Zed design" ? [recent, recent] : [] }, now: Self.now)
-
-        #expect(ordered == ["designers", "design ops", "design review", "Zed design", "Other"])
-        #expect(SearchNameOrder.frecency([recent], now: Self.now) == 100)
-        #expect(SearchNameOrder.frecency([Self.now.addingTimeInterval(-100 * 86400)], now: Self.now) == 0)
+        let ordered = SearchNameOrder.ordered(names, query: "des", name: { $0 })
+        #expect(ordered == ["design ops", "design review", "designers", "Zed design", "Other"])
     }
 
     /// O6, V4: recent searches keep ten, newest first, a search run again moves up, one can be removed and Clear removes
