@@ -534,7 +534,7 @@ package final class HealthPlateButton: StatusPlateButton, PointerHoverable {
     }
 
     /// Resolves the surface's hover role before the kit applies the requested face.
-    package static func hoverInk(on palette: HealthLinePalette, in appearance: DesignAppearance) -> NSColor {
+    nonisolated package static func hoverInk(on palette: HealthLinePalette, in appearance: DesignAppearance) -> NSColor {
         switch palette {
         case .listPane: FabricColor.resolved(.listHover, in: appearance).color
         case .mentions, .popover: FabricColor.resolved(.rowHover, in: appearance).color

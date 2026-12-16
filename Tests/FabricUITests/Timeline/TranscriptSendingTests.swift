@@ -569,13 +569,13 @@ final class MovingEchoClock: EchoClock {
     }
 
     /// The instant it reads; the test sets it to move the clock.
-    var instant: ServerInstant {
+    nonisolated var instant: ServerInstant {
         get { reading.withLock { $0 } }
         set { reading.withLock { $0 = newValue } }
     }
 
     /// The instant.
-    func now() -> ServerInstant {
+    nonisolated func now() -> ServerInstant {
         instant
     }
 

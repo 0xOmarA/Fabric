@@ -370,7 +370,7 @@ final class SteppedEchoClock: EchoClock {
     }
 
     /// The instant.
-    func now() -> ServerInstant {
+    nonisolated func now() -> ServerInstant {
         state.withLock { $0.now }
     }
 
@@ -439,7 +439,7 @@ final class SettableEchoClock: EchoClock {
     }
 
     /// The wall time.
-    func now() -> ServerInstant {
+    nonisolated func now() -> ServerInstant {
         state.withLock { $0.wall }
     }
 

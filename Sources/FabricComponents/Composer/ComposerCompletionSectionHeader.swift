@@ -4,7 +4,7 @@ public import AppKit
 /// 24 pt tall, its words at the rows' 16 pt inset so they line up with the titles below. VoiceOver reads it as text.
 open class ComposerCompletionSectionHeader: FlippedProgrammaticView {
     /// The heading's height.
-    package static let height: CGFloat = 24
+    nonisolated package static let height: CGFloat = 24
     /// The heading's type size.
     package static let fontSize: CGFloat = 12
     /// The words.

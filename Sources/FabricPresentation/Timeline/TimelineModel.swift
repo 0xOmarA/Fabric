@@ -2448,8 +2448,8 @@ package struct TimelineContext {
 /// Where a timeline reads the time it stamps a new echo with (DESIGN C40): the instant stands in for the echo's
 /// `origin_server_ts`, so the echo runs with the rows above it, and gets its day's divider, as its placed event will.
 package protocol EchoClock: Sendable {
-    /// The current time.
-    func now() -> ServerInstant
+    /// Search resolves relative dates on its reader using the same clock as the timeline.
+    nonisolated func now() -> ServerInstant
     /// Returns once the clock reads `instant` or later, which wakes an echo's pending look 2 s after it was first shown
     /// (DESIGN 3.12.2); throws when the task is cancelled, or at once from a clock that never reaches it.
     func sleep(until instant: ServerInstant) async throws

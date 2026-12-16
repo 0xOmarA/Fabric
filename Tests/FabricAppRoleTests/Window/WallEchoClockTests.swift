@@ -159,7 +159,7 @@ private final class SettableWall: EchoClock {
     }
 
     /// The instant.
-    func now() -> ServerInstant {
+    nonisolated func now() -> ServerInstant {
         instant.withLock { $0 }
     }
 

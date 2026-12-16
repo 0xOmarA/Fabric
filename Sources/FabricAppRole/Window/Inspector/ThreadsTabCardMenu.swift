@@ -89,7 +89,7 @@ extension ThreadListViewController {
 
     /// What a card offers (its menu's items, its ⋯ button's menu, its top's VoiceOver actions): View thread, which opens
     /// it in the thread card, and Copy Link, the root's permalink. Neither sends anything.
-    func cardEntries(of root: EventId) -> [(String, () -> Void)] {
+    func cardEntries(of root: EventId) -> [(String, @MainActor () -> Void)] {
         [
             (L10n.actionsViewThread(), { [weak self] in self?.openThread(root) }),
             (L10n.actionCopyLink(), { [weak self] in self?.copyLink(root) }),

@@ -105,7 +105,7 @@ struct FixedEchoClock: EchoClock {
     }
 
     /// The instant.
-    func now() -> ServerInstant {
+    nonisolated func now() -> ServerInstant {
         instant
     }
 

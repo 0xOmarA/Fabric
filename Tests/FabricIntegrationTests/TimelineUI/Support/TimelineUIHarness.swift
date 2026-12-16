@@ -426,7 +426,7 @@ final class HandEchoClock: EchoClock, Sendable {
     init() {}
 
     /// The reading.
-    func now() -> ServerInstant {
+    nonisolated func now() -> ServerInstant {
         state.withLock { $0.now }
     }
 

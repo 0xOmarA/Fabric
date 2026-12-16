@@ -255,7 +255,7 @@ struct ListsFixedClock: EchoClock {
     let instant: ServerInstant
 
     /// The instant.
-    func now() -> ServerInstant {
+    nonisolated func now() -> ServerInstant {
         instant
     }
 

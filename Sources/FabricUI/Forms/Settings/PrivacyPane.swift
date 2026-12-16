@@ -1190,7 +1190,7 @@ package struct EncryptionGroupRow: View {
     /// The status line and its available controls.
     private let content: EncryptionRow
     /// Turns key backup on or off through the pane's model.
-    private let toggle: (Bool) -> Void
+    private let toggle: @MainActor (Bool) -> Void
     /// The account can explain when a control is disabled.
     private let availability: (AccountAction) -> ActionAvailability
     /// Routes a button or link.
@@ -1198,7 +1198,7 @@ package struct EncryptionGroupRow: View {
 
     /// Displays the supplied facts and actions in the measured group.
     package init(
-        _ title: String, content: EncryptionRow, toggle: @escaping (Bool) -> Void,
+        _ title: String, content: EncryptionRow, toggle: @escaping @MainActor (Bool) -> Void,
         availability: @escaping (AccountAction) -> ActionAvailability, run: @escaping (EncryptionControl) -> Void
     ) {
         self.title = title

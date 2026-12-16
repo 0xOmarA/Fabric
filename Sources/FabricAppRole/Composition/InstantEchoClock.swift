@@ -27,7 +27,7 @@ package struct InstantEchoClock: EchoClock {
     }
 
     /// The wall time now.
-    package func now() -> ServerInstant {
+    nonisolated package func now() -> ServerInstant {
         wallStart.advanced(by: start.duration(to: clock.now()))
     }
 
@@ -62,7 +62,7 @@ package struct WallEchoClock: EchoClock {
     }
 
     /// The wall time now.
-    package func now() -> ServerInstant {
+    nonisolated package func now() -> ServerInstant {
         wall.now()
     }
 

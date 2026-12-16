@@ -248,6 +248,7 @@ extension PersonPictureState {
         if let artwork = artwork(side: size.side, radius: size.radius) as? NSImage {
             return artwork
         }
+        let pixels = self.pixels
         guard pixels != nil || unknownFill != nil else { return NSImage(size: bounds) }
         return NSImage(size: bounds, flipped: false) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else {

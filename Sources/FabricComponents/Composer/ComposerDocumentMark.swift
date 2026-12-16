@@ -1,4 +1,5 @@
 package import AppKit
+internal import Synchronization
 
 /// Paints the quote, code and list decorations behind the native text editor (DESIGN 3.11.8).
 package enum ComposerDocumentMark {
@@ -71,15 +72,15 @@ nonisolated package enum ComposerMentionGlyph {
 
     /// Supplies the image and its baseline without changing attachment identity or coding.
     package static func render(_ label: String, font: NSFont, ink: NSColor, fill: NSColor) -> (image: NSImage, bounds: CGRect) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
-        let text = label as NSString
-        let size = NSSize(width: ceil(text.size(withAttributes: attributes).width + 2 * horizontalInset),
+        // AppKit can ask the image to draw off the main thread.
+        let text = Mutex(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: ink]))
+        let size = NSSize(width: ceil(text.withLock { $0.size().width } + 2 * horizontalInset),
                           height: ceil(font.ascender - font.descender + 2 * verticalInset))
         let image = NSImage(size: size, flipped: false) { @Sendable rect in
             fill.setFill()
             let radius = rect.height / 2
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-            text.draw(at: NSPoint(x: horizontalInset, y: verticalInset), withAttributes: attributes)
+            text.withLock { $0.draw(at: NSPoint(x: horizontalInset, y: verticalInset)) }
             return true
         }
         return (image, NSRect(x: 0, y: font.descender - verticalInset, width: size.width, height: size.height))
@@ -118,9 +119,9 @@ nonisolated package enum ComposerLinkChipGlyph {
     ) -> (image: NSImage, bounds: CGRect) {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: style]
+        let text = Mutex(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: style]))
         let room = max(widest - 2 * horizontalInset - iconSide - iconGap, 0)
-        let textWidth = min(ceil((label as NSString).size(withAttributes: attributes).width), floor(room))
+        let textWidth = min(ceil(text.withLock { $0.size().width }), floor(room))
         let height = ceil(font.ascender - font.descender + 2 * verticalInset)
         let size = NSSize(width: ceil(2 * horizontalInset + iconSide + iconGap + textWidth), height: height)
         let descender = font.descender
@@ -137,7 +138,7 @@ nonisolated package enum ComposerLinkChipGlyph {
             }
             tinted.draw(in: CGRect(x: horizontalInset, y: baseline - iconDrop, width: iconSide, height: iconSide))
             let textRect = CGRect(x: horizontalInset + iconSide + iconGap, y: verticalInset, width: textWidth, height: lineHeight)
-            (label as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+            text.withLock { $0.draw(with: textRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]) }
             return true
         }
         return (image, NSRect(x: 0, y: font.descender - verticalInset, width: size.width, height: size.height))
