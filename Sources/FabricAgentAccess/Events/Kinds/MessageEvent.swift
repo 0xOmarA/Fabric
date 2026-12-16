@@ -20,8 +20,6 @@ package enum MessageEvent: AccessEventKind {
     package static let name: EventKindName = "message"
     /// The `kinds` documentation line.
     package static let summary: StaticString = "A new message in a conversation, with the start of its text."
-    /// It refines nothing.
-    package static let refines: EventKindName? = nil
     /// Messages, stickers, polls and encrypted events, placed or settled.
     package static let arrivals = ArrivalFilter.roomEvent(ArrivedMessage.types)
     /// A new message reorders the conversation list.

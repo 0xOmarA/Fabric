@@ -29,8 +29,6 @@ package enum MembershipChangedEvent: AccessEventKind {
     package static let name: EventKindName = "membership_changed"
     /// The `kinds` documentation line.
     package static let summary: StaticString = "Someone joined, left, was invited, removed or banned."
-    /// It refines nothing.
-    package static let refines: EventKindName? = nil
     /// Member events whose membership changed, the user's own among them (an invitation of the user is `invite`'s).
     package static let arrivals = ArrivalFilter(sources: [.roomEvent, .settle, .ownMembership], types: ["m.room.member"], discriminator: .memberChange([.membership]))
     /// Others' membership leaves the conversation list as it is; the user's own leave reaches it through the conversation
@@ -55,11 +53,6 @@ package enum MembershipChangedEvent: AccessEventKind {
     /// A membership change changes its conversation.
     package static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
         ConversationResource.touched(by: arrival, account: account)
-    }
-
-    /// Never pushed on a channel in this version.
-    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
     }
 }
 

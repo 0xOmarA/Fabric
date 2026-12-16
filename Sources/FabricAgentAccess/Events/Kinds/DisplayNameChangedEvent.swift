@@ -29,8 +29,6 @@ package enum DisplayNameChangedEvent: AccessEventKind {
     package static let name: EventKindName = "display_name_changed"
     /// The `kinds` documentation line.
     package static let summary: StaticString = "Someone changed their display name."
-    /// It refines nothing.
-    package static let refines: EventKindName? = nil
     /// Member events whose display name changed, the user's own among them (their own profile change, 8.3), which the
     /// journal records as own membership rows.
     package static let arrivals = ArrivalFilter(
@@ -60,10 +58,5 @@ package enum DisplayNameChangedEvent: AccessEventKind {
             return []
         }
         return [ResourceURI(canonical: "fabric://account/\(URITemplate.percentEncode(account.rawValue))/profile")]
-    }
-
-    /// Never pushed on a channel in this version.
-    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
     }
 }

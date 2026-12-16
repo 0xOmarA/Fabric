@@ -38,6 +38,14 @@ package protocol AccessEventKind: Sendable {
 }
 
 extension AccessEventKind {
+    /// A kind stands alone unless it declares which broader kind it refines.
+    package static var refines: EventKindName? { nil }
+
+    /// Only kinds that explicitly supply a channel line can push one.
+    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
+        nil
+    }
+
     /// Each arrival is its own event unless the kind declares a fold.
     package static var folding: EventFolding<Payload> {
         .never

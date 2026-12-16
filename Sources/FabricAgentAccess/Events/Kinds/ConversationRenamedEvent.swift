@@ -22,8 +22,6 @@ package enum ConversationRenamedEvent: AccessEventKind {
     package static let name: EventKindName = "conversation_renamed"
     /// The `kinds` documentation line.
     package static let summary: StaticString = "A conversation was renamed."
-    /// It refines nothing.
-    package static let refines: EventKindName? = nil
     /// Room name events.
     package static let arrivals = ArrivalFilter.roomEvent(["m.room.name"])
     /// A rename changes the conversation list.
@@ -42,10 +40,5 @@ package enum ConversationRenamedEvent: AccessEventKind {
     /// A rename changes its conversation.
     package static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
         ConversationResource.touched(by: arrival, account: account)
-    }
-
-    /// Never pushed on a channel in this version.
-    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
     }
 }

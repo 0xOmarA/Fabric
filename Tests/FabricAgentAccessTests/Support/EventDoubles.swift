@@ -189,7 +189,6 @@ enum ProbeMessage: AccessEventKind {
 
     static let name: EventKindName = "message"
     static let summary: StaticString = "A message."
-    static let refines: EventKindName? = nil
     static let arrivals = ArrivalFilter.roomEvent(["m.room.message"])
     static let changesConversationList = true
 
@@ -202,11 +201,6 @@ enum ProbeMessage: AccessEventKind {
     /// The account's conversations resource.
     static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
         [ResourceURI(canonical: "fabric://account/\(URITemplate.percentEncode(account.rawValue))/conversations")]
-    }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
     }
 }
 
@@ -235,92 +229,41 @@ enum ProbeMention: AccessEventKind {
     static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
         []
     }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
-    }
 }
 
-/// A probe kind over `m.room.message` that refines nothing, which overlaps `message`.
-enum ProbeEdit: AccessEventKind {
-    /// The payload.
-    typealias Payload = ProbeMessage.Payload
+/// A probe that only reports the sequence number of a matching arrival.
+protocol SequenceEventProbe: AccessEventKind where Payload == ProbeMessage.Payload {}
 
-    static let name: EventKindName = "message_edited"
-    static let summary: StaticString = "An edit."
-    static var refines: EventKindName? { nil }
-    static var arrivals: ArrivalFilter { .roomEvent(["m.room.message"], .relation([.replace])) }
-    static let changesConversationList = false
+extension SequenceEventProbe {
+    static var changesConversationList: Bool { false }
 
-    /// Every arrival.
     static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
         Payload(seq: arrival.seq)
     }
 
-    /// Nothing.
-    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
-    }
+    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] { [] }
+}
 
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
-    }
+/// A probe kind over `m.room.message` that refines nothing, which overlaps `message`.
+enum ProbeEdit: SequenceEventProbe {
+    static let name: EventKindName = "message_edited"
+    static let summary: StaticString = "An edit."
+    static var arrivals: ArrivalFilter { .roomEvent(["m.room.message"], .relation([.replace])) }
 }
 
 /// A probe kind over `m.room.message` edits that refines `message`: the overlap is declared.
-enum ProbeRefinedEdit: AccessEventKind {
-    /// The payload.
-    typealias Payload = ProbeMessage.Payload
-
+enum ProbeRefinedEdit: SequenceEventProbe {
     static let name: EventKindName = "message_edited"
     static let summary: StaticString = "An edit."
     static let refines: EventKindName? = "message"
     static let arrivals = ArrivalFilter.roomEvent(["m.room.message"], .relation([.replace]))
-    static let changesConversationList = false
-
-    /// Every arrival.
-    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        Payload(seq: arrival.seq)
-    }
-
-    /// Nothing.
-    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
-    }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
-    }
 }
 
 /// A probe kind over `m.room.message` messages with no relation, disjoint from `ProbeEdit`.
-enum ProbePlain: AccessEventKind {
-    /// The payload.
-    typealias Payload = ProbeMessage.Payload
-
+enum ProbePlain: SequenceEventProbe {
     static let name: EventKindName = "plain_message"
     static let summary: StaticString = "A message that is no edit."
-    static let refines: EventKindName? = nil
     static let arrivals = ArrivalFilter.roomEvent(["m.room.message"], .relation([.none]))
-    static let changesConversationList = false
-
-    /// Every arrival.
-    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        Payload(seq: arrival.seq)
-    }
-
-    /// Nothing.
-    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
-    }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
-    }
 }
 
 /// A resource mirroring `name_length` once per account, for the resource tests.
@@ -398,7 +341,6 @@ enum ProbeRename: AccessEventKind {
 
     static let name: EventKindName = "display_name_changed"
     static let summary: StaticString = "A rename."
-    static let refines: EventKindName? = nil
     static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.displayName]))
     static let changesConversationList = false
     static let folding = EventFolding<Payload>.byKey(
@@ -417,65 +359,20 @@ enum ProbeRename: AccessEventKind {
     static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
         []
     }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
-    }
 }
 
 /// A probe `membership_changed` kind (8.3): an `m.room.member` membership change, disjoint from the rename probe.
-enum ProbeMembership: AccessEventKind {
-    /// The payload.
-    typealias Payload = ProbeMessage.Payload
-
+enum ProbeMembership: SequenceEventProbe {
     static let name: EventKindName = "membership_changed"
     static let summary: StaticString = "A membership change."
-    static let refines: EventKindName? = nil
     static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.membership]))
-    static let changesConversationList = false
-
-    /// Every arrival.
-    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        Payload(seq: arrival.seq)
-    }
-
-    /// Nothing.
-    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
-    }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
-    }
 }
 
 /// A probe kind over to-device events, disjoint from every room-event kind.
-enum ProbeToDevice: AccessEventKind {
-    /// The payload.
-    typealias Payload = ProbeMessage.Payload
-
+enum ProbeToDevice: SequenceEventProbe {
     static let name: EventKindName = "device_message"
     static let summary: StaticString = "A to-device message."
-    static let refines: EventKindName? = nil
     static let arrivals = ArrivalFilter.toDevice(["m.room_key_request"])
-    static let changesConversationList = false
-
-    /// Every arrival.
-    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        Payload(seq: arrival.seq)
-    }
-
-    /// Nothing.
-    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
-    }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
-    }
 }
 
 /// A SplitMix64 source, so the random-arrival test draws the same arrivals on every run.
@@ -500,28 +397,14 @@ struct SplitMix: RandomNumberGenerator {
 
 /// A probe kind refining `membership_changed`: a membership change in a direct chat. Its filter overlaps only the kind
 /// it refines.
-enum ProbeDirectMembership: AccessEventKind {
-    /// The payload.
-    typealias Payload = ProbeMessage.Payload
-
+enum ProbeDirectMembership: SequenceEventProbe {
     static let name: EventKindName = "direct_membership_changed"
     static let summary: StaticString = "A membership change in a direct chat."
     static let refines: EventKindName? = "membership_changed"
     static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.membership]))
-    static let changesConversationList = false
 
     /// A change flagged direct.
     static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
         arrival.flags.contains(.direct) ? Payload(seq: arrival.seq) : nil
-    }
-
-    /// Nothing.
-    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
-    }
-
-    /// Never pushed.
-    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
     }
 }

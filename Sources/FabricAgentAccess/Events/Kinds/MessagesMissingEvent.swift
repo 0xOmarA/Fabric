@@ -20,8 +20,6 @@ package enum MessagesMissingEvent: AccessEventKind {
     package static let name: EventKindName = "messages_missing"
     /// The `kinds` documentation line.
     package static let summary: StaticString = "Messages in a conversation may be missing until Fabric fills a gap; read them with read_messages."
-    /// It refines nothing.
-    package static let refines: EventKindName? = nil
     /// Gap rows.
     package static let arrivals = ArrivalFilter.gap
     /// It never changes the conversation list.
@@ -35,10 +33,5 @@ package enum MessagesMissingEvent: AccessEventKind {
     /// A gap changes no resource until it is filled, which places the messages as their own arrivals.
     package static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
         []
-    }
-
-    /// Never pushed on a channel.
-    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        nil
     }
 }
