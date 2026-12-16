@@ -374,7 +374,7 @@ struct TokenRefresherOutcomeTests {
 }
 
 /// A `guest_upgrade` row the store cannot decode (a step code no build writes), so every read of the journal fails.
-private enum UndecodableUpgradeRow: StoreStatement {
+private enum UndecodableUpgradeRow: AccountStatement {
     /// The one statement.
     case write
 
@@ -383,7 +383,4 @@ private enum UndecodableUpgradeRow: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, 9, NULL)" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

@@ -223,7 +223,7 @@ enum FixtureInsert: StoreStatement, CaseIterable {
 }
 
 /// Moves the sample data job's cursor.
-enum FixtureJobProgress: StoreStatement {
+enum FixtureJobProgress: DataCoreStatement {
     /// After item 7 of 10.
     case advance
 
@@ -234,6 +234,4 @@ enum FixtureJobProgress: StoreStatement {
     var sql: StaticString {
         "UPDATE migration_job SET cursor = x'0000000000000007', processed = 7 WHERE job_id = 'fixture.pending'"
     }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }

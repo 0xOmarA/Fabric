@@ -201,7 +201,7 @@ private struct AccountRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the account row.
-private enum AccountQuery: StoreQuery {
+private enum AccountQuery: StoreQuery, E2EEStatement {
     /// The one row.
     case read
 
@@ -214,9 +214,6 @@ private enum AccountQuery: StoreQuery {
     var sql: StaticString {
         "SELECT curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state FROM olm_account WHERE id = 1"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The publication state of the account row.
@@ -231,7 +228,7 @@ private struct DeviceKeysStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the device keys' publication state alone.
-private enum DeviceKeysStateQuery: StoreQuery {
+private enum DeviceKeysStateQuery: StoreQuery, E2EEStatement {
     /// The state.
     case read
 
@@ -242,13 +239,10 @@ private enum DeviceKeysStateQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT device_keys_state FROM olm_account WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads the key-ID counter alone.
-private enum CounterQuery: StoreQuery {
+private enum CounterQuery: StoreQuery, E2EEStatement {
     /// The counter.
     case read
 
@@ -259,13 +253,10 @@ private enum CounterQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT next_key_counter FROM olm_account WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts the account row with counter 0.
-private enum AccountInsert: StoreStatement {
+private enum AccountInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -279,13 +270,10 @@ private enum AccountInsert: StoreStatement {
         VALUES (1, ?, ?, ?, 0, ?, ?)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets the device keys' publication state.
-private enum DeviceKeysStateUpdate: StoreStatement {
+private enum DeviceKeysStateUpdate: E2EEStatement {
     /// The update.
     case set
 
@@ -294,13 +282,10 @@ private enum DeviceKeysStateUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE olm_account SET device_keys_state = ? WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets the key-ID counter.
-private enum CounterUpdate: StoreStatement {
+private enum CounterUpdate: E2EEStatement {
     /// The update.
     case set
 
@@ -309,7 +294,4 @@ private enum CounterUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE olm_account SET next_key_counter = ? WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

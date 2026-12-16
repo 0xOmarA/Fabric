@@ -32,7 +32,7 @@ enum SessionAuthenticity {
 }
 
 /// Sets one session's most authentic provenance.
-private enum AuthenticityUpdate: StoreStatement {
+private enum AuthenticityUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -41,7 +41,4 @@ private enum AuthenticityUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

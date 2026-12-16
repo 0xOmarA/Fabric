@@ -95,7 +95,8 @@ package enum BackupPreferenceRead: Sendable, Equatable {
 }
 
 /// Reads one global account-data document's content (DC's `account_data`, scope 1).
-private enum GlobalAccountDataRead: StoreQuery {
+/// Reads DC's table.
+private enum GlobalAccountDataRead: StoreQuery, E2EEStatement {
     /// By type.
     case ofType
 
@@ -106,6 +107,4 @@ private enum GlobalAccountDataRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
-    /// `e2ee`, reading DC's table.
-    var module: SchemaModuleID { .e2ee }
 }

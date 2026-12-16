@@ -303,7 +303,8 @@ struct OperationRun: Sendable {
 }
 
 /// Mirrors account data into DC's table, as sync stores it.
-enum AccountDataMirror: StoreStatement {
+/// Writes DC's table as the test's stand-in for sync.
+enum AccountDataMirror: E2EEStatement {
     /// Upserts one global document.
     case upsert
     /// Forgets the mirrored secret-storage documents before a new mirror.
@@ -327,9 +328,6 @@ enum AccountDataMirror: StoreStatement {
             """
         }
     }
-
-    /// `e2ee`, writing DC's table as the test's stand-in for sync.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// What the mirror's statements bind.

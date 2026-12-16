@@ -155,7 +155,7 @@ enum ForgottenRoomPresence: Sendable, Equatable {
 }
 
 /// Writes the compaction record's settings, the default budget kept.
-enum TestCompactionStateWrite: StoreStatement {
+enum TestCompactionStateWrite: SyncStatement {
     /// The encrypted-history setting.
     case settings
 
@@ -170,12 +170,10 @@ enum TestCompactionStateWrite: StoreStatement {
         ON CONFLICT (id) DO UPDATE SET encrypted_history = excluded.encrypted_history
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a room's newest opening.
-enum TestRoomOpenedWrite: StoreStatement {
+enum TestRoomOpenedWrite: SyncStatement {
     /// One row.
     case row
 
@@ -184,12 +182,10 @@ enum TestRoomOpenedWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the account's own membership of a room.
-enum TestMembershipWrite: StoreStatement {
+enum TestMembershipWrite: SyncStatement {
     /// `room_meta.own_membership`.
     case own
 
@@ -198,12 +194,10 @@ enum TestMembershipWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET own_membership = ?1 WHERE room_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a cached hierarchy page.
-enum TestHierarchyWrite: StoreStatement {
+enum TestHierarchyWrite: SyncStatement {
     /// One page.
     case page
 
@@ -214,12 +208,10 @@ enum TestHierarchyWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO space_hierarchy_cache (space_room_id, page, body, fetched_commit) VALUES (?1, ?2, x'7b7d', 0)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts and lookups of the rule tests.
-enum RuleProbe: StoreQuery {
+enum RuleProbe: StoreQuery, SyncStatement {
     /// Cached hierarchy pages of a space ID.
     case hierarchyPages
     /// The `event` row of an event ID.
@@ -248,12 +240,10 @@ enum RuleProbe: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Resolves an event's `redacted_by` through `event_ref`.
-enum RedactorProbe: StoreQuery {
+enum RedactorProbe: StoreQuery, SyncStatement {
     /// By the redacted event's ID.
     case ofEvent
 
@@ -269,8 +259,6 @@ enum RedactorProbe: StoreQuery {
         WHERE t.event_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One unread row of a room.
@@ -297,7 +285,7 @@ struct UnreadProbeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's unread rows.
-enum UnreadProbe: StoreQuery {
+enum UnreadProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -313,12 +301,10 @@ enum UnreadProbe: StoreQuery {
         WHERE r.room_id = ?1 ORDER BY u.thread, u.root_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads the events holding a page boundary in a room's main sequence.
-enum BoundaryEventsProbe: StoreQuery {
+enum BoundaryEventsProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -338,6 +324,4 @@ enum BoundaryEventsProbe: StoreQuery {
         WHERE r.room_id = ?1 AND s.role = 1 ORDER BY b.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

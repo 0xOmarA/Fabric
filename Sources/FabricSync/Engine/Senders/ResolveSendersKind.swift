@@ -260,7 +260,7 @@ private enum MemberStateKey {
 }
 
 /// A content-only member answer as display knowledge (a sender's lookup, a search result's sender asked for).
-enum ContentOnlyProfile: StoreStatement {
+enum ContentOnlyProfile: SyncStatement {
     /// The upsert, with no event.
     case upsert
 
@@ -275,12 +275,10 @@ enum ContentOnlyProfile: StoreStatement {
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET content = excluded.content, event_nid = NULL, seen_commit = excluded.seen_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A name-only profile can never overwrite a room member's display knowledge.
-private enum LocalMentionProfileWrite: StoreStatement {
+private enum LocalMentionProfileWrite: SyncStatement {
     /// Inserts the local profile if there is no member record.
     case insert
 
@@ -296,9 +294,6 @@ private enum LocalMentionProfileWrite: StoreStatement {
         ON CONFLICT (room_nid, user_nid) DO NOTHING
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's joined-count hint, when the server sent one.
@@ -313,7 +308,7 @@ private struct SenderJoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-private enum SenderJoinedHintQuery: StoreQuery {
+private enum SenderJoinedHintQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -324,6 +319,4 @@ private enum SenderJoinedHintQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT joined_count FROM server_hint WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

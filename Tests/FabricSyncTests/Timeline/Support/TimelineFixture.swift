@@ -57,7 +57,7 @@ struct TimelineFixture {
 }
 
 /// Inserts a `room_meta` row.
-enum RoomMetaInsert: StoreStatement {
+enum RoomMetaInsert: SyncStatement {
     /// A joined room, sealed, with partial members and summary-type state.
     case sealed
 
@@ -73,7 +73,4 @@ enum RoomMetaInsert: StoreStatement {
         VALUES (?1, 1, 1, 1, 1, NULL, 1, NULL, 0, 1, 0, 1, 1, 0, 0)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

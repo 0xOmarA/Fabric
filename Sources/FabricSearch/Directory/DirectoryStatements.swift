@@ -5,7 +5,8 @@ internal import FabricStore
 /// the writes of its four FTS5 tables, whose rowids are `room_nid` and `user_nid`.
 
 /// Reads a room's own membership.
-enum OwnMembershipQuery: StoreQuery {
+/// Once per room whose directory row is refreshed.
+enum OwnMembershipQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -16,14 +17,11 @@ enum OwnMembershipQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT own_membership FROM room_meta WHERE room_nid = ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per room whose directory row is refreshed.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the stored bytes of a valid state event with an empty state key.
-enum RoomStateRawQuery: StoreQuery {
+/// Three per refreshed room.
+enum RoomStateRawQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and type.
     case byType
 
@@ -39,14 +37,10 @@ enum RoomStateRawQuery: StoreQuery {
         WHERE s.room_nid = ? AND s.type = ? AND s.state_key = '' AND s.validity = 1
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Three per refreshed room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads an invite's or knock's stripped state.
-enum InviteStrippedQuery: StoreQuery {
+enum InviteStrippedQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -57,12 +51,11 @@ enum InviteStrippedQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT stripped FROM room_invite WHERE room_nid = ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads the number of joined and invited members of a room.
-enum PresentMembersQuery: StoreQuery {
+/// Once per refreshed room.
+enum PresentMembersQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -73,14 +66,11 @@ enum PresentMembersQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT present FROM room_member_count WHERE room_nid = ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per refreshed room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads whether a room is a DM.
-enum DirectnessQuery: StoreQuery {
+/// Once per refreshed room.
+enum DirectnessQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -91,10 +81,6 @@ enum DirectnessQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT directness FROM room_summary WHERE room_nid = ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per refreshed room.
-    var heat: StatementHeat { .hot }
 }
 
 /// One joined or invited member of a small room.
@@ -112,7 +98,8 @@ struct DirectoryMember: SQLRowDecodable, Sendable {
 }
 
 /// Reads up to `?` joined or invited members of a room in user-ID order.
-enum SmallRoomMembersQuery: StoreQuery {
+/// Once per refreshed small room.
+enum SmallRoomMembersQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -125,15 +112,12 @@ enum SmallRoomMembersQuery: StoreQuery {
     var sql: StaticString {
         "SELECT user_id, display_name FROM room_member WHERE room_nid = ? AND membership IN (1, 2) ORDER BY user_id LIMIT ?"
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per refreshed small room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the member keys a commit wrote in a room (`room_state_by_commit`), so a member change refreshes only
 /// the changed members' people rows (Law 11).
-enum ChangedMembersQuery: StoreQuery {
+/// Once per room with a membership mark.
+enum ChangedMembersQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and commit.
     case inCommit
 
@@ -146,14 +130,11 @@ enum ChangedMembersQuery: StoreQuery {
     var sql: StaticString {
         "SELECT state_key FROM room_state WHERE room_nid = ? AND written_commit = ? AND type = 'm.room.member'"
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per room with a membership mark.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a user's display names in the rooms the account has joined, where the user is joined too.
-enum JoinedNamesQuery: StoreQuery {
+/// Once per changed member.
+enum JoinedNamesQuery: StoreQuery, SyncStatement, HotStatement {
     /// By user.
     case ofUser
 
@@ -169,10 +150,6 @@ enum JoinedNamesQuery: StoreQuery {
         WHERE m.user_nid = ? AND m.membership = 1 AND r.own_membership = 1
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per changed member.
-    var heat: StatementHeat { .hot }
 }
 
 /// A nullable text column.
@@ -187,7 +164,7 @@ struct OptionalName: SQLRowDecodable, Sendable {
 }
 
 /// Reads the next members of a room by user integer.
-enum RoomMemberPageQuery: StoreQuery {
+enum RoomMemberPageQuery: StoreQuery, SyncStatement {
     /// One page.
     case page
 
@@ -198,12 +175,10 @@ enum RoomMemberPageQuery: StoreQuery {
 
     /// The SQL; the primary key is `(room_nid, user_nid)`.
     var sql: StaticString { "SELECT user_nid FROM room_member WHERE room_nid = ? AND user_nid > ? ORDER BY user_nid LIMIT ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes of the room directory (both tokenizations).
-enum RoomDirectoryWrite: StoreStatement {
+enum RoomDirectoryWrite: SearchStatement {
     /// The trigram table row.
     case insertTrigram
     /// The word table row.
@@ -219,12 +194,10 @@ enum RoomDirectoryWrite: StoreStatement {
         case .insertWord: "INSERT INTO room_directory_word (rowid, name, alias, topic, members) VALUES (?, ?, ?, ?, ?)"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes of the room directory.
-enum RoomDirectoryDelete: StoreStatement {
+enum RoomDirectoryDelete: SearchStatement {
     /// The trigram table row.
     case trigram
     /// The word table row.
@@ -240,12 +213,10 @@ enum RoomDirectoryDelete: StoreStatement {
         case .word: "DELETE FROM room_directory_word WHERE rowid = ?"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes of the people directory (both tokenizations).
-enum PeopleWrite: StoreStatement {
+enum PeopleWrite: SearchStatement {
     /// The trigram table row.
     case insertTrigram
     /// The word table row.
@@ -261,12 +232,10 @@ enum PeopleWrite: StoreStatement {
         case .insertWord: "INSERT INTO people_word (rowid, display_name, user_id) VALUES (?, ?, ?)"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes of the people directory.
-enum PeopleDelete: StoreStatement {
+enum PeopleDelete: SearchStatement {
     /// The trigram table row.
     case trigram
     /// The word table row.
@@ -282,6 +251,4 @@ enum PeopleDelete: StoreStatement {
         case .word: "DELETE FROM people_word WHERE rowid = ?"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

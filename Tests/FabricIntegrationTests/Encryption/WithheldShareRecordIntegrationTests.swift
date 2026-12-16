@@ -128,7 +128,7 @@ struct RecordedRefusal: Equatable, Sendable {
 }
 
 /// Marks a room's outbound session retiring.
-private enum RetireOutbound: StoreStatement {
+private enum RetireOutbound: E2EEStatement {
     /// By room.
     case room
 
@@ -137,7 +137,4 @@ private enum RetireOutbound: StoreStatement {
 
     /// The SQL: `retirement` 2 is `SessionRetirement.retiring`.
     var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

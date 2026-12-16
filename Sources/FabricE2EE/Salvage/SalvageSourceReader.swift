@@ -107,7 +107,7 @@ struct SalvagePageRow: Sendable, SQLRowDecodable {
 }
 
 /// One page of a source's sessions in `session_nid` order after a cursor; the primary key serves the range.
-private enum SalvagePageQuery: StoreQuery {
+private enum SalvagePageQuery: StoreQuery, E2EEStatement {
     /// The next page.
     case next
 
@@ -124,13 +124,10 @@ private enum SalvagePageQuery: StoreQuery {
         WHERE m.session_nid > ?1 ORDER BY m.session_nid LIMIT ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A source's verified pins.
-private enum SalvagePinQuery: StoreQuery {
+private enum SalvagePinQuery: StoreQuery, E2EEStatement {
     /// Every one (state 2 is `PinState.verified`).
     case verified
 
@@ -143,7 +140,4 @@ private enum SalvagePinQuery: StoreQuery {
     var sql: StaticString {
         "SELECT u.user_id, p.master_key FROM identity_pin AS p JOIN user_ref AS u ON u.user_nid = p.user_nid WHERE p.state = 2 ORDER BY p.user_nid"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

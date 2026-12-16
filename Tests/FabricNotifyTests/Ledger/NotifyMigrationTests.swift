@@ -174,7 +174,7 @@ struct NotifyObjects: Sendable {
 }
 
 /// Reads the schema table and the catalog.
-enum NotifySchemaQuery: StoreQuery {
+enum NotifySchemaQuery: StoreQuery, NotifyStatement {
     /// The `notify_` objects.
     case objects
     /// The catalog's version.
@@ -196,6 +196,4 @@ enum NotifySchemaQuery: StoreQuery {
         case .version: "SELECT CAST(version AS TEXT) FROM schema_module WHERE module = 'notify'"
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

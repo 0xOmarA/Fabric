@@ -121,7 +121,7 @@ enum SelfVerifyingDeviceError: Error {
 }
 
 /// The intents of one kind, oldest first.
-private enum QueuedIntents: StoreQuery {
+private enum QueuedIntents: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -132,9 +132,6 @@ private enum QueuedIntents: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One intent ID row.

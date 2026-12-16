@@ -109,7 +109,8 @@ private enum ResidueStanding {
 }
 
 /// Reads the residue marks after a cursor, in item order (a seek on `job_mark`'s primary key).
-enum InterningResidueQuery: StoreQuery {
+/// Reads FabricWork's table.
+enum InterningResidueQuery: StoreQuery, SyncStatement {
     /// The marks after an item.
     case after
 
@@ -120,12 +121,10 @@ enum InterningResidueQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT item FROM job_mark WHERE job = ?1 AND item > ?2 ORDER BY item LIMIT ?3" }
-    /// `sync`, reading FabricWork's table.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads one residue integer's `event_ref` room and whether its event row is stored.
-enum ResidueEventQuery: StoreQuery {
+enum ResidueEventQuery: StoreQuery, SyncStatement {
     /// The room the event was received in.
     case room
     /// Whether the event's row is stored.
@@ -143,6 +142,4 @@ enum ResidueEventQuery: StoreQuery {
         case .stored: "SELECT room_nid FROM event WHERE event_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

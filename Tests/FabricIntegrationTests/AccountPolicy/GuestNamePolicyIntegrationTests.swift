@@ -86,7 +86,7 @@ enum NameEditEnd: Sendable, Equatable {
 }
 
 /// The IDs of the store's profile-edit intents.
-private enum NameEditQuery: StoreQuery {
+private enum NameEditQuery: StoreQuery, WorkStatement {
     /// Every such intent.
     case ids
 
@@ -97,7 +97,4 @@ private enum NameEditQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

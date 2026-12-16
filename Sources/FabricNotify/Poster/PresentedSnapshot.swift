@@ -167,7 +167,7 @@ private enum PayloadRead {
 }
 
 /// Whether any presented row is pending, through `notify_presented_pending`.
-private enum PendingPresence: StoreQuery {
+private enum PendingPresence: StoreQuery, NotifyStatement {
     /// One row, `1` when a row is pending.
     case any
 
@@ -180,6 +180,4 @@ private enum PendingPresence: StoreQuery {
     var sql: StaticString {
         "SELECT EXISTS (SELECT 1 FROM notify_presented WHERE state = 1)"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

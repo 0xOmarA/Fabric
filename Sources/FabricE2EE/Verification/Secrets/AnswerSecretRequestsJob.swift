@@ -131,7 +131,7 @@ private struct OpenSecretRequest: SQLRowDecodable, Sendable {
 }
 
 /// Open secret requests whose requester is a stored device of this account, decidable now.
-private enum OpenSecretRequests: StoreQuery {
+private enum OpenSecretRequests: StoreQuery, E2EEStatement {
     /// Answerable now.
     case answerable
 
@@ -153,13 +153,10 @@ private enum OpenSecretRequests: StoreQuery {
         ORDER BY r.requester, r.request_id LIMIT ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Closes one request with its final state.
-private enum SecretRequestClose: StoreStatement {
+private enum SecretRequestClose: E2EEStatement {
     /// The update.
     case close
 
@@ -170,7 +167,4 @@ private enum SecretRequestClose: StoreStatement {
     var sql: StaticString {
         "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1 AND kind = 2"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

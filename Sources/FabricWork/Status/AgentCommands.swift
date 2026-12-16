@@ -261,7 +261,7 @@ package enum IntentEnd: Sendable, Equatable, JSONCodable {
 }
 
 /// Records how a kept command's intent ended.
-private enum AgentCommandEndStatement: StoreStatement {
+private enum AgentCommandEndStatement: WorkStatement {
     /// Sets `ending` of one command; no row when the intent is not an agent command's.
     case record
 
@@ -270,12 +270,10 @@ private enum AgentCommandEndStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE agent_command SET ending = ? WHERE command_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Records a kept command's success with its intent's last state.
-private enum AgentCommandSuccessStatement: StoreStatement {
+private enum AgentCommandSuccessStatement: WorkStatement {
     /// Sets `ending` and `final_state` of one command.
     case record
 
@@ -284,12 +282,10 @@ private enum AgentCommandSuccessStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE agent_command SET ending = ?, final_state = ? WHERE command_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Inserts an `agent_command` row.
-private enum AgentCommandStatement: StoreStatement {
+private enum AgentCommandStatement: WorkStatement {
     /// Inserts a row stamped with the importing commit.
     case insert
 
@@ -303,12 +299,10 @@ private enum AgentCommandStatement: StoreStatement {
         VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Keeps only the newest `agent_command` rows.
-private enum AgentCommandTrim: StoreStatement {
+private enum AgentCommandTrim: WorkStatement {
     /// Deletes all but the newest rows.
     case keepNewest
 
@@ -322,12 +316,10 @@ private enum AgentCommandTrim: StoreStatement {
           SELECT command_id FROM agent_command ORDER BY imported_commit DESC, command_id LIMIT ?)
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Reads of `agent_command`.
-private enum AgentCommandQuery: StoreQuery {
+private enum AgentCommandQuery: StoreQuery, WorkStatement {
     /// The row of one command.
     case byID
 
@@ -338,8 +330,6 @@ private enum AgentCommandQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT kind, payload, origin, ending, final_state FROM agent_command WHERE command_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One `agent_command` row.

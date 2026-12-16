@@ -112,7 +112,7 @@ package struct SearchFileIdentity: Sendable, Equatable {
 }
 
 /// One blob value of `search_state`.
-enum SearchFileStateBlob: StoreQuery {
+enum SearchFileStateBlob: StoreQuery, SearchStatement {
     /// By key.
     case value
 
@@ -123,12 +123,10 @@ enum SearchFileStateBlob: StoreQuery {
 
     /// The SQL; a seek on the primary key.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One integer value of `search_state`.
-enum SearchFileStateInteger: StoreQuery {
+enum SearchFileStateInteger: StoreQuery, SearchStatement {
     /// By key.
     case value
 
@@ -139,12 +137,10 @@ enum SearchFileStateInteger: StoreQuery {
 
     /// The SQL; a seek on the primary key.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'integer'" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes one blob value of `search_state`.
-enum SearchFileStateBlobWrite: StoreStatement {
+enum SearchFileStateBlobWrite: SearchStatement {
     /// By key.
     case value
 
@@ -153,12 +149,10 @@ enum SearchFileStateBlobWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes one integer value of `search_state`.
-enum SearchFileStateIntegerWrite: StoreStatement {
+enum SearchFileStateIntegerWrite: SearchStatement {
     /// By key.
     case value
 
@@ -167,12 +161,10 @@ enum SearchFileStateIntegerWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes one key of `search_state`.
-enum SearchFileStateDelete: StoreStatement {
+enum SearchFileStateDelete: SearchStatement {
     /// By key.
     case key
 
@@ -181,6 +173,4 @@ enum SearchFileStateDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_state WHERE key = ?1" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

@@ -259,7 +259,7 @@ private struct SettledRequest: SQLRowDecodable, Sendable {
 }
 
 /// The requests the pace still has a step for, each with whether it is settled.
-private enum SettledRequests: StoreQuery {
+private enum SettledRequests: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -281,13 +281,10 @@ private enum SettledRequests: StoreQuery {
         GROUP BY k.session_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Stamps a request the timer sees settled for the first time.
-private enum RequestStamp: StoreStatement {
+private enum RequestStamp: E2EEStatement {
     /// The stamp.
     case firstSeen
 
@@ -296,13 +293,10 @@ private enum RequestStamp: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE key_request SET asked_at = ?1 WHERE session_id = ?2 AND asked_at IS NULL" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets a due request aside so `KeyRequests.ensure` opens it anew, counting the ask.
-private enum RequestSetAside: StoreStatement {
+private enum RequestSetAside: E2EEStatement {
     /// The update.
     case askAgain
 
@@ -311,7 +305,4 @@ private enum RequestSetAside: StoreStatement {
 
     /// The SQL: state 4 (cancelled) does not stand, so the request is opened again; the open keeps `asks` and `asked_at`.
     var sql: StaticString { "UPDATE key_request SET state = 4, asks = asks + 1, asked_at = ?1 WHERE session_id = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

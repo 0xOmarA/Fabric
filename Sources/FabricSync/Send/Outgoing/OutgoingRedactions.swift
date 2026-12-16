@@ -154,7 +154,8 @@ package struct RedactionRefusal: Sendable, Hashable {
 
 /// The redaction rows of one room that target a stored event, in queue order (hot: per timeline read of the room;
 /// `outgoing_room`).
-enum OutgoingRedactionQuery: StoreQuery {
+/// Per timeline read of a room.
+enum OutgoingRedactionQuery: StoreQuery, SyncStatement, HotStatement {
     /// One room's redactions.
     case ofRoom
 
@@ -171,14 +172,11 @@ enum OutgoingRedactionQuery: StoreQuery {
         FROM outgoing WHERE room_nid = ?1 AND kind = 5 AND target_kind = 2 ORDER BY lane_seq
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per timeline read of a room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The sender of a stored event (point read by `event_nid`).
-private enum RedactionTargetSenderQuery: StoreQuery {
+/// Per pending redaction in a timeline read.
+private enum RedactionTargetSenderQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case byEvent
 
@@ -189,8 +187,4 @@ private enum RedactionTargetSenderQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT sender_nid FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per pending redaction in a timeline read.
-    var heat: StatementHeat { .hot }
 }

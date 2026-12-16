@@ -243,7 +243,8 @@ package struct NoStoredPayloads: FetchedEventPayloads {
 }
 
 /// Replaces a stored event by its redacted form.
-private enum RedactionWrite: StoreStatement {
+/// Runs per redaction.
+private enum RedactionWrite: SyncStatement, HotStatement {
     /// The update; it changes only an event that is not redacted yet.
     case redact
 
@@ -257,15 +258,11 @@ private enum RedactionWrite: StoreStatement {
         WHERE event_nid = ? AND redaction = 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per redaction.
-    var heat: StatementHeat { .hot }
 }
 
 /// The redaction of one room waiting for a target (`event_thread_waits`; hot: per arriving event).
-private enum AwaitingRedactionQuery: StoreQuery {
+/// Runs per arriving event.
+private enum AwaitingRedactionQuery: StoreQuery, SyncStatement, HotStatement {
     /// The earliest waiting redaction.
     case ofTarget
 
@@ -282,9 +279,4 @@ private enum AwaitingRedactionQuery: StoreQuery {
         ORDER BY t.event_nid LIMIT 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per arriving event.
-    var heat: StatementHeat { .hot }
 }

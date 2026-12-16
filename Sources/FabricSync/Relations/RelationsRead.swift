@@ -340,7 +340,8 @@ package struct StoredRelation: Sendable, Equatable {
 /// The key as sent of a target's first valid annotation with one grouping key (hot: per displayed group), among
 /// the annotations of the target's home only, the ones its aggregate counts (`AnnotationInputQuery`), so a stale
 /// valid row of another room never names the group; an ignored sender's annotation never names it either (DC 9.9).
-private enum DisplayKeyQuery: StoreQuery {
+/// Runs per displayed group.
+private enum DisplayKeyQuery: StoreQuery, SyncStatement, HotStatement {
     /// The key.
     case first
 
@@ -358,17 +359,13 @@ private enum DisplayKeyQuery: StoreQuery {
         ORDER BY relating_nid LIMIT 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per displayed group.
-    var heat: StatementHeat { .hot }
 }
 
 /// The distinct ignored senders among a target's counted annotations, per grouping key (hot: per event with reactions
 /// in a timeline read): the same rows `AnnotationInputQuery` folds (valid, in the target's home), restricted to
 /// senders in `ignored_user`, so subtracting them from the stored count gives the count without them (DC 9.9).
-private enum IgnoredAnnotationQuery: StoreQuery {
+/// Runs per event with reactions in a read.
+private enum IgnoredAnnotationQuery: StoreQuery, SyncStatement, HotStatement {
     /// The counts.
     case sendersPerKey
 
@@ -386,11 +383,6 @@ private enum IgnoredAnnotationQuery: StoreQuery {
         GROUP BY r.key_norm
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per event with reactions in a read.
-    var heat: StatementHeat { .hot }
 }
 
 /// What a thread shows once ignored senders' replies are left out (DC 9.9).
@@ -406,7 +398,8 @@ private struct ShownThread {
 /// How many of a root's counted thread replies (valid, in the root's home: the rows `ThreadReplyInputQuery` folds) were
 /// sent by users in `ignored_user` (hot: per thread root in a timeline or thread-list read; seeks `event_relation_target`
 /// and the primary key of `ignored_user`).
-private enum IgnoredThreadReplyQuery: StoreQuery {
+/// Runs per thread root in a read.
+private enum IgnoredThreadReplyQuery: StoreQuery, SyncStatement, HotStatement {
     /// The count.
     case count
 
@@ -423,16 +416,11 @@ private enum IgnoredThreadReplyQuery: StoreQuery {
           AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread root in a read.
-    var heat: StatementHeat { .hot }
 }
 
 /// Scan the replies of this root and look up their main timeline positions, even in a room with a long history.
 /// Order by the room's sequence, never by sender clocks. Use the same visibility rules as the thread summary.
-private enum PreviewReplyQuery: StoreQuery {
+private enum PreviewReplyQuery: StoreQuery, SyncStatement {
     case newest
 
     typealias Bindings = Parameters<EventNid, Int64>
@@ -448,14 +436,12 @@ private enum PreviewReplyQuery: StoreQuery {
         ORDER BY i.order_key DESC LIMIT ?2
         """
     }
-
-    var module: SchemaModuleID { .sync }
-    var heat: StatementHeat { .ordinary }
 }
 
 /// A root's counted thread replies whose senders are not ignored, as `ThreadReplyInputQuery` reads them (hot: per thread
 /// root with an ignored reply in a read).
-private enum ShownThreadReplyQuery: StoreQuery {
+/// Runs per thread root with an ignored reply in a read.
+private enum ShownThreadReplyQuery: StoreQuery, SyncStatement, HotStatement {
     /// The replies.
     case ofRoot
 
@@ -473,11 +459,6 @@ private enum ShownThreadReplyQuery: StoreQuery {
           AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread root with an ignored reply in a read.
-    var heat: StatementHeat { .hot }
 }
 
 /// The ignored senders of one grouping key.

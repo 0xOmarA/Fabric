@@ -232,7 +232,7 @@ struct SearchStoreState: SearchFileStateWriting {
 }
 
 /// One integer value of `search_state`.
-private enum OpeningStateWrite: StoreStatement {
+private enum OpeningStateWrite: SearchStatement {
     /// By key.
     case integer
 
@@ -241,8 +241,6 @@ private enum OpeningStateWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Counts in each of the two files a search reader's snapshot reads.

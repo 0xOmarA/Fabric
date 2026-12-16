@@ -149,7 +149,7 @@ package struct PruneBounds: Sendable, Equatable {
 }
 
 /// Reads the prune's clocks.
-enum PruneStateQuery: StoreQuery {
+enum PruneStateQuery: StoreQuery, NotifyStatement {
     /// `notify_state.next_decision_seq`.
     case nextDecision
     /// `store_meta.commit_seq`.
@@ -167,12 +167,10 @@ enum PruneStateQuery: StoreQuery {
         case .commit: "SELECT commit_seq FROM store_meta WHERE id = 1"
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads terminal presented rows old enough to prune.
-enum PrunePresentedQuery: StoreQuery {
+enum PrunePresentedQuery: StoreQuery, NotifyStatement {
     /// Below a decision, at most a count.
     case terminal
 
@@ -185,8 +183,6 @@ enum PrunePresentedQuery: StoreQuery {
     var sql: StaticString {
         "SELECT identifier FROM notify_presented WHERE state IN (3, 4, 5) AND decision_seq < ?1 ORDER BY decision_seq LIMIT ?2"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// One terminal candidate's key.
@@ -204,7 +200,7 @@ struct PrunedCandidate: Sendable, SQLRowDecodable {
 }
 
 /// Reads terminal candidates old enough to prune.
-enum PruneCandidatesQuery: StoreQuery {
+enum PruneCandidatesQuery: StoreQuery, NotifyStatement {
     /// At or before a commit, at most a count.
     case terminal
 
@@ -217,12 +213,10 @@ enum PruneCandidatesQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (7, 8) AND arrival_commit <= ?1 ORDER BY arrival_commit LIMIT ?2"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the alerts that may go with their presented row.
-enum PruneAlertsQuery: StoreQuery {
+enum PruneAlertsQuery: StoreQuery, NotifyStatement {
     /// Withdrawn or dismissed verification and failed-reply alerts.
     case ended
 
@@ -235,12 +229,10 @@ enum PruneAlertsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2) AND state IN (2, 3)"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes a pruned presented row.
-enum PrunePresentedDelete: StoreStatement {
+enum PrunePresentedDelete: NotifyStatement {
     /// By identifier.
     case row
 
@@ -249,12 +241,10 @@ enum PrunePresentedDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_presented WHERE identifier = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes a pruned alert.
-enum PruneAlertDelete: StoreStatement {
+enum PruneAlertDelete: NotifyStatement {
     /// By key.
     case row
 
@@ -263,12 +253,10 @@ enum PruneAlertDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_alert WHERE alert_key = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes one candidate.
-enum PruneCandidateDelete: StoreStatement {
+enum PruneCandidateDelete: NotifyStatement {
     /// By key.
     case row
 
@@ -277,12 +265,10 @@ enum PruneCandidateDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes ended rings whose invite candidate is gone.
-enum PruneRingsDelete: StoreStatement {
+enum PruneRingsDelete: NotifyStatement {
     /// Every such ring.
     case orphaned
 
@@ -296,6 +282,4 @@ enum PruneRingsDelete: StoreStatement {
           AND NOT EXISTS (SELECT 1 FROM notify_candidate AS c WHERE c.room_nid = notify_ring.room_nid AND c.subject_nid = notify_ring.invite_nid)
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

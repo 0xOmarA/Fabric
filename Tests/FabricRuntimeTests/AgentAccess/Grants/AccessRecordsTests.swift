@@ -248,7 +248,7 @@ private struct OpenedAgentStore {
 }
 
 /// Bulk inserts of activity rows, one statement each, as many inserts would leave them.
-private enum SeedActivity: StoreStatement {
+private enum SeedActivity: AgentStatement {
     /// Account-less refusals.
     case accountless
     /// Alice's rows.
@@ -273,8 +273,6 @@ private enum SeedActivity: StoreStatement {
             """
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 
     /// Inserts `accountless` account-less rows, then `accountRows` rows of alice, and sets alice's insert count to
     /// `aliceInserts`, on a connection of the test's own.
@@ -297,7 +295,7 @@ private enum SeedActivity: StoreStatement {
 }
 
 /// Sets alice's insert count, as that many inserts would leave it.
-private enum SeedInserts: StoreStatement {
+private enum SeedInserts: AgentStatement {
     /// Alice's count.
     case alice
 
@@ -311,6 +309,4 @@ private enum SeedInserts: StoreStatement {
         ON CONFLICT (account_key) DO UPDATE SET inserts = excluded.inserts
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

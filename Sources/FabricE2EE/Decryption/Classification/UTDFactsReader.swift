@@ -73,7 +73,7 @@ private enum DeviceSinceQuery: StoreQuery {
 }
 
 /// Whether a repair is in flight for one peer.
-private enum RepairInFlightQuery: StoreQuery {
+private enum RepairInFlightQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -84,7 +84,4 @@ private enum RepairInFlightQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM olm_repair WHERE peer_curve = ? AND intent_id IS NOT NULL" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -240,7 +240,8 @@ extension KeyShareRow: SQLRowDecodable {
 }
 
 /// Reads one session's shares.
-private enum ShareRowsQuery: StoreQuery {
+/// Runs per encrypted send.
+private enum ShareRowsQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By session.
     case ofSession
 
@@ -256,16 +257,10 @@ private enum ShareRowsQuery: StoreQuery {
         FROM key_share WHERE session_id = ? ORDER BY user_nid, device_id
         """
     }
-
-    /// Runs per encrypted send.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes one share.
-private enum ShareWrite: StoreStatement {
+private enum ShareWrite: E2EEStatement {
     /// A new share.
     case insert
     /// New progress for an existing share.
@@ -289,13 +284,10 @@ private enum ShareWrite: StoreStatement {
             """
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one share.
-private enum ShareDelete: StoreStatement {
+private enum ShareDelete: E2EEStatement {
     /// One share.
     case one
 
@@ -304,13 +296,10 @@ private enum ShareDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM key_share WHERE session_id = ? AND user_nid = ? AND device_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes every share of a session.
-private enum SessionSharesDelete: StoreStatement {
+private enum SessionSharesDelete: E2EEStatement {
     /// Every share.
     case all
 
@@ -319,7 +308,4 @@ private enum SessionSharesDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM key_share WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

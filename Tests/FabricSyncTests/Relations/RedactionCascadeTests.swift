@@ -194,7 +194,7 @@ private struct StoredEventRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads one stored event by ID.
-private enum StoredEventProbe: StoreQuery {
+private enum StoredEventProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case byID
 
@@ -210,7 +210,4 @@ private enum StoredEventProbe: StoreQuery {
         LEFT JOIN event_ref AS b ON b.event_nid = e.redacted_by WHERE t.event_id = ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

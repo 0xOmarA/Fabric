@@ -82,7 +82,7 @@ extension EngineFixture {
 }
 
 /// Every room of the room list.
-enum ListedRoomsProbe: StoreQuery {
+enum ListedRoomsProbe: StoreQuery, SyncStatement {
     /// In list order.
     case all
 
@@ -93,8 +93,6 @@ enum ListedRoomsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM room_list_entry ORDER BY sort_key" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One listed room's integer.
@@ -109,7 +107,7 @@ struct ListedRoomRow: Sendable, SQLRowDecodable {
 }
 
 /// A global account-data document's content bytes.
-enum GlobalDocumentProbe: StoreQuery {
+enum GlobalDocumentProbe: StoreQuery, SyncStatement {
     /// By type.
     case ofType
 
@@ -120,12 +118,10 @@ enum GlobalDocumentProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// A room account-data document's content bytes.
-enum RoomDocumentProbe: StoreQuery {
+enum RoomDocumentProbe: StoreQuery, SyncStatement {
     /// By room and type.
     case ofRoom
 
@@ -136,6 +132,4 @@ enum RoomDocumentProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }

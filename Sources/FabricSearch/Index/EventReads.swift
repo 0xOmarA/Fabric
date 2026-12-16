@@ -2,11 +2,8 @@ internal import FabricCore
 package import FabricJSON
 package import FabricStore
 
-/// FabricSearch's own reads of `sync` tables (DC 1.3): it imports nothing from FabricSync, so these statements
-/// name `event`, `event_effective`, `timeline_sequence` and `timeline_item` directly, and `SearchModule.syncVersion`
-/// records the `sync` version they were written against.
-
-/// One stored event as the classifier reads it: its row and its effective content pointer.
+/// One stored event as the classifier reads it, with its effective content pointer.
+/// FabricSearch queries the sync tables directly to keep the two modules independent (DC 1.3).
 package struct StoredSearchEvent: SQLRowDecodable, Sendable {
     /// The room the event is stored in.
     package let room: RoomNid
@@ -80,7 +77,8 @@ package enum EffectivePointer: Sendable, Equatable {
 }
 
 /// Reads one event with its effective content pointer.
-package enum StoredSearchEventQuery: StoreQuery {
+/// Once per dirty event.
+package enum StoredSearchEventQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case byNid
 
@@ -98,10 +96,6 @@ package enum StoredSearchEventQuery: StoreQuery {
         WHERE e.event_nid = ?
         """
     }
-    /// The sync module's tables.
-    package var module: SchemaModuleID { .sync }
-    /// Once per dirty event.
-    package var heat: StatementHeat { .hot }
 }
 
 /// One stored edit's type and bytes.
@@ -119,7 +113,8 @@ struct StoredEditEvent: SQLRowDecodable, Sendable {
 }
 
 /// Reads the winning edit of an event.
-enum StoredEditQuery: StoreQuery {
+/// Once per edited dirty event.
+enum StoredEditQuery: StoreQuery, SyncStatement, HotStatement {
     /// By the edit's integer.
     case byNid
 
@@ -130,14 +125,11 @@ enum StoredEditQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT type, raw FROM event WHERE event_nid = ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per edited dirty event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads only the content version of an event, for the fast path that skips unchanged documents.
-enum ContentVersionQuery: StoreQuery {
+/// Once per dirty event.
+enum ContentVersionQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case byNid
 
@@ -148,10 +140,6 @@ enum ContentVersionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content_version FROM event_effective WHERE event_nid = ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per dirty event.
-    var heat: StatementHeat { .hot }
 }
 
 /// One content version.
@@ -197,7 +185,8 @@ struct TopItemRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the top item of a room's main sequence.
-enum TopItemQuery: StoreQuery {
+/// Once per room a transaction touches.
+enum TopItemQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -214,8 +203,4 @@ enum TopItemQuery: StoreQuery {
         WHERE s.room_nid = ? AND s.role = 1 ORDER BY ti.order_key LIMIT 1
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per room a transaction touches.
-    var heat: StatementHeat { .hot }
 }

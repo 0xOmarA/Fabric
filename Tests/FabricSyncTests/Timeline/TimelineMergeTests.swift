@@ -588,7 +588,7 @@ enum OwnEcho {
 }
 
 /// Links a transaction ID to an own event.
-enum OwnEchoLink: StoreStatement {
+enum OwnEchoLink: SyncStatement {
     /// The insert.
     case insert
 
@@ -597,6 +597,4 @@ enum OwnEchoLink: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, NULL)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

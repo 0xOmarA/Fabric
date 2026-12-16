@@ -93,7 +93,7 @@ struct SearchFileUseFactsReadTests {
 }
 
 /// Writes one `direct_entry` row, as the sync applies `m.direct`.
-enum DirectEntryProbe: StoreStatement {
+enum DirectEntryProbe: SyncStatement {
     /// One entry.
     case insert
 
@@ -102,8 +102,6 @@ enum DirectEntryProbe: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 extension String {

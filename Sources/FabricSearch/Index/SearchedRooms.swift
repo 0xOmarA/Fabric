@@ -23,7 +23,7 @@ package enum SearchedRooms {
 }
 
 /// The rooms the account is joined to, has left, or reads without joining, by integer.
-enum JoinedOrLeftRoomsQuery: StoreQuery {
+enum JoinedOrLeftRoomsQuery: StoreQuery, SyncStatement {
     /// Every one.
     case all
 
@@ -34,8 +34,6 @@ enum JoinedOrLeftRoomsQuery: StoreQuery {
 
     /// The SQL: `room_meta` holds one row per room the store knows, a small table read once per search call.
     var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4, 6) ORDER BY room_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 extension SearchedRooms {
@@ -56,7 +54,7 @@ extension SearchedRooms {
 }
 
 /// The rooms holding a member row of a user, in any membership.
-enum RoomsOfMemberQuery: StoreQuery {
+enum RoomsOfMemberQuery: StoreQuery, SyncStatement {
     /// By user.
     case ofUser
 
@@ -67,6 +65,4 @@ enum RoomsOfMemberQuery: StoreQuery {
 
     /// The SQL, over `room_member_by_user`.
     var sql: StaticString { "SELECT room_nid FROM room_member WHERE user_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

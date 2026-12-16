@@ -235,7 +235,8 @@ private struct GapTargetRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a gap with its room and role.
-private enum GapTargetQuery: StoreQuery {
+/// Once per page.
+private enum GapTargetQuery: StoreQuery, SyncStatement, HotStatement {
     /// By gap ID.
     case byID
 
@@ -253,14 +254,10 @@ private enum GapTargetQuery: StoreQuery {
         WHERE g.gap_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per page.
-    var heat: StatementHeat { .hot }
 }
 
 /// Finds the newest or oldest gap item of a room's main sequence.
-private enum GapEdgeQuery: StoreQuery {
+private enum GapEdgeQuery: StoreQuery, SyncStatement {
     /// The gap with the greatest key.
     case newestInMain
     /// The gap with the smallest key.
@@ -286,12 +283,11 @@ private enum GapEdgeQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The room ID of an interned room.
-private enum RoomIDQuery: StoreQuery {
+/// Once per page.
+private enum RoomIDQuery: StoreQuery, DataCoreStatement, HotStatement {
     /// By integer.
     case byNid
 
@@ -302,14 +298,11 @@ private enum RoomIDQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_id FROM room_ref WHERE room_nid = ?1" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
-    /// Once per page.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes a gap's fill state.
-private enum GapFillUpdate: StoreStatement {
+/// Once per page.
+private enum GapFillUpdate: SyncStatement, HotStatement {
     /// By gap ID.
     case byID
 
@@ -318,8 +311,4 @@ private enum GapFillUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE timeline_gap SET fill = ?2, attempts = ?3, last_failure = ?4 WHERE gap_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per page.
-    var heat: StatementHeat { .hot }
 }

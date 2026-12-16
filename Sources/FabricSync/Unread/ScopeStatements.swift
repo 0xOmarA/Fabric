@@ -4,7 +4,8 @@ internal import FabricStore
 // events newest first, the room's gaps, the user's own receipts and the item of one event.
 
 /// The newest items of a main sequence, with the event each event item holds.
-enum MainItemsNewestQuery: StoreQuery {
+/// Runs per scanned scope and per batch (the tail check).
+enum MainItemsNewestQuery: StoreQuery, SyncStatement, HotStatement {
     /// The newest items.
     case page
 
@@ -27,14 +28,11 @@ enum MainItemsNewestQuery: StoreQuery {
         WHERE ti.sequence_id = ?1 ORDER BY ti.order_key DESC LIMIT 128
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per scanned scope and per batch (the tail check).
-    var heat: StatementHeat { .hot }
 }
 
 /// The items of a main sequence older than a key, newest first.
-enum MainItemsBeforeQuery: StoreQuery {
+/// Runs per scanned page.
+enum MainItemsBeforeQuery: StoreQuery, SyncStatement, HotStatement {
     /// The items just older than the key.
     case page
 
@@ -54,14 +52,11 @@ enum MainItemsBeforeQuery: StoreQuery {
         WHERE ti.sequence_id = ?1 AND ti.order_key < ?2 ORDER BY ti.order_key DESC LIMIT 128
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per scanned page.
-    var heat: StatementHeat { .hot }
 }
 
 /// The events of one thread placed in the room's main sequence, newest first.
-enum ThreadEventsNewestQuery: StoreQuery {
+/// Runs per scanned thread.
+enum ThreadEventsNewestQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every placed event of the thread.
     case all
 
@@ -82,14 +77,11 @@ enum ThreadEventsNewestQuery: StoreQuery {
         ORDER BY ti.order_key DESC
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per scanned thread.
-    var heat: StatementHeat { .hot }
 }
 
 /// The gaps of a sequence with their keys, oldest first.
-enum SequenceGapsQuery: StoreQuery {
+/// Runs per scanned scope.
+enum SequenceGapsQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every gap of the sequence.
     case all
 
@@ -105,14 +97,11 @@ enum SequenceGapsQuery: StoreQuery {
         WHERE g.sequence_id = ?1 ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per scanned scope.
-    var heat: StatementHeat { .hot }
 }
 
 /// The thread roots a room's summaries know (`thread_summary`, written by the relations index).
-enum RoomThreadRootsQuery: StoreQuery {
+/// Runs per rebuilt room.
+enum RoomThreadRootsQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every root of the room.
     case all
 
@@ -123,15 +112,12 @@ enum RoomThreadRootsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 ORDER BY root_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per rebuilt room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The roots of a room's threads the user took part in: wrote the root or a reply (`thread_summary.participated`,
 /// `Participation.yes`).
-enum FollowedThreadRootsQuery: StoreQuery {
+/// Runs per counted room.
+enum FollowedThreadRootsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The roots of one room.
     case ofRoom
 
@@ -142,14 +128,11 @@ enum FollowedThreadRootsQuery: StoreQuery {
 
     /// The SQL; `participated = 2` is `Participation.yes`.
     var sql: StaticString { "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 AND participated = 2 ORDER BY root_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per counted room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The user's own read receipts of a room.
-enum OwnReadReceiptsQuery: StoreQuery {
+/// Runs per read position.
+enum OwnReadReceiptsQuery: StoreQuery, SyncStatement, HotStatement {
     /// `m.read` and `m.read.private` rows of every thread.
     case ofRoom
 
@@ -165,14 +148,11 @@ enum OwnReadReceiptsQuery: StoreQuery {
         WHERE room_nid = ?1 AND user_nid = ?2 AND receipt_type IN (1, 2)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per read position.
-    var heat: StatementHeat { .hot }
 }
 
 /// The slot of one event in any sequence.
-enum UnreadEventSlotQuery: StoreQuery {
+/// Runs per marked event.
+enum UnreadEventSlotQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -183,14 +163,11 @@ enum UnreadEventSlotQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT sequence_id, order_key, inserted_commit FROM timeline_item WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per marked event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The room metadata counts need: own membership and the bootstrap state.
-enum UnreadRoomMetaQuery: StoreQuery {
+/// Runs per dirty room.
+enum UnreadRoomMetaQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -201,14 +178,11 @@ enum UnreadRoomMetaQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT own_membership, bootstrap FROM room_meta WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The relation target of an event and the commit that first stored the target.
-enum RelationParentQuery: StoreQuery {
+/// Runs per relation mark on a threaded event.
+enum RelationParentQuery: StoreQuery, SyncStatement, HotStatement {
     /// By relating event.
     case ofEvent
 
@@ -224,8 +198,4 @@ enum RelationParentQuery: StoreQuery {
         WHERE r.relating_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per relation mark on a threaded event.
-    var heat: StatementHeat { .hot }
 }

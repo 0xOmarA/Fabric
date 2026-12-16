@@ -1,7 +1,7 @@
 internal import FabricStore
 
 /// Every row of the registry's `account` table in display order.
-enum RegistryAllQuery: StoreQuery {
+enum RegistryAllQuery: StoreQuery, RegistryStatement {
     /// The rows.
     case all
 
@@ -17,13 +17,10 @@ enum RegistryAllQuery: StoreQuery {
         FROM account ORDER BY ordinal, account_key
         """
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// One row of the registry's `account` table.
-enum RegistryRowQuery: StoreQuery {
+enum RegistryRowQuery: StoreQuery, RegistryStatement {
     /// The row of one key.
     case byKey
 
@@ -39,13 +36,10 @@ enum RegistryRowQuery: StoreQuery {
         FROM account WHERE account_key = ?
         """
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Inserts a new account row.
-enum RegistryInsertStatement: StoreStatement {
+enum RegistryInsertStatement: RegistryStatement {
     /// The row at sequence 0, last in display order.
     case insert
 
@@ -59,13 +53,10 @@ enum RegistryInsertStatement: StoreStatement {
         SELECT ?, ?, ?, ?, ?, ?, 0, coalesce(max(ordinal), 0) + 1, ?, ?, ? FROM account
         """
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// The compare-and-set transition of EI 1.8.
-enum RegistryTransitionStatement: StoreStatement {
+enum RegistryTransitionStatement: RegistryStatement {
     /// New stage and payload, `stage_seq + 1`, only at the expected sequence.
     case transition
 
@@ -76,14 +67,11 @@ enum RegistryTransitionStatement: StoreStatement {
     var sql: StaticString {
         "UPDATE account SET stage = ?, stage_detail = ?, stage_seq = stage_seq + 1 WHERE account_key = ? AND stage_seq = ?"
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// A stage change made by a sign-in on the row (a re-authentication, EI 1.11): the stage and the sign-in method the
 /// sign-in used, in one compare-and-set (DESIGN 3.24.2).
-enum RegistrySignedInTransitionStatement: StoreStatement {
+enum RegistrySignedInTransitionStatement: RegistryStatement {
     /// New stage, payload and sign-in method, `stage_seq + 1`, only at the expected sequence.
     case transition
 
@@ -94,13 +82,10 @@ enum RegistrySignedInTransitionStatement: StoreStatement {
     var sql: StaticString {
         "UPDATE account SET stage = ?, stage_detail = ?, sign_in = ?, stage_seq = stage_seq + 1 WHERE account_key = ? AND stage_seq = ?"
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// The sign-in method of a row that records none (`sign_in` 1), learnt after the row was written (DESIGN 3.24.2).
-enum RegistrySignInStatement: StoreStatement {
+enum RegistrySignInStatement: RegistryStatement {
     /// Only while the row's method is not recorded; the stage and its sequence stay.
     case recordUnrecorded
 
@@ -109,13 +94,10 @@ enum RegistrySignInStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE account SET sign_in = ? WHERE account_key = ? AND sign_in = 1" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Removes a row at the expected sequence.
-enum RegistryRemoveStatement: StoreStatement {
+enum RegistryRemoveStatement: RegistryStatement {
     /// The delete.
     case remove
 
@@ -124,15 +106,12 @@ enum RegistryRemoveStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM account WHERE account_key = ? AND stage_seq = ?" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// The access compare-and-set of EI 1.36 step 5: `guest → member`, with the stage the same update writes. The upgrade
 /// registered the guest with a password, so the row's sign-in method becomes `password` in the same update (DESIGN
 /// 3.24.2).
-enum RegistryAccessStatement: StoreStatement {
+enum RegistryAccessStatement: RegistryStatement {
     /// New access, stage and payload, `stage_seq + 1`, only at the expected sequence and while the row is a guest.
     case transition
 
@@ -146,14 +125,11 @@ enum RegistryAccessStatement: StoreStatement {
         WHERE account_key = ? AND stage_seq = ? AND access = 2
         """
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// The retirement half of the joint compare-and-set of EI 1.8: the replaced row retires only while its access is still
 /// `guest` and its stage is `active` or `softLoggedOut`.
-enum RegistryReplacedGuestStatement: StoreStatement {
+enum RegistryReplacedGuestStatement: RegistryStatement {
     /// `retired(.replacedAtUpgrade)`, `stage_seq + 1`.
     case retire
 
@@ -167,13 +143,10 @@ enum RegistryReplacedGuestStatement: StoreStatement {
         WHERE account_key = ? AND access = 2 AND stage IN (2, 3)
         """
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Inserts one leave a removed guest still owes (EI 1.11).
-enum PendingGuestLeaveInsert: StoreStatement {
+enum PendingGuestLeaveInsert: RegistryStatement {
     /// One row; a repeated row changes nothing.
     case insert
 
@@ -182,13 +155,10 @@ enum PendingGuestLeaveInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO pending_guest_leave (account_key, room_id) VALUES (?, ?)" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// The leaves a removed guest still owes, in room order.
-enum PendingGuestLeaveQuery: StoreQuery {
+enum PendingGuestLeaveQuery: StoreQuery, RegistryStatement {
     /// The rows of one account.
     case of
 
@@ -199,13 +169,10 @@ enum PendingGuestLeaveQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_id FROM pending_guest_leave WHERE account_key = ? ORDER BY room_id" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Deletes one leave a removed guest owed, after its leave was answered.
-enum PendingGuestLeaveDelete: StoreStatement {
+enum PendingGuestLeaveDelete: RegistryStatement {
     /// One row.
     case one
 
@@ -214,13 +181,10 @@ enum PendingGuestLeaveDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM pending_guest_leave WHERE account_key = ? AND room_id = ?" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Deletes every leave of an account, when its journal ends.
-enum PendingGuestLeaveClear: StoreStatement {
+enum PendingGuestLeaveClear: RegistryStatement {
     /// Every row of the account.
     case all
 
@@ -229,9 +193,6 @@ enum PendingGuestLeaveClear: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM pending_guest_leave WHERE account_key = ?" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Reads of `account_lock` (CR-W12-72).

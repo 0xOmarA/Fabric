@@ -211,7 +211,7 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the whole row.
-private enum CredentialsRead: StoreQuery {
+private enum CredentialsRead: StoreQuery, AccountStatement {
     /// The one row.
     case row
 
@@ -228,13 +228,10 @@ private enum CredentialsRead: StoreQuery {
         FROM credentials WHERE id = 1
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Writes every column of the row.
-private enum CredentialsWrite: StoreStatement {
+private enum CredentialsWrite: AccountStatement {
     /// The creation transaction's row.
     case insert
     /// A refresh or re-authentication.
@@ -259,13 +256,10 @@ private enum CredentialsWrite: StoreStatement {
             """
         }
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Sets `refresh_state`.
-private enum CredentialsStateUpdate: StoreStatement {
+private enum CredentialsStateUpdate: AccountStatement {
     /// The state column.
     case state
 
@@ -274,13 +268,10 @@ private enum CredentialsStateUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE credentials SET refresh_state = ? WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Clears `refresh_token` and sets `refresh_state`.
-private enum CredentialsRefreshForget: StoreStatement {
+private enum CredentialsRefreshForget: AccountStatement {
     /// The refresh token and its state.
     case forget
 
@@ -289,13 +280,10 @@ private enum CredentialsRefreshForget: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE credentials SET refresh_token = NULL, refresh_state = ? WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Sets `access`.
-private enum CredentialsAccessUpdate: StoreStatement {
+private enum CredentialsAccessUpdate: AccountStatement {
     /// The access column.
     case access
 
@@ -304,13 +292,10 @@ private enum CredentialsAccessUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE credentials SET access = ? WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Counts the row without opening a sealed column.
-private enum CredentialsCount: StoreQuery {
+private enum CredentialsCount: StoreQuery, AccountStatement {
     /// The number of rows: 0 or 1.
     case rows
 
@@ -321,9 +306,6 @@ private enum CredentialsCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM credentials WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Whether a store holds its `credentials` row.

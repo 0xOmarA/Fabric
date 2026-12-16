@@ -550,7 +550,7 @@ struct YieldingGuestOwner: Sendable {
 }
 
 /// The guest outbox's public read receipt at an event.
-private enum HeldReadPositionQuery: StoreQuery {
+private enum HeldReadPositionQuery: StoreQuery, SyncStatement {
     /// By event ID.
     case atEvent
 
@@ -566,12 +566,10 @@ private enum HeldReadPositionQuery: StoreQuery {
         WHERE e.event_id = ?1 AND o.kind = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Sets a room's held read position.
-private enum HeldReadPositionMove: StoreStatement {
+private enum HeldReadPositionMove: SyncStatement {
     /// To an event at its key.
     case move
 
@@ -585,12 +583,10 @@ private enum HeldReadPositionMove: StoreStatement {
         WHERE kind = 1 AND room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?3)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-private enum CarriedFromKeys: StoreQuery {
+private enum CarriedFromKeys: StoreQuery, SyncStatement {
     /// Every one.
     case all
 
@@ -601,7 +597,5 @@ private enum CarriedFromKeys: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 

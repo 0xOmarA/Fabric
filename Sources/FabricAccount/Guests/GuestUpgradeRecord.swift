@@ -117,7 +117,7 @@ package struct GuestUpgradeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the journal's row.
-private enum GuestUpgradeQuery: StoreQuery {
+private enum GuestUpgradeQuery: StoreQuery, AccountStatement {
     /// The one row.
     case row
 
@@ -128,13 +128,10 @@ private enum GuestUpgradeQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT step, device_id FROM guest_upgrade WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Writes the journal's row.
-private enum GuestUpgradeWrite: StoreStatement {
+private enum GuestUpgradeWrite: AccountStatement {
     /// Insert or replace the one row.
     case upsert
 
@@ -143,13 +140,10 @@ private enum GuestUpgradeWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, ?, ?)" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Deletes the journal's row.
-private enum GuestUpgradeDelete: StoreStatement {
+private enum GuestUpgradeDelete: AccountStatement {
     /// The one row.
     case row
 
@@ -158,9 +152,6 @@ private enum GuestUpgradeDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM guest_upgrade WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// What a credentials commit of an upgrade does to the journal.

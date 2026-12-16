@@ -357,7 +357,7 @@ package enum SchemaModuleSetError: Error, Sendable, Equatable {
 }
 
 /// The names a file's schema declares, SQLite's own left out.
-enum SchemaNameQuery: StoreQuery {
+enum SchemaNameQuery: StoreQuery, CoreStatement {
     /// Every name.
     case all
 
@@ -368,6 +368,4 @@ enum SchemaNameQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'" }
-    /// The core module's catalog.
-    var module: SchemaModuleID { .core }
 }

@@ -170,7 +170,8 @@ struct StartCase: Sendable, CustomStringConvertible {
 }
 
 /// The main-sequence key of a placed event.
-enum EventKeyProbe: StoreQuery {
+/// A test's probe.
+enum EventKeyProbe: StoreQuery, SyncStatement {
     /// By event.
     case ofEvent
 
@@ -183,8 +184,4 @@ enum EventKeyProbe: StoreQuery {
     var sql: StaticString {
         "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// A test's probe.
-    var heat: StatementHeat { .ordinary }
 }

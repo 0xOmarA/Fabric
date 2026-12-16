@@ -170,7 +170,7 @@ private struct VerifiedPinRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `verified` pin.
-private enum VerifiedPinQuery: StoreQuery {
+private enum VerifiedPinQuery: StoreQuery, E2EEStatement {
     /// In user order.
     case all
 
@@ -181,13 +181,10 @@ private enum VerifiedPinQuery: StoreQuery {
 
     /// The SQL (state 2 is `PinState.verified`).
     var sql: StaticString { "SELECT user_nid, master_key FROM identity_pin WHERE state = 2 ORDER BY user_nid" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether a refusal is recorded for a pin under a signer.
-private enum RefusalQuery: StoreQuery {
+private enum RefusalQuery: StoreQuery, E2EEStatement {
     /// 1 when one is, 0 otherwise.
     case exists
 
@@ -200,13 +197,10 @@ private enum RefusalQuery: StoreQuery {
     var sql: StaticString {
         "SELECT EXISTS (SELECT 1 FROM held_signature_refusal WHERE user_nid = ? AND master_key = ? AND signer_key = ?)"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records a refusal.
-private enum RefusalInsert: StoreStatement {
+private enum RefusalInsert: E2EEStatement {
     /// Once per pin and signer.
     case insert
 
@@ -215,7 +209,4 @@ private enum RefusalInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO held_signature_refusal (user_nid, master_key, signer_key) VALUES (?, ?, ?)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

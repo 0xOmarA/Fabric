@@ -51,7 +51,8 @@ private enum NoticeRoomStanding {
 }
 
 /// A room's stored `m.tag` content (room account data); FabricSearch's own read of the `sync` table (DC 1.3).
-enum RoomTagDocumentQuery: StoreQuery {
+/// Once per room of a page whose hits hold a server notice.
+enum RoomTagDocumentQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -62,8 +63,4 @@ enum RoomTagDocumentQuery: StoreQuery {
 
     /// The SQL; the primary key of `account_data` leads with scope, room and type.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = 'm.tag'" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per room of a page whose hits hold a server notice.
-    var heat: StatementHeat { .hot }
 }

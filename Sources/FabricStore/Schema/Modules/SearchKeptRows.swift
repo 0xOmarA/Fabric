@@ -130,7 +130,7 @@ private struct SearchKeptKeyRow: SQLRowDecodable, Sendable {
 }
 
 /// Inserts or overwrites a row.
-private enum SearchKeptKeep: StoreStatement {
+private enum SearchKeptKeep: SearchStatement {
     /// The statement.
     case keep
 
@@ -145,12 +145,10 @@ private enum SearchKeptKeep: StoreStatement {
         SET room_nid = excluded.room_nid, content_version = excluded.content_version, state = excluded.state
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes a row by key.
-private enum SearchKeptForget: StoreStatement {
+private enum SearchKeptForget: SearchStatement {
     /// The statement.
     case forget
 
@@ -159,12 +157,10 @@ private enum SearchKeptForget: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_kept WHERE event_key = ?1" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Sets the version and state of an existing row.
-private enum SearchKeptReplace: StoreStatement {
+private enum SearchKeptReplace: SearchStatement {
     /// The statement.
     case replace
 
@@ -173,12 +169,10 @@ private enum SearchKeptReplace: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE search_kept SET content_version = ?1, state = ?2 WHERE event_key = ?3" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Marks a row current when its version is the one indexed.
-private enum SearchKeptConfirm: StoreStatement {
+private enum SearchKeptConfirm: SearchStatement {
     /// The statement.
     case confirm
 
@@ -187,12 +181,10 @@ private enum SearchKeptConfirm: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE search_kept SET state = ?1 WHERE event_key = ?2 AND content_version = ?3" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One row by key.
-private enum SearchKeptFactQuery: StoreQuery {
+private enum SearchKeptFactQuery: StoreQuery, SearchStatement {
     /// The query.
     case byKey
 
@@ -203,12 +195,10 @@ private enum SearchKeptFactQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, content_version, state FROM search_kept WHERE event_key = ?1" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Up to a limit of a room's keys.
-private enum SearchKeptRoomKeys: StoreQuery {
+private enum SearchKeptRoomKeys: StoreQuery, SearchStatement {
     /// The query.
     case keys
 
@@ -219,12 +209,10 @@ private enum SearchKeptRoomKeys: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_key FROM search_kept WHERE room_nid = ?1 LIMIT ?2" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Counts a room's `notInFile` rows.
-enum SearchKeptUnreachable: StoreQuery {
+enum SearchKeptUnreachable: StoreQuery, SearchStatement {
     /// One room.
     case count
 
@@ -235,12 +223,10 @@ enum SearchKeptUnreachable: StoreQuery {
 
     /// The SQL; a range of `search_kept_room`.
     var sql: StaticString { "SELECT count(*) FROM search_kept WHERE room_nid = ?1 AND state = 3" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Every conversation with a `notInFile` row, in room order; read once per account-wide question, not per message.
-enum SearchKeptGapRooms: StoreQuery {
+enum SearchKeptGapRooms: StoreQuery, SearchStatement {
     /// Every such conversation.
     case all
 
@@ -251,12 +237,10 @@ enum SearchKeptGapRooms: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT DISTINCT room_nid FROM search_kept WHERE state = 3 ORDER BY room_nid" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One conversation's first `notInFile` row, if any.
-enum SearchKeptGapRoom: StoreQuery {
+enum SearchKeptGapRoom: StoreQuery, SearchStatement {
     /// One room.
     case first
 
@@ -267,6 +251,4 @@ enum SearchKeptGapRoom: StoreQuery {
 
     /// The SQL; a seek of `search_kept_room`.
     var sql: StaticString { "SELECT room_nid FROM search_kept WHERE room_nid = ?1 AND state = 3 LIMIT 1" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

@@ -333,7 +333,7 @@ final class MembersServer: RequestSender {
 }
 
 /// A room's member coverage and member rows, by room ID.
-private enum LoadMembersProbe: StoreQuery {
+private enum LoadMembersProbe: StoreQuery, SyncStatement {
     /// `room_meta.member_coverage`.
     case coverage
     /// The count of `room_member` rows.
@@ -351,12 +351,10 @@ private enum LoadMembersProbe: StoreQuery {
         case .members: "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts the live `sync.loadMembers` intents.
-private enum LiveLoadingsProbe: StoreQuery {
+private enum LiveLoadingsProbe: StoreQuery, WorkStatement {
     /// Every live one.
     case count
 
@@ -367,6 +365,4 @@ private enum LiveLoadingsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2, 3)" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

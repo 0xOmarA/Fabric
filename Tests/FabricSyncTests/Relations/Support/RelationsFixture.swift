@@ -359,7 +359,7 @@ enum TestOrderKey {
 }
 
 /// Inserts one event the way DC's writers store it: the received bytes, unless the event is stored.
-private enum TestEventInsert: StoreStatement {
+private enum TestEventInsert: SyncStatement {
     /// The insert.
     case ifAbsent
 
@@ -375,13 +375,10 @@ private enum TestEventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A write that changes no value, to carry a dirty mark.
-private enum TestTouch: StoreStatement {
+private enum TestTouch: SyncStatement {
     /// Touches one event row.
     case event
 
@@ -390,12 +387,10 @@ private enum TestTouch: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE event SET decode = decode WHERE event_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records an outgoing item whose target is a stored event.
-private enum TestOutgoingInsert: StoreStatement {
+private enum TestOutgoingInsert: SyncStatement {
     /// The insert.
     case item
 
@@ -410,13 +405,10 @@ private enum TestOutgoingInsert: StoreStatement {
         VALUES (?, x'00', ?, (SELECT count(*) FROM outgoing), ?, 2, ?, NULL, NULL, ?, 1, NULL, NULL, NULL, 7)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Marks an outgoing item failed (phase 7).
-private enum TestOutgoingFail: StoreStatement {
+private enum TestOutgoingFail: SyncStatement {
     /// The update.
     case item
 
@@ -425,13 +417,10 @@ private enum TestOutgoingFail: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE outgoing SET phase = 7, failure = '{}' WHERE txn_id = ?" }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes an outgoing item.
-private enum TestOutgoingDelete: StoreStatement {
+private enum TestOutgoingDelete: SyncStatement {
     /// The delete.
     case item
 
@@ -440,12 +429,10 @@ private enum TestOutgoingDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM outgoing WHERE txn_id = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Creates a room's main sequence once; the room's integer doubles as the sequence ID.
-private enum TestSequenceInsert: StoreStatement {
+private enum TestSequenceInsert: SyncStatement {
     /// The insert.
     case main
 
@@ -456,13 +443,10 @@ private enum TestSequenceInsert: StoreStatement {
     var sql: StaticString {
         "INSERT OR IGNORE INTO timeline_sequence (sequence_id, room_nid, role, membership_epoch, created_commit) VALUES (?1, ?1, 1, 1, 1)"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts an event item of a main sequence.
-private enum TestItemInsert: StoreStatement {
+private enum TestItemInsert: SyncStatement {
     /// The insert.
     case event
 
@@ -476,7 +460,4 @@ private enum TestItemInsert: StoreStatement {
         VALUES (?, ?, 1, ?, NULL, NULL, 1)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

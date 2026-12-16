@@ -115,7 +115,7 @@ package enum ListingRefusal: Int64, PersistedCode, CaseIterable, Sendable {
 }
 
 /// A user's rows.
-private enum WrongListingQuery: StoreQuery {
+private enum WrongListingQuery: StoreQuery, E2EEStatement {
     /// By user, in device order.
     case ofUser
 
@@ -126,13 +126,10 @@ private enum WrongListingQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT device_id, reason FROM wrong_listing WHERE user_nid = ?1 ORDER BY device_id, reason" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes a user's rows.
-private enum WrongListingDelete: StoreStatement {
+private enum WrongListingDelete: E2EEStatement {
     /// By user.
     case ofUser
 
@@ -141,13 +138,10 @@ private enum WrongListingDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM wrong_listing WHERE user_nid = ?1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes one row.
-private enum WrongListingWrite: StoreStatement {
+private enum WrongListingWrite: E2EEStatement {
     /// The insert; a device listed twice keeps its first refusal.
     case insert
 
@@ -158,7 +152,4 @@ private enum WrongListingWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO wrong_listing (user_nid, device_id, reason) VALUES (?1, ?2, ?3) ON CONFLICT (user_nid, device_id) DO NOTHING"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

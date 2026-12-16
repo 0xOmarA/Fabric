@@ -57,7 +57,7 @@ struct BackupUnitStore {
 }
 
 /// Plants sessions with a recursive select.
-private enum PlantedSessions: StoreStatement {
+private enum PlantedSessions: E2EEStatement {
     /// The insert.
     case insert
 
@@ -76,13 +76,10 @@ private enum PlantedSessions: StoreStatement {
         FROM n
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The connection's change counter.
-private enum TotalChanges: StoreQuery {
+private enum TotalChanges: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -93,13 +90,10 @@ private enum TotalChanges: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT total_changes()" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The sum of `backed_up_gen`.
-private enum GenerationSum: StoreQuery {
+private enum GenerationSum: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -110,7 +104,4 @@ private enum GenerationSum: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT coalesce(sum(backed_up_gen), 0) FROM inbound_megolm" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

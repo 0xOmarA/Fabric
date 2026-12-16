@@ -106,7 +106,7 @@ package enum PruneWork: Sendable, Hashable {
 }
 
 /// The number of published one-time keys.
-enum PublishedOneTimeKeysQuery: StoreQuery {
+enum PublishedOneTimeKeysQuery: StoreQuery, E2EEStatement {
     /// The count.
     case count
 
@@ -117,12 +117,10 @@ enum PublishedOneTimeKeysQuery: StoreQuery {
 
     /// The SQL; kind 1 is a one-time key, state 3 published.
     var sql: StaticString { "SELECT count(*) FROM prekey WHERE kind = 1 AND state = 3" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The number of `olm_seen` digests recorded before a commit.
-enum OldSeenDigestsQuery: StoreQuery {
+enum OldSeenDigestsQuery: StoreQuery, E2EEStatement {
     /// The count.
     case count
 
@@ -133,12 +131,10 @@ enum OldSeenDigestsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM olm_seen WHERE seen_seq < ?" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes one chunk of old `olm_seen` digests.
-enum OldSeenDigestsPrune: StoreStatement {
+enum OldSeenDigestsPrune: E2EEStatement {
     /// The bounded delete.
     case chunk
 
@@ -147,12 +143,10 @@ enum OldSeenDigestsPrune: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM olm_seen WHERE digest IN (SELECT digest FROM olm_seen WHERE seen_seq < ? LIMIT ?)" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The number of verification flows that ended before an instant.
-enum EndedFlowsQuery: StoreQuery {
+enum EndedFlowsQuery: StoreQuery, E2EEStatement {
     /// The count.
     case count
 
@@ -163,12 +157,10 @@ enum EndedFlowsQuery: StoreQuery {
 
     /// The SQL; a flow with an outcome is terminal.
     var sql: StaticString { "SELECT count(*) FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes the verification flows that ended before an instant.
-enum EndedFlowsPrune: StoreStatement {
+enum EndedFlowsPrune: E2EEStatement {
     /// The delete.
     case prune
 
@@ -177,6 +169,4 @@ enum EndedFlowsPrune: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

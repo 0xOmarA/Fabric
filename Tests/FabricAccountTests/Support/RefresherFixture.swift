@@ -132,7 +132,7 @@ struct NextOwner {
 }
 
 /// Marks the row in flight, as a refresh that was cut off after its request left.
-private enum InFlightMark: StoreStatement {
+private enum InFlightMark: AccountStatement {
     /// The one statement.
     case mark
 
@@ -141,7 +141,4 @@ private enum InFlightMark: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE credentials SET refresh_state = 2 WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

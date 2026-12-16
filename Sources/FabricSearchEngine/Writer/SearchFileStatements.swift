@@ -64,7 +64,8 @@ struct FullRecordRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one record by its event.
-enum RecordByEventQuery: StoreQuery {
+/// Once per written message.
+enum RecordByEventQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// By `event_id`.
     case byEvent
 
@@ -75,14 +76,11 @@ enum RecordByEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT doc_id, content_version, kinds, analysis FROM search_record WHERE event_id = ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per written message.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one record whole by its event.
-enum FullRecordQuery: StoreQuery {
+/// Once per kinds change or re-analysed chunk.
+enum FullRecordQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// By `event_id`.
     case byEvent
     /// Records of `analysis` other than the given one with keys below the given key, newest first, a chunk at a time
@@ -109,10 +107,6 @@ enum FullRecordQuery: StoreQuery {
             """
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per kinds change or re-analysed chunk.
-    var heat: StatementHeat { .hot }
 }
 
 /// The bindings of `FullRecordQuery`.
@@ -135,7 +129,8 @@ enum FullRecordBindings: SQLBindable {
 }
 
 /// The search record's writes.
-enum RecordWrite: StoreStatement {
+/// Once per written message.
+enum RecordWrite: SearchFileStatement, HotStatement {
     /// A new record.
     case insert
     /// A record's content replaced under its key (an edit, a late decryption).
@@ -168,10 +163,6 @@ enum RecordWrite: StoreStatement {
             "UPDATE search_record SET analysis = ? WHERE doc_id = ?"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per written message.
-    var heat: StatementHeat { .hot }
 }
 
 /// The bindings of `RecordWrite`, one case per statement.
@@ -218,7 +209,7 @@ enum RecordWriteBindings: SQLBindable {
 }
 
 /// Deletes of records.
-enum RecordDelete: StoreStatement {
+enum RecordDelete: SearchFileStatement {
     /// One record by key.
     case byKey
     /// Every record (sign-out).
@@ -234,8 +225,6 @@ enum RecordDelete: StoreStatement {
         case .all: "DELETE FROM search_record"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The bindings of `RecordDelete`.
@@ -255,7 +244,8 @@ enum RecordDeleteBindings: SQLBindable {
 }
 
 /// The keys of one conversation's records, a chunk at a time, for removing a conversation (left, forgotten).
-enum RoomRecordKeysQuery: StoreQuery {
+/// Once per removed chunk.
+enum RoomRecordKeysQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// Up to `limit` keys of the room.
     case ofRoom
 
@@ -266,15 +256,12 @@ enum RoomRecordKeysQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT doc_id FROM search_record WHERE room_id = ? ORDER BY doc_id LIMIT ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per removed chunk.
-    var heat: StatementHeat { .hot }
 }
 
 /// Key allocation: whether a key is taken, and the first free tie of a millisecond (DC 14.3, as `DocumentKeys` for
 /// the blind index).
-enum RecordKeyQuery: StoreQuery {
+/// Once per new record.
+enum RecordKeyQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// 1 when the key is taken.
     case taken
     /// The first free key after a taken key inside `[first, last]`.
@@ -299,10 +286,6 @@ enum RecordKeyQuery: StoreQuery {
             """
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per new record.
-    var heat: StatementHeat { .hot }
 }
 
 /// The bindings of `RecordKeyQuery`.
@@ -325,7 +308,8 @@ enum RecordKeyBindings: SQLBindable {
 }
 
 /// The FTS5 index's writes (contentless with delete: a row is deleted by its rowid alone).
-enum TextIndexWrite: StoreStatement {
+/// Once per written message.
+enum TextIndexWrite: SearchFileStatement, HotStatement {
     /// A record's tokens and field tokens at its key.
     case insert
     /// A record's row by key.
@@ -344,10 +328,6 @@ enum TextIndexWrite: StoreStatement {
         case .deleteAll: "INSERT INTO search_text (search_text) VALUES ('delete-all')"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per written message.
-    var heat: StatementHeat { .hot }
 }
 
 /// The bindings of `TextIndexWrite`.
@@ -375,7 +355,7 @@ enum TextIndexBindings: SQLBindable {
 }
 
 /// `search_meta`: one value per `SearchMetaKey`, stored as the eight big-endian bytes of an integer or as text.
-enum SearchMetaStatement: StoreStatement {
+enum SearchMetaStatement: SearchFileStatement {
     /// Sets a key.
     case set
     /// Removes every key (sign-out).
@@ -391,8 +371,6 @@ enum SearchMetaStatement: StoreStatement {
         case .clear: "DELETE FROM search_meta"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The bindings of `SearchMetaStatement`.
@@ -420,7 +398,7 @@ enum SearchMetaBindings: SQLBindable {
 }
 
 /// Reads one `search_meta` integer (the column is `ANY`: integers for counters and commits, bytes otherwise).
-enum SearchMetaIntegerQuery: StoreQuery {
+enum SearchMetaIntegerQuery: StoreQuery, SearchFileStatement {
     /// By key.
     case value
 
@@ -431,12 +409,10 @@ enum SearchMetaIntegerQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search_meta WHERE key = ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// Reads one `search_meta` value of bytes.
-enum SearchMetaQuery: StoreQuery {
+enum SearchMetaQuery: StoreQuery, SearchFileStatement {
     /// By key.
     case value
 
@@ -447,12 +423,10 @@ enum SearchMetaQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search_meta WHERE key = ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The use tables (R7, R8, R12).
-enum UseWrite: StoreStatement {
+enum UseWrite: SearchFileStatement {
     /// A conversation's openings.
     case conversationOpenings
     /// A conversation's last send.
@@ -500,8 +474,6 @@ enum UseWrite: StoreStatement {
         case .clearRecentSearches: "DELETE FROM recent_search"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The bindings of `UseWrite`.
@@ -567,7 +539,8 @@ struct ConversationOpeningsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads a conversation's openings and days opened.
-enum ConversationOpeningsQuery: StoreQuery {
+/// Once per opening.
+enum ConversationOpeningsQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -578,14 +551,11 @@ enum ConversationOpeningsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT openings, opened_days FROM use_conversation WHERE room_id = ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per opening.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one item's openings.
-enum OpeningsQuery: StoreQuery {
+/// Once per opening.
+enum OpeningsQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// A conversation's.
     case conversation
     /// A person's.
@@ -603,15 +573,11 @@ enum OpeningsQuery: StoreQuery {
         case .person: "SELECT openings FROM use_person WHERE user_id = ?"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per opening.
-    var heat: StatementHeat { .hot }
 }
 
 /// The move's progress per conversation (`move_conversation` version 2, search move section 2), written only by the
 /// move.
-enum MoveConversationWrite: StoreStatement {
+enum MoveConversationWrite: SearchFileStatement {
     /// A conversation of the starting set, nothing walked: where its walk starts and its walk events to move.
     case start
     /// A batch of its walk: the new position, the walk events it handed over (`moved`, in the unit of `to_move`, so
@@ -638,8 +604,6 @@ enum MoveConversationWrite: StoreStatement {
             """
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The bindings of `MoveConversationWrite`.
@@ -693,7 +657,7 @@ struct MoveRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `move_conversation` row.
-enum MoveRowsQuery: StoreQuery {
+enum MoveRowsQuery: StoreQuery, SearchFileStatement {
     /// All of them.
     case all
 
@@ -704,13 +668,11 @@ enum MoveRowsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_id, below_event, to_move, moved, done FROM move_conversation" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// Raises the file's move batch number by one (`search_meta.moveBatch`), the mark a checkpoint makes durable for the
 /// store's mirror of "moved".
-enum MoveBatchCount: StoreStatement {
+enum MoveBatchCount: SearchFileStatement {
     /// The raise.
     case raise
 
@@ -724,6 +686,4 @@ enum MoveBatchCount: StoreStatement {
         ON CONFLICT (key) DO UPDATE SET value = value + 1
         """
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }

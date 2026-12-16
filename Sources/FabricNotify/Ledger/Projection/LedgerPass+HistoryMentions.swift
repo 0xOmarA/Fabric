@@ -97,7 +97,9 @@ extension LedgerPass {
 }
 
 /// The user's own member event placed nearest an event in its sequence, before or after it.
-enum HistoryOwnMemberQuery: StoreQuery {
+/// Reads DC's `event` and `timeline_item`.
+/// Per message found readable in history.
+enum HistoryOwnMemberQuery: StoreQuery, NotifyStatement, HotStatement {
     /// The nearest before the key.
     case nearestEarlier
     /// The nearest after the key.
@@ -128,10 +130,6 @@ enum HistoryOwnMemberQuery: StoreQuery {
             """
         }
     }
-    /// `notify`, reading DC's `event` and `timeline_item`.
-    var module: SchemaModuleID { .notify }
-    /// Per message found readable in history.
-    var heat: StatementHeat { .hot }
 }
 
 /// One own member event's membership and, when its `unsigned.prev_content` states it, the membership it replaced.

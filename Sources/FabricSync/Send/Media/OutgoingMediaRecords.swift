@@ -71,7 +71,7 @@ package struct HeldUpload: Sendable, Equatable {
 }
 
 /// The live intent holding an idempotency key (`intent_live_key`).
-enum LiveIntentByKeyQuery: StoreQuery {
+enum LiveIntentByKeyQuery: StoreQuery, WorkStatement {
     /// By key.
     case holder
 
@@ -82,6 +82,4 @@ enum LiveIntentByKeyQuery: StoreQuery {
 
     /// The SQL: failed and cancelled rows never hold a key.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE idempotency_key = ?1 AND state NOT IN (5, 6)" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

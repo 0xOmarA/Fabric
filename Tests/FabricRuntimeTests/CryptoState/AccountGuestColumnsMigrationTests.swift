@@ -75,7 +75,7 @@ struct MigratedGuestColumns: Sendable {
 }
 
 /// Raw reads of the columns and table the step from version 1 adds.
-private enum GuestColumnsQuery: StoreQuery {
+private enum GuestColumnsQuery: StoreQuery, AccountStatement {
     /// `credentials.access` of every row.
     case access
     /// The number of `guest_upgrade` rows.
@@ -93,7 +93,4 @@ private enum GuestColumnsQuery: StoreQuery {
         case .upgradeRows: "SELECT COUNT(*) FROM guest_upgrade"
         }
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

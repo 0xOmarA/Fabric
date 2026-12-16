@@ -205,7 +205,7 @@ private enum StepWriteFailure: Error {
 }
 
 /// Writes one index row of a version 2 file.
-private enum VersionTwoIndexRow: StoreStatement {
+private enum VersionTwoIndexRow: AgentStatement {
     /// Inserts the row.
     case insert
 
@@ -214,8 +214,6 @@ private enum VersionTwoIndexRow: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?)" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The agent module as version 2 created it, before the step table.

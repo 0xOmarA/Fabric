@@ -224,7 +224,7 @@ enum PublicHistoryTestFailure: Error {
 }
 
 /// A room's own membership code by its ID.
-enum OwnMembershipCodeQuery: StoreQuery {
+enum OwnMembershipCodeQuery: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -237,12 +237,10 @@ enum OwnMembershipCodeQuery: StoreQuery {
     var sql: StaticString {
         "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// How many rooms the room list holds.
-enum ListedRoomsQuery: StoreQuery {
+enum ListedRoomsQuery: StoreQuery, SyncStatement {
     /// Every one.
     case all
 
@@ -253,6 +251,4 @@ enum ListedRoomsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM room_list_entry" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

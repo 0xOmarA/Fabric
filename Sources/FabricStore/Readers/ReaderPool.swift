@@ -157,7 +157,7 @@ actor StoreReader {
 }
 
 /// Reads the version of a snapshot.
-private enum SnapshotVersionQuery: StoreQuery {
+private enum SnapshotVersionQuery: StoreQuery, CoreStatement {
     /// Generation and commit counter.
     case current
 
@@ -170,8 +170,6 @@ private enum SnapshotVersionQuery: StoreQuery {
     var sql: StaticString {
         "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1"
     }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// One snapshot's version.

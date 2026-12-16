@@ -323,7 +323,7 @@ struct PackRoomFallback: Sendable {
 }
 
 /// A room's computed display name, as the summary projection stored it.
-enum PackRoomNameQuery: StoreQuery {
+enum PackRoomNameQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -334,8 +334,6 @@ enum PackRoomNameQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT display_name FROM room_summary WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room whose own packs are offered, and why.

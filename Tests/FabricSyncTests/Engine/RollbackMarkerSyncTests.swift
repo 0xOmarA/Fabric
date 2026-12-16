@@ -38,7 +38,7 @@ struct RollbackMarkerSyncTests {
 }
 
 /// The identity-document edits.
-private enum IdentityEditKeyQuery: StoreQuery {
+private enum IdentityEditKeyQuery: StoreQuery, WorkStatement {
     /// Every one, oldest first.
     case all
 
@@ -49,8 +49,6 @@ private enum IdentityEditKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT idempotency_key FROM intent WHERE kind = 'sync.identityDocumentEdit' ORDER BY created_commit, rowid" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One edit's natural key.

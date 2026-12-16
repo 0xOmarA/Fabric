@@ -52,7 +52,7 @@ package struct ActivityAttentionHandler: CommandHandler {
     }
 }
 
-private struct ActivityAttentionWrite: StoreStatement {
+private struct ActivityAttentionWrite: NotifyStatement {
     typealias Bindings = String
     let action: ActivityDisposition
 
@@ -60,7 +60,6 @@ private struct ActivityAttentionWrite: StoreStatement {
         self.action = action
     }
 
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         switch action {
         case .read:

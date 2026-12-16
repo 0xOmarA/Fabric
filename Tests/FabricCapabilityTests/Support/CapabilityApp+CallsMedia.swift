@@ -276,7 +276,7 @@ struct StoredRoomEvents: Sendable, Equatable {
 
 /// The store's count of a room's events by its room ID, message events or state events (DC 3: `event` keyed by
 /// `room_ref`'s integer).
-nonisolated private enum StoredEventsQuery: StoreQuery {
+nonisolated private enum StoredEventsQuery: StoreQuery, SyncStatement {
     /// Events without a state key.
     case messages
     /// State events.
@@ -296,7 +296,4 @@ nonisolated private enum StoredEventsQuery: StoreQuery {
             "SELECT count(*) FROM event AS e JOIN room_ref AS r ON r.room_nid = e.room_nid WHERE r.room_id = ?1 AND e.state_key IS NOT NULL"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

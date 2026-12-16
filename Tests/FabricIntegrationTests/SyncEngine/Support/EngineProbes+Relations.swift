@@ -36,7 +36,7 @@ extension EngineProbes {
 }
 
 /// A thread's reply count.
-private enum ThreadSummaryProbe: StoreQuery {
+private enum ThreadSummaryProbe: StoreQuery, SyncStatement {
     /// By root event ID.
     case replies
 
@@ -49,12 +49,10 @@ private enum ThreadSummaryProbe: StoreQuery {
     var sql: StaticString {
         "SELECT t.reply_count FROM thread_summary AS t JOIN event_ref AS er ON er.event_nid = t.root_nid WHERE er.event_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// An event's thread root.
-private enum ThreadAssignmentProbe: StoreQuery {
+private enum ThreadAssignmentProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case root
 
@@ -70,12 +68,10 @@ private enum ThreadAssignmentProbe: StoreQuery {
         JOIN event_ref AS root ON root.event_nid = t.root_nid WHERE er.event_id = ?1 AND t.thread = 2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread's events in order.
-private enum ThreadOrderProbe: StoreQuery {
+private enum ThreadOrderProbe: StoreQuery, SyncStatement {
     /// By root event ID.
     case events
 
@@ -91,12 +87,10 @@ private enum ThreadOrderProbe: StoreQuery {
         JOIN event_ref AS root ON root.event_nid = ti.root_nid WHERE root.event_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// An event's redaction state.
-private enum RedactionProbe: StoreQuery {
+private enum RedactionProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case state
 
@@ -107,12 +101,10 @@ private enum RedactionProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT e.redaction FROM event AS e JOIN event_ref AS er ON er.event_nid = e.event_nid WHERE er.event_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// An event's effective edit.
-private enum EffectiveEditProbe: StoreQuery {
+private enum EffectiveEditProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case edit
 
@@ -128,12 +120,10 @@ private enum EffectiveEditProbe: StoreQuery {
         JOIN event_ref AS edit ON edit.event_nid = ef.edit_nid WHERE er.event_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's encryption state.
-private enum EncryptionStateProbe: StoreQuery {
+private enum EncryptionStateProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -144,6 +134,4 @@ private enum EncryptionStateProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT e.state FROM room_encryption AS e JOIN room_ref AS r ON r.room_nid = e.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

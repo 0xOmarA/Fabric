@@ -89,7 +89,7 @@ struct FirstPageWorkTests {
 }
 
 /// Counts the index's documents.
-private enum IndexRowCount: StoreQuery {
+private enum IndexRowCount: StoreQuery, SearchStatement {
     /// Every row.
     case all
     /// No parameters.
@@ -98,6 +98,4 @@ private enum IndexRowCount: StoreQuery {
     typealias Row = Int64
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM search_fts_docsize" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

@@ -335,7 +335,7 @@ enum ChunkedRebuilds {
 }
 
 /// Deletes of every output table of the relations index.
-private enum RelationOutputsWipe: StoreStatement, CaseIterable {
+private enum RelationOutputsWipe: SyncStatement, CaseIterable {
     /// `event_relation`.
     case relations
     /// `event_thread`.
@@ -360,13 +360,10 @@ private enum RelationOutputsWipe: StoreStatement, CaseIterable {
         case .summaries: "DELETE FROM thread_summary"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a valid replacement row behind the relations index's back.
-private enum StrayRelationInsert: StoreStatement {
+private enum StrayRelationInsert: SyncStatement {
     /// The insert.
     case replacement
 
@@ -381,13 +378,10 @@ private enum StrayRelationInsert: StoreStatement {
         VALUES (?1, ?2, ?3, 1, 'm.replace', ?4, NULL, NULL, 1, NULL, 9999)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Marks one relation row valid behind the relations index's back.
-private enum RelationRevalidate: StoreStatement {
+private enum RelationRevalidate: SyncStatement {
     /// The update.
     case row
 
@@ -396,12 +390,10 @@ private enum RelationRevalidate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Rewrites the home of a target's aggregates behind the relations index's back.
-private enum AggregateHomeMove: StoreStatement {
+private enum AggregateHomeMove: SyncStatement {
     /// The update.
     case ofTarget
 
@@ -410,12 +402,10 @@ private enum AggregateHomeMove: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE reaction_aggregate SET room_nid = ?2 WHERE target_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms a target's aggregates are stored under, by event ID.
-enum AggregateHomes: StoreQuery {
+enum AggregateHomes: StoreQuery, SyncStatement {
     /// The rooms.
     case of
 
@@ -431,13 +421,10 @@ enum AggregateHomes: StoreQuery {
         JOIN event_ref AS f ON f.event_nid = a.target_nid WHERE f.event_id = ? ORDER BY r.room_id
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes one stored name behind the summary's back.
-private enum MemberNameDelete: StoreStatement {
+private enum MemberNameDelete: SyncStatement {
     /// The delete.
     case one
 
@@ -446,12 +433,10 @@ private enum MemberNameDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM member_display WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one stored name behind the summary's back.
-private enum MemberNamePut: StoreStatement {
+private enum MemberNamePut: SyncStatement {
     /// The write.
     case one
 
@@ -460,12 +445,10 @@ private enum MemberNamePut: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The stored names of two users of one room, by room ID.
-private enum ChunkedRebuildNames: StoreQuery {
+private enum ChunkedRebuildNames: StoreQuery, SyncStatement {
     /// The names.
     case of
 
@@ -481,7 +464,4 @@ private enum ChunkedRebuildNames: StoreQuery {
         JOIN user_ref AS u ON u.user_nid = d.user_nid WHERE r.room_id = ?1 AND u.user_id IN (?2, ?3) ORDER BY u.user_id
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

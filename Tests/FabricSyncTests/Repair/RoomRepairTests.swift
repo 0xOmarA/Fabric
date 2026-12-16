@@ -337,7 +337,7 @@ enum TimelineRows {
 }
 
 /// Reads timeline rows as text.
-enum TimelineRowsQuery: StoreQuery {
+enum TimelineRowsQuery: StoreQuery, SyncStatement {
     /// `timeline_item`.
     case items
     /// `timeline_gap`.
@@ -363,12 +363,10 @@ enum TimelineRowsQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts state keys.
-enum StateKeyCount: StoreQuery {
+enum StateKeyCount: StoreQuery, SyncStatement {
     /// Every key.
     case of
 
@@ -379,12 +377,10 @@ enum StateKeyCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM room_state" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The event ID behind a state type's empty key.
-enum StateEventQuery: StoreQuery {
+enum StateEventQuery: StoreQuery, SyncStatement {
     /// By type.
     case ofType
 
@@ -397,12 +393,10 @@ enum StateEventQuery: StoreQuery {
     var sql: StaticString {
         "SELECT r.event_id FROM room_state s JOIN event_ref r ON r.event_nid = s.event_nid WHERE s.type = ?1 AND s.state_key = ''"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records an encrypted room whose encryption state went missing (a redacted `m.room.encryption`).
-enum DowngradedEncryption: StoreStatement {
+enum DowngradedEncryption: SyncStatement {
     /// The insert.
     case insert
 
@@ -419,12 +413,10 @@ enum DowngradedEncryption: StoreStatement {
           algorithm = excluded.algorithm, settings_event_nid = excluded.settings_event_nid, downgrade = excluded.downgrade
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a room account-data document as text.
-enum RoomAccountDataQuery: StoreQuery {
+enum RoomAccountDataQuery: StoreQuery, SyncStatement {
     /// By type.
     case content
 
@@ -435,12 +427,10 @@ enum RoomAccountDataQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT CAST(content AS TEXT) FROM account_data WHERE scope = 2 AND type = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts `quarantine_item` rows.
-enum QuarantineItemCount: StoreQuery {
+enum QuarantineItemCount: StoreQuery, CoreStatement {
     /// Every row.
     case all
 
@@ -451,6 +441,4 @@ enum QuarantineItemCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM quarantine_item" }
-    /// `core`.
-    var module: SchemaModuleID { .core }
 }

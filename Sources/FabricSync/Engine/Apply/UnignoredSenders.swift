@@ -52,7 +52,7 @@ package enum UnignoredSenders {
 }
 
 /// Records or replaces one `unignored_user` row.
-private enum UnignoredUserWrite: StoreStatement {
+private enum UnignoredUserWrite: SyncStatement {
     /// The row.
     case record
 
@@ -61,12 +61,10 @@ private enum UnignoredUserWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO unignored_user (user_nid, before_ts) VALUES (?1, ?2)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes one `unignored_user` row.
-private enum UnignoredUserForget: StoreStatement {
+private enum UnignoredUserForget: SyncStatement {
     /// The row.
     case row
 
@@ -75,12 +73,11 @@ private enum UnignoredUserForget: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM unignored_user WHERE user_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The server time before which a user's messages were withheld.
-private enum UnignoredBeforeQuery: StoreQuery {
+/// Once per candidate a page, snapshot or job places.
+private enum UnignoredBeforeQuery: StoreQuery, SyncStatement, HotStatement {
     /// One user's.
     case ofUser
 
@@ -91,14 +88,10 @@ private enum UnignoredBeforeQuery: StoreQuery {
 
     /// The SQL; a primary-key lookup.
     var sql: StaticString { "SELECT before_ts FROM unignored_user WHERE user_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per candidate a page, snapshot or job places.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest `origin_server_ts` the store holds.
-private enum NewestStoredEventQuery: StoreQuery {
+private enum NewestStoredEventQuery: StoreQuery, SyncStatement {
     /// Its timestamp.
     case timestamp
 
@@ -109,6 +102,4 @@ private enum NewestStoredEventQuery: StoreQuery {
 
     /// The SQL; only when a sync response carried no `Date`.
     var sql: StaticString { "SELECT coalesce(max(origin_ts), 0) FROM event" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -126,7 +126,7 @@ enum GuestContinuitySteps {
 }
 
 /// A room's own membership in a store.
-private enum GuestOwnMembershipQuery: StoreQuery {
+private enum GuestOwnMembershipQuery: StoreQuery, SyncStatement {
     /// `room_meta.own_membership`, by room ID.
     case own
 
@@ -137,6 +137,4 @@ private enum GuestOwnMembershipQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

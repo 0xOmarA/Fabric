@@ -4,7 +4,8 @@ internal import FabricStore
 // table (backbone 2.3); every write marks `unreadCounts` at the room.
 
 /// Reads the rows of one room.
-enum UnreadRowsQuery: StoreQuery {
+/// Once per dirty room.
+enum UnreadRowsQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every row of a room, total first, then main, then threads by root.
     case ofRoom
 
@@ -20,14 +21,11 @@ enum UnreadRowsQuery: StoreQuery {
         FROM room_unread WHERE room_nid = ?1 ORDER BY thread, root_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes one row.
-enum UnreadRowUpsert: StoreStatement {
+/// Per changed scope.
+enum UnreadRowUpsert: SyncStatement, HotStatement {
     /// Insert or replace by key.
     case row
 
@@ -44,14 +42,11 @@ enum UnreadRowUpsert: StoreStatement {
           certainty = excluded.certainty, marked_unread = excluded.marked_unread
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per changed scope.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes one row.
-enum UnreadRowDelete: StoreStatement {
+/// Per changed scope.
+enum UnreadRowDelete: SyncStatement, HotStatement {
     /// One row by key (a thread whose counts fell to zero).
     case scope
 
@@ -60,14 +55,11 @@ enum UnreadRowDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per changed scope.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes the rows of a room.
-enum UnreadRoomRowsDelete: StoreStatement {
+/// Per rebuilt room.
+enum UnreadRoomRowsDelete: SyncStatement, HotStatement {
     /// The thread rows, before a rebuild writes the threads that still count.
     case threads
     /// Every row: a room the user is not joined to has no counts (PN 1.11.1 "Excluded").
@@ -83,14 +75,10 @@ enum UnreadRoomRowsDelete: StoreStatement {
         case .all: "DELETE FROM room_unread WHERE room_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per rebuilt room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Finds rooms with unread activity, for the push-rule change of DC 4.2.
-enum UnreadActiveRoomsQuery: StoreQuery {
+enum UnreadActiveRoomsQuery: StoreQuery, SyncStatement {
     /// Rooms whose total counts something.
     case withActivity
 
@@ -103,12 +91,10 @@ enum UnreadActiveRoomsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid FROM room_unread WHERE thread = 1 AND (unread > 0 OR notify > 0 OR highlight > 0) ORDER BY room_nid"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Sets the `rulesChanged` flag on a room's rows (DC 4.2 "certainty |= rulesChanged").
-enum UnreadRulesChangedUpdate: StoreStatement {
+enum UnreadRulesChangedUpdate: SyncStatement {
     /// Every row of a room.
     case room
 
@@ -117,6 +103,4 @@ enum UnreadRulesChangedUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_unread SET certainty = certainty | 8 WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

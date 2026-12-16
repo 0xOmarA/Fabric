@@ -180,7 +180,8 @@ struct AccountCountingFacts: Sendable {
 }
 
 /// Reads one account-data document's content bytes.
-enum AccountDataQuery: StoreQuery {
+/// Runs per transaction that counts.
+enum AccountDataQuery: StoreQuery, SyncStatement, HotStatement {
     /// By key.
     case ofKey
 
@@ -191,14 +192,10 @@ enum AccountDataQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = ?1 AND room_nid = ?2 AND type = ?3" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per transaction that counts.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the ignored users.
-enum IgnoredUsersQuery: StoreQuery {
+enum IgnoredUsersQuery: StoreQuery, SyncStatement {
     /// Every ignored user.
     case all
 
@@ -209,8 +206,6 @@ enum IgnoredUsersQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One ignored user.

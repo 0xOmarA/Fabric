@@ -360,7 +360,7 @@ extension UnreadFixture {
 }
 
 /// The stored certainty of one row.
-private enum UnreadCertaintyProbe: StoreQuery {
+private enum UnreadCertaintyProbe: StoreQuery, SyncStatement {
     /// By room, scope code and root.
     case ofScope
 
@@ -371,12 +371,10 @@ private enum UnreadCertaintyProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT certainty FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// Clears the gap bits of every row, as a build before them writes the certainty.
-private enum UnreadCertaintyStrip: StoreStatement {
+private enum UnreadCertaintyStrip: SyncStatement {
     /// Every row.
     case gapBits
 
@@ -385,12 +383,10 @@ private enum UnreadCertaintyStrip: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_unread SET certainty = certainty & 4294967295" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// Records another oldest gap in the main rows, keeping their flags and counts.
-private enum UnreadMainGapSet: StoreStatement {
+private enum UnreadMainGapSet: SyncStatement {
     /// Every main row.
     case room
 
@@ -399,12 +395,10 @@ private enum UnreadMainGapSet: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_unread SET certainty = (certainty & 4294967295) | (?1 << 32) WHERE thread = 2" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// Sets a room's bootstrap state.
-private enum UnreadBootstrapSet: StoreStatement {
+private enum UnreadBootstrapSet: SyncStatement {
     /// One room.
     case room
 
@@ -413,12 +407,10 @@ private enum UnreadBootstrapSet: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// Stores a room's server notification count.
-private enum UnreadHintSet: StoreStatement {
+private enum UnreadHintSet: SyncStatement {
     /// One room.
     case room
 
@@ -432,6 +424,4 @@ private enum UnreadHintSet: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET notification_count = excluded.notification_count
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }

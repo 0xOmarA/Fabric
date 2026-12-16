@@ -217,7 +217,7 @@ final class RecordingTermsPresenter: IdentityTermsPresenter, Sendable {
 }
 
 /// Writes a streaming `sync_position` row.
-private enum IdentityUnitPosition: StoreStatement {
+private enum IdentityUnitPosition: SyncStatement {
     /// The row.
     case streaming
 
@@ -228,12 +228,10 @@ private enum IdentityUnitPosition: StoreStatement {
     var sql: StaticString {
         "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts the live pending shared-document edits.
-private enum IdentityUnitPending: StoreQuery {
+private enum IdentityUnitPending: StoreQuery, SyncStatement {
     /// The count.
     case count
 
@@ -244,6 +242,4 @@ private enum IdentityUnitPending: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM shared_document_pending" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

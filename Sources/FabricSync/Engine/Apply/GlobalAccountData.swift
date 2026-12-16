@@ -63,7 +63,7 @@ enum InviteBlocking {
 }
 
 /// Every room with a stored invite.
-private enum InvitedRoomsQuery: StoreQuery {
+private enum InvitedRoomsQuery: StoreQuery, SyncStatement {
     /// All of them.
     case all
 
@@ -74,8 +74,6 @@ private enum InvitedRoomsQuery: StoreQuery {
 
     /// The SQL; one row per pending invite or knock.
     var sql: StaticString { "SELECT r.room_id FROM room_invite AS i JOIN room_ref AS r ON r.room_nid = i.room_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// `direct_entry`, decoded from `m.direct` (DC 9.5, 13.3): one row per (user key, room value) with malformed
@@ -228,7 +226,8 @@ enum IgnoredUserList {
 
 /// Whether the account's `m.ignored_user_list` was written by the running transaction (hot: once per summarised room;
 /// a primary-key lookup of `account_data`).
-private enum IgnoreListWrittenQuery: StoreQuery {
+/// Per summarised room.
+private enum IgnoreListWrittenQuery: StoreQuery, SyncStatement, HotStatement {
     /// Against the pending commit.
     case inPendingCommit
 
@@ -244,10 +243,6 @@ private enum IgnoreListWrittenQuery: StoreQuery {
         WHERE scope = 1 AND room_nid = -1 AND type = 'm.ignored_user_list' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rooms whose display depends on one user whose ignored state changes.
@@ -324,7 +319,7 @@ struct DirectEntryRow: Sendable, Hashable, SQLRowDecodable {
 }
 
 /// Upserts one global account-data document.
-private enum GlobalDocumentUpsert: StoreStatement {
+private enum GlobalDocumentUpsert: SyncStatement {
     /// The document of one type.
     case document
 
@@ -340,12 +335,10 @@ private enum GlobalDocumentUpsert: StoreStatement {
           content = excluded.content, decode = excluded.decode, updated_commit = excluded.updated_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads every `direct_entry` row.
-private enum DirectEntryRowsQuery: StoreQuery {
+private enum DirectEntryRowsQuery: StoreQuery, SyncStatement {
     /// All rows.
     case all
 
@@ -356,12 +349,10 @@ private enum DirectEntryRowsQuery: StoreQuery {
 
     /// The SQL; the table holds one row per DM entry.
     var sql: StaticString { "SELECT user_key, room_key, validity FROM direct_entry" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Removes or adds one `direct_entry` row.
-private enum DirectEntryWrite: StoreStatement {
+private enum DirectEntryWrite: SyncStatement {
     /// Removes the entry.
     case delete
     /// Adds the entry.
@@ -377,12 +368,10 @@ private enum DirectEntryWrite: StoreStatement {
         case .insert: "INSERT OR REPLACE INTO direct_entry (user_key, room_key, validity) VALUES (?1, ?2, ?3)"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads every ignored user.
-private enum IgnoredUserRowsQuery: StoreQuery {
+private enum IgnoredUserRowsQuery: StoreQuery, SyncStatement {
     /// All rows.
     case all
 
@@ -393,12 +382,10 @@ private enum IgnoredUserRowsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_nid FROM ignored_user" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// When the account began to ignore a user.
-private enum IgnoredSinceQuery: StoreQuery {
+private enum IgnoredSinceQuery: StoreQuery, SyncStatement {
     /// One user's row.
     case ofUser
 
@@ -409,12 +396,10 @@ private enum IgnoredSinceQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT since_commit FROM ignored_user WHERE user_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The joined rooms whose member list the store holds only in part.
-private enum RefetchRoomsQuery: StoreQuery {
+private enum RefetchRoomsQuery: StoreQuery, SyncStatement {
     /// All of them.
     case partialMembers
 
@@ -427,13 +412,11 @@ private enum RefetchRoomsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT r.room_id FROM room_meta AS rm JOIN room_ref AS r ON r.room_nid = rm.room_nid WHERE rm.own_membership = 1 AND rm.member_coverage = 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The event a refetch pages back to: the oldest event of a room's main sequence placed at or after a commit (one scan of
 /// the room's main items, which the refetch pages through anyway).
-private enum RefetchStopQuery: StoreQuery {
+private enum RefetchStopQuery: StoreQuery, SyncStatement {
     /// The oldest one.
     case oldestPlacedSince
 
@@ -452,12 +435,10 @@ private enum RefetchStopQuery: StoreQuery {
         ORDER BY i.order_key LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The newest event of a room's main sequence.
-private enum RefetchNewestQuery: StoreQuery {
+private enum RefetchNewestQuery: StoreQuery, SyncStatement {
     /// Of one room.
     case ofRoom
 
@@ -476,12 +457,10 @@ private enum RefetchNewestQuery: StoreQuery {
         ORDER BY i.order_key DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Removes or adds one ignored user.
-private enum IgnoredUserWrite: StoreStatement {
+private enum IgnoredUserWrite: SyncStatement {
     /// Removes the user.
     case delete
     /// Adds the user.
@@ -497,12 +476,10 @@ private enum IgnoredUserWrite: StoreStatement {
         case .insert: "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms whose summaries depend on one user.
-private enum IgnoredUserRoomsQuery: StoreQuery {
+private enum IgnoredUserRoomsQuery: StoreQuery, SyncStatement {
     /// Invites the user sent.
     case invites
     /// DM entries naming the user.
@@ -568,6 +545,4 @@ private enum IgnoredUserRoomsQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

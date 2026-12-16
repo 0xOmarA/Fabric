@@ -55,7 +55,7 @@ enum SearchFormsMeta {
 }
 
 /// Deletes one `search_meta` key.
-enum SearchMetaDelete: StoreStatement {
+enum SearchMetaDelete: SearchFileStatement {
     /// By key.
     case byKey
 
@@ -64,12 +64,10 @@ enum SearchMetaDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_meta WHERE key = ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// Sets a `search_meta` key the writer owns beside `SearchMetaKey`'s.
-enum SearchMetaRawSet: StoreStatement {
+enum SearchMetaRawSet: SearchFileStatement {
     /// The upsert.
     case set
 
@@ -78,8 +76,6 @@ enum SearchMetaRawSet: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO search_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 extension SearchFileWriter {

@@ -134,7 +134,7 @@ enum PlacementTestFailure: Error {
 }
 
 /// The IDs of the intents of one kind, oldest first.
-enum PlacementIntentsOfKind: StoreQuery {
+enum PlacementIntentsOfKind: StoreQuery, WorkStatement {
     /// By kind.
     case byKind
 
@@ -145,6 +145,4 @@ enum PlacementIntentsOfKind: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

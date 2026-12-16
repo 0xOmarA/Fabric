@@ -145,7 +145,7 @@ package enum ServerSearchRooms {
 }
 
 /// Every unencrypted room whose coverage is `gapsRemain`.
-enum GapsRemainQuery: StoreQuery {
+enum GapsRemainQuery: StoreQuery, SearchStatement {
     /// Every room.
     case all
 
@@ -161,12 +161,10 @@ enum GapsRemainQuery: StoreQuery {
         WHERE c.reaches_start = 1 AND e.state = 1 ORDER BY c.room_nid
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Whether one room is unencrypted with coverage `gapsRemain` (a room without a coverage row counts).
-enum EligibleRoomQuery: StoreQuery {
+enum EligibleRoomQuery: StoreQuery, SearchStatement {
     /// By room.
     case one
 
@@ -182,6 +180,4 @@ enum EligibleRoomQuery: StoreQuery {
         WHERE e.room_nid = ? AND e.state = 1 AND coalesce(c.reaches_start, 1) = 1
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

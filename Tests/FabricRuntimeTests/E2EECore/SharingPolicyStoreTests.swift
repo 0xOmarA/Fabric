@@ -90,7 +90,7 @@ private enum ReadOutcome: Sendable, Equatable {
 }
 
 /// Writes a policy code no build defines as the account's choice.
-private enum UnknownAccountPolicyWrite: StoreStatement {
+private enum UnknownAccountPolicyWrite: E2EEStatement {
     /// The insert.
     case insert
 
@@ -99,13 +99,10 @@ private enum UnknownAccountPolicyWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO sharing_policy_account (id, policy) VALUES (1, 9)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes a policy code no build defines as one room's override.
-private enum UnknownRoomPolicyWrite: StoreStatement {
+private enum UnknownRoomPolicyWrite: E2EEStatement {
     /// The insert.
     case insert
 
@@ -114,7 +111,4 @@ private enum UnknownRoomPolicyWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?, 9)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

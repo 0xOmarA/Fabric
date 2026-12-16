@@ -104,7 +104,8 @@ package struct UnreadRuleRevisionJob: DeferredJob {
 }
 
 /// The rooms whose counts are stored: one room-total row each.
-enum UnreadCountedRoomsQuery: StoreQuery {
+/// Runs once per counting rule revision.
+enum UnreadCountedRoomsQuery: StoreQuery, SyncStatement {
     /// Every counted room.
     case all
 
@@ -115,8 +116,4 @@ enum UnreadCountedRoomsQuery: StoreQuery {
 
     /// The SQL; `room_unread` holds one total row per joined room, never a large table.
     var sql: StaticString { "SELECT room_nid FROM room_unread WHERE thread = 1 ORDER BY room_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs once per counting rule revision.
-    var heat: StatementHeat { .ordinary }
 }

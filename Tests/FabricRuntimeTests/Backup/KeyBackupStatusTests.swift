@@ -139,7 +139,7 @@ private struct StatusFixture {
 }
 
 /// An undecryptable row whose reason is `backupCopyUnusable(decryptionFailed)` (code 6, detail 2).
-private enum UnusableRow: StoreStatement {
+private enum UnusableRow: E2EEStatement {
     /// The insert.
     case insert
 
@@ -153,7 +153,4 @@ private enum UnusableRow: StoreStatement {
         VALUES (?1, ?2, ?3, 1, 6, X'02', 4, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

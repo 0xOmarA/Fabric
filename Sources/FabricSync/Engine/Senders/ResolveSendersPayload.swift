@@ -234,7 +234,7 @@ private enum CommitText {
 }
 
 /// Reads a room's capture with its member coverage.
-private enum MemberReadFenceQuery: StoreQuery {
+private enum MemberReadFenceQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -245,12 +245,10 @@ private enum MemberReadFenceQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_epoch, live_gap_seq, member_coverage, member_coverage_commit FROM room_meta WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a room's capture.
-private enum MemberCaptureQuery: StoreQuery {
+private enum MemberCaptureQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -261,6 +259,4 @@ private enum MemberCaptureQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_epoch, live_gap_seq FROM room_meta WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

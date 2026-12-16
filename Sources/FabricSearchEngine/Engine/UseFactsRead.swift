@@ -62,7 +62,7 @@ struct UseFactsConversationRow: SQLRowDecodable, Sendable {
 }
 
 /// The conversations the person sent in or opened in the windows (`UseFacts.read`), on the attached search file.
-enum UseFactsQuery: StoreQuery {
+enum UseFactsQuery: StoreQuery, SearchFileStatement {
     /// Sent in since `?1`, or opened since `?2`.
     case conversations
 
@@ -75,12 +75,10 @@ enum UseFactsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_id, last_sent_ms, opened_days FROM search.use_conversation WHERE last_sent_ms >= ?1 OR last_opened >= ?2"
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The people the person replied to since a bound (`UseFacts.read`), on the attached search file.
-enum UseFactsPeopleQuery: StoreQuery {
+enum UseFactsPeopleQuery: StoreQuery, SearchFileStatement {
     /// Replied to since the bound.
     case repliedTo
 
@@ -91,12 +89,10 @@ enum UseFactsPeopleQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_id FROM search.use_person WHERE last_replied_ms >= ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The people the person's own list of direct conversations names (`m.direct`, its valid entries), in the store.
-enum UseFactsDirectQuery: StoreQuery {
+enum UseFactsDirectQuery: StoreQuery, SyncStatement {
     /// The valid entries' users.
     case valid
 
@@ -107,6 +103,4 @@ enum UseFactsDirectQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT DISTINCT user_key FROM direct_entry WHERE validity = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

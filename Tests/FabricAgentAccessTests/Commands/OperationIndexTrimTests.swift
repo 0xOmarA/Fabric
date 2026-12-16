@@ -42,7 +42,7 @@ struct OperationIndexTrimTests {
 
 /// Fills the index with numbered rows in one statement, oldest first: row `i`'s operation ID is `i` as sixteen ASCII
 /// digits.
-private enum FillIndex: StoreStatement {
+private enum FillIndex: AgentStatement {
     /// Inserts rows 1 to the bound.
     case rows
 
@@ -57,8 +57,6 @@ private enum FillIndex: StoreStatement {
         SELECT CAST(printf('%016d', i) AS BLOB), CAST('11111111111111111111111111111111' AS BLOB), 'filled' FROM n
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 
     /// The operation ID of row `number`.
     static func command(_ number: Int) throws -> CommandID {
@@ -68,7 +66,7 @@ private enum FillIndex: StoreStatement {
 }
 
 /// Counts the index's rows.
-private enum IndexRowCount: StoreQuery {
+private enum IndexRowCount: StoreQuery, AgentStatement {
     /// Every row.
     case all
 
@@ -79,8 +77,6 @@ private enum IndexRowCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM access_operation" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// One count.

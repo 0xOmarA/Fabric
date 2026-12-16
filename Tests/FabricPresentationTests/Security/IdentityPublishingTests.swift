@@ -114,7 +114,7 @@ struct IdentityPublishingTests {
 
 /// The identity journal's row of a `bootstrapCrossSigning` (kind 1) at its second step (step code 2, before the
 /// confirmation at step 3), with a material the header read never opens.
-enum JournalRowInsert: StoreStatement {
+enum JournalRowInsert: E2EEStatement {
     /// The row.
     case running
 
@@ -123,12 +123,10 @@ enum JournalRowInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, 1, 2, x'00')" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Changes to every row of the identity journal.
-enum JournalRowsChange: StoreStatement {
+enum JournalRowsChange: E2EEStatement {
     /// Every row written again with its own step.
     case touch
     /// Every row removed.
@@ -144,7 +142,4 @@ enum JournalRowsChange: StoreStatement {
         case .remove: "DELETE FROM identity_operation"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

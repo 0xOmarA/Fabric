@@ -159,7 +159,7 @@ extension MainPosition {
 }
 
 /// The stored events of one room, every column the formulas read (ordinary: rebuild and audit only).
-private enum RoomEventsQuery: StoreQuery {
+private enum RoomEventsQuery: StoreQuery, SyncStatement {
     /// The events, by integer.
     case ofRoom
 
@@ -177,13 +177,10 @@ private enum RoomEventsQuery: StoreQuery {
         WHERE e.room_nid = ? ORDER BY e.event_nid
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The stored relation rows of one room (ordinary).
-private enum RoomStoredRelationsQuery: StoreQuery {
+private enum RoomStoredRelationsQuery: StoreQuery, SyncStatement {
     /// The rows, by relating event.
     case ofRoom
 
@@ -200,13 +197,10 @@ private enum RoomStoredRelationsQuery: StoreQuery {
         FROM event_relation WHERE room_nid = ? ORDER BY relating_nid
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The stored thread assignments of one room's events (ordinary).
-private enum RoomStoredAssignmentsQuery: StoreQuery {
+private enum RoomStoredAssignmentsQuery: StoreQuery, SyncStatement {
     /// The rows, by event.
     case ofRoom
 
@@ -223,13 +217,10 @@ private enum RoomStoredAssignmentsQuery: StoreQuery {
         WHERE e.room_nid = ? ORDER BY t.event_nid
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The stored effective content pointers of one room's events (ordinary).
-private enum RoomStoredEffectiveQuery: StoreQuery {
+private enum RoomStoredEffectiveQuery: StoreQuery, SyncStatement {
     /// The rows, by event.
     case ofRoom
 
@@ -246,14 +237,11 @@ private enum RoomStoredEffectiveQuery: StoreQuery {
         WHERE e.room_nid = ? ORDER BY f.event_nid
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The stored aggregates of the targets whose home is one room, as their rows record it
 /// (`reaction_aggregate_room`; ordinary).
-private enum RoomStoredAggregatesQuery: StoreQuery {
+private enum RoomStoredAggregatesQuery: StoreQuery, SyncStatement {
     /// The rows, by target then key.
     case ofRoom
 
@@ -269,13 +257,10 @@ private enum RoomStoredAggregatesQuery: StoreQuery {
         WHERE room_nid = ? ORDER BY target_nid, key_norm
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Every outgoing reaction and edit whose target is a stored event (ordinary: rebuild and audit only).
-enum AllOutgoingRelationsQuery: StoreQuery {
+enum AllOutgoingRelationsQuery: StoreQuery, SyncStatement {
     /// The items, in queue order.
     case all
 
@@ -291,14 +276,12 @@ enum AllOutgoingRelationsQuery: StoreQuery {
         WHERE target_kind = 2 AND kind IN (3, 4) ORDER BY room_nid, lane_seq
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The home room of an interned event: the room it is stored in, else the room it was first named from (hot:
 /// `apply` reads it per touched reaction target and thread root; two primary-key probes).
-enum EventHomeQuery: StoreQuery {
+/// Runs per touched target and root.
+enum EventHomeQuery: StoreQuery, SyncStatement, HotStatement {
     /// The home.
     case of
 
@@ -314,11 +297,6 @@ enum EventHomeQuery: StoreQuery {
         WHERE f.event_nid = ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched target and root.
-    var heat: StatementHeat { .hot }
 }
 
 extension EventHomeQuery {
@@ -337,7 +315,7 @@ extension EventHomeQuery {
 }
 
 /// The stored summaries of one room's threads (ordinary).
-enum RoomStoredSummariesQuery: StoreQuery {
+enum RoomStoredSummariesQuery: StoreQuery, SyncStatement {
     /// The rows, by root.
     case ofRoom
 
@@ -353,7 +331,4 @@ enum RoomStoredSummariesQuery: StoreQuery {
         FROM thread_summary WHERE room_nid = ? ORDER BY root_nid
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

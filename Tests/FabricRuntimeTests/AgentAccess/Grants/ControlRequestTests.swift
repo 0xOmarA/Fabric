@@ -141,7 +141,7 @@ struct ControlRequestTests {
 }
 
 /// Raw `access_control` writes, as a process that edits `registry.sqlite` makes them.
-private enum RawControl: StoreStatement {
+private enum RawControl: AgentAccessStatement {
     /// A step-answer row.
     case insert
     /// One MAC.
@@ -157,8 +157,6 @@ private enum RawControl: StoreStatement {
         case .mac: "INSERT INTO access_control_mac (request_id, account_key, mac) VALUES (?, ?, ?)"
         }
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// The parameters of `RawControl`.

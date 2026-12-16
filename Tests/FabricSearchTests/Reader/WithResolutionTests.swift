@@ -52,7 +52,7 @@ struct WithResolutionTests {
 }
 
 /// Writes one `m.direct` entry.
-enum DirectEntryWrite: StoreStatement {
+enum DirectEntryWrite: SyncStatement {
     /// One entry.
     case insert
 
@@ -61,6 +61,4 @@ enum DirectEntryWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)" }
-    /// The sync module's table.
-    var module: SchemaModuleID { .sync }
 }

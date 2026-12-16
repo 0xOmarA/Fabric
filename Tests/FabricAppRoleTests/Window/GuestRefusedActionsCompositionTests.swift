@@ -514,7 +514,7 @@ private struct RefusedIntentRow: SQLRowDecodable, Sendable {
 }
 
 /// The state and terminal reason of an intent.
-private enum RefusedIntentQuery: StoreQuery {
+private enum RefusedIntentQuery: StoreQuery, WorkStatement {
     /// By intent ID.
     case byID
 
@@ -527,8 +527,6 @@ private enum RefusedIntentQuery: StoreQuery {
     var sql: StaticString {
         "SELECT state, coalesce(terminal_reason, '') FROM intent WHERE intent_id = ?"
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Why an attempt could not be built.

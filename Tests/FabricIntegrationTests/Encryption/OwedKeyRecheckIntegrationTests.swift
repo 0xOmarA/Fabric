@@ -260,7 +260,7 @@ struct OwedShare: Sendable, SQLRowDecodable {
 }
 
 /// A device's shares, every session.
-private enum CarolShares: StoreQuery {
+private enum CarolShares: StoreQuery, E2EEStatement {
     /// By device ID.
     case ofDevice
 
@@ -276,7 +276,4 @@ private enum CarolShares: StoreQuery {
         WHERE s.device_id = ?1 ORDER BY s.session_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

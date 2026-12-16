@@ -33,7 +33,8 @@ struct StoredDocument: SQLRowDecodable, Sendable {
 }
 
 /// Reads the document of one event.
-enum DocumentByEventQuery: StoreQuery {
+/// Once per dirty event.
+enum DocumentByEventQuery: StoreQuery, SearchStatement, HotStatement {
     /// By event.
     case byEvent
 
@@ -44,14 +45,11 @@ enum DocumentByEventQuery: StoreQuery {
 
     /// The SQL; `event_nid` is `UNIQUE`, so this seeks its index.
     var sql: StaticString { "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE event_nid = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per dirty event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the document at one key.
-enum DocumentByKeyQuery: StoreQuery {
+/// Once per query candidate.
+enum DocumentByKeyQuery: StoreQuery, SearchStatement, HotStatement {
     /// By key.
     case byKey
 
@@ -62,10 +60,6 @@ enum DocumentByKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per query candidate.
-    var heat: StatementHeat { .hot }
 }
 
 /// One `search_pending` row.
@@ -90,7 +84,8 @@ struct StoredPending: SQLRowDecodable, Sendable {
 }
 
 /// Reads the pending row of one event.
-enum PendingQuery: StoreQuery {
+/// Once per dirty event.
+enum PendingQuery: StoreQuery, SearchStatement, HotStatement {
     /// By event.
     case byEvent
 
@@ -101,15 +96,11 @@ enum PendingQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, reason, attempts FROM search_pending WHERE event_nid = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per dirty event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the rows the back-fill job drains: every reason but `awaitingPlaintext`, fewer than five failed attempts
 /// (so one event that cannot be indexed never keeps the job busy), newest interned first.
-enum DrainablePendingQuery: StoreQuery {
+enum DrainablePendingQuery: StoreQuery, SearchStatement {
     /// At most `?` rows.
     case next
 
@@ -122,12 +113,10 @@ enum DrainablePendingQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_nid, reason, attempts FROM search_pending WHERE reason <> 2 AND attempts < 5 ORDER BY event_nid DESC LIMIT ?"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes of `search_doc`.
-enum DocumentWrite: StoreStatement {
+enum DocumentWrite: SearchStatement {
     /// A new document.
     case insert
     /// Bindings of `insert`.
@@ -137,12 +126,10 @@ enum DocumentWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO search_doc (doc_id, event_nid, room_nid, content_version, text, kind) VALUES (?, ?, ?, ?, ?, ?)"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Rewrites a document in place, keeping its key (re-indexing reuses the key, DC 14.3).
-enum DocumentUpdate: StoreStatement {
+enum DocumentUpdate: SearchStatement {
     /// By key.
     case byKey
     /// room, version, text, kind, key.
@@ -150,12 +137,10 @@ enum DocumentUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE search_doc SET room_nid = ?, content_version = ?, text = ?, kind = ? WHERE doc_id = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes one document row.
-enum DocumentDelete: StoreStatement {
+enum DocumentDelete: SearchStatement {
     /// By key.
     case byKey
     /// The key.
@@ -163,12 +148,10 @@ enum DocumentDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_doc WHERE doc_id = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes of the contentless FTS5 table.
-enum IndexRowWrite: StoreStatement {
+enum IndexRowWrite: SearchStatement {
     /// Adds a document's tokens.
     case insert
     /// key, space-separated blind tokens.
@@ -176,12 +159,10 @@ enum IndexRowWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO search_fts (rowid, tokens) VALUES (?, ?)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes a document's tokens (`contentless_delete=1`).
-enum IndexRowDelete: StoreStatement {
+enum IndexRowDelete: SearchStatement {
     /// By rowid.
     case byKey
     /// The key.
@@ -189,12 +170,10 @@ enum IndexRowDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_fts WHERE rowid = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes of `search_pending`.
-enum PendingWrite: StoreStatement {
+enum PendingWrite: SearchStatement {
     /// Inserts or re-reasons a row, keeping its attempt count.
     case upsert
     /// event, reason.
@@ -207,12 +186,10 @@ enum PendingWrite: StoreStatement {
         ON CONFLICT (event_nid) DO UPDATE SET reason = ?2
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes one pending row.
-enum PendingDelete: StoreStatement {
+enum PendingDelete: SearchStatement {
     /// By event.
     case byEvent
     /// The event.
@@ -220,12 +197,10 @@ enum PendingDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_pending WHERE event_nid = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Counts one more failed attempt of a pending row.
-enum PendingAttempt: StoreStatement {
+enum PendingAttempt: SearchStatement {
     /// By event.
     case byEvent
     /// The event.
@@ -233,12 +208,11 @@ enum PendingAttempt: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE search_pending SET attempts = attempts + 1, reason = 3 WHERE event_nid = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Whether a document key is taken.
-enum KeyTakenQuery: StoreQuery {
+/// Once per new document.
+enum KeyTakenQuery: StoreQuery, SearchStatement, HotStatement {
     /// By key.
     case byKey
 
@@ -249,14 +223,11 @@ enum KeyTakenQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT doc_id FROM search_doc WHERE doc_id = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per new document.
-    var heat: StatementHeat { .hot }
 }
 
 /// The lowest free key directly above a taken key inside one millisecond (DC 14.3 tie counter).
-enum FirstGapQuery: StoreQuery {
+/// Once per new document whose millisecond is taken.
+enum FirstGapQuery: StoreQuery, SearchStatement, HotStatement {
     /// Inside `[?1, ?2)`.
     case inMillisecond
 
@@ -274,8 +245,4 @@ enum FirstGapQuery: StoreQuery {
         ORDER BY d.doc_id LIMIT 1
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per new document whose millisecond is taken.
-    var heat: StatementHeat { .hot }
 }

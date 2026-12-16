@@ -199,7 +199,7 @@ nonisolated package enum ActivityLineChoices {
 }
 
 /// The commit that last wrote a global account-data document of one type.
-private enum ActivityLinesStoredQuery: StoreQuery {
+private enum ActivityLinesStoredQuery: StoreQuery, SyncStatement {
     /// By type.
     case global
 
@@ -210,12 +210,10 @@ private enum ActivityLinesStoredQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT updated_commit FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms whose activity line document is stored.
-private enum ActivityLinesRoomsQuery: StoreQuery {
+private enum ActivityLinesRoomsQuery: StoreQuery, SyncStatement {
     /// By type.
     case stored
 
@@ -228,8 +226,6 @@ private enum ActivityLinesRoomsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT r.room_id FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 extension ActivityLineVisibility {

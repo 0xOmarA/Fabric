@@ -118,3 +118,6 @@ extension SchemaModuleID {
 
 /// The DDL of module `e2ee`, one array per group of EI 1.5's tables, split across files by group.
 enum E2EETables {}
+
+/// SQL owned by `E2EEModule`.
+package protocol E2EEStatement: ModuleStatement where Owner == E2EEModule {}

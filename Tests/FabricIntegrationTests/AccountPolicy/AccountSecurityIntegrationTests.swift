@@ -212,7 +212,7 @@ struct RefusingSheet: UIAResponder {
 }
 
 /// Whether the server acknowledged the newest presence choice: 1 when it did.
-private enum SettingsPresenceProbe: StoreQuery {
+private enum SettingsPresenceProbe: StoreQuery, SyncStatement {
     /// The one row.
     case current
 
@@ -223,8 +223,6 @@ private enum SettingsPresenceProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A commit wait that found the app idle and nothing due within its minute: what it waited for and the clock's report.

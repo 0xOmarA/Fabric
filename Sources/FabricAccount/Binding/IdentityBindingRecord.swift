@@ -165,7 +165,7 @@ private struct CustodyRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the custody columns.
-private enum CustodyQuery: StoreQuery {
+private enum CustodyQuery: StoreQuery, AccountStatement {
     /// The one row.
     case read
 
@@ -176,13 +176,10 @@ private enum CustodyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT store_id, host_uuid, key_check, watermark FROM identity_binding WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Writes a new store's binding row.
-private enum CreationStatement: StoreStatement {
+private enum CreationStatement: AccountStatement {
     /// The row at watermark 0 with no first-sync instant yet.
     case insert
 
@@ -198,7 +195,4 @@ private enum CreationStatement: StoreStatement {
         VALUES (1, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?)
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

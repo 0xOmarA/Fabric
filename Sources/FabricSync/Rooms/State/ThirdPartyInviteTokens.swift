@@ -130,7 +130,7 @@ private struct ThirdPartyInviteRow: SQLRowDecodable {
 }
 
 /// A room's `m.room.third_party_invite` keys with their events, through the `room_state` primary key prefix.
-private enum ThirdPartyInviteStateQuery: StoreQuery {
+private enum ThirdPartyInviteStateQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -147,12 +147,10 @@ private enum ThirdPartyInviteStateQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.type = 'm.room.third_party_invite' ORDER BY s.state_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's accepted tokens.
-private enum AcceptedTokenQuery: StoreQuery {
+private enum AcceptedTokenQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -163,12 +161,10 @@ private enum AcceptedTokenQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT token FROM accepted_invite_token WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records one accepted token.
-private enum AcceptedTokenInsert: StoreStatement {
+private enum AcceptedTokenInsert: SyncStatement {
     /// The insert, kept when the token is already recorded.
     case token
 
@@ -177,6 +173,4 @@ private enum AcceptedTokenInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO accepted_invite_token (room_nid, token) VALUES (?1, ?2) ON CONFLICT (room_nid, token) DO NOTHING" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

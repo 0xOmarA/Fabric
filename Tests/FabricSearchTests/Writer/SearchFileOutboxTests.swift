@@ -190,7 +190,7 @@ struct SearchFileOutboxTests {
 }
 
 /// One `search_state` value of the account store.
-enum StoreStateProbe: StoreQuery {
+enum StoreStateProbe: StoreQuery, SearchStatement {
     /// By key.
     case value
 
@@ -201,6 +201,4 @@ enum StoreStateProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = ?" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }

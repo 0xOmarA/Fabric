@@ -39,7 +39,7 @@ struct ShownInvitationsTests {
 
 /// Rows the test writes for a room as the store's own writers would: a dismissal of its current invitation, and its own
 /// membership turned into a request to join.
-private enum OlderRows: StoreStatement {
+private enum OlderRows: SyncStatement {
     /// Dismisses the room's invitation on this Mac.
     case dismiss
     /// Makes the room's invitation a request to join.
@@ -55,12 +55,10 @@ private enum OlderRows: StoreStatement {
         case .request: "UPDATE room_meta SET own_membership = 3 WHERE room_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A user on the ignore list, as the account data's writer records one.
-private enum IgnoredRow: StoreStatement {
+private enum IgnoredRow: SyncStatement {
     /// Ignores the user.
     case ignore
 
@@ -69,6 +67,4 @@ private enum IgnoredRow: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 0)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -76,7 +76,7 @@ struct RedecryptFocusTests {
 }
 
 /// Seeds one waiting event of a session in a room (`undecryptable`): event, room, session.
-private enum WaitingRowWrite: StoreStatement {
+private enum WaitingRowWrite: E2EEStatement {
     /// The row.
     case insert
 
@@ -87,12 +87,10 @@ private enum WaitingRowWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, priority, first_seq) VALUES (?1, ?2, ?3, 1, 1, 4, ?1)"
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Seeds a session's re-decryption mark (`redecrypt_mark`): session, priority, order.
-private enum MarkRowWrite: StoreStatement {
+private enum MarkRowWrite: E2EEStatement {
     /// The row.
     case insert
 
@@ -101,12 +99,10 @@ private enum MarkRowWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO redecrypt_mark (session_id, priority, marked_seq) VALUES (?1, ?2, ?3)" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The sessions still marked, by ID.
-private enum FocusMarksLeft: StoreQuery {
+private enum FocusMarksLeft: StoreQuery, E2EEStatement {
     /// Every mark.
     case all
 
@@ -117,8 +113,6 @@ private enum FocusMarksLeft: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT session_id FROM redecrypt_mark ORDER BY session_id" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One fixed sealing key.

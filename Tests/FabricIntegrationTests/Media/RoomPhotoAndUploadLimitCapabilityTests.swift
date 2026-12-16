@@ -206,7 +206,7 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
 }
 
 /// The raw JSON of a room's newest stored `m.room.avatar` event, whichever way it arrived.
-private enum NewestAvatarEventProbe: StoreQuery {
+private enum NewestAvatarEventProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -222,6 +222,4 @@ private enum NewestAvatarEventProbe: StoreQuery {
         WHERE r.room_id = ?1 AND e.type = 'm.room.avatar' ORDER BY e.event_nid DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

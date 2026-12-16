@@ -103,7 +103,7 @@ package struct HeldConversation: Sendable, Hashable {
 }
 
 /// The creations of a new chat or room, oldest first: the held ones (`state` 3, `noConnection`), or every unfinished one.
-enum HeldCreationQuery: StoreQuery {
+enum HeldCreationQuery: StoreQuery, WorkStatement {
     /// Every held one.
     case all
     /// Every one not finished: waiting, held or failed.
@@ -131,6 +131,4 @@ enum HeldCreationQuery: StoreQuery {
             """
         }
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

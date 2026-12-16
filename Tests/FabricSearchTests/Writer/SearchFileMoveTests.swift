@@ -234,7 +234,7 @@ struct SearchFileMoveTests {
 }
 
 /// The store's `SearchStateKey.moved`, as bytes.
-enum StoreMovedProbe: StoreQuery {
+enum StoreMovedProbe: StoreQuery, SearchStatement {
     /// The value.
     case value
 
@@ -245,6 +245,4 @@ enum StoreMovedProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = 'moved'" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }

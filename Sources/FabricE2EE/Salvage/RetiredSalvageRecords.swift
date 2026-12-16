@@ -69,7 +69,7 @@ private struct SalvageRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one source's row.
-private enum SalvageRowQuery: StoreQuery {
+private enum SalvageRowQuery: StoreQuery, E2EEStatement {
     /// By source.
     case bySource
 
@@ -80,13 +80,10 @@ private enum SalvageRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT after_session, state, merged FROM retired_salvage WHERE source_key = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes one source's row.
-private enum SalvageUpsert: StoreStatement {
+private enum SalvageUpsert: E2EEStatement {
     /// Insert or advance.
     case upsert
 
@@ -100,7 +97,4 @@ private enum SalvageUpsert: StoreStatement {
         ON CONFLICT (source_key) DO UPDATE SET after_session = ?2, state = ?3, merged = merged + ?4
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

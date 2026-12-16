@@ -128,7 +128,7 @@ private struct CatchUpSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// The oldest marks.
-private enum CatchUpMarks: StoreQuery {
+private enum CatchUpMarks: StoreQuery, E2EEStatement {
     /// Oldest first.
     case oldest
 
@@ -139,13 +139,10 @@ private enum CatchUpMarks: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_nid, marked_seq FROM share_catch_up ORDER BY marked_seq, user_nid LIMIT ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The sessions this Mac still holds whose share to one of the user's devices is withheld as unverified.
-private enum CatchUpSessions: StoreQuery {
+private enum CatchUpSessions: StoreQuery, E2EEStatement {
     /// By user.
     case ofUser
 
@@ -165,13 +162,10 @@ private enum CatchUpSessions: StoreQuery {
         ORDER BY k.session_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks one user, when a withheld share of theirs exists; a mark keeps the commit that first made it.
-private enum CatchUpUserMark: StoreStatement {
+private enum CatchUpUserMark: E2EEStatement {
     /// The insert.
     case insert
 
@@ -187,13 +181,10 @@ private enum CatchUpUserMark: StoreStatement {
         ON CONFLICT (user_nid) DO NOTHING
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks every user with a withheld share of a session of one room.
-private enum CatchUpRoomMark: StoreStatement {
+private enum CatchUpRoomMark: E2EEStatement {
     /// The insert.
     case insert
 
@@ -211,13 +202,10 @@ private enum CatchUpRoomMark: StoreStatement {
         ON CONFLICT (user_nid) DO NOTHING
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks every user with a withheld share.
-private enum CatchUpEveryoneMark: StoreStatement {
+private enum CatchUpEveryoneMark: E2EEStatement {
     /// The insert.
     case insert
 
@@ -233,13 +221,10 @@ private enum CatchUpEveryoneMark: StoreStatement {
         ON CONFLICT (user_nid) DO NOTHING
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes a user's mark once every session of theirs was queued.
-private enum CatchUpDone: StoreStatement {
+private enum CatchUpDone: E2EEStatement {
     /// The delete.
     case delete
 
@@ -248,7 +233,4 @@ private enum CatchUpDone: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM share_catch_up WHERE user_nid = ?1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

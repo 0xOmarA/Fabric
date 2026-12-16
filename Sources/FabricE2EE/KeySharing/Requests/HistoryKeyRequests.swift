@@ -155,7 +155,8 @@ final class AskStarts: Sendable {
 }
 
 /// Whether an event's session has a mark of `HistoryKeyRequestJob`.
-enum QueuedQuery: StoreQuery {
+/// Read with every undecryptable row the window shows.
+enum QueuedQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By event.
     case byEvent
 
@@ -172,14 +173,10 @@ enum QueuedQuery: StoreQuery {
         WHERE u.event_nid = ? AND u.session_id IS NOT NULL
         """
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
-    /// Read with every undecryptable row the window shows.
-    var heat: StatementHeat { .hot }
 }
 
 /// The undecryptable events of one session, at most `?2`.
-enum WaitingOfSession: StoreQuery {
+enum WaitingOfSession: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -190,6 +187,4 @@ enum WaitingOfSession: StoreQuery {
 
     /// The SQL, by `undecryptable_by_session`.
     var sql: StaticString { "SELECT event_nid FROM undecryptable WHERE session_id = ?1 LIMIT ?2" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

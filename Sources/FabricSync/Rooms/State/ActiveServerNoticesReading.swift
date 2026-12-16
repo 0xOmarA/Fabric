@@ -101,7 +101,7 @@ struct TaggedRoomRow: SQLRowDecodable, Sendable {
 }
 
 /// Every joined room's `m.tag` document, for the rooms tagged `m.server_notice`.
-enum JoinedTaggedRoomsQuery: StoreQuery {
+enum JoinedTaggedRoomsQuery: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -117,6 +117,4 @@ enum JoinedTaggedRoomsQuery: StoreQuery {
         WHERE a.scope = 2 AND a.type = 'm.tag' AND m.own_membership = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

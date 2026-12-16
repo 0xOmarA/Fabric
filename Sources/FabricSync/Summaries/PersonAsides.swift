@@ -79,7 +79,8 @@ package struct LookAlike: Sendable, Equatable {
 
 /// The display names of the joined or invited members of one room, other than one user, whose look-alike key is a given
 /// one, through `room_member_by_fold`.
-private enum PresentAlikeNamesQuery: StoreQuery {
+/// Per sender of a page.
+private enum PresentAlikeNamesQuery: StoreQuery, SyncStatement, HotStatement {
     /// Up to eight of them.
     case sharing
 
@@ -95,16 +96,12 @@ private enum PresentAlikeNamesQuery: StoreQuery {
         LIMIT 8
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per sender of a page.
-    var heat: StatementHeat { .hot }
 }
 
 /// The display name of one member joined to a room the account has joined (`room_meta`'s own membership) whose
 /// look-alike key is a given one, who is neither a given user nor on a given server: each joined room is sought through
 /// `room_member_by_fold`.
-private enum LookAlikeElsewhereQuery: StoreQuery {
+private enum LookAlikeElsewhereQuery: StoreQuery, SyncStatement {
     /// By key, user and server.
     case of
 
@@ -123,6 +120,4 @@ private enum LookAlikeElsewhereQuery: StoreQuery {
         LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -79,7 +79,7 @@ enum SearchRebuild {
 }
 
 /// FTS5's special inserts on the message index.
-enum IndexMaintenance: StoreStatement {
+enum IndexMaintenance: SearchStatement {
     /// The full integrity check (diagnostic only; holds the write lock about a second per 400,000 rows, X3).
     case integrityCheck
     /// Removes every row of the contentless table (D15).
@@ -98,12 +98,10 @@ enum IndexMaintenance: StoreStatement {
         case .merge: "INSERT INTO search_fts (search_fts, rank) VALUES ('merge', 500)"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// The table-wide statements of a rebuild.
-enum RebuildStatement: StoreStatement {
+enum RebuildStatement: SearchStatement {
     /// Every document.
     case deleteDocuments
     /// Every pending row.
@@ -131,13 +129,11 @@ enum RebuildStatement: StoreStatement {
         case .deleteCoverage: "DELETE FROM search_coverage"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes the coverage rows after a full rebuild: every room's queued events as `pending`, nothing else
 /// counted yet, and its reach from its main sequence's top item.
-enum RebuildCoverageStatement: StoreStatement {
+enum RebuildCoverageStatement: SearchStatement {
     /// The insert.
     case countCoverage
 
@@ -158,12 +154,10 @@ enum RebuildCoverageStatement: StoreStatement {
         GROUP BY e.room_nid
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes the pending rows of one room's events.
-enum RoomPendingDelete: StoreStatement {
+enum RoomPendingDelete: SearchStatement {
     /// By room.
     case ofRoom
 
@@ -172,12 +166,10 @@ enum RoomPendingDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_pending WHERE event_nid IN (SELECT event_nid FROM event WHERE room_nid = ?)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// The documents of one room.
-enum RoomDocumentsQuery: StoreQuery {
+enum RoomDocumentsQuery: StoreQuery, SearchStatement {
     /// By room.
     case ofRoom
 
@@ -190,13 +182,11 @@ enum RoomDocumentsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE room_nid = ? ORDER BY doc_id"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// The candidate events of one room: the types of DC 14.2 (encrypted included), timeline-entered, not state,
 /// not redacted.
-enum RoomCandidatesQuery: StoreQuery {
+enum RoomCandidatesQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -214,6 +204,4 @@ enum RoomCandidatesQuery: StoreQuery {
         ORDER BY event_nid
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }

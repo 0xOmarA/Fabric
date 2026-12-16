@@ -4,7 +4,7 @@ internal import FabricSync
 
 /// Confirmed and local edits that can turn an ordinary message into a gallery candidate.
 /// Stay within the current timeline range, with one primary-key probe per item in SQLite.
-nonisolated enum GalleryEditsQuery: StoreQuery {
+nonisolated enum GalleryEditsQuery: StoreQuery, SyncStatement, HotStatement {
     case inWindow
 
     typealias Bindings = Parameters<SequenceID, OrderKey, OrderKey>
@@ -19,13 +19,11 @@ nonisolated enum GalleryEditsQuery: StoreQuery {
           AND (f.edit_nid IS NOT NULL OR f.pending_edit_txn IS NOT NULL)
         """
     }
-
-    var module: SchemaModuleID { .sync }
-    var heat: StatementHeat { .hot }
 }
 
 /// A room's main sequence and live end.
-nonisolated enum TimelinePositionQuery: StoreQuery {
+/// Runs at every timeline update.
+nonisolated enum TimelinePositionQuery: StoreQuery, SyncStatement, HotStatement {
     /// The main sequence of a room (`?1` is the room integer) with the key of its newest item that is not an ignored
     /// sender's event, so a window ending at that item is at the live end.
     case mainOfRoom
@@ -50,18 +48,14 @@ nonisolated enum TimelinePositionQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every timeline update.
-    var heat: StatementHeat { .hot }
 }
 
 /// Where the event of an event-focused window sits (DC 7.5): its sequence and key in any sequence of the window's room,
 /// `main` or an island (a `/context` answer, a permalink, a server search result), so a focused window serves from the
 /// store wherever the event is placed. An event of another room is not found, so a link naming the wrong room never
 /// shows that room's rows.
-nonisolated enum FocusPositionQuery: StoreQuery {
+/// Runs when a focused window reads.
+nonisolated enum FocusPositionQuery: StoreQuery, SyncStatement, HotStatement {
     /// The position of an event (`?1` is the event integer) placed in a room's sequence (`?2` is the room integer).
     case ofEventInRoom
 
@@ -80,15 +74,11 @@ nonisolated enum FocusPositionQuery: StoreQuery {
         WHERE ti.event_nid = ?1 AND ts.room_nid = ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs when a focused window reads.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rows of one thread's order (DC 8.5 `thread_item`), with the same event columns as a main window.
-nonisolated enum ThreadRowsQuery: StoreQuery {
+/// Runs at every thread view update.
+nonisolated enum ThreadRowsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The newest rows of a thread, newest first.
     case latest
 
@@ -112,15 +102,11 @@ nonisolated enum ThreadRowsQuery: StoreQuery {
         ORDER BY t.order_key DESC LIMIT ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every thread view update.
-    var heat: StatementHeat { .hot }
 }
 
 /// The position of a stored reply in the thread being restored.
-nonisolated enum ThreadReadingOrder: StoreQuery {
+/// Runs when a saved thread window is read.
+nonisolated enum ThreadReadingOrder: StoreQuery, SyncStatement, HotStatement {
     /// The saved event's position.
     case ofEvent
 
@@ -131,15 +117,12 @@ nonisolated enum ThreadReadingOrder: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND event_nid = ?2" }
-    /// The thread order lives in sync.
-    var module: SchemaModuleID { .sync }
-    /// Runs when a saved thread window is read.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rows of one thread's order on either side of a key (DC 8.5 `thread_item`), for a thread window moved back from
 /// its newest rows or forward again: seeks the primary key `(root_nid, order_key)`, so it never walks the thread.
-nonisolated enum ThreadWindowRowsQuery: StoreQuery {
+/// Runs at every update of a thread view moved back from its newest rows.
+nonisolated enum ThreadWindowRowsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The rows before a key, newest first.
     case before
     /// The rows after a key, oldest first.
@@ -196,11 +179,6 @@ nonisolated enum ThreadWindowRowsQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every update of a thread view moved back from its newest rows.
-    var heat: StatementHeat { .hot }
 }
 
 /// A sequence, its newest key and the room's live state.
@@ -314,7 +292,8 @@ nonisolated struct StoredEnvelope: Sendable {
 /// A referenced event's envelope with its sender and timestamp (DC 8.5, 8.6): a reply's stored target, a thread's
 /// stored root or an edit's envelope, read by integer in the view's own snapshot, and whether the account blocked its
 /// sender (`ignored_user`, DC 9.9), whose rows the timeline hides and whose words a quote never shows.
-nonisolated enum ReferencedEventQuery: StoreQuery {
+/// Runs per reply row and per edited row of a timeline update, and per root of a thread-list update.
+nonisolated enum ReferencedEventQuery: StoreQuery, SyncStatement, HotStatement {
     /// One event.
     case byNid
 
@@ -333,11 +312,6 @@ nonisolated enum ReferencedEventQuery: StoreQuery {
         WHERE e.event_nid = ?1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per reply row and per edited row of a timeline update, and per root of a thread-list update.
-    var heat: StatementHeat { .hot }
 }
 
 /// A referenced event's columns.

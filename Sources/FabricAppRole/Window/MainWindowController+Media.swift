@@ -416,7 +416,7 @@ nonisolated enum RecordedFileState: Sendable, Equatable {
 }
 
 /// The event the store linked to a transaction it reconciled (`event_txn`, DC 3.3).
-nonisolated private enum PlacedTransactionQuery: StoreQuery {
+nonisolated private enum PlacedTransactionQuery: StoreQuery, SyncStatement {
     /// By transaction ID.
     case byTransaction
 
@@ -427,6 +427,4 @@ nonisolated private enum PlacedTransactionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event_txn WHERE txn_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

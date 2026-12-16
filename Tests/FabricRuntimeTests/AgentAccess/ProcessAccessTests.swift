@@ -248,7 +248,7 @@ struct ProcessAccessTests {
 }
 
 /// A commit that writes nothing of note, marking the server facts so a feed carries a recognisable record.
-private enum ProbeCommit: StoreStatement {
+private enum ProbeCommit: CoreStatement {
     /// Touches the store's meta row.
     case touch
 
@@ -257,6 +257,4 @@ private enum ProbeCommit: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE store_meta SET id = id WHERE id = 1" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }

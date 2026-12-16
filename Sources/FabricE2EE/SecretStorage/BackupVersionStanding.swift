@@ -161,7 +161,7 @@ private struct BackupStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the backup state.
-private enum BackupStateRead: StoreQuery {
+private enum BackupStateRead: StoreQuery, E2EEStatement {
     /// The one row.
     case current
 
@@ -172,6 +172,4 @@ private enum BackupStateRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT version, read_state, auth_data, generation FROM backup_state WHERE id = 1" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

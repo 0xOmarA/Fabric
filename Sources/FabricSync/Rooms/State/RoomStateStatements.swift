@@ -6,7 +6,9 @@ internal import FabricStore
 // 2,000-event state part costs point lookups only (lint L11).
 
 /// The commit the running write transaction will commit as.
-enum PendingCommitQuery: StoreQuery {
+/// The sync module, which reads the core counter.
+/// Once per room application.
+enum PendingCommitQuery: StoreQuery, SyncStatement, HotStatement {
     /// `commit_seq + 1`.
     case next
 
@@ -17,14 +19,11 @@ enum PendingCommitQuery: StoreQuery {
 
     /// The SQL; the writer advances `commit_seq` by one when this transaction commits.
     var sql: StaticString { "SELECT commit_seq + 1 FROM store_meta WHERE id = 1" }
-    /// The sync module, which reads the core counter.
-    var module: SchemaModuleID { .sync }
-    /// Once per room application.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the bookkeeping of one state key.
-enum StateRowQuery: StoreQuery {
+/// Once per state event.
+enum StateRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room, type and state key.
     case byKey
 
@@ -37,14 +36,11 @@ enum StateRowQuery: StoreQuery {
     var sql: StaticString {
         "SELECT source, written_commit, event_nid, validity FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ?"
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per state event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one state key with the bytes of the event in effect.
-enum StateContentQuery: StoreQuery {
+/// Per send and per room application.
+enum StateContentQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room, type and state key.
     case byKey
 
@@ -60,14 +56,11 @@ enum StateContentQuery: StoreQuery {
         WHERE s.room_nid = ? AND s.type = ? AND s.state_key = ?
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Per send and per room application.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes one state key.
-enum StateUpsert: StoreStatement {
+/// Once per state event.
+enum StateUpsert: SyncStatement, HotStatement {
     /// Inserts the key or replaces the event in effect.
     case upsert
 
@@ -83,14 +76,11 @@ enum StateUpsert: StoreStatement {
           validity = excluded.validity, source = excluded.source, written_commit = excluded.written_commit
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per state event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Re-states the validity of one key after the room version became known.
-enum StateValidityUpdate: StoreStatement {
+/// At most once per room application.
+enum StateValidityUpdate: SyncStatement, HotStatement {
     /// By room, type and state key.
     case byKey
 
@@ -99,14 +89,11 @@ enum StateValidityUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_state SET validity = ? WHERE room_nid = ? AND type = ? AND state_key = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// At most once per room application.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes the keys a complete snapshot of every type did not write, member keys and the create event aside.
-enum AbsentStateDelete: StoreStatement {
+/// Once per complete snapshot.
+enum AbsentStateDelete: SyncStatement, HotStatement {
     /// Keys written before the snapshot's first commit.
     case everyType
 
@@ -117,15 +104,12 @@ enum AbsentStateDelete: StoreStatement {
     var sql: StaticString {
         "DELETE FROM room_state WHERE room_nid = ?1 AND type NOT IN ('m.room.member', 'm.room.create') AND written_commit < ?2"
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per complete snapshot.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes the keys a complete snapshot of every type did not write, member keys and the create event aside, except
 /// stream values newer than the snapshot's request (DC 6.5 "Stream wins per key").
-enum ProtectedAbsentStateDelete: StoreStatement {
+/// Once per complete snapshot.
+enum ProtectedAbsentStateDelete: SyncStatement, HotStatement {
     /// Keys written before the snapshot's first commit and not by the stream after its request.
     case everyType
 
@@ -139,14 +123,11 @@ enum ProtectedAbsentStateDelete: StoreStatement {
           AND NOT (source = 1 AND written_commit > ?3)
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per complete snapshot.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes the keys of one listed type a complete snapshot did not write.
-enum AbsentTypedStateDelete: StoreStatement {
+/// Once per listed type of a complete snapshot.
+enum AbsentTypedStateDelete: SyncStatement, HotStatement {
     /// Keys of the type written before the snapshot's first commit.
     case listedType
 
@@ -155,14 +136,11 @@ enum AbsentTypedStateDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_state WHERE room_nid = ?1 AND written_commit < ?2 AND type = ?3" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per listed type of a complete snapshot.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes the keys of one listed type a complete snapshot did not write, except newer stream values.
-enum ProtectedAbsentTypedStateDelete: StoreStatement {
+/// Once per listed type of a complete snapshot.
+enum ProtectedAbsentTypedStateDelete: SyncStatement, HotStatement {
     /// Keys of the type written before the snapshot's first commit and not by the stream after its request.
     case listedType
 
@@ -176,14 +154,11 @@ enum ProtectedAbsentTypedStateDelete: StoreStatement {
           AND NOT (source = 1 AND written_commit > ?4)
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per listed type of a complete snapshot.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one member's indexed membership.
-enum MemberRowQuery: StoreQuery {
+/// Once per member event.
+enum MemberRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and user.
     case byUser
 
@@ -194,14 +169,11 @@ enum MemberRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT membership FROM room_member WHERE room_nid = ? AND user_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per member event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes one member's decoded index row.
-enum MemberUpsert: StoreStatement {
+/// Once per member event.
+enum MemberUpsert: SyncStatement, HotStatement {
     /// Inserts or replaces the row.
     case upsert
 
@@ -217,14 +189,11 @@ enum MemberUpsert: StoreStatement {
           display_name = excluded.display_name, avatar_mxc = excluded.avatar_mxc, name_fold = excluded.name_fold
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per member event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Removes one member's index row when its event reads as absent.
-enum MemberDelete: StoreStatement {
+/// Once per invalid member event.
+enum MemberDelete: SyncStatement, HotStatement {
     /// By room and user.
     case byUser
 
@@ -233,16 +202,13 @@ enum MemberDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_member WHERE room_nid = ? AND user_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per invalid member event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Records a state event in `event` unless it is already known (events delivered twice are upserts by event
 /// ID, DC 6.10; the first arrival is kept). A state block does not enter the timeline, so a new row is
 /// `TimelineEntry.stateOnly` and a known one keeps its entry.
-enum StateEventInsert: StoreStatement {
+/// Once per state event.
+enum StateEventInsert: SyncStatement, HotStatement {
     /// The insert.
     case insertIfAbsent
 
@@ -259,14 +225,11 @@ enum StateEventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per state event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Moves a room's joined plus invited count by one member (`room_member_count`, DC 10.2).
-enum MemberCountMove: StoreStatement {
+/// Once per member event that changes the count.
+enum MemberCountMove: SyncStatement, HotStatement {
     /// One more member: creates the room's row at one, or adds one.
     case increment
     /// One member fewer: the room's row exists, because the member was counted when it joined or was invited.
@@ -287,14 +250,10 @@ enum MemberCountMove: StoreStatement {
             "UPDATE room_member_count SET present = present - 1 WHERE room_nid = ?1"
         }
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per member event that changes the count.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a room's member index with the members' IDs.
-enum RoomMembersQuery: StoreQuery {
+enum RoomMembersQuery: StoreQuery, SyncStatement {
     /// Every row of the room.
     case byRoom
 
@@ -310,8 +269,6 @@ enum RoomMembersQuery: StoreQuery {
         WHERE m.room_nid = ? ORDER BY m.user_nid
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The joined and invited members a room's member index holds.
@@ -335,7 +292,7 @@ struct MemberCounts: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Counts a room's joined and invited members (the `room_member_by_membership` index).
-enum MemberCountsQuery: StoreQuery {
+enum MemberCountsQuery: StoreQuery, SyncStatement {
     /// By room.
     case byRoom
 
@@ -352,6 +309,4 @@ enum MemberCountsQuery: StoreQuery {
           (SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 2)
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }

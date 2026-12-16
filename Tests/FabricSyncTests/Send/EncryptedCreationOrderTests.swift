@@ -314,7 +314,7 @@ struct EncryptedCreationOrderTests {
 }
 
 /// The steps of the room sends, oldest first.
-private enum RoomSendStepsProbe: StoreQuery {
+private enum RoomSendStepsProbe: StoreQuery, WorkStatement {
     /// All of them.
     case all
 
@@ -325,6 +325,4 @@ private enum RoomSendStepsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT step FROM intent WHERE kind = 'sync.sendRoomEvent' ORDER BY created_commit, rowid" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

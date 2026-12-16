@@ -327,7 +327,7 @@ extension EngineFixture {
 }
 
 /// A room's non-member state keys, `type|state_key -> event_id`, sorted.
-enum NonMemberStateProbe: StoreQuery {
+enum NonMemberStateProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -344,6 +344,4 @@ enum NonMemberStateProbe: StoreQuery {
         WHERE r.room_id = ?1 AND s.type <> 'm.room.member' ORDER BY 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

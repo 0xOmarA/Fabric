@@ -282,13 +282,11 @@ struct SlackNavigationKeysTests {
 }
 
 /// Adds accessible, already seeded source events to the exact Activity query this keyboard test uses.
-private enum SeedActivityTraversal: StoreStatement {
+private enum SeedActivityTraversal: NotifyStatement {
     /// Event ID, display time and reason.
     typealias Bindings = Parameters<String, Int64, Int64>
     /// The row to add.
     case one
-    /// Activity's schema owner.
-    var module: SchemaModuleID { .notify }
     /// Uses the existing event and its current room membership epoch.
     var sql: StaticString {
         """

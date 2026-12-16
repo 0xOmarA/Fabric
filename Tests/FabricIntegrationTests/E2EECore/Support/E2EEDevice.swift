@@ -192,7 +192,7 @@ struct AlwaysOnline: WorkConditions {
 }
 
 /// The live E2EE intents, oldest first.
-enum LiveIntentProbe: StoreQuery {
+enum LiveIntentProbe: StoreQuery, WorkStatement {
     /// Pending or awaiting observation.
     case live
 
@@ -205,9 +205,6 @@ enum LiveIntentProbe: StoreQuery {
     var sql: StaticString {
         "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid"
     }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One live intent.

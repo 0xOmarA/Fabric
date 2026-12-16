@@ -157,7 +157,7 @@ struct Owner {
 }
 
 /// Every intent header of any state, in creation order.
-enum AllIntentsQuery: StoreQuery {
+enum AllIntentsQuery: StoreQuery, WorkStatement {
     /// All rows.
     case all
 
@@ -174,12 +174,10 @@ enum AllIntentsQuery: StoreQuery {
         FROM intent ORDER BY created_commit, intent_id
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The `last_failure` of one intent when it is set.
-enum LastFailureQuery: StoreQuery {
+enum LastFailureQuery: StoreQuery, WorkStatement {
     /// The column of the intent with the bound ID.
     case ofIntent
 
@@ -190,12 +188,10 @@ enum LastFailureQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The number of `imported_command` tombstones.
-enum TombstoneCountQuery: StoreQuery {
+enum TombstoneCountQuery: StoreQuery, WorkStatement {
     /// The count.
     case count
 
@@ -206,13 +202,11 @@ enum TombstoneCountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM imported_command" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Overwrites one counter column of an intent with a value Fabric itself never writes, so tests can show how
 /// the engine and the creator treat a corrupt or exhausted row.
-enum IntentCounterOverwrite: StoreStatement {
+enum IntentCounterOverwrite: WorkStatement {
     /// Sets `lane_seq`.
     case lanePosition
     /// Sets `attempts`.
@@ -228,13 +222,11 @@ enum IntentCounterOverwrite: StoreStatement {
         case .attempts: "UPDATE intent SET attempts = ? WHERE intent_id = ?"
         }
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Parks an intent as the engine's park writes it, without the engine: for tests of what the stored rows say about a
 /// parked head, where running an engine to park it would only add a wait.
-enum IntentParkOverwrite: StoreStatement {
+enum IntentParkOverwrite: WorkStatement {
     /// Sets `state` to parked with a reason.
     case park
 
@@ -245,8 +237,6 @@ enum IntentParkOverwrite: StoreStatement {
     var sql: StaticString {
         "UPDATE intent SET state = 3, park_reason = ?, terminal_reason = NULL WHERE intent_id = ?"
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 
     /// The stored text of `reason`.
     static func stored(_ reason: ParkReason) -> String {

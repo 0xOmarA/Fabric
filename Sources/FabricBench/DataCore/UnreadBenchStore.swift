@@ -252,7 +252,7 @@ struct BenchBatch: Sendable {
 
 /// Marks the staged events as placed by the transaction being built, so the projection pass treats them as
 /// the batch's new events.
-enum BenchRestage: StoreStatement {
+enum BenchRestage: SyncStatement {
     /// By the contiguous range of their integers.
     case events
 
@@ -266,13 +266,11 @@ enum BenchRestage: StoreStatement {
         WHERE event_nid BETWEEN ?1 AND ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Stands for the batch's foreign receipts: a write that changes nothing and marks `othersReceipts`, which
 /// no projection reads.
-enum BenchForeignReceipts: StoreStatement {
+enum BenchForeignReceipts: SyncStatement {
     /// Every room.
     case rooms
 
@@ -281,8 +279,6 @@ enum BenchForeignReceipts: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE receipt SET updated_commit = updated_commit WHERE 0" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The scenario's users and account key.

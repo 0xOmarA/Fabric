@@ -143,7 +143,7 @@ struct MainGapRow: SQLRowDecodable, Sendable {
 
 /// Every gap of every joined room's main sequence, from the gap table (small: one row per gap), never from the items;
 /// spaces are left out (a space's timeline holds its structure, not a conversation).
-enum MainGapsQuery: StoreQuery {
+enum MainGapsQuery: StoreQuery, SyncStatement {
     /// Joined rooms (`own_membership` 1).
     case joined
 
@@ -166,8 +166,6 @@ enum MainGapsQuery: StoreQuery {
         WHERE s.role = 1 AND m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The order of the history sync (owner 2026-11-22: "the newest messages sync first and then the older ones").

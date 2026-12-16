@@ -291,7 +291,8 @@ nonisolated package struct RoomCandidate: Sendable, Hashable {
 }
 
 /// The account's row by the primary key. Asking for a self-mention must not read the whole room again.
-nonisolated enum MentionWriterQuery: StoreQuery {
+/// A single row per completion.
+nonisolated enum MentionWriterQuery: StoreQuery, SyncStatement {
     /// One joined or invited member.
     case member
 
@@ -309,15 +310,11 @@ nonisolated enum MentionWriterQuery: StoreQuery {
         WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// A single row per completion.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// The joined and invited members of a room with their names (DC 9.3's `room_member` and `member_display`).
-nonisolated enum MentionMemberQuery: StoreQuery {
+/// Runs once per completion keystroke, off the main actor, never per frame.
+nonisolated enum MentionMemberQuery: StoreQuery, SyncStatement {
     /// Every joined or invited member of one room.
     case eligible
 
@@ -335,11 +332,6 @@ nonisolated enum MentionMemberQuery: StoreQuery {
         WHERE m.room_nid = ?1 AND m.membership IN (1, 2)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs once per completion keystroke, off the main actor, never per frame.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// A person with active or pending membership.
@@ -363,7 +355,8 @@ nonisolated struct MentionMemberRow: SQLRowDecodable, Sendable {
 }
 
 /// The senders of a room's newest messages, newest first.
-nonisolated enum RecentSpeakerQuery: StoreQuery {
+/// Runs once per completion keystroke, off the main actor, never per frame.
+nonisolated enum RecentSpeakerQuery: StoreQuery, SyncStatement {
     /// The newest.
     case newest
 
@@ -380,15 +373,11 @@ nonisolated enum RecentSpeakerQuery: StoreQuery {
         ORDER BY e.event_nid DESC LIMIT ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs once per completion keystroke, off the main actor, never per frame.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// Names of joined channels, with an indexed check for alias state. Exclude spaces and direct conversations here.
-nonisolated enum JoinedRoomQuery: StoreQuery {
+/// Runs once per completion keystroke, off the main actor, never per frame.
+nonisolated enum JoinedRoomQuery: StoreQuery, SyncStatement {
     /// All of them.
     case all
 
@@ -408,11 +397,6 @@ nonisolated enum JoinedRoomQuery: StoreQuery {
         WHERE m.own_membership = 1 AND s.kind = 1 AND s.directness = 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs once per completion keystroke, off the main actor, never per frame.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// One user ID column.

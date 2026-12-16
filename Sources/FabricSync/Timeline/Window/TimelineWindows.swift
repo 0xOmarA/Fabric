@@ -130,7 +130,8 @@ private struct WindowBuilder {
 }
 
 /// Whether a sequence belongs to a room (primary key lookup).
-private enum SequenceRoomQuery: StoreQuery {
+/// Runs per window read at a cursor or an event.
+private enum SequenceRoomQuery: StoreQuery, SyncStatement, HotStatement {
     /// The sequence, when it is the room's.
     case ofRoom
 
@@ -141,15 +142,12 @@ private enum SequenceRoomQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT sequence_id FROM timeline_sequence WHERE sequence_id = ?1 AND room_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per window read at a cursor or an event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest rows of a sequence with their event, sender and gap columns (DC 7.8 "one query per window"), without
 /// the events of ignored senders (DC 9.9).
-private enum LatestWindowQuery: StoreQuery {
+/// Runs per timeline opened.
+private enum LatestWindowQuery: StoreQuery, SyncStatement, HotStatement {
     /// Newest first.
     case rows
 
@@ -173,14 +171,11 @@ private enum LatestWindowQuery: StoreQuery {
         ORDER BY ti.order_key DESC LIMIT ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per timeline opened.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rows next to a cursor with their event, sender and gap columns, without the events of ignored senders.
-private enum CursorWindowQuery: StoreQuery {
+/// Runs at every timeline update.
+private enum CursorWindowQuery: StoreQuery, SyncStatement, HotStatement {
     /// The rows before a key, newest first.
     case before
     /// The rows after a key, oldest first.
@@ -237,16 +232,12 @@ private enum CursorWindowQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every timeline update.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rows around a focus key in one statement: the newest rows before it and the oldest from it on, without the
 /// events of ignored senders.
-private enum AroundQuery: StoreQuery {
+/// Runs per permalink or search hit opened.
+private enum AroundQuery: StoreQuery, SyncStatement, HotStatement {
     /// The rows.
     case rows
 
@@ -283,10 +274,6 @@ private enum AroundQuery: StoreQuery {
             ORDER BY ti.order_key LIMIT ?4)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per permalink or search hit opened.
-    var heat: StatementHeat { .hot }
 }
 
 /// Window rows decode from the window queries' columns.

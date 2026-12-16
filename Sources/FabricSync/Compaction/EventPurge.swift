@@ -198,7 +198,7 @@ struct EventShape: Sendable, SQLRowDecodable {
 }
 
 /// Reads an event's shape.
-enum EventShapeQuery: StoreQuery {
+enum EventShapeQuery: StoreQuery, SyncStatement {
     /// By integer.
     case byNid
 
@@ -211,12 +211,10 @@ enum EventShapeQuery: StoreQuery {
     var sql: StaticString {
         "SELECT state_key IS NOT NULL, type = 'm.room.redaction' FROM event WHERE event_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The events a room's rows pin, read once per eviction chunk (each through the room's own key or index).
-enum RoomEventReferenceQuery: StoreQuery {
+enum RoomEventReferenceQuery: StoreQuery, SyncStatement {
     /// The room's latest event.
     case latestEvent
     /// Events the room's outbox names (sent events and edit targets).
@@ -238,13 +236,12 @@ enum RoomEventReferenceQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether one deleted event's integer is still named elsewhere, each a seek of an index or key that leads with the
 /// event (Law 11: the cost of one probe does not grow with the room).
-enum EventReferenceProbe: StoreQuery, CaseIterable {
+/// Runs once per deleted event of a chunk.
+enum EventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable {
     /// A relation targets it.
     case relationTarget
     /// A receipt names it (`receipt_event`).
@@ -274,14 +271,11 @@ enum EventReferenceProbe: StoreQuery, CaseIterable {
         case .threadSummaryLatest: "SELECT 1 FROM thread_summary WHERE latest_nid = ?1 LIMIT 1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs once per deleted event of a chunk.
-    var heat: StatementHeat { .hot }
 }
 
 /// Whether one deleted event's integer is still named by a row of its room.
-enum RoomEventReferenceProbe: StoreQuery, CaseIterable {
+/// Runs once per deleted event of a chunk.
+enum RoomEventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable {
     /// A fetch-by-ID record of the room names its ID.
     case fetchRecord
     /// A thread unread scope of the room is rooted at it.
@@ -303,14 +297,10 @@ enum RoomEventReferenceProbe: StoreQuery, CaseIterable {
         case .fullyRead: "SELECT 1 FROM fully_read WHERE room_nid = ?1 AND event_nid = ?2"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs once per deleted event of a chunk.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the events one relation step away.
-enum RelationNeighbourQuery: StoreQuery {
+enum RelationNeighbourQuery: StoreQuery, SyncStatement {
     /// The event this one relates to.
     case target
     /// The events relating to this one.
@@ -328,12 +318,10 @@ enum RelationNeighbourQuery: StoreQuery {
         case .relating: "SELECT relating_nid FROM event_relation WHERE target_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The deletions of one doomed event, in an order that never leaves a row naming a deleted one.
-enum EventPurgeStatement: StoreStatement, CaseIterable {
+enum EventPurgeStatement: SyncStatement, CaseIterable {
     /// Its relation row.
     case relation
     /// What its relation was, when it was removed.
@@ -386,6 +374,4 @@ enum EventPurgeStatement: StoreStatement, CaseIterable {
         case .event: "DELETE FROM event WHERE event_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

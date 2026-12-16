@@ -215,7 +215,7 @@ struct CoreOnline: WorkConditions {
 }
 
 /// The live E2EE intents, oldest first.
-enum CoreLiveIntents: StoreQuery {
+enum CoreLiveIntents: StoreQuery, WorkStatement {
     /// Pending or awaiting observation.
     case live
 
@@ -226,9 +226,6 @@ enum CoreLiveIntents: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One live intent.
@@ -250,7 +247,7 @@ struct CoreIntent: Sendable, SQLRowDecodable {
 }
 
 /// The identity binding login writes, at watermark 0 with a confirmed gate.
-enum CoreBinding: StoreStatement {
+enum CoreBinding: AccountStatement {
     /// The insert.
     case insert
 
@@ -266,13 +263,10 @@ enum CoreBinding: StoreStatement {
         VALUES (1, zeroblob(16), 1, 'ALICEDEVICE', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Removes every intent: the upload the account creation queued is published by hand here.
-enum CoreIntentWipe: StoreStatement {
+enum CoreIntentWipe: WorkStatement {
     /// Every row.
     case all
 
@@ -281,7 +275,4 @@ enum CoreIntentWipe: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

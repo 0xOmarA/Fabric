@@ -33,7 +33,7 @@ package enum ShownInvitations {
 }
 
 /// The pending invitation of a notification's room, using its primary key.
-private enum PendingInvitationByRoom: StoreQuery {
+private enum PendingInvitationByRoom: StoreQuery, SyncStatement {
     /// By room.
     case query
 
@@ -51,13 +51,10 @@ private enum PendingInvitationByRoom: StoreQuery {
         WHERE i.room_nid = ?1 AND i.kind = 1 AND d.room_nid IS NULL
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms whose own membership is `invite` with an invitation row this Mac has not dismissed, with their inviters.
-private enum PendingInvitationQuery: StoreQuery {
+private enum PendingInvitationQuery: StoreQuery, SyncStatement {
     /// Every one.
     case all
 
@@ -77,8 +74,6 @@ private enum PendingInvitationQuery: StoreQuery {
         ORDER BY i.room_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One pending invitation.

@@ -45,7 +45,7 @@ package enum GroupConversations {
 }
 
 /// Joined, unnamed, non-direct rooms whose member list is complete, most recently active first.
-private enum GroupCandidateQuery: StoreQuery {
+private enum GroupCandidateQuery: StoreQuery, SyncStatement {
     /// Joined ones.
     case joined
 
@@ -64,12 +64,10 @@ private enum GroupCandidateQuery: StoreQuery {
         ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The joined or invited members of a room other than the account.
-private enum GroupMembersQuery: StoreQuery {
+private enum GroupMembersQuery: StoreQuery, SyncStatement {
     /// By room.
     case others
 
@@ -82,8 +80,6 @@ private enum GroupMembersQuery: StoreQuery {
     var sql: StaticString {
         "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One candidate room.

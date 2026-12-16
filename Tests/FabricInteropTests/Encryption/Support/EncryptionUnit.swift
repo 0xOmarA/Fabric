@@ -334,7 +334,7 @@ final class SettableHomeserverClock: HomeserverClock {
 }
 
 /// Inserts a listed device with placeholder signed bytes.
-private enum UnitDeviceInsert: StoreStatement {
+private enum UnitDeviceInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -348,13 +348,10 @@ private enum UnitDeviceInsert: StoreStatement {
         VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts a valid master key.
-private enum UnitIdentityInsert: StoreStatement {
+private enum UnitIdentityInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -365,9 +362,6 @@ private enum UnitIdentityInsert: StoreStatement {
     var sql: StaticString {
         "INSERT INTO cross_signing_key (user_nid, usage, public_key, signed_json, validity) VALUES (?, 1, ?, CAST('{}' AS BLOB), 1)"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One intent ID.
@@ -386,7 +380,7 @@ struct UnitIntentID: Sendable, SQLRowDecodable {
 }
 
 /// Reads the queued to-device intents.
-private enum UnitToDeviceIntents: StoreQuery {
+private enum UnitToDeviceIntents: StoreQuery, WorkStatement {
     /// Every one, oldest first.
     case all
 
@@ -397,13 +391,10 @@ private enum UnitToDeviceIntents: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY rowid" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Removes every intent the setup queued.
-private enum UnitIntentWipe: StoreStatement {
+private enum UnitIntentWipe: WorkStatement {
     /// Every row.
     case all
 
@@ -412,9 +403,6 @@ private enum UnitIntentWipe: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One share's device and state.
@@ -432,7 +420,7 @@ struct UnitShareRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one session's shares.
-private enum UnitShareQuery: StoreQuery {
+private enum UnitShareQuery: StoreQuery, E2EEStatement {
     /// By session.
     case ofSession
 
@@ -443,7 +431,4 @@ private enum UnitShareQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT device_id, state FROM key_share WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

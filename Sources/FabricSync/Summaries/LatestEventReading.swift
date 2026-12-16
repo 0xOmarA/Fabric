@@ -170,7 +170,8 @@ struct LatestEventReading {
 
 /// Whether a user is in the account's ignore list (hot: once per event whose candidacy is decided; a primary-key
 /// lookup of `ignored_user`).
-enum IgnoredSenderQuery: StoreQuery {
+/// Per candidacy decision.
+enum IgnoredSenderQuery: StoreQuery, SyncStatement, HotStatement {
     /// By user.
     case ofUser
 
@@ -181,10 +182,6 @@ enum IgnoredSenderQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM ignored_user WHERE user_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per candidacy decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// The parts of a stored event's envelope only state events need: its state key and the previous membership
@@ -266,7 +263,8 @@ struct MentionedPreviewNames: MentionNameLookup {
 }
 
 /// The room an event was first received in (hot: per preview of a latest message that mentions people).
-enum LatestEventRoomQuery: StoreQuery {
+/// Per preview that mentions people.
+enum LatestEventRoomQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -277,8 +275,4 @@ enum LatestEventRoomQuery: StoreQuery {
 
     /// The SQL; `event`'s primary key.
     var sql: StaticString { "SELECT room_nid FROM event WHERE event_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per preview that mentions people.
-    var heat: StatementHeat { .hot }
 }

@@ -61,3 +61,6 @@ extension SchemaModuleID {
     /// FabricSearch's tables (DC 3.6).
     package static let search = SchemaModuleID("search")
 }
+
+/// SQL owned by `DataCoreModule`.
+package protocol DataCoreStatement: ModuleStatement where Owner == DataCoreModule {}

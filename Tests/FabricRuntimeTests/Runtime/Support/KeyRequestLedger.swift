@@ -56,7 +56,7 @@ enum SessionKeyRequest: Sendable, Equatable {
 }
 
 /// Counts the ledger's rows.
-private enum KeyRequestRows: StoreQuery {
+private enum KeyRequestRows: StoreQuery, E2EEStatement {
     /// Every row.
     case all
 
@@ -67,7 +67,4 @@ private enum KeyRequestRows: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM key_request" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -199,3 +199,6 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
     /// then does the store mirror it as moved.
     case checkpointedMoveBatch
 }
+
+/// SQL owned by `SearchFileModule`.
+package protocol SearchFileStatement: ModuleStatement where Owner == SearchFileModule {}

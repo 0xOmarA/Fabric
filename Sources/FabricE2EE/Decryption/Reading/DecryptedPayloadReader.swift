@@ -122,7 +122,8 @@ extension StoredProvenance: SQLRowDecodable {
 }
 
 /// Reads one session's provenance and whether its sender has pin state 4, `verifiedThenChanged`.
-private enum ProvenanceQuery: StoreQuery {
+/// Read for every rendered decrypted event.
+private enum ProvenanceQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By session.
     case bySession
 
@@ -139,12 +140,6 @@ private enum ProvenanceQuery: StoreQuery {
         WHERE m.session_id = ?
         """
     }
-
-    /// Read for every rendered decrypted event.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The provenance and verification state needed to decide whether a decrypted message can be shown.

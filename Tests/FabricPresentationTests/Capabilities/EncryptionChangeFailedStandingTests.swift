@@ -73,7 +73,7 @@ struct EncryptionChangeFailedStandingTests {
 }
 
 /// The fixture's writes of an intent row: failed as a refusal leaves it, and gone.
-private enum FailedIntentFixture: StoreStatement {
+private enum FailedIntentFixture: WorkStatement {
     /// Marks the intent failed.
     case fail
     /// Deletes it.
@@ -89,6 +89,4 @@ private enum FailedIntentFixture: StoreStatement {
         case .delete: "DELETE FROM intent WHERE intent_id = ?2 AND ?1 IS NOT NULL"
         }
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

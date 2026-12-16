@@ -71,7 +71,7 @@ enum DirectProbes {
 }
 
 /// One room's summary directness.
-private enum DirectnessProbe: StoreQuery {
+private enum DirectnessProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -82,12 +82,10 @@ private enum DirectnessProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT s.directness FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The synced `m.direct` entries naming a room.
-private enum DirectEntryProbe: StoreQuery {
+private enum DirectEntryProbe: StoreQuery, SyncStatement {
     /// By room ID text.
     case forRoom
 
@@ -98,8 +96,6 @@ private enum DirectEntryProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_key FROM direct_entry WHERE room_key = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Waiting for a direct invite and its listing.

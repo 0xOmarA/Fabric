@@ -292,7 +292,7 @@ enum SyncBatchOracle {
 }
 
 /// How often an event is placed in a main sequence.
-private enum BatchPlacements: StoreQuery {
+private enum BatchPlacements: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -310,13 +310,10 @@ private enum BatchPlacements: StoreQuery {
         WHERE er.event_id = ?1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads of the batch's rooms.
-private enum BatchProbe: StoreQuery {
+private enum BatchProbe: StoreQuery, SyncStatement {
     /// A room's current topic event, by room ID.
     case topic
     /// A room's main-sequence events, oldest first, by room ID.
@@ -348,13 +345,10 @@ private enum BatchProbe: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Row counts of EI's decryption tables.
-private enum BatchCount: StoreQuery {
+private enum BatchCount: StoreQuery, E2EEStatement {
     /// `decrypted_event` rows.
     case decrypted
     /// `undecryptable` rows.
@@ -372,7 +366,4 @@ private enum BatchCount: StoreQuery {
         case .undecryptable: "SELECT COUNT(*) FROM undecryptable"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

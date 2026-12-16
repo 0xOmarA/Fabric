@@ -176,7 +176,7 @@ private final class RetryTimer: Sendable {
 
 /// Inserts an undecryptable row for a session, reason 1 (`keyNotYetReceived`), background priority, as the decryption
 /// service records one.
-private enum WaitingInsert: StoreStatement {
+private enum WaitingInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -190,7 +190,4 @@ private enum WaitingInsert: StoreStatement {
         VALUES (?1, ?2, ?3, 1, 1, NULL, 4, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

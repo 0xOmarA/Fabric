@@ -98,7 +98,7 @@ enum CoreQueries {
 }
 
 /// Reads `store_meta`.
-enum CoreMetaQuery: StoreQuery {
+enum CoreMetaQuery: StoreQuery, CoreStatement {
     /// The one row.
     case meta
 
@@ -109,12 +109,10 @@ enum CoreMetaQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Writes `store_meta.lifecycle`.
-enum CoreLifecycleStatement: StoreStatement {
+enum CoreLifecycleStatement: CoreStatement {
     /// Sets the lifecycle code.
     case set
 
@@ -123,12 +121,10 @@ enum CoreLifecycleStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE store_meta SET lifecycle = ? WHERE id = 1" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// The writer's own statements on `store_meta` and `ownership` (backbone 3.2).
-enum CoreWriterQuery: StoreQuery {
+enum CoreWriterQuery: StoreQuery, CoreStatement {
     /// The stored generation (the fence check).
     case generation
     /// `commit_seq + 1`, returning the new value.
@@ -146,13 +142,10 @@ enum CoreWriterQuery: StoreQuery {
         case .advanceCommitSeq: "UPDATE store_meta SET commit_seq = commit_seq + 1 WHERE id = 1 RETURNING commit_seq"
         }
     }
-
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// The acquisition's generation bump (backbone 3.2 step 4).
-enum CoreOwnershipQuery: StoreQuery {
+enum CoreOwnershipQuery: StoreQuery, CoreStatement {
     /// `generation + 1` with the new holder, returning the new generation.
     case bump
 
@@ -169,14 +162,11 @@ enum CoreOwnershipQuery: StoreQuery {
         WHERE id = 1 RETURNING generation
         """
     }
-
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Writes the first rows of a new account store (backbone 3.8), or gives a copy of a created store its own identity
 /// (`AccountStoreFile.adopt`, CR-W13-28): the same columns and values, as an `UPDATE` of the copied row.
-enum CoreCreationStatement: StoreStatement {
+enum CoreCreationStatement: CoreStatement {
     /// The `store_meta` row.
     case meta
     /// The copied `store_meta` row, rewritten to what `meta` writes.
@@ -192,13 +182,11 @@ enum CoreCreationStatement: StoreStatement {
         case .adoptedMeta: "UPDATE store_meta SET store_id = ?, commit_seq = 0, lifecycle = ? WHERE id = 1"
         }
     }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Writes the first `ownership` row of a new account store: generation 0, held by its creator; or rewrites a copied
 /// store's row to the same values for its own creator (`AccountStoreFile.adopt`, CR-W13-28).
-enum CoreCreationOwnershipStatement: StoreStatement {
+enum CoreCreationOwnershipStatement: CoreStatement {
     /// The `ownership` row.
     case ownership
     /// The copied `ownership` row, rewritten to what `ownership` writes.
@@ -222,7 +210,4 @@ enum CoreCreationOwnershipStatement: StoreStatement {
             """
         }
     }
-
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }

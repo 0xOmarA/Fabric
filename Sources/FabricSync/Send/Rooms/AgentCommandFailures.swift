@@ -67,7 +67,8 @@ package enum InviteDismissals {
 }
 
 /// The digest of a room's stored invitation.
-enum InviteDigestQuery: StoreQuery {
+/// Once per refused answer to an invitation.
+enum InviteDigestQuery: StoreQuery, SyncStatement {
     /// By room.
     case byRoom
 
@@ -78,14 +79,11 @@ enum InviteDigestQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT digest FROM room_invite WHERE room_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per refused answer to an invitation.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// Records a local dismissal of a room's invitation, replacing an earlier one.
-enum InviteDismissalUpsert: StoreStatement {
+/// Once per dismissal.
+enum InviteDismissalUpsert: SyncStatement {
     /// Insert or replace.
     case upsert
 
@@ -99,8 +97,4 @@ enum InviteDismissalUpsert: StoreStatement {
         ON CONFLICT(room_nid) DO UPDATE SET digest = excluded.digest, reason = excluded.reason
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per dismissal.
-    var heat: StatementHeat { .ordinary }
 }

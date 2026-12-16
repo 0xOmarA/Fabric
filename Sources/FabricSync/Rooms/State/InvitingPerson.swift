@@ -115,7 +115,7 @@ extension RoomFacts {
 /// excluded user (the inviter): joined members of the rooms the account has joined, through `room_member_by_user` and
 /// `room_member_by_fold`; and users whose master key the account verified (`identity_pin.state` 2), with their name
 /// from any room the store holds them in. Read once per change of an invitation's standing, never per frame.
-private enum KnownPersonQuery: StoreQuery {
+private enum KnownPersonQuery: StoreQuery, SyncStatement {
     /// A joined member of a room the account joined, by display name.
     case coMemberNamed
     /// A verified user, by display name.
@@ -163,8 +163,6 @@ private enum KnownPersonQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One known person's row.

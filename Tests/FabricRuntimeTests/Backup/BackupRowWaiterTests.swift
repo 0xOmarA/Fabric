@@ -377,7 +377,8 @@ final class BackupKeyPauseRecord: Sendable {
 }
 
 /// Global account data as sync stores it: DC's `account_data` row and an account-data change at the account scope.
-enum SyncedAccountData: StoreStatement {
+/// Writes DC's table as the test's stand-in for sync.
+enum SyncedAccountData: E2EEStatement {
     /// Upserts one global document.
     case upsert
 
@@ -391,9 +392,6 @@ enum SyncedAccountData: StoreStatement {
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
         """
     }
-
-    /// `e2ee`, writing DC's table as the test's stand-in for sync.
-    var module: SchemaModuleID { .e2ee }
 
     /// Stores `content` as the global document `type`.
     static func store(_ type: String, _ content: String, in txn: inout WriteTransaction) throws(StoreFailure) {

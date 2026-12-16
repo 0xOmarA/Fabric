@@ -339,7 +339,7 @@ private struct ThreadRequest: Sendable, Equatable {
 }
 
 /// Every thread gap's rowid, oldest first.
-private enum ThreadGapRows: StoreQuery {
+private enum ThreadGapRows: StoreQuery, SyncStatement {
     /// Every gap.
     case all
 
@@ -350,12 +350,10 @@ private enum ThreadGapRows: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT gap_id FROM thread_gap ORDER BY gap_id" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread gap's tokens.
-private enum ThreadGapTokensProbe: StoreQuery {
+private enum ThreadGapTokensProbe: StoreQuery, SyncStatement {
     /// By ID.
     case byID
 
@@ -366,12 +364,10 @@ private enum ThreadGapTokensProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread's items in order.
-private enum ThreadItemsProbe: StoreQuery {
+private enum ThreadItemsProbe: StoreQuery, SyncStatement {
     /// By the root's event ID.
     case ofRoot
 
@@ -389,6 +385,4 @@ private enum ThreadItemsProbe: StoreQuery {
         ORDER BY t.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

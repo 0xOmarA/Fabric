@@ -203,7 +203,8 @@ nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
 /// closure on its primary key (`space_nid` first) and probes each room's main unread row, so it reads the rooms of at
 /// most the rail's 200 spaces, never the closures of their subspaces nor a scan of `space_closure`, which has no
 /// index on `room_nid`. `CROSS JOIN` keeps the spaces as the outer loop.
-nonisolated enum SpaceUnreadRoomsQuery: StoreQuery {
+/// The rail reads it at frames that concern it.
+nonisolated enum SpaceUnreadRoomsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The rooms.
     case rooms
 
@@ -224,11 +225,6 @@ nonisolated enum SpaceUnreadRoomsQuery: StoreQuery {
         WHERE c.room_nid <> c.space_nid AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// The rail reads it at frames that concern it.
-    var heat: StatementHeat { .hot }
 }
 
 /// A set of space room integers bound as one JSON array of numbers, which `json_each` reads back.
@@ -249,7 +245,8 @@ nonisolated struct SpaceNidSet: SQLBindable {
 
 /// The joined top-level spaces in list order: listed rooms whose summary kind is a space and that no other space's
 /// closure contains.
-nonisolated enum TopLevelSpacesQuery: StoreQuery {
+/// The rail reads it at frames that concern it.
+nonisolated enum TopLevelSpacesQuery: StoreQuery, SyncStatement, HotStatement {
     /// The page.
     case page
 
@@ -272,9 +269,4 @@ nonisolated enum TopLevelSpacesQuery: StoreQuery {
         LIMIT ?1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// The rail reads it at frames that concern it.
-    var heat: StatementHeat { .hot }
 }

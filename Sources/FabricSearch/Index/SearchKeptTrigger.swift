@@ -95,7 +95,7 @@ enum OldIndexTables {
 }
 
 /// Reads whether `search_doc` exists.
-enum OldIndexTablesQuery: StoreQuery {
+enum OldIndexTablesQuery: StoreQuery, SearchStatement {
     /// The document table.
     case document
 
@@ -106,12 +106,10 @@ enum OldIndexTablesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'search_doc'" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One blob value of `search_state`.
-enum SearchStateBlobQuery: StoreQuery {
+enum SearchStateBlobQuery: StoreQuery, SearchStatement {
     /// By key.
     case value
 
@@ -122,12 +120,10 @@ enum SearchStateBlobQuery: StoreQuery {
 
     /// The SQL; a seek on the primary key.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One integer value of `search_state`.
-enum SearchStateIntegerQuery: StoreQuery {
+enum SearchStateIntegerQuery: StoreQuery, SearchStatement {
     /// By key.
     case value
 
@@ -138,12 +134,10 @@ enum SearchStateIntegerQuery: StoreQuery {
 
     /// The SQL; a seek on the primary key.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'integer'" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Whether an outbox row for an event is newer than a commit.
-enum SearchOutboxNewerQuery: StoreQuery {
+enum SearchOutboxNewerQuery: StoreQuery, SearchStatement {
     /// One event.
     case row
 
@@ -154,6 +148,4 @@ enum SearchOutboxNewerQuery: StoreQuery {
 
     /// The SQL; a seek on `search_outbox_event`.
     var sql: StaticString { "SELECT 1 FROM search_outbox WHERE event_id = ?1 AND written_commit > ?2" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

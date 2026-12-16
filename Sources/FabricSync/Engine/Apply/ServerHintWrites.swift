@@ -55,7 +55,8 @@ private struct HintValues {
 }
 
 /// Upserts one room's hints, keeping columns the batch did not report.
-private enum ServerHintUpsert: StoreStatement {
+/// Once per room of a batch.
+private enum ServerHintUpsert: SyncStatement, HotStatement {
     /// One room.
     case room
 
@@ -81,8 +82,4 @@ private enum ServerHintUpsert: StoreStatement {
            OR (excluded.highlight_count IS NOT NULL AND excluded.highlight_count IS NOT server_hint.highlight_count)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per room of a batch.
-    var heat: StatementHeat { .hot }
 }

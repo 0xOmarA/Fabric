@@ -296,7 +296,7 @@ private enum StoredFocus: Sendable {
 }
 
 /// The ID of an interned event, by its integer.
-private enum FocusEventIDQuery: StoreQuery {
+private enum FocusEventIDQuery: StoreQuery, DataCoreStatement {
     /// By integer.
     case byNid
 
@@ -307,8 +307,6 @@ private enum FocusEventIDQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_id FROM event_ref WHERE event_nid = ?1" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }
 
 /// One opening: a room, an event, and whether an edit resolves to its original (a link's opening and a jump's place
@@ -323,7 +321,8 @@ private struct FocusKey: Hashable, Sendable {
 }
 
 /// Finds an event's interning by its ID.
-enum EventReferenceQuery: StoreQuery {
+/// Once per lookup.
+enum EventReferenceQuery: StoreQuery, DataCoreStatement, HotStatement {
     /// By event ID.
     case byID
 
@@ -334,8 +333,4 @@ enum EventReferenceQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?1" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
-    /// Once per lookup.
-    var heat: StatementHeat { .hot }
 }

@@ -273,7 +273,7 @@ struct PendingTestRow: SQLBindable {
 }
 
 /// Writes a redaction's `outgoing` row (kind 5, target kind 2).
-enum PendingTestOutgoing: StoreStatement {
+enum PendingTestOutgoing: SyncStatement {
     /// The row.
     case insert
 
@@ -289,12 +289,10 @@ enum PendingTestOutgoing: StoreStatement {
                 (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a redaction row's refusal (`failed`, `rejected(M_FORBIDDEN)`).
-enum PendingTestRefusal: StoreStatement {
+enum PendingTestRefusal: SyncStatement {
     /// The update.
     case update
 
@@ -305,12 +303,10 @@ enum PendingTestRefusal: StoreStatement {
     var sql: StaticString {
         #"UPDATE outgoing SET phase = 7, failure = '{"failure":"rejected","code":"M_FORBIDDEN"}', event_nid = NULL WHERE txn_id = ?1"#
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Adds one `ignored_user` row.
-enum PendingTestIgnore: StoreStatement {
+enum PendingTestIgnore: SyncStatement {
     /// Adds the user.
     case insert
 
@@ -319,6 +315,4 @@ enum PendingTestIgnore: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -197,7 +197,7 @@ struct AccessStepStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// Inserts one `access_step` row; a repeated step id keeps its first row.
-enum AccessStepInsert: StoreStatement {
+enum AccessStepInsert: AgentStatement {
     /// The insert.
     case row
 
@@ -211,12 +211,10 @@ enum AccessStepInsert: StoreStatement {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step_id) DO NOTHING
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Moves one `access_step` row's state when its current state's bit is in the mask (compare-and-set).
-enum AccessStepMove: StoreStatement {
+enum AccessStepMove: AgentStatement {
     /// The move.
     case state
 
@@ -227,12 +225,10 @@ enum AccessStepMove: StoreStatement {
     var sql: StaticString {
         "UPDATE access_step SET state = ? WHERE step_id = ? AND ((? >> state) & 1) = 1"
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Keeps only the newest closed `access_step` rows.
-enum AccessStepTrim: StoreStatement {
+enum AccessStepTrim: AgentStatement {
     /// Deletes all but the newest closed rows; open rows are never trimmed.
     case keepNewestClosed
 
@@ -246,12 +242,10 @@ enum AccessStepTrim: StoreStatement {
         (SELECT rowid FROM access_step WHERE state NOT IN (1, 2) ORDER BY rowid DESC LIMIT ?)
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The rewrite of one row's sealed body, which only `swapAccessStepBodies` runs (AA-S4's file-level change).
-enum AccessStepBodyUpdate: StoreStatement {
+enum AccessStepBodyUpdate: AgentStatement {
     /// Sets the body of the row of one step id.
     case body
 
@@ -260,12 +254,10 @@ enum AccessStepBodyUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE access_step SET body = ? WHERE step_id = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Reads of one `access_step` row by a 16-byte key.
-enum AccessStepQuery: StoreQuery {
+enum AccessStepQuery: StoreQuery, AgentStatement {
     /// The row of one step id.
     case byID
     /// The row of one step-derived command.
@@ -285,12 +277,10 @@ enum AccessStepQuery: StoreQuery {
             "SELECT step_id, client_key, account_key, kind, tool, arguments, command_id, state, body, expires_at FROM access_step WHERE command_id = ?"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The open `access_step` row of one client, account, tool and argument digest.
-enum AccessStepOpenQuery: StoreQuery {
+enum AccessStepOpenQuery: StoreQuery, AgentStatement {
     /// The query.
     case matching
 
@@ -306,12 +296,10 @@ enum AccessStepOpenQuery: StoreQuery {
         WHERE client_key = ? AND account_key = ? AND tool = ? AND arguments = ? AND state IN (1, 2) ORDER BY rowid LIMIT 1
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Every open `access_step` row, oldest first.
-enum AccessStepOpenRows: StoreQuery {
+enum AccessStepOpenRows: StoreQuery, AgentStatement {
     /// The query.
     case all
 
@@ -327,8 +315,6 @@ enum AccessStepOpenRows: StoreQuery {
         WHERE state IN (1, 2) ORDER BY rowid
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The step displays the app's ask card reads (agent access 4.7).
@@ -384,7 +370,7 @@ package struct OpenStepDisplay: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Writes one step display.
-enum AccessStepDisplayInsert: StoreStatement {
+enum AccessStepDisplayInsert: AgentStatement {
     /// The display of a new step.
     case row
 
@@ -393,12 +379,10 @@ enum AccessStepDisplayInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO access_step_display (step_id, display) VALUES (?, ?) ON CONFLICT (step_id) DO NOTHING" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes the displays whose step row is gone.
-enum AccessStepDisplayTrim: StoreStatement {
+enum AccessStepDisplayTrim: AgentStatement {
     /// Every orphan.
     case orphans
 
@@ -407,12 +391,10 @@ enum AccessStepDisplayTrim: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM access_step_display WHERE step_id NOT IN (SELECT step_id FROM access_step)" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The open steps with their displays.
-enum AccessStepDisplayQuery: StoreQuery {
+enum AccessStepDisplayQuery: StoreQuery, AgentStatement {
     /// Pending or allowed, oldest first.
     case open
 
@@ -429,6 +411,4 @@ enum AccessStepDisplayQuery: StoreQuery {
         WHERE s.state IN (1, 2) ORDER BY s.rowid
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

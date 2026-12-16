@@ -81,7 +81,8 @@ struct SenderLookups {
 }
 
 /// Writes `sender_lookup`.
-private enum SenderLookupStatement: StoreStatement {
+/// Per sender of a batch.
+private enum SenderLookupStatement: SyncStatement, HotStatement {
     /// Inserts a pending lookup for a sender the store knows nothing about.
     case queue
 
@@ -98,14 +99,10 @@ private enum SenderLookupStatement: StoreStatement {
         ON CONFLICT (room_nid, user_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per sender of a batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// Queues a local mention, upgrading a plain sender lookup if sync already queued one.
-private enum SenderMentionStatement: StoreStatement {
+private enum SenderMentionStatement: SyncStatement {
     /// The room, user and initial lookup state.
     case queue
 
@@ -124,13 +121,10 @@ private enum SenderMentionStatement: StoreStatement {
         WHERE sender_lookup.outcome IN (1, 3)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records a lookup's outcome.
-private enum SenderLookupRecord: StoreStatement {
+private enum SenderLookupRecord: SyncStatement {
     /// The outcome of one pair.
     case outcome
 
@@ -144,12 +138,10 @@ private enum SenderLookupRecord: StoreStatement {
             attempts = attempts + 1 WHERE room_nid = ?2 AND user_nid = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records every pending lookup of a room after a complete member list.
-private enum SenderLookupSettle: StoreStatement {
+private enum SenderLookupSettle: SyncStatement {
     /// After `GET /members`.
     case afterMembers
 
@@ -165,12 +157,10 @@ private enum SenderLookupSettle: StoreStatement {
         WHERE room_nid = ?1 AND outcome IN (1, 5)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a room has a pending lookup.
-private enum PendingSenderProbe: StoreQuery {
+private enum PendingSenderProbe: StoreQuery, SyncStatement {
     /// One room.
     case anyOfRoom
 
@@ -181,12 +171,10 @@ private enum PendingSenderProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_nid FROM sender_lookup WHERE room_nid = ?1 AND outcome IN (1, 5, 6) LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The pending senders of a room.
-private enum PendingSenderList: StoreQuery {
+private enum PendingSenderList: StoreQuery, SyncStatement {
     /// In queue order.
     case ofRoom
 
@@ -202,8 +190,6 @@ private enum PendingSenderList: StoreQuery {
         WHERE s.room_nid = ?1 AND s.outcome IN (1, 5, 6) ORDER BY (s.outcome = 6), s.queued_commit, s.user_nid LIMIT ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The user and the next step of their pending name lookup.

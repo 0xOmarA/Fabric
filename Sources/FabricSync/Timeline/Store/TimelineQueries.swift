@@ -5,7 +5,8 @@ internal import FabricStore
 // neighbour lookup.
 
 /// Reads a room's main sequence (partial unique index `timeline_sequence_main`).
-enum MainSequenceQuery: StoreQuery {
+/// Runs per merge.
+enum MainSequenceQuery: StoreQuery, SyncStatement, HotStatement {
     /// The one main sequence of a room.
     case ofRoom
 
@@ -16,14 +17,11 @@ enum MainSequenceQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per merge.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads where an item sits, by the event or gap it holds (unique indexes `timeline_item_event`, `_gap`).
-enum ItemPositionQuery: StoreQuery {
+/// Runs per event of a batch.
+enum ItemPositionQuery: StoreQuery, SyncStatement, HotStatement {
     /// The slot of an event.
     case ofEvent
     /// The slot of a gap.
@@ -51,14 +49,11 @@ enum ItemPositionQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per event of a batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one item next to a key, or at an end of a sequence (primary key order).
-enum NeighbourQuery: StoreQuery {
+/// Runs per run of a batch.
+enum NeighbourQuery: StoreQuery, SyncStatement, HotStatement {
     /// The first item after a key.
     case after
     /// The last item before a key.
@@ -84,14 +79,11 @@ enum NeighbourQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per run of a batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the items at the ends of a sequence, or all of an island's items.
-enum SequenceItemsQuery: StoreQuery {
+/// The ends are read per merge; an island's items only when it is folded, bounded by the island.
+enum SequenceItemsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The newest item.
     case last
     /// The oldest item.
@@ -131,14 +123,11 @@ enum SequenceItemsQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// The ends are read per merge; an island's items only when it is folded, bounded by the island.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a gap row.
-enum GapRowQuery: StoreQuery {
+/// Runs per gap a merge touches.
+enum GapRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// One gap by ID.
     case byID
 
@@ -154,14 +143,11 @@ enum GapRowQuery: StoreQuery {
         FROM timeline_gap WHERE gap_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per gap a merge touches.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the timeline columns of `room_meta`.
-enum RoomTimelineMetaQuery: StoreQuery {
+/// Runs per merge.
+enum RoomTimelineMetaQuery: StoreQuery, SyncStatement, HotStatement {
     /// One room.
     case ofRoom
 
@@ -172,14 +158,10 @@ enum RoomTimelineMetaQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT membership_epoch, live_state, live_epoch FROM room_meta WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per merge.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rowid the last insert on the writer connection assigned (sequence and gap rows).
-enum InsertedRowQuery: StoreQuery {
+enum InsertedRowQuery: StoreQuery, SyncStatement {
     /// `last_insert_rowid()`.
     case lastRowID
 
@@ -190,8 +172,6 @@ enum InsertedRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT last_insert_rowid()" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A one-column sequence ID row.

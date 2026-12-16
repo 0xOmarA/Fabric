@@ -6,7 +6,8 @@ internal import FabricStore
 // for rooms without a name or alias and are ordinary.
 
 /// The stripped state of a room's invite or knock (hot).
-enum InviteRowQuery: StoreQuery {
+/// Per summarised room.
+enum InviteRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -17,14 +18,10 @@ enum InviteRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT kind, stripped, inviter_nid, received_commit FROM room_invite WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The validity of every `m.direct` entry naming a room (the table is small: one row per DM entry).
-enum DirectEntryQuery: StoreQuery {
+enum DirectEntryQuery: StoreQuery, SyncStatement {
     /// By the room key text.
     case forRoom
 
@@ -35,12 +32,11 @@ enum DirectEntryQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT validity FROM direct_entry WHERE room_key = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room account-data document (hot).
-enum RoomAccountDataQuery: StoreQuery {
+/// Per summarised room.
+enum RoomAccountDataQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and type.
     case content
 
@@ -51,14 +47,11 @@ enum RoomAccountDataQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Whether a room has a health record (hot).
-enum RoomHealthQuery: StoreQuery {
+/// Per summarised room.
+enum RoomHealthQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case state
 
@@ -69,14 +62,11 @@ enum RoomHealthQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM room_health WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The server's room hints (hot).
-enum ServerHintQuery: StoreQuery {
+/// Per summarised room.
+enum ServerHintQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -87,10 +77,6 @@ enum ServerHintQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Up to five members of a room other than the user, by user ID: joined or invited ones (heroes), or ones who
@@ -99,7 +85,8 @@ enum ServerHintQuery: StoreQuery {
 /// Each membership is read in user-ID order through `room_member_by_membership` (room, membership, user ID) and
 /// stops after five rows, at most six index entries with the user skipped, so the read is bounded by the hero
 /// count, never by the room (DC 10.2, Law 11).
-enum HeroQuery: StoreQuery {
+/// Per summarised room without a name or alias.
+enum HeroQuery: StoreQuery, SyncStatement, HotStatement {
     /// Joined or invited.
     case present
     /// Left or banned.
@@ -137,15 +124,12 @@ enum HeroQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room without a name or alias.
-    var heat: StatementHeat { .hot }
 }
 
 /// How many members other than the user are joined or invited: the maintained `room_member_count` less the
 /// user's own row when it counts (two primary-key reads, never a count over the room; DC 10.2, Law 11).
-enum PresentCountQuery: StoreQuery {
+/// Per summarised room without a name or alias.
+enum PresentCountQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case others
 
@@ -162,10 +146,6 @@ enum PresentCountQuery: StoreQuery {
         FROM room_member_count AS c WHERE c.room_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room without a name or alias.
-    var heat: StatementHeat { .hot }
 }
 
 /// One invite or knock row.

@@ -40,7 +40,7 @@ package enum RedecryptMarks {
 }
 
 /// Marks one session.
-private enum MarkUpsert: StoreStatement {
+private enum MarkUpsert: E2EEStatement {
     /// The upsert at this commit.
     case upsert
 
@@ -55,13 +55,10 @@ private enum MarkUpsert: StoreStatement {
         ON CONFLICT (session_id) DO UPDATE SET priority = min(priority, excluded.priority)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The next marks in drain order.
-private enum MarkQuery: StoreQuery {
+private enum MarkQuery: StoreQuery, E2EEStatement {
     /// Most urgent first.
     case next
 
@@ -72,13 +69,10 @@ private enum MarkQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT session_id FROM redecrypt_mark ORDER BY priority, marked_seq, session_id LIMIT ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes one mark.
-private enum MarkDelete: StoreStatement {
+private enum MarkDelete: E2EEStatement {
     /// The deletion.
     case one
 
@@ -87,13 +81,10 @@ private enum MarkDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM redecrypt_mark WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts the marks.
-private enum MarkCount: StoreQuery {
+private enum MarkCount: StoreQuery, E2EEStatement {
     /// Every mark.
     case all
 
@@ -104,7 +95,4 @@ private enum MarkCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM redecrypt_mark" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

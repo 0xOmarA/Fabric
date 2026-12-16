@@ -190,7 +190,7 @@ private struct WaitingCopy: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The share copies' dependencies.
-private enum ShareCopyQuery: StoreQuery {
+private enum ShareCopyQuery: StoreQuery, WorkStatement {
     /// Every live share with a dependency.
     case waiting
 
@@ -207,13 +207,10 @@ private enum ShareCopyQuery: StoreQuery {
         WHERE i.kind = 'e2ee.shareHistory' ORDER BY i.intent_id
         """
     }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The to-device intents.
-private enum ShareIntentQuery: StoreQuery {
+private enum ShareIntentQuery: StoreQuery, WorkStatement {
     /// Every `e2ee.sendToDevice` intent.
     case toDevice
 
@@ -224,9 +221,6 @@ private enum ShareIntentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY intent_id" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// A homeserver that records every request and answers none.

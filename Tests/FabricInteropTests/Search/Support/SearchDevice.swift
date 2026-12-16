@@ -244,7 +244,7 @@ struct NoDamage: SearchDamageSink {
 }
 
 /// Inserts one event the way DC's timeline writers store it.
-enum SearchEventInsert: StoreStatement {
+enum SearchEventInsert: SyncStatement {
     /// The insert.
     case ifAbsent
     /// event, room, sender, type, timestamp, decode, bytes, size.
@@ -258,8 +258,6 @@ enum SearchEventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 extension BackupVersion {

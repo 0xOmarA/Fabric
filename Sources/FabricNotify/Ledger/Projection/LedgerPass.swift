@@ -355,7 +355,9 @@ extension NotificationSound {
 }
 
 /// Reads the commit being built.
-enum LedgerPendingCommitQuery: StoreQuery {
+/// Reads FabricStore's counter.
+/// Once per ledger transaction.
+enum LedgerPendingCommitQuery: StoreQuery, NotifyStatement, HotStatement {
     /// `commit_seq + 1`.
     case next
 
@@ -366,8 +368,4 @@ enum LedgerPendingCommitQuery: StoreQuery {
 
     /// The SQL; the writer advances `commit_seq` by one when this transaction commits.
     var sql: StaticString { "SELECT commit_seq + 1 FROM store_meta WHERE id = 1" }
-    /// `notify`, reading FabricStore's counter.
-    var module: SchemaModuleID { .notify }
-    /// Once per ledger transaction.
-    var heat: StatementHeat { .hot }
 }

@@ -177,26 +177,22 @@ package enum ThreadOrder {
     }
 }
 
-private enum ThreadHistoryRoom: StoreQuery {
+private enum ThreadHistoryRoom: StoreQuery, SyncStatement {
     case sequence
 
     typealias Bindings = RoomNid
     typealias Row = Int64
-
-    var module: SchemaModuleID { .sync }
 
     var sql: StaticString {
         "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1 AND own_membership = 1"
     }
 }
 
-private enum ThreadHistoryGap: StoreQuery {
+private enum ThreadHistoryGap: StoreQuery, SyncStatement {
     case newest
 
     typealias Bindings = EventNid
     typealias Row = Int64
-
-    var module: SchemaModuleID { .sync }
 
     var sql: StaticString {
         """
@@ -330,7 +326,8 @@ private struct ThreadState: Sendable, SQLRowDecodable {
 }
 
 /// A thread's continuity state (hot: per thread of a batch).
-private enum ThreadStateQuery: StoreQuery {
+/// Runs per thread of a batch.
+private enum ThreadStateQuery: StoreQuery, SyncStatement, HotStatement {
     /// The row.
     case ofRoot
 
@@ -341,14 +338,11 @@ private enum ThreadStateQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT continuous_through, room_gap_seq FROM thread_state WHERE root_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread of a batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// A thread's last item (hot).
-private enum ThreadLastItemQuery: StoreQuery {
+/// Runs per thread of a batch.
+private enum ThreadLastItemQuery: StoreQuery, SyncStatement, HotStatement {
     /// The item with the greatest key.
     case ofRoot
 
@@ -361,15 +355,11 @@ private enum ThreadLastItemQuery: StoreQuery {
     var sql: StaticString {
         "SELECT order_key, kind, gap_id FROM thread_item WHERE root_nid = ? ORDER BY order_key DESC LIMIT 1"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread of a batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// Inserts a thread gap and returns its ID (hot).
-private enum ThreadGapInsert: StoreQuery {
+/// Runs per thread that needs a gap.
+private enum ThreadGapInsert: StoreQuery, SyncStatement, HotStatement {
     /// The insert.
     case insert
 
@@ -382,16 +372,12 @@ private enum ThreadGapInsert: StoreQuery {
     var sql: StaticString {
         "INSERT INTO thread_gap (root_nid, from_token, to_token, fill, attempts) VALUES (?, ?, ?, 1, 0) RETURNING gap_id"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread that needs a gap.
-    var heat: StatementHeat { .hot }
 }
 
 /// Moves an existing trailing gap's newer side to a new batch instead of creating a gap beside it (DC 7.3:
 /// gaps never sit next to each other and a surviving gap keeps its ID; hot).
-private enum ThreadGapWrite: StoreStatement {
+/// Runs per thread that needs a gap.
+private enum ThreadGapWrite: SyncStatement, HotStatement {
     /// The update.
     case takeNewerSide
 
@@ -400,14 +386,11 @@ private enum ThreadGapWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE thread_gap SET from_token = ? WHERE gap_id = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread that needs a gap.
-    var heat: StatementHeat { .hot }
 }
 
 /// Inserts a thread item (hot).
-private enum ThreadItemWrite: StoreStatement {
+/// Runs per reply.
+private enum ThreadItemWrite: SyncStatement, HotStatement {
     /// An event item.
     case event
     /// A gap item.
@@ -423,15 +406,11 @@ private enum ThreadItemWrite: StoreStatement {
         case .gap: "INSERT INTO thread_item (root_nid, order_key, kind, event_nid, gap_id) VALUES (?, ?, 2, NULL, ?)"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per reply.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes a thread's continuity state (hot).
-private enum ThreadStateWrite: StoreStatement {
+/// Runs per thread of a batch.
+private enum ThreadStateWrite: SyncStatement, HotStatement {
     /// The upsert.
     case upsert
 
@@ -446,9 +425,4 @@ private enum ThreadStateWrite: StoreStatement {
           continuous_through = excluded.continuous_through, room_gap_seq = excluded.room_gap_seq
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread of a batch.
-    var heat: StatementHeat { .hot }
 }

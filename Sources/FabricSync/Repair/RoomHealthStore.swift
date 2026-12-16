@@ -95,7 +95,7 @@ private struct RoomHealthRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's health row.
-private enum HealthRowQuery: StoreQuery {
+private enum HealthRowQuery: StoreQuery, SyncStatement {
     /// By room.
     case byRoom
 
@@ -106,12 +106,10 @@ private enum HealthRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state, reason, detected_commit, repairs FROM room_health WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a room's health row; the detecting commit is the one being built.
-private enum RoomHealthUpsert: StoreStatement {
+private enum RoomHealthUpsert: SyncStatement {
     /// The upsert.
     case row
 
@@ -128,12 +126,10 @@ private enum RoomHealthUpsert: StoreStatement {
           repairs = excluded.repairs
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes a room's health row.
-private enum RoomHealthDelete: StoreStatement {
+private enum RoomHealthDelete: SyncStatement {
     /// By room.
     case byRoom
 
@@ -142,6 +138,4 @@ private enum RoomHealthDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_health WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

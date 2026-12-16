@@ -59,10 +59,9 @@ struct ActivityHistoryMigrationTests {
 }
 
 /// Represents the highlight rows an earlier Fabric build persisted before Activity existed.
-private enum LegacyHighlights: StoreStatement {
+private enum LegacyHighlights: NotifyStatement {
     case seed
     typealias Bindings = NoBindings
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)

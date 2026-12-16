@@ -2,7 +2,7 @@ internal import FabricCore
 internal import FabricStore
 
 /// The module generation (agent access 4.3): one indexed read per request.
-enum AccessGenerationQuery: StoreQuery {
+enum AccessGenerationQuery: StoreQuery, AgentAccessStatement {
     /// The one row's generation.
     case current
 
@@ -13,13 +13,11 @@ enum AccessGenerationQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT generation FROM access_module WHERE singleton = 1" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Bumps the module generation inside the writing transaction, which `BEGIN IMMEDIATE` serialises against every other
 /// writer, so two app windows that race each get their own generation.
-enum AccessGenerationStatement: StoreStatement {
+enum AccessGenerationStatement: AgentAccessStatement {
     /// Writes generation 1, or adds one to the stored generation.
     case bump
 
@@ -30,8 +28,6 @@ enum AccessGenerationStatement: StoreStatement {
     var sql: StaticString {
         "INSERT INTO access_module (singleton, generation) VALUES (1, 1) ON CONFLICT (singleton) DO UPDATE SET generation = generation + 1"
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// One `access_client` row as stored.
@@ -64,7 +60,7 @@ struct AccessClientRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads of `access_client`.
-enum AccessClientQuery: StoreQuery {
+enum AccessClientQuery: StoreQuery, AgentAccessStatement {
     /// Every row.
     case all
 
@@ -77,12 +73,10 @@ enum AccessClientQuery: StoreQuery {
     var sql: StaticString {
         "SELECT client_key, code, host_kind, display_name, icon_path, state, generation FROM access_client ORDER BY client_key"
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Writes of `access_client`.
-enum AccessClientStatement: StoreStatement {
+enum AccessClientStatement: AgentAccessStatement {
     /// Inserts or replaces one client's row.
     case upsert
 
@@ -97,12 +91,10 @@ enum AccessClientStatement: StoreStatement {
         icon_path = excluded.icon_path, state = excluded.state, generation = excluded.generation
         """
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Deletes of one client's rows.
-enum AccessClientDelete: StoreStatement {
+enum AccessClientDelete: AgentAccessStatement {
     /// The client's row.
     case client
     /// Its grants.
@@ -118,12 +110,10 @@ enum AccessClientDelete: StoreStatement {
         case .grants: "DELETE FROM access_grant WHERE client_key = ?"
         }
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Deletes every row of the module but the generation (Forget All Apps).
-enum AccessModuleClear: StoreStatement {
+enum AccessModuleClear: AgentAccessStatement {
     /// The clients.
     case clients
     /// The grants.
@@ -139,8 +129,6 @@ enum AccessModuleClear: StoreStatement {
         case .grants: "DELETE FROM access_grant"
         }
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// One `access_grant` row as stored.
@@ -163,7 +151,7 @@ struct AccessGrantStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads of `access_grant`.
-enum AccessGrantQuery: StoreQuery {
+enum AccessGrantQuery: StoreQuery, AgentAccessStatement {
     /// Every row.
     case all
 
@@ -174,12 +162,10 @@ enum AccessGrantQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT client_key, account_key, generation, body FROM access_grant ORDER BY client_key, account_key" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Whether any grant row names an account (the arrival journal's switch, 8.2).
-enum AccessGrantPresenceQuery: StoreQuery {
+enum AccessGrantPresenceQuery: StoreQuery, AgentAccessStatement {
     /// The count of one account's rows.
     case rows
 
@@ -190,12 +176,10 @@ enum AccessGrantPresenceQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM access_grant WHERE account_key = ?" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Writes of `access_grant`.
-enum AccessGrantStatement: StoreStatement {
+enum AccessGrantStatement: AgentAccessStatement {
     /// Inserts or replaces one grant.
     case upsert
 
@@ -209,8 +193,6 @@ enum AccessGrantStatement: StoreStatement {
         ON CONFLICT (client_key, account_key) DO UPDATE SET generation = excluded.generation, body = excluded.body
         """
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// One `access_control` row as stored, with one of its MACs (a row per MAC, or one with none).
@@ -252,7 +234,7 @@ struct AccessControlStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// The rows answering one step, with their MACs, newest first.
-enum AccessControlAnswerQuery: StoreQuery {
+enum AccessControlAnswerQuery: StoreQuery, AgentAccessStatement {
     /// The query.
     case byStep
 
@@ -269,12 +251,10 @@ enum AccessControlAnswerQuery: StoreQuery {
         WHERE c.kind = 1 AND c.step_id = ? ORDER BY c.rowid DESC
         """
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Every clear and forget request with its MACs, oldest first.
-enum AccessControlRequestQuery: StoreQuery {
+enum AccessControlRequestQuery: StoreQuery, AgentAccessStatement {
     /// The query.
     case all
 
@@ -291,12 +271,10 @@ enum AccessControlRequestQuery: StoreQuery {
         WHERE c.kind <> 1 ORDER BY c.rowid
         """
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Writes of `access_control`.
-enum AccessControlStatement: StoreStatement {
+enum AccessControlStatement: AgentAccessStatement {
     /// Inserts one control row.
     case insert
 
@@ -310,12 +288,10 @@ enum AccessControlStatement: StoreStatement {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Writes of `access_control_mac`.
-enum AccessControlMACStatement: StoreStatement {
+enum AccessControlMACStatement: AgentAccessStatement {
     /// Inserts one MAC.
     case insert
 
@@ -324,12 +300,10 @@ enum AccessControlMACStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO access_control_mac (request_id, account_key, mac) VALUES (?, ?, ?)" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Keeps the control rows bounded: the newest step answers and only the newest request of each other kind.
-enum AccessControlTrim: StoreStatement {
+enum AccessControlTrim: AgentAccessStatement {
     /// Deletes all but the newest `?` step answers.
     case stepAnswers
     /// Deletes every request of one kind (before the newest is written).
@@ -347,12 +321,10 @@ enum AccessControlTrim: StoreStatement {
             "DELETE FROM access_control WHERE kind = ?"
         }
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// Keeps the `forget_client` requests bounded: one per client, and only the newest `AgentAccessRegistry.retainedForgets`.
-enum AccessControlForgetTrim: StoreStatement {
+enum AccessControlForgetTrim: AgentAccessStatement {
     /// Deletes the `forget_client` request of one client (before its newest is written).
     case ofClient
     /// Deletes all but the newest `?` `forget_client` requests.
@@ -370,8 +342,6 @@ enum AccessControlForgetTrim: StoreStatement {
             "DELETE FROM access_control WHERE kind = 4 AND rowid NOT IN (SELECT rowid FROM access_control WHERE kind = 4 ORDER BY rowid DESC LIMIT ?)"
         }
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// The bindings of `AccessControlForgetTrim`.
@@ -391,7 +361,7 @@ enum AccessControlForgetTrimBindings: SQLBindable {
 }
 
 /// Deletes the MACs whose control row is gone.
-enum AccessControlOrphans: StoreStatement {
+enum AccessControlOrphans: AgentAccessStatement {
     /// The delete.
     case macs
 
@@ -400,6 +370,4 @@ enum AccessControlOrphans: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM access_control_mac WHERE request_id NOT IN (SELECT request_id FROM access_control)" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }

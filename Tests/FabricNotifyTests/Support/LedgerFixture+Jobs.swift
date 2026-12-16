@@ -131,7 +131,7 @@ struct LedgerClocks: Sendable {
 }
 
 /// Reads the retention clocks.
-enum TestClockQuery: StoreQuery {
+enum TestClockQuery: StoreQuery, NotifyStatement {
     /// `notify_state.next_decision_seq`.
     case nextDecision
     /// `store_meta.commit_seq`.
@@ -149,6 +149,4 @@ enum TestClockQuery: StoreQuery {
         case .commit: "SELECT commit_seq FROM store_meta WHERE id = 1"
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

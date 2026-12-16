@@ -54,7 +54,8 @@ struct OutboxRow: SQLRowDecodable, Sendable, Equatable {
 extension SearchOutboxChange: PersistedCode {}
 
 /// The outbox's writes.
-enum OutboxWrite: StoreStatement {
+/// Every transaction that changes messages.
+enum OutboxWrite: SearchStatement, HotStatement {
     /// A message's change, replacing any earlier one of the same message.
     case message
     /// A conversation's removal, replacing an earlier one of the same conversation.
@@ -83,10 +84,6 @@ enum OutboxWrite: StoreStatement {
             "DELETE FROM search_outbox WHERE written_commit <= ?"
         }
     }
-    /// The search module.
-    var module: SchemaModuleID { .search }
-    /// Every transaction that changes messages.
-    var heat: StatementHeat { .hot }
 }
 
 /// The bindings of `OutboxWrite`.
@@ -117,7 +114,7 @@ enum OutboxBindings: SQLBindable {
 }
 
 /// The outbox's reads, through `search_outbox_commit`.
-enum OutboxQuery: StoreQuery {
+enum OutboxQuery: StoreQuery, SearchStatement {
     /// The first rows written after a commit, in commit order.
     case after
     /// The rows of one commit after a row, completing a chunk to its last commit's end.
@@ -150,8 +147,6 @@ enum OutboxQuery: StoreQuery {
             """
         }
     }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// The bindings of `OutboxQuery`.
@@ -193,7 +188,7 @@ struct NewestOutboxCommit: SQLRowDecodable, Sendable {
 }
 
 /// Reads the newest commit of the outbox.
-enum OutboxNewestQuery: StoreQuery {
+enum OutboxNewestQuery: StoreQuery, SearchStatement {
     /// The newest.
     case newest
 
@@ -206,12 +201,10 @@ enum OutboxNewestQuery: StoreQuery {
     var sql: StaticString {
         "SELECT written_commit, count(*) FROM search_outbox WHERE written_commit = (SELECT max(written_commit) FROM search_outbox) GROUP BY written_commit"
     }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// Counts the rows after a commit.
-enum OutboxCountQuery: StoreQuery {
+enum OutboxCountQuery: StoreQuery, SearchStatement {
     /// After a commit.
     case after
 
@@ -222,12 +215,10 @@ enum OutboxCountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM search_outbox WHERE written_commit > ?" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// The store's last commit (`store_meta.commit_seq`).
-enum StoreCommitQuery: StoreQuery {
+enum StoreCommitQuery: StoreQuery, CoreStatement {
     /// The counter.
     case current
 
@@ -238,8 +229,6 @@ enum StoreCommitQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT commit_seq FROM store_meta WHERE id = 1" }
-    /// The core module's table.
-    var module: SchemaModuleID { .core }
 }
 
 /// What the search file holds, shared by the stage that deletes applied outbox rows and the drain that applies them.
@@ -344,7 +333,7 @@ private struct ProgressState: Sendable {
 /// saw durable, or more than the store committed, is rebuilt; the outbox alone does not decide (sealed-pages review,
 /// finding 6). Since the store records only what a checkpoint made durable, a power cut never makes the file fall
 /// behind it.
-enum StoreSeenApplied: StoreStatement {
+enum StoreSeenApplied: SearchStatement {
     /// Raises the stored value to the given commit.
     case raise
 
@@ -358,15 +347,13 @@ enum StoreSeenApplied: StoreStatement {
         ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
         """
     }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 
     /// `SearchStateKey.appliedCommit`.
     static let key = SearchStateKey.appliedCommit.rawValue
 }
 
 /// Reads the store's copy of the applied commit.
-enum StoreSeenAppliedQuery: StoreQuery {
+enum StoreSeenAppliedQuery: StoreQuery, SearchStatement {
     /// The value.
     case value
 
@@ -377,8 +364,6 @@ enum StoreSeenAppliedQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = ?" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// The live path's first half, run inside the store's transaction (search engine options 4.4): for every message the
@@ -600,7 +585,8 @@ struct DurableMessage: SQLRowDecodable, Sendable {
 }
 
 /// The messages of the durable write rows, for the edits' confirmation.
-enum DurableWritesQuery: StoreQuery {
+/// Every transaction that deletes durable rows.
+enum DurableWritesQuery: StoreQuery, SearchStatement, HotStatement {
     /// Up to a commit.
     case events
 
@@ -617,10 +603,6 @@ enum DurableWritesQuery: StoreQuery {
         WHERE o.written_commit <= ? AND o.change = 1
         """
     }
-    /// The search module.
-    var module: SchemaModuleID { .search }
-    /// Every transaction that deletes durable rows.
-    var heat: StatementHeat { .hot }
 }
 
 /// One event the transaction touched.
@@ -647,7 +629,9 @@ enum OutboxDecision: Equatable {
 
 /// Whether a conversation waits for the forgotten-room deletion: FabricWork's `job_mark` of the compaction job keyed by
 /// the room ID (`ForgottenRooms.schedule`, written in the transaction that records the forget).
-enum ForgottenConversationQuery: StoreQuery {
+/// Reads FabricWork's table.
+/// Once per room a transaction's membership or timeline touched.
+enum ForgottenConversationQuery: StoreQuery, SearchStatement, HotStatement {
     /// The mark.
     case mark
 
@@ -658,14 +642,10 @@ enum ForgottenConversationQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2" }
-    /// The search module, reading FabricWork's table.
-    var module: SchemaModuleID { .search }
-    /// Once per room a transaction's membership or timeline touched.
-    var heat: StatementHeat { .hot }
 }
 
 /// The message events of one room, for the stage's rebuild.
-enum RoomMessageEventsQuery: StoreQuery {
+enum RoomMessageEventsQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -681,6 +661,4 @@ enum RoomMessageEventsQuery: StoreQuery {
           ('m.room.message', 'm.sticker', 'm.poll.start', 'org.matrix.msc3381.poll.start', 'm.room.encrypted')
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }

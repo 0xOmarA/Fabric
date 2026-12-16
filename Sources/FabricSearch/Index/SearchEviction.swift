@@ -122,7 +122,7 @@ private struct DeletedEvents {
 }
 
 /// The connection's running count of changed rows, which tells whether a merge step wrote anything.
-enum SearchChangesQuery: StoreQuery {
+enum SearchChangesQuery: StoreQuery, SearchStatement {
     /// Now.
     case total
 
@@ -133,6 +133,4 @@ enum SearchChangesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT total_changes()" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

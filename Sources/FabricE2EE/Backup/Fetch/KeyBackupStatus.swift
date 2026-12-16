@@ -59,7 +59,8 @@ package struct KeyBackupStatus: SessionBackupStatus {
 }
 
 /// The detail of one event of a session recorded as `backupCopyUnusable` (reason 6).
-private enum UnusableProbe: StoreQuery {
+/// Runs per undecryptable event.
+private enum UnusableProbe: StoreQuery, E2EEStatement, HotStatement {
     /// The probe.
     case probe
 
@@ -70,16 +71,11 @@ private enum UnusableProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT reason_detail FROM undecryptable WHERE session_id = ? AND reason = 6 LIMIT 1" }
-
-    /// Runs per undecryptable event.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether a fetch of the session is live and has not been answered yet.
-private enum LiveFetchProbe: StoreQuery {
+/// Runs per undecryptable event.
+private enum LiveFetchProbe: StoreQuery, WorkStatement, HotStatement {
     /// The probe.
     case probe
 
@@ -95,10 +91,4 @@ private enum LiveFetchProbe: StoreQuery {
         WHERE idempotency_key = ? AND state NOT IN (5, 6) AND state IN (1, 2, 3) AND step = 'fetch'
         """
     }
-
-    /// Runs per undecryptable event.
-    var heat: StatementHeat { .hot }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

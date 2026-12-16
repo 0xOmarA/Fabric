@@ -202,7 +202,7 @@ private struct QuarantineItemRow: Sendable, SQLRowDecodable {
 }
 
 /// Upserts a quarantined delta.
-private enum QuarantineStatement: StoreStatement {
+private enum QuarantineStatement: CoreStatement {
     /// Creates the scope's row or counts one more delta.
     case upsertDelta
 
@@ -218,12 +218,10 @@ private enum QuarantineStatement: StoreStatement {
         ON CONFLICT (scope) DO UPDATE SET last_commit = excluded.last_commit, deltas = deltas + 1
         """
     }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Upserts a residue item.
-private enum QuarantineItemStatement: StoreStatement {
+private enum QuarantineItemStatement: CoreStatement {
     /// Keeps the latest value per key.
     case upsert
 
@@ -238,12 +236,10 @@ private enum QuarantineItemStatement: StoreStatement {
         ON CONFLICT (scope, item_key) DO UPDATE SET raw = excluded.raw, commit_seq = excluded.commit_seq
         """
     }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Deletes a scope's quarantine rows.
-private enum QuarantineClearStatement: StoreStatement {
+private enum QuarantineClearStatement: CoreStatement {
     /// The residue items.
     case items
     /// The quarantine row.
@@ -259,12 +255,10 @@ private enum QuarantineClearStatement: StoreStatement {
         case .record: "DELETE FROM quarantine WHERE scope = ?"
         }
     }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Reads a scope's quarantine row.
-private enum QuarantineRecordQuery: StoreQuery {
+private enum QuarantineRecordQuery: StoreQuery, CoreStatement {
     /// By scope.
     case byScope
 
@@ -275,12 +269,10 @@ private enum QuarantineRecordQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT first_commit, last_commit, deltas, failure FROM quarantine WHERE scope = ?" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Reads a scope's residue items.
-private enum QuarantineItemQuery: StoreQuery {
+private enum QuarantineItemQuery: StoreQuery, CoreStatement {
     /// By scope, in key order.
     case byScope
 
@@ -291,6 +283,4 @@ private enum QuarantineItemQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT item_key, raw, commit_seq FROM quarantine_item WHERE scope = ? ORDER BY item_key" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }

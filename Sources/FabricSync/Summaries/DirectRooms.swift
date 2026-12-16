@@ -66,7 +66,7 @@ package enum DirectRooms {
 
 /// The server's summary of a room whose member list is partial, read when the stored members cannot say who shares
 /// the room (`DirectRooms`).
-private enum PartialMemberHintQuery: StoreQuery {
+private enum PartialMemberHintQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -82,8 +82,6 @@ private enum PartialMemberHintQuery: StoreQuery {
         WHERE m.room_nid = ?1 AND m.member_coverage = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// `m.heroes` and the member counts of a room whose member list is partial.
@@ -138,7 +136,7 @@ package enum DirectRoomPresence: Sendable, Equatable {
 /// The direct rooms of one person by the user's own membership, most recently active first (the summary table holds
 /// one row per room): direct rooms `m.direct` lists under the person, or under no one at all (a direct invite before
 /// the map names it, a guest's held chat).
-private enum DirectCandidateQuery: StoreQuery {
+private enum DirectCandidateQuery: StoreQuery, SyncStatement {
     /// Joined or invited.
     case joinedOrInvited
     /// Joined only.
@@ -172,12 +170,10 @@ private enum DirectCandidateQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The joined or invited members of a room other than the user.
-private enum PresentMembersQuery: StoreQuery {
+private enum PresentMembersQuery: StoreQuery, SyncStatement {
     /// By room.
     case others
 
@@ -190,8 +186,6 @@ private enum PresentMembersQuery: StoreQuery {
     var sql: StaticString {
         "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One direct room.

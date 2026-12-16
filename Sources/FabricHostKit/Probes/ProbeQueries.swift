@@ -22,7 +22,7 @@ struct TimelineRow: SQLRowDecodable, Sendable {
 }
 
 /// A room's main sequence in order.
-enum TimelineProbe: StoreQuery {
+enum TimelineProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case main
 
@@ -43,8 +43,6 @@ enum TimelineProbe: StoreQuery {
         ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The ownership row.
@@ -65,7 +63,7 @@ struct OwnershipRow: SQLRowDecodable, Sendable {
 }
 
 /// The ownership row's query.
-enum OwnershipProbe: StoreQuery {
+enum OwnershipProbe: StoreQuery, CoreStatement {
     /// The one row.
     case row
 
@@ -76,8 +74,6 @@ enum OwnershipProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1" }
-    /// `core`.
-    var module: SchemaModuleID { .core }
 }
 
 /// One intent.
@@ -143,7 +139,7 @@ struct OutgoingRow: SQLRowDecodable, Sendable {
 }
 
 /// A room's send queue.
-enum OutgoingProbe: StoreQuery {
+enum OutgoingProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -156,8 +152,6 @@ enum OutgoingProbe: StoreQuery {
     var sql: StaticString {
         "SELECT o.txn_id, o.phase FROM outgoing AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 ORDER BY o.lane_seq"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The import tombstones.
@@ -231,7 +225,7 @@ enum KeyShareProbe: StoreQuery {
 }
 
 /// Counts and codes of one room.
-enum RoomCountProbe: StoreQuery {
+enum RoomCountProbe: StoreQuery, SyncStatement {
     /// Every `room_member` row.
     case members
     /// The rows with membership `join`.
@@ -266,12 +260,10 @@ enum RoomCountProbe: StoreQuery {
             "SELECT u.marked_unread FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid WHERE r.room_id = ?1 AND u.thread = 2"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's coverage codes.
-enum RoomTextProbe: StoreQuery {
+enum RoomTextProbe: StoreQuery, SyncStatement {
     /// `member|state`.
     case coverage
 
@@ -284,12 +276,10 @@ enum RoomTextProbe: StoreQuery {
     var sql: StaticString {
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The bootstrap plan.
-enum PlanProbe: StoreQuery {
+enum PlanProbe: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -300,12 +290,10 @@ enum PlanProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM bootstrap_plan ORDER BY priority" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The main-sequence items holding one event.
-enum PlacementProbe: StoreQuery {
+enum PlacementProbe: StoreQuery, SyncStatement {
     /// Their count.
     case count
 
@@ -322,8 +310,6 @@ enum PlacementProbe: StoreQuery {
         WHERE ti.event_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One row of `retired_salvage` (EI 1.5).
@@ -570,7 +556,7 @@ enum GuestProbe: StoreQuery {
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-enum CarriedProbe: StoreQuery {
+enum CarriedProbe: StoreQuery, SyncStatement {
     /// Their keys.
     case keys
 
@@ -581,6 +567,4 @@ enum CarriedProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

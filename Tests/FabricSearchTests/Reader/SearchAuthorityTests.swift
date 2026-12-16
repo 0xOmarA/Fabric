@@ -250,7 +250,7 @@ struct SearchAuthorityTests {
 }
 
 /// Writes one `search_kept` row.
-enum KeptRowWrite: StoreStatement {
+enum KeptRowWrite: SearchStatement {
     /// One row.
     case insert
 
@@ -259,12 +259,10 @@ enum KeptRowWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?, ?, ?, ?)" }
-    /// The search module's table.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes a conversation's `search_kept` rows, as finishing a forget does.
-enum KeptRoomDelete: StoreStatement {
+enum KeptRoomDelete: SearchStatement {
     /// Every row of one conversation.
     case deleteRoom
 
@@ -273,6 +271,4 @@ enum KeptRoomDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_kept WHERE room_nid = ?" }
-    /// The search module's table.
-    var module: SchemaModuleID { .search }
 }

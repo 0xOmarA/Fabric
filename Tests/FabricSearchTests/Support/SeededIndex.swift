@@ -235,7 +235,7 @@ private struct Templates: Sendable {
 }
 
 /// Index rows of every position in a range that is not written in full, in one statement.
-private enum FillerInsert: StoreStatement {
+private enum FillerInsert: SearchStatement {
     /// Positions `?1 ..< ?2`, with the template columns `?3` and room tokens `?4`; the quiet room starts at `?5`, every
     /// `?6`th document of `?7`; positions from `?8` are written in full elsewhere.
     case positions
@@ -263,6 +263,4 @@ private enum FillerInsert: StoreStatement {
         WHERE NOT mixed.quiet AND mixed.p < ?8
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

@@ -77,7 +77,7 @@ struct IdentitySessionRecordTests {
 }
 
 /// The stored, still sealed, token bytes of one server.
-private enum SealedTokenBytes: StoreQuery {
+private enum SealedTokenBytes: StoreQuery, AccountStatement {
     /// By server text.
     case ofServer
 
@@ -88,6 +88,4 @@ private enum SealedTokenBytes: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT token FROM identity_session WHERE server = ?1" }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

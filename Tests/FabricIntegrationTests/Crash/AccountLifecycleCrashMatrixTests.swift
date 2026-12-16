@@ -1773,7 +1773,7 @@ private struct SalvageRows: Sendable {
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-private enum CarriedSourcesQuery: StoreQuery {
+private enum CarriedSourcesQuery: StoreQuery, SyncStatement {
     /// Every one.
     case all
 
@@ -1784,8 +1784,6 @@ private enum CarriedSourcesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a folder exists, for the leftovers of an undone creation.

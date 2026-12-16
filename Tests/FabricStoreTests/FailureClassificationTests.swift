@@ -106,7 +106,7 @@ private enum DuplicateSecret: StoreStatement {
 }
 
 /// Writes an arbitrary lifecycle code (a test-only fault).
-private enum LifecycleOverwrite: StoreStatement {
+private enum LifecycleOverwrite: CoreStatement {
     /// The overwrite.
     case code
 
@@ -115,6 +115,4 @@ private enum LifecycleOverwrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE store_meta SET lifecycle = ? WHERE id = 1" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }

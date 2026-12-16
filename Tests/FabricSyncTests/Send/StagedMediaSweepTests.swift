@@ -360,7 +360,7 @@ struct StagedMediaSweepTests {
 }
 
 /// The hold rows these tests delete.
-private enum SweepTestStatement: StoreStatement {
+private enum SweepTestStatement: WorkStatement {
     /// Deletes every hold.
     case endHolds
 
@@ -369,12 +369,10 @@ private enum SweepTestStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent WHERE kind = 'sync.stagedMedia'" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The intent rows these tests read.
-private enum SweepTestQuery: StoreQuery {
+private enum SweepTestQuery: StoreQuery, WorkStatement {
     /// The holds' intent IDs.
     case holds
     /// Every intent's ID.
@@ -392,6 +390,4 @@ private enum SweepTestQuery: StoreQuery {
         case .all: "SELECT intent_id FROM intent"
         }
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

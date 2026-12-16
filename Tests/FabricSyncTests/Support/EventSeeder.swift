@@ -48,7 +48,7 @@ enum EventSeeder {
 }
 
 /// Inserts one seeded event.
-enum SeedEventInsert: StoreStatement {
+enum SeedEventInsert: SyncStatement {
     /// The insert.
     case event
 
@@ -63,7 +63,4 @@ enum SeedEventInsert: StoreStatement {
         VALUES (?1, ?2, ?3, 'm.room.message', NULL, ?4, 1, 1, NULL, ?5, ?6, 1, 1, 2)
         """
     }
-
-    /// The sync module.
-    var module: SchemaModuleID { SyncModule.id }
 }

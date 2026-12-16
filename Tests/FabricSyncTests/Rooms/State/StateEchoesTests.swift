@@ -194,7 +194,7 @@ private struct EchoCandidate: Sendable, SQLRowDecodable {
 }
 
 /// A stored event's NID, first commit and first arrival, by event ID.
-private enum EchoCandidateProbe: StoreQuery {
+private enum EchoCandidateProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -207,6 +207,4 @@ private enum EchoCandidateProbe: StoreQuery {
     var sql: StaticString {
         "SELECT e.event_nid, e.first_commit, e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?"
     }
-    /// The sync module.
-    var module: SchemaModuleID { SyncModule.id }
 }

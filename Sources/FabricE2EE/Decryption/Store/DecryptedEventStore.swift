@@ -208,7 +208,8 @@ private struct DecryptedRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one event's decryption.
-private enum DecryptedByEvent: StoreQuery {
+/// Read for every rendered encrypted event.
+private enum DecryptedByEvent: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -224,16 +225,11 @@ private enum DecryptedByEvent: StoreQuery {
         FROM decrypted_event WHERE event_nid = ?
         """
     }
-
-    /// Read for every rendered encrypted event.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether one event has a row.
-private enum DecryptedExists: StoreQuery {
+/// Read for every encrypted event of a batch.
+private enum DecryptedExists: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -244,16 +240,10 @@ private enum DecryptedExists: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM decrypted_event WHERE event_nid = ?" }
-
-    /// Read for every encrypted event of a batch.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The session and index of one event.
-private enum DecryptedIndexUse: StoreQuery {
+private enum DecryptedIndexUse: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -264,13 +254,10 @@ private enum DecryptedIndexUse: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT session_id, message_index FROM decrypted_event WHERE event_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Stores one decryption at this commit.
-private enum DecryptedInsert: StoreStatement {
+private enum DecryptedInsert: E2EEStatement {
     /// Insert or replace by event.
     case upsert
 
@@ -288,13 +275,10 @@ private enum DecryptedInsert: StoreStatement {
           payload = excluded.payload, sender_evidence = excluded.sender_evidence, decrypted_seq = excluded.decrypted_seq
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes one event's decryption.
-private enum DecryptedDelete: StoreStatement {
+private enum DecryptedDelete: E2EEStatement {
     /// The deletion.
     case one
 
@@ -303,13 +287,10 @@ private enum DecryptedDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM decrypted_event WHERE event_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The recorded senders of one session's rows.
-private enum SendersQuery: StoreQuery {
+private enum SendersQuery: StoreQuery, E2EEStatement {
     /// By session.
     case bySession
 
@@ -320,13 +301,10 @@ private enum SendersQuery: StoreQuery {
 
     /// The SQL; the session index keeps it to the session's rows.
     var sql: StaticString { "SELECT event_nid, sender_evidence FROM decrypted_event WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Rewrites one row's recorded sender.
-private enum SenderUpdate: StoreStatement {
+private enum SenderUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -335,7 +313,4 @@ private enum SenderUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE decrypted_event SET sender_evidence = ?1 WHERE event_nid = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

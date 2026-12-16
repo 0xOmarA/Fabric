@@ -151,7 +151,7 @@ private enum PaginationAnswer {
 }
 
 /// The room's newest gap in its main sequence: where a user scrolling up from the live end meets missing history.
-private enum NewestMainGap: StoreQuery {
+private enum NewestMainGap: StoreQuery, SyncStatement {
     /// By room ID.
     case byRoom
 
@@ -170,8 +170,6 @@ private enum NewestMainGap: StoreQuery {
         ORDER BY i.order_key DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 
     /// The newest gap of `room`'s main sequence in `snapshot`, `nil` when it has none.
     static func of(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapID? {

@@ -161,7 +161,7 @@ struct AccessRequestStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// Every request row with its MACs, the most recently seen first.
-enum AccessRequestQuery: StoreQuery {
+enum AccessRequestQuery: StoreQuery, AgentStatement {
     /// The query.
     case all
 
@@ -177,12 +177,10 @@ enum AccessRequestQuery: StoreQuery {
         m.account_key, m.mac FROM access_request r LEFT JOIN access_request_mac m ON m.client_key = r.client_key ORDER BY r.seen_order DESC
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Inserts one request row as the most recently seen.
-enum AccessRequestInsert: StoreStatement {
+enum AccessRequestInsert: AgentStatement {
     /// The insert.
     case row
 
@@ -196,12 +194,10 @@ enum AccessRequestInsert: StoreStatement {
         seen_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(seen_order), 0) + 1 FROM access_request))
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Inserts one request MAC.
-enum AccessRequestMACInsert: StoreStatement {
+enum AccessRequestMACInsert: AgentStatement {
     /// The insert.
     case row
 
@@ -210,12 +206,10 @@ enum AccessRequestMACInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO access_request_mac (client_key, account_key, mac) VALUES (?, ?, ?)" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Marks one request the most recently seen.
-enum AccessRequestTouch: StoreStatement {
+enum AccessRequestTouch: AgentStatement {
     /// The update.
     case seen
 
@@ -226,12 +220,10 @@ enum AccessRequestTouch: StoreStatement {
     var sql: StaticString {
         "UPDATE access_request SET seen_order = (SELECT max(seen_order) + 1 FROM access_request) WHERE client_key = ?"
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes one request row.
-enum AccessRequestDelete: StoreStatement {
+enum AccessRequestDelete: AgentStatement {
     /// The row.
     case row
 
@@ -240,12 +232,10 @@ enum AccessRequestDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM access_request WHERE client_key = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes every request row or MAC.
-enum AccessRequestClear: StoreStatement {
+enum AccessRequestClear: AgentStatement {
     /// The rows.
     case rows
     /// The MACs.
@@ -261,12 +251,10 @@ enum AccessRequestClear: StoreStatement {
         case .macs: "DELETE FROM access_request_mac"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Keeps the most recently seen request rows.
-enum AccessRequestTrim: StoreStatement {
+enum AccessRequestTrim: AgentStatement {
     /// Deletes all but the newest `?` rows by seen order.
     case keepNewest
 
@@ -277,12 +265,10 @@ enum AccessRequestTrim: StoreStatement {
     var sql: StaticString {
         "DELETE FROM access_request WHERE client_key NOT IN (SELECT client_key FROM access_request ORDER BY seen_order DESC LIMIT ?)"
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes MACs whose request row is gone.
-enum AccessRequestMACTrim: StoreStatement {
+enum AccessRequestMACTrim: AgentStatement {
     /// The delete.
     case orphans
 
@@ -291,6 +277,4 @@ enum AccessRequestMACTrim: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM access_request_mac WHERE client_key NOT IN (SELECT client_key FROM access_request)" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

@@ -226,7 +226,7 @@ struct RealSearchFile {
 }
 
 /// Counts the attached file's records.
-enum RealFileProbe: StoreQuery {
+enum RealFileProbe: StoreQuery, SearchFileStatement {
     /// `search_record`'s rows.
     case records
     /// `use_conversation`'s and `use_person`'s rows.
@@ -244,6 +244,4 @@ enum RealFileProbe: StoreQuery {
         case .uses: "SELECT (SELECT count(*) FROM search.use_conversation) + (SELECT count(*) FROM search.use_person)"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }

@@ -91,7 +91,7 @@ private struct LeafLayout {
 }
 
 /// Reads a table's first leaf: the lowest `_data` row ID of a segment leaf (at least 2^37).
-private enum FirstLeafQuery: StoreQuery {
+private enum FirstLeafQuery: StoreQuery, SearchStatement {
     /// Of this table.
     case of(SearchTable)
     /// No parameters.
@@ -106,12 +106,10 @@ private enum FirstLeafQuery: StoreQuery {
         case .of(.messages): "SELECT block FROM search_fts_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Reads the root page of a table's `_data` table.
-private enum LeafRootPageQuery: StoreQuery {
+private enum LeafRootPageQuery: StoreQuery, SearchStatement {
     /// Of this table.
     case of(SearchTable)
     /// No parameters.
@@ -126,12 +124,10 @@ private enum LeafRootPageQuery: StoreQuery {
         case .of(.messages): "SELECT rootpage FROM sqlite_schema WHERE name = 'search_fts_data'"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Reads the database page size.
-private enum LeafPageSizeQuery: StoreQuery {
+private enum LeafPageSizeQuery: StoreQuery, SearchStatement {
     /// The pragma.
     case pageSize
     /// No parameters.
@@ -140,6 +136,4 @@ private enum LeafPageSizeQuery: StoreQuery {
     typealias Row = Int64
     /// The SQL.
     var sql: StaticString { "SELECT page_size FROM pragma_page_size" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

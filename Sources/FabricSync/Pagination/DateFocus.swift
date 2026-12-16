@@ -170,7 +170,8 @@ private enum DateScanContent: Sendable {
 
 /// The rows of a sequence from a key, with what decides whether each is a message, leaving out ignored senders as
 /// every window does (DC 9.9).
-private enum DateScanQuery: StoreQuery {
+/// Runs per jump to date.
+private enum DateScanQuery: StoreQuery, SyncStatement {
     /// From the key on, oldest first.
     case forward
     /// From the key back, newest first.
@@ -214,8 +215,4 @@ private enum DateScanQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per jump to date.
-    var heat: StatementHeat { .ordinary }
 }

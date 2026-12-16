@@ -116,7 +116,8 @@ enum OutboxAcknowledgement: Sendable, Equatable {
 }
 
 /// Overwrites a room's desired typing state.
-enum TypingOutboxDesire: StoreStatement {
+/// Per typing command.
+enum TypingOutboxDesire: SyncStatement, HotStatement {
     /// Insert, or overwrite the state one revision later.
     case overwrite
 
@@ -130,14 +131,11 @@ enum TypingOutboxDesire: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET desired = excluded.desired, revision = typing_outbox.revision + 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per typing command.
-    var heat: StatementHeat { .hot }
 }
 
 /// Records an acknowledged typing revision.
-enum TypingOutboxSent: StoreStatement {
+/// Per acknowledged request.
+enum TypingOutboxSent: SyncStatement, HotStatement {
     /// Raise `sent_revision`.
     case acknowledge
 
@@ -148,14 +146,11 @@ enum TypingOutboxSent: StoreStatement {
     var sql: StaticString {
         "UPDATE typing_outbox SET sent_revision = ?1 WHERE room_nid = ?2 AND (sent_revision IS NULL OR sent_revision < ?1)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per acknowledged request.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads `typing_outbox`.
-enum TypingOutboxQuery: StoreQuery {
+/// Per intent step.
+enum TypingOutboxQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -166,14 +161,10 @@ enum TypingOutboxQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT desired, revision, sent_revision FROM typing_outbox WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per intent step.
-    var heat: StatementHeat { .hot }
 }
 
 /// Overwrites the desired presence choice.
-enum PresenceOutboxDesire: StoreStatement {
+enum PresenceOutboxDesire: SyncStatement {
     /// Insert, or overwrite the choice one revision later; a choice without a presence keeps the stored one, and one
     /// that leaves the status message keeps the stored message.
     case overwrite
@@ -191,12 +182,10 @@ enum PresenceOutboxDesire: StoreStatement {
           revision = presence_outbox.revision + 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records an acknowledged presence revision.
-enum PresenceOutboxSent: StoreStatement {
+enum PresenceOutboxSent: SyncStatement {
     /// Raise `sent_revision`.
     case acknowledge
 
@@ -207,12 +196,10 @@ enum PresenceOutboxSent: StoreStatement {
     var sql: StaticString {
         "UPDATE presence_outbox SET sent_revision = ?1 WHERE id = 1 AND (sent_revision IS NULL OR sent_revision < ?1)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads `presence_outbox`.
-enum PresenceOutboxQuery: StoreQuery {
+enum PresenceOutboxQuery: StoreQuery, SyncStatement {
     /// The one row.
     case current
 
@@ -223,8 +210,6 @@ enum PresenceOutboxQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT desired, revision, sent_revision, status FROM presence_outbox WHERE id = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The presence row: the choice, its revisions and what it does to the status message.

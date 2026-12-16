@@ -135,7 +135,7 @@ struct RequestStates: Equatable {
 }
 
 /// The intent carrying the one answering request's answer.
-private enum AnswerBatch: StoreQuery {
+private enum AnswerBatch: StoreQuery, E2EEStatement {
     /// The read.
     case of
 
@@ -146,7 +146,4 @@ private enum AnswerBatch: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

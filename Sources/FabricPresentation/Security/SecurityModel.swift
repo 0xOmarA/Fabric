@@ -374,7 +374,8 @@ package enum SecurityContent {
 }
 
 /// One global account-data document's content by type (`account_data` primary key).
-nonisolated enum GlobalAccountDataQuery: StoreQuery {
+/// Runs per security-pane update.
+nonisolated enum GlobalAccountDataQuery: StoreQuery, SyncStatement {
     /// By type.
     case ofType
 
@@ -385,8 +386,4 @@ nonisolated enum GlobalAccountDataQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per security-pane update.
-    var heat: StatementHeat { .ordinary }
 }

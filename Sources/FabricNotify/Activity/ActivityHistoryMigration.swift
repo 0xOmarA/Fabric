@@ -26,11 +26,10 @@ package struct ActivityHistoryMigration: DataMigration {
     }
 }
 
-private enum ActivityHistoryCount: StoreQuery {
+private enum ActivityHistoryCount: StoreQuery, NotifyStatement {
     case all
     typealias Bindings = NoBindings
     typealias Row = Int64
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT count(*) FROM notify_history AS h WHERE kind = 1
@@ -39,11 +38,10 @@ private enum ActivityHistoryCount: StoreQuery {
     }
 }
 
-private enum ActivityHistoryPage: StoreQuery {
+private enum ActivityHistoryPage: StoreQuery, NotifyStatement {
     case next
     typealias Bindings = Parameters<Int64, Int64>
     typealias Row = Int64
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT record_id FROM notify_history AS h WHERE record_id > ?1 AND kind = 1
@@ -53,10 +51,9 @@ private enum ActivityHistoryPage: StoreQuery {
     }
 }
 
-enum ActivityHistoryImport: StoreStatement {
+enum ActivityHistoryImport: NotifyStatement {
     case rows
     typealias Bindings = Parameters<Int64, Int64, Int64>
-    var module: SchemaModuleID { .notify }
 
     /// Imports an accessible historical highlight range without producing new unread attention.
     static func publish(after previous: Int64, through last: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {

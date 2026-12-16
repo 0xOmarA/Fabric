@@ -246,7 +246,7 @@ final class LateSheet: UIAResponder {
 }
 
 /// The live intents of one kind.
-enum LiveIntentsOfKind: StoreQuery {
+enum LiveIntentsOfKind: StoreQuery, WorkStatement {
     /// Pending, awaiting, parked or failed rows of the kind.
     case all
 
@@ -257,6 +257,4 @@ enum LiveIntentsOfKind: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? AND state IN (1, 2, 3, 5)" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }

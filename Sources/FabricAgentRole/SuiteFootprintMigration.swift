@@ -50,7 +50,7 @@ package struct SuiteFootprintMigration: DataMigration {
 }
 
 /// The number of stored events.
-private enum SuiteFootprintQuery: StoreQuery {
+private enum SuiteFootprintQuery: StoreQuery, SyncStatement {
     /// The count.
     case eventCount
 
@@ -61,12 +61,10 @@ private enum SuiteFootprintQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM event" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// The events after a key, in key order, up to a limit.
-private enum SuiteFootprintEvents: StoreQuery {
+private enum SuiteFootprintEvents: StoreQuery, SyncStatement {
     /// The chunk's events.
     case after
 
@@ -77,8 +75,6 @@ private enum SuiteFootprintEvents: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, raw FROM event WHERE event_nid > ? ORDER BY event_nid LIMIT ?" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// One event's key and stored bytes.

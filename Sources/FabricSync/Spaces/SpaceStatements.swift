@@ -6,7 +6,8 @@ internal import FabricStore
 // by child and by closure member walk the small graph tables and are ordinary.
 
 /// A room's state events of one space type with their content and timestamp (hot: per dirty space room).
-enum SpaceStateQuery: StoreQuery {
+/// Per dirty space room.
+enum SpaceStateQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and type.
     case ofType
 
@@ -22,14 +23,11 @@ enum SpaceStateQuery: StoreQuery {
         JOIN event AS e ON e.event_nid = s.event_nid WHERE s.room_nid = ? AND s.type = ?
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per dirty space room.
-    var heat: StatementHeat { .hot }
 }
 
 /// One space state key of a room (hot).
-enum SpaceStateKeyQuery: StoreQuery {
+/// Per edge recomputed.
+enum SpaceStateKeyQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room, type and state key.
     case byKey
 
@@ -45,14 +43,10 @@ enum SpaceStateKeyQuery: StoreQuery {
         JOIN event AS e ON e.event_nid = s.event_nid WHERE s.room_nid = ? AND s.type = ? AND s.state_key = ?
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per edge recomputed.
-    var heat: StatementHeat { .hot }
 }
 
 /// Stored edges of the graph.
-enum SpaceEdgeQuery: StoreQuery {
+enum SpaceEdgeQuery: StoreQuery, SyncStatement {
     /// The edges of one parent.
     case ofParent
     /// The edges of one child.
@@ -70,12 +64,10 @@ enum SpaceEdgeQuery: StoreQuery {
         case .ofChild: "SELECT parent_nid, child_nid, origin, order_str, edge_ts FROM space_edge WHERE child_nid = ?"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The joined spaces whose closure holds a room.
-enum SpaceAncestorQuery: StoreQuery {
+enum SpaceAncestorQuery: StoreQuery, SyncStatement {
     /// By member room.
     case ofRoom
 
@@ -86,12 +78,10 @@ enum SpaceAncestorQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT space_nid FROM space_closure WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The stored closure of one space.
-enum SpaceClosureQuery: StoreQuery {
+enum SpaceClosureQuery: StoreQuery, SyncStatement {
     /// By space.
     case ofSpace
 
@@ -102,12 +92,11 @@ enum SpaceClosureQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, depth FROM space_closure WHERE space_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's kind and own membership as the graph reads them (hot).
-enum SpaceRoomQuery: StoreQuery {
+/// Per room the graph touches.
+enum SpaceRoomQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -120,14 +109,10 @@ enum SpaceRoomQuery: StoreQuery {
     var sql: StaticString {
         "SELECT s.kind, m.own_membership FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid WHERE s.room_nid = ?"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per room the graph touches.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes or replaces one edge.
-enum SpaceEdgeUpsert: StoreStatement {
+enum SpaceEdgeUpsert: SyncStatement {
     /// The upsert.
     case row
 
@@ -142,12 +127,10 @@ enum SpaceEdgeUpsert: StoreStatement {
           origin = excluded.origin, order_str = excluded.order_str, edge_ts = excluded.edge_ts
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes one edge.
-enum SpaceEdgeDelete: StoreStatement {
+enum SpaceEdgeDelete: SyncStatement {
     /// The delete.
     case row
 
@@ -156,12 +139,10 @@ enum SpaceEdgeDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM space_edge WHERE parent_nid = ? AND child_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes or replaces one closure row.
-enum SpaceClosureUpsert: StoreStatement {
+enum SpaceClosureUpsert: SyncStatement {
     /// The upsert.
     case row
 
@@ -175,12 +156,10 @@ enum SpaceClosureUpsert: StoreStatement {
         ON CONFLICT (space_nid, room_nid) DO UPDATE SET depth = excluded.depth
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes one closure row.
-enum SpaceClosureDelete: StoreStatement {
+enum SpaceClosureDelete: SyncStatement {
     /// The delete.
     case row
 
@@ -189,8 +168,6 @@ enum SpaceClosureDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM space_closure WHERE space_nid = ? AND room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One space state key with its event.

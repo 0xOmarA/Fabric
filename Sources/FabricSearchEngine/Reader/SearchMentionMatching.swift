@@ -134,7 +134,9 @@ extension ReadTransaction {
 /// A bounded walk of records that have ledger evidence, a held event, or a body eligible for the older match.
 /// The existing event ID index on the ledger supplies candidates. The bounded set from the Mentions tab confirms
 /// which of those candidates are still in its visible window.
-private struct SearchMentionCandidatesQuery: StoreQuery {
+/// The search file's tables and the account store's event ledger.
+/// The query runs for each batch in a page.
+private struct SearchMentionCandidatesQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// Whether an FTS expression constrains the walk.
     let text: Bool
     /// Whether to walk the keys in descending order.
@@ -144,11 +146,6 @@ private struct SearchMentionCandidatesQuery: StoreQuery {
     typealias Bindings = Parameters<String, Int64, Int64, Int64, Int64, Int64, String, Int64>
     /// One candidate.
     typealias Row = SearchMentionCandidateRow
-
-    /// The search file's tables and the account store's event ledger.
-    var module: SchemaModuleID { .searchFile }
-    /// The query runs for each batch in a page.
-    var heat: StatementHeat { .hot }
 
     /// The query for the requested direction and whether it joins the FTS matches.
     var sql: StaticString {

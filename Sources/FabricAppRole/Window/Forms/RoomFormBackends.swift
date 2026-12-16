@@ -825,7 +825,7 @@ nonisolated enum RoomCommands {
 }
 
 /// Joined local spaces eligible for use in a room-creation allow list.
-nonisolated private enum RoomCreationSpacesQuery: StoreQuery {
+nonisolated private enum RoomCreationSpacesQuery: StoreQuery, SyncStatement {
     /// The account's full space list in room-list order.
     case joined
 
@@ -846,7 +846,4 @@ nonisolated private enum RoomCreationSpacesQuery: StoreQuery {
         ORDER BY e.sort_key
         """
     }
-
-    /// The summary and list tables belong to sync.
-    var module: SchemaModuleID { .sync }
 }

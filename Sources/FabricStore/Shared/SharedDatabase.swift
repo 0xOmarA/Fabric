@@ -369,7 +369,8 @@ enum CatalogPresenceQuery: StoreQuery {
 }
 
 /// `PRAGMA wal_checkpoint(TRUNCATE)` and its answer.
-private enum TruncatingCheckpoint: StoreQuery {
+/// The catalog's module: the pragma names no table.
+private enum TruncatingCheckpoint: StoreQuery, CoreStatement {
     /// The checkpoint.
     case run
 
@@ -380,8 +381,6 @@ private enum TruncatingCheckpoint: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "PRAGMA wal_checkpoint(TRUNCATE)" }
-    /// The catalog's module: the pragma names no table.
-    var module: SchemaModuleID { .core }
 }
 
 /// The row `PRAGMA wal_checkpoint(TRUNCATE)` returns.

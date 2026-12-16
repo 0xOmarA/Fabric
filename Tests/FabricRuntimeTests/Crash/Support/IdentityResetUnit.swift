@@ -433,7 +433,7 @@ enum IdentityResetUnitError: Error {
 }
 
 /// Counts the live intents.
-private enum LiveIntentCount: StoreQuery {
+private enum LiveIntentCount: StoreQuery, WorkStatement {
     /// Every kind.
     case all
 
@@ -444,13 +444,11 @@ private enum LiveIntentCount: StoreQuery {
 
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
     var sql: StaticString { "SELECT count(*) FROM intent WHERE state IN (1, 2, 3)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Mirrors account data into DC's table, as sync stores it.
-private enum ResetAccountDataMirror: StoreStatement {
+/// Writes DC's table as the test's stand-in for sync.
+private enum ResetAccountDataMirror: E2EEStatement {
     /// Upserts one global document.
     case upsert
     /// Forgets the mirrored secret-storage documents before a new mirror.
@@ -474,9 +472,6 @@ private enum ResetAccountDataMirror: StoreStatement {
             """
         }
     }
-
-    /// `e2ee`, writing DC's table as the test's stand-in for sync.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// What the mirror's statements bind.

@@ -42,7 +42,7 @@ package struct GuestStoreReads: Sendable {
 }
 
 /// The rooms of a store whose own membership is joined (1) or invited (2).
-private enum GuestRoomsQuery: StoreQuery {
+private enum GuestRoomsQuery: StoreQuery, SyncStatement {
     /// Every such room.
     case joinedOrInvited
 
@@ -55,7 +55,4 @@ private enum GuestRoomsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership IN (1, 2) ORDER BY r.room_id"
     }
-
-    /// `sync`, whose tables these are.
-    var module: SchemaModuleID { .sync }
 }

@@ -249,7 +249,7 @@ struct TestThreadGap: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// A thread's items in order.
-private enum TestThreadItems: StoreQuery {
+private enum TestThreadItems: StoreQuery, SyncStatement {
     /// The items.
     case ofRoot
 
@@ -267,13 +267,10 @@ private enum TestThreadItems: StoreQuery {
         WHERE r.event_id = ? ORDER BY i.order_key
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread's gaps in creation order.
-private enum TestThreadGaps: StoreQuery {
+private enum TestThreadGaps: StoreQuery, SyncStatement {
     /// The gaps.
     case ofRoot
 
@@ -289,7 +286,4 @@ private enum TestThreadGaps: StoreQuery {
         WHERE r.event_id = ? ORDER BY g.gap_id
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

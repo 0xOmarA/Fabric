@@ -272,7 +272,7 @@ extension AppScene {
 }
 
 /// The desired typing state of a room, by room ID.
-private enum TypingStateProbe: StoreQuery {
+private enum TypingStateProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -285,8 +285,6 @@ private enum TypingStateProbe: StoreQuery {
     var sql: StaticString {
         "SELECT t.desired FROM typing_outbox AS t JOIN room_ref AS r ON r.room_nid = t.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One typing state.

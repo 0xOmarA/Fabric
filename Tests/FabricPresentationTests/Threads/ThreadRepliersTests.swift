@@ -125,7 +125,7 @@ struct ThreadRepliersTests {
 }
 
 /// Marks a relation row valid, as a room whose recomputation has not run yet still holds it.
-private enum StaleRelationWrite: StoreStatement {
+private enum StaleRelationWrite: SyncStatement {
     /// The update.
     case revalidate
 
@@ -134,6 +134,4 @@ private enum StaleRelationWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

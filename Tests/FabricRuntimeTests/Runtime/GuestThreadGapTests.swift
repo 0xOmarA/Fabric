@@ -262,7 +262,7 @@ enum GuestThreadSceneError: Error, Equatable {
 }
 
 /// Reads of a guest's thread and `main` gaps.
-private enum GuestThreadProbe: StoreQuery {
+private enum GuestThreadProbe: StoreQuery, SyncStatement {
     /// A thread's gaps, by the root's event ID.
     case gaps
     /// A room's `main` gaps, newest first, by room ID.
@@ -285,12 +285,10 @@ private enum GuestThreadProbe: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread's events in thread order.
-private enum GuestThreadOrderProbe: StoreQuery {
+private enum GuestThreadOrderProbe: StoreQuery, SyncStatement {
     /// By the root's event ID.
     case events
 
@@ -306,6 +304,4 @@ private enum GuestThreadOrderProbe: StoreQuery {
         JOIN event_ref AS root ON root.event_nid = ti.root_nid WHERE root.event_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -6,7 +6,7 @@ import FabricTestStore
 import Foundation
 import Testing
 
-/// The probe behind `StatementPlanTests` (DC 2.2, lint L11).
+/// Check plans on the same connection settings and constraints as the store (DC 2.2).
 @Suite(.scratchDirectory)
 struct StatementPlanProbeTests {
     /// A migration step that rebuilds a table (`DROP TABLE` then the same `CREATE TABLE` its module's creation holds,

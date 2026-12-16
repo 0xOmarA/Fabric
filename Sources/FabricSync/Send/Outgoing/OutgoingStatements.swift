@@ -7,7 +7,8 @@ internal import FabricWork
 // items, which holds only what is still in flight.
 
 /// Inserts an outgoing row; a row with the same transaction ID is kept.
-enum OutgoingInsert: StoreStatement {
+/// Per imported send.
+enum OutgoingInsert: SyncStatement, HotStatement {
     /// The insert.
     case insert
 
@@ -23,14 +24,11 @@ enum OutgoingInsert: StoreStatement {
         ON CONFLICT (txn_id) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per imported send.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one row by transaction ID.
-enum OutgoingRecordQuery: StoreQuery {
+/// Per step of a send.
+enum OutgoingRecordQuery: StoreQuery, SyncStatement, HotStatement {
     /// By transaction ID.
     case byTransaction
 
@@ -47,14 +45,11 @@ enum OutgoingRecordQuery: StoreQuery {
         FROM outgoing WHERE txn_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per step of a send.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the rows of one room in queue order (`outgoing_room`).
-enum OutgoingRoomQuery: StoreQuery {
+/// Per timeline frame of a room with pending items.
+enum OutgoingRoomQuery: StoreQuery, SyncStatement, HotStatement {
     /// One room's items.
     case ofRoom
 
@@ -71,14 +66,10 @@ enum OutgoingRoomQuery: StoreQuery {
         FROM outgoing WHERE room_nid = ?1 ORDER BY lane_seq
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per timeline frame of a room with pending items.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads every row; the "not sent" list scans the small table of unreconciled items.
-enum OutgoingAllQuery: StoreQuery {
+enum OutgoingAllQuery: StoreQuery, SyncStatement {
     /// Every item.
     case all
 
@@ -95,12 +86,10 @@ enum OutgoingAllQuery: StoreQuery {
         FROM outgoing ORDER BY room_nid, lane_seq
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads the rows that relate to one pending item; the small table of unreconciled items is scanned.
-enum OutgoingDependentsQuery: StoreQuery {
+enum OutgoingDependentsQuery: StoreQuery, SyncStatement {
     /// By the pending item's transaction ID.
     case ofPending
 
@@ -117,12 +106,11 @@ enum OutgoingDependentsQuery: StoreQuery {
         FROM outgoing WHERE target_kind = 3 AND target_txn = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a row's phase columns.
-enum OutgoingPhaseUpdate: StoreStatement {
+/// Per step of a send.
+enum OutgoingPhaseUpdate: SyncStatement, HotStatement {
     /// By transaction ID.
     case byTransaction
 
@@ -133,14 +121,10 @@ enum OutgoingPhaseUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE outgoing SET phase = ?1, progress = ?2, failure = ?3, event_nid = ?4 WHERE txn_id = ?5"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per step of a send.
-    var heat: StatementHeat { .hot }
 }
 
 /// Rewrites a row's sealed content.
-enum OutgoingContentUpdate: StoreStatement {
+enum OutgoingContentUpdate: SyncStatement {
     /// By transaction ID.
     case byTransaction
 
@@ -149,12 +133,11 @@ enum OutgoingContentUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE outgoing SET content = ?1 WHERE txn_id = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes a row.
-enum OutgoingDelete: StoreStatement {
+/// Per reconciled event.
+enum OutgoingDelete: SyncStatement, HotStatement {
     /// By transaction ID.
     case byTransaction
 
@@ -163,14 +146,10 @@ enum OutgoingDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM outgoing WHERE txn_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per reconciled event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Points rows that relate to a pending item at the event it became.
-enum OutgoingTargetResolve: StoreStatement {
+enum OutgoingTargetResolve: SyncStatement {
     /// The update.
     case pending
 
@@ -181,12 +160,10 @@ enum OutgoingTargetResolve: StoreStatement {
     var sql: StaticString {
         "UPDATE outgoing SET target_kind = 2, target_event_nid = ?1, target_txn = NULL WHERE target_kind = 3 AND target_txn = ?2"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Finds the item a placed event reconciles (DC 12.6): by the server's event ID first, then by `unsigned.transaction_id`.
-enum OutgoingMatchQuery: StoreQuery {
+enum OutgoingMatchQuery: StoreQuery, SyncStatement {
     /// By the event a `sent` row recorded.
     case byEvent
 
@@ -197,12 +174,11 @@ enum OutgoingMatchQuery: StoreQuery {
 
     /// The SQL: rows of the small unreconciled table.
     var sql: StaticString { "SELECT txn_id FROM outgoing WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the link from an own transaction ID to its event (DC 3.3 `event_txn`).
-enum EventTransactionInsert: StoreStatement {
+/// Per reconciled event.
+enum EventTransactionInsert: SyncStatement, HotStatement {
     /// The upsert.
     case link
 
@@ -216,10 +192,6 @@ enum EventTransactionInsert: StoreStatement {
         ON CONFLICT (txn_id) DO UPDATE SET intent_id = excluded.intent_id
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per reconciled event.
-    var heat: StatementHeat { .hot }
 }
 
 /// One `outgoing` row as stored, its integers not yet resolved to identifiers.

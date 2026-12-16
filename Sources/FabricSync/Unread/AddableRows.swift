@@ -76,7 +76,8 @@ private struct UnknownReceiptFacts {
 }
 
 /// Whether a gap is still an item of a room's main sequence.
-enum MainGapPresenceQuery: StoreQuery {
+/// Runs per row with a gap of a room whose timeline changed.
+enum MainGapPresenceQuery: StoreQuery, SyncStatement, HotStatement {
     /// By gap and room.
     case byID
 
@@ -93,8 +94,4 @@ enum MainGapPresenceQuery: StoreQuery {
         WHERE ti.gap_id = ?1 AND ti.gap_id IS NOT NULL AND s.room_nid = ?2 AND s.role = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per row with a gap of a room whose timeline changed.
-    var heat: StatementHeat { .hot }
 }

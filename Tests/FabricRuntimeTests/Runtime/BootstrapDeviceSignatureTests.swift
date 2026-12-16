@@ -476,7 +476,7 @@ private struct SigningUnit {
 }
 
 /// The hand-written part of a persisted operation's row.
-private enum PersistedIntentRow: StoreStatement {
+private enum PersistedIntentRow: WorkStatement {
     /// Removes the row, so production's creation writes it again with another payload.
     case delete
     /// Moves the row to its signature request.
@@ -492,13 +492,10 @@ private enum PersistedIntentRow: StoreStatement {
         case .atSignatureRequest: "UPDATE intent SET step = 'sign' WHERE intent_id = ?"
         }
     }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The states of one kind's rows.
-private enum IntentStates: StoreQuery {
+private enum IntentStates: StoreQuery, WorkStatement {
     /// By kind, oldest first.
     case ofKind
 
@@ -509,13 +506,10 @@ private enum IntentStates: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit, intent_id" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Counts the live intents of one kind.
-private enum LiveOperations: StoreQuery {
+private enum LiveOperations: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -526,7 +520,4 @@ private enum LiveOperations: StoreQuery {
 
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

@@ -168,7 +168,7 @@ extension WaitingFetch: SQLRowDecodable {
 
 /// The sessions a fetch was started for against the current version whose messages still wait for a reason the backup
 /// can answer: 1 `keyNotYetReceived`, 2 `sentBeforeThisDevice`, 7 `ratchetedPastIndex`.
-private enum WaitingFetches: StoreQuery {
+private enum WaitingFetches: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -188,7 +188,4 @@ private enum WaitingFetches: StoreQuery {
         GROUP BY a.session_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -84,7 +84,7 @@ package struct ArrivalRecord: Sendable, Hashable, SQLRowDecodable {
 }
 
 /// The journal's scalar reads.
-private enum ArrivalReadScalar: StoreQuery {
+private enum ArrivalReadScalar: StoreQuery, SyncStatement {
     /// The first row whose highlight is undecided.
     case firstPending
     /// The newest row.
@@ -105,13 +105,10 @@ private enum ArrivalReadScalar: StoreQuery {
         case .count: "SELECT COUNT(*) FROM access_arrival"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A range of rows.
-private enum ArrivalRowsQuery: StoreQuery {
+private enum ArrivalRowsQuery: StoreQuery, SyncStatement {
     /// After a cursor, up to a watermark, at most a limit.
     case range
 
@@ -131,7 +128,4 @@ private enum ArrivalRowsQuery: StoreQuery {
         WHERE a.seq > ?1 AND a.seq <= ?2 ORDER BY a.seq LIMIT ?3
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -351,7 +351,7 @@ final class RecordingMoveWriter: SearchMoveWriting {
 }
 
 /// A test's opening of a conversation (`room_opened`, DC 16), as the window's opening command writes it.
-enum TestOpenedWrite: StoreStatement {
+enum TestOpenedWrite: SyncStatement {
     /// One opening.
     case opened
 
@@ -360,6 +360,4 @@ enum TestOpenedWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }

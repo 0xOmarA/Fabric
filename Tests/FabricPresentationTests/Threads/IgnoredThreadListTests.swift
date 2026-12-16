@@ -147,7 +147,7 @@ struct IgnoredThreadListTests {
 }
 
 /// Adds or removes bob's `ignored_user` row.
-enum ThreadIgnoreWrite: StoreStatement {
+enum ThreadIgnoreWrite: SyncStatement {
     /// Adds the user.
     case insert
     /// Removes the user.
@@ -163,6 +163,4 @@ enum ThreadIgnoreWrite: StoreStatement {
         case .delete: "DELETE FROM ignored_user WHERE user_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

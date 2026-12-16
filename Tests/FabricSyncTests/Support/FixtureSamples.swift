@@ -251,7 +251,7 @@ private struct SyncSnapshotLines {
 }
 
 /// Single integers of the core and work samples.
-enum SampleScalarQuery: StoreQuery {
+enum SampleScalarQuery: StoreQuery, CoreStatement {
     /// `store_meta.lifecycle`.
     case lifecycle
     /// The number of intents.
@@ -275,13 +275,10 @@ enum SampleScalarQuery: StoreQuery {
         case .intentBound: "SELECT since_ms FROM intent_bound WHERE intent_id = x'000102030405060708090A0B0C0D0E0F'"
         }
     }
-
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// The quarantine sample as text.
-enum SampleQuarantineQuery: StoreQuery {
+enum SampleQuarantineQuery: StoreQuery, CoreStatement {
     /// One line per quarantined scope.
     case rows
 
@@ -298,13 +295,10 @@ enum SampleQuarantineQuery: StoreQuery {
         FROM quarantine AS q ORDER BY q.scope
         """
     }
-
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// Text samples.
-enum SampleTextQuery: StoreQuery {
+enum SampleTextQuery: StoreQuery, DataCoreStatement {
     /// The store identity.
     case identity
     /// The room directory's prefix match.
@@ -322,13 +316,10 @@ enum SampleTextQuery: StoreQuery {
         case .directory: "SELECT name FROM room_directory_word WHERE room_directory_word MATCH 'alp*'"
         }
     }
-
-    /// The data-core module.
-    var module: SchemaModuleID { .dataCore }
 }
 
 /// Search samples.
-enum SampleSearchQuery: StoreQuery {
+enum SampleSearchQuery: StoreQuery, SearchStatement {
     /// The documents matching the sample token.
     case tokenMatch
     /// The sample room's indexed count.
@@ -346,13 +337,10 @@ enum SampleSearchQuery: StoreQuery {
         case .coverage: "SELECT indexed FROM search_coverage WHERE room_nid = 1"
         }
     }
-
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// Row counts of the sync sample tables.
-enum SampleCountQuery: StoreQuery, CaseIterable {
+enum SampleCountQuery: StoreQuery, SyncStatement, CaseIterable {
     /// `timeline_item`.
     case items
     /// `timeline_gap`.
@@ -382,9 +370,6 @@ enum SampleCountQuery: StoreQuery, CaseIterable {
         case .state: "SELECT count(*) FROM room_state"
         }
     }
-
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The sample intent's wait at its bound's mark (work version 5), `none` while the row has none.

@@ -144,7 +144,7 @@ extension SecurityModel {
 }
 
 /// The `sync_position` row of a stream with a token, as the final segment of a sync batch writes it.
-enum SecurityPositionWrite: StoreStatement {
+enum SecurityPositionWrite: SyncStatement {
     /// A streaming position.
     case streaming
 
@@ -155,13 +155,10 @@ enum SecurityPositionWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, 's1', 1, x'00')"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One global account-data document, as a sync batch stores it.
-enum SecurityAccountDataWrite: StoreStatement {
+enum SecurityAccountDataWrite: SyncStatement {
     /// A global document.
     case global
 
@@ -172,13 +169,10 @@ enum SecurityAccountDataWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Replaces one global account-data document's content, as a later sync batch does.
-enum SecurityAccountDataUpdate: StoreStatement {
+enum SecurityAccountDataUpdate: SyncStatement {
     /// A global document.
     case global
 
@@ -189,7 +183,4 @@ enum SecurityAccountDataUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE account_data SET content = ?2 WHERE scope = 1 AND room_nid = -1 AND type = ?1"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

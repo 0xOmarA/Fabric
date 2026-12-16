@@ -275,7 +275,7 @@ struct BackupAnswers: Sendable, Equatable {
 }
 
 /// Whether a global account-data document of a type is stored.
-private enum LaunchAccountData: StoreQuery {
+private enum LaunchAccountData: StoreQuery, SyncStatement {
     /// The count.
     case count
 
@@ -286,13 +286,10 @@ private enum LaunchAccountData: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?" }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The live intents of one kind.
-private enum LaunchIntentCount: StoreQuery {
+private enum LaunchIntentCount: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -303,7 +300,4 @@ private enum LaunchIntentCount: StoreQuery {
 
     /// The SQL; states 1 to 3 are pending, awaiting observation and parked.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

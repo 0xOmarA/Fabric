@@ -344,7 +344,7 @@ package enum AddingBuild: Sendable, Equatable {
 
 /// Reads every live row a page at a time in identifier order, the primary key's (no sort), binding the running
 /// build's ID so the addition column says whether this build made the last add.
-enum LivePage: StoreQuery {
+enum LivePage: StoreQuery, NotifyStatement {
     /// The first page.
     case first
 
@@ -360,12 +360,10 @@ enum LivePage: StoreQuery {
         FROM notify_presented WHERE state IN (1, 2) ORDER BY identifier LIMIT ?2
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// The page of live rows after an identifier, in identifier order.
-enum LiveNextPage: StoreQuery {
+enum LiveNextPage: StoreQuery, NotifyStatement {
     /// After an identifier.
     case after
 
@@ -381,12 +379,10 @@ enum LiveNextPage: StoreQuery {
         FROM notify_presented WHERE identifier > ?2 AND state IN (1, 2) ORDER BY identifier LIMIT ?3
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads one lane's pending rows a page at a time in decision order, through `notify_presented_pending` (no sort).
-enum PendingPage: StoreQuery {
+enum PendingPage: StoreQuery, NotifyStatement {
     /// The lane's first page.
     case first
 
@@ -402,12 +398,10 @@ enum PendingPage: StoreQuery {
         FROM notify_presented WHERE state = 1 AND lane = ?2 ORDER BY decision_seq, identifier LIMIT ?3
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// The page of one lane's pending rows after a row, in decision order.
-enum PendingNextPage: StoreQuery {
+enum PendingNextPage: StoreQuery, NotifyStatement {
     /// After a row.
     case after
 
@@ -425,8 +419,6 @@ enum PendingNextPage: StoreQuery {
         ORDER BY decision_seq, identifier LIMIT ?5
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Column decoding shared by the live queries.

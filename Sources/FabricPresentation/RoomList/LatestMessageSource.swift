@@ -153,7 +153,7 @@ nonisolated struct LatestMessageReader {
 }
 
 /// Reads the sender of one event.
-nonisolated enum LatestSenderQuery: StoreQuery {
+nonisolated enum LatestSenderQuery: StoreQuery, SyncStatement {
     /// By event.
     case ofEvent
 
@@ -182,12 +182,10 @@ nonisolated enum LatestSenderQuery: StoreQuery {
         FROM event AS e WHERE e.event_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads the type, state key and stored bytes of one event, for the latest event the list describes.
-nonisolated enum LatestEventQuery: StoreQuery {
+nonisolated enum LatestEventQuery: StoreQuery, SyncStatement {
     /// By event.
     case ofEvent
 
@@ -198,8 +196,6 @@ nonisolated enum LatestEventQuery: StoreQuery {
 
     /// The SQL; by primary key.
     var sql: StaticString { "SELECT type, state_key, raw FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The latest event's sender, type, and a clear message's `msgtype` and `to`.

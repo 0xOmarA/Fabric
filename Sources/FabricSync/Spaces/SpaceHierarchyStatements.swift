@@ -5,7 +5,7 @@ internal import FabricStore
 // the primary key (space, page); a space holds a handful of pages.
 
 /// The cached pages of one space, first page first.
-enum HierarchyPageQuery: StoreQuery {
+enum HierarchyPageQuery: StoreQuery, SyncStatement {
     /// By space.
     case ofSpace
 
@@ -16,12 +16,10 @@ enum HierarchyPageQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT page, body, fetched_commit FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes or replaces one page, stamped with the commit of the running transaction.
-enum HierarchyPageUpsert: StoreStatement {
+enum HierarchyPageUpsert: SyncStatement {
     /// The upsert.
     case row
 
@@ -37,12 +35,10 @@ enum HierarchyPageUpsert: StoreStatement {
         ON CONFLICT (space_room_id, page) DO UPDATE SET body = excluded.body, fetched_commit = excluded.fetched_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes the pages of one space after a page.
-enum HierarchyPageTrim: StoreStatement {
+enum HierarchyPageTrim: SyncStatement {
     /// Every page numbered above the bound.
     case after
 
@@ -51,8 +47,6 @@ enum HierarchyPageTrim: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM space_hierarchy_cache WHERE space_room_id = ? AND page > ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One stored page.

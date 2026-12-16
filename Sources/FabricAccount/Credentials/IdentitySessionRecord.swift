@@ -130,7 +130,7 @@ private struct IdentitySessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the row of one server.
-private enum IdentitySessionQuery: StoreQuery {
+private enum IdentitySessionQuery: StoreQuery, AccountStatement {
     /// By server text.
     case ofServer
 
@@ -141,13 +141,10 @@ private enum IdentitySessionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT server, token, unhashed FROM identity_session WHERE server = ?1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Reads every row that holds a token.
-private enum IdentityTokensQuery: StoreQuery {
+private enum IdentityTokensQuery: StoreQuery, AccountStatement {
     /// In server order.
     case held
 
@@ -158,13 +155,10 @@ private enum IdentityTokensQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT server, token, unhashed FROM identity_session WHERE token IS NOT NULL ORDER BY server" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Writes a token, creating the row when the server has none.
-private enum IdentityTokenWrite: StoreStatement {
+private enum IdentityTokenWrite: AccountStatement {
     /// The token.
     case token
 
@@ -175,13 +169,10 @@ private enum IdentityTokenWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO identity_session (server, token) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET token = excluded.token"
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Writes the consent, creating the row when the server has none.
-private enum IdentityConsentWrite: StoreStatement {
+private enum IdentityConsentWrite: AccountStatement {
     /// The consent.
     case consent
 
@@ -192,13 +183,10 @@ private enum IdentityConsentWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO identity_session (server, unhashed) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET unhashed = excluded.unhashed"
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Clears a token.
-private enum IdentitySessionClear: StoreStatement {
+private enum IdentitySessionClear: AccountStatement {
     /// The token of one server.
     case token
 
@@ -207,7 +195,4 @@ private enum IdentitySessionClear: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_session SET token = NULL WHERE server = ?1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

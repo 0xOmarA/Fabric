@@ -292,7 +292,8 @@ private enum EventWalk {
 }
 
 /// One batch of a room's events in `(type, event_nid)` order, every column the formulas read.
-private enum RoomEventBatchQuery: StoreQuery {
+/// Per rebuild batch.
+private enum RoomEventBatchQuery: StoreQuery, SyncStatement, HotStatement {
     /// The room's first events.
     case first
     /// The events after a key.
@@ -322,11 +323,6 @@ private enum RoomEventBatchQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per rebuild batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// The bindings of `RoomEventBatchQuery`: the room, the key to start after (none for `first`), the batch size.
@@ -356,7 +352,7 @@ private struct RoomEventBatchBindings: SQLBindable {
 
 /// The room-scope reads of the rebuild's tail, each a seek of a room-scoped index, so they are bounded by the
 /// room's relation rows and stored aggregates (ordinary).
-private enum RelationsRebuildQuery: StoreQuery {
+private enum RelationsRebuildQuery: StoreQuery, SyncStatement {
     /// Targets of the room's valid annotations (`event_relation_room`).
     case annotatedTargets
     /// Roots of the room's valid thread replies (`event_relation_room`).
@@ -380,13 +376,10 @@ private enum RelationsRebuildQuery: StoreQuery {
             "SELECT DISTINCT target_nid FROM reaction_aggregate WHERE room_nid = ?"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The delete the rebuild's first chunk runs before any phase reads a relation row.
-private enum RelationsRebuildWrite: StoreStatement {
+private enum RelationsRebuildWrite: SyncStatement {
     /// Relation rows of the room whose relating event is not stored in the room (`event_relation_room`, then a
     /// primary-key probe of `event` per row).
     case strayRelations
@@ -401,7 +394,4 @@ private enum RelationsRebuildWrite: StoreStatement {
           AND NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = event_relation.relating_nid AND e.room_nid = ?1)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

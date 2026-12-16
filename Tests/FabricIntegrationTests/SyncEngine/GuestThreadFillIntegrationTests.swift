@@ -154,7 +154,7 @@ struct GuestThreadPages: Sendable {
 }
 
 /// A thread's gaps.
-private enum GuestThreadGapsProbe: StoreQuery {
+private enum GuestThreadGapsProbe: StoreQuery, SyncStatement {
     /// By the root's event ID.
     case ofRoot
 
@@ -167,12 +167,10 @@ private enum GuestThreadGapsProbe: StoreQuery {
     var sql: StaticString {
         "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's main gaps, newest first.
-private enum GuestMainGapsProbe: StoreQuery {
+private enum GuestMainGapsProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -189,6 +187,4 @@ private enum GuestMainGapsProbe: StoreQuery {
         WHERE r.room_id = ?1 AND ts.role = 1 AND ti.kind = 2 ORDER BY ti.order_key DESC
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

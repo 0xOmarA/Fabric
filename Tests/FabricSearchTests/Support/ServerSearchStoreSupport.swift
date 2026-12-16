@@ -95,7 +95,7 @@ extension TestEvent {
 }
 
 /// `room_encryption` rows of a test room.
-enum EncryptionRowWrite: StoreStatement {
+enum EncryptionRowWrite: SyncStatement {
     /// Removes the row.
     case clear
     /// Confirmed unencrypted.
@@ -124,12 +124,10 @@ enum EncryptionRowWrite: StoreStatement {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's `m.tag` document.
-enum TagDocumentWrite: StoreStatement {
+enum TagDocumentWrite: SyncStatement {
     /// Insert or replace.
     case upsert
 
@@ -145,12 +143,10 @@ enum TagDocumentWrite: StoreStatement {
           updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A state event with its own `origin_server_ts`, entered in the timeline as a server search's island holds it.
-enum TimedStateEventWrite: StoreStatement {
+enum TimedStateEventWrite: SyncStatement {
     /// The insert.
     case event
 
@@ -166,6 +162,4 @@ enum TimedStateEventWrite: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -150,7 +150,7 @@ struct LaggingDepartureSessionTests {
 }
 
 /// Writes a room's outbound session row with placeholder sealed columns, which nothing here opens.
-private enum DepartureSessionInsert: StoreStatement {
+private enum DepartureSessionInsert: E2EEStatement {
     /// An active session with no message encrypted.
     case active
 
@@ -165,12 +165,10 @@ private enum DepartureSessionInsert: StoreStatement {
         VALUES (?1, 'departure-session', x'00', x'00', 1700000000000, 0, x'00', 1, 0, 1)
         """
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads a room's outbound session's retirement code.
-private enum DepartureSessionQuery: StoreQuery {
+private enum DepartureSessionQuery: StoreQuery, E2EEStatement {
     /// By room.
     case retirement
 
@@ -181,6 +179,4 @@ private enum DepartureSessionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT retirement FROM outbound_megolm WHERE room_nid = ?1" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

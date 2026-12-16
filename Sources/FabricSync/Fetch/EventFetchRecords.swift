@@ -208,7 +208,8 @@ private struct SlotWaiter {
 }
 
 /// Whether an event row exists.
-private enum EventRowQuery: StoreQuery {
+/// Once per load.
+private enum EventRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// By integer.
     case byNid
 
@@ -219,14 +220,11 @@ private enum EventRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per load.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads an ID's remembered outcome.
-private enum EventFetchQuery: StoreQuery {
+/// Once per load.
+private enum EventFetchQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and event ID.
     case byKey
 
@@ -237,14 +235,10 @@ private enum EventFetchQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT outcome FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per load.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads an ID's counted attempts.
-private enum EventFetchAttemptsQuery: StoreQuery {
+private enum EventFetchAttemptsQuery: StoreQuery, SyncStatement {
     /// By room and event ID.
     case byKey
 
@@ -255,12 +249,10 @@ private enum EventFetchAttemptsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT attempts FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes an ID's outcome.
-private enum EventFetchUpsert: StoreStatement {
+private enum EventFetchUpsert: SyncStatement {
     /// The upsert.
     case row
 
@@ -276,8 +268,6 @@ private enum EventFetchUpsert: StoreStatement {
           recorded_commit = excluded.recorded_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Outcomes decode from their code.

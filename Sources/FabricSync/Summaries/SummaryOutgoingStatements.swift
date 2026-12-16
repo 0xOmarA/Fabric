@@ -17,7 +17,8 @@ internal import FabricStore
 /// Two `EXISTS` probes on the room's index, so the read stops at the first matching row and needs no
 /// temporary b-tree; a `DISTINCT` over the phases opened and freed one for every summarised room, which made
 /// it the costliest read of a room's description during a catch-up.
-enum SendQueueQuery: StoreQuery {
+/// Per summarised room.
+enum SendQueueQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case state
 
@@ -35,10 +36,6 @@ enum SendQueueQuery: StoreQuery {
                EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase <> 8 AND NOT (kind = 5 AND phase = ?3))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 
     /// The bindings for `room`.
     static func bindings(_ room: RoomNid) -> Bindings {
@@ -65,7 +62,8 @@ struct SendQueueRow: Sendable, SQLRowDecodable {
 }
 
 /// The newest displayable outgoing item of a room (hot, `outgoing_room`).
-enum OutgoingLatestQuery: StoreQuery {
+/// Per summarised room.
+enum OutgoingLatestQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case newest
 
@@ -83,14 +81,11 @@ enum OutgoingLatestQuery: StoreQuery {
         ORDER BY lane_seq DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Outgoing items a commit created in a room (hot, `outgoing_room`).
-enum OutgoingCreatedQuery: StoreQuery {
+/// Per summarised room.
+enum OutgoingCreatedQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and commit.
     case inCommit
 
@@ -101,14 +96,11 @@ enum OutgoingCreatedQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM outgoing WHERE room_nid = ? AND created_commit = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The sealed content of one outgoing item (hot).
-enum OutgoingContentQuery: StoreQuery {
+/// Per queued edit.
+enum OutgoingContentQuery: StoreQuery, SyncStatement, HotStatement {
     /// By transaction ID.
     case byTransaction
 
@@ -119,10 +111,6 @@ enum OutgoingContentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM outgoing WHERE txn_id = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per queued edit.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest displayable outgoing item.

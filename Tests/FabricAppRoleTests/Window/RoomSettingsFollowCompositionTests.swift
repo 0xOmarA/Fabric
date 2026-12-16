@@ -622,7 +622,7 @@ private enum CommandTombstones: StoreQuery {
 }
 
 /// The gap IDs of a room's main timeline.
-private enum MainTimelineGaps: StoreQuery {
+private enum MainTimelineGaps: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -640,6 +640,4 @@ private enum MainTimelineGaps: StoreQuery {
         WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

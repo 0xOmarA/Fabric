@@ -52,7 +52,8 @@ enum IndexClaim: Sendable, Equatable {
 }
 
 /// Reads one index use.
-private enum IndexUseQuery: StoreQuery {
+/// Runs per decrypted event.
+private enum IndexUseQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -63,16 +64,10 @@ private enum IndexUseQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_digest FROM megolm_index_use WHERE session_nid = ? AND message_index = ?" }
-
-    /// Runs per decrypted event.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records one index use.
-private enum IndexUseInsert: StoreStatement {
+private enum IndexUseInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -83,13 +78,10 @@ private enum IndexUseInsert: StoreStatement {
     var sql: StaticString {
         "INSERT INTO megolm_index_use (session_nid, message_index, event_digest) VALUES (?, ?, ?)"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes one index use, found through the session's ID.
-private enum IndexUseDelete: StoreStatement {
+private enum IndexUseDelete: E2EEStatement {
     /// The deletion.
     case one
 
@@ -103,7 +95,4 @@ private enum IndexUseDelete: StoreStatement {
         WHERE session_nid = (SELECT session_nid FROM inbound_megolm WHERE session_id = ?1) AND message_index = ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

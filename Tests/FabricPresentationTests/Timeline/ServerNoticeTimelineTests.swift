@@ -128,7 +128,7 @@ struct ServerNoticeTimelineTests {
 }
 
 /// Writes a room's `m.tag` document (`updated_commit` is the pending commit, as DC's writer stamps it).
-enum TimelineTagWrite: StoreStatement {
+enum TimelineTagWrite: SyncStatement {
     /// The room's document.
     case room
 
@@ -142,6 +142,4 @@ enum TimelineTagWrite: StoreStatement {
         VALUES (2, ?1, 'm.tag', ?2, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

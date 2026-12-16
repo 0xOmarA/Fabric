@@ -103,7 +103,7 @@ final class LocalSearchKeys: SealingKeyProvider {
 }
 
 /// Inserts one event the way DC's timeline writers store it.
-enum LocalEventInsert: StoreStatement {
+enum LocalEventInsert: SyncStatement {
     /// The insert.
     case ifAbsent
     /// event, room, sender, type, timestamp, bytes, size.
@@ -117,12 +117,10 @@ enum LocalEventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The room rows a stored partial history implies.
-enum LocalRoomSetup: StoreStatement {
+enum LocalRoomSetup: SyncStatement {
     /// The room's confirmed unencrypted state.
     case unencrypted
     /// The main sequence.
@@ -155,6 +153,4 @@ enum LocalRoomSetup: StoreStatement {
             "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, x'00', 2, NULL, ?1, NULL, 1)"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

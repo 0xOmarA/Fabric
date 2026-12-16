@@ -348,7 +348,7 @@ private struct StoredAsks: SQLRowDecodable, Sendable {
 }
 
 /// An undecryptable message: event, room, session, reason.
-private enum UndecryptableRow: StoreStatement {
+private enum UndecryptableRow: E2EEStatement {
     /// The insert.
     case insert
 
@@ -362,13 +362,10 @@ private enum UndecryptableRow: StoreStatement {
         VALUES (?1, ?2, ?3, 1, ?4, NULL, 4, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A key request, with no intent and no ask recorded.
-private enum RequestRow: StoreStatement {
+private enum RequestRow: E2EEStatement {
     /// The insert.
     case insert
 
@@ -377,13 +374,10 @@ private enum RequestRow: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO key_request (session_id, request_id, room_nid, state, intent_id) VALUES (?1, ?2, ?3, ?4, NULL)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A request the timer opened again, marked sent, as its intent leaves it.
-private enum MarkSent: StoreStatement {
+private enum MarkSent: E2EEStatement {
     /// The update.
     case update
 
@@ -392,13 +386,10 @@ private enum MarkSent: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE key_request SET state = 2, intent_id = NULL WHERE session_id = ?1 AND state = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The pace columns of one request.
-private enum AsksQuery: StoreQuery {
+private enum AsksQuery: StoreQuery, E2EEStatement {
     /// By session.
     case bySession
 
@@ -409,13 +400,10 @@ private enum AsksQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT asks, asked_at FROM key_request WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A request read as the session's first: no ask again counted.
-private enum FirstAsk: StoreStatement {
+private enum FirstAsk: E2EEStatement {
     /// The update.
     case update
 
@@ -424,7 +412,4 @@ private enum FirstAsk: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE key_request SET asks = 0 WHERE session_id = ?1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

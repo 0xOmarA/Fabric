@@ -31,7 +31,7 @@ package struct HistoryMemberPlan: Sendable, Equatable {
 }
 
 /// The joined conversations whose member list is partial, most recently active first.
-enum PartialMembersQuery: StoreQuery {
+enum PartialMembersQuery: StoreQuery, SyncStatement {
     /// Joined rooms.
     case joined
 
@@ -50,12 +50,10 @@ enum PartialMembersQuery: StoreQuery {
         ORDER BY COALESCE(y.bump_ts, 0) DESC, r.room_id
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// How many `sync.loadMembers` intents are pending or awaiting their observation (`IntentState` 1 and 2).
-enum LiveMemberLoadsQuery: StoreQuery {
+enum LiveMemberLoadsQuery: StoreQuery, WorkStatement {
     /// The count.
     case count
 
@@ -66,6 +64,4 @@ enum LiveMemberLoadsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2)" }
-    /// The work module's tables.
-    var module: SchemaModuleID { WorkModule.id }
 }

@@ -310,7 +310,7 @@ private struct SilentSignals: ProcessSignals {
 }
 
 /// Writes the one `credentials` row (legacy API, idle refresh, no schedule).
-private enum CredentialsUpsert: StoreStatement {
+private enum CredentialsUpsert: AccountStatement {
     /// Insert or replace the row.
     case upsert
 
@@ -325,9 +325,6 @@ private enum CredentialsUpsert: StoreStatement {
         VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// A fixture step that did not reach the state the test starts from.

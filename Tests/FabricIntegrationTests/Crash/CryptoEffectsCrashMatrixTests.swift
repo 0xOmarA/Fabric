@@ -386,7 +386,7 @@ private enum EffectsCount: StoreQuery {
 }
 
 /// Row counts of EI's decryption tables.
-private enum EffectsTotal: StoreQuery {
+private enum EffectsTotal: StoreQuery, E2EEStatement {
     /// `decrypted_event` rows.
     case decrypted
     /// `undecryptable` rows.
@@ -404,13 +404,10 @@ private enum EffectsTotal: StoreQuery {
         case .undecryptable: "SELECT COUNT(*) FROM undecryptable"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The state codes of every key share.
-private enum EffectsCodes: StoreQuery {
+private enum EffectsCodes: StoreQuery, E2EEStatement {
     /// By session and device.
     case shareStates
 
@@ -421,13 +418,10 @@ private enum EffectsCodes: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM key_share ORDER BY session_id, device_id" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Intents that have not succeeded.
-private enum EffectsTexts: StoreQuery {
+private enum EffectsTexts: StoreQuery, WorkStatement {
     /// Every intent whose state is not `succeeded`, oldest first, as `kind:state:step:last failure`.
     case unfinishedIntents
 
@@ -440,7 +434,4 @@ private enum EffectsTexts: StoreQuery {
     var sql: StaticString {
         "SELECT kind || ':' || state || ':' || step || ':' || COALESCE(last_failure, '') FROM intent WHERE state != 4 ORDER BY created_commit, rowid"
     }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

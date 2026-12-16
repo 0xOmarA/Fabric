@@ -189,7 +189,8 @@ enum LastMemberProfile {
 
 /// Whether a member other than one user, joined or invited now, has a display name that looks like a given one (hot:
 /// per sender of a page the members do not name), through `room_member_by_fold`.
-enum PresentLookAlikeQuery: StoreQuery {
+/// Per sender of a page the members do not name.
+enum PresentLookAlikeQuery: StoreQuery, SyncStatement, HotStatement {
     /// Any one such member.
     case sharing
 
@@ -205,14 +206,11 @@ enum PresentLookAlikeQuery: StoreQuery {
         LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per sender of a page the members do not name.
-    var heat: StatementHeat { .hot }
 }
 
 /// The content of the member event stored for display of a person (`member_profile_seen`).
-enum SeenMemberProfileQuery: StoreQuery {
+/// Per sender of a page the members do not name.
+enum SeenMemberProfileQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and user.
     case content
 
@@ -223,14 +221,11 @@ enum SeenMemberProfileQuery: StoreQuery {
 
     /// The SQL; `member_profile_seen`'s primary key.
     var sql: StaticString { "SELECT content FROM member_profile_seen WHERE room_nid = ? AND user_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per sender of a page the members do not name.
-    var heat: StatementHeat { .hot }
 }
 
 /// The stored avatar of one member (hot: per sender of a timeline page), seeking `room_member`'s primary key.
-enum MemberAvatarQuery: StoreQuery {
+/// Per sender of a page.
+enum MemberAvatarQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and user.
     case avatar
 
@@ -241,10 +236,6 @@ enum MemberAvatarQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per sender of a page.
-    var heat: StatementHeat { .hot }
 }
 
 /// Whether a room has a summary.

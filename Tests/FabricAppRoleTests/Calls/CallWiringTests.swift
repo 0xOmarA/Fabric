@@ -268,7 +268,7 @@ struct CallWiringTests {
 }
 
 /// Writes one `outgoing` row of a call signal with its phase, event and failure detail.
-enum OutgoingRowWrite: StoreStatement {
+enum OutgoingRowWrite: SyncStatement {
     /// Inserts or updates by transaction ID.
     case upsert
 
@@ -283,8 +283,6 @@ enum OutgoingRowWrite: StoreStatement {
         ON CONFLICT (txn_id) DO UPDATE SET phase = excluded.phase, event_nid = excluded.event_nid, failure = excluded.failure
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The commands a sender recorded, as the inbox would hold them.

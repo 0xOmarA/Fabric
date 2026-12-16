@@ -57,7 +57,8 @@ extension StoredStreamPosition {
 }
 
 /// Reads the `sync_position` row (hot: once per sync batch and per acknowledging request).
-private enum StreamPositionQuery: StoreQuery {
+/// Runs per sync batch.
+private enum StreamPositionQuery: StoreQuery, SyncStatement, HotStatement {
     /// The one row.
     case current
 
@@ -70,11 +71,6 @@ private enum StreamPositionQuery: StoreQuery {
     var sql: StaticString {
         "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per sync batch.
-    var heat: StatementHeat { .hot }
 }
 
 extension StreamPositionRecord: SQLRowDecodable {

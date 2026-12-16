@@ -110,7 +110,7 @@ struct IgnoredCallTimelineTests {
 }
 
 /// Writes the account's global push rules as DC's account-data writer does.
-enum TimelineRulesWrite: StoreStatement {
+enum TimelineRulesWrite: SyncStatement {
     /// The `m.push_rules` document.
     case global
 
@@ -124,6 +124,4 @@ enum TimelineRulesWrite: StoreStatement {
         VALUES (1, -1, 'm.push_rules', ?1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

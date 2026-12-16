@@ -99,7 +99,8 @@ struct StoredCoverage: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// Reads coverage rows.
-enum CoverageQuery: StoreQuery {
+/// Once per room a transaction touches.
+enum CoverageQuery: StoreQuery, SearchStatement, HotStatement {
     /// The row of one room.
     case ofRoom
 
@@ -112,14 +113,10 @@ enum CoverageQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per room a transaction touches.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads every coverage row (account-scoped queries).
-enum AllCoverageQuery: StoreQuery {
+enum AllCoverageQuery: StoreQuery, SearchStatement {
     /// Every room.
     case all
 
@@ -132,12 +129,10 @@ enum AllCoverageQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage ORDER BY room_nid"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Writes one room's coverage row with absolute values.
-enum CoverageWrite: StoreStatement {
+enum CoverageWrite: SearchStatement {
     /// Insert or replace.
     case upsert
 
@@ -153,12 +148,10 @@ enum CoverageWrite: StoreStatement {
           reaches_start = ?6, updated_commit = ?7
         """
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes one room's coverage row (rebuild of a room with nothing left).
-enum CoverageDelete: StoreStatement {
+enum CoverageDelete: SearchStatement {
     /// By room.
     case ofRoom
     /// The room.
@@ -166,12 +159,12 @@ enum CoverageDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_coverage WHERE room_nid = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Reads the commit this transaction will become (`commit_seq + 1`), for `updated_commit`.
-package enum PendingCommitQuery: StoreQuery {
+/// The core counter, read by the search module.
+/// Once per transaction that touches the index.
+package enum PendingCommitQuery: StoreQuery, SearchStatement, HotStatement {
     /// The next commit.
     case next
 
@@ -182,10 +175,6 @@ package enum PendingCommitQuery: StoreQuery {
 
     /// The SQL; the writer advances `commit_seq` by one when this transaction commits.
     package var sql: StaticString { "SELECT commit_seq + 1 FROM store_meta WHERE id = 1" }
-    /// The core counter, read by the search module.
-    package var module: SchemaModuleID { .search }
-    /// Once per transaction that touches the index.
-    package var heat: StatementHeat { .hot }
 }
 
 /// Applies coverage deltas and reach changes at the end of a transaction's index work (DC 14.4 "Coverage":

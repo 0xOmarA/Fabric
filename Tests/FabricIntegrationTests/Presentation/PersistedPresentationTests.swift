@@ -97,7 +97,7 @@ struct PersistedPresentationTests {
 }
 
 /// Replaces a presented row's sealed payload.
-enum PayloadOverwrite: StoreStatement {
+enum PayloadOverwrite: NotifyStatement {
     /// The update.
     case set
 
@@ -106,12 +106,10 @@ enum PayloadOverwrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE notify_presented SET payload = ?2 WHERE identifier = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Writes a state code no build knows.
-enum StateOverwrite: StoreStatement {
+enum StateOverwrite: NotifyStatement {
     /// The update.
     case unknown
 
@@ -120,6 +118,4 @@ enum StateOverwrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE notify_presented SET state = 9, payload = NULL WHERE identifier = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

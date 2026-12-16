@@ -5,7 +5,8 @@ internal import FabricStore
 // invite, and writes of its one `room_list_entry` row.
 
 /// What the list reads of a room's summary (hot).
-enum ListSummaryQuery: StoreQuery {
+/// Per listed room.
+enum ListSummaryQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -18,17 +19,14 @@ enum ListSummaryQuery: StoreQuery {
     var sql: StaticString {
         "SELECT tags, bump_commit, bump_ts, successor_nid, sidebar_name_key FROM room_sidebar_names WHERE room_nid = ?"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per listed room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rooms whose tombstone names a room as their successor (hot): `apply` asks it for each changed room and each
 /// predecessor found, to find the rooms whose entry depends on a changed room, namely those whose successor it is and
 /// those on an upgrade loop through it (DC 9.8). It seeks `room_summary_successor`, so it reads the predecessors of
 /// one room and never a row per stored room (Law 11).
-enum ListPredecessorQuery: StoreQuery {
+/// Per changed room of a commit that touches the list's inputs.
+enum ListPredecessorQuery: StoreQuery, SyncStatement, HotStatement {
     /// By successor.
     case ofSuccessor
 
@@ -40,14 +38,11 @@ enum ListPredecessorQuery: StoreQuery {
     /// The SQL; `successor_nid IS NOT NULL` lets SQLite use the partial index without reading the bound value, so the
     /// statement is never re-prepared at rebinding.
     var sql: StaticString { "SELECT room_nid FROM room_summary WHERE successor_nid = ?1 AND successor_nid IS NOT NULL" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per changed room of a commit that touches the list's inputs.
-    var heat: StatementHeat { .hot }
 }
 
 /// A room's own membership (hot).
-enum ListMembershipQuery: StoreQuery {
+/// Per listed room and per successor.
+enum ListMembershipQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -58,14 +53,11 @@ enum ListMembershipQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT own_membership FROM room_meta WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per listed room and per successor.
-    var heat: StatementHeat { .hot }
 }
 
 /// An invite's inviter and whether the user dismissed this invite (hot).
-enum ListInviteQuery: StoreQuery {
+/// Per listed invite.
+enum ListInviteQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -82,14 +74,11 @@ enum ListInviteQuery: StoreQuery {
         WHERE i.room_nid = ?
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per listed invite.
-    var heat: StatementHeat { .hot }
 }
 
 /// Whether a user is ignored (hot).
-enum IgnoredUserQuery: StoreQuery {
+/// Per listed invite.
+enum IgnoredUserQuery: StoreQuery, SyncStatement, HotStatement {
     /// By user.
     case byUser
 
@@ -100,14 +89,11 @@ enum IgnoredUserQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_nid FROM ignored_user WHERE user_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per listed invite.
-    var heat: StatementHeat { .hot }
 }
 
 /// A room's stored list entry (hot).
-enum StoredListEntryQuery: StoreQuery {
+/// Per listed room.
+enum StoredListEntryQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -118,14 +104,11 @@ enum StoredListEntryQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT section, sort_key, sidebar_order FROM room_list_entry WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per listed room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes or replaces a room's list entry (hot).
-enum ListEntryUpsert: StoreStatement {
+/// Per moved room.
+enum ListEntryUpsert: SyncStatement, HotStatement {
     /// The upsert.
     case row
 
@@ -139,14 +122,11 @@ enum ListEntryUpsert: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET section = excluded.section, sort_key = excluded.sort_key, sidebar_order = excluded.sidebar_order
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per moved room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes a room's list entry (hot).
-enum ListEntryDelete: StoreStatement {
+/// Per removed room.
+enum ListEntryDelete: SyncStatement, HotStatement {
     /// The delete.
     case row
 
@@ -155,10 +135,6 @@ enum ListEntryDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_list_entry WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per removed room.
-    var heat: StatementHeat { .hot }
 }
 
 /// What the list reads of a summary row.
@@ -228,7 +204,8 @@ struct ListEntryRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// A room's stored user-tag rows, in name order (hot).
-enum StoredUserTagsQuery: StoreQuery {
+/// Per listed room.
+enum StoredUserTagsQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -239,14 +216,11 @@ enum StoredUserTagsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT tag_name, sort_key FROM room_user_tag WHERE room_nid = ? ORDER BY tag_name" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per listed room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes a room's user-tag rows (hot).
-enum UserTagDelete: StoreStatement {
+/// Per room whose user tags changed.
+enum UserTagDelete: SyncStatement, HotStatement {
     /// Every row of the room.
     case ofRoom
 
@@ -255,14 +229,11 @@ enum UserTagDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_user_tag WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per room whose user tags changed.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes one user-tag row (hot).
-enum UserTagInsert: StoreStatement {
+/// Per room whose user tags changed.
+enum UserTagInsert: SyncStatement, HotStatement {
     /// The insert.
     case row
 
@@ -271,10 +242,6 @@ enum UserTagInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO room_user_tag (tag_name, room_nid, sort_key) VALUES (?, ?, ?)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per room whose user tags changed.
-    var heat: StatementHeat { .hot }
 }
 
 /// One user tag of a listed room and the room's position under it (`room_user_tag`). Its name is compared by its

@@ -164,7 +164,7 @@ struct ServerSearchFixture: Sendable {
 }
 
 /// Reads an event's first arrival code.
-enum FirstArrivalQuery: StoreQuery {
+enum FirstArrivalQuery: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -177,6 +177,4 @@ enum FirstArrivalQuery: StoreQuery {
     var sql: StaticString {
         "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

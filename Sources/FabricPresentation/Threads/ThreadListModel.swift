@@ -612,7 +612,8 @@ nonisolated package struct ThreadListOutput: Sendable {
 /// Time, not commit, is the order: the server's thread list arrives newest first a page at a time, so each older page is
 /// committed later than the newer one before it and a commit order put last year's threads at the top. A live reply carries
 /// the server's present time, so its thread still moves to the top.
-nonisolated enum ThreadRootsQuery: StoreQuery {
+/// Runs at every thread-list update.
+nonisolated enum ThreadRootsQuery: StoreQuery, SyncStatement, HotStatement {
     /// One room's roots.
     case ofRoom
 
@@ -636,11 +637,6 @@ nonisolated enum ThreadRootsQuery: StoreQuery {
         LIMIT ?2 OFFSET ?3
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every thread-list update.
-    var heat: StatementHeat { .hot }
 }
 
 /// One root of the thread list's read.
@@ -674,7 +670,8 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
 
 /// Threads the account took part in or that hold an unread highlight, across its rooms. The latter includes threads
 /// that matched a keyword before the user took part. Skips invitations and roots sent by ignored users.
-nonisolated enum ParticipatedThreadRootsQuery: StoreQuery {
+/// Runs at every update of the account's threads.
+nonisolated enum ParticipatedThreadRootsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The account's roots across its rooms.
     case acrossRooms
 
@@ -701,11 +698,6 @@ nonisolated enum ParticipatedThreadRootsQuery: StoreQuery {
         LIMIT ?1 OFFSET ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every update of the account's threads.
-    var heat: StatementHeat { .hot }
 }
 
 /// One root of a thread list's read with the room it is in.
@@ -732,7 +724,8 @@ nonisolated struct ParticipatedThreadRootRow: SQLRowDecodable, Sendable {
 }
 
 /// The server time of one stored event (hot: per listed thread whose newest reply an ignored user sent).
-nonisolated enum EventTimeQuery: StoreQuery {
+/// Runs at a thread-list update.
+nonisolated enum EventTimeQuery: StoreQuery, SyncStatement, HotStatement {
     /// One event's time.
     case ofEvent
 
@@ -745,11 +738,6 @@ nonisolated enum EventTimeQuery: StoreQuery {
     var sql: StaticString {
         "SELECT origin_ts FROM event WHERE event_nid = ?1"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at a thread-list update.
-    var heat: StatementHeat { .hot }
 }
 
 /// How a thread list's fetch of the server's threads stands.

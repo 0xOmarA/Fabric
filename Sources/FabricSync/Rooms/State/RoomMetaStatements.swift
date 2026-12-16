@@ -6,7 +6,8 @@ internal import FabricStore
 // to the bootstrap job and the timeline merge and are written here only when a row is first created.
 
 /// Reads a room's metadata.
-enum RoomMetaQuery: StoreQuery {
+/// Once per room application and per fact read.
+enum RoomMetaQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -23,14 +24,11 @@ enum RoomMetaQuery: StoreQuery {
         FROM room_meta WHERE room_nid = ?
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per room application and per fact read.
-    var heat: StatementHeat { .hot }
 }
 
 /// Creates a room's metadata row with a sealed live end, no bootstrap and no live-end gaps yet.
-enum RoomMetaInsert: StoreStatement {
+/// Once per room seen for the first time.
+enum RoomMetaInsert: SyncStatement, HotStatement {
     /// The insert.
     case insert
 
@@ -49,14 +47,11 @@ enum RoomMetaInsert: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, 1, NULL, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, 0)
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per room seen for the first time.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes a room's own membership and epochs.
-enum RoomMembershipUpdate: StoreStatement {
+/// Once per membership transition.
+enum RoomMembershipUpdate: SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -67,14 +62,11 @@ enum RoomMembershipUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE room_meta SET own_membership = ?, membership_epoch = ?, room_epoch = ? WHERE room_nid = ?"
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per membership transition.
-    var heat: StatementHeat { .hot }
 }
 
 /// Seals a room's live end, so the next batch is appended after a gap (DC 6.8, 9.1).
-enum RoomSealUpdate: StoreStatement {
+/// Once per join or leave.
+enum RoomSealUpdate: SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -83,14 +75,11 @@ enum RoomSealUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET live_state = 1, live_epoch = NULL WHERE room_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per join or leave.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes a room's state coverage.
-enum StateCoverageUpdate: StoreStatement {
+/// Once per coverage change.
+enum StateCoverageUpdate: SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -101,14 +90,11 @@ enum StateCoverageUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE room_meta SET state_coverage = ?, state_stale_reason = ?, state_coverage_commit = ? WHERE room_nid = ?"
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per coverage change.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes a room's member coverage.
-enum MemberCoverageUpdate: StoreStatement {
+/// Once per coverage change.
+enum MemberCoverageUpdate: SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -119,14 +105,11 @@ enum MemberCoverageUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE room_meta SET member_coverage = ?, member_coverage_commit = ?, member_partial_reason = ? WHERE room_nid = ?"
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per coverage change.
-    var heat: StatementHeat { .hot }
 }
 
 /// Records that the sync stream touched a room (the starvation check of DC 3.2).
-enum StreamTouchUpdate: StoreStatement {
+/// Once per room of a sync segment.
+enum StreamTouchUpdate: SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -135,14 +118,11 @@ enum StreamTouchUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET last_stream_commit = ? WHERE room_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per room of a sync segment.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a room's encryption row.
-enum EncryptionRowQuery: StoreQuery {
+/// Per send and per encryption observation.
+enum EncryptionRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -159,14 +139,11 @@ enum EncryptionRowQuery: StoreQuery {
         FROM room_encryption WHERE room_nid = ?
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Per send and per encryption observation.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes a room's encryption row.
-enum EncryptionUpsert: StoreStatement {
+/// Once per encryption change.
+enum EncryptionUpsert: SyncStatement, HotStatement {
     /// Inserts or replaces the row.
     case upsert
 
@@ -187,14 +164,11 @@ enum EncryptionUpsert: StoreStatement {
           rotation_period_ms = excluded.rotation_period_ms, rotation_period_msgs = excluded.rotation_period_msgs
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per encryption change.
-    var heat: StatementHeat { .hot }
 }
 
 /// Removes a room's encryption row: the room is `unknown` again.
-enum EncryptionDelete: StoreStatement {
+/// Once per change to unknown.
+enum EncryptionDelete: SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -203,14 +177,11 @@ enum EncryptionDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_encryption WHERE room_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per change to unknown.
-    var heat: StatementHeat { .hot }
 }
 
 /// Replaces a room's invite or knock stripped state.
-enum InviteUpsert: StoreStatement {
+/// Once per invited or knocked room of a batch.
+enum InviteUpsert: SyncStatement, HotStatement {
     /// Inserts or replaces the row.
     case upsert
 
@@ -225,14 +196,11 @@ enum InviteUpsert: StoreStatement {
           inviter_nid = excluded.inviter_nid, digest = excluded.digest, received_commit = excluded.received_commit
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per invited or knocked room of a batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// Removes a room's stripped state once the invite or knock is over.
-enum InviteDelete: StoreStatement {
+/// Once per transition out of invited or knocked.
+enum InviteDelete: SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -241,15 +209,12 @@ enum InviteDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_invite WHERE room_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per transition out of invited or knocked.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the inviter of a pending invitation. A successful join retains the
 /// stripped state for the room's name until sync supplies its full state.
-enum InviterQuery: StoreQuery {
+/// Per fact read.
+enum InviterQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -267,14 +232,11 @@ enum InviterQuery: StoreQuery {
         WHERE i.room_nid = ?
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Per fact read.
-    var heat: StatementHeat { .hot }
 }
 
 /// Forgets a local dismissal when a different invite arrives (DC 9.2).
-enum StaleDismissalDelete: StoreStatement {
+/// Once per invite of a batch.
+enum StaleDismissalDelete: SyncStatement, HotStatement {
     /// A dismissal of another digest.
     case otherDigest
 
@@ -283,8 +245,4 @@ enum StaleDismissalDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM invite_dismissal WHERE room_nid = ? AND digest <> ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Once per invite of a batch.
-    var heat: StatementHeat { .hot }
 }

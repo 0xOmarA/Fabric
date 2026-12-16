@@ -316,7 +316,7 @@ private struct FocusNoEchoes: EchoSource {
 }
 
 /// Stores a streaming sync position with a token, as the sync engine's final segment does.
-private enum FocusSyncPosition: StoreStatement {
+private enum FocusSyncPosition: SyncStatement {
     /// The row.
     case streaming
 
@@ -331,8 +331,6 @@ private enum FocusSyncPosition: StoreStatement {
         ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A frame scheduler the test drives: a frame runs as soon as a client asked for one, so the test waits on the model's

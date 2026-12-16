@@ -64,7 +64,7 @@ extension EngineProbes {
 }
 
 /// The listed rooms by sort key.
-private enum ListOrderProbe: StoreQuery {
+private enum ListOrderProbe: StoreQuery, SyncStatement {
     /// Every entry.
     case all
 
@@ -77,12 +77,10 @@ private enum ListOrderProbe: StoreQuery {
     var sql: StaticString {
         "SELECT r.room_id FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sort_key"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's preview state.
-private enum PreviewStateProbe: StoreQuery {
+private enum PreviewStateProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -95,12 +93,10 @@ private enum PreviewStateProbe: StoreQuery {
     var sql: StaticString {
         "SELECT s.preview_state FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's latest event.
-private enum LatestEventProbe: StoreQuery {
+private enum LatestEventProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -116,12 +112,10 @@ private enum LatestEventProbe: StoreQuery {
         JOIN event_ref AS er ON er.event_nid = s.latest_event_nid WHERE r.room_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The key request rows.
-private enum KeyRequestProbe: StoreQuery {
+private enum KeyRequestProbe: StoreQuery, E2EEStatement {
     /// Every row's state.
     case states
 
@@ -132,12 +126,10 @@ private enum KeyRequestProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM key_request ORDER BY session_id" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The re-decryption marks.
-private enum RedecryptMarkProbe: StoreQuery {
+private enum RedecryptMarkProbe: StoreQuery, E2EEStatement {
     /// Their number.
     case count
 
@@ -148,12 +140,10 @@ private enum RedecryptMarkProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM redecrypt_mark" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A user's stored devices.
-private enum DeviceProbe: StoreQuery {
+private enum DeviceProbe: StoreQuery, E2EEStatement {
     /// By user ID.
     case ofUser
 
@@ -166,12 +156,10 @@ private enum DeviceProbe: StoreQuery {
     var sql: StaticString {
         "SELECT d.device_id FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid WHERE u.user_id = ?1 AND d.listing = 1"
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A user's valid self-signing key.
-private enum SelfSigningProbe: StoreQuery {
+private enum SelfSigningProbe: StoreQuery, E2EEStatement {
     /// By user ID.
     case validOfUser
 
@@ -187,6 +175,4 @@ private enum SelfSigningProbe: StoreQuery {
         WHERE u.user_id = ?1 AND k.usage = 2 AND k.validity = 1
         """
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

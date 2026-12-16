@@ -145,7 +145,7 @@ struct RoomReconcile {
 }
 
 /// A room's events of one type, by integer.
-enum RoomEventsByTypeQuery: StoreQuery {
+enum RoomEventsByTypeQuery: StoreQuery, SyncStatement {
     /// One page.
     case page
 
@@ -158,6 +158,4 @@ enum RoomEventsByTypeQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND event_nid > ? ORDER BY event_nid LIMIT ?"
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }

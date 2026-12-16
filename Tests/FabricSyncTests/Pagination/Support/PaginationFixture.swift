@@ -223,7 +223,7 @@ struct GapFillRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a gap's fill columns.
-enum GapFillProbe: StoreQuery {
+enum GapFillProbe: StoreQuery, SyncStatement {
     /// By ID.
     case byID
 
@@ -234,6 +234,4 @@ enum GapFillProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT fill, attempts, last_failure FROM timeline_gap WHERE gap_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

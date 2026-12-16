@@ -167,7 +167,7 @@ private enum UploadContinuation: Equatable {
     case other}
 
 /// Removes every intent: the upload the account creation queued is published by hand in these tests.
-private enum UnitIntentWipe: StoreStatement {
+private enum UnitIntentWipe: WorkStatement {
     /// Every row.
     case all
 
@@ -176,7 +176,4 @@ private enum UnitIntentWipe: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

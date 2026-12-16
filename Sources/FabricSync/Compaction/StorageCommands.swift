@@ -120,7 +120,7 @@ struct StorageSettingsHandler: CommandHandler {
 }
 
 /// Records a room's newest opening.
-enum RoomOpenedWrite: StoreStatement {
+enum RoomOpenedWrite: SyncStatement {
     /// Inserts the row or moves it forward.
     case upsert
 
@@ -134,6 +134,4 @@ enum RoomOpenedWrite: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET opened_ms = max(opened_ms, excluded.opened_ms)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

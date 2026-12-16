@@ -110,7 +110,7 @@ package enum IncomingState: Int64, PersistedCode, CaseIterable, Sendable {
 }
 
 /// Records a request.
-private enum RequestInsert: StoreStatement {
+private enum RequestInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -124,13 +124,10 @@ private enum RequestInsert: StoreStatement {
         ON CONFLICT (requester, request_id) DO UPDATE SET state = 1, answer_batch = NULL WHERE state = 6
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Cancels a request.
-private enum RequestCancel: StoreStatement {
+private enum RequestCancel: E2EEStatement {
     /// The update.
     case cancel
 
@@ -145,13 +142,10 @@ private enum RequestCancel: StoreStatement {
         ON CONFLICT (requester, request_id) DO UPDATE SET state = 4 WHERE state IN (1, 5)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts requests by state.
-private enum RequestCount: StoreQuery {
+private enum RequestCount: StoreQuery, E2EEStatement {
     /// The count.
     case byState
 
@@ -162,13 +156,10 @@ private enum RequestCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM incoming_request WHERE state = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records an answer on its way.
-private enum RequestAnswering: StoreStatement {
+private enum RequestAnswering: E2EEStatement {
     /// The update.
     case mark
 
@@ -179,13 +170,10 @@ private enum RequestAnswering: StoreStatement {
     var sql: StaticString {
         "UPDATE incoming_request SET state = 5, answer_batch = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks an answer delivered.
-private enum RequestDelivered: StoreStatement {
+private enum RequestDelivered: E2EEStatement {
     /// The update.
     case mark
 
@@ -194,13 +182,10 @@ private enum RequestDelivered: StoreStatement {
 
     /// The SQL; a request cancelled meanwhile stays cancelled.
     var sql: StaticString { "UPDATE incoming_request SET state = 2, answer_batch = NULL WHERE answer_batch = ?1 AND state = 5" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether an intent's answer was cancelled.
-private enum CancelledAnswer: StoreQuery {
+private enum CancelledAnswer: StoreQuery, E2EEStatement {
     /// The probe.
     case probe
 
@@ -211,9 +196,6 @@ private enum CancelledAnswer: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM incoming_request WHERE answer_batch = ?1 AND state = 4" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One answering request with the intent carrying its answer.
@@ -234,7 +216,7 @@ private struct AnsweringRow: Sendable, SQLRowDecodable {
 }
 
 /// The answering requests.
-private enum AnsweringRows: StoreQuery {
+private enum AnsweringRows: StoreQuery, E2EEStatement {
     /// All of them.
     case all
 
@@ -245,13 +227,10 @@ private enum AnsweringRows: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT requester, request_id, answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether an intent is live: pending, running or parked.
-private enum LiveIntentProbe: StoreQuery {
+private enum LiveIntentProbe: StoreQuery, WorkStatement {
     /// The probe.
     case probe
 
@@ -262,13 +241,10 @@ private enum LiveIntentProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE intent_id = ?1 AND state IN (1, 2, 3)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Marks one answering request undelivered.
-private enum UndeliveredMark: StoreStatement {
+private enum UndeliveredMark: E2EEStatement {
     /// The update.
     case mark
 
@@ -277,7 +253,4 @@ private enum UndeliveredMark: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE incoming_request SET state = 6, answer_batch = NULL WHERE requester = ?1 AND request_id = ?2 AND state = 5" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -98,7 +98,7 @@ struct SettingsStoreHarness {
 }
 
 /// Writes one `direct_entry` row.
-enum AdminDirectEntry: StoreStatement {
+enum AdminDirectEntry: SyncStatement {
     /// Inserts the entry as a valid one.
     case insert
 
@@ -107,6 +107,4 @@ enum AdminDirectEntry: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?1, ?2, 1)" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }

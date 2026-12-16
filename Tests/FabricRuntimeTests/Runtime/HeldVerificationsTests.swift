@@ -597,7 +597,7 @@ private struct PeerIdentity {
 }
 
 /// Counts the live intents of one kind.
-private enum LiveUploads: StoreQuery {
+private enum LiveUploads: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -608,13 +608,10 @@ private enum LiveUploads: StoreQuery {
 
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Counts the live intents of every kind.
-private enum LiveIntents: StoreQuery {
+private enum LiveIntents: StoreQuery, WorkStatement {
     /// Every row.
     case all
 
@@ -625,9 +622,6 @@ private enum LiveIntents: StoreQuery {
 
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
     var sql: StaticString { "SELECT count(*) FROM intent WHERE state IN (1, 2, 3)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// A held-verification unit and the signing server its kinds send to.
@@ -639,7 +633,7 @@ private struct HeldSigningParts {
 }
 
 /// Counts the recorded held-signature refusals.
-private enum RecordedRefusals: StoreQuery {
+private enum RecordedRefusals: StoreQuery, E2EEStatement {
     /// Every row.
     case all
 
@@ -650,9 +644,6 @@ private enum RecordedRefusals: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM held_signature_refusal" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The homeserver clock of the release's share checks, which never read the time.

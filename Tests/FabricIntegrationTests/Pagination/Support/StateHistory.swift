@@ -53,7 +53,7 @@ struct LiveStateDigest: Sendable, Equatable, CustomStringConvertible {
 }
 
 /// The rows derived from a room's current state, each as one text column.
-enum LiveStateQuery: StoreQuery, CaseIterable, CustomStringConvertible {
+enum LiveStateQuery: StoreQuery, SyncStatement, CaseIterable, CustomStringConvertible {
     /// `room_member`.
     case members
     /// `room_member_count`.
@@ -116,7 +116,4 @@ enum LiveStateQuery: StoreQuery, CaseIterable, CustomStringConvertible {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

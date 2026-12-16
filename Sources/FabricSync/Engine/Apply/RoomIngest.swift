@@ -375,7 +375,8 @@ extension Decoded where Value == ReceiptEntry {
 }
 
 /// Whether an event is placed in a room's main sequence.
-private enum MainPlacementQuery: StoreQuery {
+/// Per event of a bootstrap chunk.
+private enum MainPlacementQuery: StoreQuery, SyncStatement, HotStatement {
     /// One event.
     case ofEvent
 
@@ -391,8 +392,4 @@ private enum MainPlacementQuery: StoreQuery {
         WHERE ti.event_nid = ?1 AND ts.room_nid = ?2 AND ts.role = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per event of a bootstrap chunk.
-    var heat: StatementHeat { .hot }
 }

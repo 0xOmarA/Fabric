@@ -123,7 +123,8 @@ enum MarkedUnreadStanding: Sendable, Equatable {
 }
 
 /// Records and forgets a room's local clear of its `m.marked_unread` flag.
-enum MarkedUnreadClearStatement: StoreStatement {
+/// Per own receipt, per marked-unread command and per stored `m.marked_unread` document.
+enum MarkedUnreadClearStatement: SyncStatement, HotStatement {
     /// Records the clear.
     case record
     /// Forgets it.
@@ -139,14 +140,11 @@ enum MarkedUnreadClearStatement: StoreStatement {
         case .forget: "DELETE FROM marked_unread_clear WHERE room_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per own receipt, per marked-unread command and per stored `m.marked_unread` document.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads whether a room's `m.marked_unread` flag was cleared only locally; one row when it was.
-enum MarkedUnreadClearQuery: StoreQuery {
+/// Per marked-unread command (each room opening).
+enum MarkedUnreadClearQuery: StoreQuery, SyncStatement, HotStatement {
     /// For one room.
     case ofRoom
 
@@ -157,14 +155,11 @@ enum MarkedUnreadClearQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM marked_unread_clear WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per marked-unread command (each room opening).
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes one room account-data document.
-enum AccountDataUpsert: StoreStatement {
+/// Per flag change.
+enum AccountDataUpsert: SyncStatement, HotStatement {
     /// A room document, decoded as valid (Fabric wrote it).
     case roomDocument
 
@@ -180,8 +175,4 @@ enum AccountDataUpsert: StoreStatement {
           content = excluded.content, decode = excluded.decode, updated_commit = excluded.updated_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per flag change.
-    var heat: StatementHeat { .hot }
 }

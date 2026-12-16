@@ -353,7 +353,7 @@ extension LocalEngine {
 }
 
 /// Writes a streaming `sync_position` row.
-enum LocalPositionWrite: StoreStatement {
+enum LocalPositionWrite: SyncStatement {
     /// The row.
     case streaming
 
@@ -368,6 +368,4 @@ enum LocalPositionWrite: StoreStatement {
           filter_digest = excluded.filter_digest
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

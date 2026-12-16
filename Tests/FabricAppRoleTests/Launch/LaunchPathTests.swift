@@ -377,7 +377,7 @@ struct LaunchWork: Equatable {
 }
 
 /// The decryption results the store holds.
-enum DecryptedEventCount: StoreQuery {
+enum DecryptedEventCount: StoreQuery, E2EEStatement {
     /// Every row.
     case all
 
@@ -388,6 +388,4 @@ enum DecryptedEventCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM decrypted_event" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

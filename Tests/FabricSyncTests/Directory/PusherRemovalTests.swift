@@ -138,7 +138,7 @@ private struct PusherRemovalUnit {
 }
 
 /// Counts `sync.removePusher` intents by state.
-private enum PusherIntentCount: StoreQuery {
+private enum PusherIntentCount: StoreQuery, WorkStatement {
     /// The live ones.
     case live
     /// The succeeded ones, kept for display.
@@ -156,6 +156,4 @@ private enum PusherIntentCount: StoreQuery {
         case .succeeded: "SELECT count(*) FROM intent WHERE kind = 'sync.removePusher' AND state = 4"
         }
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

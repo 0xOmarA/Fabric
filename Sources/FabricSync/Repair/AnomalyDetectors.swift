@@ -91,7 +91,7 @@ private struct JoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-private enum JoinedHintQuery: StoreQuery {
+private enum JoinedHintQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -102,12 +102,10 @@ private enum JoinedHintQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT joined_count FROM server_hint WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts a room's joined members.
-private enum JoinedCountQuery: StoreQuery {
+private enum JoinedCountQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -118,12 +116,10 @@ private enum JoinedCountQuery: StoreQuery {
 
     /// The SQL; the `room_member_by_membership` index answers it.
     var sql: StaticString { "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads one room's member-count streak.
-private enum StreakQuery: StoreQuery {
+private enum StreakQuery: StoreQuery, WorkStatement {
     /// By job and item.
     case ofItem
 
@@ -134,6 +130,4 @@ private enum StreakQuery: StoreQuery {
 
     /// The SQL; a primary-key lookup.
     var sql: StaticString { "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

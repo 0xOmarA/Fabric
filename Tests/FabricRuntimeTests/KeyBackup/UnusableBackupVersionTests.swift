@@ -88,7 +88,7 @@ struct UnusableBackupVersionTests {
 }
 
 /// Counts the backup's held copies.
-private enum UnusableHeldCopyRows: StoreQuery {
+private enum UnusableHeldCopyRows: StoreQuery, E2EEStatement {
     /// All of them.
     case count
 
@@ -99,7 +99,4 @@ private enum UnusableHeldCopyRows: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

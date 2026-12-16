@@ -65,7 +65,8 @@ extension RoomNames {
 /// A root's repliers, each with the time of their latest reply, the latest first: the replies the count folds, valid and
 /// in the root's home (a relation row of another room can still say valid until that room is recomputed, as
 /// `ShownThreadReplyQuery` says), from senders the account has not blocked.
-nonisolated enum ThreadRepliersQuery: StoreQuery {
+/// Runs per thread root of a timeline update.
+nonisolated enum ThreadRepliersQuery: StoreQuery, SyncStatement, HotStatement {
     /// The repliers of one root.
     case ofRoot
 
@@ -91,11 +92,6 @@ nonisolated enum ThreadRepliersQuery: StoreQuery {
         LIMIT ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread root of a timeline update.
-    var heat: StatementHeat { .hot }
 }
 
 /// One replier's row.

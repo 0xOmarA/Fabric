@@ -44,7 +44,8 @@ package enum IgnoredRingReason: Int64, PersistedCode, CaseIterable, Sendable {
 }
 
 /// Writes `notify_ring_ignored`.
-enum IgnoredRingWrite: StoreStatement {
+/// Per suppressed ring.
+enum IgnoredRingWrite: NotifyStatement, HotStatement {
     /// Inserts a row unless the invite has one.
     case once
 
@@ -53,14 +54,11 @@ enum IgnoredRingWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO notify_ring_ignored (invite_nid, room_nid, reason) VALUES (?1, ?2, ?3)" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Per suppressed ring.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one invite's row.
-enum IgnoredRingQuery: StoreQuery {
+/// Per call-invite timeline row.
+enum IgnoredRingQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By invite.
     case ofInvite
 
@@ -71,8 +69,4 @@ enum IgnoredRingQuery: StoreQuery {
 
     /// The SQL; by primary key.
     var sql: StaticString { "SELECT reason FROM notify_ring_ignored WHERE invite_nid = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Per call-invite timeline row.
-    var heat: StatementHeat { .hot }
 }

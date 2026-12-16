@@ -131,7 +131,7 @@ struct HealthNoticeRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes of `health_notice`.
-enum HealthNoticeStatement: StoreStatement {
+enum HealthNoticeStatement: AgentStatement {
     /// Inserts or replaces one scope's row.
     case upsert
 
@@ -146,12 +146,10 @@ enum HealthNoticeStatement: StoreStatement {
           shown = excluded.shown
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Reads of `health_notice`.
-enum HealthNoticeQuery: StoreQuery {
+enum HealthNoticeQuery: StoreQuery, AgentStatement {
     /// Every row.
     case all
 
@@ -162,6 +160,4 @@ enum HealthNoticeQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT scope, account_key, problem, shown FROM health_notice ORDER BY identifier" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

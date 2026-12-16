@@ -179,13 +179,12 @@ enum StoredThreadSpan {
     }
 }
 
-private enum KnownThreadQuery: StoreQuery {
+private enum KnownThreadQuery: StoreQuery, SyncStatement {
     case roomState
 
     typealias Bindings = Parameters<EventNid, RoomNid>
     typealias Row = Int64
 
-    var module: SchemaModuleID { .sync }
     var sql: StaticString {
         """
         SELECT m.live_state FROM thread_summary AS s
@@ -213,7 +212,7 @@ private struct ThreadNeighbour: Sendable, SQLRowDecodable {
 }
 
 /// The thread items on either side of a gap.
-private enum ThreadNeighbourQuery: StoreQuery {
+private enum ThreadNeighbourQuery: StoreQuery, SyncStatement {
     /// The item right before the key.
     case older
     /// The item right after the key.
@@ -231,12 +230,10 @@ private enum ThreadNeighbourQuery: StoreQuery {
         case .newer: "SELECT event_nid FROM thread_item WHERE root_nid = ?1 AND order_key > ?2 ORDER BY order_key LIMIT 1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's main sequence.
-private enum MainSequenceIDQuery: StoreQuery {
+private enum MainSequenceIDQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -247,12 +244,10 @@ private enum MainSequenceIDQuery: StoreQuery {
 
     /// The SQL; the partial unique index answers it.
     var sql: StaticString { "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// An event's key in a sequence.
-private enum MainKeyOfEventQuery: StoreQuery {
+private enum MainKeyOfEventQuery: StoreQuery, SyncStatement {
     /// By event.
     case of
 
@@ -263,12 +258,10 @@ private enum MainKeyOfEventQuery: StoreQuery {
 
     /// The SQL; the unique event index answers it.
     var sql: StaticString { "SELECT order_key FROM timeline_item WHERE event_nid = ?2 AND sequence_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A gap item of a sequence between two keys.
-private enum MainGapBetweenQuery: StoreQuery {
+private enum MainGapBetweenQuery: StoreQuery, SyncStatement {
     /// Any.
     case any
 
@@ -285,12 +278,10 @@ private enum MainGapBetweenQuery: StoreQuery {
         LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The thread's replies placed in a sequence between two keys and not yet in the thread, in the sequence's order.
-private enum MainThreadRepliesQuery: StoreQuery {
+private enum MainThreadRepliesQuery: StoreQuery, SyncStatement {
     /// Between the keys.
     case between
 
@@ -308,19 +299,15 @@ private enum MainThreadRepliesQuery: StoreQuery {
         ORDER BY i.order_key DESC LIMIT ?5
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A bundle can advertise replies the room history didn't return. An unplaced local reply also prevents the room
 /// timeline from proving the thread's order. Consult the server in either case.
-private enum ThreadMissingFromMainQuery: StoreQuery {
+private enum ThreadMissingFromMainQuery: StoreQuery, SyncStatement {
     case any
 
     typealias Bindings = Parameters<EventNid, Int64>
     typealias Row = Int64
-
-    var module: SchemaModuleID { .sync }
 
     var sql: StaticString {
         """

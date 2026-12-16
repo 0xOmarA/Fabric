@@ -126,7 +126,7 @@ private struct NoSearchPlaintext: SearchPlaintextSource {
 }
 
 /// The documents of one room with text, counted from `search_coverage`.
-private enum IndexedInRoom: StoreQuery {
+private enum IndexedInRoom: StoreQuery, SearchStatement {
     /// By room ID.
     case count
 
@@ -139,8 +139,6 @@ private enum IndexedInRoom: StoreQuery {
     var sql: StaticString {
         "SELECT c.indexed FROM search_coverage AS c JOIN room_ref AS r ON r.room_nid = c.room_nid WHERE r.room_id = ?"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Each projection's statement steps, runs and time, summed over every transaction that ran it.

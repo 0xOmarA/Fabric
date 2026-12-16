@@ -64,7 +64,8 @@ enum PreviewActivityLines {
 
 /// The account's stored activity line document (hot: once per event whose candidacy is decided, and once per summarised
 /// room; primary-key lookups).
-private enum PreviewActivityLinesQuery: StoreQuery {
+/// Per candidacy decision and per summarised room.
+private enum PreviewActivityLinesQuery: StoreQuery, SyncStatement, HotStatement {
     /// Its content.
     case global
     /// A row when the running transaction stored it.
@@ -87,14 +88,11 @@ private enum PreviewActivityLinesQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per candidacy decision and per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Whether the running transaction stored a room's activity line document (hot: once per summarised room).
-private enum RoomActivityLinesWrittenQuery: StoreQuery {
+/// Per summarised room.
+private enum RoomActivityLinesWrittenQuery: StoreQuery, SyncStatement, HotStatement {
     /// Against the pending commit.
     case inPendingCommit
 
@@ -110,14 +108,10 @@ private enum RoomActivityLinesWrittenQuery: StoreQuery {
         WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Every room with a summary.
-private enum SummarisedRoomsQuery: StoreQuery {
+private enum SummarisedRoomsQuery: StoreQuery, SyncStatement {
     /// All of them.
     case all
 
@@ -128,6 +122,4 @@ private enum SummarisedRoomsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT r.room_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

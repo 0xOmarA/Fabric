@@ -65,7 +65,8 @@ package enum OutgoingReconciliation {
 }
 
 /// Whether an event row exists.
-enum StoredEventProbe: StoreQuery {
+/// Per recorded send.
+enum StoredEventProbe: StoreQuery, SyncStatement, HotStatement {
     /// By the event's integer.
     case byNid
 
@@ -76,8 +77,4 @@ enum StoredEventProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per recorded send.
-    var heat: StatementHeat { .hot }
 }

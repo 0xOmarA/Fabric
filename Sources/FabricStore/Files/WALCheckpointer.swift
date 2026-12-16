@@ -79,7 +79,7 @@ private struct CheckpointRow: SQLRowDecodable, Sendable {
 }
 
 /// The checkpoint pragma.
-private enum CheckpointQuery: StoreQuery {
+private enum CheckpointQuery: StoreQuery, CoreStatement {
     /// `TRUNCATE` mode.
     case truncate
 
@@ -90,6 +90,4 @@ private enum CheckpointQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "PRAGMA wal_checkpoint(TRUNCATE)" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }

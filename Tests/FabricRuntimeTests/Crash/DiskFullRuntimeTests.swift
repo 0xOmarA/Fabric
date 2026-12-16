@@ -367,7 +367,7 @@ private enum DiskFullRigFailure: Error {
 }
 
 /// The stored events.
-private enum DiskFullEventCount: StoreQuery {
+private enum DiskFullEventCount: StoreQuery, SyncStatement {
     /// Every row of `event`.
     case all
 
@@ -378,12 +378,10 @@ private enum DiskFullEventCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM event" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The interned integer of one event, 0 when the store never interned it.
-private enum DiskFullEventNid: StoreQuery {
+private enum DiskFullEventNid: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -394,12 +392,10 @@ private enum DiskFullEventNid: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event_ref WHERE event_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The timeline placements of one event.
-private enum DiskFullPlacements: StoreQuery {
+private enum DiskFullPlacements: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -410,7 +406,5 @@ private enum DiskFullPlacements: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 

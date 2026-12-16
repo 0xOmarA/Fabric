@@ -64,7 +64,7 @@ struct KeyRange: SQLRowDecodable, Sendable {
 }
 
 /// Reads the key range of `search_doc`.
-enum KeyRangeQuery: StoreQuery {
+enum KeyRangeQuery: StoreQuery, SearchStatement {
     /// Every document.
     case all
 
@@ -75,12 +75,10 @@ enum KeyRangeQuery: StoreQuery {
 
     /// The SQL; both ends come from the primary key.
     var sql: StaticString { "SELECT min(doc_id), max(doc_id) FROM search_doc" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Reads the first document at or above a key.
-enum DocumentAtOrAboveQuery: StoreQuery {
+enum DocumentAtOrAboveQuery: StoreQuery, SearchStatement {
     /// From a position.
     case position
 
@@ -93,12 +91,10 @@ enum DocumentAtOrAboveQuery: StoreQuery {
     var sql: StaticString {
         "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id >= ? ORDER BY doc_id LIMIT 1"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Checks that a MATCH returns one document.
-enum SampleMatchQuery: StoreQuery {
+enum SampleMatchQuery: StoreQuery, SearchStatement {
     /// By key.
     case byKey
 
@@ -109,6 +105,4 @@ enum SampleMatchQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid = ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

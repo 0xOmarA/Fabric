@@ -90,7 +90,7 @@ private struct BackupProgressRead: Sendable {
 }
 
 /// Counts every inbound session.
-private enum HeldSessionCount: StoreQuery {
+private enum HeldSessionCount: StoreQuery, E2EEStatement {
     /// The count.
     case all
 
@@ -101,7 +101,4 @@ private enum HeldSessionCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM inbound_megolm" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

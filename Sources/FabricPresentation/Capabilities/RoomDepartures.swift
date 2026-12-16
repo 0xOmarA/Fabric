@@ -115,7 +115,7 @@ nonisolated private struct StoredMemberEvent {
 }
 
 /// A member's state event in a room.
-nonisolated private enum MemberEventQuery: StoreQuery {
+nonisolated private enum MemberEventQuery: StoreQuery, SyncStatement {
     /// By room and user.
     case byUser
 
@@ -131,12 +131,10 @@ nonisolated private enum MemberEventQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.type = 'm.room.member' AND s.state_key = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The membership intents of one lane that have not ended.
-nonisolated private enum LiveMembershipQuery: StoreQuery {
+nonisolated private enum LiveMembershipQuery: StoreQuery, WorkStatement {
     /// By the lane's stored key.
     case onLane
 
@@ -147,8 +145,6 @@ nonisolated private enum LiveMembershipQuery: StoreQuery {
 
     /// The SQL; states 1, 2 and 3 are pending, awaiting observation and parked.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The name a user's member events give, read when a profile lookup cannot name them: a server may refuse a guest's
@@ -262,7 +258,7 @@ nonisolated package enum StoredMemberName: Sendable, Equatable {
 }
 
 /// A user's member event in one room, through the primary key (room_nid, user_nid).
-nonisolated private enum MemberProfileInRoomQuery: StoreQuery {
+nonisolated private enum MemberProfileInRoomQuery: StoreQuery, SyncStatement {
     /// The room's member event of the user.
     case inRoom
 
@@ -275,12 +271,10 @@ nonisolated private enum MemberProfileInRoomQuery: StoreQuery {
     var sql: StaticString {
         "SELECT display_name, avatar_mxc FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Any one of a user's member events, in the rooms' member index.
-nonisolated private enum AnyMemberEventQuery: StoreQuery {
+nonisolated private enum AnyMemberEventQuery: StoreQuery, SyncStatement {
     /// By user.
     case byUser
 
@@ -293,12 +287,10 @@ nonisolated private enum AnyMemberEventQuery: StoreQuery {
     var sql: StaticString {
         "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 LIMIT 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One of a user's member events that names or pictures them, in the rooms' member index.
-nonisolated private enum MemberProfileQuery: StoreQuery {
+nonisolated private enum MemberProfileQuery: StoreQuery, SyncStatement {
     /// By user, joined memberships first.
     case byUser
 
@@ -311,8 +303,6 @@ nonisolated private enum MemberProfileQuery: StoreQuery {
     var sql: StaticString {
         "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 AND (display_name IS NOT NULL OR avatar_mxc IS NOT NULL) ORDER BY membership LIMIT 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One member event's `display_name` and `avatar_mxc`.
@@ -330,7 +320,7 @@ nonisolated struct MemberProfileRow: SQLRowDecodable, Sendable {
 }
 
 /// A user's display names in the rooms' member index.
-nonisolated private enum MemberNameQuery: StoreQuery {
+nonisolated private enum MemberNameQuery: StoreQuery, SyncStatement {
     /// By user, joined memberships first.
     case byUser
 
@@ -343,6 +333,4 @@ nonisolated private enum MemberNameQuery: StoreQuery {
     var sql: StaticString {
         "SELECT display_name FROM room_member WHERE user_nid = ?1 AND display_name IS NOT NULL ORDER BY membership LIMIT 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -222,7 +222,8 @@ private struct RetirementRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads a room's session.
-private enum OutboundByRoomQuery: StoreQuery {
+/// Runs per encrypted send.
+private enum OutboundByRoomQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -238,16 +239,11 @@ private enum OutboundByRoomQuery: StoreQuery {
         FROM outbound_megolm WHERE room_nid = ?
         """
     }
-
-    /// Runs per encrypted send.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads whether a room's session is the given one, and its retirement, without opening it.
-private enum OutboundRetirementQuery: StoreQuery {
+/// Runs per encrypted send.
+private enum OutboundRetirementQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -258,16 +254,10 @@ private enum OutboundRetirementQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT retirement FROM outbound_megolm WHERE room_nid = ? AND session_id = ?" }
-
-    /// Runs per encrypted send.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts a session: no messages yet, active, row version 1.
-private enum OutboundInsert: StoreStatement {
+private enum OutboundInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -282,13 +272,10 @@ private enum OutboundInsert: StoreStatement {
         VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Stores an encryption's successor and counts the message.
-private enum OutboundEncryptedUpdate: StoreStatement {
+private enum OutboundEncryptedUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -299,13 +286,10 @@ private enum OutboundEncryptedUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE outbound_megolm SET state = ?1, messages = messages + 1, row_version = row_version + 1 WHERE room_nid = ?2"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks one room's session retiring.
-private enum RetiringUpdate: StoreStatement {
+private enum RetiringUpdate: E2EEStatement {
     /// The update.
     case room
 
@@ -314,13 +298,10 @@ private enum RetiringUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks every session retiring.
-private enum RetireAllUpdate: StoreStatement {
+private enum RetireAllUpdate: E2EEStatement {
     /// The update.
     case all
 
@@ -329,13 +310,10 @@ private enum RetireAllUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one room's session.
-private enum OutboundDelete: StoreStatement {
+private enum OutboundDelete: E2EEStatement {
     /// The delete.
     case delete
 
@@ -344,7 +322,4 @@ private enum OutboundDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM outbound_megolm WHERE room_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

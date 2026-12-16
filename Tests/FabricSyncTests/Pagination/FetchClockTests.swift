@@ -206,7 +206,7 @@ struct FetchClockTests {
 }
 
 /// The rowids of every thread gap, oldest first.
-private enum ThreadGapIDs: StoreQuery {
+private enum ThreadGapIDs: StoreQuery, SyncStatement {
     /// Every gap.
     case all
 
@@ -217,6 +217,4 @@ private enum ThreadGapIDs: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT gap_id FROM thread_gap ORDER BY gap_id" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -294,7 +294,7 @@ struct SeamResultsPageWindowTests {
 }
 
 /// Fills the Mentions tab's ledger past the old name-only fixture, without indexing any of the synthetic IDs.
-private enum SearchWindowMentionLedger: StoreStatement {
+private enum SearchWindowMentionLedger: NotifyStatement {
     /// A full ledger with the given room and oldest timestamp.
     case fill
 
@@ -309,7 +309,4 @@ private enum SearchWindowMentionLedger: StoreStatement {
         SELECT ?1, '$older-ledger-' || n || ':example.org', 1, 1, ?2 + n FROM entries
         """
     }
-
-    /// The notification ledger's tables.
-    var module: SchemaModuleID { .notify }
 }

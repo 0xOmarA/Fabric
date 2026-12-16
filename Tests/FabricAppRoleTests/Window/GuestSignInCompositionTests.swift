@@ -210,7 +210,7 @@ struct GuestSignInStore: Sendable {
 }
 
 /// A store's credentials and gate.
-private enum GuestColumnQuery: StoreQuery {
+private enum GuestColumnQuery: StoreQuery, AccountStatement {
     /// `credentials.access`.
     case tokenAccess
     /// `identity_binding.gate_basis`.
@@ -228,12 +228,10 @@ private enum GuestColumnQuery: StoreQuery {
         case .gateBasis: "SELECT gate_basis FROM identity_binding WHERE id = 1"
         }
     }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// A store's queued profile edits.
-private enum GuestProfileEditQuery: StoreQuery {
+private enum GuestProfileEditQuery: StoreQuery, WorkStatement {
     /// Their intent IDs, oldest first.
     case ids
 
@@ -244,6 +242,4 @@ private enum GuestProfileEditQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

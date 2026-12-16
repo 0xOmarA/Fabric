@@ -219,7 +219,7 @@ private struct SwitchState {
 }
 
 /// Every stored checklist row.
-enum BootstrapRowsProbe: StoreQuery {
+enum BootstrapRowsProbe: StoreQuery, AccountStatement {
     /// All rows.
     case all
 
@@ -230,13 +230,10 @@ enum BootstrapRowsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Marks an intent failed.
-enum FailIntent: StoreStatement {
+enum FailIntent: WorkStatement {
     /// By its ID.
     case byID
 
@@ -245,7 +242,4 @@ enum FailIntent: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { #"UPDATE intent SET state = 5, terminal_reason = '["gaveUp"]' WHERE intent_id = ?"# }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

@@ -213,7 +213,7 @@ struct CryptoIngestTests {
 }
 
 /// Removes the repair intents, as their successful recording transactions do.
-private enum UnitRepairIntentEnd: StoreStatement {
+private enum UnitRepairIntentEnd: WorkStatement {
     /// Every repair intent.
     case all
 
@@ -222,13 +222,10 @@ private enum UnitRepairIntentEnd: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent WHERE kind = 'e2ee.repairChannel'" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Ends every repair, as their intents' recording transactions do.
-private enum UnitRepairEnd: StoreStatement {
+private enum UnitRepairEnd: E2EEStatement {
     /// Every row.
     case all
 
@@ -237,7 +234,4 @@ private enum UnitRepairEnd: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE olm_repair SET intent_id = NULL" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

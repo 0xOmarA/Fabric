@@ -88,7 +88,7 @@ struct GuestRoomReading: Sendable, Equatable {
 }
 
 /// A current state event's raw bytes in the guest's store.
-private enum GuestStateQuery: StoreQuery {
+private enum GuestStateQuery: StoreQuery, SyncStatement {
     /// By room ID, type and state key.
     case event
 
@@ -104,12 +104,10 @@ private enum GuestStateQuery: StoreQuery {
         WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's own membership in the guest's store.
-private enum GuestMembershipQuery: StoreQuery {
+private enum GuestMembershipQuery: StoreQuery, SyncStatement {
     /// `room_meta.own_membership`, by room ID.
     case own
 
@@ -120,12 +118,10 @@ private enum GuestMembershipQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The membership intents waiting on a lane of the guest's store.
-private enum GuestLaneQuery: StoreQuery {
+private enum GuestLaneQuery: StoreQuery, WorkStatement {
     /// The `sync.membership` intents pending, in flight or parked, by the lane's key.
     case waitingMembership
 
@@ -136,6 +132,4 @@ private enum GuestLaneQuery: StoreQuery {
 
     /// The SQL; states 1, 2 and 3 are pending, awaiting observation and parked.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

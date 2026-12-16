@@ -71,7 +71,7 @@ struct TestMainItem: Sendable, SQLRowDecodable {
 }
 
 /// Inserts an event row without an item.
-enum TestEventInsert: StoreStatement {
+enum TestEventInsert: SyncStatement {
     /// A message event fetched by ID.
     case unplaced
 
@@ -86,12 +86,10 @@ enum TestEventInsert: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, NULL, 1700000000000, 1, 1, NULL, ?5, ?6, 6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a room's main events.
-enum TestMainEventsQuery: StoreQuery {
+enum TestMainEventsQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -107,12 +105,10 @@ enum TestMainEventsQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.role = 1 AND ti.kind = 1 ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a room's main items.
-enum TestMainItemsQuery: StoreQuery {
+enum TestMainItemsQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -128,6 +124,4 @@ enum TestMainItemsQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

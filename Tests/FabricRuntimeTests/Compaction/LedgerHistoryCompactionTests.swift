@@ -96,7 +96,7 @@ extension CompactionStore {
 }
 
 /// Counts a room's history records.
-enum HistoryProbe: StoreQuery {
+enum HistoryProbe: StoreQuery, NotifyStatement {
     /// One room.
     case ofRoom
 
@@ -109,12 +109,10 @@ enum HistoryProbe: StoreQuery {
     var sql: StaticString {
         "SELECT count(*) FROM notify_history WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads every history record's event ID.
-enum HistoryEventsProbe: StoreQuery {
+enum HistoryEventsProbe: StoreQuery, NotifyStatement {
     /// Oldest first.
     case all
 
@@ -125,6 +123,4 @@ enum HistoryEventsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_id FROM notify_history ORDER BY origin_ts, record_id" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

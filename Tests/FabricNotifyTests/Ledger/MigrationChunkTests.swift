@@ -166,7 +166,7 @@ struct TestEventBytes: Sendable, SQLRowDecodable {
 }
 
 /// Reads events after a cursor.
-enum TestEventBytesQuery: StoreQuery {
+enum TestEventBytesQuery: StoreQuery, SyncStatement {
     /// The next event.
     case after
 
@@ -177,12 +177,10 @@ enum TestEventBytesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, raw FROM event WHERE event_nid > ?1 ORDER BY event_nid LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Rewrites one event's bytes.
-enum TestEventBytesWrite: StoreStatement {
+enum TestEventBytesWrite: SyncStatement {
     /// The bytes.
     case raw
 
@@ -191,12 +189,10 @@ enum TestEventBytesWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE event SET raw = ?1, raw_size = length(?1) WHERE event_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts events.
-enum TestRewrittenQuery: StoreQuery {
+enum TestRewrittenQuery: StoreQuery, SyncStatement {
     /// Events whose bytes start with the reordered last member (`"unsigned"` or `"content"` first).
     case count
     /// Every event.
@@ -214,6 +210,4 @@ enum TestRewrittenQuery: StoreQuery {
         case .total: "SELECT count(*) FROM event"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

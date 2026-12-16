@@ -2,7 +2,7 @@ import FabricCore
 import FabricStore
 
 /// Inserts one event the way DC's timeline writers store it.
-enum EventInsert: StoreStatement {
+enum EventInsert: SyncStatement {
     /// The insert.
     case ifAbsent
     /// event, room, sender, type, timestamp, decode, bytes, size.
@@ -16,12 +16,10 @@ enum EventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes an unedited event's `event_effective` row as the relations index would.
-enum EffectiveVersionWrite: StoreStatement {
+enum EffectiveVersionWrite: SyncStatement {
     /// The upsert.
     case version
     /// event, version.
@@ -33,12 +31,10 @@ enum EffectiveVersionWrite: StoreStatement {
         ON CONFLICT (event_nid) DO UPDATE SET content_version = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes an edited event's `event_effective` row as the relations index would.
-enum EffectiveEditWrite: StoreStatement {
+enum EffectiveEditWrite: SyncStatement {
     /// The upsert.
     case edit
     /// event, edit, version.
@@ -50,12 +46,10 @@ enum EffectiveEditWrite: StoreStatement {
         ON CONFLICT (event_nid) DO UPDATE SET edit_nid = ?2, edit_count = 1, content_version = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Stores an event's redacted form.
-enum EventRedaction: StoreStatement {
+enum EventRedaction: SyncStatement {
     /// The update.
     case apply
     /// event, redacted bytes, size, redaction event.
@@ -64,12 +58,10 @@ enum EventRedaction: StoreStatement {
     var sql: StaticString {
         "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes an event's rows as eviction does.
-enum EventEviction: StoreStatement {
+enum EventEviction: SyncStatement {
     /// The event row.
     case event
     /// The effective content pointer.
@@ -83,12 +75,10 @@ enum EventEviction: StoreStatement {
         case .effective: "DELETE FROM event_effective WHERE event_nid = ?"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a room's main sequence and its first item.
-enum TimelineWrite: StoreStatement {
+enum TimelineWrite: SyncStatement {
     /// Removes the room's timeline items.
     case clearItems
     /// Removes the gap records left behind by those items.
@@ -121,12 +111,10 @@ enum TimelineWrite: StoreStatement {
             "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, x'00', 2, NULL, ?1, NULL, 1)"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts a boundary item first in a room's main sequence.
-enum BoundaryItemWrite: StoreStatement {
+enum BoundaryItemWrite: SyncStatement {
     /// The insert.
     case insert
     /// room, boundary code.
@@ -135,12 +123,10 @@ enum BoundaryItemWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, x'00', 3, NULL, NULL, ?2, 1)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a room's meta row with the account's membership.
-enum RoomMetaWrite: StoreStatement {
+enum RoomMetaWrite: SyncStatement {
     /// The upsert.
     case meta
     /// room, membership code.
@@ -155,12 +141,10 @@ enum RoomMetaWrite: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET own_membership = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one member row.
-enum RoomMemberWrite: StoreStatement {
+enum RoomMemberWrite: SyncStatement {
     /// The upsert.
     case member
     /// room, user, user ID, membership code, display name.
@@ -173,12 +157,10 @@ enum RoomMemberWrite: StoreStatement {
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET membership = ?4, display_name = ?5
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the joined-plus-invited count of a room.
-enum RoomCountWrite: StoreStatement {
+enum RoomCountWrite: SyncStatement {
     /// The upsert.
     case count
     /// The room.
@@ -191,12 +173,10 @@ enum RoomCountWrite: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET present = excluded.present
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts a state event's row (not timeline-entered).
-enum StateEventWrite: StoreStatement {
+enum StateEventWrite: SyncStatement {
     /// The insert.
     case event
     /// event, room, sender, type, state key, bytes, size.
@@ -210,12 +190,10 @@ enum StateEventWrite: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Points current state at an event, written in this commit.
-enum CurrentStateWrite: StoreStatement {
+enum CurrentStateWrite: SyncStatement {
     /// The upsert.
     case current
     /// room, type, state key, event.
@@ -229,12 +207,10 @@ enum CurrentStateWrite: StoreStatement {
           written_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the items of a room's main sequence one by one, each at an order key the caller gives (`SearchStore.setMain`).
-enum MainItemWrite: StoreStatement {
+enum MainItemWrite: SyncStatement {
     /// An event item: sequence (the room's integer), order key, event.
     case event
     /// A gap item: sequence, order key, gap ID.
@@ -256,12 +232,10 @@ enum MainItemWrite: StoreStatement {
             "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, ?2, 3, NULL, NULL, ?3, 1)"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one gap row of a room's main sequence.
-enum MainGapWrite: StoreStatement {
+enum MainGapWrite: SyncStatement {
     /// The insert (a repeated `setMain` replaces the row): gap ID, sequence (the room's integer).
     case insert
 
@@ -275,12 +249,10 @@ enum MainGapWrite: StoreStatement {
         VALUES (?1, ?2, 'token', NULL, 7, 1, 0, NULL, 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the facts of a room's summary the directory resolver reads: its kind and whether it is direct.
-enum RoomShapeWrite: StoreStatement {
+enum RoomShapeWrite: SyncStatement {
     /// The upsert.
     case shape
     /// room, `RoomKind` code, `Directness` code.
@@ -294,24 +266,20 @@ enum RoomShapeWrite: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET kind = ?2, directness = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one row of a space's closure.
-enum SpaceClosureWrite: StoreStatement {
+enum SpaceClosureWrite: SyncStatement {
     /// The insert.
     case row
     /// space, room, depth.
     typealias Bindings = Parameters<RoomNid, RoomNid, Int64>
     /// The SQL.
     var sql: StaticString { "INSERT INTO space_closure (space_nid, room_nid, depth) VALUES (?, ?, ?)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Sets how an event arrived (`event.first_arrival`: 1 live sync, 3 the sign-in snapshot, 4 a page).
-enum EventArrivalWrite: StoreStatement {
+enum EventArrivalWrite: SyncStatement {
     /// The update: event, code.
     case set
 
@@ -320,6 +288,4 @@ enum EventArrivalWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE event SET first_arrival = ?2 WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

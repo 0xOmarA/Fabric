@@ -209,7 +209,7 @@ package enum BootstrapWork: Sendable, Equatable {
 }
 
 /// Inserts a pending item unless it exists.
-private enum BootstrapSeed: StoreStatement {
+private enum BootstrapSeed: AccountStatement {
     /// `INSERT OR IGNORE` at `pending`.
     case pending
 
@@ -218,13 +218,10 @@ private enum BootstrapSeed: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO device_bootstrap (item, state, intent_id) VALUES (?, 1, NULL)" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Sets an item's state and intent.
-private enum BootstrapUpdate: StoreStatement {
+private enum BootstrapUpdate: AccountStatement {
     /// State and intent of one item.
     case state
 
@@ -233,13 +230,10 @@ private enum BootstrapUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE device_bootstrap SET state = ?, intent_id = ? WHERE item = ?" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Every item.
-private enum BootstrapQuery: StoreQuery {
+private enum BootstrapQuery: StoreQuery, AccountStatement {
     /// In item order.
     case all
 
@@ -250,7 +244,4 @@ private enum BootstrapQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

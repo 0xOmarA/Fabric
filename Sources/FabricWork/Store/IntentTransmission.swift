@@ -72,7 +72,7 @@ enum IntentTransmission {
 }
 
 /// Reads `intent_transmission`.
-enum IntentTransmissionQuery: StoreQuery {
+enum IntentTransmissionQuery: StoreQuery, WorkStatement {
     /// The state of one intent's row.
     case byID
 
@@ -83,12 +83,10 @@ enum IntentTransmissionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM intent_transmission WHERE intent_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Writes one row of `intent_transmission`.
-enum IntentTransmissionStatement: StoreStatement {
+enum IntentTransmissionStatement: WorkStatement {
     /// Inserts or replaces one intent's row.
     case upsert
 
@@ -99,12 +97,10 @@ enum IntentTransmissionStatement: StoreStatement {
     var sql: StaticString {
         "INSERT INTO intent_transmission (intent_id, state) VALUES (?, ?) ON CONFLICT (intent_id) DO UPDATE SET state = excluded.state"
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Deletes one row of `intent_transmission`.
-enum IntentTransmissionDeleteStatement: StoreStatement {
+enum IntentTransmissionDeleteStatement: WorkStatement {
     /// Deletes one intent's row.
     case byID
 
@@ -113,6 +109,4 @@ enum IntentTransmissionDeleteStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent_transmission WHERE intent_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }

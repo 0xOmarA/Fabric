@@ -80,7 +80,7 @@ struct ReactionTestRow: SQLBindable {
 }
 
 /// Writes a queued reaction's `outgoing` row (kind 3, target kind 2).
-enum ReactionTestOutgoing: StoreStatement {
+enum ReactionTestOutgoing: SyncStatement {
     /// The row.
     case insert
 
@@ -96,6 +96,4 @@ enum ReactionTestOutgoing: StoreStatement {
                 (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

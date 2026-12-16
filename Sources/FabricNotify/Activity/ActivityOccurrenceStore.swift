@@ -3,11 +3,9 @@ internal import FabricStore
 internal import FabricSync
 
 /// The inbox stores identities and placement keys. Preview text remains in the original event store.
-struct ActivityOccurrenceWrite: StoreStatement {
+struct ActivityOccurrenceWrite: NotifyStatement, HotStatement {
     typealias Bindings = Parameters<String, RoomNid, EventNid?, EventNid?, UserNid?, EventNid?, Int64, Int64, String, Int64, [UInt8]?, [UInt8]?, String?, Int>
 
-    let module: SchemaModuleID = .notify
-    let heat: StatementHeat = .hot
     var sql: StaticString {
             """
             INSERT INTO activity_occurrence
@@ -28,14 +26,12 @@ struct ActivityOccurrenceWrite: StoreStatement {
 }
 
 /// Keep source removal atomic with layout and badge invalidation. Private dispositions survive a replay.
-enum ActivityWithdraw: StoreStatement {
+enum ActivityWithdraw: NotifyStatement {
     case event
     case room
     case ignored
 
     typealias Bindings = Int64
-    var module: SchemaModuleID { .notify }
-    var heat: StatementHeat { .ordinary }
     var sql: StaticString {
         switch self {
         case .event:
@@ -49,15 +45,13 @@ enum ActivityWithdraw: StoreStatement {
 }
 
 /// The first observable occurrence of a pending invitation to this room in the membership interval.
-enum ActivityPendingInvite: StoreQuery {
+enum ActivityPendingInvite: StoreQuery, NotifyStatement {
     /// The room and invite epoch distinguish actual re-invitations from stripped/full replay.
     case ofEpoch
     /// Room, membership epoch, and invitation reason.
     typealias Bindings = Parameters<RoomNid, Int64, Int64>
     /// The invite's recorded first input commit.
     typealias Row = Int64
-    /// The Activity schema owner.
-    var module: SchemaModuleID { .notify }
     /// Looks through the existing room-prefix index without reading invitation text.
     var sql: StaticString {
         """
@@ -68,15 +62,13 @@ enum ActivityPendingInvite: StoreQuery {
 }
 
 /// Narrow evidence of a decline from an actual own authored leave event, after this invitation first appeared.
-enum ActivityOwnLeaveEvent: StoreQuery {
+enum ActivityOwnLeaveEvent: StoreQuery, NotifyStatement {
     /// By the room's latest own membership state.
     case afterInvite
     /// Room, account state key, account sender nid and first observation of the invite.
     typealias Bindings = Parameters<RoomNid, String, UserNid, Int64>
     /// The event envelope, checked by the intake's content parser.
     typealias Row = [UInt8]
-    /// The Activity schema owner.
-    var module: SchemaModuleID { .notify }
     /// Rejects an old leave event from a previous membership interval.
     var sql: StaticString {
         """
@@ -88,13 +80,11 @@ enum ActivityOwnLeaveEvent: StoreQuery {
 }
 
 /// Preserves an already visible invitation's identity once its recipient acts.
-enum ActivityInviteSettlement: StoreStatement {
+enum ActivityInviteSettlement: NotifyStatement {
     /// Settles a pending invitation in its own membership interval.
     case update
     /// Room, invite's epoch, invitation reason and accepted or declined result.
     typealias Bindings = Parameters<RoomNid, Int64, Int64, ActivityInvitationOutcome>
-    /// The Activity schema owner.
-    var module: SchemaModuleID { .notify }
     /// Leaves the original key, captured clear state, and source identity intact.
     var sql: StaticString {
         """
@@ -106,12 +96,10 @@ enum ActivityInviteSettlement: StoreStatement {
 
 /// Read only comparable own receipts. Main and thread receipts share a main-sequence placement key, and an
 /// unthreaded receipt can cover either. The receipt index starts with the already resolved room and user.
-struct ActivityReceiptRead: StoreQuery {
+struct ActivityReceiptRead: StoreQuery, NotifyStatement, HotStatement {
     typealias Bindings = Parameters<RoomNid, UserNid, Int64>
     typealias Row = [UInt8]
 
-    let module: SchemaModuleID = .notify
-    let heat: StatementHeat = .hot
     var sql: StaticString {
             """
             SELECT resolved_key FROM receipt
@@ -123,10 +111,8 @@ struct ActivityReceiptRead: StoreQuery {
     }
 }
 
-struct ActivityReceiptAdvance: StoreStatement {
+struct ActivityReceiptAdvance: NotifyStatement {
     typealias Bindings = Parameters<RoomNid, UserNid>
-    let module: SchemaModuleID = .notify
-    let heat: StatementHeat = .ordinary
     var sql: StaticString {
             """
             UPDATE activity_occurrence AS occurrence SET receipt_key = (
@@ -146,12 +132,10 @@ struct ActivityReceiptAdvance: StoreStatement {
 }
 
 /// The currently valid reaction additions, using the same resolved relation keys as the timeline.
-struct ActivityReactionRead: StoreQuery {
+struct ActivityReactionRead: StoreQuery, NotifyStatement, HotStatement {
     typealias Bindings = EventNid
     typealias Row = ActivityReaction
 
-    let module: SchemaModuleID = .notify
-    let heat: StatementHeat = .hot
     var sql: StaticString {
             """
             SELECT a.relating_nid, a.key FROM event_relation AS a
@@ -182,10 +166,8 @@ struct ActivityReaction: Sendable, SQLRowDecodable {
 }
 
 /// The first qualifying participation in a root, so an older reply stays outside after a subsequent own reply.
-struct ActivityParticipationWrite: StoreStatement {
+struct ActivityParticipationWrite: NotifyStatement, HotStatement {
     typealias Bindings = Parameters<RoomNid, EventNid, [UInt8]>
-    let module: SchemaModuleID = .notify
-    let heat: StatementHeat = .hot
     var sql: StaticString {
             """
             INSERT INTO activity_thread_participation (room_nid, root_nid, order_key) VALUES (?1, ?2, ?3)
@@ -195,11 +177,9 @@ struct ActivityParticipationWrite: StoreStatement {
     }
 }
 
-struct ActivityThreadRead: StoreQuery {
+struct ActivityThreadRead: StoreQuery, NotifyStatement, HotStatement {
     typealias Bindings = Parameters<RoomNid, EventNid>
     typealias Row = ActivityThreadState
-    let module: SchemaModuleID = .notify
-    let heat: StatementHeat = .hot
     var sql: StaticString {
             """
             SELECT f.setting, p.order_key FROM (SELECT ?1 AS room_nid, ?2 AS root_nid) AS requested
@@ -223,11 +203,9 @@ struct ActivityThreadState: Sendable, SQLRowDecodable {
     }
 }
 
-struct ActivityRoomInterestRead: StoreQuery {
+struct ActivityRoomInterestRead: StoreQuery, NotifyStatement, HotStatement {
     typealias Bindings = RoomNid
     typealias Row = ActivityRoomInterest
-    let module: SchemaModuleID = .notify
-    let heat: StatementHeat = .hot
     var sql: StaticString { "SELECT all_posts, every_thread FROM activity_room_interest WHERE room_nid = ?1" }
 }
 

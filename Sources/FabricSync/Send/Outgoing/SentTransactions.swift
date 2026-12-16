@@ -39,7 +39,8 @@ package enum SentTransactions {
 }
 
 /// Reads `event_txn` by its event.
-private enum SentTransactionQuery: StoreQuery {
+/// Runs per own event of a timeline page.
+private enum SentTransactionQuery: StoreQuery, SyncStatement, HotStatement {
     /// The transaction of an event.
     case byEvent
 
@@ -50,8 +51,4 @@ private enum SentTransactionQuery: StoreQuery {
 
     /// The SQL: `event_nid` is unique, so the lookup is one index probe.
     var sql: StaticString { "SELECT txn_id FROM event_txn WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per own event of a timeline page.
-    var heat: StatementHeat { .hot }
 }

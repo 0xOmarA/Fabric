@@ -215,7 +215,7 @@ private struct BenchIdentity {
 
 /// Sets `identity_binding.device_since`, whose writer is DC's sync engine (the first committed batch), which a
 /// benchmark of the decryption service does not run.
-private enum BenchDeviceSince: StoreStatement {
+private enum BenchDeviceSince: AccountStatement {
     /// The update.
     case set
 
@@ -224,7 +224,4 @@ private enum BenchDeviceSince: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

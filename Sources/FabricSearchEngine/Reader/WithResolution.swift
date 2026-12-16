@@ -68,7 +68,8 @@ package struct StoredWithResolution: SearchWithResolving {
 }
 
 /// Reads the rooms `m.direct` lists for a user.
-enum DirectRoomsQuery: StoreQuery {
+/// Once per person of a query's `with:`.
+enum DirectRoomsQuery: StoreQuery, SyncStatement, HotStatement {
     /// By user.
     case ofUser
 
@@ -79,8 +80,4 @@ enum DirectRoomsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_key FROM direct_entry WHERE user_key = ? AND validity = ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per person of a query's `with:`.
-    var heat: StatementHeat { .hot }
 }

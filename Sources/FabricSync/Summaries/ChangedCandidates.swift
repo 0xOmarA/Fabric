@@ -113,7 +113,8 @@ struct QualifiedCandidate {
 }
 
 /// Where a changed event is placed, with the commit that placed it and its timestamp (hot: per changed event).
-enum ChangedPlacementQuery: StoreQuery {
+/// Per changed event.
+enum ChangedPlacementQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -130,10 +131,6 @@ enum ChangedPlacementQuery: StoreQuery {
         WHERE ti.event_nid = ?
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// A placed event's row.

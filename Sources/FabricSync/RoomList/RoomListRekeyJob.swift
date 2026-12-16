@@ -57,7 +57,7 @@ package struct RoomListRekeyJob: DeferredJob {
 }
 
 /// The next rooms to rewrite, in room order.
-enum RekeyRoomsQuery: StoreQuery {
+enum RekeyRoomsQuery: StoreQuery, SyncStatement {
     /// The first rooms.
     case next
 
@@ -68,12 +68,10 @@ enum RekeyRoomsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM room_list_rekey ORDER BY room_nid LIMIT ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a room is still named.
-enum RekeyRoomQuery: StoreQuery {
+enum RekeyRoomQuery: StoreQuery, SyncStatement {
     /// One room.
     case named
 
@@ -84,12 +82,10 @@ enum RekeyRoomQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM room_list_rekey WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Removes a rewritten room's name.
-enum RekeyRoomDelete: StoreStatement {
+enum RekeyRoomDelete: SyncStatement {
     /// One room.
     case named
 
@@ -98,6 +94,4 @@ enum RekeyRoomDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_list_rekey WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

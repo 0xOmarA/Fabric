@@ -86,7 +86,7 @@ package struct NotificationPreferences: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the preferences.
-enum PrefsQuery: StoreQuery {
+enum PrefsQuery: StoreQuery, NotifyStatement {
     /// The one row.
     case current
 
@@ -97,6 +97,4 @@ enum PrefsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT device_delivery, privacy, receipt_visibility FROM notify_prefs WHERE id = 1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

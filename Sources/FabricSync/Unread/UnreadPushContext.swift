@@ -179,7 +179,8 @@ extension Knowledge {
 }
 
 /// Reads the user's member row name.
-enum OwnMemberNameQuery: StoreQuery {
+/// Runs per counted room.
+enum OwnMemberNameQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and user.
     case ofMember
 
@@ -190,14 +191,11 @@ enum OwnMemberNameQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per counted room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Counts the joined members of a room.
-enum JoinedMemberCountQuery: StoreQuery {
+/// Runs per counted room with a complete member list.
+enum JoinedMemberCountQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -208,14 +206,11 @@ enum JoinedMemberCountQuery: StoreQuery {
 
     /// The SQL; served by the covering index `room_member_by_membership`.
     var sql: StaticString { "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per counted room with a complete member list.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a room's server hints.
-enum UnreadServerHintQuery: StoreQuery {
+/// Runs per counted room.
+enum UnreadServerHintQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -226,10 +221,6 @@ enum UnreadServerHintQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per counted room.
-    var heat: StatementHeat { .hot }
 }
 
 /// A member row's name.

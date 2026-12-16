@@ -364,7 +364,7 @@ extension InternLookup {
 /// the row. Reconciliation moves a send from the first to the second in one transaction, and may happen before the
 /// server's answer is recorded, so only the union is a fact that, once read, stays true; reading `outgoing` alone can
 /// miss a send for good.
-enum DeliveredTransactionQuery: StoreQuery {
+enum DeliveredTransactionQuery: StoreQuery, SyncStatement {
     /// The event of one transaction.
     case event
 
@@ -380,12 +380,10 @@ enum DeliveredTransactionQuery: StoreQuery {
         UNION SELECT event_nid FROM outgoing WHERE txn_id = ?1 AND event_nid IS NOT NULL
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The events this device's sends in one room became, as `DeliveredTransactionQuery` reads them for one transaction.
-enum DeliveredInRoomQuery: StoreQuery {
+enum DeliveredInRoomQuery: StoreQuery, SyncStatement {
     /// Every delivered send of the room.
     case events
 
@@ -401,6 +399,4 @@ enum DeliveredInRoomQuery: StoreQuery {
         UNION SELECT event_nid FROM outgoing WHERE room_nid = ?1 AND event_nid IS NOT NULL
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

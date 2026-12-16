@@ -37,7 +37,8 @@ package enum ThreadParticipants {
 }
 
 /// The senders of a thread's root and replies (ordinary: once per card read).
-enum ThreadParticipantQuery: StoreQuery {
+/// Once per card read.
+enum ThreadParticipantQuery: StoreQuery, SyncStatement {
     /// The root's sender.
     case rootSender
     /// The senders of the valid thread replies to the root, oldest first (`event_relation_target`).
@@ -57,9 +58,4 @@ enum ThreadParticipantQuery: StoreQuery {
             "SELECT sender_nid FROM event_relation WHERE target_nid = ? AND rel_type = 3 AND validity = 1 ORDER BY order_ts, relating_nid"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per card read.
-    var heat: StatementHeat { .ordinary }
 }

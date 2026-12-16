@@ -107,7 +107,7 @@ private struct OverBudgetColumns {
 }
 
 /// Reads the record.
-enum CompactionStateQuery: StoreQuery {
+enum CompactionStateQuery: StoreQuery, SyncStatement {
     /// The one row.
     case row
 
@@ -123,12 +123,10 @@ enum CompactionStateQuery: StoreQuery {
         FROM compaction_state WHERE id = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the record.
-enum CompactionStateWrite: StoreStatement {
+enum CompactionStateWrite: SyncStatement {
     /// Inserts or replaces the row.
     case upsert
 
@@ -146,6 +144,4 @@ enum CompactionStateWrite: StoreStatement {
           checkpoint = excluded.checkpoint, budget_bytes = excluded.budget_bytes, encrypted_history = excluded.encrypted_history
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

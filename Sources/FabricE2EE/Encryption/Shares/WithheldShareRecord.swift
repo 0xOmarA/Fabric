@@ -226,7 +226,7 @@ extension DeviceListState {
 }
 
 /// Reads one session's records.
-private enum WithheldShareQuery: StoreQuery {
+private enum WithheldShareQuery: StoreQuery, E2EEStatement {
     /// By session.
     case ofSession
 
@@ -242,13 +242,10 @@ private enum WithheldShareQuery: StoreQuery {
         WHERE session_id = ? ORDER BY user_nid, device_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records one withheld device.
-private enum WithheldShareWrite: StoreStatement {
+private enum WithheldShareWrite: E2EEStatement {
     /// Insert, or replace the code, index and reason.
     case upsert
 
@@ -263,13 +260,10 @@ private enum WithheldShareWrite: StoreStatement {
         SET withheld_code = excluded.withheld_code, from_index = excluded.from_index, reason = excluded.reason
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes one row unless the device already has one, which keeps the first message it missed.
-private enum WithheldShareFirst: StoreStatement {
+private enum WithheldShareFirst: E2EEStatement {
     /// The insert.
     case insert
 
@@ -283,13 +277,10 @@ private enum WithheldShareFirst: StoreStatement {
         ON CONFLICT (session_id, user_nid, device_id) DO NOTHING
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one record.
-private enum WithheldShareDelete: StoreStatement {
+private enum WithheldShareDelete: E2EEStatement {
     /// One device of one session ('' for a deferred user's row).
     case one
 
@@ -298,13 +289,10 @@ private enum WithheldShareDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM withheld_share WHERE session_id = ? AND user_nid = ? AND device_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes a record whose device got the key from at or before the first index it was owed.
-private enum WithheldShareDeleteCovered: StoreStatement {
+private enum WithheldShareDeleteCovered: E2EEStatement {
     /// One device of one session.
     case covered
 
@@ -313,13 +301,10 @@ private enum WithheldShareDeleteCovered: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM withheld_share WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index >= ?4" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks from which index a recorded device got the key, when that is after the first index it was owed.
-private enum WithheldShareReadable: StoreStatement {
+private enum WithheldShareReadable: E2EEStatement {
     /// One device of one session.
     case from
 
@@ -330,7 +315,4 @@ private enum WithheldShareReadable: StoreStatement {
     var sql: StaticString {
         "UPDATE withheld_share SET readable_from = ?4 WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index < ?4"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

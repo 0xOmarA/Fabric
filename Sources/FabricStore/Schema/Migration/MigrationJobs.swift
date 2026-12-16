@@ -129,7 +129,7 @@ enum CrashSite {
 }
 
 /// Reads one `migration_job` row.
-private enum MigrationJobLookupQuery: StoreQuery {
+private enum MigrationJobLookupQuery: StoreQuery, DataCoreStatement {
     /// The row of one job.
     case one
 
@@ -140,12 +140,10 @@ private enum MigrationJobLookupQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT job_id, cursor, processed, total FROM migration_job WHERE job_id = ?" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }
 
 /// Reads every `migration_job` row.
-private enum MigrationJobListQuery: StoreQuery {
+private enum MigrationJobListQuery: StoreQuery, DataCoreStatement {
     /// Every running job.
     case all
 
@@ -156,12 +154,10 @@ private enum MigrationJobListQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT job_id, cursor, processed, total FROM migration_job ORDER BY job_id" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }
 
 /// Inserts a new job with an empty cursor; a job that already has a row keeps it.
-private enum MigrationJobStartStatement: StoreStatement {
+private enum MigrationJobStartStatement: DataCoreStatement {
     /// The insert.
     case start
 
@@ -172,12 +168,10 @@ private enum MigrationJobStartStatement: StoreStatement {
     var sql: StaticString {
         "INSERT INTO migration_job (job_id, cursor, processed, total) VALUES (?, x'', 0, ?) ON CONFLICT DO NOTHING"
     }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }
 
 /// Moves a job's cursor and adds the chunk's items.
-private enum MigrationJobAdvanceStatement: StoreStatement {
+private enum MigrationJobAdvanceStatement: DataCoreStatement {
     /// The update.
     case advance
 
@@ -186,12 +180,10 @@ private enum MigrationJobAdvanceStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE migration_job SET cursor = ?2, processed = processed + ?3 WHERE job_id = ?1" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }
 
 /// Deletes a finished job's row.
-private enum MigrationJobFinishStatement: StoreStatement {
+private enum MigrationJobFinishStatement: DataCoreStatement {
     /// The delete.
     case finish
 
@@ -200,8 +192,6 @@ private enum MigrationJobFinishStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM migration_job WHERE job_id = ?" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }
 
 extension MigrationJobProgress: SQLRowDecodable {

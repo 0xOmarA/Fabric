@@ -5,9 +5,8 @@ internal import FabricSync
 ///
 /// DC's `RoomListPages` reads each page in a reader hop of its own; a view-model update must read its rows and the
 /// summaries beside them in one hop (PERF-07), so presentation runs the same statement shape inside its own
-/// snapshot. Rows decode through DC's `RoomListRow`, so the columns, codes and corruption rules are DC's. Every
-/// statement is prepared against a migrated store and plan-checked by `StatementPlanTests` (lint L11).
-nonisolated enum RoomListPageQuery: StoreQuery {
+/// snapshot. Rows decode through DC's `RoomListRow`, so the columns, codes and corruption rules are DC's.
+nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every room, in list order.
     case all
     /// Rooms with unread messages, notifications, highlights or the marked-unread flag.
@@ -97,15 +96,10 @@ nonisolated enum RoomListPageQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// The list waits for it at every frame that applies.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newly joined room to keep visible while it is selected, even beyond the current alphabetical page.
-nonisolated enum JoinedRoomRowQuery: StoreQuery {
+nonisolated enum JoinedRoomRowQuery: StoreQuery, SyncStatement {
     /// The joined room.
     case row
 
@@ -128,13 +122,10 @@ nonisolated enum JoinedRoomRowQuery: StoreQuery {
           AND (?2 IS NULL OR EXISTS (SELECT 1 FROM space_closure AS c WHERE c.space_nid = ?2 AND c.room_nid = r.room_nid))
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The DMs page in preview date order, over all eligible rooms before applying the page limit.
-nonisolated enum DirectMessagePageQuery: StoreQuery {
+nonisolated enum DirectMessagePageQuery: StoreQuery, SyncStatement {
     /// Direct chats and the server notices room, optionally restricted to unread rooms.
     case page
 
@@ -172,9 +163,6 @@ nonisolated enum DirectMessagePageQuery: StoreQuery {
         LIMIT ?1 OFFSET ?4
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A DMs page row paired with the timestamps the query ordered it by.
@@ -195,7 +183,8 @@ nonisolated struct DatedDirectMessageRow: SQLRowDecodable {
 }
 
 /// The room list restricted by a key: one section, or the rooms of a space and its subspaces (`space_closure`).
-nonisolated enum KeyedRoomListQuery: StoreQuery {
+/// The list waits for it at every frame that applies.
+nonisolated enum KeyedRoomListQuery: StoreQuery, SyncStatement, HotStatement {
     /// Rooms of one section (the `ListSection` code).
     case section
     /// Rooms inside a space (the space's room integer).
@@ -253,9 +242,4 @@ nonisolated enum KeyedRoomListQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// The list waits for it at every frame that applies.
-    var heat: StatementHeat { .hot }
 }

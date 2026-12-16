@@ -39,7 +39,9 @@ enum HistoryStore {
 }
 
 /// Writes `notify_history`.
-enum HistoryWrite: StoreStatement {
+/// Reads DC's `event` and `event_ref`.
+/// Per decided event.
+enum HistoryWrite: NotifyStatement, HotStatement {
     /// Inserts a record, or replaces the kind of the event's record.
     case upsert
     /// Inserts a record, leaving a record of the event alone.
@@ -68,14 +70,10 @@ enum HistoryWrite: StoreStatement {
             """
         }
     }
-    /// `notify`, reading DC's `event` and `event_ref`.
-    var module: SchemaModuleID { .notify }
-    /// Per decided event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads whether `notify_history` holds more records of a kind than the prune keeps.
-enum HistoryExcessQuery: StoreQuery {
+enum HistoryExcessQuery: StoreQuery, NotifyStatement {
     /// The newest record beyond the kept count, when there is one.
     case beyond
 
@@ -88,12 +86,10 @@ enum HistoryExcessQuery: StoreQuery {
     var sql: StaticString {
         "SELECT record_id FROM notify_history WHERE kind = ?1 ORDER BY origin_ts DESC, record_id DESC LIMIT 1 OFFSET ?2"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the oldest records of a kind beyond the kept count.
-enum HistoryPruneQuery: StoreQuery {
+enum HistoryPruneQuery: StoreQuery, NotifyStatement {
     /// At most a chunk of them, oldest first.
     case oldest
 
@@ -109,12 +105,10 @@ enum HistoryPruneQuery: StoreQuery {
         LIMIT min(?3, max(0, (SELECT count(*) FROM notify_history WHERE kind = ?1) - ?2))
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes one history record.
-enum HistoryDelete: StoreStatement {
+enum HistoryDelete: NotifyStatement {
     /// By record.
     case row
 
@@ -123,12 +117,10 @@ enum HistoryDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_history WHERE record_id = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads whether `notify_ring_ignored` holds more rows than the prune keeps.
-enum IgnoredRingExcessQuery: StoreQuery {
+enum IgnoredRingExcessQuery: StoreQuery, NotifyStatement {
     /// The newest row beyond the kept count, when there is one.
     case beyond
 
@@ -139,12 +131,10 @@ enum IgnoredRingExcessQuery: StoreQuery {
 
     /// The SQL; walks the primary key from the newest invite.
     var sql: StaticString { "SELECT invite_nid FROM notify_ring_ignored ORDER BY invite_nid DESC LIMIT 1 OFFSET ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the oldest suppressed-ring rows beyond the kept count.
-enum IgnoredRingPruneQuery: StoreQuery {
+enum IgnoredRingPruneQuery: StoreQuery, NotifyStatement {
     /// At most a chunk of them, oldest invite first.
     case oldest
 
@@ -160,12 +150,10 @@ enum IgnoredRingPruneQuery: StoreQuery {
         LIMIT min(?2, max(0, (SELECT count(*) FROM notify_ring_ignored) - ?1))
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes one suppressed-ring row.
-enum IgnoredRingDelete: StoreStatement {
+enum IgnoredRingDelete: NotifyStatement {
     /// By invite.
     case row
 
@@ -174,6 +162,4 @@ enum IgnoredRingDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_ring_ignored WHERE invite_nid = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

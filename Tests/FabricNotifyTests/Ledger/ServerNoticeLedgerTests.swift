@@ -161,7 +161,7 @@ struct ServerNoticeLedgerTests {
 }
 
 /// Writes a room's `m.tag` document as DC's room account-data writer does (`updated_commit` is the pending commit).
-enum TestTagWrite: StoreStatement {
+enum TestTagWrite: SyncStatement {
     /// The room's document.
     case room
 
@@ -175,6 +175,4 @@ enum TestTagWrite: StoreStatement {
         VALUES (2, ?1, 'm.tag', ?2, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

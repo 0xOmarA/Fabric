@@ -854,13 +854,11 @@ struct HistoryFetchIntegrationTests {
     }
 }
 
-private enum HistoryThreadReplies: StoreQuery {
+private enum HistoryThreadReplies: StoreQuery, SyncStatement {
     case ofRoot
 
     typealias Bindings = String
     typealias Row = String
-
-    var module: SchemaModuleID { .sync }
 
     var sql: StaticString {
         """
@@ -957,7 +955,7 @@ private enum HistoryFetchTestFailure: Error {
 }
 
 /// Marks every gap of a room's main sequence as left by eviction (`timeline_gap.cause` 6).
-private enum EvictionGapWrite: StoreStatement {
+private enum EvictionGapWrite: SyncStatement {
     /// The update.
     case mark
 
@@ -968,13 +966,11 @@ private enum EvictionGapWrite: StoreStatement {
     var sql: StaticString {
         "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Marks a room's member list partial, not loaded yet (`member_coverage` 1, `UnknownReason.notYetLoaded`), as a lazily
 /// loaded large room's is after its first sync.
-private enum PartialMembersWrite: StoreStatement {
+private enum PartialMembersWrite: SyncStatement {
     /// The update.
     case mark
 
@@ -983,12 +979,10 @@ private enum PartialMembersWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes `room_opened`.
-private enum RoomOpenedWrite: StoreStatement {
+private enum RoomOpenedWrite: SyncStatement {
     /// Insert or replace.
     case upsert
 
@@ -997,6 +991,4 @@ private enum RoomOpenedWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

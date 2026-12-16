@@ -476,7 +476,7 @@ private struct StoredBatchEventRow: SQLRowDecodable {
 }
 
 /// A stored event's columns by its integer.
-private enum StoredBatchEventQuery: StoreQuery {
+private enum StoredBatchEventQuery: StoreQuery, SyncStatement {
     /// By integer.
     case byNid
 
@@ -489,6 +489,4 @@ private enum StoredBatchEventQuery: StoreQuery {
     var sql: StaticString {
         "SELECT u.user_id, e.type, e.state_key, e.origin_ts, e.decode, e.raw FROM event AS e JOIN user_ref AS u ON u.user_nid = e.sender_nid WHERE e.event_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

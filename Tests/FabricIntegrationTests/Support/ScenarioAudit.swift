@@ -236,7 +236,7 @@ private final class AuditedStores: Sendable {
 }
 
 /// Every room the store has interned: each one any projection may hold rows for.
-private enum InternedRooms: StoreQuery {
+private enum InternedRooms: StoreQuery, CoreStatement {
     /// All of them, in interning order.
     case all
 
@@ -247,13 +247,11 @@ private enum InternedRooms: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_id FROM room_ref ORDER BY room_nid" }
-    /// `core`.
-    var module: SchemaModuleID { .core }
 }
 
 /// The rooms whose `recount` job mark (`UnreadRecountJob`) is still queued: a push-rule change flagged their counts
 /// `rulesChanged` and the job's next chunk replaces them with their rebuild.
-enum QueuedRecounts: StoreQuery {
+enum QueuedRecounts: StoreQuery, WorkStatement {
     /// Every queued mark.
     case all
 
@@ -264,8 +262,6 @@ enum QueuedRecounts: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT item FROM job_mark WHERE job = 'recount'" }  // UnreadRecountJob.name
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 
     /// The scopes of the rooms with a queued recount in `snapshot`.
     static func rooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<DirtyScope> {

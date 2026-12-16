@@ -87,7 +87,7 @@ package enum IdentityServerSelection: Sendable, Equatable {
 }
 
 /// Whether the stream has a token: the skeleton sync, which delivers every global account-data event, has finished.
-private enum StreamingPosition: StoreQuery {
+private enum StreamingPosition: StoreQuery, SyncStatement {
     /// The count of streaming rows: 0 or 1.
     case count
 
@@ -98,12 +98,10 @@ private enum StreamingPosition: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM sync_position WHERE id = 1 AND token IS NOT NULL" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The stored content of `m.identity_server`.
-private enum IdentityServerDocument: StoreQuery {
+private enum IdentityServerDocument: StoreQuery, SyncStatement {
     /// The content bytes.
     case content
 
@@ -114,8 +112,6 @@ private enum IdentityServerDocument: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.identity_server'" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The policy URLs the user accepted at identity servers (`m.accepted_terms.accepted`), with the account's own pending
@@ -145,7 +141,7 @@ package enum AcceptedTermsDocument {
 }
 
 /// The stored content of `m.accepted_terms`.
-private enum AcceptedTermsContentQuery: StoreQuery {
+private enum AcceptedTermsContentQuery: StoreQuery, SyncStatement {
     /// The content bytes.
     case content
 
@@ -156,6 +152,4 @@ private enum AcceptedTermsContentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.accepted_terms'" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

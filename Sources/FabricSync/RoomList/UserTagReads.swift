@@ -51,7 +51,7 @@ package enum UserTagReads {
 }
 
 /// A tag's position inside one space, restricted before the limit is applied.
-enum UserTagSpaceRoomsQuery: StoreQuery {
+enum UserTagSpaceRoomsQuery: StoreQuery, SyncStatement, HotStatement {
     case first
 
     typealias Bindings = Parameters<String, RoomNid, Int64>
@@ -73,12 +73,11 @@ enum UserTagSpaceRoomsQuery: StoreQuery {
         LIMIT ?3
         """
     }
-    var module: SchemaModuleID { .sync }
-    var heat: StatementHeat { .hot }
 }
 
 /// The distinct user-tag names (hot: the Filter menu reads them at frames that concern it).
-enum UserTagNamesQuery: StoreQuery {
+/// Per frame of the Filter menu.
+enum UserTagNamesQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every name.
     case all
 
@@ -89,14 +88,11 @@ enum UserTagNamesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per frame of the Filter menu.
-    var heat: StatementHeat { .hot }
 }
 
 /// The first rows under one tag (hot).
-enum UserTagRoomsQuery: StoreQuery {
+/// The list waits for it at every frame of the Tags filter.
+enum UserTagRoomsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The page.
     case first
 
@@ -121,14 +117,11 @@ enum UserTagRoomsQuery: StoreQuery {
         LIMIT ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// The list waits for it at every frame of the Tags filter.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rows under one tag after a position (hot).
-enum UserTagRoomsAfterQuery: StoreQuery {
+/// Scrolling the Tags filter waits for it.
+enum UserTagRoomsAfterQuery: StoreQuery, SyncStatement, HotStatement {
     /// The page.
     case page
 
@@ -153,8 +146,4 @@ enum UserTagRoomsAfterQuery: StoreQuery {
         LIMIT ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Scrolling the Tags filter waits for it.
-    var heat: StatementHeat { .hot }
 }

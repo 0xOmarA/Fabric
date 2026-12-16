@@ -3,7 +3,7 @@ internal import FabricStore
 
 /// The next conversation holding events after a room number, by `event_room_type`: one seek per conversation, so
 /// listing every conversation the store holds costs the number of conversations, not of events.
-enum MoveNextConversationQuery: StoreQuery {
+enum MoveNextConversationQuery: StoreQuery, SyncStatement {
     /// After a room number.
     case after
 
@@ -14,15 +14,14 @@ enum MoveNextConversationQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM event WHERE room_nid > ? ORDER BY room_nid LIMIT 1" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One type's part of a batch of a conversation's walk: its events of that type below a position, newest first (by
 /// the store's event number). It reads `event_room_type` in its own order (room, type, event number) from the
 /// position down and stops at the limit, so a batch costs the same in a conversation of ten events and of a million;
 /// one statement over every type (`type IN (...)`) would read the whole conversation to sort it.
-enum MoveWalkQuery: StoreQuery {
+/// Once per type per batch of the move.
+enum MoveWalkQuery: StoreQuery, SyncStatement, HotStatement {
     /// Below a position.
     case below
 
@@ -39,10 +38,6 @@ enum MoveWalkQuery: StoreQuery {
         ORDER BY event_nid DESC LIMIT ?4
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per type per batch of the move.
-    var heat: StatementHeat { .hot }
 
     /// The searchable types, as `SearchRebuild` lists a room's indexable events.
     static let types = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start", "m.room.encrypted"]
@@ -50,7 +45,7 @@ enum MoveWalkQuery: StoreQuery {
 
 /// The newest event the store holds; one past it bounds the move's walk to what its first snapshot (S0) held. One seek
 /// of the table's key.
-enum MoveNewestEventQuery: StoreQuery {
+enum MoveNewestEventQuery: StoreQuery, SyncStatement {
     /// The newest.
     case newest
 
@@ -61,13 +56,11 @@ enum MoveNewestEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT max(event_nid) FROM event" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One type's walk events of a conversation below a position, with `MoveWalkQuery`'s conditions, so the move's
 /// `to_move` and its batches count one unit: one range of `event_room_type`, then each row's flags.
-enum MoveCountQuery: StoreQuery {
+enum MoveCountQuery: StoreQuery, SyncStatement {
     /// Below a position.
     case below
 
@@ -83,12 +76,10 @@ enum MoveCountQuery: StoreQuery {
         WHERE room_nid = ?1 AND type = ?2 AND event_nid < ?3 AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// When the person last opened each conversation (`room_opened`, DC 16), the walk's first order after the open one.
-enum MoveOpenedQuery: StoreQuery {
+enum MoveOpenedQuery: StoreQuery, SyncStatement {
     /// Every opened conversation.
     case all
 
@@ -99,12 +90,10 @@ enum MoveOpenedQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, opened_ms FROM room_opened" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// When each conversation last moved (`room_summary.bump_ts`), the walk's order after the opened ones.
-enum MoveActivityQuery: StoreQuery {
+enum MoveActivityQuery: StoreQuery, SyncStatement {
     /// Every summarised conversation.
     case all
 
@@ -115,8 +104,6 @@ enum MoveActivityQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, bump_ts FROM room_summary" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One event of a walk.

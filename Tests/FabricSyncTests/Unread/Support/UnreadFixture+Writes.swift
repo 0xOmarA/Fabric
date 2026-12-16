@@ -59,7 +59,7 @@ extension UnreadFixture {
 }
 
 /// Writes a global account-data document the way the sync pipeline stores it.
-enum TestGlobalAccountData: StoreStatement {
+enum TestGlobalAccountData: SyncStatement {
     /// Insert or replace.
     case upsert
 
@@ -73,12 +73,10 @@ enum TestGlobalAccountData: StoreStatement {
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// Writes a room account-data document the way the sync pipeline stores it.
-enum TestRoomAccountData: StoreStatement {
+enum TestRoomAccountData: SyncStatement {
     /// Insert or replace.
     case upsert
 
@@ -93,6 +91,4 @@ enum TestRoomAccountData: StoreStatement {
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content, updated_commit = excluded.updated_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }

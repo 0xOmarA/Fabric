@@ -146,7 +146,8 @@ extension RelationTargetKey {
 }
 
 /// Writes or replaces an `event_relation` row (hot).
-private enum RelationRowWrite: StoreStatement {
+/// Runs per changed relation.
+private enum RelationRowWrite: SyncStatement, HotStatement {
     /// The upsert.
     case upsert
 
@@ -169,15 +170,11 @@ private enum RelationRowWrite: StoreStatement {
           order_ts = excluded.order_ts
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed relation.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes or replaces an `event_thread` row (hot).
-private enum AssignmentWrite: StoreStatement {
+/// Runs per stored event.
+private enum AssignmentWrite: SyncStatement, HotStatement {
     /// The upsert.
     case upsert
 
@@ -192,15 +189,11 @@ private enum AssignmentWrite: StoreStatement {
           thread = excluded.thread, root_nid = excluded.root_nid, waits_on = excluded.waits_on
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per stored event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes or replaces an `event_effective` row (hot).
-private enum EffectiveWrite: StoreStatement {
+/// Runs per stored event.
+private enum EffectiveWrite: SyncStatement, HotStatement {
     /// The upsert.
     case upsert
 
@@ -217,15 +210,11 @@ private enum EffectiveWrite: StoreStatement {
           edit_count = excluded.edit_count, content_version = excluded.content_version
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per stored event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Inserts a `reaction_aggregate` row (hot).
-private enum AggregateWrite: StoreStatement {
+/// Runs per touched target.
+private enum AggregateWrite: SyncStatement, HotStatement {
     /// The insert.
     case insert
 
@@ -239,15 +228,11 @@ private enum AggregateWrite: StoreStatement {
         VALUES (?, ?, ?, ?, ?, ?, ?)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched target.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes or replaces a `thread_summary` row (hot).
-private enum SummaryWrite: StoreStatement {
+/// Runs per touched root.
+private enum SummaryWrite: SyncStatement, HotStatement {
     /// The upsert.
     case upsert
 
@@ -266,15 +251,11 @@ private enum SummaryWrite: StoreStatement {
           activity_commit = excluded.activity_commit
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched root.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes one output row by its key (hot).
-private enum RelationDeleteWrite: StoreStatement {
+/// Runs per changed key.
+private enum RelationDeleteWrite: SyncStatement, HotStatement {
     /// The relation row of a relating event.
     case relation
     /// The thread assignment of an event.
@@ -299,15 +280,10 @@ private enum RelationDeleteWrite: StoreStatement {
         case .summary: "DELETE FROM thread_summary WHERE root_nid = ?"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed key.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes every output row of one room (ordinary: `rebuild` only, never on the batch path).
-private enum RoomClearWrite: StoreStatement, CaseIterable {
+private enum RoomClearWrite: SyncStatement, CaseIterable {
     /// Relation rows of the room's events.
     case relations
     /// Thread assignments of the room's events.
@@ -337,7 +313,4 @@ private enum RoomClearWrite: StoreStatement, CaseIterable {
             "DELETE FROM thread_summary WHERE room_nid = ?"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

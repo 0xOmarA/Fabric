@@ -72,7 +72,7 @@ enum EncryptionInspection {
 }
 
 /// Writes of identity pins.
-private enum PinWrite: StoreStatement {
+private enum PinWrite: E2EEStatement {
     /// Inserts or replaces a verified pin of the stored master key.
     case verifyStored
     /// Moves a verified pin to `verifiedThenChanged` with the stored master key as the new one.
@@ -97,13 +97,10 @@ private enum PinWrite: StoreStatement {
             """
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Moves a list validation back.
-private enum ValidationAge: StoreStatement {
+private enum ValidationAge: E2EEStatement {
     /// The update.
     case back
 
@@ -112,13 +109,10 @@ private enum ValidationAge: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE tracked_user SET validated_at = validated_at - ? WHERE user_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Corrupts an outbound session's sealed ratchet.
-private enum CorruptOutbound: StoreStatement {
+private enum CorruptOutbound: E2EEStatement {
     /// The update.
     case state
 
@@ -127,9 +121,6 @@ private enum CorruptOutbound: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE outbound_megolm SET state = zeroblob(64) WHERE room_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One share's device and state.
@@ -147,7 +138,7 @@ struct ShareStateRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one session's share states.
-private enum ShareStates: StoreQuery {
+private enum ShareStates: StoreQuery, E2EEStatement {
     /// By session.
     case ofSession
 
@@ -158,9 +149,6 @@ private enum ShareStates: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT device_id, state FROM key_share WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One share's batch.
@@ -179,7 +167,7 @@ struct ShareBatchRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one share's batch.
-private enum ShareBatch: StoreQuery {
+private enum ShareBatch: StoreQuery, E2EEStatement {
     /// By session and device.
     case ofDevice
 
@@ -190,7 +178,4 @@ private enum ShareBatch: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT batch_id FROM key_share WHERE session_id = ? AND device_id = ? AND batch_id IS NOT NULL" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

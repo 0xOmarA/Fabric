@@ -99,10 +99,9 @@ package struct ActivityRoomPreferences: Sendable, Equatable {
     }
 }
 
-private enum ActivitySourceWrite: StoreStatement {
+private enum ActivitySourceWrite: NotifyStatement {
     case one
     typealias Bindings = Parameters<String, Int>
-    var module: SchemaModuleID { .notify }
 
     var sql: StaticString {
         """
@@ -118,10 +117,9 @@ private enum ActivitySourceWrite: StoreStatement {
     }
 }
 
-private enum ActivityRoomPreferenceWrite: StoreStatement {
+private enum ActivityRoomPreferenceWrite: NotifyStatement {
     case one
     typealias Bindings = Parameters<RoomNid, String, Int>
-    var module: SchemaModuleID { .notify }
 
     var sql: StaticString {
         """
@@ -134,10 +132,9 @@ private enum ActivityRoomPreferenceWrite: StoreStatement {
     }
 }
 
-private enum ActivityFollowWrite: StoreStatement {
+private enum ActivityFollowWrite: NotifyStatement {
     case one
     typealias Bindings = Parameters<RoomNid, EventNid, Int>
-    var module: SchemaModuleID { .notify }
 
     var sql: StaticString {
         """
@@ -147,9 +144,8 @@ private enum ActivityFollowWrite: StoreStatement {
     }
 }
 
-private enum ActivityFollowRemoval: StoreStatement {
+private enum ActivityFollowRemoval: NotifyStatement {
     case one
     typealias Bindings = Parameters<RoomNid, EventNid>
-    var module: SchemaModuleID { .notify }
     var sql: StaticString { "DELETE FROM activity_thread_follow WHERE room_nid = ?1 AND root_nid = ?2" }
 }

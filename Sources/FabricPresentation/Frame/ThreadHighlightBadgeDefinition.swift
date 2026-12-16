@@ -22,13 +22,11 @@ nonisolated package struct ThreadHighlightBadgeParameters: Sendable, Equatable {
 }
 
 /// One lookup per joined room for the followed-threads total. The projection includes every thread with a highlight.
-private nonisolated enum ThreadHighlightBadgeQuery: StoreQuery {
+private nonisolated enum ThreadHighlightBadgeQuery: StoreQuery, SyncStatement {
     case joined
 
     typealias Bindings = NoBindings
     typealias Row = Int64
-
-    var module: SchemaModuleID { .sync }
 
     var sql: StaticString {
         """

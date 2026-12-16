@@ -89,11 +89,10 @@ package struct ActivitySavedView: Sendable, Equatable {
     private static let column = SealedColumn(module: .notify, table: "activity_view", column: "definition")
 }
 
-private enum ActivitySavedViewRead: StoreQuery {
+private enum ActivitySavedViewRead: StoreQuery, NotifyStatement {
     case all
     typealias Bindings = NoBindings
     typealias Row = ActivitySavedViewRow
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         "SELECT view_id, definition, dense, hidden FROM activity_view WHERE deleted = 0 ORDER BY position, view_id"
     }
@@ -113,10 +112,9 @@ private struct ActivitySavedViewRow: Sendable, SQLRowDecodable {
     }
 }
 
-private enum ActivitySavedViewWrite: StoreStatement {
+private enum ActivitySavedViewWrite: NotifyStatement {
     case save
     typealias Bindings = Parameters<String, SealedBlob, Int, Int>
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         INSERT INTO activity_view (view_id, position, definition, dense, hidden, deleted)
@@ -127,9 +125,8 @@ private enum ActivitySavedViewWrite: StoreStatement {
     }
 }
 
-private enum ActivitySavedViewDelete: StoreStatement {
+private enum ActivitySavedViewDelete: NotifyStatement {
     case one
     typealias Bindings = String
-    var module: SchemaModuleID { .notify }
     var sql: StaticString { "UPDATE activity_view SET deleted = 1 WHERE view_id = ?1" }
 }

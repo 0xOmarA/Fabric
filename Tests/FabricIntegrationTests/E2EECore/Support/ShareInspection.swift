@@ -68,7 +68,7 @@ struct ShareRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Inserts a sent share.
-private enum ShareInsert: StoreStatement {
+private enum ShareInsert: E2EEStatement {
     /// State `sent`.
     case sent
 
@@ -79,13 +79,10 @@ private enum ShareInsert: StoreStatement {
     var sql: StaticString {
         "INSERT INTO key_share (session_id, user_nid, device_id, state, from_index, batch_id, withheld_code) VALUES (?, ?, ?, 3, ?, ?, NULL)"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one device's shares.
-private enum ShareQuery: StoreQuery {
+private enum ShareQuery: StoreQuery, E2EEStatement {
     /// By user and device.
     case byDevice
 
@@ -96,13 +93,10 @@ private enum ShareQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state, from_index FROM key_share WHERE user_nid = ? AND device_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes every Olm session.
-private enum SessionWipe: StoreStatement {
+private enum SessionWipe: E2EEStatement {
     /// Every row.
     case all
 
@@ -111,7 +105,4 @@ private enum SessionWipe: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM olm_session" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

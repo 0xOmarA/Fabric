@@ -94,7 +94,7 @@ struct KeyBackupUnit {
 }
 
 /// Counts the live intents of one kind.
-private enum LiveIntentsOfKind: StoreQuery {
+private enum LiveIntentsOfKind: StoreQuery, WorkStatement {
     /// The count.
     case count
 
@@ -105,7 +105,4 @@ private enum LiveIntentsOfKind: StoreQuery {
 
     /// The SQL; states 1 to 3 are pending, awaiting observation and parked.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

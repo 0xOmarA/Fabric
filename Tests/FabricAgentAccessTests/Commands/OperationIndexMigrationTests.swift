@@ -55,7 +55,7 @@ private enum AgentModuleVersionOne: SchemaModule {
 }
 
 /// Writes the file identity of a version 1 file.
-private enum VersionOneFileID: StoreStatement {
+private enum VersionOneFileID: AgentStatement {
     /// Inserts the identity.
     case insert
 
@@ -64,6 +64,4 @@ private enum VersionOneFileID: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO agent_file (id, file_id) VALUES (1, ?)" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

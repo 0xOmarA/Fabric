@@ -41,13 +41,11 @@ private struct ThreadHistoryWorkRow: SQLRowDecodable {
 }
 
 /// A scan of the thread summaries and open gaps, independent of the number of messages stored in a room.
-private enum ThreadHistoryWorkQuery: StoreQuery {
+private enum ThreadHistoryWorkQuery: StoreQuery, SyncStatement {
     case pending
 
     typealias Bindings = RoomNid?
     typealias Row = ThreadHistoryWorkRow
-
-    var module: SchemaModuleID { .sync }
 
     var sql: StaticString {
         """

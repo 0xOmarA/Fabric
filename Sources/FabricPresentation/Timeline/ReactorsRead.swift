@@ -29,7 +29,8 @@ extension RoomNames {
 /// The first senders of each key of a target's counted annotations: the rows the reaction count folds (valid, in the
 /// target's home, the subquery `ThreadRepliersQuery` uses), without the account and without ignored senders, each
 /// sender once at its earliest annotation, at most `?3` per key, the earliest first.
-nonisolated enum ReactorsQuery: StoreQuery {
+/// Runs per event with reactions of a timeline read.
+nonisolated enum ReactorsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The reactors of one target.
     case ofTarget
 
@@ -57,11 +58,6 @@ nonisolated enum ReactorsQuery: StoreQuery {
         ORDER BY key_norm, place
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per event with reactions of a timeline read.
-    var heat: StatementHeat { .hot }
 }
 
 /// One reactor of one key.

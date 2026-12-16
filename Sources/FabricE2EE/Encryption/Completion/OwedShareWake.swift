@@ -58,7 +58,7 @@ package struct OwedShareWake: OpenedChannels {
 }
 
 /// The keys, current or replaced, with a share still owed to one device, each with its room.
-private enum OwedSessions: StoreQuery {
+private enum OwedSessions: StoreQuery, E2EEStatement {
     /// By device.
     case ofDevice
 
@@ -80,9 +80,6 @@ private enum OwedSessions: StoreQuery {
         ORDER BY 1, 2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether a device still qualifies for another key claim (the audit's B-3): it is listed and its keys are not in
@@ -100,7 +97,7 @@ enum OwedDevices {
 }
 
 /// A listed device without a key conflict that a current or kept room key owes a share.
-private enum StillOwed: StoreQuery {
+private enum StillOwed: StoreQuery, E2EEStatement {
     /// By device.
     case listed
 
@@ -122,7 +119,4 @@ private enum StillOwed: StoreQuery {
         LIMIT 1
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -163,7 +163,9 @@ struct LedgerRoomCreation: Sendable {
 }
 
 /// Reads one global account-data document's content.
-enum GlobalAccountDataQuery: StoreQuery {
+/// Reads DC's table.
+/// Once per ledger transaction.
+enum GlobalAccountDataQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By type.
     case ofType
 
@@ -174,10 +176,6 @@ enum GlobalAccountDataQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Once per ledger transaction.
-    var heat: StatementHeat { .hot }
 }
 
 /// One ignored user.
@@ -199,7 +197,8 @@ struct LedgerIgnoredUser: Sendable, SQLRowDecodable {
 }
 
 /// Reads the ignored users.
-enum LedgerIgnoredUsersQuery: StoreQuery {
+/// Reads DC's tables.
+enum LedgerIgnoredUsersQuery: StoreQuery, NotifyStatement {
     /// Every ignored user.
     case all
 
@@ -210,8 +209,6 @@ enum LedgerIgnoredUsersQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid" }
-    /// `notify`, reading DC's tables.
-    var module: SchemaModuleID { .notify }
 }
 
 /// A member row's name.
@@ -226,7 +223,9 @@ struct OwnMemberRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a member row's name.
-enum OwnMemberRowQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per evaluated room.
+enum OwnMemberRowQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room and user.
     case ofMember
 
@@ -237,14 +236,12 @@ enum OwnMemberRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per evaluated room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Counts a room's joined members.
-enum LedgerJoinedCountQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per evaluated room with a complete member list.
+enum LedgerJoinedCountQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -255,10 +252,6 @@ enum LedgerJoinedCountQuery: StoreQuery {
 
     /// The SQL; served by `room_member_by_membership`.
     var sql: StaticString { "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per evaluated room with a complete member list.
-    var heat: StatementHeat { .hot }
 }
 
 /// The server's joined-count hint.
@@ -273,7 +266,9 @@ struct JoinedHintRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-enum JoinedHintQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per evaluated room with a partial member list.
+enum JoinedHintQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -284,8 +279,4 @@ enum JoinedHintQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT joined_count FROM server_hint WHERE room_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per evaluated room with a partial member list.
-    var heat: StatementHeat { .hot }
 }

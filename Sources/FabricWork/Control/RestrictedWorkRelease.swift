@@ -108,7 +108,7 @@ package enum ProbeVerdict: Sendable, Equatable {
 }
 
 /// The parked intents, oldest first.
-private enum RestrictedParkQuery: StoreQuery {
+private enum RestrictedParkQuery: StoreQuery, WorkStatement {
     /// State 3 (parked).
     case parked
 
@@ -125,6 +125,4 @@ private enum RestrictedParkQuery: StoreQuery {
         FROM intent WHERE state = 3 ORDER BY created_commit, intent_id
         """
     }
-    /// `work`, whose table it reads.
-    var module: SchemaModuleID { WorkModule.id }
 }

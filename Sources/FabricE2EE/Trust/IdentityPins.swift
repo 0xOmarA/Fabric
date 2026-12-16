@@ -218,7 +218,7 @@ package enum PinUpdate: Sendable, Equatable {
 }
 
 /// Reads one pin.
-private enum PinRead: StoreQuery {
+private enum PinRead: StoreQuery, E2EEStatement {
     /// By user.
     case byUser
 
@@ -229,13 +229,10 @@ private enum PinRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT master_key, state, previous_key FROM identity_pin WHERE user_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes one pin.
-private enum PinUpsert: StoreStatement {
+private enum PinUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -249,7 +246,4 @@ private enum PinUpsert: StoreStatement {
         ON CONFLICT (user_nid) DO UPDATE SET master_key = ?2, state = ?3, previous_key = ?4
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

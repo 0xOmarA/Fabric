@@ -21,7 +21,7 @@ enum IgnoredUserRows {
 }
 
 /// Adds or removes one `ignored_user` row.
-private enum IgnoredUserTestWrite: StoreStatement {
+private enum IgnoredUserTestWrite: SyncStatement {
     /// Adds the user.
     case insert
     /// Removes the user.
@@ -37,6 +37,4 @@ private enum IgnoredUserTestWrite: StoreStatement {
         case .delete: "DELETE FROM ignored_user WHERE user_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

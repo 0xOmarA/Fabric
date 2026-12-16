@@ -116,7 +116,7 @@ private enum OwnMembershipWaitEnded: Error {
 }
 
 /// The user's own membership code of a room.
-private enum OwnMembershipProbe: StoreQuery {
+private enum OwnMembershipProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -127,6 +127,4 @@ private enum OwnMembershipProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

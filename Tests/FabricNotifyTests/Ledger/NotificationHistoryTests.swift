@@ -507,7 +507,7 @@ struct TestHistoryRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads every stored record.
-enum TestHistoryQuery: StoreQuery {
+enum TestHistoryQuery: StoreQuery, NotifyStatement {
     /// In the order of recording.
     case all
 
@@ -520,12 +520,11 @@ enum TestHistoryQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_id, kind FROM notify_history ORDER BY kind, origin_ts, record_id"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes an event's row, as compaction's purge does before it releases the integer.
-enum TestEventRowDelete: StoreStatement {
+/// Deletes DC's `event` like the ledger's statements that read it.
+enum TestEventRowDelete: NotifyStatement {
     /// By integer.
     case event
 
@@ -534,6 +533,4 @@ enum TestEventRowDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM event WHERE event_nid = ?1" }
-    /// `notify`, deleting DC's `event` like the ledger's statements that read it.
-    var module: SchemaModuleID { .notify }
 }

@@ -191,7 +191,8 @@ package struct UnreadSince: Sendable, Equatable {
 }
 
 /// When an event was sent, by its sender's server clock (`origin_server_ts`).
-enum EventOriginQuery: StoreQuery {
+/// Runs when a conversation's window is read.
+enum EventOriginQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -204,10 +205,6 @@ enum EventOriginQuery: StoreQuery {
     var sql: StaticString {
         "SELECT origin_ts FROM event WHERE event_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs when a conversation's window is read.
-    var heat: StatementHeat { .hot }
 }
 
 extension ReadPosition {
@@ -244,7 +241,8 @@ extension ReadPosition {
 }
 
 /// The items of a main sequence after a key, oldest first, a page at a time.
-enum MainItemsAfterQuery: StoreQuery {
+/// Runs when a conversation's window is read.
+enum MainItemsAfterQuery: StoreQuery, SyncStatement, HotStatement {
     /// One page.
     case page
 
@@ -269,15 +267,12 @@ enum MainItemsAfterQuery: StoreQuery {
         WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 ORDER BY ti.order_key LIMIT ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs when a conversation's window is read.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest own non-state event in the main sequence. As in `ScopeItemRow`, unresolved threads count as
 /// main until assigned to a thread (code 2). Event numbers alone never establish timeline order.
-enum OwnMainEventsNewestQuery: StoreQuery {
+/// Runs when a conversation's window is read.
+enum OwnMainEventsNewestQuery: StoreQuery, SyncStatement, HotStatement {
     /// The newest own message, or a row at or below the receipt or join. In the
     /// latter case the boundary wins and no older messages need to be sought.
     case recent
@@ -323,15 +318,11 @@ enum OwnMainEventsNewestQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs when a conversation's window is read.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest own non-state event placed in this thread. Match exactly
 /// ThreadEventsNewestQuery's scope, without reading bodies or sorting other senders.
-enum OwnThreadEventQuery: StoreQuery {
+enum OwnThreadEventQuery: StoreQuery, SyncStatement, HotStatement {
     case latest
     typealias Bindings = Parameters<EventNid, SequenceID, UserNid>
     typealias Row = OwnMainEventsNewestQuery.Row
@@ -347,6 +338,4 @@ enum OwnThreadEventQuery: StoreQuery {
         ORDER BY ti.order_key DESC LIMIT 1
         """
     }
-    var module: SchemaModuleID { .sync }
-    var heat: StatementHeat { .hot }
 }

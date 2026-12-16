@@ -222,7 +222,7 @@ extension LedgerPass {
 }
 
 /// Reads every alert (a handful of rows: one per open flow or intent and one per quarantined room).
-enum AlertsQuery: StoreQuery {
+enum AlertsQuery: StoreQuery, NotifyStatement {
     /// Every row.
     case all
 
@@ -233,8 +233,6 @@ enum AlertsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Whether the owner deciding a candidate saw it arrive (PN 1.7.6).

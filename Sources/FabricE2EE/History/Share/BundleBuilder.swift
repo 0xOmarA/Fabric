@@ -52,7 +52,7 @@ enum BundleBuilder {
 }
 
 /// The session IDs of one room.
-private enum RoomSessionsQuery: StoreQuery {
+private enum RoomSessionsQuery: StoreQuery, E2EEStatement {
     /// By room.
     case byRoom
 
@@ -63,7 +63,4 @@ private enum RoomSessionsQuery: StoreQuery {
 
     /// The SQL; the index `inbound_megolm_by_room` serves it.
     var sql: StaticString { "SELECT session_id FROM inbound_megolm WHERE room_nid = ? ORDER BY session_nid" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

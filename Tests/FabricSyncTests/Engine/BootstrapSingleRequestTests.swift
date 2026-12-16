@@ -297,7 +297,7 @@ private final class StandingRecorder: SyncObserver {
 }
 
 /// The commit at which each room's `m.room.topic` was written, earliest first.
-private enum TopicCommits: StoreQuery {
+private enum TopicCommits: StoreQuery, SyncStatement {
     /// Every room with a topic.
     case all
 
@@ -313,8 +313,6 @@ private enum TopicCommits: StoreQuery {
         WHERE s.type = 'm.room.topic' ORDER BY s.written_commit, r.room_id
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room's topic commit.
@@ -332,7 +330,7 @@ private struct TopicCommit: Sendable, SQLRowDecodable {
 }
 
 /// Every plan row's state, by room ID.
-private enum PlanStateRows: StoreQuery {
+private enum PlanStateRows: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -345,12 +343,10 @@ private enum PlanStateRows: StoreQuery {
     var sql: StaticString {
         "SELECT p.state FROM bootstrap_plan AS p JOIN room_ref AS r ON r.room_nid = p.room_nid ORDER BY r.room_id"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Every plan row's `state|attempts`, by room ID.
-private enum PlanAttemptRows: StoreQuery {
+private enum PlanAttemptRows: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -363,12 +359,10 @@ private enum PlanAttemptRows: StoreQuery {
     var sql: StaticString {
         "SELECT p.state || '|' || p.attempts FROM bootstrap_plan AS p JOIN room_ref AS r ON r.room_nid = p.room_nid ORDER BY r.room_id"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether the store holds a room's metadata.
-private enum KnownRoom: StoreQuery {
+private enum KnownRoom: StoreQuery, SyncStatement {
     /// By room ID.
     case byId
 
@@ -381,12 +375,10 @@ private enum KnownRoom: StoreQuery {
     var sql: StaticString {
         "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The person's presence choice.
-private enum ChoiceWrite: StoreStatement {
+private enum ChoiceWrite: SyncStatement {
     /// The one row.
     case insert
 
@@ -395,6 +387,4 @@ private enum ChoiceWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

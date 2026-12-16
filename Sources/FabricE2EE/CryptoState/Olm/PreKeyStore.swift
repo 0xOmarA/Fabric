@@ -225,7 +225,7 @@ extension PreKeyRecord {
 }
 
 /// Reads one pre-key by key ID, with its sealed private half.
-private enum PreKeyByIdQuery: StoreQuery {
+private enum PreKeyByIdQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -241,14 +241,11 @@ private enum PreKeyByIdQuery: StoreQuery {
         FROM prekey WHERE key_id = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one pre-key by public key (a pre-key message names the key by its public half), with its sealed
 /// private half.
-private enum PreKeyByPublicKeyQuery: StoreQuery {
+private enum PreKeyByPublicKeyQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -264,13 +261,10 @@ private enum PreKeyByPublicKeyQuery: StoreQuery {
         FROM prekey WHERE public_key = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Lists the public facts of the keys of one kind in one state.
-private enum PreKeyListQuery: StoreQuery {
+private enum PreKeyListQuery: StoreQuery, E2EEStatement {
     /// By kind and state, oldest first.
     case byKindAndState
 
@@ -286,13 +280,10 @@ private enum PreKeyListQuery: StoreQuery {
         FROM prekey WHERE kind = ? AND state = ? ORDER BY created_seq, key_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts a generated key, with the transaction's commit as `created_seq`.
-private enum PreKeyInsert: StoreStatement {
+private enum PreKeyInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -306,13 +297,10 @@ private enum PreKeyInsert: StoreStatement {
         VALUES (?, ?, ?, ?, 1, ?, ?, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Moves one batch forward.
-private enum BatchTransition: StoreStatement {
+private enum BatchTransition: E2EEStatement {
     /// Generated to uploading.
     case uploading
     /// Generated or uploading to published; the batch is no longer recorded.
@@ -328,13 +316,10 @@ private enum BatchTransition: StoreStatement {
         case .published: "UPDATE prekey SET state = 3, batch_id = NULL WHERE batch_id = ?"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Supersedes the published fallback keys when a batch publishes a newer one.
-private enum FallbackSupersession: StoreStatement {
+private enum FallbackSupersession: E2EEStatement {
     /// The supersession.
     case supersede
 
@@ -348,13 +333,10 @@ private enum FallbackSupersession: StoreStatement {
         WHERE kind = 2 AND state = 3 AND EXISTS (SELECT 1 FROM prekey WHERE batch_id = ?2 AND kind = 2)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one key.
-private enum PreKeyDelete: StoreStatement {
+private enum PreKeyDelete: E2EEStatement {
     /// The delete.
     case delete
 
@@ -363,7 +345,4 @@ private enum PreKeyDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM prekey WHERE key_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

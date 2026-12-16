@@ -176,7 +176,7 @@ private enum RepairOwnerError: Error {
 }
 
 /// The intents of one kind in an account store.
-private enum RepairIntentQuery: StoreQuery {
+private enum RepairIntentQuery: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -187,8 +187,5 @@ private enum RepairIntentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ?" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 

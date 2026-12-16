@@ -139,3 +139,6 @@ extension SchemaModuleID {
     /// FabricAccount's tables of the account store (EI 1.5).
     package static let account = SchemaModuleID("account")
 }
+
+/// SQL owned by `AccountModule`.
+package protocol AccountStatement: ModuleStatement where Owner == AccountModule {}

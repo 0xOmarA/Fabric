@@ -86,7 +86,7 @@ private struct PrivateKeyRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one key.
-private enum PrivateKeyQuery: StoreQuery {
+private enum PrivateKeyQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -97,13 +97,10 @@ private enum PrivateKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT secret, public_key, source FROM private_key WHERE usage = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Stores or replaces one key.
-private enum PrivateKeyUpsert: StoreStatement {
+private enum PrivateKeyUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -117,13 +114,10 @@ private enum PrivateKeyUpsert: StoreStatement {
         ON CONFLICT (usage) DO UPDATE SET secret = excluded.secret, public_key = excluded.public_key, source = excluded.source
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one key.
-private enum PrivateKeyDelete: StoreStatement {
+private enum PrivateKeyDelete: E2EEStatement {
     /// The delete.
     case delete
 
@@ -132,7 +126,4 @@ private enum PrivateKeyDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM private_key WHERE usage = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

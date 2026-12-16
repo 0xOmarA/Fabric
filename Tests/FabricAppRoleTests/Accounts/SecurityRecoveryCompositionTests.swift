@@ -414,7 +414,7 @@ struct HeldBackup: Sendable, Equatable {
 }
 
 /// One global account-data document, as a sync batch stores it.
-private enum GlobalDocumentWrite: StoreStatement {
+private enum GlobalDocumentWrite: SyncStatement {
     /// The insert.
     case insert
 
@@ -425,7 +425,4 @@ private enum GlobalDocumentWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

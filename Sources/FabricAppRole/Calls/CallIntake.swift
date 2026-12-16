@@ -405,7 +405,7 @@ nonisolated private enum DecryptedOutcome: Sendable {
 }
 
 /// The newest event of the store.
-nonisolated private enum NewestEventQuery: StoreQuery {
+nonisolated private enum NewestEventQuery: StoreQuery, SyncStatement {
     /// The query.
     case all
 
@@ -416,13 +416,11 @@ nonisolated private enum NewestEventQuery: StoreQuery {
 
     /// The SQL (the primary key's last row).
     var sql: StaticString { "SELECT event_nid FROM event ORDER BY event_nid DESC LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The events after an event that can matter to a call: call events, encrypted events and member events, of a live or
 /// catch-up sync.
-nonisolated private enum LiveCallCandidatesQuery: StoreQuery {
+nonisolated private enum LiveCallCandidatesQuery: StoreQuery, SyncStatement {
     /// After an event.
     case after
 
@@ -440,8 +438,6 @@ nonisolated private enum LiveCallCandidatesQuery: StoreQuery {
         ORDER BY event_nid LIMIT ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The invite event of a call the projection records as only invited (`CallRecordPhase` 1).
@@ -461,7 +457,7 @@ nonisolated private enum InvitedCallQuery: StoreQuery {
 }
 
 /// One event as the intake reads it, by its integer.
-nonisolated private enum CallEventByIDQuery: StoreQuery {
+nonisolated private enum CallEventByIDQuery: StoreQuery, SyncStatement {
     /// By event.
     case byEvent
 
@@ -472,12 +468,10 @@ nonisolated private enum CallEventByIDQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's current `m.room.join_rules` event, as PN's ledger reads it (`StateEventRawQuery`).
-nonisolated private enum JoinRuleQuery: StoreQuery {
+nonisolated private enum JoinRuleQuery: StoreQuery, SyncStatement {
     /// Of a room.
     case ofRoom
 
@@ -493,8 +487,6 @@ nonisolated private enum JoinRuleQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.type = 'm.room.join_rules' AND s.state_key = ''
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A join rules event as the intake reads it.
@@ -512,7 +504,7 @@ nonisolated private struct JoinRuleRow: SQLRowDecodable, Sendable {
 }
 
 /// The room and sender of one event.
-nonisolated private enum CallEventEnvelopeQuery: StoreQuery {
+nonisolated private enum CallEventEnvelopeQuery: StoreQuery, SyncStatement {
     /// By event.
     case byEvent
 
@@ -523,8 +515,6 @@ nonisolated private enum CallEventEnvelopeQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, sender_nid FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One event the intake looks at.

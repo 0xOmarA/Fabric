@@ -43,7 +43,7 @@ private struct CredentialsIssuerRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the API that issued the stored tokens.
-private enum CredentialsIssuerQuery: StoreQuery {
+private enum CredentialsIssuerQuery: StoreQuery, AccountStatement {
     /// The one row.
     case row
 
@@ -54,7 +54,4 @@ private enum CredentialsIssuerQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT auth_api, access FROM credentials WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

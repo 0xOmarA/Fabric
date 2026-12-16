@@ -86,7 +86,7 @@ struct CatchUpCountRow: Sendable, SQLRowDecodable {
 }
 
 /// The table counts query.
-enum CatchUpCounts: StoreQuery {
+enum CatchUpCounts: StoreQuery, SyncStatement {
     /// One row.
     case all
 
@@ -102,12 +102,10 @@ enum CatchUpCounts: StoreQuery {
                (SELECT COUNT(*) FROM room_member), (SELECT COUNT(*) FROM tracked_user), (SELECT COUNT(*) FROM room_summary)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Every room's events in order, as `room event` lines.
-enum CatchUpOrder: StoreQuery {
+enum CatchUpOrder: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -124,12 +122,10 @@ enum CatchUpOrder: StoreQuery {
         WHERE ti.kind = 1 ORDER BY r.room_id, ts.role, ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// EI's tracked users.
-enum LocalTrackedCount: StoreQuery {
+enum LocalTrackedCount: StoreQuery, E2EEStatement {
     /// Every row.
     case all
 
@@ -140,12 +136,10 @@ enum LocalTrackedCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM tracked_user" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A room's joined members.
-enum LocalJoinedCount: StoreQuery {
+enum LocalJoinedCount: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -158,12 +152,10 @@ enum LocalJoinedCount: StoreQuery {
     var sql: StaticString {
         "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's coverage codes, `member|state`.
-enum LocalCoverage: StoreQuery {
+enum LocalCoverage: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -176,8 +168,6 @@ enum LocalCoverage: StoreQuery {
     var sql: StaticString {
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Kills a catch-up after one unit: requests `terminating` when the unit's commit is reported.

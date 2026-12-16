@@ -5,7 +5,8 @@ internal import FabricStore
 // costs O(changed rows) (DC 4.1, lint L11); the room-scope reads used by `rebuild` and the audit are ordinary.
 
 /// One stored event with its ID, by integer (hot: per changed event and per relation target).
-enum RelationEventQuery: StoreQuery {
+/// Runs per changed event.
+enum RelationEventQuery: StoreQuery, SyncStatement, HotStatement {
     /// The event.
     case byNid
 
@@ -23,15 +24,11 @@ enum RelationEventQuery: StoreQuery {
         WHERE e.event_nid = ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The stored relation row of one relating event (hot).
-enum StoredRelationQuery: StoreQuery {
+/// Runs per changed event.
+enum StoredRelationQuery: StoreQuery, SyncStatement, HotStatement {
     /// The row.
     case byRelating
 
@@ -48,16 +45,12 @@ enum StoredRelationQuery: StoreQuery {
         FROM event_relation WHERE relating_nid = ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The events whose outputs depend on one event (hot): relations naming it as their target, and events whose
 /// thread assignment waits for it.
-enum RelationDependentQuery: StoreQuery {
+/// Runs per changed event.
+enum RelationDependentQuery: StoreQuery, SyncStatement, HotStatement {
     /// Relating events whose relation row names the event (`event_relation_target`).
     case relatingTo
     /// Events whose thread assignment waits for the event (`event_thread_waits`).
@@ -75,11 +68,6 @@ enum RelationDependentQuery: StoreQuery {
         case .waitingOn: "SELECT event_nid FROM event_thread WHERE waits_on = ?"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The valid annotations of one target with the commit that stored each (hot: per touched target), read only
@@ -87,7 +75,8 @@ enum RelationDependentQuery: StoreQuery {
 /// from another room `crossRoom`), so a row of another room that still says valid is stale until that room's
 /// rows are recomputed, and the whole-room rebuild (`RelationsRoomModel.computed`, which groups the home's own
 /// rows) never counts it either.
-enum AnnotationInputQuery: StoreQuery {
+/// Runs per touched target.
+enum AnnotationInputQuery: StoreQuery, SyncStatement, HotStatement {
     /// The annotations.
     case ofTarget
 
@@ -104,18 +93,14 @@ enum AnnotationInputQuery: StoreQuery {
         WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched target.
-    var heat: StatementHeat { .hot }
 }
 
 /// The valid replacements of one original with their selection keys (hot), read only from the original's own
 /// room: a valid replacement always lies there (`RelationFormulas` marks one from another room `crossRoom`), so
 /// a row of another room that still says valid is stale until that room's rows are recomputed, and the whole-room
 /// rebuild (`RelationsRoomModel.computed`, which groups the room's own rows) never counts it either.
-enum ReplacementInputQuery: StoreQuery {
+/// Runs per touched original.
+enum ReplacementInputQuery: StoreQuery, SyncStatement, HotStatement {
     /// The replacements.
     case ofTarget
 
@@ -132,18 +117,14 @@ enum ReplacementInputQuery: StoreQuery {
         WHERE r.target_nid = ?1 AND r.rel_type = 1 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched original.
-    var heat: StatementHeat { .hot }
 }
 
 /// The valid replies of one thread root (hot), read only from the root's home (`EventHomeQuery`): a valid reply
 /// always lies there (`RelationFormulas` marks one from another room `crossRoom`), so a row of another room that
 /// still says valid is stale until that room's rows are recomputed, and the whole-room rebuild
 /// (`RelationsRoomModel.computed`, which groups the home's own rows) never counts it either.
-enum ThreadReplyInputQuery: StoreQuery {
+/// Runs per touched root.
+enum ThreadReplyInputQuery: StoreQuery, SyncStatement, HotStatement {
     /// The replies.
     case ofRoot
 
@@ -160,15 +141,11 @@ enum ThreadReplyInputQuery: StoreQuery {
         WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched root.
-    var heat: StatementHeat { .hot }
 }
 
 /// An event's slot in its room's main sequence, when it has one (hot: per thread reply of a touched root).
-enum MainPositionQuery: StoreQuery {
+/// Runs per reply.
+enum MainPositionQuery: StoreQuery, SyncStatement, HotStatement {
     /// The order key.
     case ofEvent
 
@@ -184,15 +161,11 @@ enum MainPositionQuery: StoreQuery {
         WHERE i.event_nid = ? AND s.role = 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per reply.
-    var heat: StatementHeat { .hot }
 }
 
 /// The thread an event holds a slot in (`thread_item_event`; hot).
-enum ThreadSlotQuery: StoreQuery {
+/// Runs per redacted event.
+enum ThreadSlotQuery: StoreQuery, SyncStatement, HotStatement {
     /// The root of the event's thread item.
     case rootOf
 
@@ -203,17 +176,14 @@ enum ThreadSlotQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT root_nid FROM thread_item WHERE event_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per redacted event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Outgoing reactions and edits whose target is a stored event (DC 8.1 provisional contributions).
 ///
 /// `outgoing` holds only items not yet reconciled, so both reads stay small; the target read has no index
 /// and scans that small table.
-enum OutgoingRelationQuery: StoreQuery {
+/// Runs per touched target.
+enum OutgoingRelationQuery: StoreQuery, SyncStatement, HotStatement {
     /// The items of one room (`outgoing_room`).
     case ofRoom
     /// The items naming one target.
@@ -239,17 +209,12 @@ enum OutgoingRelationQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched target.
-    var heat: StatementHeat { .hot }
 }
 
 /// Main-timeline events for which four separate relation reads would all return
 /// defaults. Drive the primary-key probes from the supplied page, even in a room
 /// whose ignored senders leave widely separated rows in that page.
-enum PlainMainEventsQuery: StoreQuery {
+enum PlainMainEventsQuery: StoreQuery, SyncStatement, HotStatement {
     case page
 
     /// A JSON array of event integers and the main assignment code.
@@ -268,13 +233,11 @@ enum PlainMainEventsQuery: StoreQuery {
           AND NOT EXISTS (SELECT 1 FROM thread_summary AS s WHERE s.root_nid = a.event_nid)
         """
     }
-
-    var module: SchemaModuleID { .sync }
-    var heat: StatementHeat { .hot }
 }
 
 /// The stored thread assignment of one event (hot).
-enum StoredAssignmentQuery: StoreQuery {
+/// Runs per changed event.
+enum StoredAssignmentQuery: StoreQuery, SyncStatement, HotStatement {
     /// The row.
     case ofEvent
 
@@ -285,14 +248,11 @@ enum StoredAssignmentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, thread, root_nid, waits_on FROM event_thread WHERE event_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The stored effective content pointer of one event (hot).
-enum StoredEffectiveQuery: StoreQuery {
+/// Runs per changed event.
+enum StoredEffectiveQuery: StoreQuery, SyncStatement, HotStatement {
     /// The row.
     case ofEvent
 
@@ -305,15 +265,11 @@ enum StoredEffectiveQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_nid, edit_nid, pending_edit_txn, edit_count, content_version FROM event_effective WHERE event_nid = ?"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The stored reaction aggregates of one target (hot).
-enum StoredAggregateQuery: StoreQuery {
+/// Runs per touched target.
+enum StoredAggregateQuery: StoreQuery, SyncStatement, HotStatement {
     /// The rows, by grouping key.
     case ofTarget
 
@@ -329,15 +285,11 @@ enum StoredAggregateQuery: StoreQuery {
         WHERE target_nid = ? ORDER BY key_norm
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched target.
-    var heat: StatementHeat { .hot }
 }
 
 /// The rooms the stored aggregates of one target are stored under: its home when they were written (hot).
-enum StoredAggregateHomeQuery: StoreQuery {
+/// Runs per touched target.
+enum StoredAggregateHomeQuery: StoreQuery, SyncStatement, HotStatement {
     /// The rooms.
     case ofTarget
 
@@ -348,15 +300,11 @@ enum StoredAggregateHomeQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT DISTINCT room_nid FROM reaction_aggregate WHERE target_nid = ? ORDER BY room_nid" }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched target.
-    var heat: StatementHeat { .hot }
 }
 
 /// The stored summary of one thread (hot).
-enum StoredSummaryQuery: StoreQuery {
+/// Runs per touched root.
+enum StoredSummaryQuery: StoreQuery, SyncStatement, HotStatement {
     /// The row.
     case ofRoot
 
@@ -372,9 +320,4 @@ enum StoredSummaryQuery: StoreQuery {
         FROM thread_summary WHERE root_nid = ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per touched root.
-    var heat: StatementHeat { .hot }
 }

@@ -199,7 +199,7 @@ final class InteropKeys: SealingKeyProvider {
 }
 
 /// Reads a room's state rows with their event IDs.
-enum InteropStateRows: StoreQuery {
+enum InteropStateRows: StoreQuery, SyncStatement {
     /// By room ID.
     case byRoom
 
@@ -215,8 +215,6 @@ enum InteropStateRows: StoreQuery {
         JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// One state row.

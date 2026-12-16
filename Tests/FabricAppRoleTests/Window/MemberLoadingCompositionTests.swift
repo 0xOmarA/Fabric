@@ -201,7 +201,7 @@ private enum LoadingProbe: StoreQuery {
 }
 
 /// A room's `member_coverage` code, by room ID.
-private enum CoverageProbe: StoreQuery {
+private enum CoverageProbe: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -214,12 +214,10 @@ private enum CoverageProbe: StoreQuery {
     var sql: StaticString {
         "SELECT m.member_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One member's `room_member.membership` code, by room and user ID.
-private enum MemberRowProbe: StoreQuery {
+private enum MemberRowProbe: StoreQuery, SyncStatement {
     /// One member.
     case membership
 
@@ -235,6 +233,4 @@ private enum MemberRowProbe: StoreQuery {
         WHERE r.room_id = ?1 AND u.user_id = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -65,7 +65,7 @@ package enum ContinuityLossCause: Sendable, Equatable {
 }
 
 /// Step 2 of DC 6.8 over every room at once.
-private enum ContinuityRoomReset: StoreStatement {
+private enum ContinuityRoomReset: SyncStatement {
     /// Every room.
     case everyRoom
 
@@ -81,7 +81,4 @@ private enum ContinuityRoomReset: StoreStatement {
           room_epoch = room_epoch + 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

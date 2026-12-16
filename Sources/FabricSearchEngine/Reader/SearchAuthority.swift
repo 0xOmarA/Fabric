@@ -177,7 +177,8 @@ struct RoomStanding: SQLRowDecodable, Sendable {
 }
 
 /// Reads a conversation's standing by its ID.
-enum RoomStandingQuery: StoreQuery {
+/// Once per conversation of every page.
+enum RoomStandingQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room ID.
     case byID
 
@@ -193,10 +194,6 @@ enum RoomStandingQuery: StoreQuery {
         FROM room_ref AS r JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE r.room_id = ?1
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per conversation of every page.
-    var heat: StatementHeat { .hot }
 }
 
 /// An event's conversation, redaction and content version, as far as the store still holds them.
@@ -217,7 +214,8 @@ struct EventStanding: SQLRowDecodable, Sendable {
 }
 
 /// Reads an event's standing by its ID.
-enum EventStandingQuery: StoreQuery {
+/// Once per hit of every page.
+enum EventStandingQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event ID.
     case byID
 
@@ -235,10 +233,6 @@ enum EventStandingQuery: StoreQuery {
         WHERE r.event_id = ?
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per hit of every page.
-    var heat: StatementHeat { .hot }
 }
 
 /// The store's kept word on an event whose row is gone.
@@ -259,7 +253,8 @@ struct KeptStanding: SQLRowDecodable, Sendable {
 }
 
 /// Reads the kept word on an event by its key (`SearchModule.keptKey`).
-enum KeptStandingQuery: StoreQuery {
+/// Once per evicted hit of every page.
+enum KeptStandingQuery: StoreQuery, SearchStatement, HotStatement {
     /// By key.
     case byKey
 
@@ -275,8 +270,4 @@ enum KeptStandingQuery: StoreQuery {
         WHERE k.event_key = ?
         """
     }
-    /// The search module's table.
-    var module: SchemaModuleID { .search }
-    /// Once per evicted hit of every page.
-    var heat: StatementHeat { .hot }
 }

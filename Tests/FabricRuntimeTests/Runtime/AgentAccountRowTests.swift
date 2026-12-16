@@ -43,7 +43,7 @@ struct AgentAccountRowTests {
 }
 
 /// The connection's change counter.
-private enum ChangedRows: StoreQuery {
+private enum ChangedRows: StoreQuery, AgentStatement {
     /// The read.
     case read
 
@@ -54,6 +54,4 @@ private enum ChangedRows: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT total_changes()" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

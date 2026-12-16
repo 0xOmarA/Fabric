@@ -160,7 +160,7 @@ enum RepairFixtureError: Error {
 }
 
 /// Reads a room's state keys.
-enum StoredStateQuery: StoreQuery {
+enum StoredStateQuery: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -176,12 +176,10 @@ enum StoredStateQuery: StoreQuery {
         WHERE s.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The damage `corruptNameEncryptionAndCounts` writes.
-enum RoomCorruption: StoreStatement, CaseIterable {
+enum RoomCorruption: SyncStatement, CaseIterable {
     /// The room's `m.room.name` state key is gone.
     case nameState
     /// The summary shows another name and claims encryption (its preview then reads as undecryptable, as an
@@ -208,6 +206,4 @@ enum RoomCorruption: StoreStatement, CaseIterable {
             "UPDATE room_unread SET unread = 99, notify = 99, highlight = 7 WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

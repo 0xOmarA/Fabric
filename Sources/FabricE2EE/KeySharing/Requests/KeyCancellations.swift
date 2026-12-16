@@ -289,7 +289,7 @@ private struct OwedCancellation: SQLRowDecodable, Sendable {
 }
 
 /// The owed cancellations, oldest request first.
-private enum OwedCancellations: StoreQuery {
+private enum OwedCancellations: StoreQuery, E2EEStatement {
     /// The next ones, at most the bound.
     case next
 
@@ -302,13 +302,10 @@ private enum OwedCancellations: StoreQuery {
     var sql: StaticString {
         "SELECT session_id, request_id, room_nid FROM key_request WHERE state = 5 AND intent_id IS NULL ORDER BY request_id LIMIT ?"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Owed cancellations, counted.
-private enum CancellationCount: StoreQuery {
+private enum CancellationCount: StoreQuery, E2EEStatement {
     /// Started and not yet sent.
     case live
     /// Not yet started.
@@ -326,13 +323,10 @@ private enum CancellationCount: StoreQuery {
         case .owed: "SELECT count(*) FROM key_request WHERE state = 5 AND intent_id IS NULL"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// An owed cancellation handed to its intent.
-private enum OwedCancellationClaim: StoreStatement {
+private enum OwedCancellationClaim: E2EEStatement {
     /// Records the intent.
     case claim
 
@@ -341,7 +335,4 @@ private enum OwedCancellationClaim: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE key_request SET intent_id = ?2 WHERE session_id = ?1 AND state = 5" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

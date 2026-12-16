@@ -286,7 +286,7 @@ enum QuarantineFixture {
 }
 
 /// The account's unthreaded `m.read` receipt rows of a room, by event ID and resolved key.
-enum ReadReceiptProbe: StoreQuery {
+enum ReadReceiptProbe: StoreQuery, SyncStatement {
     /// By room ID and user ID.
     case unthreaded
 
@@ -303,12 +303,10 @@ enum ReadReceiptProbe: StoreQuery {
         WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = 'm.read' AND r.thread = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// A room's `fully_read` rows, by event ID and resolved key.
-enum FullyReadProbe: StoreQuery {
+enum FullyReadProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -324,8 +322,6 @@ enum FullyReadProbe: StoreQuery {
         JOIN event_ref AS e ON e.event_nid = f.event_nid WHERE rr.room_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// The residue rows of one room.
@@ -369,7 +365,7 @@ struct ResidueRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Damages one timeline row for fault tests.
-enum DamageStatement: StoreStatement {
+enum DamageStatement: SyncStatement {
     /// Gives an event's item a malformed key (a trailing zero byte) that sorts right after the gap's key.
     case keyAfterGap
 
@@ -383,12 +379,10 @@ enum DamageStatement: StoreStatement {
         WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?2)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts placed events.
-enum PlacedCount: StoreQuery {
+enum PlacedCount: StoreQuery, SyncStatement {
     /// Every event item.
     case all
 
@@ -399,6 +393,4 @@ enum PlacedCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM timeline_item WHERE kind = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

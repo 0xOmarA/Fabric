@@ -69,7 +69,8 @@ package struct StoreSpace: Sendable, Equatable {
 }
 
 /// The header pragmas of the store's size.
-enum StoreSpaceQuery: StoreQuery {
+/// Reads the database header.
+enum StoreSpaceQuery: StoreQuery, SyncStatement {
     /// Pages in the file.
     case pageCount
     /// Pages on the freelist.
@@ -90,12 +91,10 @@ enum StoreSpaceQuery: StoreQuery {
         case .pageSize: "PRAGMA page_size"
         }
     }
-    /// `sync`, reading the database header.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One incremental vacuum step.
-enum StoreSpaceVacuum: StoreStatement {
+enum StoreSpaceVacuum: SyncStatement {
     /// 2,000 pages.
     case chunk
 
@@ -104,6 +103,4 @@ enum StoreSpaceVacuum: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "PRAGMA incremental_vacuum(2000)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

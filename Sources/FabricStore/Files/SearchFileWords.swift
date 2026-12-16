@@ -56,7 +56,7 @@ struct SearchVocabularyRow: SQLRowDecodable, Sendable {
 }
 
 /// The vocabulary's word list.
-enum SearchVocabularyQuery: StoreQuery {
+enum SearchVocabularyQuery: StoreQuery, SearchFileStatement {
     /// The words of column `t` by length, the most held first.
     case words
 
@@ -73,12 +73,10 @@ enum SearchVocabularyQuery: StoreQuery {
         ORDER BY doc DESC, term LIMIT ?3
         """
     }
-    /// The search file's module.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The search file's `appliedCommit`.
-enum SearchAppliedCommitQuery: StoreQuery {
+enum SearchAppliedCommitQuery: StoreQuery, SearchFileStatement {
     /// The value.
     case value
 
@@ -89,6 +87,4 @@ enum SearchAppliedCommitQuery: StoreQuery {
 
     /// The SQL; a seek on the key.
     var sql: StaticString { "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'" }
-    /// The search file's module.
-    var module: SchemaModuleID { .searchFile }
 }

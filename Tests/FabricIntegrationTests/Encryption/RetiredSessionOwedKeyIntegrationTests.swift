@@ -398,7 +398,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
 }
 
 /// Marks a room's outbound session retiring.
-private enum RetireRoomOutbound: StoreStatement {
+private enum RetireRoomOutbound: E2EEStatement {
     /// By room.
     case room
 
@@ -407,13 +407,10 @@ private enum RetireRoomOutbound: StoreStatement {
 
     /// The SQL: `retirement` 2 is `SessionRetirement.retiring`.
     var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One row when a retired session is kept.
-private enum RetiredCount: StoreQuery {
+private enum RetiredCount: StoreQuery, E2EEStatement {
     /// By session.
     case of
 
@@ -424,7 +421,4 @@ private enum RetiredCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT session_id FROM retired_outbound WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

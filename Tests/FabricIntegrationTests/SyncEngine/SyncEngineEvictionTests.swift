@@ -149,7 +149,7 @@ struct EvictionPages: Sendable {
 }
 
 /// The room's newest gap in its main sequence.
-enum EvictionTestGap: StoreQuery {
+enum EvictionTestGap: StoreQuery, SyncStatement {
     /// By room ID.
     case newestOfMain
 
@@ -166,12 +166,10 @@ enum EvictionTestGap: StoreQuery {
         WHERE r.room_id = ?1 AND s.role = 1 AND i.kind = 2 ORDER BY i.order_key DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts the test compares across the eviction.
-enum EvictionTestCount: StoreQuery {
+enum EvictionTestCount: StoreQuery, E2EEStatement {
     /// Inbound Megolm sessions.
     case sessions
     /// Key-request intents ever recorded.
@@ -192,12 +190,10 @@ enum EvictionTestCount: StoreQuery {
         case .decryptedPayloads: "SELECT count(*) FROM decrypted_event"
         }
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Alice's own read receipt, written as the receipt ingest would have.
-enum EvictionTestReceipt: StoreStatement {
+enum EvictionTestReceipt: SyncStatement {
     /// An unthreaded `m.read` at a placed event.
     case ownRead
 
@@ -212,8 +208,6 @@ enum EvictionTestReceipt: StoreStatement {
         SELECT ?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, order_key, 0 FROM timeline_item WHERE event_nid = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 
     /// Marks `event` read by `account`.
     static func markRead(_ event: EventId, room: RoomId, account: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {

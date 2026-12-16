@@ -493,7 +493,7 @@ enum HarnessWorld: Sendable {
 }
 
 /// Every intent's kind and state code as `kind:state`, oldest first.
-enum SendIntentsProbe: StoreQuery {
+enum SendIntentsProbe: StoreQuery, WorkStatement {
     /// All rows.
     case all
 
@@ -504,6 +504,4 @@ enum SendIntentsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT kind || ':' || state FROM intent ORDER BY created_commit, rowid" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

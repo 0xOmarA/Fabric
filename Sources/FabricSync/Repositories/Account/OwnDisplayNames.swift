@@ -48,7 +48,7 @@ package struct OwnDisplayNames: AgentReadable {
 }
 
 /// The user's display name in each room they have joined, an empty text where the member event carries none.
-private enum OwnJoinedNameQuery: StoreQuery {
+private enum OwnJoinedNameQuery: StoreQuery, SyncStatement {
     /// By user.
     case ofUser
 
@@ -65,8 +65,6 @@ private enum OwnJoinedNameQuery: StoreQuery {
         WHERE m.user_nid = ?1 AND m.membership = 1 AND meta.own_membership = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One joined room of the user and the name its own member event shows.

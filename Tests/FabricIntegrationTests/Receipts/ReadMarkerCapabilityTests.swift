@@ -208,7 +208,7 @@ enum CapabilityWaitError: Error {
 }
 
 /// How many timeline items place an event, by event ID.
-private enum PlacedEventProbe: StoreQuery {
+private enum PlacedEventProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case byID
 
@@ -221,12 +221,10 @@ private enum PlacedEventProbe: StoreQuery {
     var sql: StaticString {
         "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The event a room's stored `m.fully_read` names, once it is placed.
-private enum ResolvedFullyReadProbe: StoreQuery {
+private enum ResolvedFullyReadProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -242,12 +240,10 @@ private enum ResolvedFullyReadProbe: StoreQuery {
         WHERE r.room_id = ?1 AND f.resolved_key IS NOT NULL
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The events a user's placed `m.read` receipts name.
-private enum PlacedReadReceiptProbe: StoreQuery {
+private enum PlacedReadReceiptProbe: StoreQuery, SyncStatement {
     /// By user ID.
     case ofUser
 
@@ -263,12 +259,10 @@ private enum PlacedReadReceiptProbe: StoreQuery {
         WHERE u.user_id = ?1 AND c.receipt_type = 1 AND c.resolved_key IS NOT NULL
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// How many own markers or receipts of one kind a room ever desired (`receipt_outbox` rows).
-private enum OutboxRowsProbe: StoreQuery {
+private enum OutboxRowsProbe: StoreQuery, SyncStatement {
     /// By room ID and marker kind.
     case ofKind
 
@@ -281,12 +275,10 @@ private enum OutboxRowsProbe: StoreQuery {
     var sql: StaticString {
         "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 AND o.kind = ?2"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// How many own markers and receipts of a room the server acknowledged at their desired position.
-private enum AcknowledgedOutboxProbe: StoreQuery {
+private enum AcknowledgedOutboxProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -302,12 +294,10 @@ private enum AcknowledgedOutboxProbe: StoreQuery {
         WHERE r.room_id = ?1 AND o.sent_key IS NOT NULL AND o.sent_key = o.desired_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// How many `sync.publishMarker` intents failed for good.
-private enum FailedMarkerIntentsProbe: StoreQuery {
+private enum FailedMarkerIntentsProbe: StoreQuery, WorkStatement {
     /// The count.
     case count
 
@@ -318,8 +308,6 @@ private enum FailedMarkerIntentsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// A frame scheduler the test drives: frames run as the models ask for them, only while the test waits.

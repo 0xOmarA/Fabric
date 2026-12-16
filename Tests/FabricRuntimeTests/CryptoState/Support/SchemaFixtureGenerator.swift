@@ -179,7 +179,7 @@ struct SeededKeys: Sendable {
 }
 
 /// The literal `account` fixture rows.
-enum AccountFixtureRows: StoreStatement {
+enum AccountFixtureRows: AccountStatement {
     /// The identity binding at watermark 5, advanced last by commit 3, with a pending gate.
     case binding
     /// Two bootstrap items.
@@ -203,13 +203,10 @@ enum AccountFixtureRows: StoreStatement {
             "INSERT INTO device_bootstrap (item, state, intent_id) VALUES (1, 2, NULL), (4, 3, NULL)"
         }
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// The `account` fixture's credentials row.
-enum AccountFixtureCredentials: StoreStatement {
+enum AccountFixtureCredentials: AccountStatement {
     /// Generation 2, legacy API, idle refresh, refresh due and expiry instants.
     case insert
 
@@ -224,7 +221,4 @@ enum AccountFixtureCredentials: StoreStatement {
         VALUES (1, 2, 1, ?, ?, NULL, 1, 1700000300000, 1700000600000)
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

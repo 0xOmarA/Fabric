@@ -93,7 +93,8 @@ private struct PinRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one user's pin.
-private enum PinQuery: StoreQuery {
+/// Runs per recipient of an encrypted send.
+private enum PinQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By user.
     case byUser
 
@@ -104,10 +105,4 @@ private enum PinQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM identity_pin WHERE user_nid = ?" }
-
-    /// Runs per recipient of an encrypted send.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

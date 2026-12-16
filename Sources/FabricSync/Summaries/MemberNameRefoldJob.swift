@@ -74,7 +74,7 @@ package struct MemberNameRefoldJob: DeferredJob {
 }
 
 /// The next rooms to refold, in room order.
-enum RefoldRoomsQuery: StoreQuery {
+enum RefoldRoomsQuery: StoreQuery, SyncStatement {
     /// The first rooms.
     case next
 
@@ -85,12 +85,10 @@ enum RefoldRoomsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM member_name_refold ORDER BY room_nid LIMIT ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a room is still named.
-enum RefoldRoomQuery: StoreQuery {
+enum RefoldRoomQuery: StoreQuery, SyncStatement {
     /// One room.
     case named
 
@@ -101,12 +99,10 @@ enum RefoldRoomQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM member_name_refold WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Removes a refolded room's name.
-enum RefoldRoomDelete: StoreStatement {
+enum RefoldRoomDelete: SyncStatement {
     /// One room.
     case named
 
@@ -115,12 +111,10 @@ enum RefoldRoomDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM member_name_refold WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one member's look-alike key.
-enum MemberFoldWrite: StoreStatement {
+enum MemberFoldWrite: SyncStatement {
     /// By room and user.
     case byUser
 
@@ -129,6 +123,4 @@ enum MemberFoldWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_member SET name_fold = ?3 WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

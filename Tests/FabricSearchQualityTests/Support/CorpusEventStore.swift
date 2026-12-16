@@ -319,7 +319,7 @@ final class CorpusStoreKeys: SealingKeyProvider {
 }
 
 /// Inserts one event as the timeline writers store it.
-enum CorpusEventInsert: StoreStatement {
+enum CorpusEventInsert: SyncStatement {
     /// The insert.
     case ifAbsent
     /// event, room, sender, type, timestamp, decode, bytes, size.
@@ -333,12 +333,10 @@ enum CorpusEventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes an unedited event's `event_effective` row as the relations index would.
-enum CorpusEffectiveVersion: StoreStatement {
+enum CorpusEffectiveVersion: SyncStatement {
     /// The upsert.
     case version
     /// event, version.
@@ -350,12 +348,10 @@ enum CorpusEffectiveVersion: StoreStatement {
         ON CONFLICT (event_nid) DO UPDATE SET content_version = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes an edited event's `event_effective` row as the relations index would.
-enum CorpusEffectiveEdit: StoreStatement {
+enum CorpusEffectiveEdit: SyncStatement {
     /// The upsert.
     case edit
     /// event, edit, version.
@@ -367,12 +363,10 @@ enum CorpusEffectiveEdit: StoreStatement {
         ON CONFLICT (event_nid) DO UPDATE SET edit_nid = ?2, edit_count = 1, content_version = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Stores an event's redacted form.
-enum CorpusEventRedaction: StoreStatement {
+enum CorpusEventRedaction: SyncStatement {
     /// The update.
     case apply
     /// event, redacted bytes, size, redaction event.
@@ -381,12 +375,10 @@ enum CorpusEventRedaction: StoreStatement {
     var sql: StaticString {
         "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Marks the account joined in a room.
-enum CorpusRoomMeta: StoreStatement {
+enum CorpusRoomMeta: SyncStatement {
     /// The upsert.
     case joined
     /// The room.
@@ -401,6 +393,4 @@ enum CorpusRoomMeta: StoreStatement {
         ON CONFLICT (room_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

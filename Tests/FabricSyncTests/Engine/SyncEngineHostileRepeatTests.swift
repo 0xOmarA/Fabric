@@ -80,7 +80,7 @@ struct SyncEngineHostileRepeatTests {
 }
 
 /// The event IDs of a room's main sequence, oldest first.
-private enum MainEventsQuery: StoreQuery {
+private enum MainEventsQuery: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -99,6 +99,4 @@ private enum MainEventsQuery: StoreQuery {
         ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

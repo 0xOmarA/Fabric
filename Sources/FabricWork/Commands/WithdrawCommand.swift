@@ -57,7 +57,7 @@ package enum WithdrawnCommands {
 }
 
 /// Inserts a `withdrawn_command` marker.
-enum WithdrawnStatement: StoreStatement {
+enum WithdrawnStatement: WorkStatement {
     /// Inserts a marker stamped with the writing commit (a repeated withdrawal keeps the first).
     case insert
 
@@ -71,12 +71,10 @@ enum WithdrawnStatement: StoreStatement {
         VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Keeps only the newest `withdrawn_command` markers.
-enum WithdrawnTrim: StoreStatement {
+enum WithdrawnTrim: WorkStatement {
     /// Deletes all but the newest markers.
     case keepNewest
 
@@ -90,12 +88,10 @@ enum WithdrawnTrim: StoreStatement {
           SELECT command_id FROM withdrawn_command ORDER BY withdrawn_commit DESC, command_id LIMIT ?)
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Reads of `withdrawn_command`.
-enum WithdrawnQuery: StoreQuery {
+enum WithdrawnQuery: StoreQuery, WorkStatement {
     /// The marker of one command.
     case byID
 
@@ -106,8 +102,6 @@ enum WithdrawnQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT withdrawn_commit FROM withdrawn_command WHERE command_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The withdrawal's registration (agent access 6.3): a `.cancellation` value only the gateway's cancel route builds. It

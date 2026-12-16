@@ -106,7 +106,7 @@ enum OldApprovalError: Error {
 }
 
 /// Sets one grant row's sealed body.
-private enum FirstFormBody: StoreStatement {
+private enum FirstFormBody: AgentAccessStatement {
     /// The statement.
     case set
 
@@ -115,8 +115,6 @@ private enum FirstFormBody: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ?" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// The parameters of `FirstFormBody`.

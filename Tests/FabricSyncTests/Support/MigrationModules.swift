@@ -204,7 +204,7 @@ struct DigestRow: SQLRowDecodable, Sendable, Hashable {
 }
 
 /// The events after a key.
-enum DigestEventsQuery: StoreQuery {
+enum DigestEventsQuery: StoreQuery, SyncStatement {
     /// Up to a limit of events after a key.
     case after
 
@@ -215,8 +215,6 @@ enum DigestEventsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, raw FROM event WHERE event_nid > ? ORDER BY event_nid LIMIT ?" }
-    /// The sync module.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// One event's integer and raw bytes.

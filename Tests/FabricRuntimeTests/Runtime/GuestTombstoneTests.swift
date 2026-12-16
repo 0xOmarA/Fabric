@@ -123,7 +123,7 @@ enum GuestTombstoneError: Error {
 }
 
 /// A held direct chat's inviter.
-private enum GuestHeldDirectQuery: StoreQuery {
+private enum GuestHeldDirectQuery: StoreQuery, SyncStatement {
     /// By room ID.
     case inviter
 
@@ -139,6 +139,4 @@ private enum GuestHeldDirectQuery: StoreQuery {
         JOIN user_ref AS u ON u.user_nid = d.inviter_nid WHERE r.room_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

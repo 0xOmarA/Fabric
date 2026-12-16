@@ -21,20 +21,6 @@ package enum SearchModule: SchemaModule {
     /// Every build writes version 3: a version 2 build writes the blind index only and leaves no outbox row, so the
     /// search file misses its messages until the next build's move compares the two (search engine options 4.6).
     package static let minWriterBuild = BuildFloor.anyBuild
-    /// The `sync` version FabricSearch's own statements over `event`, `event_effective`, `room_summary`,
-    /// `room_member`, `room_encryption` and `account_data` (a room's `m.tag`, for the server-notices rule) were written
-    /// against (DC 1.3).
-    ///
-    /// A `sync` migration must bump this value together with a review of those statements; a test fails while
-    /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
-    /// the migrated schema. Version 8 adds only the arrival journal's tables, version 9 only `refused_knock`, version 10
-    /// only `unignored_user`, version 11 only `room_expected_encryption` and `room_creation_invitee`, version 12
-    /// only `room_member_by_fold`, `member_name_refold` and what `room_member.name_fold` holds, version 13 only two
-    /// codes of `outgoing.kind`, version 14 only rows of `member_name_refold`, version 15 only `redacted_relation`, which
-    /// FabricSearch never reads, and the unread index's version (`SyncModule.unreadIndexVersion`) only the index
-    /// `event_room_sender`, which changes no row FabricSearch reads. Version 17 adds only two values of
-    /// `outgoing.failure`, which FabricSearch never reads. Version 18 adds only `own_emoji_use`.
-    package static let syncVersion = SyncModule.ownEmojiVersion
     /// The tables of DC 3.6. Version 3's tables are written out here as literals as well as in the step's named
     /// statements below, because the statement-plan probe builds its schema from literal DDL only; the fixture test
     /// (`everyFixtureSchemaEqualsItsModulesDDL`) fails if the two ever differ.
@@ -266,3 +252,6 @@ package enum SearchStateKey: String, Sendable, CaseIterable {
     /// mismatch rebuilds the search file (sealed-pages review, finding 6).
     case appliedCommit
 }
+
+/// SQL owned by `SearchModule`.
+package protocol SearchStatement: ModuleStatement where Owner == SearchModule {}

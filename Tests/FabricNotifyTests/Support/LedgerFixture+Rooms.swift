@@ -325,7 +325,7 @@ struct PresentedNotification: Sendable {
 }
 
 /// Inserts a joined room's `room_meta`: sealed live end, full state, complete members.
-enum TestMetaInsert: StoreStatement {
+enum TestMetaInsert: SyncStatement {
     /// The row.
     case joined
 
@@ -341,12 +341,10 @@ enum TestMetaInsert: StoreStatement {
         VALUES (?1, ?2, ?3, ?3, 1, NULL, 2, NULL, 0, 2, 0, NULL, 1, 0, 0)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts a joined member without a display name.
-enum TestMemberInsert: StoreStatement {
+enum TestMemberInsert: SyncStatement {
     /// The row.
     case joined
 
@@ -357,12 +355,10 @@ enum TestMemberInsert: StoreStatement {
     var sql: StaticString {
         "INSERT OR REPLACE INTO room_member (room_nid, user_nid, user_id, membership, display_name, avatar_mxc, name_fold) VALUES (?1, ?2, ?3, 1, NULL, NULL, NULL)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a room's member count.
-enum TestMemberCountWrite: StoreStatement {
+enum TestMemberCountWrite: SyncStatement {
     /// The row.
     case present
 
@@ -371,12 +367,10 @@ enum TestMemberCountWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO room_member_count (room_nid, present) VALUES (?1, ?2)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Sets the user's membership and epochs, sealing the live end.
-enum TestMembershipUpdate: StoreStatement {
+enum TestMembershipUpdate: SyncStatement {
     /// The update.
     case set
 
@@ -387,12 +381,10 @@ enum TestMembershipUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE room_meta SET own_membership = ?2, membership_epoch = ?3, room_epoch = ?3, live_state = 1, live_epoch = NULL WHERE room_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the user's unthreaded `m.read` receipt.
-enum TestReceiptWrite: StoreStatement {
+enum TestReceiptWrite: SyncStatement {
     /// The row.
     case unthreaded
 
@@ -407,12 +399,10 @@ enum TestReceiptWrite: StoreStatement {
         VALUES (?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes of event rows.
-enum TestEventWrite: StoreStatement {
+enum TestEventWrite: SyncStatement {
     /// Marks an event redacted by itself.
     case redact
     /// Changes nothing (a mark carrier).
@@ -428,12 +418,10 @@ enum TestEventWrite: StoreStatement {
         case .touch: "UPDATE event SET redaction = redaction WHERE event_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads an event's item key.
-enum TestItemKeyQuery: StoreQuery {
+enum TestItemKeyQuery: StoreQuery, SyncStatement {
     /// By event.
     case ofEvent
 
@@ -444,12 +432,10 @@ enum TestItemKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT order_key FROM timeline_item WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a room's main gaps.
-enum TestGapsQuery: StoreQuery {
+enum TestGapsQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -465,6 +451,4 @@ enum TestGapsQuery: StoreQuery {
         JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

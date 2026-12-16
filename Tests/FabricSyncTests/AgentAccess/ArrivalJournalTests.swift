@@ -290,7 +290,7 @@ final class SettableServerClock: HomeserverClock {
 }
 
 /// The journal's row count inside a write.
-enum ArrivalCountProbe: StoreQuery {
+enum ArrivalCountProbe: StoreQuery, SyncStatement {
     /// Every row.
     case rows
 
@@ -301,6 +301,4 @@ enum ArrivalCountProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM access_arrival" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

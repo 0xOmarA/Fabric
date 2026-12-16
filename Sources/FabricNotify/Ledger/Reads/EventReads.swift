@@ -116,7 +116,9 @@ struct StoredEvent: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads one event.
-enum StoredEventQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per candidate.
+enum StoredEventQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By nid.
     case byNid
 
@@ -129,10 +131,6 @@ enum StoredEventQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival, origin_ts FROM event WHERE event_nid = ?1"
     }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per candidate.
-    var heat: StatementHeat { .hot }
 }
 
 /// One `event_thread` row.
@@ -150,7 +148,9 @@ struct EventThreadRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads an event's thread assignment.
-enum EventThreadQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per candidate.
+enum EventThreadQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -161,10 +161,6 @@ enum EventThreadQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per candidate.
-    var heat: StatementHeat { .hot }
 }
 
 /// One relation row.
@@ -185,7 +181,9 @@ struct RelationOfEventRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads an event's relation.
-enum RelationOfEventQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per placed event.
+enum RelationOfEventQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By relating event.
     case ofRelating
 
@@ -196,10 +194,6 @@ enum RelationOfEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT target_nid, rel_type, validity FROM event_relation WHERE relating_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per placed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// One `event_effective` row's edit.
@@ -214,7 +208,9 @@ struct EffectiveEditRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads an event's effective edit.
-enum EffectiveEditQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per presented message.
+enum EffectiveEditQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -225,14 +221,12 @@ enum EffectiveEditQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT edit_nid FROM event_effective WHERE event_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per presented message.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a sender lookup's outcome.
-enum SenderLookupQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per presented message without a display name.
+enum SenderLookupQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room and user.
     case ofMember
 
@@ -243,10 +237,6 @@ enum SenderLookupQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT outcome FROM sender_lookup WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per presented message without a display name.
-    var heat: StatementHeat { .hot }
 }
 
 /// A room summary's name and directness.
@@ -308,7 +298,9 @@ enum StoredRoomName {
 }
 
 /// Reads a room summary's name.
-enum SummaryNameQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per presented notification.
+enum SummaryNameQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -319,10 +311,6 @@ enum SummaryNameQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT display_name, directness FROM room_summary WHERE room_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per presented notification.
-    var heat: StatementHeat { .hot }
 }
 
 /// One state event's stored bytes.
@@ -340,7 +328,9 @@ struct StateEventRawRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's current state event.
-enum StateEventRawQuery: StoreQuery {
+/// Reads DC's tables.
+/// Runs per evaluated room.
+enum StateEventRawQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room, type and key.
     case byKey
 
@@ -356,8 +346,4 @@ enum StateEventRawQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.type = ?2 AND s.state_key = ?3
         """
     }
-    /// `notify`, reading DC's tables.
-    var module: SchemaModuleID { .notify }
-    /// Runs per evaluated room.
-    var heat: StatementHeat { .hot }
 }

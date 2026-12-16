@@ -53,7 +53,8 @@ nonisolated struct FocusCentre: Sendable {
 
 /// The original an edit replaces, by the edit's cleartext `m.replace` relation (`event_relation.rel_type` 1), when the
 /// original is an event of the room.
-nonisolated private enum FocusEditOriginalQuery: StoreQuery {
+/// Runs when a focused window reads.
+nonisolated private enum FocusEditOriginalQuery: StoreQuery, SyncStatement, HotStatement {
     /// By the edit's integer (`?1`) and the room's (`?2`).
     case ofEdit
 
@@ -69,8 +70,4 @@ nonisolated private enum FocusEditOriginalQuery: StoreQuery {
         WHERE r.relating_nid = ?1 AND r.rel_type = 1 AND er.room_nid = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs when a focused window reads.
-    var heat: StatementHeat { .hot }
 }

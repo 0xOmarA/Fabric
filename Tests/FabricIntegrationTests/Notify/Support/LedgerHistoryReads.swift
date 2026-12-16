@@ -146,7 +146,7 @@ struct RunningIntents: Sendable {
 }
 
 /// The IDs of the live intents of one kind.
-enum LiveIntentIDsOfKind: StoreQuery {
+enum LiveIntentIDsOfKind: StoreQuery, WorkStatement {
     /// Pending or awaiting observation, as `LiveIntentsOfKind.live` counts them.
     case live
 
@@ -157,12 +157,10 @@ enum LiveIntentIDsOfKind: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ?1 AND state IN (1, 2) ORDER BY created_commit, intent_id" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Reads a room's numeric ID.
-enum RoomNidQuery: StoreQuery {
+enum RoomNidQuery: StoreQuery, SyncStatement {
     /// By room ID.
     case byId
 
@@ -173,12 +171,10 @@ enum RoomNidQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM room_ref WHERE room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads an event's ID.
-enum EventIdQuery: StoreQuery {
+enum EventIdQuery: StoreQuery, SyncStatement {
     /// By numeric ID.
     case byNid
 
@@ -189,6 +185,4 @@ enum EventIdQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_id FROM event_ref WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

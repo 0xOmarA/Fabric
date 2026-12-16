@@ -128,7 +128,7 @@ package struct StoredSharingPolicy: SharingPolicySource {
 }
 
 /// Reads the account's row.
-private enum AccountPolicyQuery: StoreQuery {
+private enum AccountPolicyQuery: StoreQuery, E2EEStatement {
     /// The one row.
     case row
 
@@ -139,13 +139,10 @@ private enum AccountPolicyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT policy FROM sharing_policy_account WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one room's override.
-private enum RoomPolicyQuery: StoreQuery {
+private enum RoomPolicyQuery: StoreQuery, E2EEStatement {
     /// By room.
     case byRoom
 
@@ -156,13 +153,10 @@ private enum RoomPolicyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT policy FROM sharing_policy_room WHERE room_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes the account's row.
-private enum AccountPolicyWrite: StoreStatement {
+private enum AccountPolicyWrite: E2EEStatement {
     /// Insert or replace.
     case upsert
 
@@ -171,13 +165,10 @@ private enum AccountPolicyWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO sharing_policy_account (id, policy) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET policy = ?1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes one room's override.
-private enum RoomPolicyWrite: StoreStatement {
+private enum RoomPolicyWrite: E2EEStatement {
     /// Insert or replace.
     case upsert
 
@@ -188,13 +179,10 @@ private enum RoomPolicyWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?1, ?2) ON CONFLICT (room_nid) DO UPDATE SET policy = ?2"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one room's override.
-private enum RoomPolicyDelete: StoreStatement {
+private enum RoomPolicyDelete: E2EEStatement {
     /// By room.
     case byRoom
 
@@ -203,9 +191,6 @@ private enum RoomPolicyDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM sharing_policy_room WHERE room_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A policy code is a row of its own.

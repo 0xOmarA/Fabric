@@ -94,3 +94,6 @@ enum CallLevelCode: Int64, PersistedCode, CaseIterable {
     /// Version `"1"` and every other value.
     case current = 2
 }
+
+/// SQL owned by `VoIPModule`.
+package protocol VoIPStatement: ModuleStatement where Owner == VoIPModule {}

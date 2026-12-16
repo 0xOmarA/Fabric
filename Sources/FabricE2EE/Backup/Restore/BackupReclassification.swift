@@ -160,7 +160,7 @@ private struct WaitingRow: Sendable, SQLRowDecodable {
 }
 
 /// The events waiting for a session (any reason that waits for a key or the backup).
-private enum WaitingBySession: StoreQuery {
+private enum WaitingBySession: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -177,13 +177,10 @@ private enum WaitingBySession: StoreQuery {
         WHERE u.session_id = ? AND u.reason IN (1, 2, 5, 6, 12)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The events of a room recorded as awaiting the backup.
-private enum AwaitingInRoom: StoreQuery {
+private enum AwaitingInRoom: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -196,13 +193,10 @@ private enum AwaitingInRoom: StoreQuery {
     var sql: StaticString {
         "SELECT event_nid FROM undecryptable WHERE room_nid = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The events of a session recorded as awaiting the backup.
-private enum AwaitingForSession: StoreQuery {
+private enum AwaitingForSession: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -215,7 +209,4 @@ private enum AwaitingForSession: StoreQuery {
     var sql: StaticString {
         "SELECT event_nid FROM undecryptable WHERE session_id = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

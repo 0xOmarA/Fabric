@@ -207,7 +207,7 @@ private struct ClearFileRow: Sendable, SQLRowDecodable {
 }
 
 /// The rows a store before version 15 left clear.
-private enum ClearFileQuery: StoreQuery {
+private enum ClearFileQuery: StoreQuery, E2EEStatement {
     /// All of them.
     case all
 
@@ -218,13 +218,10 @@ private enum ClearFileQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, inviter_nid, file FROM pending_bundle WHERE file_form = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Seals one clear file.
-private enum FileSeal: StoreStatement {
+private enum FileSeal: E2EEStatement {
     /// The update.
     case seal
 
@@ -233,13 +230,10 @@ private enum FileSeal: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE pending_bundle SET file = ?1, file_form = 2 WHERE room_nid = ?2 AND inviter_nid = ?3 AND file_form = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Stores or replaces a bundle.
-private enum BundleUpsert: StoreStatement {
+private enum BundleUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -253,13 +247,10 @@ private enum BundleUpsert: StoreStatement {
         ON CONFLICT (room_nid, inviter_nid) DO UPDATE SET file = excluded.file, received_at = excluded.received_at, state = 1, file_form = 2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one bundle.
-private enum BundleQuery: StoreQuery {
+private enum BundleQuery: StoreQuery, E2EEStatement {
     /// The read.
     case one
 
@@ -276,13 +267,10 @@ private enum BundleQuery: StoreQuery {
         WHERE b.room_nid = ?1 AND b.inviter_nid = ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The importing bundles, oldest first.
-private enum ImportingQuery: StoreQuery {
+private enum ImportingQuery: StoreQuery, E2EEStatement {
     /// All of them.
     case all
 
@@ -299,13 +287,10 @@ private enum ImportingQuery: StoreQuery {
         WHERE b.state = 2 ORDER BY b.received_at
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets a bundle's state.
-private enum StateUpdate: StoreStatement {
+private enum StateUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -322,7 +307,4 @@ private enum StateUpdate: StoreStatement {
         case .settle: "UPDATE pending_bundle SET state = ?1, file = x'', file_form = 3 WHERE room_nid = ?2 AND inviter_nid = ?3"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

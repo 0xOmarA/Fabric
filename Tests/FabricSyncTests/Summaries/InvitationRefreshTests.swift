@@ -51,7 +51,7 @@ struct InvitationRefreshTests {
 }
 
 /// An older build's stored picture of an invitation's row.
-private enum OlderInvitationRow: StoreStatement {
+private enum OlderInvitationRow: SyncStatement {
     /// The stored picture.
     case picture
 
@@ -60,12 +60,10 @@ private enum OlderInvitationRow: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_summary SET avatar_mxc = ?2 WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The refold's name of a room, as the version-12 upgrade puts it.
-private enum OlderInvitationRefold: StoreStatement {
+private enum OlderInvitationRefold: SyncStatement {
     /// The room named.
     case named
 
@@ -74,6 +72,4 @@ private enum OlderInvitationRefold: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO member_name_refold (room_nid) VALUES (?1)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

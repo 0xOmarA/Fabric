@@ -584,7 +584,7 @@ extension UnreadFixture {
 }
 
 /// The major of the newest key of a room's main sequence.
-private enum WorkNewestKeyQuery: StoreQuery {
+private enum WorkNewestKeyQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -600,8 +600,6 @@ private enum WorkNewestKeyQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// A key without a fraction, as its major.
@@ -620,7 +618,7 @@ private struct WorkKeyRow: Sendable, SQLRowDecodable {
 }
 
 /// The greatest event integer.
-private enum WorkLastEventQuery: StoreQuery {
+private enum WorkLastEventQuery: StoreQuery, SyncStatement {
     /// One row.
     case nid
 
@@ -631,13 +629,11 @@ private enum WorkLastEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT coalesce(max(event_nid), 0) FROM event_ref" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// The `event_ref` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i`, named `?5` and `i` in five digits
 /// (`UnreadWorkStore.copy`), in the first message's (`?1`) room.
-private enum WorkReferenceCopies: StoreStatement {
+private enum WorkReferenceCopies: SyncStatement {
     /// The rows.
     case rows
 
@@ -652,13 +648,11 @@ private enum WorkReferenceCopies: StoreStatement {
         SELECT ?2 + copy.i, ?5 || printf('%05d', copy.i), r.room_nid FROM copy, event_ref AS r WHERE r.event_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// The `event` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` with the first message's (`?1`)
 /// columns.
-private enum WorkEventCopies: StoreStatement {
+private enum WorkEventCopies: SyncStatement {
     /// The rows.
     case rows
 
@@ -676,13 +670,11 @@ private enum WorkEventCopies: StoreStatement {
         FROM copy, event AS e WHERE e.event_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// The main-sequence items of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` at major `?5 + i`, in the first
 /// message's (`?1`) sequence.
-private enum WorkItemCopies: StoreStatement {
+private enum WorkItemCopies: SyncStatement {
     /// The rows.
     case rows
 
@@ -699,13 +691,11 @@ private enum WorkItemCopies: StoreStatement {
         FROM copy, timeline_item AS t WHERE t.event_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// The count rows of the template room (`?1`) copied to an alike room (`?2`), the main row's oldest gap after the
 /// position (`StoredCertainty`, bits 32 to 62) replaced by the room's own one gap.
-private enum WorkRowCopies: StoreStatement {
+private enum WorkRowCopies: SyncStatement {
     /// The rows.
     case rows
 
@@ -727,8 +717,6 @@ private enum WorkRowCopies: StoreStatement {
           marked_unread = excluded.marked_unread
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// What finding where unread starts cost in one snapshot.

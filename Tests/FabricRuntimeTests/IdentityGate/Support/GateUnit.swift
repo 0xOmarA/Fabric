@@ -148,7 +148,7 @@ enum MarkerText {
 }
 
 /// Deletes every intent, so a test starts from the account alone.
-private enum GateIntentWipe: StoreStatement {
+private enum GateIntentWipe: WorkStatement {
     /// The delete.
     case all
 
@@ -157,13 +157,10 @@ private enum GateIntentWipe: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Counts one kind's intents per state.
-private enum ConfirmationStates: StoreQuery {
+private enum ConfirmationStates: StoreQuery, WorkStatement {
     /// Grouped by state.
     case byState
 
@@ -174,9 +171,6 @@ private enum ConfirmationStates: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state, COUNT(*) FROM intent WHERE kind = ? GROUP BY state" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One state and its count.

@@ -250,7 +250,7 @@ private struct CarriedOutboxRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's outbox rows ahead of what was sent, with their IDs.
-private enum CarriedOutboxQuery: StoreQuery {
+private enum CarriedOutboxQuery: StoreQuery, SyncStatement {
     /// Every such row.
     case ahead
 
@@ -269,8 +269,6 @@ private enum CarriedOutboxQuery: StoreQuery {
         WHERE o.sent_key IS NULL OR o.desired_key > o.sent_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room's `m.marked_unread` document by room ID.
@@ -288,7 +286,7 @@ private struct CarriedMarkedUnreadRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's `m.marked_unread` documents.
-private enum CarriedMarkedUnreadQuery: StoreQuery {
+private enum CarriedMarkedUnreadQuery: StoreQuery, SyncStatement {
     /// Every room's.
     case all
 
@@ -301,8 +299,6 @@ private enum CarriedMarkedUnreadQuery: StoreQuery {
     var sql: StaticString {
         "SELECT r.room_id, a.content FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = 'm.marked_unread'"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One held direct chat by IDs.
@@ -320,7 +316,7 @@ private struct CarriedDirectRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's held direct chats.
-private enum CarriedDirectQuery: StoreQuery {
+private enum CarriedDirectQuery: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -336,12 +332,10 @@ private enum CarriedDirectQuery: StoreQuery {
         JOIN user_ref AS u ON u.user_nid = d.inviter_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a source was carried.
-private enum CarriedFromQuery: StoreQuery {
+private enum CarriedFromQuery: StoreQuery, SyncStatement {
     /// By key.
     case ofKey
 
@@ -352,12 +346,10 @@ private enum CarriedFromQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT account_key FROM carried_from WHERE account_key = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records a carried source.
-private enum CarriedFromInsert: StoreStatement {
+private enum CarriedFromInsert: SyncStatement {
     /// In the commit that carries it.
     case record
 
@@ -368,12 +360,10 @@ private enum CarriedFromInsert: StoreStatement {
     var sql: StaticString {
         "INSERT OR IGNORE INTO carried_from (account_key, carried_commit) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The store's lifecycle.
-private enum StoreLifecycleQuery: StoreQuery {
+private enum StoreLifecycleQuery: StoreQuery, CoreStatement {
     /// The one row.
     case current
 
@@ -384,6 +374,4 @@ private enum StoreLifecycleQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT lifecycle FROM store_meta WHERE id = 1" }
-    /// `core`, which owns `store_meta`.
-    var module: SchemaModuleID { .core }
 }

@@ -87,7 +87,8 @@ private struct ReportRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the report.
-private enum ReportQuery: StoreQuery {
+/// Runs per sync batch.
+private enum ReportQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The one row.
     case read
 
@@ -98,16 +99,10 @@ private enum ReportQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT signed_count, source, observed_seq, confirm_state FROM otk_report WHERE id = 1" }
-
-    /// Runs per sync batch.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts or replaces the report, observed in this commit.
-private enum ReportUpsert: StoreStatement {
+private enum ReportUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -124,13 +119,10 @@ private enum ReportUpsert: StoreStatement {
           confirm_state = excluded.confirm_state
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets the confirmation state.
-private enum ConfirmationUpdate: StoreStatement {
+private enum ConfirmationUpdate: E2EEStatement {
     /// The update.
     case set
 
@@ -139,7 +131,4 @@ private enum ConfirmationUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE otk_report SET confirm_state = ? WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

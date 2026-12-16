@@ -10,7 +10,8 @@ internal import FabricSync
 /// its own snapshot so the page, the coverage label and the count describe one store version (PERF-07). The page
 /// seeks `room_member_by_membership` (joined members first, then invited, each by user ID), so it never walks the
 /// room (lint L11).
-nonisolated enum MemberPageQuery: StoreQuery {
+/// Runs at every member-list update.
+nonisolated enum MemberPageQuery: StoreQuery, SyncStatement, HotStatement {
     /// Joined and invited members, in membership then user order.
     case present
     /// Members whose membership is `knock` (requests to join), in user order.
@@ -46,16 +47,12 @@ nonisolated enum MemberPageQuery: StoreQuery {
             """
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every member-list update.
-    var heat: StatementHeat { .hot }
 }
 
 /// One joined member's row, for the members the list leads with whatever page holds them (the room's creators, admins
 /// and moderators). Seeks `room_member_by_membership` on the room, `join` and the user.
-nonisolated enum MemberLeadQuery: StoreQuery {
+/// Runs at every member-list update, once per member led with.
+nonisolated enum MemberLeadQuery: StoreQuery, SyncStatement, HotStatement {
     /// The member, while joined.
     case joined
 
@@ -73,16 +70,12 @@ nonisolated enum MemberLeadQuery: StoreQuery {
         WHERE m.room_nid = ?1 AND m.membership = 1 AND m.user_id = ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every member-list update, once per member led with.
-    var heat: StatementHeat { .hot }
 }
 
 /// How many of a room's members hold one membership: the invited and the knocking, which the Members tab counts in full
 /// while it pages through the joined. Seeks `room_member_by_membership`, so it reads only that membership's entries.
-nonisolated enum MemberShareQuery: StoreQuery {
+/// Runs at every member-list update.
+nonisolated enum MemberShareQuery: StoreQuery, SyncStatement, HotStatement {
     /// One room's members of one membership.
     case ofMembership
 
@@ -95,15 +88,11 @@ nonisolated enum MemberShareQuery: StoreQuery {
     var sql: StaticString {
         "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = ?2"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every member-list update.
-    var heat: StatementHeat { .hot }
 }
 
 /// A room's member coverage and count.
-nonisolated enum MemberCoverageQuery: StoreQuery {
+/// Runs at every member-list update.
+nonisolated enum MemberCoverageQuery: StoreQuery, SyncStatement, HotStatement {
     /// One room.
     case ofRoom
 
@@ -120,11 +109,6 @@ nonisolated enum MemberCoverageQuery: StoreQuery {
         WHERE m.room_nid = ?1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every member-list update.
-    var heat: StatementHeat { .hot }
 }
 
 /// One member of a page.

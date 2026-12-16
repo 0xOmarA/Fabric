@@ -141,7 +141,7 @@ struct KeptRelationRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the relation row of an event by ID.
-private enum KeptRelationProbe: StoreQuery {
+private enum KeptRelationProbe: StoreQuery, SyncStatement {
     /// By the relating event's ID.
     case ofRelating
 
@@ -157,7 +157,4 @@ private enum KeptRelationProbe: StoreQuery {
         JOIN event_ref AS f ON f.event_nid = r.relating_nid JOIN event_ref AS t ON t.event_nid = r.target_nid WHERE f.event_id = ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

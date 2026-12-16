@@ -50,7 +50,7 @@ struct IgnoredSenderSearchTests {
 }
 
 /// Adds or removes one `ignored_user` row.
-private enum IgnoredUserRowWrite: StoreStatement {
+private enum IgnoredUserRowWrite: SyncStatement {
     /// Adds the user.
     case insert
     /// Removes the user.
@@ -66,6 +66,4 @@ private enum IgnoredUserRowWrite: StoreStatement {
         case .delete: "DELETE FROM ignored_user WHERE user_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

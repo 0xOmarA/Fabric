@@ -162,7 +162,8 @@ private struct SessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one session.
-private enum SessionByIdQuery: StoreQuery {
+/// Runs per to-device message.
+private enum SessionByIdQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -175,16 +176,11 @@ private enum SessionByIdQuery: StoreQuery {
     var sql: StaticString {
         "SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session WHERE session_id = ?"
     }
-
-    /// Runs per to-device message.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads a peer's sessions, most recently used first.
-private enum SessionsByPeerQuery: StoreQuery {
+/// Runs per to-device message and per recipient device of a share.
+private enum SessionsByPeerQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -200,16 +196,11 @@ private enum SessionsByPeerQuery: StoreQuery {
         WHERE peer_curve = ? ORDER BY last_used_seq DESC, session_id
         """
     }
-
-    /// Runs per to-device message and per recipient device of a share.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads whether a session exists, without opening its state.
-private enum SessionVersionQuery: StoreQuery {
+/// Runs per encryption and decryption.
+private enum SessionVersionQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -220,16 +211,10 @@ private enum SessionVersionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT row_version FROM olm_session WHERE session_id = ?" }
-
-    /// Runs per encryption and decryption.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts a session.
-private enum SessionInsert: StoreStatement {
+private enum SessionInsert: E2EEStatement {
     /// The insert, with this commit as the last use and row version 1.
     case insert
 
@@ -243,13 +228,10 @@ private enum SessionInsert: StoreStatement {
         VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Replaces a session's state.
-private enum SessionUpdate: StoreStatement {
+private enum SessionUpdate: E2EEStatement {
     /// After an encryption: the last use is unchanged.
     case encrypted
     /// After a decryption: this commit becomes the last use.
@@ -272,7 +254,4 @@ private enum SessionUpdate: StoreStatement {
             """
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

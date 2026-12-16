@@ -164,7 +164,8 @@ struct SearchFileMatchRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads matching rows of the search file in key order.
-enum SearchFileMatchQuery: StoreQuery {
+/// Every page's walk.
+enum SearchFileMatchQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// Newest first.
     case newestFirst
     /// Oldest first.
@@ -192,10 +193,6 @@ enum SearchFileMatchQuery: StoreQuery {
             """
         }
     }
-    /// The search file's tables.
-    var module: SchemaModuleID { .searchFile }
-    /// Every page's walk.
-    var heat: StatementHeat { .hot }
 }
 
 /// Matches per conversation and sender pair.
@@ -216,7 +213,8 @@ struct SearchFileFacetRow: SQLRowDecodable, Sendable {
 }
 
 /// Counts matches per conversation and sender pair.
-enum SearchFileFacetQuery: StoreQuery {
+/// After a first page, for the filters.
+enum SearchFileFacetQuery: StoreQuery, SearchFileStatement {
     /// Every pair.
     case pairs
 
@@ -233,14 +231,11 @@ enum SearchFileFacetQuery: StoreQuery {
         WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 GROUP BY r.room_id, r.sender_id
         """
     }
-    /// The search file's tables.
-    var module: SchemaModuleID { .searchFile }
-    /// After a first page, for the filters.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// Counts matches up to a limit.
-enum SearchFileCountQuery: StoreQuery {
+/// Once per search, for the count line.
+enum SearchFileCountQuery: StoreQuery, SearchFileStatement {
     /// Up to the limit.
     case upToLimit
 
@@ -257,14 +252,11 @@ enum SearchFileCountQuery: StoreQuery {
         )
         """
     }
-    /// The search file's tables.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per search, for the count line.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// Reads the roots of the threads a sender wrote in, through the sender's field token.
-enum SearchFileThreadRootsQuery: StoreQuery {
+/// Once per person of a query's `with:`.
+enum SearchFileThreadRootsQuery: StoreQuery, SearchFileStatement {
     /// By sender token.
     case ofSender
 
@@ -283,10 +275,6 @@ enum SearchFileThreadRootsQuery: StoreQuery {
         ) WHERE root IS NOT NULL
         """
     }
-    /// The search file's tables.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per person of a query's `with:`.
-    var heat: StatementHeat { .ordinary }
 }
 
 /// One record of the search file.
@@ -319,7 +307,8 @@ struct SearchFileRecordRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one record by its key.
-enum SearchFileRecordQuery: StoreQuery {
+/// Once per hit of every page.
+enum SearchFileRecordQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// By document key.
     case byKey
 
@@ -332,8 +321,4 @@ enum SearchFileRecordQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_id, room_id, sender_id, thread_root_id, kinds, content_version, text FROM search.search_record WHERE doc_id = ?"
     }
-    /// The search file's tables.
-    var module: SchemaModuleID { .searchFile }
-    /// Once per hit of every page.
-    var heat: StatementHeat { .hot }
 }

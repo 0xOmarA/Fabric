@@ -238,7 +238,7 @@ private struct RestoreCountRow: SQLRowDecodable, Sendable {
 }
 
 /// Counts one version's restore rows.
-private enum RestoreCounts: StoreQuery {
+private enum RestoreCounts: StoreQuery, E2EEStatement {
     /// By version.
     case ofVersion
 
@@ -251,12 +251,10 @@ private enum RestoreCounts: StoreQuery {
     var sql: StaticString {
         "SELECT count(*), coalesce(sum(state = 1), 0) FROM restore_progress WHERE version = ?1"
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts the sessions waiting for upload.
-private enum EligibleCount: StoreQuery {
+private enum EligibleCount: StoreQuery, E2EEStatement {
     /// Every eligible session.
     case all
 
@@ -273,12 +271,10 @@ private enum EligibleCount: StoreQuery {
           AND (inbound_megolm.backed_up_gen IS NULL OR inbound_megolm.backed_up_gen < backup_state.generation)
         """
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether `backup_state` names a version as current.
-private enum CurrentVersionProbe: StoreQuery {
+private enum CurrentVersionProbe: StoreQuery, E2EEStatement {
     /// The probe.
     case probe
 
@@ -289,12 +285,10 @@ private enum CurrentVersionProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM backup_state WHERE id = 1 AND read_state = 2 AND version = ?1)" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts the stored sessions known to be in the current version.
-private enum HeldInVersionCount: StoreQuery {
+private enum HeldInVersionCount: StoreQuery, E2EEStatement {
     /// Every such session.
     case all
 
@@ -311,6 +305,4 @@ private enum HeldInVersionCount: StoreQuery {
           AND inbound_megolm.backed_up_gen = backup_state.generation
         """
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

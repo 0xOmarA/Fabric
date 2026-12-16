@@ -86,7 +86,7 @@ struct TestGapItem: Sendable, SQLRowDecodable {
 }
 
 /// Reads a gap's item.
-enum TestGapItemQuery: StoreQuery {
+enum TestGapItemQuery: StoreQuery, SyncStatement {
     /// By gap.
     case ofGap
 
@@ -97,12 +97,10 @@ enum TestGapItemQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT sequence_id, order_key FROM timeline_item WHERE gap_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts a gap row.
-enum TestGapWrite: StoreStatement {
+enum TestGapWrite: SyncStatement {
     /// A fillable gap with a backward token.
     case row
 
@@ -116,12 +114,10 @@ enum TestGapWrite: StoreStatement {
         VALUES (?1, 'b_inserted', NULL, 1, 1, 0, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts a gap's item.
-enum TestGapItemWrite: StoreStatement {
+enum TestGapItemWrite: SyncStatement {
     /// The item.
     case item
 
@@ -135,12 +131,10 @@ enum TestGapItemWrite: StoreStatement {
         VALUES (?1, ?2, 2, NULL, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Removes a coalesced gap.
-enum TestGapRemove: StoreStatement {
+enum TestGapRemove: SyncStatement {
     /// Its item.
     case item
     /// Its row.
@@ -156,12 +150,10 @@ enum TestGapRemove: StoreStatement {
         case .row: "DELETE FROM timeline_gap WHERE gap_id = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads the last inserted rowid.
-enum TestLastRowQuery: StoreQuery {
+enum TestLastRowQuery: StoreQuery, SyncStatement {
     /// The rowid.
     case id
 
@@ -172,8 +164,6 @@ enum TestLastRowQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT last_insert_rowid()" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads an intent by ID.

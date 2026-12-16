@@ -114,7 +114,7 @@ private struct HeldOutboxRow: Sendable, SQLRowDecodable {
 }
 
 /// The outbox rows ahead of what was sent.
-private enum HeldOutboxQuery: StoreQuery {
+private enum HeldOutboxQuery: StoreQuery, SyncStatement {
     /// Every such row.
     case ahead
 
@@ -127,8 +127,6 @@ private enum HeldOutboxQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid, kind, thread, thread_root_nid FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room's `m.marked_unread` document.
@@ -146,7 +144,7 @@ private struct MarkedUnreadRow: Sendable, SQLRowDecodable {
 }
 
 /// The rooms' `m.marked_unread` documents.
-private enum MarkedUnreadRoomsQuery: StoreQuery {
+private enum MarkedUnreadRoomsQuery: StoreQuery, SyncStatement {
     /// Every room document of the type.
     case all
 
@@ -157,6 +155,4 @@ private enum MarkedUnreadRoomsQuery: StoreQuery {
 
     /// The SQL: scope 2 is a room's account data.
     var sql: StaticString { "SELECT room_nid, content FROM account_data WHERE scope = 2 AND type = 'm.marked_unread'" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

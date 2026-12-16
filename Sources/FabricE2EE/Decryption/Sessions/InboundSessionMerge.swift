@@ -158,7 +158,7 @@ extension DecryptionService {
 }
 
 /// Sets one session's claimed signing key.
-private enum ClaimedKeyUpdate: StoreStatement {
+private enum ClaimedKeyUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -167,9 +167,6 @@ private enum ClaimedKeyUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE inbound_megolm SET claimed_ed25519 = ?1 WHERE session_id = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A copy of an inbound Megolm session as one delivery path received it. Unloggable: it holds the ratchet.
@@ -257,7 +254,7 @@ private enum InboundSessionWrites {
 }
 
 /// Sets one session's shared-history flag.
-private enum SharedHistoryUpdate: StoreStatement {
+private enum SharedHistoryUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -266,7 +263,4 @@ private enum SharedHistoryUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE inbound_megolm SET shared_history = ?1 WHERE session_id = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

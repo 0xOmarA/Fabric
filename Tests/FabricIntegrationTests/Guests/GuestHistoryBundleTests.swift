@@ -268,7 +268,7 @@ struct HistoryBundleRound: Sendable {
 }
 
 /// The guest store's sessions of one provenance.
-private enum BundleSessionCount: StoreQuery {
+private enum BundleSessionCount: StoreQuery, E2EEStatement {
     /// By `inbound_megolm.provenance`.
     case historyBundle
 
@@ -279,12 +279,10 @@ private enum BundleSessionCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM inbound_megolm WHERE provenance = ?1" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A room's `main` timeline gaps.
-private enum MainGaps: StoreQuery {
+private enum MainGaps: StoreQuery, SyncStatement {
     /// Newest first, by room ID.
     case newestFirst
 
@@ -300,6 +298,4 @@ private enum MainGaps: StoreQuery {
         JOIN room_ref AS r ON r.room_nid = ts.room_nid WHERE r.room_id = ?1 AND ts.role = 1 AND ti.kind = 2 ORDER BY ti.order_key DESC
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

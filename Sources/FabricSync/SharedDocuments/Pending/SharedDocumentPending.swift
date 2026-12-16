@@ -104,7 +104,7 @@ extension ReadTransaction: SharedDocumentReading {}
 extension WriteTransaction: SharedDocumentReading {}
 
 /// Inserts one echo row.
-private enum PendingInsert: StoreStatement {
+private enum PendingInsert: SyncStatement {
     /// One row.
     case row
 
@@ -113,12 +113,10 @@ private enum PendingInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO shared_document_pending (intent_id, doc_key, patch) VALUES (?1, ?2, ?3)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes the echo row of one intent.
-private enum PendingDelete: StoreStatement {
+private enum PendingDelete: SyncStatement {
     /// By intent.
     case ofIntent
 
@@ -127,13 +125,11 @@ private enum PendingDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM shared_document_pending WHERE intent_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes the echo rows of one document whose intents are no longer live (failed by the engine, cancelled,
 /// or settled by a build that left its row).
-private enum PendingSettledDelete: StoreStatement {
+private enum PendingSettledDelete: SyncStatement {
     /// By document.
     case ofDocument
 
@@ -147,12 +143,10 @@ private enum PendingSettledDelete: StoreStatement {
           SELECT 1 FROM intent WHERE intent.intent_id = shared_document_pending.intent_id AND intent.state IN (1, 2, 3))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether one intent's echo row exists.
-private enum PendingOfIntentQuery: StoreQuery {
+private enum PendingOfIntentQuery: StoreQuery, SyncStatement {
     /// By intent.
     case byIntent
 
@@ -163,12 +157,10 @@ private enum PendingOfIntentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM shared_document_pending WHERE intent_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads the echo rows of live intents.
-private enum PendingQuery: StoreQuery {
+private enum PendingQuery: StoreQuery, SyncStatement {
     /// The rows of one document whose intents are pending, awaiting observation or parked, in lane order.
     case liveOfDocument
 
@@ -184,12 +176,10 @@ private enum PendingQuery: StoreQuery {
         WHERE p.doc_key = ?1 AND i.state IN (1, 2, 3) ORDER BY i.lane_seq, i.created_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The documents with live edits.
-private enum PendingDocumentsQuery: StoreQuery {
+private enum PendingDocumentsQuery: StoreQuery, SyncStatement {
     /// Each document key text once, of the rows whose intents are pending, awaiting observation or parked.
     case live
 
@@ -205,8 +195,6 @@ private enum PendingDocumentsQuery: StoreQuery {
         WHERE i.state IN (1, 2, 3)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One echo row.

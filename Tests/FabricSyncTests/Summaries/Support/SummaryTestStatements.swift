@@ -2,7 +2,7 @@ import FabricCore
 import FabricStore
 
 /// Inserts one event the way DC's writers store it, unless it is stored; `first_commit` is the pending commit.
-enum SummaryTestEvent: StoreStatement {
+enum SummaryTestEvent: SyncStatement {
     /// The insert.
     case insert
 
@@ -18,12 +18,10 @@ enum SummaryTestEvent: StoreStatement {
         ON CONFLICT (event_nid) DO UPDATE SET timeline_entry = 2 WHERE timeline_entry = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Creates a room's main sequence once; the room's integer doubles as the sequence ID.
-enum SummaryTestSequence: StoreStatement {
+enum SummaryTestSequence: SyncStatement {
     /// The insert.
     case main
 
@@ -34,12 +32,10 @@ enum SummaryTestSequence: StoreStatement {
     var sql: StaticString {
         "INSERT OR IGNORE INTO timeline_sequence (sequence_id, room_nid, role, membership_epoch, created_commit) VALUES (?1, ?1, 1, 1, 1)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts an event item of a main sequence, placed by the pending commit.
-enum SummaryTestItem: StoreStatement {
+enum SummaryTestItem: SyncStatement {
     /// The insert.
     case event
 
@@ -53,12 +49,10 @@ enum SummaryTestItem: StoreStatement {
         VALUES (?, ?, 1, ?, NULL, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records an outgoing item without a relation target.
-enum SummaryTestOutgoing: StoreStatement {
+enum SummaryTestOutgoing: SyncStatement {
     /// The insert.
     case insert
 
@@ -74,12 +68,10 @@ enum SummaryTestOutgoing: StoreStatement {
                 CASE WHEN ?5 IN (6, 7) THEN 'failed' END, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes room account data.
-enum SummaryTestAccountData: StoreStatement {
+enum SummaryTestAccountData: SyncStatement {
     /// The upsert, stamped with the pending commit as DC's room account-data writer stamps it.
     case upsert
 
@@ -94,12 +86,10 @@ enum SummaryTestAccountData: StoreStatement {
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content, updated_commit = excluded.updated_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one valid `m.direct` entry.
-enum SummaryTestDirect: StoreStatement {
+enum SummaryTestDirect: SyncStatement {
     /// The insert.
     case insert
 
@@ -108,12 +98,10 @@ enum SummaryTestDirect: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, 1)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the server's hints for a room.
-enum SummaryTestHint: StoreStatement {
+enum SummaryTestHint: SyncStatement {
     /// The upsert.
     case upsert
 
@@ -128,12 +116,10 @@ enum SummaryTestHint: StoreStatement {
         VALUES (?, ?, ?, ?, NULL, NULL, 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Overwrites a state key's event bytes with bytes that are not JSON.
-enum SummaryTestDamage: StoreStatement {
+enum SummaryTestDamage: SyncStatement {
     /// The damage.
     case stateEvent
 
@@ -147,12 +133,10 @@ enum SummaryTestDamage: StoreStatement {
         WHERE event_nid = (SELECT event_nid FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ?)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A write that changes no row, to carry a dirty mark.
-enum SummaryTestTouch: StoreStatement {
+enum SummaryTestTouch: SyncStatement {
     /// Touches nothing.
     case meta
 
@@ -161,6 +145,4 @@ enum SummaryTestTouch: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET room_epoch = room_epoch WHERE room_nid = -1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

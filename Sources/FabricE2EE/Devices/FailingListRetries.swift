@@ -136,7 +136,7 @@ private enum FailingRetriesEnd: Sendable {
 }
 
 /// Reads the tracked users whose last queries failed.
-private enum FailingLists: StoreQuery {
+private enum FailingLists: StoreQuery, E2EEStatement {
     /// Every one.
     case read
 
@@ -152,7 +152,4 @@ private enum FailingLists: StoreQuery {
         WHERE t.tracking = 1 AND t.list_state = 4
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

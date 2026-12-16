@@ -131,7 +131,7 @@ enum ShareProgress: Sendable, Equatable {
 }
 
 /// Reads `event_txn` (DC 3.3).
-enum EventTransactionQuery: StoreQuery {
+enum EventTransactionQuery: StoreQuery, SyncStatement {
     /// The event of a transaction ID.
     case byTransaction
 
@@ -142,8 +142,6 @@ enum EventTransactionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event_txn WHERE txn_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// What the encrypt step does with its key shares' settlement.

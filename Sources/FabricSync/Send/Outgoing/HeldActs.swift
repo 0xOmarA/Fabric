@@ -225,7 +225,7 @@ extension RoomAdminAction {
 }
 
 /// The held intents of the person's room and setting kinds (`state` 3 parked, `noConnection`), oldest first.
-enum HeldActQuery: StoreQuery {
+enum HeldActQuery: StoreQuery, WorkStatement {
     /// Every one.
     case all
 
@@ -243,13 +243,11 @@ enum HeldActQuery: StoreQuery {
         ORDER BY created_commit
         """
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The pending room acts on a serial lane with something ahead of them that was not sent or done (parked or failed), each
 /// with the kind of the first such one, oldest first.
-enum WaitingActQuery: StoreQuery {
+enum WaitingActQuery: StoreQuery, WorkStatement {
     /// Every one.
     case all
 
@@ -274,8 +272,6 @@ enum WaitingActQuery: StoreQuery {
         ORDER BY created_commit
         """
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// A waiting act's intent ID and the kind of what holds its lane.

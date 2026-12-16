@@ -177,7 +177,7 @@ extension DirectoryReader {
 }
 
 /// Whether any joined room's member list is partial.
-private enum PartialJoinedRoomProbe: StoreQuery {
+private enum PartialJoinedRoomProbe: StoreQuery, SyncStatement {
     /// Any one.
     case any
 
@@ -188,12 +188,10 @@ private enum PartialJoinedRoomProbe: StoreQuery {
 
     /// The SQL: `room_meta` holds one row per room the store knows, a small table.
     var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership = 1 AND member_coverage = 1 LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms two users are both joined to, by integers.
-enum SharedJoinedRoomsQuery: StoreQuery {
+enum SharedJoinedRoomsQuery: StoreQuery, SyncStatement {
     /// Between two users.
     case between
 
@@ -212,8 +210,6 @@ enum SharedJoinedRoomsQuery: StoreQuery {
         ORDER BY theirs.room_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One shared room's integer.

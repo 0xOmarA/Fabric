@@ -72,7 +72,7 @@ struct AccessOperationRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes of `access_operation`.
-enum AccessOperationStatement: StoreStatement {
+enum AccessOperationStatement: AgentStatement {
     /// Inserts one row; a repeated command keeps its first row.
     case insert
 
@@ -83,12 +83,10 @@ enum AccessOperationStatement: StoreStatement {
     var sql: StaticString {
         "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?) ON CONFLICT (operation_id) DO NOTHING"
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Keeps only the newest `access_operation` rows.
-enum AccessOperationTrim: StoreStatement {
+enum AccessOperationTrim: AgentStatement {
     /// Deletes all but the newest rows.
     case keepNewest
 
@@ -99,12 +97,10 @@ enum AccessOperationTrim: StoreStatement {
     var sql: StaticString {
         "DELETE FROM access_operation WHERE rowid NOT IN (SELECT rowid FROM access_operation ORDER BY rowid DESC LIMIT ?)"
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Reads of `access_operation`.
-enum AccessOperationQuery: StoreQuery {
+enum AccessOperationQuery: StoreQuery, AgentStatement {
     /// The row of one command.
     case byID
 
@@ -115,6 +111,4 @@ enum AccessOperationQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT account_key, tool FROM access_operation WHERE operation_id = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

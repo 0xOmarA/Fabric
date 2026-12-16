@@ -90,7 +90,8 @@ package enum AdjacentOwnMemberLookup: Sendable, Equatable {
 }
 
 /// The user's newest own member event placed in a sequence before a key.
-private enum EarlierOwnMemberQuery: StoreQuery {
+/// Runs per own join neither unsigned field classifies.
+private enum EarlierOwnMemberQuery: StoreQuery, SyncStatement, HotStatement {
     /// Nearest first.
     case nearest
 
@@ -110,14 +111,11 @@ private enum EarlierOwnMemberQuery: StoreQuery {
         ORDER BY ti.order_key DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per own join neither unsigned field classifies.
-    var heat: StatementHeat { .hot }
 }
 
 /// The user's oldest own member event placed in a sequence after a key.
-private enum LaterOwnMemberQuery: StoreQuery {
+/// Runs per own member event a gap-fill page places.
+private enum LaterOwnMemberQuery: StoreQuery, SyncStatement, HotStatement {
     /// Nearest first.
     case nearest
 
@@ -137,15 +135,12 @@ private enum LaterOwnMemberQuery: StoreQuery {
         ORDER BY ti.order_key LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per own member event a gap-fill page places.
-    var heat: StatementHeat { .hot }
 }
 
 /// The user's own member events a join's batch stored, other than the join, that no item of the join's sequence holds
 /// after the join.
-private enum BatchStartOwnMemberQuery: StoreQuery {
+/// Runs per own join no other source classifies.
+private enum BatchStartOwnMemberQuery: StoreQuery, SyncStatement, HotStatement {
     /// The stored events.
     case stored
 
@@ -164,10 +159,6 @@ private enum BatchStartOwnMemberQuery: StoreQuery {
         LIMIT 2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per own join no other source classifies.
-    var heat: StatementHeat { .hot }
 }
 
 /// One stored own member event and its bytes.
@@ -185,7 +176,8 @@ struct StoredOwnMemberRow: Sendable, SQLRowDecodable {
 }
 
 /// Whether a gap item lies strictly between two keys of a sequence.
-private enum GapBetweenQuery: StoreQuery {
+/// Runs per own join neither unsigned field classifies.
+private enum GapBetweenQuery: StoreQuery, SyncStatement, HotStatement {
     /// 1 when one does, else 0.
     case exists
 
@@ -200,8 +192,4 @@ private enum GapBetweenQuery: StoreQuery {
         SELECT EXISTS (SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND order_key < ?3 AND kind = 2)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per own join neither unsigned field classifies.
-    var heat: StatementHeat { .hot }
 }

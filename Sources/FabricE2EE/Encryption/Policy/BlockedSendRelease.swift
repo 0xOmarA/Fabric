@@ -74,7 +74,7 @@ package struct BlockedSendRelease: Sendable {
 }
 
 /// The parked intents, oldest first.
-private enum PolicyParkedQuery: StoreQuery {
+private enum PolicyParkedQuery: StoreQuery, WorkStatement {
     /// State 3 (parked).
     case parked
 
@@ -91,6 +91,4 @@ private enum PolicyParkedQuery: StoreQuery {
         FROM intent WHERE state = 3 ORDER BY created_commit, intent_id
         """
     }
-    /// `work`, whose table it reads.
-    var module: SchemaModuleID { WorkModule.id }
 }

@@ -102,7 +102,8 @@ package struct RoomNameRuleRevisionJob: DeferredJob {
 }
 
 /// The rooms whose stored title is an empty room's (`NameSource.emptyWas`, code 4).
-enum EmptyTitledRoomsQuery: StoreQuery {
+/// Runs once per naming rule revision.
+enum EmptyTitledRoomsQuery: StoreQuery, SyncStatement {
     /// Every such room.
     case all
 
@@ -113,8 +114,4 @@ enum EmptyTitledRoomsQuery: StoreQuery {
 
     /// The SQL; one pass over the summaries, once per naming rule revision.
     var sql: StaticString { "SELECT room_nid FROM room_summary WHERE name_source = 4 ORDER BY room_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs once per naming rule revision.
-    var heat: StatementHeat { .ordinary }
 }

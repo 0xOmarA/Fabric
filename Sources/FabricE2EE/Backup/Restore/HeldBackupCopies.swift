@@ -88,7 +88,7 @@ private struct HeldCopyRow: SQLRowDecodable {
 }
 
 /// Holds one copy.
-private enum HeldCopyWrite: StoreStatement {
+private enum HeldCopyWrite: E2EEStatement {
     /// Insert or replace.
     case upsert
 
@@ -99,13 +99,11 @@ private enum HeldCopyWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO backup_held_copy (session_id, version, room_nid, data) VALUES (?, ?, ?, ?) ON CONFLICT (session_id, version) DO UPDATE SET room_nid = excluded.room_nid, data = excluded.data"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads the newest copy of one session.
-private enum HeldCopyQuery: StoreQuery {
+/// Runs for every message whose session this Mac does not hold.
+private enum HeldCopyQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By session.
     case bySession
 
@@ -116,16 +114,10 @@ private enum HeldCopyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT version, room_nid, data FROM backup_held_copy WHERE session_id = ? LIMIT 1" }
-
-    /// Runs for every message whose session this Mac does not hold.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Drops the copies of one session.
-private enum HeldCopyDelete: StoreStatement {
+private enum HeldCopyDelete: E2EEStatement {
     /// By session.
     case bySession
 
@@ -134,13 +126,10 @@ private enum HeldCopyDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM backup_held_copy WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts the held copies.
-private enum HeldCopyCount: StoreQuery {
+private enum HeldCopyCount: StoreQuery, E2EEStatement {
     /// All of them.
     case all
 
@@ -151,13 +140,10 @@ private enum HeldCopyCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Drops the copies of every version but one.
-private enum HeldCopyPrune: StoreStatement {
+private enum HeldCopyPrune: E2EEStatement {
     /// Every version but the bound one, or all when it is NULL.
     case otherVersions
 
@@ -166,13 +152,10 @@ private enum HeldCopyPrune: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM backup_held_copy WHERE ?1 IS NULL OR version <> ?1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Drops the fetches asked of every version but one.
-private enum AskedPrune: StoreStatement {
+private enum AskedPrune: E2EEStatement {
     /// Every version but the bound one, or all when it is NULL.
     case otherVersions
 
@@ -181,7 +164,4 @@ private enum AskedPrune: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM backup_fetch_asked WHERE ?1 IS NULL OR version <> ?1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

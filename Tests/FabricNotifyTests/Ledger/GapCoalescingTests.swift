@@ -121,7 +121,7 @@ struct GapCoalescingTests {
 }
 
 /// Deletes every gap-work row (a test's setup of a survivor without work).
-enum TestWorkDelete: StoreStatement {
+enum TestWorkDelete: NotifyStatement {
     /// Every row.
     case all
 
@@ -130,12 +130,10 @@ enum TestWorkDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_gap_work" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Sets a work row's priority.
-enum TestWorkPriority: StoreStatement {
+enum TestWorkPriority: NotifyStatement {
     /// By gap.
     case ofGap
 
@@ -144,6 +142,4 @@ enum TestWorkPriority: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE notify_gap_work SET priority = ?1 WHERE gap_id = ?2" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

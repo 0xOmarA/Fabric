@@ -362,7 +362,7 @@ struct StoredItemRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's items.
-enum StoredItemsQuery: StoreQuery {
+enum StoredItemsQuery: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -383,8 +383,6 @@ enum StoredItemsQuery: StoreQuery {
         ORDER BY ts.role, ts.sequence_id, ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// PN's `notify_gap_work`, faked with PN's rules: a row names a gap until the gap is closed or `unavailable`.
@@ -425,7 +423,7 @@ private struct IntegrationWorkRow: Sendable {
 }
 
 /// Reads a gap's fill code.
-enum GapFillCodeQuery: StoreQuery {
+enum GapFillCodeQuery: StoreQuery, SyncStatement {
     /// By ID.
     case byID
 
@@ -436,8 +434,6 @@ enum GapFillCodeQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT fill FROM timeline_gap WHERE gap_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Gap IDs from stored-order items.

@@ -177,7 +177,7 @@ extension PollFold {
 }
 
 /// Whether the account ignores one user (`ignored_user`, its primary key).
-private enum IgnoredMemberQuery: StoreQuery {
+private enum IgnoredMemberQuery: StoreQuery, SyncStatement {
     /// One user.
     case ofUser
 
@@ -188,8 +188,6 @@ private enum IgnoredMemberQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM ignored_user WHERE user_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// What the poll fold found.
@@ -413,7 +411,8 @@ private enum PollEventKind: Equatable {
 
 /// The valid references of one event, each with whether its sender is in `ignored_user` (hot: per displayed poll; the
 /// primary key of `ignored_user`).
-private enum PollReferenceQuery: StoreQuery {
+/// Runs per displayed poll.
+private enum PollReferenceQuery: StoreQuery, SyncStatement, HotStatement {
     /// The referencing events.
     case ofTarget
 
@@ -429,11 +428,6 @@ private enum PollReferenceQuery: StoreQuery {
         FROM event_relation AS r WHERE r.target_nid = ? AND r.rel_type = 4 AND r.validity = 1 ORDER BY r.relating_nid
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per displayed poll.
-    var heat: StatementHeat { .hot }
 }
 
 /// One valid reference of a poll.
@@ -452,7 +446,8 @@ private struct PollReferenceRow: SQLRowDecodable {
 
 /// The account's newest queued response to one poll (hot: per displayed poll; `outgoing_room` narrows to the room's few
 /// queued items). Withdrawn items (phase 8) are notices of cancelled uploads and never responses.
-private enum OwnQueuedResponseQuery: StoreQuery {
+/// Runs per displayed poll.
+private enum OwnQueuedResponseQuery: StoreQuery, SyncStatement, HotStatement {
     /// The newest.
     case newest
 
@@ -469,11 +464,6 @@ private enum OwnQueuedResponseQuery: StoreQuery {
         ORDER BY lane_seq DESC LIMIT 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per displayed poll.
-    var heat: StatementHeat { .hot }
 }
 
 /// One queued response.

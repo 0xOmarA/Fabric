@@ -28,7 +28,7 @@ package enum IgnoredUsersReading {
 }
 
 /// The ignored users' IDs, sorted.
-private enum IgnoredUserIDsQuery: StoreQuery {
+private enum IgnoredUserIDsQuery: StoreQuery, SyncStatement {
     /// Sorted by user ID.
     case sorted
 
@@ -41,6 +41,4 @@ private enum IgnoredUserIDsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid ORDER BY u.user_id"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

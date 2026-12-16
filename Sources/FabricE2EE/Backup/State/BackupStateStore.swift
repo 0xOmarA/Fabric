@@ -275,7 +275,7 @@ extension BackupState: SQLRowDecodable {
 }
 
 /// Reads the row.
-private enum BackupStateQuery: StoreQuery {
+private enum BackupStateQuery: StoreQuery, E2EEStatement {
     /// The one row.
     case current
 
@@ -286,13 +286,10 @@ private enum BackupStateQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT version, read_state, auth_data, trust, generation, preference FROM backup_state WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes a read: the version, its state and auth data, the trust and the generation, keeping the preference.
-private enum StateUpsert: StoreStatement {
+private enum StateUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -309,13 +306,10 @@ private enum StateUpsert: StoreStatement {
           trust = excluded.trust, generation = excluded.generation
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts the row of a store that never read a version, unless it exists.
-private enum InitialInsert: StoreStatement {
+private enum InitialInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -329,13 +323,10 @@ private enum InitialInsert: StoreStatement {
         VALUES (1, NULL, 1, NULL, 5, 0, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets the trust.
-private enum TrustUpdate: StoreStatement {
+private enum TrustUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -344,13 +335,10 @@ private enum TrustUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE backup_state SET trust = ? WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets the preference.
-private enum PreferenceUpdate: StoreStatement {
+private enum PreferenceUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -359,9 +347,6 @@ private enum PreferenceUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE backup_state SET preference = ? WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// What one read of the current backup version said of the keys it holds: the version, its `etag` and its `count`. Two
@@ -400,7 +385,7 @@ package struct BackupKeysMark: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the mark.
-private enum MarkQuery: StoreQuery {
+private enum MarkQuery: StoreQuery, E2EEStatement {
     /// The one row.
     case current
 
@@ -411,13 +396,10 @@ private enum MarkQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT version, etag, key_count FROM backup_keys_mark WHERE id = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes the mark.
-private enum MarkUpsert: StoreStatement {
+private enum MarkUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -431,7 +413,4 @@ private enum MarkUpsert: StoreStatement {
         ON CONFLICT (id) DO UPDATE SET version = excluded.version, etag = excluded.etag, key_count = excluded.key_count
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

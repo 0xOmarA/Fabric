@@ -244,7 +244,8 @@ struct IncrementalPlan {
 }
 
 /// Whether the room's `m.marked_unread` was written in the pending commit.
-private enum MarkedUnreadWrittenQuery: StoreQuery {
+/// Per counted room with an account-data mark.
+private enum MarkedUnreadWrittenQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room, against the pending commit.
     case inPendingCommit
 
@@ -260,8 +261,4 @@ private enum MarkedUnreadWrittenQuery: StoreQuery {
         WHERE scope = 2 AND room_nid = ? AND type = 'm.marked_unread' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per counted room with an account-data mark.
-    var heat: StatementHeat { .hot }
 }

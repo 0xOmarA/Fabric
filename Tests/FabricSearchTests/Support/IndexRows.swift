@@ -61,7 +61,7 @@ struct CoverageRow: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// Reads one room's coverage row.
-enum CoverageRowQuery: StoreQuery {
+enum CoverageRowQuery: StoreQuery, SearchStatement {
     /// By room.
     case ofRoom
     /// The room.
@@ -72,12 +72,10 @@ enum CoverageRowQuery: StoreQuery {
     var sql: StaticString {
         "SELECT indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Counts rows.
-enum RowCountQuery: StoreQuery {
+enum RowCountQuery: StoreQuery, SearchStatement {
     /// `search_doc` rows.
     case documents
     /// No parameters.
@@ -86,8 +84,6 @@ enum RowCountQuery: StoreQuery {
     typealias Row = Int64
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM search_doc" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One reason's pending count.
@@ -105,7 +101,7 @@ struct PendingCount: SQLRowDecodable, Sendable {
 }
 
 /// Counts pending rows by reason.
-enum PendingCountQuery: StoreQuery {
+enum PendingCountQuery: StoreQuery, SearchStatement {
     /// Grouped.
     case byReason
     /// No parameters.
@@ -114,13 +110,11 @@ enum PendingCountQuery: StoreQuery {
     typealias Row = PendingCount
     /// The SQL.
     var sql: StaticString { "SELECT reason, count(*) FROM search_pending GROUP BY reason ORDER BY reason" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Counts the `search_fts` rows an FTS5 query matches as it is written: a plain word matches only an index that holds the
 /// word itself rather than its blind token.
-enum PlainMatchQuery: StoreQuery {
+enum PlainMatchQuery: StoreQuery, SearchStatement {
     /// One FTS5 query string.
     case count
     /// The query.
@@ -129,6 +123,4 @@ enum PlainMatchQuery: StoreQuery {
     typealias Row = Int64
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM search_fts WHERE search_fts MATCH ?" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

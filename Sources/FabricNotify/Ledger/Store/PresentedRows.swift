@@ -63,7 +63,8 @@ package struct PresentedAdd: Sendable, Equatable {
 }
 
 /// Reads presented rows.
-enum PresentedQuery: StoreQuery {
+/// Runs per decision.
+enum PresentedQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By identifier.
     case byIdentifier
 
@@ -79,14 +80,10 @@ enum PresentedQuery: StoreQuery {
         FROM notify_presented WHERE identifier = ?1
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads every row the OS should show (`pending` or `delivered`), ring lane first, then by decision.
-enum PresentedLiveQuery: StoreQuery {
+enum PresentedLiveQuery: StoreQuery, NotifyStatement {
     /// Every live row.
     case all
 
@@ -102,12 +99,11 @@ enum PresentedLiveQuery: StoreQuery {
         FROM notify_presented WHERE state IN (1, 2) ORDER BY lane DESC, decision_seq
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Writes presented rows.
-enum PresentedWrite: StoreStatement {
+/// Runs per decision.
+enum PresentedWrite: NotifyStatement, HotStatement {
     /// A new `pending` row at revision 1.
     case insert
     /// A new payload, revision and decision for a live row, state `pending`.
@@ -131,14 +127,11 @@ enum PresentedWrite: StoreStatement {
             """
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// Ends presented rows.
-enum PresentedEnd: StoreStatement {
+/// Runs per decision.
+enum PresentedEnd: NotifyStatement, HotStatement {
     /// Withdraws a live row.
     case withdraw
     /// Records a dismissal of a delivered row.
@@ -156,14 +149,10 @@ enum PresentedEnd: StoreStatement {
             "UPDATE notify_presented SET state = 4, payload = NULL, decision_seq = ?2 WHERE identifier = ?1 AND (state = 2 OR (state = 1 AND added_revision IS NOT NULL))"
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// Records a rejection (the reconciler's record step, PN 1.8.3 step 6).
-enum PresentedReject: StoreStatement {
+enum PresentedReject: NotifyStatement {
     /// A pending row becomes `rejected`.
     case pending
 
@@ -174,12 +163,10 @@ enum PresentedReject: StoreStatement {
     var sql: StaticString {
         "UPDATE notify_presented SET state = 5, payload = NULL, decision_seq = ?2, reason = ?3 WHERE identifier = ?1 AND state = 1"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Records a completed add (the reconciler's record step, PN 1.8.3 step 6).
-enum PresentedAdded: StoreStatement {
+enum PresentedAdded: NotifyStatement {
     /// The row becomes `delivered` at the added revision, only while the revision is unchanged.
     case record
 
@@ -193,8 +180,6 @@ enum PresentedAdded: StoreStatement {
         WHERE identifier = ?1 AND state = 1 AND revision = ?2
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// The ledger's decisions on presented rows within one transaction (PN 1.8.2), each taking the next

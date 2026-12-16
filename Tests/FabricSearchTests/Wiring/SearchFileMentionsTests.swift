@@ -343,7 +343,7 @@ struct SearchFileMentionsTests {
 }
 
 /// Writes the same highlight records the tab reads.
-private enum MentionTestLedger: StoreStatement {
+private enum MentionTestLedger: NotifyStatement {
     /// Adds one highlight.
     case insert
 
@@ -354,13 +354,10 @@ private enum MentionTestLedger: StoreStatement {
     var sql: StaticString {
         "INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts) VALUES (?1, ?2, 1, 1, ?3)"
     }
-
-    /// The notification ledger's tables.
-    var module: SchemaModuleID { .notify }
 }
 
 /// The session metadata the decryption reader requires for a fixture payload.
-private enum MentionTestSession: StoreStatement {
+private enum MentionTestSession: E2EEStatement {
     /// A locally trusted, already decrypted fixture session.
     case insert
 
@@ -376,7 +373,4 @@ private enum MentionTestSession: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0, X'', 2, 2, X'7B7D', 1, 1)
         """
     }
-
-    /// The encrypted store's tables.
-    var module: SchemaModuleID { .e2ee }
 }

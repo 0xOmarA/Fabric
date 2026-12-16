@@ -491,7 +491,7 @@ private enum DemandPhase {
 }
 
 /// The search file's `appliedCommit` and `moveBatch`, read on the checkpoint connection just before a pass of its log.
-private enum SearchMetaQuery: StoreQuery {
+private enum SearchMetaQuery: StoreQuery, SearchFileStatement {
     /// `appliedCommit`.
     case appliedCommit
     /// `moveBatch`.
@@ -509,8 +509,6 @@ private enum SearchMetaQuery: StoreQuery {
         case .moveBatch: "SELECT value FROM search.search_meta WHERE key = 'moveBatch'"
         }
     }
-    /// The search file's module.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// An integer value of `search_meta`.
@@ -525,7 +523,7 @@ private struct SearchMetaInteger: SQLRowDecodable, Sendable {
 }
 
 /// Records the search file's `checkpointedCommit` or `checkpointedMoveBatch`, never lowering it.
-private enum SearchMetaStatement: StoreStatement {
+private enum SearchMetaStatement: SearchFileStatement {
     /// `checkpointedCommit`.
     case checkpointedCommit
     /// `checkpointedMoveBatch`.
@@ -549,13 +547,11 @@ private enum SearchMetaStatement: StoreStatement {
             """
         }
     }
-    /// The search file's module.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// Adds the file layer's sealed writes since the last report to the search file's `search_meta.sealedWrites`
 /// (DC 2.8.4), on the checkpoint connection that has the file attached.
-private enum SealedWritesStatement: StoreStatement {
+private enum SealedWritesStatement: SearchFileStatement {
     /// Adds the bound count.
     case add
 
@@ -569,8 +565,6 @@ private enum SealedWritesStatement: StoreStatement {
         ON CONFLICT (key) DO UPDATE SET value = value + excluded.value
         """
     }
-    /// The search file's module.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The row `PRAGMA wal_checkpoint` returns.

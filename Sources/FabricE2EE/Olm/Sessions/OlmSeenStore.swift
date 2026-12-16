@@ -62,7 +62,8 @@ package enum SeenLookup: Sendable, Equatable {
 }
 
 /// Reads one digest.
-private enum SeenQuery: StoreQuery {
+/// Runs per to-device message.
+private enum SeenQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -73,16 +74,10 @@ private enum SeenQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT seen_seq FROM olm_seen WHERE digest = ?" }
-
-    /// Runs per to-device message.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records one digest.
-private enum SeenInsert: StoreStatement {
+private enum SeenInsert: E2EEStatement {
     /// The insert, at this commit.
     case insert
 
@@ -93,13 +88,10 @@ private enum SeenInsert: StoreStatement {
     var sql: StaticString {
         "INSERT INTO olm_seen (digest, seen_seq) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)) ON CONFLICT DO NOTHING"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes old digests.
-private enum SeenPrune: StoreStatement {
+private enum SeenPrune: E2EEStatement {
     /// The prune.
     case prune
 
@@ -108,7 +100,4 @@ private enum SeenPrune: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM olm_seen WHERE seen_seq < ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

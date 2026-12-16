@@ -132,7 +132,7 @@ package enum OutstandingLookup: Sendable, Equatable {
 }
 
 /// Upserts one request by name.
-private enum SecretRequestUpsert: StoreStatement {
+private enum SecretRequestUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -146,13 +146,10 @@ private enum SecretRequestUpsert: StoreStatement {
         ON CONFLICT (secret_name) DO UPDATE SET request_id = ?2, state = ?3, targets = ?4, intent_id = ?5
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one request by its ID.
-private enum SecretRequestRead: StoreQuery {
+private enum SecretRequestRead: StoreQuery, E2EEStatement {
     /// By request ID.
     case byRequest
 
@@ -163,13 +160,10 @@ private enum SecretRequestRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT secret_name, request_id, state, targets FROM secret_request WHERE request_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks one request fulfilled.
-private enum SecretRequestFulfil: StoreStatement {
+private enum SecretRequestFulfil: E2EEStatement {
     /// The update.
     case fulfil
 
@@ -178,14 +172,11 @@ private enum SecretRequestFulfil: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE secret_request SET state = 3, intent_id = NULL WHERE secret_name = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 
 /// Closes an unanswered backup request.
-private enum SecretRequestRetire: StoreStatement {
+private enum SecretRequestRetire: E2EEStatement {
     /// The update.
     case backup
 
@@ -194,7 +185,4 @@ private enum SecretRequestRetire: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE secret_request SET state = 4, intent_id = NULL WHERE secret_name = ? AND state = 2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

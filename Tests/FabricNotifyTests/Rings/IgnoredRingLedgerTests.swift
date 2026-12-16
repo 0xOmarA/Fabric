@@ -187,7 +187,7 @@ extension LedgerFixture {
 }
 
 /// Writes one key of `room_state`.
-enum TestStateWrite: StoreStatement {
+enum TestStateWrite: SyncStatement {
     /// Inserts or replaces the key.
     case upsert
 
@@ -201,8 +201,6 @@ enum TestStateWrite: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One suppressed ring as a test reads it.
@@ -220,7 +218,7 @@ struct TestIgnoredRing: Sendable, SQLRowDecodable {
 }
 
 /// Reads every suppressed ring.
-enum TestIgnoredRingsQuery: StoreQuery {
+enum TestIgnoredRingsQuery: StoreQuery, NotifyStatement {
     /// With the invite's ID.
     case all
 
@@ -233,6 +231,4 @@ enum TestIgnoredRingsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT r.event_id, i.reason FROM notify_ring_ignored AS i JOIN event_ref AS r ON r.event_nid = i.invite_nid"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

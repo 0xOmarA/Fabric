@@ -206,7 +206,7 @@ private struct CrossSigningRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one key.
-private enum CrossSigningQuery: StoreQuery {
+private enum CrossSigningQuery: StoreQuery, E2EEStatement {
     /// By user and role.
     case one
 
@@ -217,13 +217,10 @@ private enum CrossSigningQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT public_key, signed_json, validity FROM cross_signing_key WHERE user_nid = ? AND usage = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Stores one key.
-private enum CrossSigningWrite: StoreStatement {
+private enum CrossSigningWrite: E2EEStatement {
     /// Insert or replace by user and role.
     case upsert
 
@@ -238,13 +235,10 @@ private enum CrossSigningWrite: StoreStatement {
           public_key = excluded.public_key, signed_json = excluded.signed_json, validity = excluded.validity
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one key.
-private enum CrossSigningDelete: StoreStatement {
+private enum CrossSigningDelete: E2EEStatement {
     /// By user and role.
     case role
 
@@ -253,7 +247,4 @@ private enum CrossSigningDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM cross_signing_key WHERE user_nid = ? AND usage = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

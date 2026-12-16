@@ -277,7 +277,7 @@ private struct HostAnswers {
 }
 
 /// Advances the custody watermark once, as FabricE2EE's repositories do.
-enum WatermarkAdvance: StoreStatement {
+enum WatermarkAdvance: AccountStatement {
     /// `+1`, recording this transaction's commit.
     case advance
 
@@ -292,13 +292,10 @@ enum WatermarkAdvance: StoreStatement {
         WHERE id = 1
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Writes the one `credentials` row (legacy API, idle refresh, no schedule).
-enum CredentialsWrite: StoreStatement {
+enum CredentialsWrite: AccountStatement {
     /// Insert or replace the row.
     case upsert
 
@@ -313,9 +310,6 @@ enum CredentialsWrite: StoreStatement {
         VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// A fixture step that could not be set up.
@@ -327,7 +321,7 @@ enum FixtureError: Error {
 }
 
 /// Reads the custody watermark.
-enum WatermarkRead: StoreQuery {
+enum WatermarkRead: StoreQuery, AccountStatement {
     /// The value.
     case current
 
@@ -338,9 +332,6 @@ enum WatermarkRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT watermark FROM identity_binding WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// A process-signal sink that records what was posted.

@@ -275,3 +275,6 @@ extension SchemaModuleID {
     /// PN's notification ledger (PN 1.7.1).
     package static let notify = SchemaModuleID("notify")
 }
+
+/// SQL owned by `NotifyModule`.
+package protocol NotifyStatement: ModuleStatement where Owner == NotifyModule {}

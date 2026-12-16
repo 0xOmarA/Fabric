@@ -229,7 +229,7 @@ extension CapabilityApp {
 }
 
 /// The state of a session's key request in the app's store, by the session's text (EI 1.22; `key_request`).
-nonisolated private enum SessionRequestQuery: StoreQuery {
+nonisolated private enum SessionRequestQuery: StoreQuery, E2EEStatement {
     /// Its state's name, as `RequestState` names it.
     case state
 
@@ -246,13 +246,10 @@ nonisolated private enum SessionRequestQuery: StoreQuery {
         FROM key_request WHERE session_id = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A session's undecryptable events in the app's store, counted, by the session's text (`undecryptable`).
-nonisolated private enum SessionWaitingQuery: StoreQuery {
+nonisolated private enum SessionWaitingQuery: StoreQuery, E2EEStatement {
     /// The count.
     case count
 
@@ -263,7 +260,4 @@ nonisolated private enum SessionWaitingQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM undecryptable WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

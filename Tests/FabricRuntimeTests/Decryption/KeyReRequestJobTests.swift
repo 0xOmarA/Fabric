@@ -175,7 +175,7 @@ struct KeyReRequestJobTests {
 }
 
 /// Stores one event row of DC's `event` table with its `origin_ts`, the time the pass orders by.
-private enum StoredEventInsert: StoreStatement {
+private enum StoredEventInsert: SyncStatement {
     /// The insert.
     case insert
 
@@ -190,7 +190,4 @@ private enum StoredEventInsert: StoreStatement {
         VALUES (?, ?, ?, 'm.room.encrypted', NULL, ?, 1, 1, NULL, x'7b7d', 2, 1, 1, 2)
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

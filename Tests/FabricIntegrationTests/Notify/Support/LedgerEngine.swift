@@ -145,7 +145,7 @@ enum LedgerEngine {
 }
 
 /// Reads an event's numeric ID.
-enum EventNidQuery: StoreQuery {
+enum EventNidQuery: StoreQuery, SyncStatement {
     /// By event ID.
     case byId
 
@@ -156,6 +156,4 @@ enum EventNidQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event_ref WHERE event_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

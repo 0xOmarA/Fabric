@@ -1,10 +1,9 @@
 /// FabricSync's schema module `sync` (DC 3.2 to 3.5): the sync position, rooms, state and membership, events,
 /// timelines and gaps, receipts, account data, outgoing items, caches, and the outputs of DC's projections.
 ///
-/// Declared in FabricStore rather than FabricSync because FabricSearch reads `sync` tables with statements of
-/// its own and cannot import FabricSync (DC 1.3); `SearchModule.syncVersion` records the version those
-/// statements were written against. `AccountRuntime` (PN) registers it with the other account-store modules
-/// through FabricSync's `AccountSchema`.
+/// FabricSearch reads these tables without depending on FabricSync. Review its event, room and account
+/// data queries when changing their columns or codes. `AccountRuntime` registers this module through
+/// FabricSync's `AccountSchema`.
 ///
 /// All tables are `STRICT`. `NULL` appears only in columns whose Swift side is an `Optional` whose absence is
 /// certain, and each such column is pinned by a `CHECK` to the enum column that decides it. The four `-1`
@@ -370,3 +369,6 @@ package enum SyncModule: SchemaModule {
 
 /// The DDL of module `sync`, one array per section of DC 3, split across files by section.
 enum SyncTables {}
+
+/// SQL owned by `SyncModule`.
+package protocol SyncStatement: ModuleStatement where Owner == SyncModule {}

@@ -207,7 +207,7 @@ package struct OlmOutboundSession: Sendable, Equatable {
 }
 
 /// Removes a peer's sessions beyond the newest eight.
-private enum SessionPrune: StoreStatement {
+private enum SessionPrune: E2EEStatement {
     /// The prune.
     case prune
 
@@ -221,9 +221,6 @@ private enum SessionPrune: StoreStatement {
           SELECT session_id FROM olm_session WHERE peer_curve = ?1 ORDER BY last_used_seq DESC, session_id LIMIT ?2)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Why an Olm message could not be decrypted.

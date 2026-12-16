@@ -530,7 +530,7 @@ struct SendSyncRun: Sendable {
 }
 
 /// Whether the identity binding exists.
-private enum SendBindingProbe: StoreQuery {
+private enum SendBindingProbe: StoreQuery, AccountStatement {
     /// Any row.
     case any
 
@@ -541,6 +541,4 @@ private enum SendBindingProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT id FROM identity_binding" }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

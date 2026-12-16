@@ -199,7 +199,7 @@ struct AccessQuotaRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one quota row.
-enum AccessQuotaQuery: StoreQuery {
+enum AccessQuotaQuery: StoreQuery, AgentStatement {
     /// The row of one client, account and quota.
     case one
 
@@ -210,12 +210,10 @@ enum AccessQuotaQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT day, used FROM access_quota WHERE client_key = ? AND account_key = ? AND class = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Writes one quota row.
-enum AccessQuotaStatement: StoreStatement {
+enum AccessQuotaStatement: AgentStatement {
     /// Inserts or replaces the row.
     case upsert
 
@@ -229,12 +227,10 @@ enum AccessQuotaStatement: StoreStatement {
         ON CONFLICT (client_key, account_key, class) DO UPDATE SET day = excluded.day, used = excluded.used
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes every quota row (Forget All Apps).
-enum AccessQuotaClear: StoreStatement {
+enum AccessQuotaClear: AgentStatement {
     /// The delete.
     case all
 
@@ -243,6 +239,4 @@ enum AccessQuotaClear: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM access_quota" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

@@ -54,7 +54,7 @@ enum WithheldVia: Int64, PersistedCode, CaseIterable, Sendable, Hashable {
 }
 
 /// Records one notice.
-private enum NoticeUpsert: StoreStatement {
+private enum NoticeUpsert: E2EEStatement {
     /// The upsert at this commit.
     case upsert
 
@@ -70,13 +70,10 @@ private enum NoticeUpsert: StoreStatement {
         WHERE code IS NOT excluded.code
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The weightiest notice of one session from one user.
-private enum NoticeQuery: StoreQuery {
+private enum NoticeQuery: StoreQuery, E2EEStatement {
     /// By session and user.
     case bySession
 
@@ -90,7 +87,4 @@ private enum NoticeQuery: StoreQuery {
     var sql: StaticString {
         "SELECT code FROM withheld_notice WHERE session_id = ?1 AND sender_nid = ?2 ORDER BY via DESC LIMIT 1"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

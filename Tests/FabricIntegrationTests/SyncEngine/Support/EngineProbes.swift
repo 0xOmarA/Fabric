@@ -72,7 +72,7 @@ enum EngineProbes {
 }
 
 /// Whether an event is in a room's main sequence.
-private enum PlacedEventProbe: StoreQuery {
+private enum PlacedEventProbe: StoreQuery, SyncStatement {
     /// By event ID and room ID.
     case inMain
 
@@ -91,12 +91,10 @@ private enum PlacedEventProbe: StoreQuery {
         WHERE er.event_id = ?1 AND r.room_id = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's coverage codes.
-private enum CoverageProbe: StoreQuery {
+private enum CoverageProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -109,12 +107,10 @@ private enum CoverageProbe: StoreQuery {
     var sql: StaticString {
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's own membership code.
-private enum OwnMembershipProbe: StoreQuery {
+private enum OwnMembershipProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -125,12 +121,10 @@ private enum OwnMembershipProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's joined members.
-private enum JoinedMemberProbe: StoreQuery {
+private enum JoinedMemberProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -143,12 +137,10 @@ private enum JoinedMemberProbe: StoreQuery {
     var sql: StaticString {
         "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// EI's tracked users.
-private enum TrackedUsersProbe: StoreQuery {
+private enum TrackedUsersProbe: StoreQuery, E2EEStatement {
     /// Every row.
     case count
 
@@ -159,12 +151,10 @@ private enum TrackedUsersProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM tracked_user" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The bootstrap plan's states.
-private enum PlanStateProbe: StoreQuery {
+private enum PlanStateProbe: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -175,6 +165,4 @@ private enum PlanStateProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM bootstrap_plan ORDER BY priority" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

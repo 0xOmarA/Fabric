@@ -44,7 +44,7 @@ enum DirectoryRebuild {
 }
 
 /// FTS5's `'rebuild'` on each directory table: rewrites the full-text index from the table's content rows.
-enum DirectoryTableRepair: StoreStatement, CaseIterable {
+enum DirectoryTableRepair: SearchStatement, CaseIterable {
     /// `room_directory_tri`.
     case roomTrigram
     /// `room_directory_word`.
@@ -66,12 +66,10 @@ enum DirectoryTableRepair: StoreStatement, CaseIterable {
         case .peopleWord: "INSERT INTO people_word (people_word) VALUES ('rebuild')"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes every row of each directory table.
-enum DirectoryTableClear: StoreStatement, CaseIterable {
+enum DirectoryTableClear: SearchStatement, CaseIterable {
     /// `room_directory_tri`.
     case roomTrigram
     /// `room_directory_word`.
@@ -93,12 +91,10 @@ enum DirectoryTableClear: StoreStatement, CaseIterable {
         case .peopleWord: "DELETE FROM people_word"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// Reads the next known rooms by integer.
-enum KnownRoomPageQuery: StoreQuery {
+enum KnownRoomPageQuery: StoreQuery, SyncStatement {
     /// One page.
     case page
 
@@ -109,6 +105,4 @@ enum KnownRoomPageQuery: StoreQuery {
 
     /// The SQL; `room_nid` is the primary key.
     var sql: StaticString { "SELECT room_nid FROM room_meta WHERE room_nid > ? ORDER BY room_nid LIMIT ?" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }

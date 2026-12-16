@@ -661,7 +661,7 @@ extension IntentLookup<IntentHeader> {
 }
 
 /// The kept instant of one intent's bound.
-enum BoundSinceProbe: StoreQuery {
+enum BoundSinceProbe: StoreQuery, WorkStatement {
     /// By intent.
     case byID
 
@@ -672,8 +672,6 @@ enum BoundSinceProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT since_ms FROM intent_bound WHERE intent_id = ?" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// When the connection came back for a message waiting offline, and what the wall clock did then.

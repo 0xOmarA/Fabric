@@ -251,7 +251,7 @@ struct PosterState: Sendable {
 }
 
 /// Writes the user's unthreaded `m.read` receipt.
-enum PosterReceiptWrite: StoreStatement {
+enum PosterReceiptWrite: SyncStatement {
     /// The row.
     case unthreaded
 
@@ -266,12 +266,10 @@ enum PosterReceiptWrite: StoreStatement {
         VALUES (?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads an event's item key.
-enum PosterItemKeyQuery: StoreQuery {
+enum PosterItemKeyQuery: StoreQuery, SyncStatement {
     /// By event.
     case ofEvent
 
@@ -282,6 +280,4 @@ enum PosterItemKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT order_key FROM timeline_item WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

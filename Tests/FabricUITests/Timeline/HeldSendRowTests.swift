@@ -476,7 +476,7 @@ extension ListsStore {
 
 /// The raw intent row of a held reaction, as only the queue writes it: `sync.sendRoomEvent`, parked (3) `noConnection`
 /// at `prepare`, before its request froze.
-private enum HeldReactionIntent: StoreStatement {
+private enum HeldReactionIntent: WorkStatement {
     /// The row.
     case insert
 
@@ -492,6 +492,4 @@ private enum HeldReactionIntent: StoreStatement {
                 x'00000000000000000000000000000001')
         """
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

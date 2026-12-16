@@ -172,7 +172,8 @@ private enum MemberEventMembership: Equatable {
 }
 
 /// Reads the stored bytes of one event.
-enum EventRawQuery: StoreQuery {
+/// Runs per own member event followed.
+enum EventRawQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -183,15 +184,12 @@ enum EventRawQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT raw FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per own member event followed.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the user's own member events placed in a main sequence, for the join term's fallback when the
 /// newest own join cannot be classified.
-enum OwnPlacedMemberQuery: StoreQuery {
+/// Runs per read position whose newest own join is unclassified.
+enum OwnPlacedMemberQuery: StoreQuery, SyncStatement, HotStatement {
     /// Newest first.
     case newestFirst
 
@@ -212,10 +210,6 @@ enum OwnPlacedMemberQuery: StoreQuery {
         ORDER BY ti.order_key DESC
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per read position whose newest own join is unclassified.
-    var heat: StatementHeat { .hot }
 }
 
 /// One own member event placed in main, as `OwnPlacedMemberQuery` reads it.

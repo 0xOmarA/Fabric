@@ -117,7 +117,7 @@ extension UnreadFixture {
 }
 
 /// The rows an older build left: a total that counts a thread's replies, and no followed threads' row.
-enum OldRuleRows: StoreStatement {
+enum OldRuleRows: SyncStatement {
     /// The total counts the thread's reply.
     case totalCountsTheThread
     /// No followed threads' row.
@@ -136,6 +136,4 @@ enum OldRuleRows: StoreStatement {
         case .noThreadFollowed: "UPDATE thread_summary SET participated = 1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }

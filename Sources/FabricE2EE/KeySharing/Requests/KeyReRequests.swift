@@ -211,7 +211,7 @@ struct UnaskedSession: SQLRowDecodable, Sendable {
 
 /// The pass's reads: unreadable sessions with a reason another device's answer can cure and no request row, newest
 /// first (by the latest `origin_ts` of their waiting events), at most the bound.
-private enum ReRequestQuery: StoreQuery {
+private enum ReRequestQuery: StoreQuery, E2EEStatement {
     /// Of every room.
     case unasked
 
@@ -229,13 +229,10 @@ private enum ReRequestQuery: StoreQuery {
         GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The pass's read of one room: `ReRequestQuery.unasked` limited to the sessions with a waiting event in the room.
-private enum ReRequestRoomQuery: StoreQuery {
+private enum ReRequestRoomQuery: StoreQuery, E2EEStatement {
     /// Of one room.
     case unaskedIn
 
@@ -253,13 +250,10 @@ private enum ReRequestRoomQuery: StoreQuery {
         GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// How many requests wait unsent.
-private enum UnsentCount: StoreQuery {
+private enum UnsentCount: StoreQuery, E2EEStatement {
     /// Pending requests.
     case all
 
@@ -270,13 +264,10 @@ private enum UnsentCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM key_request WHERE state = 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The sessions whose sent request the pass clears while its intent still awaits the answer.
-private enum ReRequestAskingQuery: StoreQuery {
+private enum ReRequestAskingQuery: StoreQuery, E2EEStatement {
     /// Sent, with an intent, and still unreadable.
     case clearedWhileAsking
 
@@ -293,13 +284,10 @@ private enum ReRequestAskingQuery: StoreQuery {
           AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The pass's writes.
-private enum ReRequestStatement: StoreStatement {
+private enum ReRequestStatement: E2EEStatement {
     /// Deletes the sent and cancelled requests of sessions still unreadable.
     case clearAnswered
 
@@ -313,7 +301,4 @@ private enum ReRequestStatement: StoreStatement {
         WHERE state IN (2, 4) AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

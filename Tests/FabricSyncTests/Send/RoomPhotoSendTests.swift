@@ -208,7 +208,7 @@ struct RoomPhotoSendTests {
 }
 
 /// Ends a photo's intent as the engine would, without running it.
-enum EndPhotoIntent: StoreStatement {
+enum EndPhotoIntent: WorkStatement {
     /// Marks it succeeded.
     case succeeded
     /// Marks it cancelled.
@@ -224,7 +224,4 @@ enum EndPhotoIntent: StoreStatement {
         case .cancelled: "UPDATE intent SET state = 6 WHERE intent_id = ?"
         }
     }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

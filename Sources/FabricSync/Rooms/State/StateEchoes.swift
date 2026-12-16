@@ -44,7 +44,7 @@ package enum StateEchoes {
 }
 
 /// The newest event of one type and state key in a room that a sync response delivered after a commit.
-private enum SyncedStateEventQuery: StoreQuery {
+private enum SyncedStateEventQuery: StoreQuery, SyncStatement {
     /// By room, type and state key, after a commit, of the two sync arrivals.
     case newestAfter
 
@@ -61,6 +61,4 @@ private enum SyncedStateEventQuery: StoreQuery {
         ORDER BY first_commit DESC, event_nid DESC LIMIT 1
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }

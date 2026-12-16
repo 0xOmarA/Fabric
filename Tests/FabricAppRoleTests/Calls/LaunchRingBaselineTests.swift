@@ -122,7 +122,7 @@ struct LaunchRingBaselineTests {
 }
 
 /// Opens the ledger's ring for every stored invite, as the store's owner does when it rings for one.
-enum OpenRingWrite: StoreStatement {
+enum OpenRingWrite: NotifyStatement {
     /// Ringing, ending at no known instant.
     case ringing
 
@@ -136,6 +136,4 @@ enum OpenRingWrite: StoreStatement {
         SELECT room_nid, 'launch-call', event_nid, 90000, 2, NULL, 1, NULL FROM event WHERE type = 'm.call.invite'
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

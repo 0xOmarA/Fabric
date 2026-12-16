@@ -472,7 +472,7 @@ private struct RelationsQuery: Sendable, Equatable {
 }
 
 /// Every thread gap's rowid, oldest first.
-private enum ThreadGapRows: StoreQuery {
+private enum ThreadGapRows: StoreQuery, SyncStatement {
     /// Every gap.
     case all
 
@@ -483,12 +483,10 @@ private enum ThreadGapRows: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT gap_id FROM thread_gap ORDER BY gap_id" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread gap's tokens.
-private enum ThreadGapTokensProbe: StoreQuery {
+private enum ThreadGapTokensProbe: StoreQuery, SyncStatement {
     /// By ID.
     case byID
 
@@ -499,12 +497,10 @@ private enum ThreadGapTokensProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread's items in order.
-private enum ThreadItemsProbe: StoreQuery {
+private enum ThreadItemsProbe: StoreQuery, SyncStatement {
     /// By the root's event ID.
     case ofRoot
 
@@ -522,8 +518,6 @@ private enum ThreadItemsProbe: StoreQuery {
         ORDER BY t.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Why a history could not be built.
@@ -550,7 +544,7 @@ private enum DeviceSinceStatement: StoreStatement {
 }
 
 /// The gap items of a room's main timeline, in timeline order.
-private enum MainGapsOfRoom: StoreQuery {
+private enum MainGapsOfRoom: StoreQuery, SyncStatement {
     /// By room ID.
     case all
 
@@ -568,8 +562,6 @@ private enum MainGapsOfRoom: StoreQuery {
         WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts the key requests of one Megolm session, in any state (EI 1.22: one row per session).

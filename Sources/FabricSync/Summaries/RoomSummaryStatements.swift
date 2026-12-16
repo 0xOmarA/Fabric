@@ -5,7 +5,8 @@ internal import FabricStore
 // key. Only the summary projection and its scan job write them (backbone 2.3).
 
 /// The stored summary row of one room (hot).
-enum StoredRoomSummaryQuery: StoreQuery {
+/// Per summarised room.
+enum StoredRoomSummaryQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -23,14 +24,11 @@ enum StoredRoomSummaryQuery: StoreQuery {
         FROM room_summary WHERE room_nid = ?
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes or replaces a summary row (hot).
-enum SummaryUpsert: StoreStatement {
+/// Per changed summary.
+enum SummaryUpsert: SyncStatement, HotStatement {
     /// The upsert.
     case row
 
@@ -57,10 +55,6 @@ enum SummaryUpsert: StoreStatement {
           successor_nid = excluded.successor_nid, health = excluded.health
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per changed summary.
-    var heat: StatementHeat { .hot }
 }
 
 /// One `room_summary` row as stored, before the preview is opened.

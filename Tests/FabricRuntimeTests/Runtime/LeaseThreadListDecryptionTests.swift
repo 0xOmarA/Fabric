@@ -191,7 +191,7 @@ private enum RootPlacement: Sendable, Equatable {
 }
 
 /// Counts a root's `event` rows and `timeline_item` rows.
-private enum RootRowProbe: StoreQuery {
+private enum RootRowProbe: StoreQuery, SyncStatement {
     /// Its `event` rows.
     case events
     /// The timeline items that place it.
@@ -209,9 +209,6 @@ private enum RootRowProbe: StoreQuery {
         case .items: "SELECT count(*) FROM timeline_item WHERE event_nid = ?1"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A homeserver that answers every `/threads` request with one scripted page and refuses everything else.

@@ -318,7 +318,7 @@ struct IntentBoundRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads `intent_bound`.
-enum IntentBoundQuery: StoreQuery {
+enum IntentBoundQuery: StoreQuery, WorkStatement {
     /// The instant of one intent's row.
     case byID
 
@@ -329,12 +329,10 @@ enum IntentBoundQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT since_ms, waited_ms, boot, mono_ms, read_ms FROM intent_bound WHERE intent_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Writes one row of `intent_bound`.
-enum IntentBoundStatement: StoreStatement {
+enum IntentBoundStatement: WorkStatement {
     /// Inserts or replaces one intent's row.
     case upsert
 
@@ -350,12 +348,10 @@ enum IntentBoundStatement: StoreStatement {
           read_ms = excluded.read_ms
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Deletes one row of `intent_bound`.
-enum IntentBoundDeleteStatement: StoreStatement {
+enum IntentBoundDeleteStatement: WorkStatement {
     /// Deletes one intent's row.
     case byID
 
@@ -364,6 +360,4 @@ enum IntentBoundDeleteStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent_bound WHERE intent_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }

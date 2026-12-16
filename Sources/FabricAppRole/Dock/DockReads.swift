@@ -81,7 +81,7 @@ nonisolated package struct DockAccountRead: Sendable, Equatable {
 /// unread, and its room ID, by which the account's push rules say whether its alerts are hidden. It reads the room
 /// list's own rows, the rows the window's badges come from. The list's invitations section also holds the user's own
 /// knocks (DC 10.5), which are no invite: only pending invites count.
-nonisolated enum DockBadgeQuery: StoreQuery {
+nonisolated enum DockBadgeQuery: StoreQuery, SyncStatement {
     /// Every listed room.
     case rooms
 
@@ -102,8 +102,6 @@ nonisolated enum DockBadgeQuery: StoreQuery {
         LEFT JOIN room_summary AS s ON s.room_nid = e.room_nid
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room of `DockBadgeQuery`.
@@ -177,7 +175,7 @@ nonisolated enum DockBadgeStanding: Sendable, Equatable {
 /// commit that created the newest such message. The order counts the items `SendQueueQuery` counts for the red state:
 /// never an in-room verification item (kind 11), whose flow is what the user sees, nor a refused redaction (kind 5,
 /// failed), which the window's alert reports; either would otherwise move its conversation up as a new failure.
-nonisolated enum DockUndeliveredQuery: StoreQuery {
+nonisolated enum DockUndeliveredQuery: StoreQuery, SyncStatement {
     /// The newest first, at most a count.
     case newest
 
@@ -200,8 +198,6 @@ nonisolated enum DockUndeliveredQuery: StoreQuery {
         LIMIT ?3
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 
     /// The bindings for at most `limit` conversations: `OutgoingPhase`'s blocked (6) and failed (7).
     static func bindings(limit: PageLimit) -> Bindings {
@@ -244,7 +240,7 @@ nonisolated package struct DockUndeliveredMessage: Sendable, Equatable {
 
 /// A room's oldest blocked, failed or held message, in queue order (`lane_seq`): the kinds that show an echo row
 /// (messages, media, stickers, polls and locations), with the thread root's event ID when it was sent into a thread.
-nonisolated enum DockOldestUndeliveredQuery: StoreQuery {
+nonisolated enum DockOldestUndeliveredQuery: StoreQuery, SyncStatement {
     /// The oldest.
     case oldest
 
@@ -265,8 +261,6 @@ nonisolated enum DockOldestUndeliveredQuery: StoreQuery {
         LIMIT 1
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 
     /// The bindings for `room`: `OutgoingPhase`'s blocked (6) and failed (7).
     static func bindings(_ room: RoomId) -> Bindings {

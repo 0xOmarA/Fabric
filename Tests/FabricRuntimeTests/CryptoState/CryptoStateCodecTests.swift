@@ -109,7 +109,7 @@ struct SessionMaterial: Sendable {
 }
 
 /// Copies one session row's sealed state into another row, which no repository offers.
-enum RawSessionCopy: StoreStatement {
+enum RawSessionCopy: E2EEStatement {
     /// The copy.
     case copy
 
@@ -120,13 +120,10 @@ enum RawSessionCopy: StoreStatement {
     var sql: StaticString {
         "UPDATE olm_session SET state = (SELECT state FROM olm_session WHERE session_id = ?1) WHERE session_id = ?2"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Replaces a session row's sealed state, which no repository offers.
-enum RawSessionState: StoreStatement {
+enum RawSessionState: E2EEStatement {
     /// Replaces one row's sealed state.
     case replace
 
@@ -135,9 +132,6 @@ enum RawSessionState: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE olm_session SET state = ?1 WHERE session_id = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 
     /// Unseals a row's state, replaces the codec version byte and seals it again for the same row; returns
     /// the version the row had.
@@ -158,7 +152,7 @@ enum RawSessionState: StoreStatement {
 }
 
 /// Reads a session row's sealed state as stored.
-enum RawStateQuery: StoreQuery {
+enum RawStateQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -169,9 +163,6 @@ enum RawStateQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM olm_session WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A one-column row holding a sealed blob.

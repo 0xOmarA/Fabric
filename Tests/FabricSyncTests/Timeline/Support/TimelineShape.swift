@@ -208,7 +208,7 @@ struct ShapeRow: SQLRowDecodable, Sendable {
 }
 
 /// Every item of a room's sequences, main first, islands by rowid, items by key.
-enum ShapeQuery: StoreQuery {
+enum ShapeQuery: StoreQuery, SyncStatement {
     /// The items.
     case items
 
@@ -229,13 +229,10 @@ enum ShapeQuery: StoreQuery {
         ORDER BY ts.role, ts.sequence_id, ti.order_key
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's `live_gap_seq`.
-enum LiveGapSeqQuery: StoreQuery {
+enum LiveGapSeqQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -246,8 +243,6 @@ enum LiveGapSeqQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A one-column integer row.

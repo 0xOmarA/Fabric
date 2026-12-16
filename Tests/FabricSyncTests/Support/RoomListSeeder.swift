@@ -85,7 +85,7 @@ enum RoomListSeeder {
 }
 
 /// Inserts the per-room rows of the projections.
-enum RoomRowInsert: StoreStatement {
+enum RoomRowInsert: SyncStatement {
     /// `room_meta`.
     case meta
     /// `room_summary`.
@@ -114,9 +114,6 @@ enum RoomRowInsert: StoreStatement {
             "INSERT INTO room_list_entry (room_nid, section, sort_key) VALUES (?1, 3, ?2)"
         }
     }
-
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Inserts the per-room rows of rooms 0 to n - 1 (n bound as `?1`) with one statement per table, the rows
@@ -124,7 +121,8 @@ enum RoomRowInsert: StoreStatement {
 /// 1,700,000,000,000 + 1,000 i ms, with `i % 7` unread messages, in the `rooms` section (3) under the sort key of
 /// `RoomListSeeder.sortKey` (the section byte, the inverted activity and the room's integer, big-endian, built with
 /// `printf` and `unhex`). The inserts after `references` find each room's integer through `room_ref`'s unique index.
-enum RoomSeriesInsert: StoreStatement, CaseIterable {
+/// The sync module, whose tables these are but `room_ref` (the core module's, in every account store).
+enum RoomSeriesInsert: SyncStatement, CaseIterable {
     /// `room_ref`: interns the room IDs in index order.
     case references
     /// `room_meta`.
@@ -184,13 +182,10 @@ enum RoomSeriesInsert: StoreStatement, CaseIterable {
             """
         }
     }
-
-    /// The sync module, whose tables these are but `room_ref` (the core module's, in every account store).
-    var module: SchemaModuleID { .sync }
 }
 
 /// Moves the per-room rows after a new message.
-enum RoomRowUpdate: StoreStatement {
+enum RoomRowUpdate: SyncStatement {
     /// The summary's activity.
     case summary
     /// The room-total count.
@@ -209,9 +204,6 @@ enum RoomRowUpdate: StoreStatement {
         case .listEntry: "UPDATE room_list_entry SET sort_key = ?1 WHERE room_nid = ?2"
         }
     }
-
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Bindings of the room-row statements: any of the shapes they use.

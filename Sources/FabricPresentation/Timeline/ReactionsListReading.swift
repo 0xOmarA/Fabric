@@ -116,7 +116,8 @@ nonisolated package struct ReactionListPerson: Sendable, Equatable {
 
 /// Every counted annotation of a target with its sender and time: the rows the reaction count folds (valid, in the
 /// target's home, the subquery `ReactorsQuery` uses), without ignored senders, in the order they were stored.
-nonisolated enum EveryReactorQuery: StoreQuery {
+/// Runs when a reactions list opens.
+nonisolated enum EveryReactorQuery: StoreQuery, SyncStatement, HotStatement {
     /// The annotations of one target.
     case ofTarget
 
@@ -140,11 +141,6 @@ nonisolated enum EveryReactorQuery: StoreQuery {
           ORDER BY r.relating_nid
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs when a reactions list opens.
-    var heat: StatementHeat { .hot }
 }
 
 /// One counted annotation.

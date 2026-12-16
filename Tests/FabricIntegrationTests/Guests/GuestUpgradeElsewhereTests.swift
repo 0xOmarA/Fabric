@@ -190,7 +190,7 @@ struct ElsewhereRound: Sendable {
 }
 
 /// The new store's salvage records.
-private enum SalvageRows: StoreQuery {
+private enum SalvageRows: StoreQuery, E2EEStatement {
     /// Every one.
     case all
 
@@ -203,6 +203,4 @@ private enum SalvageRows: StoreQuery {
     var sql: StaticString {
         "SELECT source_key || ' ' || CASE state WHEN 2 THEN 'done' ELSE CAST(state AS TEXT) END FROM retired_salvage ORDER BY source_key"
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

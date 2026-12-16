@@ -813,13 +813,11 @@ struct IgnoredMemberLoading: MemberListLoading {
 }
 
 /// Seeds only the projected occurrence so this test measures the rail's first-frame scheduling.
-private enum SeedActivityInvite: StoreStatement {
+private enum SeedActivityInvite: NotifyStatement {
     /// The invited room and reason bit.
     typealias Bindings = Parameters<Int64, Int64>
     /// The seed statement.
     case one
-    /// Projection owner.
-    var module: SchemaModuleID { .notify }
     /// Gives the seed the invitation's real membership epoch.
     var sql: StaticString {
         """

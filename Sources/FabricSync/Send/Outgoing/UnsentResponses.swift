@@ -60,7 +60,7 @@ package enum UnsentReason: Sendable, Equatable {
 }
 
 /// Parked and failed intents.
-enum StuckIntentQuery: StoreQuery {
+enum StuckIntentQuery: StoreQuery, WorkStatement {
     /// States 3 and 5.
     case parkedOrFailed
 
@@ -71,6 +71,4 @@ enum StuckIntentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE state IN (3, 5)" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

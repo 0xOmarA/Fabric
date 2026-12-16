@@ -40,7 +40,8 @@ struct LedgerStateRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the state and preferences together.
-enum LedgerStateQuery: StoreQuery {
+/// Once per ledger transaction.
+enum LedgerStateQuery: StoreQuery, NotifyStatement, HotStatement {
     /// The one row of each table.
     case current
 
@@ -56,14 +57,10 @@ enum LedgerStateQuery: StoreQuery {
         FROM notify_state AS s JOIN notify_prefs AS p ON p.id = 1 WHERE s.id = 1
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Once per ledger transaction.
-    var heat: StatementHeat { .hot }
 }
 
 /// Creates the state row on first use.
-enum LedgerStateCreate: StoreStatement {
+enum LedgerStateCreate: NotifyStatement {
     /// The state row, with the store's tag.
     case state
 
@@ -72,12 +69,10 @@ enum LedgerStateCreate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO notify_state (id, next_decision_seq, store_tag) VALUES (1, 1, ?1)" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Creates the preference row on first use.
-enum LedgerPrefsCreate: StoreStatement {
+enum LedgerPrefsCreate: NotifyStatement {
     /// The preferences with their defaults.
     case defaults
 
@@ -88,12 +83,11 @@ enum LedgerPrefsCreate: StoreStatement {
     var sql: StaticString {
         "INSERT OR IGNORE INTO notify_prefs (id, device_delivery, privacy, receipt_visibility) VALUES (1, 1, 1, 1)"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Moves the decision counter.
-enum DecisionSeqWrite: StoreStatement {
+/// Once per ledger transaction that decides.
+enum DecisionSeqWrite: NotifyStatement, HotStatement {
     /// Sets the next value.
     case set
 
@@ -102,14 +96,10 @@ enum DecisionSeqWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE notify_state SET next_decision_seq = ?1 WHERE id = 1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Once per ledger transaction that decides.
-    var heat: StatementHeat { .hot }
 }
 
 /// Changes the preferences (`NotificationSettingsEditor`'s local switches, PN 1.12).
-enum PrefsWrite: StoreStatement {
+enum PrefsWrite: NotifyStatement {
     /// "Notifications on this Mac".
     case delivery
     /// The privacy level.
@@ -128,8 +118,6 @@ enum PrefsWrite: StoreStatement {
         case .receipts: "UPDATE notify_prefs SET receipt_visibility = ?1 WHERE id = 1"
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// One `notify_horizon` row.
@@ -162,7 +150,8 @@ struct HorizonRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's horizon.
-enum HorizonQuery: StoreQuery {
+/// Runs per dirty room.
+enum HorizonQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -173,14 +162,11 @@ enum HorizonQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT horizon_key, cause, membership_epoch FROM notify_horizon WHERE room_nid = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes a room's horizon.
-enum HorizonWrite: StoreStatement {
+/// Runs when a horizon moves.
+enum HorizonWrite: NotifyStatement, HotStatement {
     /// Inserts or replaces the row.
     case upsert
 
@@ -195,8 +181,4 @@ enum HorizonWrite: StoreStatement {
           set_commit = excluded.set_commit, membership_epoch = excluded.membership_epoch
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs when a horizon moves.
-    var heat: StatementHeat { .hot }
 }

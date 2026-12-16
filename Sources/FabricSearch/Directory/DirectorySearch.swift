@@ -170,7 +170,8 @@ enum DirectoryTable: Equatable {
 }
 
 /// Matches the room directory.
-enum RoomDirectoryQuery: StoreQuery {
+/// Once per switcher keystroke.
+enum RoomDirectoryQuery: StoreQuery, SearchStatement, HotStatement {
     /// The trigram table.
     case trigram
     /// The word table.
@@ -190,10 +191,6 @@ enum RoomDirectoryQuery: StoreQuery {
             "SELECT rowid, name, alias, members FROM room_directory_word WHERE room_directory_word MATCH ? ORDER BY rank LIMIT ?"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per switcher keystroke.
-    var heat: StatementHeat { .hot }
 }
 
 /// One room directory row as a query reads it: the room and the columns that can name it.
@@ -268,7 +265,8 @@ struct PeopleRow: SQLRowDecodable, Sendable {
 }
 
 /// Matches the people directory.
-enum PeopleQuery: StoreQuery {
+/// Once per people-search keystroke.
+enum PeopleQuery: StoreQuery, SearchStatement, HotStatement {
     /// The trigram table.
     case trigram
     /// The word table.
@@ -286,8 +284,4 @@ enum PeopleQuery: StoreQuery {
         case .word: "SELECT user_id, display_name FROM people_word WHERE people_word MATCH ? ORDER BY rank LIMIT ?"
         }
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per people-search keystroke.
-    var heat: StatementHeat { .hot }
 }

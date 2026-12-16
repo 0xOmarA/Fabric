@@ -112,7 +112,7 @@ package enum OwnEmojiUses {
 }
 
 /// Reads the one row of the list.
-private enum OwnEmojiQuery: StoreQuery {
+private enum OwnEmojiQuery: StoreQuery, SyncStatement {
     /// The row.
     case row
 
@@ -123,12 +123,10 @@ private enum OwnEmojiQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT uses FROM own_emoji_use WHERE slot = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the one row of the list.
-private enum OwnEmojiWrite: StoreStatement {
+private enum OwnEmojiWrite: SyncStatement {
     /// The row.
     case row
 
@@ -137,8 +135,6 @@ private enum OwnEmojiWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO own_emoji_use (slot, uses) VALUES (1, ?1) ON CONFLICT (slot) DO UPDATE SET uses = excluded.uses" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The one row.

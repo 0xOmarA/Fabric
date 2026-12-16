@@ -2,7 +2,7 @@ internal import FabricCore
 internal import FabricStore
 
 /// Starts an epoch when none exists, its oldest sequence the one the next row takes (agent access 8.2).
-enum ArrivalEpochStart: StoreStatement {
+enum ArrivalEpochStart: SyncStatement {
     /// The one row.
     case ifAbsent
 
@@ -17,13 +17,10 @@ enum ArrivalEpochStart: StoreStatement {
         ON CONFLICT (id) DO NOTHING
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Appends one row in this commit.
-enum ArrivalInsert: StoreStatement {
+enum ArrivalInsert: SyncStatement {
     /// The row.
     case row
 
@@ -38,13 +35,10 @@ enum ArrivalInsert: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Clears `highlight_pending` (bit 5) on every row of an event and sets `mentions_me` (bit 0) as decided.
-enum ArrivalMentionSettle: StoreStatement {
+enum ArrivalMentionSettle: SyncStatement {
     /// The event's rows.
     case ofEvent
 
@@ -53,13 +47,10 @@ enum ArrivalMentionSettle: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE access_arrival SET flags = (flags & ~(32 | 1)) | ?1 WHERE event_nid = ?2 AND (flags & 32) != 0" }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The bounds' deletions.
-enum ArrivalPrune: StoreStatement {
+enum ArrivalPrune: SyncStatement {
     /// Rows whose sequence is at most the parameter.
     case upToSeq
     /// Rows older than the newest by more than the parameter, in milliseconds.
@@ -75,13 +66,10 @@ enum ArrivalPrune: StoreStatement {
         case .olderThan: "DELETE FROM access_arrival WHERE arrived_ms < (SELECT arrived_ms FROM access_arrival ORDER BY seq DESC LIMIT 1) - ?1"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Moves the epoch's oldest sequence, or deletes the journal.
-enum ArrivalReset: StoreStatement {
+enum ArrivalReset: SyncStatement {
     /// Moves the epoch's oldest sequence to the oldest row kept.
     case moveOldest
     /// Deletes every row.
@@ -100,9 +88,6 @@ enum ArrivalReset: StoreStatement {
         case .deleteEpoch: "DELETE FROM access_arrival_epoch"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The journal's reads inside the writing transaction.
@@ -118,7 +103,7 @@ enum ArrivalQuery {
 }
 
 /// One integer the journal reads.
-enum ArrivalScalarQuery: StoreQuery {
+enum ArrivalScalarQuery: StoreQuery, SyncStatement {
     /// The newest sequence.
     case newestSeq
     /// The newest arrival time.
@@ -139,13 +124,10 @@ enum ArrivalScalarQuery: StoreQuery {
         case .firstPending: "SELECT seq FROM access_arrival WHERE (flags & 32) != 0 ORDER BY seq LIMIT 1"
         }
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether an event has a row.
-enum ArrivalEventQuery: StoreQuery {
+enum ArrivalEventQuery: StoreQuery, SyncStatement {
     /// Any row of the event.
     case anyRow
 
@@ -156,13 +138,10 @@ enum ArrivalEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM access_arrival WHERE event_nid = ?1 LIMIT 1" }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The epoch row.
-enum ArrivalEpochQuery: StoreQuery {
+enum ArrivalEpochQuery: StoreQuery, SyncStatement {
     /// The one row.
     case current
 
@@ -173,9 +152,6 @@ enum ArrivalEpochQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT epoch, oldest_seq FROM access_arrival_epoch WHERE id = 1" }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The epoch and the oldest sequence kept.
@@ -193,7 +169,7 @@ struct ArrivalEpochRow: Sendable, SQLRowDecodable {
 }
 
 /// An event's pending row.
-enum ArrivalPendingQuery: StoreQuery {
+enum ArrivalPendingQuery: StoreQuery, SyncStatement {
     /// The row of an event flagged `decryption_pending` with no settle row of the event.
     case awaitingSettle
 
@@ -211,9 +187,6 @@ enum ArrivalPendingQuery: StoreQuery {
         ORDER BY seq LIMIT 1
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A row a settle row points at.

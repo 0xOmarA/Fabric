@@ -113,7 +113,7 @@ private struct AuditWindow {
 }
 
 /// Reads a room's horizon key for the audit.
-enum AuditHorizonQuery: StoreQuery {
+enum AuditHorizonQuery: StoreQuery, NotifyStatement {
     /// By room.
     case ofRoom
 
@@ -124,12 +124,11 @@ enum AuditHorizonQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT horizon_key FROM notify_horizon WHERE room_nid = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the newest commit.
-enum AuditCommitQuery: StoreQuery {
+/// Reads FabricStore's counter.
+enum AuditCommitQuery: StoreQuery, NotifyStatement {
     /// The current counter.
     case current
 
@@ -140,12 +139,11 @@ enum AuditCommitQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT commit_seq FROM store_meta WHERE id = 1" }
-    /// `notify`, reading FabricStore's counter.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the events placed in a main sequence at or above a horizon, within the window, not sent by the user.
-enum AuditPlacedEventsQuery: StoreQuery {
+/// Reads DC's tables.
+enum AuditPlacedEventsQuery: StoreQuery, NotifyStatement {
     /// One sequence.
     case ofSequence
 
@@ -162,12 +160,10 @@ enum AuditPlacedEventsQuery: StoreQuery {
         ORDER BY ti.event_nid
         """
     }
-    /// `notify`, reading DC's tables.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads a room's timeline candidates within the window.
-enum AuditCandidatesQuery: StoreQuery {
+enum AuditCandidatesQuery: StoreQuery, NotifyStatement {
     /// One room.
     case ofRoom
 
@@ -183,6 +179,4 @@ enum AuditCandidatesQuery: StoreQuery {
         ORDER BY subject_nid
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

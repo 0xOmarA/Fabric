@@ -175,7 +175,7 @@ enum LogoutIdentityTokens {
 }
 
 /// Whether `identity_session` exists.
-private enum IdentitySessionTable: StoreQuery {
+private enum IdentitySessionTable: StoreQuery, AccountStatement {
     /// The table's count in the schema: 0 or 1.
     case presence
 
@@ -186,9 +186,6 @@ private enum IdentitySessionTable: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'identity_session'" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Whether the store holds credentials.
@@ -220,7 +217,7 @@ struct LogoutCredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the one `credentials` row.
-enum LogoutCredentialsQuery: StoreQuery {
+enum LogoutCredentialsQuery: StoreQuery, AccountStatement {
     /// The row.
     case row
 
@@ -233,7 +230,4 @@ enum LogoutCredentialsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT auth_api, access_token, refresh_token, oauth_session FROM credentials WHERE id = 1"
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

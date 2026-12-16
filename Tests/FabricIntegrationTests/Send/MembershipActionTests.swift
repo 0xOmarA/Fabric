@@ -260,7 +260,7 @@ extension SendOwner {
 }
 
 /// One member's stored membership code by room ID and user ID.
-private enum MemberCodeProbe: StoreQuery {
+private enum MemberCodeProbe: StoreQuery, SyncStatement {
     /// By room and user.
     case ofMember
 
@@ -276,8 +276,6 @@ private enum MemberCodeProbe: StoreQuery {
         WHERE r.room_id = ?1 AND u.user_id = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Server-side membership reads and rooms for the membership tests.

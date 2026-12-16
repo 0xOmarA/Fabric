@@ -206,7 +206,7 @@ private struct OpeningCutScenario: PowerCutScenario {
 }
 
 /// One blob value of `search_state`.
-private enum CutsBlobWrite: StoreStatement {
+private enum CutsBlobWrite: SearchStatement {
     /// By key.
     case value
 
@@ -215,12 +215,10 @@ private enum CutsBlobWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One integer value of `search_state`.
-private enum CutsIntegerWrite: StoreStatement {
+private enum CutsIntegerWrite: SearchStatement {
     /// By key.
     case value
 
@@ -229,12 +227,10 @@ private enum CutsIntegerWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// `moved`'s bytes.
-private enum CutsMovedQuery: StoreQuery {
+private enum CutsMovedQuery: StoreQuery, SearchStatement {
     /// By key.
     case value
 
@@ -245,6 +241,4 @@ private enum CutsMovedQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

@@ -112,7 +112,7 @@ package struct RedecryptLimits: Sendable, Equatable {
 }
 
 /// The marked sessions with waiting events in one room.
-private enum FocusedMarksQuery: StoreQuery {
+private enum FocusedMarksQuery: StoreQuery, E2EEStatement {
     /// By room.
     case byRoom
 
@@ -129,7 +129,4 @@ private enum FocusedMarksQuery: StoreQuery {
         ORDER BY m.priority, m.marked_seq LIMIT ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -56,10 +56,9 @@ enum ActivityReply {
 }
 
 /// Links exact events from one accepted send, leaving a replay's current delivery state alone.
-private enum ActivityReplyRecord: StoreStatement {
+private enum ActivityReplyRecord: NotifyStatement {
     case insert
     typealias Bindings = Parameters<String, RoomNid, String>
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         INSERT OR IGNORE INTO activity_reply (occurrence_id, txn_id, room_nid)
@@ -69,10 +68,9 @@ private enum ActivityReplyRecord: StoreStatement {
 }
 
 /// Resolves local response state from the ordinary queue and placement map.
-private enum ActivityReplyUpdate: StoreStatement {
+private enum ActivityReplyUpdate: NotifyStatement {
     case forRoom
     typealias Bindings = Parameters<RoomNid, OutgoingPhaseCode, OutgoingPhaseCode>
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         UPDATE activity_reply AS r SET delivery = CASE
@@ -86,11 +84,10 @@ private enum ActivityReplyUpdate: StoreStatement {
 }
 
 /// The captured IDs that still belong to an accessible source in this room.
-private enum ActivityReplyEligible: StoreQuery {
+private enum ActivityReplyEligible: StoreQuery, NotifyStatement {
     case forRoom
     typealias Bindings = Parameters<RoomNid, String>
     typealias Row = String
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT a.occurrence_id FROM json_each(?2) AS requested
@@ -100,11 +97,10 @@ private enum ActivityReplyEligible: StoreQuery {
 }
 
 /// Whether a group has a recorded response that is not waiting for recovery after failure.
-private enum ActivityReplyShown: StoreQuery {
+private enum ActivityReplyShown: StoreQuery, NotifyStatement {
     case any
     typealias Bindings = String
     typealias Row = Int64
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT 1 FROM json_each(?1) AS requested

@@ -167,7 +167,7 @@ enum RoomEvents {
 }
 
 /// Reads a room's state rows with their event IDs, by room ID.
-enum StateRowsProbe: StoreQuery {
+enum StateRowsProbe: StoreQuery, SyncStatement {
     /// Every row of the room, ordered by key.
     case byRoom
 
@@ -184,8 +184,6 @@ enum StateRowsProbe: StoreQuery {
         WHERE r.room_id = ? ORDER BY s.type, s.state_key
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// One state row as text.

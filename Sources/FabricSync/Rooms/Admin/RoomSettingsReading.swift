@@ -46,7 +46,7 @@ enum RoomSettingsReading {
 }
 
 /// One global account-data document.
-enum AccountDocumentQuery: StoreQuery {
+enum AccountDocumentQuery: StoreQuery, SyncStatement {
     /// By type.
     case global
 
@@ -57,12 +57,10 @@ enum AccountDocumentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The state keys of one type in one room.
-enum StateKeysOfTypeQuery: StoreQuery {
+enum StateKeysOfTypeQuery: StoreQuery, SyncStatement {
     /// By room and type.
     case keys
 
@@ -73,8 +71,6 @@ enum StateKeysOfTypeQuery: StoreQuery {
 
     /// The SQL: a prefix seek of the primary key `(room_nid, type, state_key)`.
     var sql: StaticString { "SELECT state_key FROM room_state WHERE room_nid = ?1 AND type = ?2 ORDER BY state_key" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One `room_state.state_key`.

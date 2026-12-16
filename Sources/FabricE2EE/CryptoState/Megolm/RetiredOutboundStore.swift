@@ -138,7 +138,7 @@ private struct RetiredRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one retired session.
-private enum RetiredBySession: StoreQuery {
+private enum RetiredBySession: StoreQuery, E2EEStatement {
     /// By session.
     case read
 
@@ -154,13 +154,10 @@ private enum RetiredBySession: StoreQuery {
         FROM retired_outbound WHERE session_id = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Lists a room's retired sessions.
-private enum RetiredByRoom: StoreQuery {
+private enum RetiredByRoom: StoreQuery, E2EEStatement {
     /// By room.
     case read
 
@@ -171,13 +168,10 @@ private enum RetiredByRoom: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT session_id, retired_at FROM retired_outbound WHERE room_nid = ? ORDER BY retired_at, session_id" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Keeps one retired session.
-private enum RetiredInsert: StoreStatement {
+private enum RetiredInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -192,13 +186,10 @@ private enum RetiredInsert: StoreStatement {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Discards one retired session.
-private enum RetiredDelete: StoreStatement {
+private enum RetiredDelete: E2EEStatement {
     /// By session.
     case one
 
@@ -207,7 +198,4 @@ private enum RetiredDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM retired_outbound WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

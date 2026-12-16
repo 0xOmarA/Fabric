@@ -144,7 +144,7 @@ struct WaitingEvent: SQLRowDecodable, Sendable, Hashable {
 }
 
 /// Replaces one row's reason.
-private enum ReasonUpdate: StoreStatement {
+private enum ReasonUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -153,9 +153,6 @@ private enum ReasonUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE undecryptable SET reason = ?1, reason_detail = ?2 WHERE event_nid = ?3" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One row's reason columns, with the code of its sender's withheld notice about its session.
@@ -181,7 +178,7 @@ private struct ReasonRow: SQLRowDecodable, Sendable {
 }
 
 /// Inserts or updates one row.
-private enum UndecryptableUpsert: StoreStatement {
+private enum UndecryptableUpsert: E2EEStatement {
     /// The upsert at this commit.
     case upsert
 
@@ -198,13 +195,11 @@ private enum UndecryptableUpsert: StoreStatement {
           reason = excluded.reason, reason_detail = excluded.reason_detail, priority = min(priority, excluded.priority)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one event's reason.
-private enum UndecryptableByEvent: StoreQuery {
+/// Read for every rendered undecryptable event.
+private enum UndecryptableByEvent: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -214,8 +209,7 @@ private enum UndecryptableByEvent: StoreQuery {
     typealias Row = ReasonRow
 
     /// The SQL: the notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
-    /// by its row id, the notice by its primary key's first two columns, at most one row per channel
-    /// (`StatementPlanTests.undecryptableReasonReadSeeksTheEventAndItsNotice`).
+    /// by its row id, the notice by its primary key's first two columns, at most one row per channel.
     var sql: StaticString {
         """
         SELECT u.reason, u.reason_detail,
@@ -224,16 +218,10 @@ private enum UndecryptableByEvent: StoreQuery {
         FROM undecryptable AS u WHERE u.event_nid = ?
         """
     }
-
-    /// Read for every rendered undecryptable event.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sets every row of one session back to waiting for its key.
-private enum AwaitAgain: StoreStatement {
+private enum AwaitAgain: E2EEStatement {
     /// By session.
     case bySession
 
@@ -242,13 +230,10 @@ private enum AwaitAgain: StoreStatement {
 
     /// The SQL; 1 is `keyNotYetReceived`.
     var sql: StaticString { "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes one row.
-private enum UndecryptableDelete: StoreStatement {
+private enum UndecryptableDelete: E2EEStatement {
     /// The deletion.
     case one
 
@@ -257,13 +242,11 @@ private enum UndecryptableDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM undecryptable WHERE event_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The waiting events of one session a copy can change.
-private enum WaitingQuery: StoreQuery {
+/// Runs on every delivery of a session key.
+private enum WaitingQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By session.
     case bySession
 
@@ -282,16 +265,10 @@ private enum WaitingQuery: StoreQuery {
         ORDER BY priority, first_seq, event_nid LIMIT ?4
         """
     }
-
-    /// Runs on every delivery of a session key.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The events of one session from one sender waiting for its key.
-private enum AwaitingKeyQuery: StoreQuery {
+private enum AwaitingKeyQuery: StoreQuery, E2EEStatement {
     /// By session and sender.
     case bySessionAndSender
 
@@ -308,13 +285,10 @@ private enum AwaitingKeyQuery: StoreQuery {
         ORDER BY priority, first_seq, event_nid
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts one session's rows.
-private enum CountQuery: StoreQuery {
+private enum CountQuery: StoreQuery, E2EEStatement {
     /// By session.
     case bySession
 
@@ -325,13 +299,10 @@ private enum CountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM undecryptable WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether another sender has a row of one session.
-private enum OtherSenderQuery: StoreQuery {
+private enum OtherSenderQuery: StoreQuery, E2EEStatement {
     /// By session and the sender to leave out.
     case bySession
 
@@ -342,7 +313,4 @@ private enum OtherSenderQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM undecryptable WHERE session_id = ?1 AND sender_nid <> ?2 LIMIT 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

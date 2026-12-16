@@ -59,7 +59,7 @@ struct StoreCounts: Sendable, Equatable {
 }
 
 /// Counts the crypto tables.
-private enum CoreSnapshotProbe: StoreQuery {
+private enum CoreSnapshotProbe: StoreQuery, E2EEStatement {
     /// One row of counts.
     case tables
 
@@ -77,13 +77,10 @@ private enum CoreSnapshotProbe: StoreQuery {
                (SELECT count(*) FROM incoming_request WHERE state = 1), (SELECT count(*) FROM incoming_request WHERE state = 4)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts intents.
-private enum CoreIntentCount: StoreQuery {
+private enum CoreIntentCount: StoreQuery, WorkStatement {
     /// Every row.
     case all
 
@@ -94,7 +91,4 @@ private enum CoreIntentCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM intent" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

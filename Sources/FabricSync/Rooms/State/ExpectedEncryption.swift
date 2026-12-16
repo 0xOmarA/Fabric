@@ -86,7 +86,7 @@ package enum PendingEncryption: Sendable, Equatable {
 }
 
 /// Records a room as expected encrypted; the first source stays.
-private enum ExpectationInsert: StoreStatement {
+private enum ExpectationInsert: SyncStatement {
     /// Inserts the row unless one exists.
     case insert
 
@@ -95,12 +95,10 @@ private enum ExpectationInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO room_expected_encryption (room_nid, source) VALUES (?, ?) ON CONFLICT (room_nid) DO NOTHING" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Forgets a room's expectation (a change of its encryption refused or kept off).
-private enum ExpectationDelete: StoreStatement {
+private enum ExpectationDelete: SyncStatement {
     /// The room's row.
     case byRoom
 
@@ -109,12 +107,10 @@ private enum ExpectationDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_expected_encryption WHERE room_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records a user a room's creation invited.
-private enum InviteeInsert: StoreStatement {
+private enum InviteeInsert: SyncStatement {
     /// Inserts the row unless one exists.
     case insert
 
@@ -123,12 +119,11 @@ private enum InviteeInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO room_creation_invitee (room_nid, user_nid) VALUES (?, ?) ON CONFLICT DO NOTHING" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a room is expected encrypted.
-private enum ExpectationQuery: StoreQuery {
+/// Per send and per encryption observation.
+private enum ExpectationQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case byRoom
 
@@ -139,14 +134,11 @@ private enum ExpectationQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT source FROM room_expected_encryption WHERE room_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Per send and per encryption observation.
-    var heat: StatementHeat { .hot }
 }
 
 /// The users a room's creation invited who have no member event in the room yet.
-private enum MissingInviteeQuery: StoreQuery {
+/// Per send into an expected room.
+private enum MissingInviteeQuery: StoreQuery, SyncStatement, HotStatement {
     /// Counted.
     case count
 
@@ -162,8 +154,4 @@ private enum MissingInviteeQuery: StoreQuery {
         WHERE i.room_nid = ?1 AND NOT EXISTS (SELECT 1 FROM room_member AS m WHERE m.room_nid = i.room_nid AND m.user_nid = i.user_nid)
         """
     }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
-    /// Per send into an expected room.
-    var heat: StatementHeat { .hot }
 }

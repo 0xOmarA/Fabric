@@ -1,8 +1,7 @@
 package import FabricSQLite
 package import Foundation
 
-/// A scratch database with every schema module's tables, on a connection opened exactly as production opens
-/// them, for `StatementPlanTests` (DC 2.2, lint L11).
+/// Checks statement preparation and query plans against a scratch schema (DC 2.2).
 ///
 /// The connection comes from the same opener as every store connection, so double-quoted string literals are
 /// errors (`SQLITE_DBCONFIG_DQS_DML`, `_DQS_DDL` off) and defensive mode is on (C7, F7, D15): a statement that

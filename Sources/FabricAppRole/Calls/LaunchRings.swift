@@ -249,7 +249,7 @@ nonisolated package struct LaunchSyncMark: Sendable, Equatable, SQLRowDecodable 
 }
 
 /// The stored sync position.
-nonisolated private enum SyncReceiptQuery: StoreQuery {
+nonisolated private enum SyncReceiptQuery: StoreQuery, SyncStatement {
     /// The one row.
     case current
 
@@ -260,6 +260,4 @@ nonisolated private enum SyncReceiptQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT token, continuity_epoch, received_boot, received_ns FROM sync_position WHERE id = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -246,7 +246,7 @@ struct NoSignals: ProcessSignals {
 }
 
 /// The states of every `sync.publishMarker` intent row.
-enum MarkerIntentsProbe: StoreQuery {
+enum MarkerIntentsProbe: StoreQuery, WorkStatement {
     /// All rows by creation.
     case all
 
@@ -257,8 +257,6 @@ enum MarkerIntentsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM intent WHERE kind = 'sync.publishMarker' ORDER BY created_commit, rowid" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One intent state.

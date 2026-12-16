@@ -573,7 +573,7 @@ struct ActivityInboxTests {
 }
 
 /// Gives a member the name the room's rows show for them.
-private enum MemberNameWrite: StoreStatement {
+private enum MemberNameWrite: SyncStatement {
     /// The row.
     case named
 
@@ -584,6 +584,4 @@ private enum MemberNameWrite: StoreStatement {
     var sql: StaticString {
         "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

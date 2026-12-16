@@ -194,7 +194,7 @@ private struct RepairRow: SQLRowDecodable, Sendable {
 
 /// Reads one peer's row, naming its repair intent only while the intent is pending (1), awaiting observation
 /// (2) or parked (3): a failed or cancelled intent, or one whose row is gone, leaves no repair in flight.
-private enum RepairQuery: StoreQuery {
+private enum RepairQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -211,13 +211,10 @@ private enum RepairQuery: StoreQuery {
         WHERE r.peer_curve = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records a started repair.
-private enum RepairUpsert: StoreStatement {
+private enum RepairUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -231,13 +228,10 @@ private enum RepairUpsert: StoreStatement {
         ON CONFLICT (peer_curve) DO UPDATE SET last_repair_at = excluded.last_repair_at, intent_id = excluded.intent_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Names the live repair intent of a peer whose row lost it.
-private enum RepairAdopt: StoreStatement {
+private enum RepairAdopt: E2EEStatement {
     /// The update.
     case adopt
 
@@ -246,13 +240,10 @@ private enum RepairAdopt: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE olm_repair SET intent_id = ? WHERE peer_curve = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Ends a repair.
-private enum RepairFinish: StoreStatement {
+private enum RepairFinish: E2EEStatement {
     /// The update.
     case finish
 
@@ -261,13 +252,10 @@ private enum RepairFinish: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE olm_repair SET intent_id = NULL WHERE peer_curve = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Resets a device's shares of active outbound sessions.
-private enum ShareReset: StoreStatement {
+private enum ShareReset: E2EEStatement {
     /// The update.
     case reset
 
@@ -284,9 +272,6 @@ private enum ShareReset: StoreStatement {
             OR session_id IN (SELECT session_id FROM retired_outbound))
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One active outbound session that owes a device a pending share, with its room.
@@ -304,7 +289,7 @@ private struct ResetSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// The active outbound sessions holding a pending share for one device.
-private enum ResetSessionsQuery: StoreQuery {
+private enum ResetSessionsQuery: StoreQuery, E2EEStatement {
     /// The read.
     case pending
 
@@ -325,7 +310,4 @@ private enum ResetSessionsQuery: StoreQuery {
         ORDER BY 1
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -186,7 +186,7 @@ private struct ServerSummary {
 }
 
 /// `m.heroes`, `m.joined_member_count` and `m.invited_member_count` as the server last sent them.
-private enum ServerSummaryQuery: StoreQuery {
+private enum ServerSummaryQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -197,8 +197,6 @@ private enum ServerSummaryQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One `server_hint` row's summary columns.

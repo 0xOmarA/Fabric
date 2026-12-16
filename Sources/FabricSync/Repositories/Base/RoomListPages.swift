@@ -154,7 +154,8 @@ package struct UnreadUncertaintyBits: Sendable, Hashable {
 }
 
 /// The first page of the list.
-private enum RoomListFirstPageQuery: StoreQuery {
+/// The first frame waits for it.
+private enum RoomListFirstPageQuery: StoreQuery, SyncStatement, HotStatement {
     /// Rows in `sort_key` order.
     case page
 
@@ -177,15 +178,11 @@ private enum RoomListFirstPageQuery: StoreQuery {
         LIMIT ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// The first frame waits for it.
-    var heat: StatementHeat { .hot }
 }
 
 /// The page after a cursor.
-private enum RoomListPageAfterQuery: StoreQuery {
+/// Scrolling waits for it.
+private enum RoomListPageAfterQuery: StoreQuery, SyncStatement, HotStatement {
     /// Rows after a sort key, in order.
     case page
 
@@ -209,11 +206,6 @@ private enum RoomListPageAfterQuery: StoreQuery {
         LIMIT ?
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Scrolling waits for it.
-    var heat: StatementHeat { .hot }
 }
 
 extension RoomListRow: SQLRowDecodable {

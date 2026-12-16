@@ -617,7 +617,7 @@ struct CustodianSealing: AccountSealingSource {
 }
 
 /// Replaces one grant row's body (`setAgentGrantOptions` with `"form": "first"`).
-private enum FirstFormBodyUpdate: StoreStatement {
+private enum FirstFormBodyUpdate: AgentAccessStatement {
     /// The body of the row of a client, an account and a generation.
     case body
 
@@ -626,6 +626,4 @@ private enum FirstFormBodyUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ? AND generation = ?" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }

@@ -344,7 +344,7 @@ private struct FreshView: Sendable {
 }
 
 /// Whether the store recorded an opening of a room (`room_opened`, DC 16).
-private enum RoomOpenedProbe: StoreQuery {
+private enum RoomOpenedProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -355,6 +355,4 @@ private enum RoomOpenedProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

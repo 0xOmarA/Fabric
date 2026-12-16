@@ -147,7 +147,7 @@ struct ServerSearchIslandsTests {
 }
 
 /// Reads an event's first arrival code.
-private enum ArrivalQuery: StoreQuery {
+private enum ArrivalQuery: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -160,6 +160,4 @@ private enum ArrivalQuery: StoreQuery {
     var sql: StaticString {
         "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

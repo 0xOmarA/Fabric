@@ -228,7 +228,7 @@ private struct JournalHeaderRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one row's sealed material.
-private enum JournalMaterialRead: StoreQuery {
+private enum JournalMaterialRead: StoreQuery, E2EEStatement {
     /// By operation ID.
     case one
 
@@ -239,12 +239,10 @@ private enum JournalMaterialRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT material FROM identity_operation WHERE operation_id = ?1" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one row's public columns.
-private enum JournalHeaderRead: StoreQuery {
+private enum JournalHeaderRead: StoreQuery, E2EEStatement {
     /// By operation ID.
     case one
 
@@ -255,12 +253,10 @@ private enum JournalHeaderRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT operation_id, kind, step FROM identity_operation WHERE operation_id = ?1" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads every row's public columns.
-private enum JournalAllRead: StoreQuery {
+private enum JournalAllRead: StoreQuery, E2EEStatement {
     /// Every row.
     case all
 
@@ -271,12 +267,10 @@ private enum JournalAllRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT operation_id, kind, step FROM identity_operation ORDER BY operation_id" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts a row.
-private enum JournalInsert: StoreStatement {
+private enum JournalInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -285,12 +279,10 @@ private enum JournalInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, ?2, ?3, ?4)" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Updates a row's step.
-private enum JournalStepUpdate: StoreStatement {
+private enum JournalStepUpdate: E2EEStatement {
     /// The step.
     case step
 
@@ -299,12 +291,10 @@ private enum JournalStepUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_operation SET step = ?1 WHERE operation_id = ?2" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records a row's end.
-private enum JournalEndUpdate: StoreStatement {
+private enum JournalEndUpdate: E2EEStatement {
     /// Step and emptied material.
     case ended
 
@@ -313,12 +303,10 @@ private enum JournalEndUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_operation SET step = ?1, material = ?2 WHERE operation_id = ?3" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records a `consentRequired` end with its count.
-private enum JournalConsentUpdate: StoreStatement {
+private enum JournalConsentUpdate: E2EEStatement {
     /// Step, emptied material and count.
     case ended
 
@@ -327,12 +315,10 @@ private enum JournalConsentUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_operation SET step = ?1, material = ?2, keys_at_risk = ?3 WHERE operation_id = ?4" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads the count a `consentRequired` end names.
-private enum JournalConsentRead: StoreQuery {
+private enum JournalConsentRead: StoreQuery, E2EEStatement {
     /// By operation ID.
     case one
 
@@ -343,12 +329,10 @@ private enum JournalConsentRead: StoreQuery {
 
     /// The SQL; only a row that ended `consentRequired` has a count (the table's check).
     var sql: StaticString { "SELECT keys_at_risk FROM identity_operation WHERE operation_id = ?1 AND keys_at_risk IS NOT NULL" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes one row.
-private enum JournalDeleteOne: StoreStatement {
+private enum JournalDeleteOne: E2EEStatement {
     /// By operation ID.
     case one
 
@@ -357,12 +341,10 @@ private enum JournalDeleteOne: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM identity_operation WHERE operation_id = ?1" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes running rows whose intent is gone.
-private enum JournalDeleteOrphans: StoreStatement {
+private enum JournalDeleteOrphans: E2EEStatement {
     /// Every orphan.
     case orphans
 
@@ -371,6 +353,4 @@ private enum JournalDeleteOrphans: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM identity_operation WHERE step < 1000 AND operation_id NOT IN (SELECT intent_id FROM intent)" }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

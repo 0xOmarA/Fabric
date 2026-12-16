@@ -151,7 +151,7 @@ enum PolicyLaunchError: Error {
 }
 
 /// Inserts a listed device of another user with placeholder signed bytes, as an applied query lists one.
-private enum PolicyDeviceInsert: StoreStatement {
+private enum PolicyDeviceInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -165,7 +165,4 @@ private enum PolicyDeviceInsert: StoreStatement {
         VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

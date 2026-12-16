@@ -360,7 +360,7 @@ package enum StoredRoomAccess: Sendable, Equatable {
 }
 
 /// Every room's stored `m.tag` room account data, with the room's ID.
-enum TagDocumentsQuery: StoreQuery {
+enum TagDocumentsQuery: StoreQuery, SyncStatement {
     /// Every room with an `m.tag` document.
     case all
 
@@ -375,8 +375,6 @@ enum TagDocumentsQuery: StoreQuery {
         SELECT r.room_id, d.content FROM account_data AS d JOIN room_ref AS r ON r.room_nid = d.room_nid WHERE d.scope = 2 AND d.type = 'm.tag'
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room's `m.tag` document.
@@ -438,7 +436,7 @@ package enum CallPlacingRefusal: Sendable, Equatable {
 }
 
 /// A room's joined members other than one user, at most two, through the member index by membership.
-private enum OtherJoinedQuery: StoreQuery {
+private enum OtherJoinedQuery: StoreQuery, SyncStatement {
     /// The first two.
     case firstTwo
 
@@ -449,12 +447,10 @@ private enum OtherJoinedQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_id != ?2 ORDER BY user_id LIMIT 2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The server's summary of a room: `m.heroes` and `m.joined_member_count`, as last sent (`soleOtherJoined`).
-private enum PeerHintQuery: StoreQuery {
+private enum PeerHintQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -465,8 +461,6 @@ private enum PeerHintQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT heroes, joined_count FROM server_hint WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// `m.heroes` and `m.joined_member_count` as the server last sent them.
@@ -484,7 +478,7 @@ private struct PeerHint: Sendable, SQLRowDecodable {
 }
 
 /// The rooms the store holds as joined.
-private enum JoinedRoomIDsQuery: StoreQuery {
+private enum JoinedRoomIDsQuery: StoreQuery, SyncStatement {
     /// Every joined room.
     case all
 
@@ -495,6 +489,4 @@ private enum JoinedRoomIDsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

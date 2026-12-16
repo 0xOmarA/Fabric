@@ -18,7 +18,7 @@ package enum RoomPeopleCount {
 }
 
 /// A room's server counts.
-private enum ServerPeopleCountQuery: StoreQuery {
+private enum ServerPeopleCountQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -29,8 +29,6 @@ private enum ServerPeopleCountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT joined_count, invited_count FROM server_hint WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// `m.joined_member_count` and `m.invited_member_count`, when sent.

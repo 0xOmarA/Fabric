@@ -87,7 +87,7 @@ enum ForwardRefusal: Sendable, Equatable {
 }
 
 /// The sender of an event waiting for one session.
-private enum WaitingSenderQuery: StoreQuery {
+private enum WaitingSenderQuery: StoreQuery, E2EEStatement {
     /// By session.
     case bySession
 
@@ -98,7 +98,4 @@ private enum WaitingSenderQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

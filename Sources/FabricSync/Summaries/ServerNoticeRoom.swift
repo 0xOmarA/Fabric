@@ -76,7 +76,8 @@ extension RoomTags {
 
 /// Whether a room's `m.tag` was written by the running transaction (hot: once per counted room whose account
 /// data changed).
-private enum TagWrittenQuery: StoreQuery {
+/// Per counted room with an account-data mark.
+private enum TagWrittenQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room, against the pending commit.
     case inPendingCommit
 
@@ -92,8 +93,4 @@ private enum TagWrittenQuery: StoreQuery {
         WHERE scope = 2 AND room_nid = ? AND type = 'm.tag' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per counted room with an account-data mark.
-    var heat: StatementHeat { .hot }
 }

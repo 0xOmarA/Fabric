@@ -57,7 +57,8 @@ package enum DepartedMemberName {
 }
 
 /// A member's membership in a room now (hot: per departed sender of a timeline page), seeking `room_member`'s key.
-enum MemberStandingQuery: StoreQuery {
+/// Per sender of a page.
+enum MemberStandingQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and user.
     case membership
 
@@ -68,15 +69,12 @@ enum MemberStandingQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per sender of a page.
-    var heat: StatementHeat { .hot }
 }
 
 /// A member's stored member events in a room, newest first (hot: per departed sender of a page), through the partial
 /// index on member events by state key.
-enum MemberEventsQuery: StoreQuery {
+/// Per departed sender of a page.
+enum MemberEventsQuery: StoreQuery, SyncStatement, HotStatement {
     /// Newest first, up to a limit.
     case newestFirst
 
@@ -92,8 +90,4 @@ enum MemberEventsQuery: StoreQuery {
         ORDER BY origin_ts DESC LIMIT ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per departed sender of a page.
-    var heat: StatementHeat { .hot }
 }

@@ -85,7 +85,7 @@ struct StoreBinding: Sendable, SQLRowDecodable {
 }
 
 /// Reads the `store_identity` row (DC 3.1).
-enum StoreBindingQuery: StoreQuery {
+enum StoreBindingQuery: StoreQuery, DataCoreStatement {
     /// The one row, if written.
     case binding
 
@@ -102,7 +102,4 @@ enum StoreBindingQuery: StoreQuery {
         WHERE i.id = 1
         """
     }
-
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }

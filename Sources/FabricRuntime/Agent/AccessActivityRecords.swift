@@ -268,7 +268,7 @@ extension AgentStatusStore {
 }
 
 /// The per-account insert counts of `access_activity_inserts` (11).
-enum AccessActivityInsertCount: StoreStatement {
+enum AccessActivityInsertCount: AgentStatement {
     /// Counts one more insert of an account.
     case bump
     /// Forgets one account's count.
@@ -285,12 +285,10 @@ enum AccessActivityInsertCount: StoreStatement {
         case .forget: "DELETE FROM access_activity_inserts WHERE account_key = ?"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Forgets every insert count (Forget All Apps).
-enum AccessActivityInsertClear: StoreStatement {
+enum AccessActivityInsertClear: AgentStatement {
     /// Every count.
     case all
 
@@ -299,12 +297,10 @@ enum AccessActivityInsertClear: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM access_activity_inserts" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// One account's insert count.
-enum AccessActivityInsertQuery: StoreQuery {
+enum AccessActivityInsertQuery: StoreQuery, AgentStatement {
     /// The count.
     case of
 
@@ -315,12 +311,10 @@ enum AccessActivityInsertQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT inserts FROM access_activity_inserts WHERE account_key = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The accounts with activity rows.
-enum AccessActivityAccounts: StoreQuery {
+enum AccessActivityAccounts: StoreQuery, AgentStatement {
     /// Each account once.
     case distinct
 
@@ -331,12 +325,10 @@ enum AccessActivityAccounts: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT DISTINCT account_key FROM access_activity WHERE account_key IS NOT NULL" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes one account's rows.
-enum AccessActivityAccountDelete: StoreStatement {
+enum AccessActivityAccountDelete: AgentStatement {
     /// Every row of the account.
     case rows
 
@@ -345,8 +337,6 @@ enum AccessActivityAccountDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM access_activity WHERE account_key = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// One activity row to write (agent access 11): only Fabric-generated values, never text from a request.
@@ -593,7 +583,7 @@ struct ActivityBinding: Sendable {
 }
 
 /// Inserts one activity row.
-enum AccessActivityInsert: StoreStatement {
+enum AccessActivityInsert: AgentStatement {
     /// A listed row.
     case row
     /// A counted row: inserted with count 1, or its count raised.
@@ -617,12 +607,10 @@ enum AccessActivityInsert: StoreStatement {
             """
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Adds a count to an account-less counted row.
-enum AccessActivityAdd: StoreStatement {
+enum AccessActivityAdd: AgentStatement {
     /// Inserted with the count, or the count added.
     case counts
 
@@ -641,12 +629,10 @@ enum AccessActivityAdd: StoreStatement {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (aggregate) DO UPDATE SET count = count + excluded.count, at = COALESCE(excluded.at, at)
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The count of the row of one aggregation key.
-enum AccessActivityAggregateCount: StoreQuery {
+enum AccessActivityAggregateCount: StoreQuery, AgentStatement {
     /// The query.
     case of
 
@@ -657,12 +643,10 @@ enum AccessActivityAggregateCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count FROM access_activity WHERE aggregate = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The rowid of the last insert.
-enum LastInsertQuery: StoreQuery {
+enum LastInsertQuery: StoreQuery, AgentStatement {
     /// The query.
     case rowid
 
@@ -673,12 +657,10 @@ enum LastInsertQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT last_insert_rowid()" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Sets a row's sealed detail.
-enum AccessActivityDetail: StoreStatement {
+enum AccessActivityDetail: AgentStatement {
     /// The update.
     case set
 
@@ -687,12 +669,10 @@ enum AccessActivityDetail: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE access_activity SET detail = ? WHERE seq = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes one client's request row and its MACs (Remove…, agent access 4.6).
-enum AccessRequestForget: StoreStatement {
+enum AccessRequestForget: AgentStatement {
     /// The row.
     case row
     /// Its MACs.
@@ -708,12 +688,10 @@ enum AccessRequestForget: StoreStatement {
         case .macs: "DELETE FROM access_request_mac WHERE client_key = ?"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The rows after a seq.
-enum AccessActivityQuery: StoreQuery {
+enum AccessActivityQuery: StoreQuery, AgentStatement {
     /// The query.
     case after
 
@@ -726,12 +704,10 @@ enum AccessActivityQuery: StoreQuery {
     var sql: StaticString {
         "SELECT seq, at, client_key, account_key, tool, outcome, count, detail FROM access_activity WHERE seq > ? ORDER BY seq LIMIT ?"
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The rows before a seq, newest first: every client's, or one client's.
-enum AccessActivityNewest: StoreQuery {
+enum AccessActivityNewest: StoreQuery, AgentStatement {
     /// Every client's rows.
     case all
     /// One client's rows.
@@ -751,8 +727,6 @@ enum AccessActivityNewest: StoreQuery {
             "SELECT seq, at, client_key, account_key, tool, outcome, count, detail FROM access_activity WHERE seq < ? AND client_key = ? ORDER BY seq DESC LIMIT ?"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The bindings of `AccessActivityNewest`.
@@ -772,7 +746,7 @@ package enum AccessActivityNewestBindings: SQLBindable {
 }
 
 /// The newest time of each client's timed rows.
-enum AccessActivityLastUsed: StoreQuery {
+enum AccessActivityLastUsed: StoreQuery, AgentStatement {
     /// One row per client.
     case perClient
 
@@ -783,8 +757,6 @@ enum AccessActivityLastUsed: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT client_key, MAX(at) FROM access_activity WHERE client_key IS NOT NULL AND at IS NOT NULL GROUP BY client_key" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// A client's newest activity time.
@@ -802,7 +774,7 @@ struct AccessActivityLastUsedRow: Sendable, SQLRowDecodable {
 }
 
 /// The row count of one account.
-enum AccessActivityCount: StoreQuery {
+enum AccessActivityCount: StoreQuery, AgentStatement {
     /// The rows of one account.
     case account
 
@@ -813,12 +785,10 @@ enum AccessActivityCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM access_activity WHERE account_key = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The count of the account-less rows but the reset row.
-enum AccessActivityAccountlessCount: StoreQuery {
+enum AccessActivityAccountlessCount: StoreQuery, AgentStatement {
     /// The rows.
     case rows
 
@@ -829,12 +799,10 @@ enum AccessActivityAccountlessCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM access_activity WHERE account_key IS NULL AND client_key IS NOT NULL" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Whether the reset row exists.
-enum AccessActivityResetQuery: StoreQuery {
+enum AccessActivityResetQuery: StoreQuery, AgentStatement {
     /// The query.
     case exists
 
@@ -845,12 +813,10 @@ enum AccessActivityResetQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT seq FROM access_activity WHERE outcome = 'history_reset' LIMIT 1" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The bounds of 11.
-enum AccessActivityPrune: StoreStatement {
+enum AccessActivityPrune: AgentStatement {
     /// Keeps the newest `?` rows of one account.
     case accountRows
     /// Deletes one account's rows older than a bound.
@@ -878,8 +844,6 @@ enum AccessActivityPrune: StoreStatement {
             """
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The parameters of `AccessActivityPrune`, one shape per case.
@@ -902,7 +866,7 @@ package enum ActivityPruneBindings: SQLBindable {
 }
 
 /// Clears of 11's requests.
-enum AccessActivityClear: StoreStatement {
+enum AccessActivityClear: AgentStatement {
     /// One account's rows below a seq.
     case accountBefore
     /// The account-less rows below a seq (never the reset row).
@@ -921,8 +885,6 @@ enum AccessActivityClear: StoreStatement {
         case .everything: "DELETE FROM access_activity WHERE outcome <> 'history_reset'"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The parameters of `AccessActivityClear`, one shape per case.
@@ -945,7 +907,7 @@ package enum ActivityClearBindings: SQLBindable {
 }
 
 /// Forget All Apps' deletes of the steps and the operation index.
-enum AccessForget: StoreStatement {
+enum AccessForget: AgentStatement {
     /// Every step.
     case steps
     /// Every operation index row.
@@ -961,12 +923,10 @@ enum AccessForget: StoreStatement {
         case .operations: "DELETE FROM access_operation"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Whether a control request was applied.
-enum AccessControlAppliedQuery: StoreQuery {
+enum AccessControlAppliedQuery: StoreQuery, AgentStatement {
     /// The query.
     case one
 
@@ -977,12 +937,10 @@ enum AccessControlAppliedQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT request_id FROM access_control_applied WHERE request_id = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Records an applied control request.
-enum AccessControlAppliedInsert: StoreStatement {
+enum AccessControlAppliedInsert: AgentStatement {
     /// The insert.
     case row
 
@@ -991,8 +949,6 @@ enum AccessControlAppliedInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO access_control_applied (request_id) VALUES (?)" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// What applying one clear or forget request did (agent access 11).

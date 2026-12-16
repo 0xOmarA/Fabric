@@ -209,7 +209,7 @@ private enum PolicyShares {
 }
 
 /// Reads one device's share of one session.
-private enum PolicyShareQuery: StoreQuery {
+private enum PolicyShareQuery: StoreQuery, E2EEStatement {
     /// By session and device.
     case byDevice
 
@@ -220,7 +220,4 @@ private enum PolicyShareQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state, from_index, withheld_code FROM key_share WHERE session_id = ? AND device_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

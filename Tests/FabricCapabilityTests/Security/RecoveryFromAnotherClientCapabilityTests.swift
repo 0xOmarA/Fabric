@@ -432,7 +432,7 @@ struct HeldBackupEntry: Sendable {
 }
 
 /// Reads of the store the recovery tests report when a message stays unreadable.
-enum RecoveryDiagnostics: StoreQuery {
+enum RecoveryDiagnostics: StoreQuery, E2EEStatement {
     /// Each undecryptable message's reason code and session.
     case undecryptable
     /// The sessions an on-demand fetch was started for.
@@ -459,9 +459,6 @@ enum RecoveryDiagnostics: StoreQuery {
         case .restoreStates: "SELECT CAST(state AS TEXT) FROM restore_progress"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// `Tests/Peers/EI/identity_driver.py` over JSON lines: another device of the user that writes cross-signing, secret

@@ -262,7 +262,7 @@ final class StopOnceHeld: RequestSender {
 }
 
 /// Whether the identity binding exists.
-private enum BindingProbe: StoreQuery {
+private enum BindingProbe: StoreQuery, AccountStatement {
     /// Any row.
     case any
 
@@ -273,8 +273,6 @@ private enum BindingProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT id FROM identity_binding" }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Whether the intents `EngineOwner.settleIntents` runs first await the observation of their effect for a window.
@@ -286,7 +284,7 @@ enum ObservationWait: Sendable {
 }
 
 /// The live intents whose kind matches a pattern.
-enum LiveIntentsOfKind: StoreQuery {
+enum LiveIntentsOfKind: StoreQuery, WorkStatement {
     /// Pending or awaiting observation.
     case live
     /// Pending: the request is still to be sent.
@@ -304,12 +302,10 @@ enum LiveIntentsOfKind: StoreQuery {
         case .pending: "SELECT kind FROM intent WHERE kind LIKE ?1 AND state = 1"
         }
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Sets `identity_binding.device_since`.
-private enum DeviceSince: StoreStatement {
+private enum DeviceSince: AccountStatement {
     /// To the epoch.
     case epoch
 
@@ -318,6 +314,4 @@ private enum DeviceSince: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET device_since = 0 WHERE id = 1" }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

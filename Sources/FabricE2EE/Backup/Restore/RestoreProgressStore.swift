@@ -168,7 +168,7 @@ package struct RestoreSummary: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Creates the pending rows.
-private enum SeedStatement: StoreStatement {
+private enum SeedStatement: E2EEStatement {
     /// The seed.
     case seed
 
@@ -182,13 +182,10 @@ private enum SeedStatement: StoreStatement {
         SELECT ?1, room_nid, 1, 0, 0 FROM room_ref
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Drops every row of a version.
-private enum VersionRowsDelete: StoreStatement {
+private enum VersionRowsDelete: E2EEStatement {
     /// The delete.
     case delete
 
@@ -197,13 +194,10 @@ private enum VersionRowsDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM restore_progress WHERE version = ?1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether the store knows any room.
-private enum KnownRoomProbe: StoreQuery {
+private enum KnownRoomProbe: StoreQuery, E2EEStatement {
     /// The probe.
     case probe
 
@@ -214,13 +208,10 @@ private enum KnownRoomProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM room_ref)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether any row exists for a version.
-private enum SeededProbe: StoreQuery {
+private enum SeededProbe: StoreQuery, E2EEStatement {
     /// The probe.
     case probe
 
@@ -231,13 +222,10 @@ private enum SeededProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM restore_progress WHERE version = ?)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The pending room with the newest activity.
-private enum NextPendingQuery: StoreQuery {
+private enum NextPendingQuery: StoreQuery, E2EEStatement {
     /// The next room.
     case next
 
@@ -256,13 +244,11 @@ private enum NextPendingQuery: StoreQuery {
         ORDER BY s.bump_ts IS NULL, s.bump_ts DESC, p.room_nid DESC LIMIT 1
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One room's state.
-private enum RoomStateQuery: StoreQuery {
+/// Runs per undecryptable event while a backup is usable.
+private enum RoomStateQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -273,16 +259,10 @@ private enum RoomStateQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM restore_progress WHERE version = ?1 AND room_nid = ?2" }
-
-    /// Runs per undecryptable event while a backup is usable.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One room's counts.
-private enum RoomCountsQuery: StoreQuery {
+private enum RoomCountsQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -293,13 +273,10 @@ private enum RoomCountsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT imported, rejected FROM restore_progress WHERE version = ?1 AND room_nid = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Adds counts and sets the state.
-private enum ProgressUpdate: StoreStatement {
+private enum ProgressUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -313,13 +290,10 @@ private enum ProgressUpdate: StoreStatement {
         WHERE version = ?4 AND room_nid = ?5
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks one room restored, creating its row.
-private enum RoomDoneUpsert: StoreStatement {
+private enum RoomDoneUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -333,13 +307,10 @@ private enum RoomDoneUpsert: StoreStatement {
         ON CONFLICT (version, room_nid) DO UPDATE SET state = 2, imported = imported + ?3, rejected = rejected + ?4
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The totals of a version.
-private enum SummaryQuery: StoreQuery {
+private enum SummaryQuery: StoreQuery, E2EEStatement {
     /// The totals.
     case totals
 
@@ -356,9 +327,6 @@ private enum SummaryQuery: StoreQuery {
         FROM restore_progress WHERE version = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// A restore room state decodes from its one column.

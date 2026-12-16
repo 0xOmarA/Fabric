@@ -546,7 +546,7 @@ nonisolated package enum EventSourceReading: Sendable, Equatable {
 }
 
 /// The stored bytes of one event.
-nonisolated enum EventSourceQuery: StoreQuery {
+nonisolated enum EventSourceQuery: StoreQuery, SyncStatement {
     /// By event integer.
     case byEvent
 
@@ -557,8 +557,6 @@ nonisolated enum EventSourceQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT raw FROM event WHERE event_nid = ?" }
-    /// The sync module.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A removal the window queued (`RoomActions.redact`): its command's intent, its room and its redaction's transaction,

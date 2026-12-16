@@ -115,7 +115,8 @@ package enum HeldRelationKind: Sendable, Hashable {
 
 /// The reaction, edit and redaction rows of one room that target a stored event, in queue order (hot: per timeline read
 /// of the room; `outgoing_room`).
-enum OutgoingHeldQuery: StoreQuery {
+/// Per timeline read of a room.
+enum OutgoingHeldQuery: StoreQuery, SyncStatement, HotStatement {
     /// One room's relations.
     case ofRoom
 
@@ -132,10 +133,6 @@ enum OutgoingHeldQuery: StoreQuery {
         FROM outgoing WHERE room_nid = ?1 AND kind IN (3, 4, 5) AND target_kind = 2 ORDER BY lane_seq
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per timeline read of a room.
-    var heat: StatementHeat { .hot }
 }
 
 /// The account's own edit while on its way, which its message's row shows at once as Slack's saved edit does.

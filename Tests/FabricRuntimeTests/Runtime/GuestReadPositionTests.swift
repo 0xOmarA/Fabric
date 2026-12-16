@@ -123,7 +123,7 @@ enum GuestReadPositions {
 }
 
 /// The read positions of a store's outbox.
-private enum GuestOutboxProbe: StoreQuery {
+private enum GuestOutboxProbe: StoreQuery, SyncStatement {
     /// `room event`, by room: `kind` 1 is the read receipt.
     case rows
 
@@ -139,12 +139,10 @@ private enum GuestOutboxProbe: StoreQuery {
         JOIN event_ref AS e ON e.event_nid = o.event_nid WHERE o.kind = 1 ORDER BY r.room_id
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The outbox rows not sent yet.
-private enum GuestUnsentProbe: StoreQuery {
+private enum GuestUnsentProbe: StoreQuery, SyncStatement {
     /// The count.
     case count
 
@@ -155,12 +153,10 @@ private enum GuestUnsentProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A store's marker publications.
-private enum GuestPublishingProbe: StoreQuery {
+private enum GuestPublishingProbe: StoreQuery, WorkStatement {
     /// `sync.publishMarker` intents, in any state.
     case count
 
@@ -171,6 +167,4 @@ private enum GuestPublishingProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker'" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

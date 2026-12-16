@@ -88,7 +88,7 @@ extension LedgerFixture {
 }
 
 /// Writes a member event stored for display, as a page's settlement does.
-private enum TestSeenProfileWrite: StoreStatement {
+private enum TestSeenProfileWrite: SyncStatement {
     /// The row.
     case insert
 
@@ -102,12 +102,10 @@ private enum TestSeenProfileWrite: StoreStatement {
         VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Sets a member's display name and look-alike key.
-private enum TestMemberName: StoreStatement {
+private enum TestMemberName: SyncStatement {
     /// The name.
     case set
 
@@ -116,6 +114,4 @@ private enum TestMemberName: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_member SET display_name = ?3, name_fold = ?4 WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -94,7 +94,7 @@ extension LedgerFixture {
 }
 
 /// Inserts an invite's `room_invite` row.
-private enum TestInviteInsert: StoreStatement {
+private enum TestInviteInsert: SyncStatement {
     /// The row.
     case row
 
@@ -105,12 +105,10 @@ private enum TestInviteInsert: StoreStatement {
     var sql: StaticString {
         "INSERT INTO room_invite (room_nid, kind, stripped, inviter_nid, digest, received_commit) VALUES (?1, 1, ?2, ?3, x'00', 0)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Upserts one global account-data document.
-private enum TestGlobalAccountDataUpsert: StoreStatement {
+private enum TestGlobalAccountDataUpsert: SyncStatement {
     /// The document.
     case document
 
@@ -124,6 +122,4 @@ private enum TestGlobalAccountDataUpsert: StoreStatement {
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

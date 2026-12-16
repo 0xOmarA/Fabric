@@ -78,7 +78,8 @@ package struct EligibleSession: Sendable, Hashable, SQLRowDecodable {
 }
 
 /// Sessions never uploaded.
-private enum NeverUploadedQuery: StoreQuery {
+/// Runs on every wakeup of the upload job.
+private enum NeverUploadedQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The next ones.
     case next
 
@@ -94,16 +95,11 @@ private enum NeverUploadedQuery: StoreQuery {
         WHERE m.backed_up_gen IS NULL LIMIT ?
         """
     }
-
-    /// Runs on every wakeup of the upload job.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Sessions uploaded to an older version.
-private enum OlderGenerationQuery: StoreQuery {
+/// Runs on every wakeup of the upload job.
+private enum OlderGenerationQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The next ones.
     case next
 
@@ -119,16 +115,10 @@ private enum OlderGenerationQuery: StoreQuery {
         WHERE m.backed_up_gen < ?1 LIMIT ?2
         """
     }
-
-    /// Runs on every wakeup of the upload job.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts the eligible sessions.
-private enum EligibleCountQuery: StoreQuery {
+private enum EligibleCountQuery: StoreQuery, E2EEStatement {
     /// The count.
     case count
 
@@ -144,13 +134,10 @@ private enum EligibleCountQuery: StoreQuery {
              + (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen < ?1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Counts every stored session.
-private enum StoredCountQuery: StoreQuery {
+private enum StoredCountQuery: StoreQuery, E2EEStatement {
     /// The count.
     case count
 
@@ -161,13 +148,10 @@ private enum StoredCountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM inbound_megolm" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks one session uploaded unless its row changed.
-private enum UploadedMark: StoreStatement {
+private enum UploadedMark: E2EEStatement {
     /// The mark.
     case mark
 
@@ -176,13 +160,10 @@ private enum UploadedMark: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2 AND row_version = ?3" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks one session as held by the backup it was restored from.
-private enum RestoredMark: StoreStatement {
+private enum RestoredMark: E2EEStatement {
     /// The mark.
     case mark
 
@@ -191,13 +172,10 @@ private enum RestoredMark: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether one session is marked for a generation.
-private enum MarkedProbe: StoreQuery {
+private enum MarkedProbe: StoreQuery, E2EEStatement {
     /// The probe.
     case probe
 
@@ -208,7 +186,4 @@ private enum MarkedProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM inbound_megolm WHERE session_id = ?1 AND backed_up_gen = ?2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

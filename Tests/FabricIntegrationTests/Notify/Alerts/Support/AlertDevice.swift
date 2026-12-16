@@ -243,7 +243,7 @@ struct PresentedAlert: Sendable, Equatable {
 }
 
 /// Reads an alert row's expiry, which the inspection does not show.
-enum AlertExpiryProbe: StoreQuery {
+enum AlertExpiryProbe: StoreQuery, NotifyStatement {
     /// By key.
     case byKey
 
@@ -254,8 +254,6 @@ enum AlertExpiryProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT expires_at FROM notify_alert WHERE alert_key = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// One alert row's expiry, `NULL` for kinds without one.

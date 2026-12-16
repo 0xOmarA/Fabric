@@ -593,7 +593,7 @@ enum LeftOutItem {
 
 /// Writes a failed in-room verification item: the transaction ID, the room ID, the sealed content and the creating
 /// commit.
-private enum LeftOutVerificationWrite: StoreStatement {
+private enum LeftOutVerificationWrite: SyncStatement {
     /// Inserts the item.
     case insert
 
@@ -607,13 +607,11 @@ private enum LeftOutVerificationWrite: StoreStatement {
         SELECT ?1, randomblob(16), r.room_nid, 0, 11, 1, ?3, 7, '{"failure":"noAnswer"}', ?4 FROM room_ref AS r WHERE r.room_id = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a refused removal: the transaction ID, the room ID, the sealed content, the creating commit and the removed
 /// event's ID.
-private enum LeftOutRemovalWrite: StoreStatement {
+private enum LeftOutRemovalWrite: SyncStatement {
     /// Inserts the item.
     case insert
 
@@ -628,12 +626,10 @@ private enum LeftOutRemovalWrite: StoreStatement {
         FROM room_ref AS r JOIN event_ref AS e ON e.event_id = ?5 WHERE r.room_id = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one `notify_history` record of a room's main timeline: the room, the event, the kind and the event's time.
-private enum HistoryRecordWrite: StoreStatement {
+private enum HistoryRecordWrite: NotifyStatement {
     /// Inserts the record.
     case insert
 
@@ -647,6 +643,4 @@ private enum HistoryRecordWrite: StoreStatement {
         SELECT r.room_nid, ?2, 1, NULL, ?3, ?4 FROM room_ref AS r WHERE r.room_id = ?1
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

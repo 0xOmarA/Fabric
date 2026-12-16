@@ -254,7 +254,7 @@ package struct LedgerRing: Sendable, Equatable {
 }
 
 /// Reads a room's candidates.
-enum InspectCandidatesQuery: StoreQuery {
+enum InspectCandidatesQuery: StoreQuery, NotifyStatement {
     /// By room.
     case ofRoom
 
@@ -271,12 +271,10 @@ enum InspectCandidatesQuery: StoreQuery {
         FROM notify_candidate WHERE room_nid = ?1 ORDER BY subject_nid
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the candidates waiting for decryption or context.
-enum InspectWaitingQuery: StoreQuery {
+enum InspectWaitingQuery: StoreQuery, NotifyStatement {
     /// Every waiting candidate.
     case all
 
@@ -294,12 +292,10 @@ enum InspectWaitingQuery: StoreQuery {
         FROM notify_candidate WHERE state IN (1, 2) AND source = 1
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the shown placeholders.
-enum ShownPlaceholdersQuery: StoreQuery {
+enum ShownPlaceholdersQuery: StoreQuery, NotifyStatement {
     /// Every shown placeholder.
     case all
 
@@ -317,12 +313,10 @@ enum ShownPlaceholdersQuery: StoreQuery {
         FROM notify_candidate WHERE state = 4 AND source = 1
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads every presented row.
-enum InspectPresentedQuery: StoreQuery {
+enum InspectPresentedQuery: StoreQuery, NotifyStatement {
     /// By decision.
     case all
 
@@ -335,12 +329,10 @@ enum InspectPresentedQuery: StoreQuery {
     var sql: StaticString {
         "SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason FROM notify_presented ORDER BY decision_seq"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads every episode.
-enum InspectEpisodesQuery: StoreQuery {
+enum InspectEpisodesQuery: StoreQuery, NotifyStatement {
     /// By ID.
     case all
 
@@ -351,12 +343,10 @@ enum InspectEpisodesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode ORDER BY episode_id" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads every gap-work row.
-enum InspectGapWorkQuery: StoreQuery {
+enum InspectGapWorkQuery: StoreQuery, NotifyStatement {
     /// By origin.
     case all
 
@@ -369,6 +359,4 @@ enum InspectGapWorkQuery: StoreQuery {
     var sql: StaticString {
         "SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work ORDER BY origin_commit"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

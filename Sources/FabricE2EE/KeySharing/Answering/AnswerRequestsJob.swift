@@ -183,7 +183,7 @@ private struct OpenKeyRequest: SQLRowDecodable, Sendable {
 /// fresh (`list_state` 2), as for secret requests: a request that arrives in the batch that marks the own list changed
 /// (a reset of the identity on another device) waits for the list's `/keys/query`, so the requester is judged by the
 /// current self-signing key, never by the one it may just have lost.
-private enum OpenRequestsQuery: StoreQuery {
+private enum OpenRequestsQuery: StoreQuery, E2EEStatement {
     /// Answerable now.
     case answerable
 
@@ -202,13 +202,10 @@ private enum OpenRequestsQuery: StoreQuery {
         ORDER BY r.requester, r.request_id LIMIT ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Closes one request with its final state.
-private enum RequestClose: StoreStatement {
+private enum RequestClose: E2EEStatement {
     /// The update.
     case close
 
@@ -219,7 +216,4 @@ private enum RequestClose: StoreStatement {
     var sql: StaticString {
         "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -68,7 +68,8 @@ private struct PartsCoverageRow: Sendable, SQLRowDecodable {
 }
 
 /// Records a room's coverage before its parts.
-private enum PartsCoverageWrite: StoreStatement {
+/// Once per oversized room of a response.
+private enum PartsCoverageWrite: SyncStatement, HotStatement {
     /// Inserts the row; an existing row keeps the value an interrupted application recorded first.
     case keepFirst
 
@@ -82,14 +83,11 @@ private enum PartsCoverageWrite: StoreStatement {
         ON CONFLICT (room_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per oversized room of a response.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a room's recorded coverage.
-private enum PartsCoverageQuery: StoreQuery {
+/// Once per room of a stream response.
+private enum PartsCoverageQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -102,14 +100,11 @@ private enum PartsCoverageQuery: StoreQuery {
     var sql: StaticString {
         "SELECT member_coverage, member_coverage_commit, member_partial_reason FROM room_parts_coverage WHERE room_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per room of a stream response.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes one room's recorded coverage.
-private enum PartsCoverageDelete: StoreStatement {
+/// Once per oversized room of a response.
+private enum PartsCoverageDelete: SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -118,14 +113,10 @@ private enum PartsCoverageDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM room_parts_coverage WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per oversized room of a response.
-    var heat: StatementHeat { .hot }
 }
 
 /// Empties the recorded coverage when the stored position changes.
-private enum PartsCoverageClear: StoreStatement {
+private enum PartsCoverageClear: SyncStatement {
     /// Every row.
     case all
 
@@ -134,6 +125,4 @@ private enum PartsCoverageClear: StoreStatement {
 
     /// The SQL: the table holds at most the oversized rooms of one response.
     var sql: StaticString { "DELETE FROM room_parts_coverage" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

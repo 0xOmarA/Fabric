@@ -53,7 +53,8 @@ package enum ServerHighlightRecording: Sendable, Equatable {
 }
 
 /// Reads whether a room is in the account's room list.
-enum ListedRoomQuery: StoreQuery {
+/// Reads DC's `room_list_entry`.
+enum ListedRoomQuery: StoreQuery, NotifyStatement {
     /// By room.
     case byRoom
 
@@ -64,12 +65,10 @@ enum ListedRoomQuery: StoreQuery {
 
     /// The SQL; `room_list_entry` by primary key.
     var sql: StaticString { "SELECT room_nid FROM room_list_entry WHERE room_nid = ?1" }
-    /// `notify`, reading DC's `room_list_entry`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads whether `notify_history` holds an event.
-enum HistoryEventQuery: StoreQuery {
+enum HistoryEventQuery: StoreQuery, NotifyStatement {
     /// By event ID.
     case byEvent
 
@@ -80,12 +79,11 @@ enum HistoryEventQuery: StoreQuery {
 
     /// The SQL; the unique index of `event_id`.
     var sql: StaticString { "SELECT record_id FROM notify_history WHERE event_id = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Writes a reported highlight to `notify_history`.
-enum ServerHighlightWrite: StoreStatement {
+/// Reads DC's `event` and `event_ref`.
+enum ServerHighlightWrite: NotifyStatement {
     /// Inserts the record, leaving a record of the event alone.
     case insert
 
@@ -104,6 +102,4 @@ enum ServerHighlightWrite: StoreStatement {
         ON CONFLICT (event_id) DO NOTHING
         """
     }
-    /// `notify`, reading DC's `event` and `event_ref`.
-    var module: SchemaModuleID { .notify }
 }

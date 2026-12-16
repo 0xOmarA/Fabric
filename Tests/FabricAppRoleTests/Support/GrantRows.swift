@@ -17,7 +17,7 @@ enum GrantRows {
 }
 
 /// The insert of one grant row.
-private enum GrantRowInsert: StoreStatement {
+private enum GrantRowInsert: AgentAccessStatement {
     /// One row: client key, account key, generation, body.
     case row
 
@@ -26,6 +26,4 @@ private enum GrantRowInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO access_grant (client_key, account_key, generation, body) VALUES (?, ?, ?, ?)" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }

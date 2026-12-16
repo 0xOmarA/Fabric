@@ -160,7 +160,7 @@ final class MainActorTicks {
 }
 
 /// Counts the held backup copies.
-private enum HeldCopyCount: StoreQuery {
+private enum HeldCopyCount: StoreQuery, E2EEStatement {
     /// All of them.
     case all
 
@@ -171,7 +171,4 @@ private enum HeldCopyCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

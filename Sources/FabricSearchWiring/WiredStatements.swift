@@ -3,13 +3,11 @@ internal import FabricSearch
 internal import FabricStore
 
 /// Already applied outbox rows can remain until checkpointed. Read the applied commit and the queue together.
-enum WiredOutboxPendingQuery: StoreQuery {
+enum WiredOutboxPendingQuery: StoreQuery, SearchStatement {
     case any
 
     typealias Bindings = String
     typealias Row = Int64
-
-    var module: SchemaModuleID { .search }
 
     var sql: StaticString {
         """
@@ -22,7 +20,7 @@ enum WiredOutboxPendingQuery: StoreQuery {
 
 /// Every row of the attached search file's `move_conversation` (version 2), read by the gate in a store snapshot with
 /// the file attached as `search`: one row per conversation of the move's starting set.
-enum WiredMoveRowsQuery: StoreQuery {
+enum WiredMoveRowsQuery: StoreQuery, SearchFileStatement {
     /// All of them.
     case all
 
@@ -33,13 +31,11 @@ enum WiredMoveRowsQuery: StoreQuery {
 
     /// The SQL; one row per conversation the account had when the move began, a small table.
     var sql: StaticString { "SELECT room_id, below_event, to_move, moved, done FROM search.move_conversation" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The documents of the attached search file (`search_record`), read in the same snapshot as the move's rows: what a
 /// search reads now, for the share "Still preparing search" states.
-enum WiredRecordCountQuery: StoreQuery {
+enum WiredRecordCountQuery: StoreQuery, SearchFileStatement {
     /// All of them.
     case all
 
@@ -50,8 +46,6 @@ enum WiredRecordCountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM search.search_record" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// One `move_conversation` row as the gate reads it.

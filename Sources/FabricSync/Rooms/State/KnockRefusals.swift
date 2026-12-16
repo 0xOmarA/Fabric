@@ -54,7 +54,7 @@ package enum KnockRefusals {
 }
 
 /// A room's recorded refusal.
-enum RefusedKnockQuery: StoreQuery {
+enum RefusedKnockQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -65,12 +65,10 @@ enum RefusedKnockQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT refused_commit FROM refused_knock WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records or replaces a room's refusal.
-enum RefusedKnockUpsert: StoreStatement {
+enum RefusedKnockUpsert: SyncStatement {
     /// The upsert.
     case row
 
@@ -81,12 +79,10 @@ enum RefusedKnockUpsert: StoreStatement {
     var sql: StaticString {
         "INSERT INTO refused_knock (room_nid, refused_commit) VALUES (?, ?) ON CONFLICT (room_nid) DO UPDATE SET refused_commit = excluded.refused_commit"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Ends a room's refusal.
-enum RefusedKnockDelete: StoreStatement {
+enum RefusedKnockDelete: SyncStatement {
     /// The delete.
     case row
 
@@ -95,6 +91,4 @@ enum RefusedKnockDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM refused_knock WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

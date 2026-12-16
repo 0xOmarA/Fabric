@@ -3,7 +3,7 @@ internal import FabricStore
 
 /// One page of held sessions in `session_nid` order, after a cursor (EI 1.31): the primary key serves the
 /// range, so a page costs the same at the start of a store as at its end.
-enum ExportPageQuery: StoreQuery {
+enum ExportPageQuery: StoreQuery, E2EEStatement {
     /// The next page.
     case next
 
@@ -19,9 +19,6 @@ enum ExportPageQuery: StoreQuery {
         WHERE m.session_nid > ?1 ORDER BY m.session_nid LIMIT ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One row of an export page.

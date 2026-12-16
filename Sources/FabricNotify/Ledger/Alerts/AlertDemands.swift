@@ -194,7 +194,7 @@ extension NotSentReason {
 }
 
 /// The parked and failed intents.
-enum StuckIntentsQuery: StoreQuery {
+enum StuckIntentsQuery: StoreQuery, WorkStatement {
     /// States 3 (parked) and 5 (failed).
     case parkedOrFailed
 
@@ -205,12 +205,10 @@ enum StuckIntentsQuery: StoreQuery {
 
     /// The SQL; served by `intent_runnable`, whose first column is the state.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE state IN (3, 5)" }
-    /// `work`, whose table it reads.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The alerts that have a source of their own (kinds 1 and 2); quarantine alerts are the ledger's.
-enum SourcedAlertsQuery: StoreQuery {
+enum SourcedAlertsQuery: StoreQuery, NotifyStatement {
     /// Every verification and reply alert.
     case all
 
@@ -224,6 +222,4 @@ enum SourcedAlertsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2)"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

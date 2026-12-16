@@ -35,7 +35,7 @@ struct AlertExpiryRow: Sendable, SQLRowDecodable {
 }
 
 /// The open rings' ends.
-enum RingEndsQuery: StoreQuery {
+enum RingEndsQuery: StoreQuery, NotifyStatement {
     /// Every ringing or waiting call.
     case open
 
@@ -46,12 +46,10 @@ enum RingEndsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, call_id, ends_at FROM notify_ring WHERE state IN (1, 2)" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// The shown verification alerts' expiries.
-enum AlertExpiriesQuery: StoreQuery {
+enum AlertExpiriesQuery: StoreQuery, NotifyStatement {
     /// Every shown alert with an expiry.
     case shown
 
@@ -62,6 +60,4 @@ enum AlertExpiriesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT alert_key, expires_at FROM notify_alert WHERE state = 1 AND expires_at IS NOT NULL" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

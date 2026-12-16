@@ -198,7 +198,7 @@ private struct IdentityDocumentsUnit {
 }
 
 /// Writes a streaming `sync_position` row.
-private enum IdentityDocumentsPosition: StoreStatement {
+private enum IdentityDocumentsPosition: SyncStatement {
     /// The row.
     case streaming
 
@@ -209,6 +209,4 @@ private enum IdentityDocumentsPosition: StoreStatement {
     var sql: StaticString {
         "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

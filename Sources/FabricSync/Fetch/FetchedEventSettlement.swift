@@ -132,7 +132,8 @@ enum MemberProfiles {
 }
 
 /// Writes one member's display knowledge (a page's member event, a search result's profile).
-enum MemberProfileUpsert: StoreStatement {
+/// Per member of a page.
+enum MemberProfileUpsert: SyncStatement, HotStatement {
     /// The upsert.
     case seen
 
@@ -155,9 +156,5 @@ enum MemberProfileUpsert: StoreStatement {
           OR (member_profile_seen.event_nid IS NULL AND json_type(CAST(member_profile_seen.content AS TEXT), '$.membership') IS NULL)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per member of a page.
-    var heat: StatementHeat { .hot }
 }
 

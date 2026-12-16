@@ -201,7 +201,7 @@ private struct AskingRequest: SQLRowDecodable, Sendable {
 }
 
 /// Reads the request of an event's session.
-private enum AskingQuery: StoreQuery {
+private enum AskingQuery: StoreQuery, E2EEStatement {
     /// By the waiting event.
     case byEvent
 
@@ -217,9 +217,6 @@ private enum AskingQuery: StoreQuery {
         WHERE u.event_nid = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// One event waiting on a session.
@@ -241,7 +238,7 @@ private struct WaitingRow: SQLRowDecodable, Sendable {
 }
 
 /// The events waiting on a session.
-private enum WaitingRowsQuery: StoreQuery {
+private enum WaitingRowsQuery: StoreQuery, E2EEStatement {
     /// By session.
     case bySession
 
@@ -252,13 +249,10 @@ private enum WaitingRowsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, event_nid FROM undecryptable WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Ends the asking of a sent request.
-private enum AskingEnd: StoreStatement {
+private enum AskingEnd: E2EEStatement {
     /// Clears the intent of the sent request with this session and request ID.
     case end
 
@@ -267,13 +261,10 @@ private enum AskingEnd: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE key_request SET intent_id = NULL WHERE session_id = ?1 AND request_id = ?2 AND state = 2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one session's request.
-private enum RequestQuery: StoreQuery {
+private enum RequestQuery: StoreQuery, E2EEStatement {
     /// By session.
     case bySession
 
@@ -284,13 +275,10 @@ private enum RequestQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Every request row.
-private enum EveryRequestQuery: StoreQuery {
+private enum EveryRequestQuery: StoreQuery, E2EEStatement {
     /// All of them.
     case all
 
@@ -301,13 +289,10 @@ private enum EveryRequestQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Opens or reopens one session's request.
-private enum RequestUpsert: StoreStatement {
+private enum RequestUpsert: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -322,13 +307,10 @@ private enum RequestUpsert: StoreStatement {
           request_id = excluded.request_id, room_nid = excluded.room_nid, state = 1, intent_id = excluded.intent_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Moves one request to a state; an ended request clears its intent.
-private enum RequestStateUpdate: StoreStatement {
+private enum RequestStateUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -342,13 +324,10 @@ private enum RequestStateUpdate: StoreStatement {
         WHERE session_id = ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether a message waiting on a session is in a conversation on screen.
-private enum ShownProbe: StoreQuery {
+private enum ShownProbe: StoreQuery, E2EEStatement {
     /// The probe.
     case probe
 
@@ -359,7 +338,4 @@ private enum ShownProbe: StoreQuery {
 
     /// The SQL: priority 1 is `RedecryptPriority.focused`.
     var sql: StaticString { "SELECT 1 FROM undecryptable WHERE session_id = ? AND priority = 1 LIMIT 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

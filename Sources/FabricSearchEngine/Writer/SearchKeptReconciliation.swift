@@ -66,7 +66,7 @@ package enum SearchKeptReconciliation {
 }
 
 /// The next conversation with kept rows.
-enum KeptRoomQuery: StoreQuery {
+enum KeptRoomQuery: StoreQuery, SearchStatement {
     /// After a room's integer.
     case after
 
@@ -77,12 +77,10 @@ enum KeptRoomQuery: StoreQuery {
 
     /// The SQL, through `search_kept_room`.
     var sql: StaticString { "SELECT room_nid FROM search_kept WHERE room_nid > ? ORDER BY room_nid LIMIT 1" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// A chunk of one conversation's kept keys in key order.
-enum KeptKeysQuery: StoreQuery {
+enum KeptKeysQuery: StoreQuery, SearchStatement {
     /// After a key.
     case ofRoom
 
@@ -95,12 +93,10 @@ enum KeptKeysQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_key FROM search_kept WHERE room_nid = ? AND event_key > ? ORDER BY event_key LIMIT ?"
     }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// Deletes one kept row.
-enum KeptDelete: StoreStatement {
+enum KeptDelete: SearchStatement {
     /// By key.
     case byKey
 
@@ -109,8 +105,6 @@ enum KeptDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM search_kept WHERE event_key = ?" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// One record's key and event as the reconciliation reads them.
@@ -128,7 +122,7 @@ struct RecordEventRow: SQLRowDecodable, Sendable {
 }
 
 /// A chunk of one conversation's records in key order.
-enum RoomRecordEventsQuery: StoreQuery {
+enum RoomRecordEventsQuery: StoreQuery, SearchFileStatement {
     /// After a key.
     case ofRoom
 
@@ -139,6 +133,4 @@ enum RoomRecordEventsQuery: StoreQuery {
 
     /// The SQL, through `search_record_room`.
     var sql: StaticString { "SELECT doc_id, event_id FROM search_record WHERE room_id = ? AND doc_id > ? ORDER BY doc_id LIMIT ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }

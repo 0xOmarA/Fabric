@@ -64,7 +64,7 @@ struct HeldDirectChat: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Holds one room.
-private enum HeldDirectWrite: StoreStatement {
+private enum HeldDirectWrite: SyncStatement {
     /// The row, in the commit that writes it.
     case hold
 
@@ -78,12 +78,10 @@ private enum HeldDirectWrite: StoreStatement {
         VALUES (?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The inviter of one held room.
-private enum HeldDirectQuery: StoreQuery {
+private enum HeldDirectQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -94,12 +92,10 @@ private enum HeldDirectQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT inviter_nid FROM direct_held WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Every held row.
-private enum HeldDirectRowsQuery: StoreQuery {
+private enum HeldDirectRowsQuery: StoreQuery, SyncStatement {
     /// All rows.
     case all
 
@@ -110,12 +106,10 @@ private enum HeldDirectRowsQuery: StoreQuery {
 
     /// The SQL; a guest holds a handful of rows.
     var sql: StaticString { "SELECT room_nid, inviter_nid FROM direct_held ORDER BY room_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes one held row.
-private enum HeldDirectDelete: StoreStatement {
+private enum HeldDirectDelete: SyncStatement {
     /// By room.
     case room
 
@@ -124,6 +118,4 @@ private enum HeldDirectDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM direct_held WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

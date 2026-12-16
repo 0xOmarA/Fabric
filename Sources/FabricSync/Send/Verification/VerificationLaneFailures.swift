@@ -68,7 +68,7 @@ struct VerificationLaneFailures {
 }
 
 /// The verification items of a room queued after a lane position (`outgoing_room`).
-private enum VerificationQueueQuery: StoreQuery {
+private enum VerificationQueueQuery: StoreQuery, SyncStatement {
     /// After a position.
     case after
 
@@ -85,6 +85,4 @@ private enum VerificationQueueQuery: StoreQuery {
         FROM outgoing WHERE room_nid = ?1 AND kind = 11 AND lane_seq > ?2 ORDER BY lane_seq
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -141,7 +141,7 @@ package struct CallHistoryEvictionParticipant: EvictionParticipant {
 }
 
 /// Whether a call row names an event.
-enum CallEventProbe: StoreQuery, CaseIterable {
+enum CallEventProbe: StoreQuery, VoIPStatement, CaseIterable {
     /// As a call's invite (`call_by_invite`).
     case invite
     /// As a call event.
@@ -159,12 +159,10 @@ enum CallEventProbe: StoreQuery, CaseIterable {
         case .callEvent: "SELECT 1 FROM call_event WHERE event_nid = ?1"
         }
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
 }
 
 /// Deletes the call rows of a forgotten room's event.
-enum CallEventDelete: StoreStatement, CaseIterable {
+enum CallEventDelete: VoIPStatement, CaseIterable {
     /// Its call event row.
     case callEvent
     /// The call it invited to.
@@ -180,6 +178,4 @@ enum CallEventDelete: StoreStatement, CaseIterable {
         case .call: "DELETE FROM call WHERE invite_event_nid = ?1"
         }
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
 }

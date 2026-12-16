@@ -546,7 +546,7 @@ extension OpenWindow {
 }
 
 /// The plaintext contents of the store's outgoing items, oldest first, unsealed as DC reads them.
-enum QueuedContents: StoreQuery {
+enum QueuedContents: StoreQuery, SyncStatement {
     /// Every row.
     case all
 
@@ -557,8 +557,6 @@ enum QueuedContents: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT txn_id, content FROM outgoing ORDER BY lane_seq" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 
     /// The content objects of every outgoing item in `snapshot`.
     static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [JSONObject] {

@@ -167,7 +167,7 @@ package final class IdleAuditPacing: AuditPacing {
 }
 
 /// Reads the audit cursor.
-private enum AuditCursorQuery: StoreQuery {
+private enum AuditCursorQuery: StoreQuery, WorkStatement {
     /// The current cursor.
     case current
 
@@ -178,12 +178,10 @@ private enum AuditCursorQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Writes the audit cursor.
-private enum AuditCursorWrite: StoreStatement {
+private enum AuditCursorWrite: WorkStatement {
     /// The upsert.
     case upsert
 
@@ -194,12 +192,10 @@ private enum AuditCursorWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO job_mark (job, item, priority) VALUES (?1, ?2, ?3) ON CONFLICT (job, item) DO UPDATE SET priority = excluded.priority"
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Finds the next room to audit.
-private enum AuditRoomQuery: StoreQuery {
+private enum AuditRoomQuery: StoreQuery, SyncStatement {
     /// The first room after an integer.
     case after
 
@@ -210,6 +206,4 @@ private enum AuditRoomQuery: StoreQuery {
 
     /// The SQL; the primary key answers it.
     var sql: StaticString { "SELECT room_nid FROM room_meta WHERE room_nid > ?1 ORDER BY room_nid LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -100,7 +100,7 @@ enum BackupRows {
 }
 
 /// The double's statements.
-enum BackupRowStatement: StoreStatement {
+enum BackupRowStatement: E2EEStatement {
     /// Upserts a known version.
     case known
     /// Upserts a confirmed absence.
@@ -154,9 +154,6 @@ enum BackupRowStatement: StoreStatement {
             """
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// What the double's statements bind.

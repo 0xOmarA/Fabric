@@ -235,7 +235,7 @@ nonisolated package struct FailedJoin: Sendable, Equatable {
 }
 
 /// The failed membership intents of one serial lane.
-nonisolated enum FailedMembershipQuery: StoreQuery {
+nonisolated enum FailedMembershipQuery: StoreQuery, WorkStatement {
     /// By the lane's stored key, newest first.
     case onLane
 
@@ -248,6 +248,4 @@ nonisolated enum FailedMembershipQuery: StoreQuery {
     var sql: StaticString {
         "SELECT intent_id FROM intent WHERE state = 5 AND lane = ?1 AND kind = 'sync.membership' ORDER BY lane_seq DESC"
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

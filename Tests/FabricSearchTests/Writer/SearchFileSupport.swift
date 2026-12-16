@@ -204,7 +204,7 @@ struct StoredRecord: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// The tests' reads of the search file.
-enum SearchFileProbe: StoreQuery {
+enum SearchFileProbe: StoreQuery, SearchFileStatement {
     /// Every record in key order.
     case records
 
@@ -217,12 +217,10 @@ enum SearchFileProbe: StoreQuery {
     var sql: StaticString {
         "SELECT doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis FROM search_record ORDER BY doc_id"
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The FTS5 rows that hold a token.
-enum SearchFileMatch: StoreQuery {
+enum SearchFileMatch: StoreQuery, SearchFileStatement {
     /// Rowids whose column matches the query.
     case rowids
 
@@ -233,12 +231,10 @@ enum SearchFileMatch: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT rowid FROM search_text WHERE search_text MATCH ? ORDER BY rowid" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// One `search_meta` value.
-enum SearchFileMeta: StoreQuery {
+enum SearchFileMeta: StoreQuery, SearchFileStatement {
     /// By key.
     case value
 
@@ -249,12 +245,10 @@ enum SearchFileMeta: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search_meta WHERE key = ?" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// The outbox rows in the account store.
-enum OutboxProbe: StoreQuery {
+enum OutboxProbe: StoreQuery, SearchStatement {
     /// The message (or the removed conversation) of every row, in the order written.
     case rows
 
@@ -265,8 +259,6 @@ enum OutboxProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT coalesce(event_id, room_id) FROM search_outbox ORDER BY seq" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }
 
 /// An account store whose registry runs `SearchFileStage`, with a plain search file beside it and the live index over
@@ -686,7 +678,7 @@ func threadReply(_ name: String, to root: TestEvent, body: String, at timestamp:
 
 /// FTS5's vocabulary of `search_text`, one row per token instance (`detail=full`), in the connection's temporary
 /// schema.
-enum VocabularyTable: StoreStatement {
+enum VocabularyTable: SearchFileStatement {
     /// Creates it once per connection.
     case create
 
@@ -695,8 +687,6 @@ enum VocabularyTable: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocabulary USING fts5vocab(main, search_text, instance)" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// One token instance of the index.
@@ -717,7 +707,7 @@ struct VocabularyInstance: SQLRowDecodable, Sendable {
 }
 
 /// Every token instance.
-enum VocabularyInstances: StoreQuery {
+enum VocabularyInstances: StoreQuery, SearchFileStatement {
     /// All of them.
     case all
 
@@ -728,12 +718,10 @@ enum VocabularyInstances: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT doc, col, term FROM temp.search_vocabulary" }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// An event's `redaction` code (1: not redacted).
-enum RedactionProbe: StoreQuery {
+enum RedactionProbe: StoreQuery, SyncStatement {
     /// By event.
     case state
 
@@ -744,8 +732,6 @@ enum RedactionProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT redaction FROM event WHERE event_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One use row as a test reads it.
@@ -766,7 +752,7 @@ struct UseRow: SQLRowDecodable, Sendable {
 }
 
 /// The use tables' first rows.
-enum UseProbe: StoreQuery {
+enum UseProbe: StoreQuery, SearchFileStatement {
     /// `use_conversation`.
     case conversations
     /// `use_person`.
@@ -784,12 +770,10 @@ enum UseProbe: StoreQuery {
         case .people: "SELECT openings, last_replied_ms, last_opened FROM use_person"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// Row counts of the search file's tables.
-enum TableCount: StoreQuery {
+enum TableCount: StoreQuery, SearchFileStatement {
     /// `search_record`.
     case records
     /// `search_meta`.
@@ -816,12 +800,10 @@ enum TableCount: StoreQuery {
         case .recent: "SELECT count(*) FROM recent_search"
         }
     }
-    /// The search file.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// A compaction job's mark (FabricWork's `job_mark`).
-enum JobMarkWrite: StoreStatement {
+enum JobMarkWrite: SearchStatement {
     /// The insert.
     case insert
 
@@ -830,12 +812,10 @@ enum JobMarkWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES (?, ?, 0)" }
-    /// The work module.
-    var module: SchemaModuleID { .search }
 }
 
 /// A statement that changes nothing, for a write whose only effect is its marks.
-enum MarkOnly: StoreStatement {
+enum MarkOnly: CoreStatement {
     /// The statement.
     case noop
 
@@ -844,6 +824,4 @@ enum MarkOnly: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE store_meta SET commit_seq = commit_seq WHERE id = -1" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }

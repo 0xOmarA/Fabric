@@ -366,7 +366,7 @@ package struct MembershipAnswer: Sendable, Equatable {
 }
 
 /// One member's indexed membership.
-enum MemberMembershipQuery: StoreQuery {
+enum MemberMembershipQuery: StoreQuery, SyncStatement {
     /// By room and user.
     case ofMember
 
@@ -377,8 +377,6 @@ enum MemberMembershipQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One `room_member.membership` column.

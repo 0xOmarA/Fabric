@@ -287,7 +287,7 @@ struct VerificationSendTests {
 }
 
 /// The phase code of each `outgoing` row of kind `verification`, in queue order.
-private enum VerificationPhaseProbe: StoreQuery {
+private enum VerificationPhaseProbe: StoreQuery, SyncStatement {
     /// Every row.
     case rows
 
@@ -298,8 +298,6 @@ private enum VerificationPhaseProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT phase FROM outgoing WHERE kind = 11 ORDER BY lane_seq" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The `outgoing.phase` codes the probes compare against (DC 12.3).
@@ -309,7 +307,7 @@ private enum OutgoingPhaseCodeProbe {
 }
 
 /// The queued verification sends: each `outgoing` row of kind `verification` with its intent's lane.
-private enum VerificationSendProbe: StoreQuery {
+private enum VerificationSendProbe: StoreQuery, SyncStatement {
     /// Every row.
     case rows
 
@@ -322,8 +320,6 @@ private enum VerificationSendProbe: StoreQuery {
     var sql: StaticString {
         "SELECT o.kind, i.lane FROM outgoing AS o JOIN intent AS i ON i.intent_id = o.intent_id WHERE o.kind = 11 ORDER BY o.lane_seq"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One queued verification send.

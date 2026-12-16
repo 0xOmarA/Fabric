@@ -90,7 +90,7 @@ package struct OpenActivity: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The rows still waiting for their operation.
-enum AccessActivityOpenQuery: StoreQuery {
+enum AccessActivityOpenQuery: StoreQuery, AgentStatement {
     /// Every one, oldest first.
     case all
 
@@ -106,12 +106,10 @@ enum AccessActivityOpenQuery: StoreQuery {
         WHERE operation IS NOT NULL AND outcome IN ('in_progress', 'asked') ORDER BY seq
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Settles one row's outcome.
-enum AccessActivitySettle: StoreStatement {
+enum AccessActivitySettle: AgentStatement {
     /// From the outcome it was read with to the new one.
     case outcome
 
@@ -120,6 +118,4 @@ enum AccessActivitySettle: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE access_activity SET outcome = ? WHERE seq = ? AND outcome = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

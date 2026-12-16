@@ -123,7 +123,8 @@ struct SummaryMembership: Sendable, Equatable {
 }
 
 /// Reads candidates.
-enum CandidateQuery: StoreQuery {
+/// Runs per dirty room.
+enum CandidateQuery: StoreQuery, NotifyStatement, HotStatement {
     /// One candidate by room (as its integer value) and subject.
     case bySubject
     /// The `pendingCatchUp` candidates of one room of an episode (a final segment reads its response room by room).
@@ -159,14 +160,11 @@ enum CandidateQuery: StoreQuery {
             """
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the open candidates of a room.
-enum OpenCandidatesQuery: StoreQuery {
+/// Runs per dirty room.
+enum OpenCandidatesQuery: StoreQuery, NotifyStatement, HotStatement {
     /// Every open candidate of the room, in stream order.
     case ofRoom
 
@@ -183,14 +181,11 @@ enum OpenCandidatesQuery: StoreQuery {
         FROM notify_candidate WHERE room_nid = ?1 AND state IN (1, 2, 3, 4, 5, 6) ORDER BY stream_order
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Counts an episode's individual grants in one room (per-room catch-up limit).
-enum EpisodeRoomGrantsQuery: StoreQuery {
+/// Runs per ranked room.
+enum EpisodeRoomGrantsQuery: StoreQuery, NotifyStatement, HotStatement {
     /// Individual and placeholder presentations of an episode in a room, and the individual grants held for their
     /// senders' device lists (PN 1.7.6).
     case count
@@ -205,14 +200,11 @@ enum EpisodeRoomGrantsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT count(*) FROM notify_candidate WHERE episode = ?1 AND room_nid = ?2 AND (state = 2 OR (state IN (4, 5) AND presentation IN (1, 2)))"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per ranked room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Counts a room's live candidates waiting for decryption (the per-room cap of 50, PN 1.7.6).
-enum AwaitingDecryptionQuery: StoreQuery {
+/// Runs when a live undecryptable candidate is added.
+enum AwaitingDecryptionQuery: StoreQuery, NotifyStatement, HotStatement {
     /// The waiting live candidates of a room, newest first, as subjects.
     case liveOfRoom
 
@@ -225,14 +217,11 @@ enum AwaitingDecryptionQuery: StoreQuery {
     var sql: StaticString {
         "SELECT subject_nid FROM notify_candidate WHERE room_nid = ?1 AND state = 1 AND arrival = 1 ORDER BY stream_order DESC"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs when a live undecryptable candidate is added.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes candidates.
-enum CandidateWrite: StoreStatement {
+/// Runs per candidate.
+enum CandidateWrite: NotifyStatement, HotStatement {
     /// Inserts a new candidate; a second placement of one subject is a broken invariant and fails the insert.
     case insert
 
@@ -250,14 +239,11 @@ enum CandidateWrite: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per candidate.
-    var heat: StatementHeat { .hot }
 }
 
 /// Changes a candidate's state.
-enum CandidateStateWrite: StoreStatement {
+/// Runs per decision.
+enum CandidateStateWrite: NotifyStatement, HotStatement {
     /// State, presentation, summary membership and reason of one candidate.
     case update
 
@@ -271,10 +257,6 @@ enum CandidateStateWrite: StoreStatement {
         WHERE room_nid = ?6 AND subject_nid = ?7
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// Stores a candidate row with the effect every ledger write has.

@@ -146,14 +146,12 @@ struct SearchRepository {
 }
 
 /// The first item can be the room's beginning even though a limited sync left a later gap.
-private enum MainHistoryGapsQuery: StoreQuery {
+private enum MainHistoryGapsQuery: StoreQuery, SyncStatement {
     case rooms
     case room
 
     typealias Bindings = RoomNid?
     typealias Row = RoomNid
-
-    var module: SchemaModuleID { .sync }
 
     var sql: StaticString {
         switch self {
@@ -173,7 +171,8 @@ private enum MainHistoryGapsQuery: StoreQuery {
 }
 
 /// Whether an event's sender is one the account ignores (local and server hits alike).
-enum IgnoredSenderOfEventQuery: StoreQuery {
+/// Once per query candidate.
+enum IgnoredSenderOfEventQuery: StoreQuery, SyncStatement, HotStatement {
     /// One event.
     case ofEvent
 
@@ -184,14 +183,11 @@ enum IgnoredSenderOfEventQuery: StoreQuery {
 
     /// The SQL; `ignored_user` is keyed by the user.
     var sql: StaticString { "SELECT 1 FROM event AS e JOIN ignored_user AS i ON i.user_nid = e.sender_nid WHERE e.event_nid = ?1" }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per query candidate.
-    var heat: StatementHeat { .hot }
 }
 
 /// The FTS5 candidates of a MATCH expression below a key, newest message first.
-enum CandidateQuery: StoreQuery {
+/// Once per batch of every keystroke's query.
+enum CandidateQuery: StoreQuery, SearchStatement, HotStatement {
     /// One batch.
     case below
 
@@ -204,8 +200,4 @@ enum CandidateQuery: StoreQuery {
     var sql: StaticString {
         "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid < ? ORDER BY rowid DESC LIMIT ?"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
-    /// Once per batch of every keystroke's query.
-    var heat: StatementHeat { .hot }
 }

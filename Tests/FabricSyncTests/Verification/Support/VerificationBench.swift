@@ -350,7 +350,7 @@ struct UnusedCustody: OutboundCustody {
 }
 
 /// The intents of one kind, oldest first.
-private enum BenchIntents: StoreQuery {
+private enum BenchIntents: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -361,9 +361,6 @@ private enum BenchIntents: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One intent ID row.

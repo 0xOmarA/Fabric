@@ -120,7 +120,7 @@ private struct PendingPlanRow: Sendable, SQLRowDecodable {
 }
 
 /// Plans a room.
-private enum PlanWrite: StoreStatement {
+private enum PlanWrite: SyncStatement {
     /// Inserts or resets a row to pending.
     case upsertPending
 
@@ -134,12 +134,10 @@ private enum PlanWrite: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET priority = excluded.priority, state = 1, attempts = 0
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Moves one row between states.
-private enum PlanStateWrite: StoreStatement {
+private enum PlanStateWrite: SyncStatement {
     /// Applied.
     case done
     /// Back to pending after a failure.
@@ -158,12 +156,10 @@ private enum PlanStateWrite: StoreStatement {
         case .inFlight: "UPDATE bootstrap_plan SET state = 2 WHERE room_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Returns rows in flight to pending.
-private enum PlanReset: StoreStatement {
+private enum PlanReset: SyncStatement {
     /// Every row in flight.
     case inFlight
 
@@ -172,12 +168,10 @@ private enum PlanReset: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE bootstrap_plan SET state = 1 WHERE state = 2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads `room_meta.bootstrap`.
-private enum RoomBootstrapRead: StoreQuery {
+private enum RoomBootstrapRead: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -188,12 +182,10 @@ private enum RoomBootstrapRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT bootstrap FROM room_meta WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes `room_meta.bootstrap`.
-private enum RoomBootstrapWrite: StoreStatement {
+private enum RoomBootstrapWrite: SyncStatement {
     /// One room.
     case set
 
@@ -202,12 +194,10 @@ private enum RoomBootstrapWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads the next pending rooms.
-private enum PendingPlanQuery: StoreQuery {
+private enum PendingPlanQuery: StoreQuery, SyncStatement {
     /// By priority.
     case byPriority
 
@@ -226,12 +216,10 @@ private enum PendingPlanQuery: StoreQuery {
         ORDER BY p.priority, p.room_nid LIMIT ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a row is in flight.
-private enum InFlightProbe: StoreQuery {
+private enum InFlightProbe: StoreQuery, SyncStatement {
     /// Any row.
     case any
 
@@ -242,6 +230,4 @@ private enum InFlightProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid FROM bootstrap_plan WHERE state = 2 LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

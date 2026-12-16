@@ -375,7 +375,7 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the token and generation.
-private enum CredentialsQuery: StoreQuery {
+private enum CredentialsQuery: StoreQuery, AccountStatement {
     /// The one row.
     case current
 
@@ -386,7 +386,4 @@ private enum CredentialsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT generation, access_token, access FROM credentials WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

@@ -108,7 +108,7 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
 }
 
 /// Whether a candidate names an event.
-enum CandidateReferenceProbe: StoreQuery, CaseIterable {
+enum CandidateReferenceProbe: StoreQuery, NotifyStatement, CaseIterable {
     /// As its subject.
     case subject
     /// As its thread root.
@@ -126,12 +126,10 @@ enum CandidateReferenceProbe: StoreQuery, CaseIterable {
         case .threadRoot: "SELECT 1 FROM notify_candidate WHERE room_nid = ?1 AND thread_kind = 2 AND thread_root_nid = ?2 LIMIT 1"
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads a forgotten room's history records.
-enum ForgottenRoomHistoryQuery: StoreQuery {
+enum ForgottenRoomHistoryQuery: StoreQuery, NotifyStatement {
     /// At most a count of the room's records, of either kind.
     case ofRoom
 
@@ -142,12 +140,10 @@ enum ForgottenRoomHistoryQuery: StoreQuery {
 
     /// The SQL; through `notify_history_room`, one seek per kind.
     var sql: StaticString { "SELECT record_id FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1 LIMIT ?2" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes the suppressed-ring row of a forgotten room's deleted event.
-enum ForgottenRingDelete: StoreStatement {
+enum ForgottenRingDelete: NotifyStatement {
     /// By invite.
     case ofEvent
 
@@ -156,6 +152,4 @@ enum ForgottenRingDelete: StoreStatement {
 
     /// The SQL; through `notify_ring_ignored`'s primary key.
     var sql: StaticString { "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

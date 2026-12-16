@@ -222,7 +222,7 @@ struct GuestUpgradeReading: Sendable, Equatable {
 }
 
 /// The codes of a guest's credentials and identity binding.
-private enum GuestStoreCode: StoreQuery {
+private enum GuestStoreCode: StoreQuery, AccountStatement {
     /// `credentials.access`.
     case access
     /// `identity_binding.gate_basis`.
@@ -240,8 +240,6 @@ private enum GuestStoreCode: StoreQuery {
         case .gateBasis: "SELECT gate_basis FROM identity_binding WHERE id = 1"
         }
     }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// No browser sheet can be shown; the model asks for none.

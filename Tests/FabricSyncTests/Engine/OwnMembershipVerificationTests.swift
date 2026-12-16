@@ -188,7 +188,7 @@ private struct OwnRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's own membership and live state.
-private enum OwnRowQuery: StoreQuery {
+private enum OwnRowQuery: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -201,12 +201,10 @@ private enum OwnRowQuery: StoreQuery {
     var sql: StaticString {
         "SELECT m.own_membership, m.live_state FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts the live `sync.verifyOwnMembership` intents.
-private enum VerificationIntentsQuery: StoreQuery {
+private enum VerificationIntentsQuery: StoreQuery, WorkStatement {
     /// Every live one.
     case live
 
@@ -217,8 +215,6 @@ private enum VerificationIntentsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The commit that placed a message and the commit that last wrote its room's own membership.
@@ -236,7 +232,7 @@ private struct JoinCommits: Sendable, SQLRowDecodable {
 }
 
 /// Reads the commits of `JoinCommits`.
-private enum JoinCommitQuery: StoreQuery {
+private enum JoinCommitQuery: StoreQuery, SyncStatement {
     /// By message and room ID.
     case ofMessage
 
@@ -252,6 +248,4 @@ private enum JoinCommitQuery: StoreQuery {
         JOIN room_ref AS r ON r.room_id = ?2 JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE e.event_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

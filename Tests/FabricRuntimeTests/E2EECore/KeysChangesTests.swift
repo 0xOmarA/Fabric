@@ -240,7 +240,7 @@ final class KeysChangesServer: RequestSender {
 }
 
 /// Ends the query loop the setup's tracking created, as its successful recording transaction would.
-private enum UnitQueryLoopEnd: StoreStatement {
+private enum UnitQueryLoopEnd: WorkStatement {
     /// Every `e2ee.queryKeys` intent.
     case all
 
@@ -249,13 +249,10 @@ private enum UnitQueryLoopEnd: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent WHERE kind = 'e2ee.queryKeys'" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The live intent holding an idempotency key (`intent_live_key`).
-private enum UnitLiveIntent: StoreQuery {
+private enum UnitLiveIntent: StoreQuery, WorkStatement {
     /// By key.
     case holder
 
@@ -266,7 +263,4 @@ private enum UnitLiveIntent: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

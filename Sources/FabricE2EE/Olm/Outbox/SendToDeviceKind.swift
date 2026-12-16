@@ -257,7 +257,7 @@ package struct ToDeviceDelivery: Sendable, Equatable {
 }
 
 /// Marks the key shares carried by one request as sent.
-private enum ShareSent: StoreStatement {
+private enum ShareSent: E2EEStatement {
     /// The update.
     case mark
 
@@ -266,9 +266,6 @@ private enum ShareSent: StoreStatement {
 
     /// The SQL: `encrypted` shares of the batch become `sent`.
     var sql: StaticString { "UPDATE key_share SET state = 3 WHERE batch_id = ? AND state = 2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 extension FrozenToDevice {

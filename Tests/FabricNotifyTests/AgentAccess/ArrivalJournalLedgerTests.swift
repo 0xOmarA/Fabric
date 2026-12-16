@@ -209,7 +209,7 @@ struct JournalSnapshot: Sendable, Equatable {
 }
 
 /// PN's gap work rows.
-enum JournalGapWorkCount: StoreQuery {
+enum JournalGapWorkCount: StoreQuery, NotifyStatement {
     /// Every row.
     case all
 
@@ -220,6 +220,4 @@ enum JournalGapWorkCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM notify_gap_work" }
-    /// `notify`.
-    var module: SchemaModuleID { NotifyModule.id }
 }

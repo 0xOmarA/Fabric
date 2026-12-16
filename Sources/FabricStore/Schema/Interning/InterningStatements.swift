@@ -1,5 +1,6 @@
 /// Looks up the integer of an identifier text (hot: once per identifier per event applied).
-enum InternLookupQuery: StoreQuery, CaseIterable {
+/// Runs per event.
+enum InternLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterable {
     /// `room_ref` by `room_id`.
     case room
     /// `user_ref` by `user_id`.
@@ -18,10 +19,6 @@ enum InternLookupQuery: StoreQuery, CaseIterable {
         }
     }
 
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
-    /// Runs per event.
-    var heat: StatementHeat { .hot }
     /// The column read, for failure locations.
     var column: String {
         switch self {
@@ -37,7 +34,8 @@ enum InternLookupQuery: StoreQuery, CaseIterable {
 /// savepoint every such statement copies the pages it touches into the in-memory sub-journal and, at its end, walks
 /// that journal from its start to truncate it, so a room's cost grew with the square of its size (a large join
 /// interns one user per member). A single-row insert without it needs no statement journal.
-enum InternInsertStatement: StoreStatement, CaseIterable {
+/// Runs per event.
+enum InternInsertStatement: DataCoreStatement, HotStatement, CaseIterable {
     /// Into `room_ref`.
     case room
     /// Into `user_ref`.
@@ -53,15 +51,11 @@ enum InternInsertStatement: StoreStatement, CaseIterable {
         case .user: "INSERT INTO user_ref (user_id) VALUES (?)"
         }
     }
-
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
-    /// Runs per event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Looks up an event's integer and container room.
-enum InternEventLookupQuery: StoreQuery, CaseIterable {
+/// Runs per event.
+enum InternEventLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterable {
     /// `event_ref` by `event_id`.
     case event
 
@@ -72,15 +66,12 @@ enum InternEventLookupQuery: StoreQuery, CaseIterable {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
-    /// Runs per event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Inserts an event ID with its container room; the caller reads the new rowid from the connection, for the reason
 /// `InternInsertStatement` gives.
-enum InternEventInsertStatement: StoreStatement, CaseIterable {
+/// Runs per event.
+enum InternEventInsertStatement: DataCoreStatement, HotStatement, CaseIterable {
     /// Into `event_ref`.
     case event
 
@@ -89,10 +80,6 @@ enum InternEventInsertStatement: StoreStatement, CaseIterable {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO event_ref (event_id, room_nid) VALUES (?, ?)" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
-    /// Runs per event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes an evicted event's `event_ref` row unless it holds the greatest integer (DC 16, attack R2-PERFORMANCE-07).
@@ -100,7 +87,7 @@ enum InternEventInsertStatement: StoreStatement, CaseIterable {
 /// `event_nid` is an `INTEGER PRIMARY KEY` without `AUTOINCREMENT`, so SQLite gives a new row the greatest rowid
 /// plus one: deleting the greatest row would let the next event take an integer a notification identifier or a pruned
 /// row may still name. Keeping that one row makes every integer ever handed out unique for the store's life.
-enum InternEventReleaseStatement: StoreStatement, CaseIterable {
+enum InternEventReleaseStatement: DataCoreStatement, CaseIterable {
     /// From `event_ref`.
     case event
 
@@ -111,12 +98,11 @@ enum InternEventReleaseStatement: StoreStatement, CaseIterable {
     var sql: StaticString {
         "DELETE FROM event_ref WHERE event_nid = ?1 AND event_nid < (SELECT max(event_nid) FROM event_ref)"
     }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }
 
 /// Reads the identifier text behind an integer (repositories rendering rows).
-enum InternReverseQuery: StoreQuery, CaseIterable {
+/// Runs per rendered row.
+enum InternReverseQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterable {
     /// `room_ref.room_id`.
     case room
     /// `user_ref.user_id`.
@@ -138,10 +124,6 @@ enum InternReverseQuery: StoreQuery, CaseIterable {
         }
     }
 
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
-    /// Runs per rendered row.
-    var heat: StatementHeat { .hot }
     /// The column read, for failure locations.
     var column: String {
         switch self {

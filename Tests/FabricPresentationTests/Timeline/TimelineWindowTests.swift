@@ -503,7 +503,7 @@ private struct ShownMessage: Equatable {
 }
 
 /// Adds or removes one `ignored_user` row, as the sync write of `m.ignored_user_list` does.
-private enum IgnoredUserWrite: StoreStatement {
+private enum IgnoredUserWrite: SyncStatement {
     /// Adds the user.
     case insert
     /// Removes the user.
@@ -519,7 +519,5 @@ private enum IgnoredUserWrite: StoreStatement {
         case .delete: "DELETE FROM ignored_user WHERE user_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 

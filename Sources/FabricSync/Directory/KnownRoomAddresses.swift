@@ -45,7 +45,7 @@ package enum KnownRoomAddresses {
 }
 
 /// Every room's current `m.room.canonical_alias` with the bytes of the event in effect.
-private enum CanonicalAliasStateQuery: StoreQuery {
+private enum CanonicalAliasStateQuery: StoreQuery, SyncStatement {
     /// Every room the store knows.
     case everyRoom
 
@@ -64,8 +64,6 @@ private enum CanonicalAliasStateQuery: StoreQuery {
         ORDER BY m.room_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room's canonical-alias event.

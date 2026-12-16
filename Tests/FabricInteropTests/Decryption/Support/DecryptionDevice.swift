@@ -118,7 +118,7 @@ extension JSONValue {
 }
 
 /// Sets `identity_binding.device_since`.
-private enum DeviceSinceStatement: StoreStatement {
+private enum DeviceSinceStatement: AccountStatement {
     /// The update.
     case set
 
@@ -127,7 +127,4 @@ private enum DeviceSinceStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }

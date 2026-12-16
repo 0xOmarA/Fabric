@@ -263,7 +263,7 @@ private enum StagingEntryName {
 }
 
 /// The intents that may refer to staged files: sends, room photos and holds that are not succeeded or cancelled.
-enum StagingIntentQuery: StoreQuery {
+enum StagingIntentQuery: StoreQuery, WorkStatement {
     /// Live and failed rows of the three kinds.
     case live
 
@@ -276,6 +276,4 @@ enum StagingIntentQuery: StoreQuery {
     var sql: StaticString {
         "SELECT intent_id FROM intent WHERE kind IN ('sync.sendRoomEvent', 'sync.setRoomPhoto', 'sync.stagedMedia') AND state NOT IN (4, 6)"
     }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

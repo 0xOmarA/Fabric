@@ -146,7 +146,8 @@ extension StoredStreamPosition {
 }
 
 /// The final unit's write of `sync_position`.
-private enum PositionAdvance: StoreStatement {
+/// Once per response.
+private enum PositionAdvance: SyncStatement, HotStatement {
     /// Streaming from a new token.
     case streaming
 
@@ -163,15 +164,10 @@ private enum PositionAdvance: StoreStatement {
           received_boot = excluded.received_boot, received_ns = excluded.received_ns
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Once per response.
-    var heat: StatementHeat { .hot }
 }
 
 /// A continuity loss's write of `sync_position`.
-private enum PositionReset: StoreStatement {
+private enum PositionReset: SyncStatement {
     /// Awaiting a skeleton in a new epoch.
     case awaitSkeleton
 
@@ -187,7 +183,4 @@ private enum PositionReset: StoreStatement {
           received_boot = NULL, received_ns = NULL
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

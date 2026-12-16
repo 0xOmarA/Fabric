@@ -111,7 +111,7 @@ package struct BannedPageSize: Sendable, Equatable {
 }
 
 /// The first page of a room's bans.
-enum FirstBannedPageQuery: StoreQuery {
+enum FirstBannedPageQuery: StoreQuery, SyncStatement {
     /// Newest ban first, then by user ID.
     case newestFirst
 
@@ -133,12 +133,10 @@ enum FirstBannedPageQuery: StoreQuery {
         LIMIT ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A later page of a room's bans.
-enum NextBannedPageQuery: StoreQuery {
+enum NextBannedPageQuery: StoreQuery, SyncStatement {
     /// Newest ban first, then by user ID, after a cursor.
     case newestFirst
 
@@ -160,8 +158,6 @@ enum NextBannedPageQuery: StoreQuery {
         LIMIT ?4
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One ban as the page queries read it.

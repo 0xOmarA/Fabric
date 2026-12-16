@@ -328,7 +328,7 @@ struct SnapshotCensusReading: Equatable {
 /// Copies of one intent row, each with a random intent ID and idempotency key and a later creation commit: a queue of
 /// thousands of live rows in one statement, for tests whose subject is the engine's reading of the rows rather than
 /// their creation.
-enum IntentCopies: StoreStatement {
+enum IntentCopies: WorkStatement {
     /// The bound number of copies of the row with the bound ID.
     case ofSeed
 
@@ -346,6 +346,4 @@ enum IntentCopies: StoreStatement {
         FROM intent, copy WHERE intent_id = ?2
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }

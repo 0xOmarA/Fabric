@@ -146,7 +146,7 @@ struct OpenCustody: OutboundCustody {
 }
 
 /// Counts the live intents of one kind.
-private enum UnitIntentCount: StoreQuery {
+private enum UnitIntentCount: StoreQuery, WorkStatement {
     /// Pending or awaiting observation.
     case ofKind
 
@@ -157,7 +157,4 @@ private enum UnitIntentCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

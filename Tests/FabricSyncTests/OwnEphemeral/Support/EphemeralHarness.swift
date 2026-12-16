@@ -266,7 +266,7 @@ private struct EphemeralRefusal {
 }
 
 /// The states of every `sync.typing` and `sync.presence` intent row.
-enum EphemeralIntentsProbe: StoreQuery {
+enum EphemeralIntentsProbe: StoreQuery, WorkStatement {
     /// All rows by creation.
     case all
 
@@ -277,6 +277,4 @@ enum EphemeralIntentsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT state FROM intent WHERE kind IN ('sync.typing', 'sync.presence') ORDER BY created_commit, rowid" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

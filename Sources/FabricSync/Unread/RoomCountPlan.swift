@@ -293,7 +293,8 @@ enum AppendedItems: Equatable {
 }
 
 /// One placed event by ID within a room, with its slot's sequence and role.
-enum PlacedEventQuery: StoreQuery {
+/// Runs per marked event.
+enum PlacedEventQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event ID and room.
     case byID
 
@@ -317,10 +318,6 @@ enum PlacedEventQuery: StoreQuery {
         WHERE r.event_id = ?1 AND s.room_nid = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per marked event.
-    var heat: StatementHeat { .hot }
 }
 
 /// A placed event with its slot.
@@ -341,7 +338,8 @@ struct PlacedEventRow: Sendable, SQLRowDecodable {
 }
 
 /// Whether a sequence holds, after a key, an item an earlier transaction inserted: the first such item in key order.
-enum EarlierItemAfterQuery: StoreQuery {
+/// Runs per batch that placed events.
+enum EarlierItemAfterQuery: StoreQuery, SyncStatement, HotStatement {
     /// The first one.
     case first
 
@@ -356,15 +354,12 @@ enum EarlierItemAfterQuery: StoreQuery {
         SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND inserted_commit <> ?3 ORDER BY order_key LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per batch that placed events.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest event of a sequence older than a key that an earlier transaction placed, if any: whether events lie
 /// below every event stored before (`HistoryPage`).
-enum EarlierEventBeforeQuery: StoreQuery {
+/// Runs per page placed in a room over the cap.
+enum EarlierEventBeforeQuery: StoreQuery, SyncStatement, HotStatement {
     /// The first one.
     case first
 
@@ -380,14 +375,11 @@ enum EarlierEventBeforeQuery: StoreQuery {
         ORDER BY order_key DESC LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per page placed in a room over the cap.
-    var heat: StatementHeat { .hot }
 }
 
 /// The items of a sequence from the item just before a key to the end, oldest first.
-enum TailItemsQuery: StoreQuery {
+/// Runs per batch that placed events.
+enum TailItemsQuery: StoreQuery, SyncStatement, HotStatement {
     /// From the newest item older than the key on (from the key itself when nothing is older).
     case fromItemBefore
 
@@ -405,10 +397,6 @@ enum TailItemsQuery: StoreQuery {
         ORDER BY order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per batch that placed events.
-    var heat: StatementHeat { .hot }
 }
 
 /// One item of a sequence's tail.
@@ -429,7 +417,8 @@ struct TailItemRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads the thread assignment of one event.
-enum EventThreadQuery: StoreQuery {
+/// Runs per changed event.
+enum EventThreadQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -440,10 +429,6 @@ enum EventThreadQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// One thread assignment.

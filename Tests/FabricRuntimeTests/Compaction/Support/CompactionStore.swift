@@ -665,7 +665,7 @@ struct MainItem: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's main items.
-enum MainItemsProbe: StoreQuery {
+enum MainItemsProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -684,8 +684,6 @@ enum MainItemsProbe: StoreQuery {
         WHERE r.room_id = ?1 AND s.role = 1 ORDER BY i.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One gap row.
@@ -706,7 +704,7 @@ struct GapProbeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a gap row.
-enum GapProbe: StoreQuery {
+enum GapProbe: StoreQuery, SyncStatement {
     /// By ID.
     case byID
 
@@ -717,12 +715,10 @@ enum GapProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT backward_token, forward_token, cause FROM timeline_gap WHERE gap_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Whole-store counts the assertions read.
-enum CountProbe: StoreQuery {
+enum CountProbe: StoreQuery, SyncStatement {
     /// `event` rows.
     case events
     /// `event_ref` rows.
@@ -793,12 +789,10 @@ enum CountProbe: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the account's own unthreaded `m.read` receipt at a placed event.
-enum TestReceiptWrite: StoreStatement {
+enum TestReceiptWrite: SyncStatement {
     /// The receipt.
     case ownRead
 
@@ -813,12 +807,10 @@ enum TestReceiptWrite: StoreStatement {
         SELECT ?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, order_key, 0 FROM timeline_item WHERE event_nid = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes every notification gap work row.
-enum TestGapWorkDelete: StoreStatement {
+enum TestGapWorkDelete: NotifyStatement {
     /// Every row.
     case all
 
@@ -827,8 +819,6 @@ enum TestGapWorkDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_gap_work" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// One horizon row.
@@ -846,7 +836,7 @@ struct HorizonProbeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's horizon.
-enum HorizonProbe: StoreQuery {
+enum HorizonProbe: StoreQuery, NotifyStatement {
     /// By room ID.
     case ofRoom
 
@@ -859,12 +849,10 @@ enum HorizonProbe: StoreQuery {
     var sql: StaticString {
         "SELECT h.horizon_key, h.cause FROM notify_horizon AS h JOIN room_ref AS r ON r.room_nid = h.room_nid WHERE r.room_id = ?1"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Writes PN's rows directly, as the ledger would have.
-enum TestNotifyWrite: StoreStatement {
+enum TestNotifyWrite: NotifyStatement {
     /// A horizon at a placed event's key.
     case horizon
     /// An open gap work row on a gap.
@@ -888,12 +876,10 @@ enum TestNotifyWrite: StoreStatement {
             """
         }
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Deletes PN's rows directly.
-enum TestNotifyDelete: StoreStatement {
+enum TestNotifyDelete: NotifyStatement {
     /// Every candidate.
     case candidates
 
@@ -902,12 +888,10 @@ enum TestNotifyDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM notify_candidate" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Writes a fetch-by-ID record.
-enum TestFetchWrite: StoreStatement {
+enum TestFetchWrite: SyncStatement {
     /// One record.
     case row
 
@@ -918,8 +902,6 @@ enum TestFetchWrite: StoreStatement {
     var sql: StaticString {
         "INSERT OR REPLACE INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit) VALUES (?1, ?2, ?3, 1, ?4)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The kept rows of DC 16 "Deleted rows" that name an event's integer, one per column `EventPurge` seeks, so a test can
@@ -976,7 +958,7 @@ enum KeptNamingWrite {
 }
 
 /// Writes a kept row that names one event.
-enum TestSingleNamingWrite: StoreStatement {
+enum TestSingleNamingWrite: SyncStatement {
     /// Alice's unthreaded `m.read` receipt at the event.
     case receipt
     /// The account's desired own `m.read` marker at the event, at its main-sequence key.
@@ -1011,12 +993,10 @@ enum TestSingleNamingWrite: StoreStatement {
         case .fullyRead: "INSERT OR REPLACE INTO fully_read (room_nid, event_nid, resolved_key) VALUES (?1, ?2, NULL)"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a kept row that names two events, the named one in the column under test.
-enum TestPairedNamingWrite: StoreStatement {
+enum TestPairedNamingWrite: SyncStatement {
     /// Alice's `m.read` receipt in the thread rooted at the named event, at the second one.
     case receiptThread
     /// The account's desired own `m.read` marker in the thread rooted at the named event, at the second one's key.
@@ -1048,12 +1028,10 @@ enum TestPairedNamingWrite: StoreStatement {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes `room_meta` and `room_encryption` directly.
-enum TestRoomWrite: StoreStatement {
+enum TestRoomWrite: SyncStatement {
     /// The account left the room.
     case left
     /// The room is encrypted.
@@ -1074,12 +1052,10 @@ enum TestRoomWrite: StoreStatement {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts of one room's rows.
-enum RoomCountProbe: StoreQuery {
+enum RoomCountProbe: StoreQuery, SyncStatement {
     /// Non-state events.
     case messages
     /// State events.
@@ -1121,6 +1097,4 @@ enum RoomCountProbe: StoreQuery {
             "SELECT coalesce(sum(raw_size), 0) FROM event WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

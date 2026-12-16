@@ -68,7 +68,7 @@ struct SyncEngineFaultRecoveryTests {
 }
 
 /// The timeline placements of one event.
-private enum RecoveryPlacements: StoreQuery {
+private enum RecoveryPlacements: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -79,6 +79,4 @@ private enum RecoveryPlacements: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

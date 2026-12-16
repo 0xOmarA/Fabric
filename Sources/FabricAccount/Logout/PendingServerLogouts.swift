@@ -222,7 +222,7 @@ struct PendingLogoutRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one row.
-enum PendingLogoutQuery: StoreQuery {
+enum PendingLogoutQuery: StoreQuery, RegistryStatement {
     /// The row of one account.
     case byKey
 
@@ -235,13 +235,10 @@ enum PendingLogoutQuery: StoreQuery {
     var sql: StaticString {
         "SELECT homeserver, auth_api, attempts, last_failure, begun_at FROM pending_server_logout WHERE account_key = ?"
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Writes one row with no attempt made.
-enum PendingLogoutWrite: StoreStatement {
+enum PendingLogoutWrite: RegistryStatement {
     /// Insert or replace.
     case upsert
 
@@ -255,13 +252,10 @@ enum PendingLogoutWrite: StoreStatement {
         VALUES (?, ?, ?, 0, NULL, ?)
         """
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Counts a failed attempt.
-enum PendingLogoutAttempt: StoreStatement {
+enum PendingLogoutAttempt: RegistryStatement {
     /// `attempts + 1` and the failure class.
     case failed
 
@@ -272,13 +266,10 @@ enum PendingLogoutAttempt: StoreStatement {
     var sql: StaticString {
         "UPDATE pending_server_logout SET attempts = attempts + 1, last_failure = ?, begun_at = COALESCE(begun_at, ?) WHERE account_key = ?"
     }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Deletes one row.
-enum PendingLogoutDelete: StoreStatement {
+enum PendingLogoutDelete: RegistryStatement {
     /// The row of one account.
     case byKey
 
@@ -287,9 +278,6 @@ enum PendingLogoutDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM pending_server_logout WHERE account_key = ?" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// What Settings says about one account's server sign-out (EI 1.11, H-4).
@@ -342,7 +330,7 @@ struct SignOutNoticeRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads every notice.
-enum SignOutNoticeQuery: StoreQuery {
+enum SignOutNoticeQuery: StoreQuery, RegistryStatement {
     /// Every row, by user.
     case all
 
@@ -353,13 +341,10 @@ enum SignOutNoticeQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT account_key, user_id, kind FROM server_logout_notice ORDER BY user_id" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Writes one notice.
-enum SignOutNoticeWrite: StoreStatement {
+enum SignOutNoticeWrite: RegistryStatement {
     /// Insert or replace.
     case upsert
 
@@ -368,13 +353,10 @@ enum SignOutNoticeWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO server_logout_notice (account_key, user_id, kind) VALUES (?, ?, ?)" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }
 
 /// Deletes one notice.
-enum SignOutNoticeDelete: StoreStatement {
+enum SignOutNoticeDelete: RegistryStatement {
     /// The notice of one account.
     case byKey
 
@@ -383,7 +365,4 @@ enum SignOutNoticeDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM server_logout_notice WHERE account_key = ?" }
-
-    /// `registry`.
-    var module: SchemaModuleID { .accountRegistry }
 }

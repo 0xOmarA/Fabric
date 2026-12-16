@@ -97,7 +97,7 @@ private struct QueuedMessage: Sendable {
 }
 
 /// The intents of one kind, in creation order.
-private enum SendIntents: StoreQuery {
+private enum SendIntents: StoreQuery, WorkStatement {
     /// Every one.
     case all
 
@@ -108,9 +108,6 @@ private enum SendIntents: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One intent ID.
@@ -129,7 +126,7 @@ private struct SendIntentRow: Sendable, SQLRowDecodable {
 }
 
 /// An intent's dependencies.
-private enum SendDependencies: StoreQuery {
+private enum SendDependencies: StoreQuery, WorkStatement {
     /// Of one intent.
     case of
 
@@ -140,9 +137,6 @@ private enum SendDependencies: StoreQuery {
 
     /// The SQL: `kind` 1 mustSucceedFirst, 2 mustAttemptFirst.
     var sql: StaticString { "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One dependency row.

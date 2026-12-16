@@ -253,7 +253,7 @@ private struct FlowRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one flow.
-private enum FlowRead: StoreQuery {
+private enum FlowRead: StoreQuery, E2EEStatement {
     /// By flow ID.
     case byID
 
@@ -269,13 +269,10 @@ private enum FlowRead: StoreQuery {
         FROM verification_flow WHERE flow_id = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads every flow.
-private enum FlowReadAll: StoreQuery {
+private enum FlowReadAll: StoreQuery, E2EEStatement {
     /// Newest deadline first.
     case all
 
@@ -291,13 +288,10 @@ private enum FlowReadAll: StoreQuery {
         FROM verification_flow ORDER BY expires_at DESC
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads the open flows with one peer user.
-private enum FlowReadOpen: StoreQuery {
+private enum FlowReadOpen: StoreQuery, E2EEStatement {
     /// By the peer user, in flow ID order.
     case byPeer
 
@@ -313,13 +307,10 @@ private enum FlowReadOpen: StoreQuery {
         FROM verification_flow WHERE outcome IS NULL AND peer_user_nid = ? ORDER BY flow_id
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Open flows past their deadline.
-private enum FlowDue: StoreQuery {
+private enum FlowDue: StoreQuery, E2EEStatement {
     /// At an instant.
     case at
 
@@ -330,13 +321,10 @@ private enum FlowDue: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT flow_id FROM verification_flow WHERE outcome IS NULL AND expires_at <= ? ORDER BY expires_at" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The earliest open deadline after an instant.
-private enum FlowNextDeadline: StoreQuery {
+private enum FlowNextDeadline: StoreQuery, E2EEStatement {
     /// The minimum after the bound instant.
     case after
 
@@ -347,13 +335,10 @@ private enum FlowNextDeadline: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT expires_at FROM verification_flow WHERE outcome IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 1" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Deletes one flow.
-private enum FlowDelete: StoreStatement {
+private enum FlowDelete: E2EEStatement {
     /// By flow ID.
     case byID
 
@@ -362,13 +347,10 @@ private enum FlowDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM verification_flow WHERE flow_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Upserts one flow.
-private enum FlowWrite: StoreStatement {
+private enum FlowWrite: E2EEStatement {
     /// The upsert.
     case upsert
 
@@ -385,13 +367,10 @@ private enum FlowWrite: StoreStatement {
           pinned_keys = ?7, expires_at = ?8, outcome = ?9, outcome_detail = ?10
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The user ID text behind an integer.
-private enum UserTextRead: StoreQuery {
+private enum UserTextRead: StoreQuery, DataCoreStatement {
     /// By integer.
     case byNid
 
@@ -402,7 +381,4 @@ private enum UserTextRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_id FROM user_ref WHERE user_nid = ?" }
-
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }

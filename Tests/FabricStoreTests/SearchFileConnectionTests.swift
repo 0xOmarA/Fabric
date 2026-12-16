@@ -178,7 +178,7 @@ struct SearchFileConnectionTests {
 }
 
 /// Sets one `search_meta` value.
-enum SearchMetaTestWrite: StoreStatement {
+enum SearchMetaTestWrite: SearchFileStatement {
     /// One value.
     case set
 
@@ -189,12 +189,10 @@ enum SearchMetaTestWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO search.search_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
     }
-    /// The search file's module.
-    var module: SchemaModuleID { .searchFile }
 }
 
 /// Reads one `search_meta` value.
-enum SearchMetaTestRead: StoreQuery {
+enum SearchMetaTestRead: StoreQuery, SearchFileStatement {
     /// One value.
     case value
 
@@ -205,6 +203,4 @@ enum SearchMetaTestRead: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT value FROM search.search_meta WHERE key = ?1" }
-    /// The search file's module.
-    var module: SchemaModuleID { .searchFile }
 }

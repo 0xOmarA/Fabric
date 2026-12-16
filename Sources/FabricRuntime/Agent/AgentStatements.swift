@@ -22,7 +22,7 @@ struct CatchUpRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes of `agent_file`.
-enum AgentFileStatement: StoreStatement {
+enum AgentFileStatement: AgentStatement {
     /// Inserts the file's identity unless it exists.
     case insertIfMissing
 
@@ -31,12 +31,10 @@ enum AgentFileStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO agent_file (id, file_id) VALUES (1, ?) ON CONFLICT (id) DO NOTHING" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Reads of `agent_file`.
-enum AgentFileQuery: StoreQuery {
+enum AgentFileQuery: StoreQuery, AgentStatement {
     /// The identity.
     case current
 
@@ -47,12 +45,10 @@ enum AgentFileQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT file_id FROM agent_file WHERE id = 1" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Writes of `agent_status`.
-enum AgentStatusStatement: StoreStatement {
+enum AgentStatusStatement: AgentStatement {
     /// Inserts or replaces the row.
     case upsert
 
@@ -67,12 +63,10 @@ enum AgentStatusStatement: StoreStatement {
           instance_id = excluded.instance_id, phase = excluded.phase, authorization = excluded.authorization
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Reads of `agent_status`.
-enum AgentStatusQuery: StoreQuery {
+enum AgentStatusQuery: StoreQuery, AgentStatement {
     /// The row.
     case current
 
@@ -83,12 +77,10 @@ enum AgentStatusQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT build_id, disk_build_id, pid, instance_id, phase, authorization FROM agent_status WHERE id = 1" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Writes of `agent_account` keyed by the account alone.
-enum AgentAccountKeyStatement: StoreStatement {
+enum AgentAccountKeyStatement: AgentStatement {
     /// Creates the account's row as observing and healthy unless it exists.
     case ensure
     /// Clears the catch-up columns.
@@ -110,12 +102,10 @@ enum AgentAccountKeyStatement: StoreStatement {
             "UPDATE agent_account SET yield_liveness = yield_liveness + 1 WHERE account_key = ?"
         }
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Sets an account's catch-up columns.
-enum AgentCatchUpStatement: StoreStatement {
+enum AgentCatchUpStatement: AgentStatement {
     /// The update.
     case set
 
@@ -124,12 +114,10 @@ enum AgentCatchUpStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE agent_account SET catch_up_position = ?, catch_up_build = ?, catch_up_starts = ? WHERE account_key = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Sets an account's ownership and health; a row that already holds them is left untouched (no row changes).
-enum AgentStateStatement: StoreStatement {
+enum AgentStateStatement: AgentStatement {
     /// The update.
     case set
 
@@ -143,12 +131,10 @@ enum AgentStateStatement: StoreStatement {
         WHERE account_key = ?4 AND (ownership IS NOT ?1 OR health IS NOT ?2 OR problem IS NOT ?3)
         """
     }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Reads of the crash-loop count.
-enum AgentCatchUpQuery: StoreQuery {
+enum AgentCatchUpQuery: StoreQuery, AgentStatement {
     /// One account's columns.
     case byAccount
 
@@ -159,12 +145,10 @@ enum AgentCatchUpQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT catch_up_position, catch_up_build, catch_up_starts FROM agent_account WHERE account_key = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Reads of the yield liveness.
-enum AgentLivenessQuery: StoreQuery {
+enum AgentLivenessQuery: StoreQuery, AgentStatement {
     /// One account's counter.
     case byAccount
 
@@ -175,12 +159,10 @@ enum AgentLivenessQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT yield_liveness FROM agent_account WHERE account_key = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Appends an activation request.
-enum ActivationAppendStatement: StoreStatement {
+enum ActivationAppendStatement: AgentStatement {
     /// The insert.
     case append
 
@@ -189,12 +171,10 @@ enum ActivationAppendStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO activation_request (url) VALUES (?)" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes one activation request.
-enum ActivationDeleteStatement: StoreStatement {
+enum ActivationDeleteStatement: AgentStatement {
     /// The delete.
     case one
 
@@ -203,12 +183,10 @@ enum ActivationDeleteStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM activation_request WHERE seq = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// Deletes every activation request.
-enum ActivationDeleteAllStatement: StoreStatement {
+enum ActivationDeleteAllStatement: AgentStatement {
     /// The delete.
     case all
 
@@ -217,12 +195,10 @@ enum ActivationDeleteAllStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM activation_request" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The newest activation request's sequence number.
-enum ActivationNewestQuery: StoreQuery {
+enum ActivationNewestQuery: StoreQuery, AgentStatement {
     /// The read.
     case newest
 
@@ -233,12 +209,10 @@ enum ActivationNewestQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT seq FROM activation_request ORDER BY seq DESC LIMIT 1" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }
 
 /// The activation requests after a sequence number.
-enum ActivationAfterQuery: StoreQuery {
+enum ActivationAfterQuery: StoreQuery, AgentStatement {
     /// The read.
     case after
 
@@ -249,6 +223,4 @@ enum ActivationAfterQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT seq, url FROM activation_request WHERE seq > ? ORDER BY seq" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
 }

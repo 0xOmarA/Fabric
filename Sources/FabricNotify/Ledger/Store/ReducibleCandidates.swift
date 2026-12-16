@@ -34,7 +34,9 @@ struct ReducibleEventFacts: Sendable, Equatable {
 }
 
 /// Reads a room's open candidates for the reductions.
-enum ReducibleCandidatesQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per dirty room.
+enum ReducibleCandidatesQuery: StoreQuery, NotifyStatement, HotStatement {
     /// Every open candidate of the room in stream order, with its event's sender and redaction state.
     case ofRoom
 
@@ -53,17 +55,13 @@ enum ReducibleCandidatesQuery: StoreQuery {
         WHERE c.room_nid = ?1 AND c.state IN (1, 2, 3, 4, 5, 6) ORDER BY c.stream_order
         """
     }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// An ordinary arrival can only retire main alerts at or below the already
 /// resolved read boundary. Invites have the empty key and stay in that range.
 /// Thread alerts have independent receipts, so always visit them. Two seeks
 /// keep the unread suffix out of the join and the decoder.
-enum CoveredCandidatesQuery: StoreQuery {
+enum CoveredCandidatesQuery: StoreQuery, NotifyStatement, HotStatement {
     case ofRoom
     typealias Bindings = Parameters<RoomNid, [UInt8]>
     typealias Row = ReducibleCandidateRow
@@ -83,6 +81,4 @@ enum CoveredCandidatesQuery: StoreQuery {
         ORDER BY c.stream_order
         """
     }
-    var module: SchemaModuleID { .notify }
-    var heat: StatementHeat { .hot }
 }

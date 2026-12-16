@@ -2,7 +2,7 @@ internal import FabricCore
 internal import FabricStore
 
 /// Reads intent headers (every column but the sealed payload).
-enum IntentHeaderQuery: StoreQuery {
+enum IntentHeaderQuery: StoreQuery, WorkStatement {
     /// Every row that is pending, awaiting observation, parked or failed: the rows that occupy a lane.
     case live
 
@@ -19,12 +19,10 @@ enum IntentHeaderQuery: StoreQuery {
         FROM intent WHERE state IN (1, 2, 3, 5) ORDER BY created_commit, intent_id
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Reads one intent's header and sealed payload.
-enum IntentRecordQuery: StoreQuery {
+enum IntentRecordQuery: StoreQuery, WorkStatement {
     /// By intent ID.
     case byID
 
@@ -41,12 +39,10 @@ enum IntentRecordQuery: StoreQuery {
         FROM intent WHERE intent_id = ?
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Finds the live row holding an idempotency key.
-enum IntentLiveKeyQuery: StoreQuery {
+enum IntentLiveKeyQuery: StoreQuery, WorkStatement {
     /// Rows with the key that are neither failed nor cancelled (the `intent_live_key` index).
     case holder
 
@@ -57,12 +53,10 @@ enum IntentLiveKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// The highest lane position in use.
-enum IntentLaneTailQuery: StoreQuery {
+enum IntentLaneTailQuery: StoreQuery, WorkStatement {
     /// The highest `lane_seq` of a lane; no row when the lane is empty.
     case tail
 
@@ -73,12 +67,10 @@ enum IntentLaneTailQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT lane_seq FROM intent WHERE lane = ? ORDER BY lane_seq DESC LIMIT 1" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Finds a live row ahead of a position in a serial lane (the `intent_lane_order` index).
-enum IntentLaneAheadQuery: StoreQuery {
+enum IntentLaneAheadQuery: StoreQuery, WorkStatement {
     /// A pending, awaiting, parked or failed row of the lane with a lower `lane_seq`; no row when the position heads it.
     case ahead
 
@@ -89,12 +81,10 @@ enum IntentLaneAheadQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE lane = ? AND lane_seq < ? AND state IN (1, 2, 3, 5) LIMIT 1" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Inserts a new intent; `created_commit` is the commit this transaction will be.
-enum IntentInsertStatement: StoreStatement {
+enum IntentInsertStatement: WorkStatement {
     /// The insert.
     case insert
 
@@ -111,12 +101,10 @@ enum IntentInsertStatement: StoreStatement {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?)
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Moves an intent to its next step with a new payload, clearing attempts and reasons.
-enum IntentAdvanceStatement: StoreStatement {
+enum IntentAdvanceStatement: WorkStatement {
     /// The update.
     case advance
 
@@ -131,12 +119,10 @@ enum IntentAdvanceStatement: StoreStatement {
         WHERE intent_id = ?
         """
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Parks an intent with its reason.
-enum IntentParkStatement: StoreStatement {
+enum IntentParkStatement: WorkStatement {
     /// The update.
     case park
 
@@ -147,12 +133,10 @@ enum IntentParkStatement: StoreStatement {
     var sql: StaticString {
         "UPDATE intent SET state = 3, park_reason = ?, terminal_reason = NULL WHERE intent_id = ?"
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Fails an intent for good with its reason.
-enum IntentFailStatement: StoreStatement {
+enum IntentFailStatement: WorkStatement {
     /// The update.
     case fail
 
@@ -163,12 +147,10 @@ enum IntentFailStatement: StoreStatement {
     var sql: StaticString {
         "UPDATE intent SET state = 5, terminal_reason = ?, park_reason = NULL WHERE intent_id = ?"
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Changes only the state of an intent: succeeded kept for display, or back to pending.
-enum IntentStateStatement: StoreStatement {
+enum IntentStateStatement: WorkStatement {
     /// Kept with state succeeded.
     case succeeded
     /// Back to pending at its current step (an observation that read back absent).
@@ -193,12 +175,10 @@ enum IntentStateStatement: StoreStatement {
             """
         }
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Rewrites an intent's payload in place (an edit before any bytes are frozen, backbone 4.4).
-enum IntentPayloadStatement: StoreStatement {
+enum IntentPayloadStatement: WorkStatement {
     /// The update.
     case rewrite
 
@@ -207,12 +187,10 @@ enum IntentPayloadStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE intent SET payload_version = ?, payload = ? WHERE intent_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Records a failed attempt: the attempt count, the failure class and the step to resume at.
-enum IntentAttemptStatement: StoreStatement {
+enum IntentAttemptStatement: WorkStatement {
     /// The update.
     case record
 
@@ -221,12 +199,10 @@ enum IntentAttemptStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE intent SET attempts = ?, last_failure = ?, step = ? WHERE intent_id = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Deletes one intent row or resets its attempts.
-enum IntentRowStatement: StoreStatement {
+enum IntentRowStatement: WorkStatement {
     /// Deletes the row.
     case delete
     /// Resets the attempt count (path recovery, wake, acquisition; at most once per minute, backbone 4.6).
@@ -242,12 +218,10 @@ enum IntentRowStatement: StoreStatement {
         case .resetAttempts: "UPDATE intent SET attempts = 0 WHERE intent_id = ?"
         }
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Inserts a dependency row.
-enum DependencyInsertStatement: StoreStatement {
+enum DependencyInsertStatement: WorkStatement {
     /// The insert.
     case insert
 
@@ -258,12 +232,10 @@ enum DependencyInsertStatement: StoreStatement {
     var sql: StaticString {
         "INSERT INTO intent_dependency (intent_id, depends_on, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Deletes dependency rows.
-enum DependencyDeleteStatement: StoreStatement {
+enum DependencyDeleteStatement: WorkStatement {
     /// Every row that waits for an intent.
     case onTarget
     /// Every row of an intent's own waits.
@@ -279,12 +251,10 @@ enum DependencyDeleteStatement: StoreStatement {
         case .ofDependent: "DELETE FROM intent_dependency WHERE intent_id = ?"
         }
     }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Deletes the rows of one dependency kind that wait for an intent.
-enum DependencyDeleteKindStatement: StoreStatement {
+enum DependencyDeleteKindStatement: WorkStatement {
     /// The delete.
     case onTarget
 
@@ -293,12 +263,10 @@ enum DependencyDeleteKindStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM intent_dependency WHERE depends_on = ? AND kind = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Reads every dependency row.
-enum DependencyAllQuery: StoreQuery {
+enum DependencyAllQuery: StoreQuery, WorkStatement {
     /// All rows.
     case all
 
@@ -309,12 +277,10 @@ enum DependencyAllQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id, depends_on, kind FROM intent_dependency" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Reads the rows that wait for one intent.
-enum DependentsQuery: StoreQuery {
+enum DependentsQuery: StoreQuery, WorkStatement {
     /// By dependency.
     case of
 
@@ -325,6 +291,4 @@ enum DependentsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id, depends_on, kind FROM intent_dependency WHERE depends_on = ?" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
 }

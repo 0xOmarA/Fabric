@@ -80,7 +80,7 @@ package struct MessageReader: Sendable, Equatable {
 }
 
 /// An event's key in a sequence: where the room's live sequence places it, which receipts are resolved against.
-enum EventMainKeyQuery: StoreQuery {
+enum EventMainKeyQuery: StoreQuery, SyncStatement {
     /// By event and sequence.
     case inSequence
 
@@ -93,13 +93,11 @@ enum EventMainKeyQuery: StoreQuery {
     var sql: StaticString {
         "SELECT order_key FROM timeline_item WHERE event_nid = ?1 AND sequence_id = ?2"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A reply's slot in its thread's order (`thread_item`), which a reply the room's live sequence does not hold is
 /// compared by.
-enum ThreadReplyKeyQuery: StoreQuery {
+enum ThreadReplyKeyQuery: StoreQuery, SyncStatement {
     /// By event and root.
     case inThread
 
@@ -112,8 +110,6 @@ enum ThreadReplyKeyQuery: StoreQuery {
     var sql: StaticString {
         "SELECT order_key FROM thread_item WHERE event_nid = ?1 AND root_nid = ?2"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Other users' `m.read` receipts that cover a thread reply the room's live sequence does not hold, one per user (the
@@ -123,7 +119,7 @@ enum ThreadReplyKeyQuery: StoreQuery {
 /// a server without threaded receipts every receipt is one, usually on the newest main message) has no slot to compare,
 /// so it counts when its event was sent at or after the reply: an unthreaded receipt marks everything before its event
 /// read, in every thread (`receipts.md`).
-enum OthersThreadReadReceiptsQuery: StoreQuery {
+enum OthersThreadReadReceiptsQuery: StoreQuery, SyncStatement {
     /// At or after the key.
     case atOrAfter
 
@@ -146,13 +142,11 @@ enum OthersThreadReadReceiptsQuery: StoreQuery {
         GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Other users' `m.read` receipts of a scope that resolve at or after a key, one per user (the user's greatest), newest
 /// receipt first, without the account's user or ignored users.
-enum OthersReadReceiptsQuery: StoreQuery {
+enum OthersReadReceiptsQuery: StoreQuery, SyncStatement {
     /// At or after the key.
     case atOrAfter
 
@@ -171,8 +165,6 @@ enum OthersReadReceiptsQuery: StoreQuery {
         GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One reader row.

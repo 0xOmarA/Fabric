@@ -59,7 +59,7 @@ package struct ArrivalProjection: Projection {
 }
 
 /// The account-data documents this commit wrote.
-private enum ArrivalAccountDataQuery: StoreQuery {
+private enum ArrivalAccountDataQuery: StoreQuery, SyncStatement {
     /// Those whose `updated_commit` is this commit's.
     case writtenNow
 
@@ -72,9 +72,6 @@ private enum ArrivalAccountDataQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid, type FROM account_data WHERE updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) ORDER BY scope, room_nid, type"
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One account-data document.

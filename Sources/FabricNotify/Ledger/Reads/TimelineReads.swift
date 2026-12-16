@@ -137,7 +137,9 @@ struct MainGap: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads `room_meta`.
-enum LedgerRoomMetaQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per dirty room.
+enum LedgerRoomMetaQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -148,14 +150,12 @@ enum LedgerRoomMetaQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT own_membership, membership_epoch FROM room_meta WHERE room_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a room's main sequence.
-enum LedgerMainSequenceQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per dirty room.
+enum LedgerMainSequenceQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -166,14 +166,12 @@ enum LedgerMainSequenceQuery: StoreQuery {
 
     /// The SQL; served by `timeline_sequence_main`.
     var sql: StaticString { "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per dirty room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads where an event is placed.
-enum EventPlacementQuery: StoreQuery {
+/// Reads DC's tables.
+/// Runs per marked event.
+enum EventPlacementQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -189,14 +187,12 @@ enum EventPlacementQuery: StoreQuery {
         FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id WHERE ti.event_nid = ?1
         """
     }
-    /// `notify`, reading DC's tables.
-    var module: SchemaModuleID { .notify }
-    /// Runs per marked event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the newest item inserted before a commit.
-enum NewestEarlierItemQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per join transition.
+enum NewestEarlierItemQuery: StoreQuery, NotifyStatement, HotStatement {
     /// In one sequence.
     case ofSequence
 
@@ -209,14 +205,12 @@ enum NewestEarlierItemQuery: StoreQuery {
     var sql: StaticString {
         "SELECT order_key FROM timeline_item WHERE sequence_id = ?1 AND inserted_commit < ?2 ORDER BY order_key DESC LIMIT 1"
     }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per join transition.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the item next to a key.
-enum NeighbourItemQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per vanished gap and per gap-fill page.
+enum NeighbourItemQuery: StoreQuery, NotifyStatement, HotStatement {
     /// The item directly before the key.
     case before
 
@@ -232,14 +226,12 @@ enum NeighbourItemQuery: StoreQuery {
         ORDER BY order_key DESC LIMIT 1
         """
     }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per vanished gap and per gap-fill page.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads a main sequence's gaps.
-enum MainGapsQuery: StoreQuery {
+/// Reads DC's tables.
+/// Runs per dirty room with timeline marks.
+enum MainGapsQuery: StoreQuery, NotifyStatement, HotStatement {
     /// Every gap of the sequence, oldest first.
     case ofSequence
 
@@ -255,10 +247,6 @@ enum MainGapsQuery: StoreQuery {
         WHERE g.sequence_id = ?1 ORDER BY ti.order_key
         """
     }
-    /// `notify`, reading DC's tables.
-    var module: SchemaModuleID { .notify }
-    /// Runs per dirty room with timeline marks.
-    var heat: StatementHeat { .hot }
 }
 
 /// Main-sequence keys as the ledger compares them: stored bytes, with the "after X" form of a horizon.

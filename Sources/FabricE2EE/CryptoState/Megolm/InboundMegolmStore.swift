@@ -287,7 +287,8 @@ private struct InboundRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one session.
-private enum InboundByIdQuery: StoreQuery {
+/// Runs per encrypted event.
+private enum InboundByIdQuery: StoreQuery, E2EEStatement, HotStatement {
     /// The read.
     case read
 
@@ -304,16 +305,10 @@ private enum InboundByIdQuery: StoreQuery {
         FROM inbound_megolm WHERE session_id = ?
         """
     }
-
-    /// Runs per encrypted event.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads a session's internal number.
-private enum InboundNidQuery: StoreQuery {
+private enum InboundNidQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -324,13 +319,10 @@ private enum InboundNidQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT session_nid FROM inbound_megolm WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads a session's signing key, without opening its ratchet.
-private enum InboundSigningKeyQuery: StoreQuery {
+private enum InboundSigningKeyQuery: StoreQuery, E2EEStatement {
     /// The read.
     case read
 
@@ -341,13 +333,10 @@ private enum InboundSigningKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT signing_key FROM inbound_megolm WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts the first copy of a session: capability equals provenance, no backup, row version 1.
-private enum InboundInsert: StoreStatement {
+private enum InboundInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -367,13 +356,10 @@ private enum InboundInsert: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, NULL, 1)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Replaces a session's ratchet with an earlier, connecting copy.
-private enum RatchetUpdate: StoreStatement {
+private enum RatchetUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -388,13 +374,10 @@ private enum RatchetUpdate: StoreStatement {
         WHERE session_id = ?4
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records a session's provenance.
-private enum ProvenanceUpdate: StoreStatement {
+private enum ProvenanceUpdate: E2EEStatement {
     /// The update.
     case update
 
@@ -405,7 +388,4 @@ private enum ProvenanceUpdate: StoreStatement {
     var sql: StaticString {
         "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

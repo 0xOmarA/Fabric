@@ -251,7 +251,7 @@ struct TableBytes: Sendable, SQLRowDecodable {
 }
 
 /// Bytes per table, indexes counted with their table.
-enum StorageUseQuery: StoreQuery {
+enum StorageUseQuery: StoreQuery, SyncStatement {
     /// Every b-tree.
     case perTable
 
@@ -268,8 +268,6 @@ enum StorageUseQuery: StoreQuery {
         GROUP BY coalesce(s.tbl_name, d.name)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The raw bytes of stored events, all and of encrypted rooms.
@@ -293,7 +291,7 @@ struct EventBytes: Sendable, SQLRowDecodable {
 }
 
 /// Sums `event.raw_size`.
-enum EventBytesQuery: StoreQuery {
+enum EventBytesQuery: StoreQuery, SyncStatement {
     /// All and encrypted.
     case split
 
@@ -309,6 +307,4 @@ enum EventBytesQuery: StoreQuery {
         FROM event AS e LEFT JOIN room_encryption AS r ON r.room_nid = e.room_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

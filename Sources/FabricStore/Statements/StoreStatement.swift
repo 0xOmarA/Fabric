@@ -1,15 +1,14 @@
-/// A statement of one schema module, prepared once per connection and cached by its SQL (DC 2.2).
+/// SQL for one schema module. The module identifies the owner when a bind or row decode fails.
 ///
-/// Modules declare their statements as cases of an enum, so there is no runtime SQL string construction and
-/// every statement can be prepared against a freshly migrated store by a plan test (lint L11). Writes go
-/// through `WriteTransaction.execute`, which demands a `StatementEffect`; reads through `query`.
+/// Writes go through `WriteTransaction.execute` with a `StatementEffect`. Add `StoreQuery` for reads
+/// and `HotStatement` for work whose query plan must stay bounded as the store grows (DC 2.2).
 ///
 /// ```swift
-/// enum NoteStatement: StoreStatement {
-///     case insert
-///     typealias Bindings = Parameters<Int64, String>
-///     var sql: StaticString { "INSERT INTO note (room, body) VALUES (?, ?)" }
-///     var module: SchemaModuleID { .init("notes") }
+/// enum CountRooms: StoreQuery, SyncStatement {
+///     case all
+///     typealias Bindings = NoBindings
+///     typealias Row = Int64
+///     var sql: StaticString { "SELECT COUNT(*) FROM room_list_entry" }
 /// }
 /// ```
 package protocol StoreStatement: Sendable, Hashable {
@@ -19,14 +18,21 @@ package protocol StoreStatement: Sendable, Hashable {
     var sql: StaticString { get }
     /// The schema module that owns the tables this statement touches.
     var module: SchemaModuleID { get }
-    /// Whether the statement runs on a hot path, where a plan test refuses full scans of large tables (DC 2.2).
-    var heat: StatementHeat { get }
 }
 
-extension StoreStatement {
-    /// Statements are ordinary unless they declare otherwise.
-    package var heat: StatementHeat { .ordinary }
+/// Statements with one fixed owner use its schema identifier for every case.
+package protocol ModuleStatement: StoreStatement {
+    /// The module responsible for this statement.
+    associatedtype Owner: SchemaModule
 }
+
+extension ModuleStatement {
+    /// Use the identifier registered for migrations and corruption reports.
+    package var module: SchemaModuleID { Owner.id }
+}
+
+/// A statement run per event, batch or frame. Its plan must not scan a large table (DC 2.2).
+package protocol HotStatement: StoreStatement {}
 
 /// A statement that returns rows of one decoded type.
 package protocol StoreQuery: StoreStatement {
@@ -54,12 +60,4 @@ extension PersistedCode {
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try cursor.bind(rawValue)
     }
-}
-
-/// How hot a statement is (DC 2.2, lint L11).
-package enum StatementHeat: Sendable, Hashable {
-    /// Runs per frame, per event or per batch: its plan must not scan a large table.
-    case hot
-    /// Any other statement.
-    case ordinary
 }

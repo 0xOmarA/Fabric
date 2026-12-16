@@ -89,7 +89,7 @@ final class TestSealingKey: SealingKeyProvider {
 }
 
 /// The identity binding login writes.
-enum TestBinding: StoreStatement {
+enum TestBinding: AccountStatement {
     /// Inserts the row at watermark 0 with a confirmed gate.
     case insert
 
@@ -105,13 +105,10 @@ enum TestBinding: StoreStatement {
         VALUES (1, zeroblob(16), 1, 'FIXTUREDEV', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Reads the commit counter.
-enum CommitProbe: StoreQuery {
+enum CommitProbe: StoreQuery, CoreStatement {
     /// The current value.
     case current
 
@@ -122,7 +119,4 @@ enum CommitProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT commit_seq FROM store_meta WHERE id = 1" }
-
-    /// `core`.
-    var module: SchemaModuleID { .core }
 }

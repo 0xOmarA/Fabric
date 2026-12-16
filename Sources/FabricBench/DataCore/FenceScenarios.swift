@@ -128,7 +128,7 @@ struct FenceBenchStore: Sendable {
 }
 
 /// The fence check's statement (FabricStore's `CoreWriterQuery.generation`).
-enum FenceProbe: StoreQuery {
+enum FenceProbe: StoreQuery, CoreStatement {
     /// The stored generation.
     case generation
 
@@ -139,8 +139,6 @@ enum FenceProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT generation FROM ownership WHERE id = 1" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
 }
 
 /// The prepared store of the scenario, set once by `prepare`.

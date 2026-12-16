@@ -329,7 +329,8 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
 /// The account's own messages in every room it is in (the room list's rooms, not its invitations), newest first: each
 /// room's own events through `event_room_sender`, leaving out state, redacted events, edits and every type but messages,
 /// stickers and encrypted events, with each one's thread root.
-nonisolated enum SentMessagesQuery: StoreQuery {
+/// Runs at every update of the account's sent messages.
+nonisolated enum SentMessagesQuery: StoreQuery, SyncStatement, HotStatement {
     /// Across the account's rooms.
     case acrossRooms
 
@@ -355,11 +356,6 @@ nonisolated enum SentMessagesQuery: StoreQuery {
         LIMIT ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every update of the account's sent messages.
-    var heat: StatementHeat { .hot }
 }
 
 /// One message of the sent query.

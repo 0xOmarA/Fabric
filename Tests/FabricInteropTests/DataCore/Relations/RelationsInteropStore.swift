@@ -88,7 +88,7 @@ private struct StoredServedEvent: Sendable {
 }
 
 /// Inserts one served event the way DC's writers store it: the served bytes, unless the event is stored.
-private enum ServedEventInsert: StoreStatement {
+private enum ServedEventInsert: SyncStatement {
     /// The insert.
     case ifAbsent
 
@@ -104,7 +104,4 @@ private enum ServedEventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

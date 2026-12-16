@@ -164,3 +164,6 @@ package enum WorkModule: SchemaModule {
     /// The sealed `intent.payload` column; the row key is the intent ID.
     static let payloadColumn = SealedColumn(module: id, table: "intent", column: "payload")
 }
+
+/// SQL owned by `WorkModule`.
+package protocol WorkStatement: ModuleStatement where Owner == WorkModule {}

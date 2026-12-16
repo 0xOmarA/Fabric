@@ -195,7 +195,7 @@ struct DocumentRun {
 }
 
 /// The recorded failure of one intent's current step.
-private enum LastFailureProbe: StoreQuery {
+private enum LastFailureProbe: StoreQuery, WorkStatement {
     /// By intent ID.
     case ofIntent
 
@@ -206,8 +206,6 @@ private enum LastFailureProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ?" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// One intent's `last_failure`.
@@ -222,7 +220,7 @@ private struct LastFailureRow: Sendable, SQLRowDecodable {
 }
 
 /// Every echo row, whatever its intent.
-enum EchoRowsProbe: StoreQuery {
+enum EchoRowsProbe: StoreQuery, SyncStatement {
     /// All rows.
     case all
 
@@ -233,8 +231,6 @@ enum EchoRowsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM shared_document_pending" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One echo row's intent.

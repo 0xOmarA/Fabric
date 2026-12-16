@@ -158,7 +158,8 @@ private struct DeviceRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the devices of one user.
-private enum DeviceByUserQuery: StoreQuery {
+/// Runs per recipient list and per query response.
+private enum DeviceByUserQuery: StoreQuery, E2EEStatement, HotStatement {
     /// Every device of one user.
     case byUser
 
@@ -174,16 +175,11 @@ private enum DeviceByUserQuery: StoreQuery {
         FROM device WHERE user_nid = ? ORDER BY device_id
         """
     }
-
-    /// Runs per recipient list and per query response.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads the devices with one identity key.
-private enum DeviceByCurveQuery: StoreQuery {
+/// Runs per to-device sender.
+private enum DeviceByCurveQuery: StoreQuery, E2EEStatement, HotStatement {
     /// Every device with one identity key.
     case byCurve
 
@@ -199,16 +195,11 @@ private enum DeviceByCurveQuery: StoreQuery {
         FROM device WHERE curve25519 = ? ORDER BY user_nid, device_id
         """
     }
-
-    /// Runs per to-device sender.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one device.
-private enum DeviceByIdQuery: StoreQuery {
+/// Runs per listed device of a query response.
+private enum DeviceByIdQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By user and ID.
     case one
 
@@ -224,16 +215,10 @@ private enum DeviceByIdQuery: StoreQuery {
         FROM device WHERE user_nid = ? AND device_id = ?
         """
     }
-
-    /// Runs per listed device of a query response.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts a listed device.
-private enum DeviceInsert: StoreStatement {
+private enum DeviceInsert: E2EEStatement {
     /// The insert, first seen in this commit.
     case insert
 
@@ -247,13 +232,10 @@ private enum DeviceInsert: StoreStatement {
         VALUES (?, ?, ?, ?, ?, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Lists a known device again with its newest signed bytes.
-private enum DeviceRelist: StoreStatement {
+private enum DeviceRelist: E2EEStatement {
     /// The update.
     case relist
 
@@ -262,13 +244,10 @@ private enum DeviceRelist: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE device SET signed_json = ?, listing = 1 WHERE user_nid = ? AND device_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Gives a deleted device's ID the keys of the new device listed under it, listed and with no conflict, first seen now.
-private enum DeviceReplace: StoreStatement {
+private enum DeviceReplace: E2EEStatement {
     /// The update.
     case replace
 
@@ -283,13 +262,10 @@ private enum DeviceReplace: StoreStatement {
         WHERE user_nid = ? AND device_id = ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Forgets every share of one device ID, so a new device under it is planned as new.
-private enum DeviceSharesForget: StoreStatement {
+private enum DeviceSharesForget: E2EEStatement {
     /// The delete.
     case forget
 
@@ -298,13 +274,10 @@ private enum DeviceSharesForget: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM key_share WHERE user_nid = ? AND device_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks one device.
-private enum DeviceMark: StoreStatement {
+private enum DeviceMark: E2EEStatement {
     /// No longer listed.
     case deleted
     /// Listed with other keys.
@@ -320,7 +293,4 @@ private enum DeviceMark: StoreStatement {
         case .conflict: "UPDATE device SET conflict = 2 WHERE user_nid = ? AND device_id = ?"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

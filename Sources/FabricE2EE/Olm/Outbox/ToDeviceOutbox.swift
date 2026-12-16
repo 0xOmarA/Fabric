@@ -85,7 +85,7 @@ package struct ToDeviceOutbox: Sendable {
 }
 
 /// The live to-device intents whose idempotency key starts with a prefix, oldest first.
-private enum OrderedSendsQuery: StoreQuery {
+private enum OrderedSendsQuery: StoreQuery, WorkStatement {
     /// Pending, awaiting observation or parked.
     case live
 
@@ -102,7 +102,4 @@ private enum OrderedSendsQuery: StoreQuery {
         FROM intent WHERE substr(idempotency_key, 1, ?1) = ?2 AND state IN (1, 2, 3) ORDER BY created_commit, intent_id
         """
     }
-
-    /// `work`, whose table it reads.
-    var module: SchemaModuleID { WorkModule.id }
 }

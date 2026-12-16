@@ -113,7 +113,7 @@ package enum OutsiderRooms {
 }
 
 /// The rooms whose own membership is `outsider`.
-enum OutsiderRoomsQuery: StoreQuery {
+enum OutsiderRoomsQuery: StoreQuery, SyncStatement {
     /// Every one.
     case all
 
@@ -124,6 +124,4 @@ enum OutsiderRoomsQuery: StoreQuery {
 
     /// The SQL: `room_meta` holds one row per room the store knows.
     var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership = 6 ORDER BY room_nid" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

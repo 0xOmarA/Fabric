@@ -98,7 +98,8 @@ package enum PageBoundarySpacingError: Error, Sendable, Equatable {
 }
 
 /// Writes one boundary.
-enum PageBoundaryWrite: StoreStatement {
+/// Runs per page and per spaced sync batch.
+enum PageBoundaryWrite: SyncStatement, HotStatement {
     /// Inserts or replaces the token on an item.
     case upsert
 
@@ -112,14 +113,11 @@ enum PageBoundaryWrite: StoreStatement {
         ON CONFLICT (sequence_id, order_key) DO UPDATE SET token = excluded.token
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per page and per spaced sync batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest boundary key below an item.
-enum PageBoundaryNewestQuery: StoreQuery {
+/// Runs per sync batch.
+enum PageBoundaryNewestQuery: StoreQuery, SyncStatement, HotStatement {
     /// Below a key.
     case below
 
@@ -132,14 +130,11 @@ enum PageBoundaryNewestQuery: StoreQuery {
     var sql: StaticString {
         "SELECT order_key FROM timeline_page_boundary WHERE sequence_id = ?1 AND order_key < ?2 ORDER BY order_key DESC LIMIT 1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per sync batch.
-    var heat: StatementHeat { .hot }
 }
 
 /// Counts the items from a boundary's item up to an item, up to a limit.
-enum PageBoundarySpanQuery: StoreQuery {
+/// Runs per sync batch; bounded by the limit.
+enum PageBoundarySpanQuery: StoreQuery, SyncStatement, HotStatement {
     /// From the lower key (included) to the upper key (excluded).
     case between
 
@@ -154,14 +149,11 @@ enum PageBoundarySpanQuery: StoreQuery {
         SELECT count(*) FROM (SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key >= ?2 AND order_key < ?3 LIMIT ?4)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per sync batch; bounded by the limit.
-    var heat: StatementHeat { .hot }
 }
 
 /// Drops a sequence's boundaries.
-enum PageBoundaryDropSequence: StoreStatement {
+/// Runs per folded island.
+enum PageBoundaryDropSequence: SyncStatement, HotStatement {
     /// Every boundary of one sequence.
     case all
 
@@ -170,8 +162,4 @@ enum PageBoundaryDropSequence: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM timeline_page_boundary WHERE sequence_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per folded island.
-    var heat: StatementHeat { .hot }
 }

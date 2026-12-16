@@ -58,7 +58,8 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one user's row.
-enum TrackedUserQuery: StoreQuery {
+/// Runs per to-device sender and per membership change.
+enum TrackedUserQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By user.
     case byUser
 
@@ -74,16 +75,10 @@ enum TrackedUserQuery: StoreQuery {
         FROM tracked_user WHERE user_nid = ?
         """
     }
-
-    /// Runs per to-device sender and per membership change.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads the users a query should cover.
-enum PendingQueryQuery: StoreQuery {
+enum PendingQueryQuery: StoreQuery, E2EEStatement {
     /// Up to the bound limit, in user order.
     case batch
 
@@ -99,13 +94,10 @@ enum PendingQueryQuery: StoreQuery {
         WHERE t.tracking = 1 AND t.list_state IN (1, 3) ORDER BY t.user_nid LIMIT ?
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether any user waits for a query.
-enum PendingQueryProbe: StoreQuery {
+enum PendingQueryProbe: StoreQuery, E2EEStatement {
     /// One pending user, if any.
     case any
 
@@ -121,13 +113,10 @@ enum PendingQueryProbe: StoreQuery {
         WHERE t.tracking = 1 AND t.list_state IN (1, 3) LIMIT 1
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Writes of one user's row.
-enum TrackedUserWrite: StoreStatement {
+enum TrackedUserWrite: E2EEStatement {
     /// A new tracked user, never queried.
     case insert
     /// An untracked user followed again, dirty.
@@ -159,13 +148,10 @@ enum TrackedUserWrite: StoreStatement {
             "UPDATE tracked_user SET tracking = 2 WHERE user_nid = ?"
         }
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Marks every tracked user dirty.
-enum TrackedUserBulkWrite: StoreStatement {
+enum TrackedUserBulkWrite: E2EEStatement {
     /// Every tracked user.
     case markAllDirty
 
@@ -179,13 +165,10 @@ enum TrackedUserBulkWrite: StoreStatement {
         WHERE tracking = 1
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records an applied query.
-enum TrackedUserFreshWrite: StoreStatement {
+enum TrackedUserFreshWrite: E2EEStatement {
     /// Fresh at this commit if the generation is unchanged.
     case fresh
 
@@ -201,13 +184,10 @@ enum TrackedUserFreshWrite: StoreStatement {
         WHERE user_nid = ?3 AND dirty_gen = ?1
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records a failed query.
-enum TrackedUserFailureWrite: StoreStatement {
+enum TrackedUserFailureWrite: E2EEStatement {
     /// One more failure.
     case failure
 
@@ -222,14 +202,11 @@ enum TrackedUserFailureWrite: StoreStatement {
         WHERE user_nid = ?2
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Whether a list the sync's changed list marked dirty, and whose read was held back, is now due: a tracked dirty list,
 /// not failing, last answered at or before the given time (or never dated).
-enum HeldBackQueryProbe: StoreQuery {
+enum HeldBackQueryProbe: StoreQuery, E2EEStatement {
     /// One such user, if any.
     case due
 
@@ -245,8 +222,5 @@ enum HeldBackQueryProbe: StoreQuery {
         WHERE tracking = 1 AND list_state = 3 AND failures = 0 AND (validated_at IS NULL OR validated_at <= ?1) LIMIT 1
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 

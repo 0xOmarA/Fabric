@@ -5,7 +5,8 @@ internal import FabricStore
 // DC's timeline rows and declares DC's input kinds). One enum per binding shape.
 
 /// `call_event` by event.
-enum CallEventByEvent: StoreQuery {
+/// Runs per dirty event.
+enum CallEventByEvent: StoreQuery, VoIPStatement, HotStatement {
     /// The query.
     case row
     /// The event.
@@ -19,14 +20,11 @@ enum CallEventByEvent: StoreQuery {
         FROM call_event WHERE event_nid = ?1
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per dirty event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The `call_event` rows of one call in reduction order.
-enum CallEventsOfCall: StoreQuery {
+/// Runs per recomputed call.
+enum CallEventsOfCall: StoreQuery, VoIPStatement, HotStatement {
     /// The query.
     case rows
     /// Room and call ID.
@@ -40,14 +38,10 @@ enum CallEventsOfCall: StoreQuery {
         FROM call_event WHERE room_nid = ?1 AND call_id = ?2 ORDER BY origin_ts, event_nid
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per recomputed call.
-    var heat: StatementHeat { .hot }
 }
 
 /// The `call_event` rows of one room, for the audit.
-enum CallEventsOfRoom: StoreQuery {
+enum CallEventsOfRoom: StoreQuery, VoIPStatement {
     /// The query.
     case rows
     /// The room.
@@ -61,12 +55,11 @@ enum CallEventsOfRoom: StoreQuery {
         FROM call_event WHERE room_nid = ?1 ORDER BY event_nid
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
 }
 
 /// Writes one `call_event` row.
-enum CallEventUpsert: StoreStatement {
+/// Runs per stored call event.
+enum CallEventUpsert: VoIPStatement, HotStatement {
     /// Insert or replace by event.
     case row
     /// The row.
@@ -80,28 +73,21 @@ enum CallEventUpsert: StoreStatement {
           origin_ts = ?7, detail = ?8
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per stored call event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Removes the `call_event` row of an event that no longer settles a call (redacted, re-decrypted).
-enum CallEventDelete: StoreStatement {
+/// Runs per dirty event.
+enum CallEventDelete: VoIPStatement, HotStatement {
     /// By event.
     case row
     /// The event.
     typealias Bindings = EventNid
     /// The SQL.
     var sql: StaticString { "DELETE FROM call_event WHERE event_nid = ?1" }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per dirty event.
-    var heat: StatementHeat { .hot }
 }
 
 /// Removes every row of one room, before a rebuild.
-enum CallRoomDelete: StoreStatement {
+enum CallRoomDelete: VoIPStatement {
     /// The room's call events.
     case events
     /// The room's calls.
@@ -115,12 +101,11 @@ enum CallRoomDelete: StoreStatement {
         case .calls: "DELETE FROM call WHERE room_nid = ?1"
         }
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
 }
 
 /// One `call` row by room and call ID.
-enum CallByKey: StoreQuery {
+/// Runs per recomputed call and per reader lookup.
+enum CallByKey: StoreQuery, VoIPStatement, HotStatement {
     /// The query.
     case row
     /// Room and call ID.
@@ -135,14 +120,11 @@ enum CallByKey: StoreQuery {
         FROM call WHERE room_nid = ?1 AND call_id = ?2
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per recomputed call and per reader lookup.
-    var heat: StatementHeat { .hot }
 }
 
 /// One `call` row by its invite event.
-enum CallByInvite: StoreQuery {
+/// Runs per changed record PN reads.
+enum CallByInvite: StoreQuery, VoIPStatement, HotStatement {
     /// The query.
     case row
     /// The invite event.
@@ -157,14 +139,11 @@ enum CallByInvite: StoreQuery {
         FROM call WHERE invite_event_nid = ?1
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per changed record PN reads.
-    var heat: StatementHeat { .hot }
 }
 
 /// The open (invited or answered) calls of one room, which a membership change can settle.
-enum CallsOpenInRoom: StoreQuery {
+/// Runs per membership change.
+enum CallsOpenInRoom: StoreQuery, VoIPStatement, HotStatement {
     /// The query.
     case rows
     /// The room.
@@ -179,14 +158,10 @@ enum CallsOpenInRoom: StoreQuery {
         FROM call WHERE room_nid = ?1 AND phase IN (1, 2)
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per membership change.
-    var heat: StatementHeat { .hot }
 }
 
 /// Every `call` row of one room, for rebuilds and the audit.
-enum CallsOfRoom: StoreQuery {
+enum CallsOfRoom: StoreQuery, VoIPStatement {
     /// The query.
     case rows
     /// The room.
@@ -201,12 +176,11 @@ enum CallsOfRoom: StoreQuery {
         FROM call WHERE room_nid = ?1 ORDER BY call_id
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
 }
 
 /// Answered calls whose invite is at least as new as a bound, newest first (`ActiveCallState`).
-enum CallsAnsweredSince: StoreQuery {
+/// Runs per ring decision.
+enum CallsAnsweredSince: StoreQuery, VoIPStatement, HotStatement {
     /// The query.
     case rows
     /// The oldest `origin_ts` considered.
@@ -221,14 +195,11 @@ enum CallsAnsweredSince: StoreQuery {
         FROM call WHERE phase = 2 AND origin_ts >= ?1 ORDER BY origin_ts DESC, invite_event_nid DESC
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per ring decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes one `call` row.
-enum CallUpsert: StoreStatement {
+/// Runs per changed call.
+enum CallUpsert: VoIPStatement, HotStatement {
     /// Insert or replace by key.
     case row
     /// The row.
@@ -244,28 +215,22 @@ enum CallUpsert: StoreStatement {
           level = ?12, phase = ?13, hangup_reason = ?14, answer_origin = ?15, answer_party = ?16
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per changed call.
-    var heat: StatementHeat { .hot }
 }
 
 /// Removes one `call` row whose invite is gone.
-enum CallDelete: StoreStatement {
+/// Runs per removed call.
+enum CallDelete: VoIPStatement, HotStatement {
     /// By key.
     case row
     /// Room and call ID.
     typealias Bindings = Parameters<RoomNid, String>
     /// The SQL.
     var sql: StaticString { "DELETE FROM call WHERE room_nid = ?1 AND call_id = ?2" }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
-    /// Runs per removed call.
-    var heat: StatementHeat { .hot }
 }
 
 /// One stored event, as the projection decodes it.
-enum StoredEventQuery: StoreQuery {
+/// Runs per dirty event.
+enum StoredEventQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case row
     /// The event.
@@ -274,14 +239,10 @@ enum StoredEventQuery: StoreQuery {
     typealias Row = StoredEventRow
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, sender_nid, type, origin_ts, raw FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per dirty event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The events of one room that can be call events: `m.call.*` and every encrypted event (rebuild and audit).
-enum RoomCallEventScan: StoreQuery {
+enum RoomCallEventScan: StoreQuery, SyncStatement {
     /// The query.
     case candidates
     /// The room.
@@ -296,12 +257,11 @@ enum RoomCallEventScan: StoreQuery {
         ORDER BY event_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One member's membership in one room.
-enum MemberMembershipQuery: StoreQuery {
+/// Runs per recomputed call.
+enum MemberMembershipQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and user.
     case row
     /// Room and user.
@@ -310,10 +270,6 @@ enum MemberMembershipQuery: StoreQuery {
     typealias Row = MembershipRow
     /// The SQL.
     var sql: StaticString { "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per recomputed call.
-    var heat: StatementHeat { .hot }
 }
 
 /// A membership read from `room_member`.

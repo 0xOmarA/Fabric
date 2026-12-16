@@ -114,7 +114,7 @@ enum PosterPassFailure: Error, Equatable {
 }
 
 /// Reads a room's main gaps.
-enum PosterGapsQuery: StoreQuery {
+enum PosterGapsQuery: StoreQuery, SyncStatement {
     /// By room.
     case ofRoom
 
@@ -130,6 +130,4 @@ enum PosterGapsQuery: StoreQuery {
         JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

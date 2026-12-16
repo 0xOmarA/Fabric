@@ -108,7 +108,9 @@ struct FullyReadKeyRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's read marker.
-enum FullyReadKeyQuery: StoreQuery {
+/// Reads DC's table.
+/// Runs per room with open candidates.
+enum FullyReadKeyQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -119,8 +121,4 @@ enum FullyReadKeyQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT resolved_key FROM fully_read WHERE room_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per room with open candidates.
-    var heat: StatementHeat { .hot }
 }

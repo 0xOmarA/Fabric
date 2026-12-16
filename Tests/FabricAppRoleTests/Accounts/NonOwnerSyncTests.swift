@@ -130,7 +130,7 @@ struct NonOwnerProbe: Equatable, Sendable {
 }
 
 /// The lease generation of the store's ownership row.
-enum OwnershipGeneration: StoreQuery {
+enum OwnershipGeneration: StoreQuery, CoreStatement {
     /// The one row.
     case row
 
@@ -141,6 +141,4 @@ enum OwnershipGeneration: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT generation FROM ownership WHERE id = 1" }
-    /// `core`.
-    var module: SchemaModuleID { .core }
 }

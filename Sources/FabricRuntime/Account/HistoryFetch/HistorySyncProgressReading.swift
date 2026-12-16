@@ -195,7 +195,7 @@ struct JoinedConversationRow: SQLRowDecodable, Sendable {
 
 /// Every joined conversation (spaces left out) with its latest activity and the origin time of its creation event,
 /// through `room_state`'s primary key.
-enum JoinedConversationsQuery: StoreQuery {
+enum JoinedConversationsQuery: StoreQuery, SyncStatement {
     /// All of them.
     case all
 
@@ -216,8 +216,6 @@ enum JoinedConversationsQuery: StoreQuery {
         WHERE m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
         """
     }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One room's counted messages.
@@ -235,7 +233,7 @@ struct CoverageCountsRow: SQLRowDecodable, Sendable {
 }
 
 /// Search's counters of every room: every counted message stored has exactly one standing (DC 14.4).
-enum CoverageCountsQuery: StoreQuery {
+enum CoverageCountsQuery: StoreQuery, SearchStatement {
     /// All rooms.
     case all
 
@@ -246,6 +244,4 @@ enum CoverageCountsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, indexed + pending + undecryptable + unindexable FROM search_coverage" }
-    /// The search module's tables.
-    var module: SchemaModuleID { .search }
 }

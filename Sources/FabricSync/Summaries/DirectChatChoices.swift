@@ -89,7 +89,7 @@ package enum DirectChatChoice: Sendable, Hashable {
 /// The pending direct invitations a person sent the user, the most recently active first: the user is invited, the
 /// person is the invitation's inviter, and the room counts as direct (its own invite carried `is_direct`, or `m.direct`
 /// lists it).
-private enum DirectInvitationQuery: StoreQuery {
+private enum DirectInvitationQuery: StoreQuery, SyncStatement {
     /// By inviter.
     case from
 
@@ -106,8 +106,6 @@ private enum DirectInvitationQuery: StoreQuery {
         WHERE i.inviter_nid = ?1 AND m.own_membership = 2 AND s.directness = 2 ORDER BY s.bump_commit DESC, s.bump_ts DESC, i.room_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One invited room's ID.

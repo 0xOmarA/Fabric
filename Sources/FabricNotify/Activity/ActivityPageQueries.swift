@@ -5,13 +5,12 @@ internal import FabricSync
 /// Visible reasons, requested reasons, disposition, unread, rooms, signed sender mask, and optional VIP actor IDs.
 typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?, Int64, String?>
 
-enum ActivityGroupQuery: StoreQuery {
+enum ActivityGroupQuery: StoreQuery, NotifyStatement {
     case page
 
     typealias Bindings = Parameters<ActivityFilterBindings, Int, Int64?, String?, String?, Int>
     typealias Row = ActivityGroupKey
 
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         WITH matched AS (
@@ -52,13 +51,12 @@ struct ActivityGroupKey: Sendable, SQLRowDecodable {
     }
 }
 
-enum ActivityMembersQuery: StoreQuery {
+enum ActivityMembersQuery: StoreQuery, NotifyStatement {
     case group
 
     typealias Bindings = Parameters<ActivityFilterBindings, String>
     typealias Row = ActivityMember
 
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome
@@ -74,15 +72,13 @@ enum ActivityMembersQuery: StoreQuery {
 }
 
 /// Reads candidate membership in newest-first order, before the search predicate groups any row.
-enum ActivitySearchCandidates: StoreQuery {
+enum ActivitySearchCandidates: StoreQuery, NotifyStatement {
     /// One batch of visible occurrences in descending cursor order.
     case page
     /// The Activity filter, optional publication boundary and exclusive position.
     typealias Bindings = Parameters<ActivityFilterBindings, Int64?, Int64, String?, Int>
     /// A member and the group it would join if its rendered content matches.
     typealias Row = ActivitySearchCandidate
-    /// The Activity schema owner.
-    var module: SchemaModuleID { .notify }
     /// Small plain message envelopes travel with their metadata. Larger messages and encrypted
     /// events still resolve individually. On the first page a blob sorts beyond every text ID,
     /// including when an occurrence has the maximum representable timestamp.
@@ -177,12 +173,11 @@ struct ActivityMember: Sendable, SQLRowDecodable {
     }
 }
 
-enum ActivityGroupCount: StoreQuery {
+enum ActivityGroupCount: StoreQuery, NotifyStatement {
     case all
 
     typealias Bindings = ActivityFilterBindings
     typealias Row = Int64
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT count(DISTINCT group_key) FROM activity_visible
@@ -195,12 +190,11 @@ enum ActivityGroupCount: StoreQuery {
     }
 }
 
-enum ActivityMatchingQuery: StoreQuery {
+enum ActivityMatchingQuery: StoreQuery, NotifyStatement {
     case all
 
     typealias Bindings = Parameters<ActivityFilterBindings, Int64?>
     typealias Row = ActivitySelectionMember
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT occurrence_id, group_key, unread FROM activity_visible AS visible
@@ -231,12 +225,11 @@ struct ActivitySelectionMember: Sendable, SQLRowDecodable {
     }
 }
 
-enum ActivityBadgeQuery: StoreQuery {
+enum ActivityBadgeQuery: StoreQuery, NotifyStatement {
     case all
 
     typealias Bindings = Parameters<Int64, Int64, Int64, Int64, Int64>
     typealias Row = ActivityBadgeRow
-    var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
         SELECT count(*) FILTER (WHERE (reasons & ?1 & ?2) <> 0),
@@ -270,15 +263,13 @@ struct ActivityBadgeRow: Sendable, SQLRowDecodable {
 }
 
 /// Counts distinct matching occurrences for one saved baseline, without constructing groups or previews.
-enum ActivitySavedBadgeQuery: StoreQuery {
+enum ActivitySavedBadgeQuery: StoreQuery, NotifyStatement {
     /// The requested definition and account's source settings.
     case one
     /// The normal member filter, followed by the enabled numbered and thread reason masks.
     typealias Bindings = Parameters<ActivityFilterBindings, Int64, Int64>
     /// The two count classes resolve to a number, a dot or no mark.
     typealias Row = ActivitySavedBadgeRow
-    /// The owner of the unread projection.
-    var module: SchemaModuleID { .notify }
     /// Reads the saved definition's unread subset before grouping.
     var sql: StaticString {
         """
@@ -306,12 +297,11 @@ struct ActivitySavedBadgeRow: Sendable, SQLRowDecodable {
     }
 }
 
-enum ActivitySourcesRead: StoreQuery {
+enum ActivitySourcesRead: StoreQuery, NotifyStatement {
     case all
 
     typealias Bindings = NoBindings
     typealias Row = ActivitySourcesRow
-    var module: SchemaModuleID { .notify }
     var sql: StaticString { "SELECT direct, room_posts, reminders, suggestions, count_thread FROM activity_sources WHERE id = 1" }
 }
 
@@ -330,15 +320,14 @@ struct ActivitySourcesRow: Sendable, SQLRowDecodable {
 }
 
 /// The people the account has put in Favourites through their direct conversations.
-enum ActivityVIPs: StoreQuery {
+/// Uses the notification reader’s account snapshot.
+enum ActivityVIPs: StoreQuery, NotifyStatement {
     /// Returns people currently represented by a favourite direct conversation.
     case people
     /// The persisted favourites section code.
     typealias Bindings = Int64
     /// The account-local numeric user identity.
     typealias Row = Int64
-    /// Uses the notification reader’s account snapshot.
-    var module: SchemaModuleID { .notify }
     /// Resolves validated direct-room mappings against the current room list.
     var sql: StaticString {
         """

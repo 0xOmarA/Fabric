@@ -150,7 +150,7 @@ private struct HierarchyStore {
 }
 
 /// Reads the cached rows of one space, first page first.
-private enum HierarchyTestPages: StoreQuery {
+private enum HierarchyTestPages: StoreQuery, SyncStatement {
     /// By space.
     case ofSpace
 
@@ -161,8 +161,6 @@ private enum HierarchyTestPages: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT page, body FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One cached row's number and bytes.
@@ -180,7 +178,8 @@ private struct HierarchyTestRow: Sendable, SQLRowDecodable {
 }
 
 /// Moves the commit counter forward, standing in for thousands of unrelated commits.
-private enum HierarchyTestCommitBump: StoreStatement {
+/// FabricStore's counter.
+private enum HierarchyTestCommitBump: CoreStatement {
     /// By a number of commits.
     case by
 
@@ -189,6 +188,4 @@ private enum HierarchyTestCommitBump: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE store_meta SET commit_seq = commit_seq + ? WHERE id = 1" }
-    /// FabricStore's counter.
-    var module: SchemaModuleID { .core }
 }

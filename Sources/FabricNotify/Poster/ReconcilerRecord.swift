@@ -91,7 +91,7 @@ struct CompletedAdd: Sendable, Equatable {
 /// Records an add whose row a newer decision changed while the add ran (PN 1.8.3 step 6, CR-W7-12): the row stays
 /// `pending` at its newer revision, and `added_revision` names the revision the OS was given, so the next pass adds
 /// the newer one as an update in place.
-enum PresentedAddedEarlier: StoreStatement {
+enum PresentedAddedEarlier: NotifyStatement {
     /// The add record names the added revision, only while the row is still `pending` at a newer revision and no
     /// later add was recorded.
     case record
@@ -106,12 +106,10 @@ enum PresentedAddedEarlier: StoreStatement {
         WHERE identifier = ?1 AND state = 1 AND revision > ?2 AND (added_revision IS NULL OR added_revision < ?2)
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Records a delivered row's re-add by this build under `codeIdentityBoundList` (PN 1.8.5).
-enum PresentedRelisted: StoreStatement {
+enum PresentedRelisted: NotifyStatement {
     /// The row's add record names this build, only while it is still `delivered` at the same revision.
     case record
 
@@ -125,6 +123,4 @@ enum PresentedRelisted: StoreStatement {
         WHERE identifier = ?1 AND state = 2 AND revision = ?2
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }

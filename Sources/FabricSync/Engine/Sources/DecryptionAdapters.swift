@@ -184,7 +184,8 @@ private struct EncryptedEventRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one stored event.
-private enum EncryptedEventQuery: StoreQuery {
+/// Per waiting event of a late key and per encrypted event a write stores.
+private enum EncryptedEventQuery: StoreQuery, SyncStatement, HotStatement {
     /// By integer.
     case byNid
 
@@ -195,8 +196,4 @@ private enum EncryptedEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT room_nid, type, raw, redaction FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per waiting event of a late key and per encrypted event a write stores.
-    var heat: StatementHeat { .hot }
 }

@@ -58,7 +58,8 @@ nonisolated enum ThreadUnreadRead {
 }
 
 /// One thread's counts in `room_unread` (`thread = 3`, the thread scope).
-nonisolated enum ThreadUnreadQuery: StoreQuery {
+/// Runs per thread root of a timeline update and per thread of the thread list.
+nonisolated enum ThreadUnreadQuery: StoreQuery, SyncStatement, HotStatement {
     /// The counts of one thread.
     case ofThread
 
@@ -75,11 +76,6 @@ nonisolated enum ThreadUnreadQuery: StoreQuery {
         WHERE u.room_nid = ?1 AND u.thread = 3 AND u.root_nid = ?2
         """
     }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per thread root of a timeline update and per thread of the thread list.
-    var heat: StatementHeat { .hot }
 }
 
 /// One thread's counts.

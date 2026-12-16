@@ -28,7 +28,7 @@ enum StoragePruning {
 }
 
 /// The deletion of old negative fetch records.
-enum PruneStatement: StoreStatement {
+enum PruneStatement: SyncStatement {
     /// Negative fetch records written at or before a commit, at most a count.
     case negativeFetches
 
@@ -42,12 +42,10 @@ enum PruneStatement: StoreStatement {
           SELECT room_nid, event_id FROM event_fetch WHERE outcome IN (2, 3) AND recorded_commit <= ?1 LIMIT ?2)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The deletion of cached hierarchy pages of spaces the user no longer joins.
-enum SpacePagePrune: StoreStatement {
+enum SpacePagePrune: SyncStatement {
     /// Pages of spaces whose own membership is one of two codes (left, banned), at most a count.
     case noLongerJoined
 
@@ -64,12 +62,10 @@ enum SpacePagePrune: StoreStatement {
           WHERE m.own_membership IN (?1, ?2) LIMIT ?3)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The connection's running count of changed rows.
-enum TotalChangesQuery: StoreQuery {
+enum TotalChangesQuery: StoreQuery, SyncStatement {
     /// Now.
     case current
 
@@ -80,6 +76,4 @@ enum TotalChangesQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT total_changes()" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

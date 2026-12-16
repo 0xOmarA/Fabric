@@ -135,7 +135,7 @@ struct SeenMemberNamesTests {
 }
 
 /// Writes a member event stored for display, as a page's settlement does.
-enum SeenProfileWrite: StoreStatement {
+enum SeenProfileWrite: SyncStatement {
     /// The row.
     case insert
 
@@ -149,8 +149,6 @@ enum SeenProfileWrite: StoreStatement {
         VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The member contents and pictures of this file's tests, whose URLs hold `//`, kept outside the test bodies (lint L9).

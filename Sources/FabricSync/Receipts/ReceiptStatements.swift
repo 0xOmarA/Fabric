@@ -4,7 +4,8 @@ internal import FabricStore
 // keeps the greater of the stored and the offered key (DC 11.1), so no statement can move a position back.
 
 /// Writes a received or echoed receipt.
-enum ReceiptUpsert: StoreStatement {
+/// Per received receipt.
+enum ReceiptUpsert: SyncStatement, HotStatement {
     /// Insert, or replace the event and raise the resolved key.
     case receipt
 
@@ -25,14 +26,11 @@ enum ReceiptUpsert: StoreStatement {
           updated_commit = excluded.updated_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per received receipt.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one receipt row by key.
-enum ReceiptRowQuery: StoreQuery {
+/// Per own receipt.
+enum ReceiptRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// By primary key.
     case byKey
 
@@ -48,14 +46,11 @@ enum ReceiptRowQuery: StoreQuery {
         WHERE room_nid = ?1 AND user_nid = ?2 AND raw_type = ?3 AND thread = ?4 AND thread_root_nid = ?5
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per own receipt.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one user's receipt rows of a room with the event each names.
-enum UserReceiptsQuery: StoreQuery {
+/// Per merge.
+enum UserReceiptsQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every row of the user in the room.
     case ofRoom
 
@@ -70,14 +65,11 @@ enum UserReceiptsQuery: StoreQuery {
         SELECT raw_type, thread, thread_root_nid, event_nid, resolved_key FROM receipt WHERE room_nid = ?1 AND user_nid = ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per merge.
-    var heat: StatementHeat { .hot }
 }
 
 /// Raises the resolved key of one receipt row.
-enum ReceiptResolve: StoreStatement {
+/// Per own receipt resolved by a merge.
+enum ReceiptResolve: SyncStatement, HotStatement {
     /// By primary key.
     case byKey
 
@@ -92,14 +84,11 @@ enum ReceiptResolve: StoreStatement {
           AND (resolved_key IS NULL OR resolved_key < ?1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per own receipt resolved by a merge.
-    var heat: StatementHeat { .hot }
 }
 
 /// Raises the resolved keys of other users' receipts whose events this transaction placed in main.
-enum OthersReceiptsResolve: StoreStatement {
+/// Per merge that placed events in main.
+enum OthersReceiptsResolve: SyncStatement, HotStatement {
     /// Every user except the account's.
     case exceptUser
 
@@ -115,15 +104,12 @@ enum OthersReceiptsResolve: StoreStatement {
           AND (receipt.resolved_key IS NULL OR receipt.resolved_key < ti.order_key)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per merge that placed events in main.
-    var heat: StatementHeat { .hot }
 }
 
 /// Raises the resolved keys of every user's receipts whose events this transaction placed in main, for a
 /// store that has not interned the account's user (so no row is the user's own).
-enum AllReceiptsResolve: StoreStatement {
+/// Per merge that placed events in main.
+enum AllReceiptsResolve: SyncStatement, HotStatement {
     /// Every user.
     case everyone
 
@@ -139,14 +125,11 @@ enum AllReceiptsResolve: StoreStatement {
           AND (receipt.resolved_key IS NULL OR receipt.resolved_key < ti.order_key)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per merge that placed events in main.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes the own `m.fully_read` marker.
-enum FullyReadUpsert: StoreStatement {
+/// Per marker.
+enum FullyReadUpsert: SyncStatement, HotStatement {
     /// Insert, or replace the event and raise the resolved key.
     case marker
 
@@ -164,14 +147,11 @@ enum FullyReadUpsert: StoreStatement {
             THEN excluded.resolved_key ELSE fully_read.resolved_key END
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per marker.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the own `m.fully_read` marker of a room.
-enum FullyReadQuery: StoreQuery {
+/// Per marker and per merge.
+enum FullyReadQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -182,14 +162,11 @@ enum FullyReadQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid, resolved_key FROM fully_read WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per marker and per merge.
-    var heat: StatementHeat { .hot }
 }
 
 /// Raises the resolved key of the own `m.fully_read` marker.
-enum FullyReadResolve: StoreStatement {
+/// Per merge that placed the marker's event.
+enum FullyReadResolve: SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -200,10 +177,6 @@ enum FullyReadResolve: StoreStatement {
     var sql: StaticString {
         "UPDATE fully_read SET resolved_key = ?1 WHERE room_nid = ?2 AND (resolved_key IS NULL OR resolved_key < ?1)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per merge that placed the marker's event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The event and resolved key of a receipt or marker row.

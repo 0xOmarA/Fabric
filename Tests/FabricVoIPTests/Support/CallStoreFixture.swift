@@ -213,7 +213,7 @@ final class FixedKeys: SealingKeyProvider {
 }
 
 /// Inserts one event the way DC's writers store it.
-private enum TestEventInsert: StoreStatement {
+private enum TestEventInsert: SyncStatement {
     /// The insert.
     case ifAbsent
     /// event, room, sender, type, timestamp, bytes, size.
@@ -227,12 +227,10 @@ private enum TestEventInsert: StoreStatement {
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Records one membership.
-private enum TestMemberUpsert: StoreStatement {
+private enum TestMemberUpsert: SyncStatement {
     /// The upsert.
     case row
     /// room, user, membership code.
@@ -245,12 +243,10 @@ private enum TestMemberUpsert: StoreStatement {
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET membership = ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Stores an event's redacted form.
-private enum TestRedaction: StoreStatement {
+private enum TestRedaction: SyncStatement {
     /// The update.
     case apply
     /// event, redacted bytes, size, redaction event.
@@ -259,6 +255,4 @@ private enum TestRedaction: StoreStatement {
     var sql: StaticString {
         "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

@@ -170,7 +170,7 @@ enum PoisonBody {
 }
 
 /// A room's state keys with their validity code, `type|validity`.
-enum StateValidityProbe: StoreQuery {
+enum StateValidityProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -183,12 +183,10 @@ enum StateValidityProbe: StoreQuery {
     var sql: StaticString {
         "SELECT s.type || '|' || s.validity FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1 AND s.state_key = ''"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The event ID in effect for a room's state key `""` of one type.
-enum StateEventProbe: StoreQuery {
+enum StateEventProbe: StoreQuery, SyncStatement {
     /// By room ID and type.
     case ofKey
 
@@ -204,6 +202,4 @@ enum StateEventProbe: StoreQuery {
         WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ''
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

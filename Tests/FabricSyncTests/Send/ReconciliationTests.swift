@@ -83,7 +83,7 @@ struct ReconciliationTests {
 }
 
 /// The event an own transaction ID is linked to.
-enum LinkedEventProbe: StoreQuery {
+enum LinkedEventProbe: StoreQuery, SyncStatement {
     /// By transaction ID.
     case of
 
@@ -96,6 +96,4 @@ enum LinkedEventProbe: StoreQuery {
     var sql: StaticString {
         "SELECT er.event_id FROM event_txn AS t JOIN event_ref AS er ON er.event_nid = t.event_nid WHERE t.txn_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

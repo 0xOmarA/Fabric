@@ -270,7 +270,7 @@ enum GuestGateSteps {
 }
 
 /// A store's boot session.
-private enum GuestBootProbe: StoreQuery {
+private enum GuestBootProbe: StoreQuery, AccountStatement {
     /// `identity_binding.boot_session` in hex.
     case session
 
@@ -281,12 +281,10 @@ private enum GuestBootProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT hex(boot_session) FROM identity_binding WHERE id = 1" }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// A store's gate.
-private enum GuestGateProbe: StoreQuery {
+private enum GuestGateProbe: StoreQuery, AccountStatement {
     /// `identity_binding.gate`.
     case gate
     /// `identity_binding.gate_basis`.
@@ -304,12 +302,10 @@ private enum GuestGateProbe: StoreQuery {
         case .basis: "SELECT gate_basis FROM identity_binding WHERE id = 1"
         }
     }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// A store's outbound crypto.
-private enum GuestOutboundProbe: StoreQuery {
+private enum GuestOutboundProbe: StoreQuery, E2EEStatement {
     /// `olm_account.next_key_counter`.
     case counter
     /// `outbound_megolm.retirement`, by room.
@@ -327,6 +323,4 @@ private enum GuestOutboundProbe: StoreQuery {
         case .retirement: "SELECT retirement FROM outbound_megolm ORDER BY room_nid"
         }
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

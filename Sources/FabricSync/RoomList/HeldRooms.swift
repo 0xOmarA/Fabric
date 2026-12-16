@@ -157,7 +157,8 @@ package enum HeldRoomDrop: Sendable, Equatable {
 }
 
 /// A room's hold (hot: per listed left or banned room).
-enum HeldRoomRowQuery: StoreQuery {
+/// Per listed left or banned room.
+enum HeldRoomRowQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room.
     case ofRoom
 
@@ -170,14 +171,10 @@ enum HeldRoomRowQuery: StoreQuery {
     var sql: StaticString {
         "SELECT h.kind, u.user_id, h.reason FROM held_room AS h JOIN user_ref AS u ON u.user_nid = h.sender_nid WHERE h.room_nid = ?"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per listed left or banned room.
-    var heat: StatementHeat { .hot }
 }
 
 /// Writes or replaces a room's hold.
-enum HeldRoomUpsert: StoreStatement {
+enum HeldRoomUpsert: SyncStatement {
     /// The upsert.
     case row
 
@@ -192,12 +189,10 @@ enum HeldRoomUpsert: StoreStatement {
           held_commit = excluded.held_commit
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes a room's hold.
-enum HeldRoomDelete: StoreStatement {
+enum HeldRoomDelete: SyncStatement {
     /// The delete.
     case row
 
@@ -206,6 +201,4 @@ enum HeldRoomDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM held_room WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

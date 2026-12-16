@@ -55,7 +55,7 @@ struct BackupVersionAcquisitionTests {
 }
 
 /// The intents of one kind in the owned store.
-private enum AcquisitionIntentQuery: StoreQuery {
+private enum AcquisitionIntentQuery: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -66,7 +66,4 @@ private enum AcquisitionIntentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ?" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

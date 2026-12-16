@@ -235,7 +235,7 @@ struct EveryDeviceSharingTests {
 }
 
 /// The marks of the catch-up.
-private enum CatchUpMarkCount: StoreQuery {
+private enum CatchUpMarkCount: StoreQuery, E2EEStatement {
     /// The count.
     case count
 
@@ -246,13 +246,10 @@ private enum CatchUpMarkCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM share_catch_up" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The share completions queued.
-private enum CatchUpCompletions: StoreQuery {
+private enum CatchUpCompletions: StoreQuery, WorkStatement {
     /// The count.
     case count
 
@@ -263,7 +260,4 @@ private enum CatchUpCompletions: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = 'e2ee.completeShares'" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

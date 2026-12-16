@@ -74,7 +74,8 @@ enum OutboxProgress: Sendable, Equatable {
 }
 
 /// Moves a desired position forward.
-enum OutboxUpsert: StoreStatement {
+/// Per marker command.
+enum OutboxUpsert: SyncStatement, HotStatement {
     /// Insert, or replace when the new key is greater.
     case desire
 
@@ -91,14 +92,11 @@ enum OutboxUpsert: StoreStatement {
         WHERE excluded.desired_key > receipt_outbox.desired_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per marker command.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads one outbox row.
-enum OutboxQuery: StoreQuery {
+/// Per intent step.
+enum OutboxQuery: StoreQuery, SyncStatement, HotStatement {
     /// By key.
     case byKey
 
@@ -114,14 +112,11 @@ enum OutboxQuery: StoreQuery {
         WHERE room_nid = ?1 AND kind = ?2 AND thread = ?3 AND thread_root_nid = ?4
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per intent step.
-    var heat: StatementHeat { .hot }
 }
 
 /// Records an acknowledged position.
-enum OutboxSent: StoreStatement {
+/// Per acknowledged request.
+enum OutboxSent: SyncStatement, HotStatement {
     /// Raise `sent_key`.
     case acknowledge
 
@@ -135,8 +130,4 @@ enum OutboxSent: StoreStatement {
         WHERE room_nid = ?2 AND kind = ?3 AND thread = ?4 AND thread_root_nid = ?5 AND (sent_key IS NULL OR sent_key < ?1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per acknowledged request.
-    var heat: StatementHeat { .hot }
 }

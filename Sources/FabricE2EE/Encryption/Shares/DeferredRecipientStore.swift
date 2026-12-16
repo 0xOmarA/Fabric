@@ -89,7 +89,8 @@ package struct DeferredSession: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the room sessions that hold one user as a deferred recipient.
-private enum DeferredByUserQuery: StoreQuery {
+/// Runs once per user a device query answered, not per event.
+private enum DeferredByUserQuery: StoreQuery, E2EEStatement {
     /// By user.
     case ofUser
 
@@ -111,16 +112,11 @@ private enum DeferredByUserQuery: StoreQuery {
         ORDER BY 1
         """
     }
-
-    /// Runs once per user a device query answered, not per event.
-    var heat: StatementHeat { .ordinary }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one session's deferred recipients.
-private enum DeferredQuery: StoreQuery {
+/// Runs per encrypted send.
+private enum DeferredQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By session.
     case ofSession
 
@@ -131,16 +127,10 @@ private enum DeferredQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_nid, from_index FROM deferred_recipient WHERE session_id = ? ORDER BY user_nid" }
-
-    /// Runs per encrypted send.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Inserts a deferred recipient.
-private enum DeferredInsert: StoreStatement {
+private enum DeferredInsert: E2EEStatement {
     /// The insert.
     case insert
 
@@ -149,13 +139,10 @@ private enum DeferredInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO deferred_recipient (session_id, user_nid, from_index) VALUES (?, ?, ?)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes one deferred recipient.
-private enum DeferredDelete: StoreStatement {
+private enum DeferredDelete: E2EEStatement {
     /// One user of a session.
     case one
 
@@ -164,13 +151,10 @@ private enum DeferredDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM deferred_recipient WHERE session_id = ? AND user_nid = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes every deferred recipient of a session.
-private enum DeferredSessionDelete: StoreStatement {
+private enum DeferredSessionDelete: E2EEStatement {
     /// Every row.
     case all
 
@@ -179,7 +163,4 @@ private enum DeferredSessionDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM deferred_recipient WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

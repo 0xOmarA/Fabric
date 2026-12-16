@@ -181,10 +181,9 @@ struct ThreadStartTests {
     }
 }
 
-private enum LimitedThreadHistorySync: StoreStatement {
+private enum LimitedThreadHistorySync: SyncStatement {
     case bump
     typealias Bindings = RoomNid
-    var module: SchemaModuleID { .sync }
     var sql: StaticString { "UPDATE room_meta SET live_gap_seq = live_gap_seq + 1 WHERE room_nid = ?1" }
 }
 
@@ -365,7 +364,7 @@ private struct RelationsAsked: Sendable, Equatable {
 }
 
 /// Stores a streaming sync position with a token, as the first sync leaves it.
-private enum SyncPositionSeed: StoreStatement {
+private enum SyncPositionSeed: SyncStatement {
     /// The row.
     case streaming
 
@@ -379,12 +378,10 @@ private enum SyncPositionSeed: StoreStatement {
         VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's live-gap counter.
-private enum LiveGapSequenceProbe: StoreQuery {
+private enum LiveGapSequenceProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -397,12 +394,10 @@ private enum LiveGapSequenceProbe: StoreQuery {
     var sql: StaticString {
         "SELECT m.live_gap_seq FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A thread's items in order.
-private enum StartedThreadItems: StoreQuery {
+private enum StartedThreadItems: StoreQuery, SyncStatement {
     /// By the root's event ID.
     case ofRoot
 
@@ -420,12 +415,10 @@ private enum StartedThreadItems: StoreQuery {
         ORDER BY t.order_key
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The number of a thread's gaps.
-private enum StartedThreadGapCount: StoreQuery {
+private enum StartedThreadGapCount: StoreQuery, SyncStatement {
     /// By the root's event ID.
     case ofRoot
 
@@ -436,12 +429,10 @@ private enum StartedThreadGapCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM thread_gap WHERE root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The reaction count on an event, over its keys.
-private enum ReactionCountProbe: StoreQuery {
+private enum ReactionCountProbe: StoreQuery, SyncStatement {
     /// By the target's event ID.
     case ofTarget
 
@@ -454,12 +445,10 @@ private enum ReactionCountProbe: StoreQuery {
     var sql: StaticString {
         "SELECT COALESCE(sum(count), 0) FROM reaction_aggregate WHERE target_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// An event's thread assignment code.
-private enum ThreadAssignmentProbe: StoreQuery {
+private enum ThreadAssignmentProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -470,12 +459,10 @@ private enum ThreadAssignmentProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT thread FROM event_thread WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The edit applied to an event.
-private enum EffectiveEditProbe: StoreQuery {
+private enum EffectiveEditProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -491,6 +478,4 @@ private enum EffectiveEditProbe: StoreQuery {
         WHERE f.event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

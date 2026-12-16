@@ -503,7 +503,7 @@ struct SenderCandidate: Sendable, SQLRowDecodable {
 }
 
 /// Reads the open invite candidates of every room.
-enum OpenInviteCandidatesQuery: StoreQuery {
+enum OpenInviteCandidatesQuery: StoreQuery, NotifyStatement {
     /// All of them.
     case all
 
@@ -515,12 +515,11 @@ enum OpenInviteCandidatesQuery: StoreQuery {
     /// The SQL; walks the open candidates (`notify_candidate_open`), of which a user has at most one invite per
     /// invited room.
     var sql: StaticString { "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (1, 2, 3, 4, 5, 6) AND source = 2" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the open timeline candidates of one sender.
-enum OpenCandidatesBySenderQuery: StoreQuery {
+/// Reads DC's `event`.
+enum OpenCandidatesBySenderQuery: StoreQuery, NotifyStatement {
     /// By sender.
     case ofSender
 
@@ -536,8 +535,6 @@ enum OpenCandidatesBySenderQuery: StoreQuery {
         WHERE c.state IN (1, 2, 3, 4, 5, 6) AND c.source = 1 AND e.sender_nid = ?1
         """
     }
-    /// `notify`, reading DC's `event`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Whether a placeholder's update may wait for its sender's device list (PN 1.7.6).

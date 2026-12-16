@@ -109,3 +109,6 @@ extension SchemaModuleSet {
         }
     }
 }
+
+/// SQL owned by `AgentAccessModule`.
+package protocol AgentAccessStatement: ModuleStatement where Owner == AgentAccessModule {}

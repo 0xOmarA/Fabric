@@ -66,7 +66,8 @@ enum RingEnd: Sendable, Equatable {
 }
 
 /// Reads rings.
-enum RingQuery: StoreQuery {
+/// Runs per changed call.
+enum RingQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By room and call ID.
     case byCall
 
@@ -82,14 +83,10 @@ enum RingQuery: StoreQuery {
         WHERE room_nid = ?1 AND call_id = ?2
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per changed call.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the open rings (ringing or waiting), for the deadlines of a new owner.
-enum OpenRingsQuery: StoreQuery {
+enum OpenRingsQuery: StoreQuery, NotifyStatement {
     /// Every open ring.
     case all
 
@@ -102,12 +99,11 @@ enum OpenRingsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome FROM notify_ring WHERE state IN (1, 2)"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Writes rings.
-enum RingWrite: StoreStatement {
+/// Runs per ring decision.
+enum RingWrite: NotifyStatement, HotStatement {
     /// Inserts or replaces a ring.
     case upsert
 
@@ -123,10 +119,6 @@ enum RingWrite: StoreStatement {
           end_basis = excluded.end_basis, ends_at = excluded.ends_at, state = excluded.state, outcome = excluded.outcome
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per ring decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// One `notify_alert` row (PN 1.7.3).
@@ -184,7 +176,8 @@ struct AlertRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads alerts.
-enum AlertQuery: StoreQuery {
+/// Runs per alert decision.
+enum AlertQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By key.
     case byKey
 
@@ -197,14 +190,10 @@ enum AlertQuery: StoreQuery {
     var sql: StaticString {
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE alert_key = ?1"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per alert decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// Reads the shown verification alerts, for the deadlines of a new owner.
-enum ShownExpiringAlertsQuery: StoreQuery {
+enum ShownExpiringAlertsQuery: StoreQuery, NotifyStatement {
     /// Shown alerts with an expiry.
     case all
 
@@ -217,12 +206,11 @@ enum ShownExpiringAlertsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE state = 1 AND expires_at IS NOT NULL"
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Writes alerts.
-enum AlertWrite: StoreStatement {
+/// Runs per alert decision.
+enum AlertWrite: NotifyStatement, HotStatement {
     /// Inserts or replaces an alert.
     case upsert
 
@@ -237,10 +225,6 @@ enum AlertWrite: StoreStatement {
           state = excluded.state, shown_at = excluded.shown_at, expires_at = excluded.expires_at
         """
     }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per alert decision.
-    var heat: StatementHeat { .hot }
 }
 
 /// Stores rings and alerts with the ledger's effect.

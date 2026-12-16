@@ -251,7 +251,7 @@ struct HiddenRooms: GrantRoomVisibility {
 }
 
 /// File-level edits of `access_grant`, as a process that edits `registry.sqlite` makes them.
-enum GrantRowEdit: StoreStatement {
+enum GrantRowEdit: AgentAccessStatement {
     /// Sets one row's body.
     case body
     /// Sets one row's generation.
@@ -267,8 +267,6 @@ enum GrantRowEdit: StoreStatement {
         case .generation: "UPDATE access_grant SET generation = ? WHERE client_key = ? AND account_key = ?"
         }
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// The parameters of `GrantRowEdit`.
@@ -288,7 +286,7 @@ enum GrantEditBindings: SQLBindable {
 }
 
 /// Whole-table copies of `access_grant` and `access_module`, for the restored-registry case.
-enum GrantTableSave: StoreQuery {
+enum GrantTableSave: StoreQuery, AgentAccessStatement {
     /// Every grant row's columns.
     case rows
 
@@ -299,8 +297,6 @@ enum GrantTableSave: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT client_key, account_key, generation, body FROM access_grant" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// One saved grant row.
@@ -324,7 +320,7 @@ struct SavedGrantRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes saved grant rows back.
-enum GrantTableRestore: StoreStatement {
+enum GrantTableRestore: AgentAccessStatement {
     /// Deletes every row.
     case clear
     /// Inserts one saved row.
@@ -340,8 +336,6 @@ enum GrantTableRestore: StoreStatement {
         case .insert: "INSERT INTO access_grant (client_key, account_key, generation, body) VALUES (?, ?, ?, ?)"
         }
     }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
 }
 
 /// The parameters of `GrantTableRestore`.

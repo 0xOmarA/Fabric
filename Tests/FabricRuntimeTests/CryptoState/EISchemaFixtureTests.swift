@@ -345,7 +345,7 @@ struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the credentials row.
-enum CredentialsQuery: StoreQuery {
+enum CredentialsQuery: StoreQuery, AccountStatement {
     /// The read.
     case read
 
@@ -358,9 +358,6 @@ enum CredentialsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT generation, auth_api, access_token, refresh_token, refresh_state FROM credentials WHERE id = 1"
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// One checklist row.
@@ -378,7 +375,7 @@ struct BootstrapRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the checklist.
-enum BootstrapQuery: StoreQuery {
+enum BootstrapQuery: StoreQuery, AccountStatement {
     /// The read.
     case read
 
@@ -389,9 +386,6 @@ enum BootstrapQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT item, state FROM device_bootstrap ORDER BY item" }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// A fixture copy whose module claims the version after this build's, offered to the owner and the readers.

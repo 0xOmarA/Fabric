@@ -118,7 +118,7 @@ struct GuestSessionRequestsTests {
 }
 
 /// A room's own membership in the guest's store.
-private enum SessionMembershipQuery: StoreQuery {
+private enum SessionMembershipQuery: StoreQuery, SyncStatement {
     /// `room_meta.own_membership`, by room ID.
     case own
 
@@ -129,8 +129,6 @@ private enum SessionMembershipQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A guest owned by a runtime and Bob, with rooms Bob made and the guest joined.

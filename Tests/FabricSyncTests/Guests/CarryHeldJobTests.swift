@@ -205,7 +205,7 @@ final class ScriptedHeldSources: HeldValueSources {
 }
 
 /// Writes a held direct chat as a guest's accepted invite does.
-private enum TestHeldDirect: StoreStatement {
+private enum TestHeldDirect: SyncStatement {
     /// One row.
     case hold
 
@@ -214,12 +214,10 @@ private enum TestHeldDirect: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO direct_held (room_nid, inviter_nid, held_commit) VALUES (?1, ?2, 1)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Marks the store's first sync committed.
-private enum TestLifecycle: StoreStatement {
+private enum TestLifecycle: CoreStatement {
     /// `initialized`.
     case initialized
 
@@ -228,8 +226,6 @@ private enum TestLifecycle: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE store_meta SET lifecycle = 3 WHERE id = 1" }
-    /// `core`.
-    var module: SchemaModuleID { .core }
 }
 
 /// Reads of the carry's results.

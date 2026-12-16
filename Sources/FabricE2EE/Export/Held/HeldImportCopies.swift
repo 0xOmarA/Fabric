@@ -102,7 +102,7 @@ private struct HeldImportRow: SQLRowDecodable {
 }
 
 /// Holds one copy.
-private enum HeldImportWrite: StoreStatement {
+private enum HeldImportWrite: E2EEStatement {
     /// Insert or replace.
     case upsert
 
@@ -113,13 +113,11 @@ private enum HeldImportWrite: StoreStatement {
     var sql: StaticString {
         "INSERT INTO import_held_copy (session_id, room_nid, sender_curve, claimed_ed25519, first_index, shared_history, ratchet) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET room_nid = excluded.room_nid, sender_curve = excluded.sender_curve, claimed_ed25519 = excluded.claimed_ed25519, first_index = excluded.first_index, shared_history = excluded.shared_history, ratchet = excluded.ratchet"
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one session's held copy.
-private enum HeldImportQuery: StoreQuery {
+/// Runs for every message whose session this Mac does not hold.
+private enum HeldImportQuery: StoreQuery, E2EEStatement, HotStatement {
     /// By session.
     case bySession
 
@@ -132,16 +130,10 @@ private enum HeldImportQuery: StoreQuery {
     var sql: StaticString {
         "SELECT room_nid, sender_curve, claimed_ed25519, shared_history, ratchet FROM import_held_copy WHERE session_id = ?"
     }
-
-    /// Runs for every message whose session this Mac does not hold.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads the first index of one session's held copy.
-private enum HeldImportFirstIndex: StoreQuery {
+private enum HeldImportFirstIndex: StoreQuery, E2EEStatement {
     /// By session.
     case bySession
 
@@ -152,13 +144,10 @@ private enum HeldImportFirstIndex: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT first_index FROM import_held_copy WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Drops one session's held copy.
-private enum HeldImportDelete: StoreStatement {
+private enum HeldImportDelete: E2EEStatement {
     /// By session.
     case bySession
 
@@ -167,7 +156,4 @@ private enum HeldImportDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM import_held_copy WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

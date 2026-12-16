@@ -9,7 +9,8 @@ internal import FabricStore
 
 /// The members whose member event the running transaction wrote (`room_state.written_commit`), with their
 /// index row (absent once the event reads as absent) and their stored name.
-enum ChangedMemberQuery: StoreQuery {
+/// Per commit that changes a room's state.
+enum ChangedMemberQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and pending commit.
     case inCommit
 
@@ -28,14 +29,10 @@ enum ChangedMemberQuery: StoreQuery {
         WHERE s.room_nid = ?1 AND s.written_commit = ?2 AND s.type = 'm.room.member'
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per commit that changes a room's state.
-    var heat: StatementHeat { .hot }
 }
 
 /// Every member of one room as name disambiguation reads it (whole-room rebuild and audit only).
-enum RoomMemberNamesQuery: StoreQuery {
+enum RoomMemberNamesQuery: StoreQuery, SyncStatement {
     /// Every member of the room.
     case ofRoom
 
@@ -51,14 +48,13 @@ enum RoomMemberNamesQuery: StoreQuery {
         JOIN user_ref AS u ON u.user_nid = m.user_nid WHERE m.room_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The members of one room whose look-alike key (`name_fold`) is one of a set of keys, with their stored names:
 /// complete for each key, so a key's count is exact. `CROSS JOIN` keeps the keys as the outer loop: without it
 /// SQLite walks every member of the room and probes the keys for each.
-enum MemberNameInputQuery: StoreQuery {
+/// Per commit that changes a room's state.
+enum MemberNameInputQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and a JSON array of names.
     case named
 
@@ -76,15 +72,12 @@ enum MemberNameInputQuery: StoreQuery {
         LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per commit that changes a room's state.
-    var heat: StatementHeat { .hot }
 }
 
 /// One batch of a room's members in user order for a chunked rebuild, each with its stored name and the number
 /// of present (joined or invited) members whose display name has its look-alike key.
-enum MemberNameBatchQuery: StoreQuery {
+/// Per rebuild chunk.
+enum MemberNameBatchQuery: StoreQuery, SyncStatement, HotStatement {
     /// The room's first members.
     case first
     /// The members after a user.
@@ -118,10 +111,6 @@ enum MemberNameBatchQuery: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per rebuild chunk.
-    var heat: StatementHeat { .hot }
 }
 
 /// The bindings of `MemberNameBatchQuery`: the room, the user to start after (none for `first`), the batch size.
@@ -166,7 +155,8 @@ struct DisplayNameSet: SQLBindable {
 }
 
 /// The stored name of one member (hot: per hero of a room without a name).
-enum MemberDisplayQuery: StoreQuery {
+/// Per hero.
+enum MemberDisplayQuery: StoreQuery, SyncStatement, HotStatement {
     /// By room and user.
     case name
 
@@ -177,14 +167,10 @@ enum MemberDisplayQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT name FROM member_display WHERE room_nid = ? AND user_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per hero.
-    var heat: StatementHeat { .hot }
 }
 
 /// Stored names of one room.
-enum MemberDisplayRowQuery: StoreQuery {
+enum MemberDisplayRowQuery: StoreQuery, SyncStatement {
     /// Every row of the room.
     case ofRoom
 
@@ -200,12 +186,10 @@ enum MemberDisplayRowQuery: StoreQuery {
         WHERE d.room_nid = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes the stored names of a span of one room's users whose member row is gone, for a chunked rebuild.
-enum MemberDisplayOrphanDelete: StoreStatement {
+enum MemberDisplayOrphanDelete: SyncStatement {
     /// Every user of the room.
     case all
     /// Users up to and including a bound.
@@ -243,8 +227,6 @@ enum MemberDisplayOrphanDelete: StoreStatement {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The users one chunk of a member-name rebuild covers, by `user_nid`.
@@ -294,7 +276,8 @@ enum UserSpan: SQLBindable {
 }
 
 /// Writes or replaces one name (hot).
-enum MemberDisplayWrite: StoreStatement {
+/// Per changed name.
+enum MemberDisplayWrite: SyncStatement, HotStatement {
     /// The upsert.
     case upsert
 
@@ -308,14 +291,11 @@ enum MemberDisplayWrite: StoreStatement {
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET name = excluded.name
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per changed name.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes one name (hot).
-enum MemberDisplayDelete: StoreStatement {
+/// Per removed member.
+enum MemberDisplayDelete: SyncStatement, HotStatement {
     /// The delete.
     case one
 
@@ -324,14 +304,10 @@ enum MemberDisplayDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM member_display WHERE room_nid = ? AND user_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per removed member.
-    var heat: StatementHeat { .hot }
 }
 
 /// Deletes every name of a room before a rebuild writes them again.
-enum MemberDisplayClear: StoreStatement {
+enum MemberDisplayClear: SyncStatement {
     /// The delete.
     case room
 
@@ -340,8 +316,6 @@ enum MemberDisplayClear: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM member_display WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 extension MemberNameInput: SQLRowDecodable {

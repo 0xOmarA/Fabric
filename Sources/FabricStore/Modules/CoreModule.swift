@@ -55,3 +55,6 @@ package enum CoreModule: SchemaModule {
     /// No steps yet.
     package static let steps: [MigrationStep] = []
 }
+
+/// SQL owned by `CoreModule`.
+package protocol CoreStatement: ModuleStatement where Owner == CoreModule {}

@@ -307,7 +307,7 @@ struct AdminSyncRun: Sendable {
 }
 
 /// Whether the identity binding exists.
-private enum AdminBindingProbe: StoreQuery {
+private enum AdminBindingProbe: StoreQuery, AccountStatement {
     /// Any row.
     case any
 
@@ -318,8 +318,6 @@ private enum AdminBindingProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT id FROM identity_binding" }
-    /// `account`.
-    var module: SchemaModuleID { .account }
 }
 
 /// Reads and waits of the room-administration tests.

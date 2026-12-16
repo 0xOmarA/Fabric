@@ -208,7 +208,8 @@ package struct BackupFetches: Sendable {
 }
 
 /// Whether a fetch of one session was started against one version.
-private enum AskedProbe: StoreQuery {
+/// Runs per undecryptable message.
+private enum AskedProbe: StoreQuery, E2EEStatement, HotStatement {
     /// The probe.
     case probe
 
@@ -219,16 +220,10 @@ private enum AskedProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT 1 FROM backup_fetch_asked WHERE session_id = ? AND version = ?" }
-
-    /// Runs per undecryptable message.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Records that a fetch of one session was started against one version.
-private enum AskedInsert: StoreStatement {
+private enum AskedInsert: E2EEStatement {
     /// Insert.
     case insert
 
@@ -237,7 +232,4 @@ private enum AskedInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR IGNORE INTO backup_fetch_asked (session_id, version) VALUES (?, ?)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

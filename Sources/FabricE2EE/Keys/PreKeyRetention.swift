@@ -44,7 +44,7 @@ package enum PreKeyRetention {
 }
 
 /// Removes one-time keys beyond the newest `limit` published ones.
-private enum OneTimeKeyPrune: StoreStatement {
+private enum OneTimeKeyPrune: E2EEStatement {
     /// The prune.
     case prune
 
@@ -58,13 +58,10 @@ private enum OneTimeKeyPrune: StoreStatement {
           SELECT key_id FROM prekey WHERE kind = 1 AND state = 3 ORDER BY created_seq DESC, key_id DESC LIMIT -1 OFFSET ?)
         """
     }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes superseded fallback keys.
-private enum FallbackRemoval: StoreStatement {
+private enum FallbackRemoval: E2EEStatement {
     /// Every superseded fallback key.
     case allSuperseded
 
@@ -73,13 +70,10 @@ private enum FallbackRemoval: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM prekey WHERE kind = 2 AND state = 4" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Removes superseded fallback keys superseded at or before an instant.
-private enum FallbackExpiry: StoreStatement {
+private enum FallbackExpiry: E2EEStatement {
     /// The expiry.
     case expire
 
@@ -88,13 +82,10 @@ private enum FallbackExpiry: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM prekey WHERE kind = 2 AND state = 4 AND superseded_at <= ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Publishes one batch without touching other keys.
-private enum BatchPublication: StoreStatement {
+private enum BatchPublication: E2EEStatement {
     /// The publication.
     case publish
 
@@ -103,7 +94,4 @@ private enum BatchPublication: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE prekey SET state = 3, batch_id = NULL WHERE batch_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

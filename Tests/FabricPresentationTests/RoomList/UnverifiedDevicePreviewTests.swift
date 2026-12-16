@@ -188,7 +188,7 @@ struct UnverifiedDevicePreviewTests {
 }
 
 /// Simulates an older build's still-cached preview of a decryption with a different session owner.
-private enum LegacyPreviewOwner: StoreStatement {
+private enum LegacyPreviewOwner: E2EEStatement {
     case assign
 
     typealias Bindings = Parameters<String, EventNid>
@@ -199,8 +199,6 @@ private enum LegacyPreviewOwner: StoreStatement {
         WHERE event_nid = ?2
         """
     }
-
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// Encrypted messages decrypted by EI's own service in the commit that places them.

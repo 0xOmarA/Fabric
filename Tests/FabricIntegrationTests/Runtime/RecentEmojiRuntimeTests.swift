@@ -147,7 +147,7 @@ extension RuntimeScenario {
 }
 
 /// Whether the store knows a room.
-private enum EmojiRoomProbe: StoreQuery {
+private enum EmojiRoomProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -158,8 +158,6 @@ private enum EmojiRoomProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 
     /// Whether `room` has its `room_meta` row in `snapshot`.
     static func isStored(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
@@ -168,7 +166,7 @@ private enum EmojiRoomProbe: StoreQuery {
 }
 
 /// Where a send of the test stands in the store.
-private enum RecentEmojiSendProbe: StoreQuery {
+private enum RecentEmojiSendProbe: StoreQuery, SyncStatement {
     /// The transaction's outgoing row once `sent` (it holds the event), plus its `event_txn` link once reconciled.
     case sent
     /// The live (pending, awaiting observation or parked) send intents of the transaction, plus every live
@@ -197,8 +195,6 @@ private enum RecentEmojiSendProbe: StoreQuery {
             """
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 
     /// Whether the event of `transaction` was sent, in `snapshot`.
     static func wasSent(_ transaction: TransactionId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {

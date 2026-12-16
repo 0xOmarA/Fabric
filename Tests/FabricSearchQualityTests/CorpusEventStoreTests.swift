@@ -64,7 +64,7 @@ struct YardstickReportFileTests {
 }
 
 /// Counts of the store's events.
-enum CorpusEventCount: StoreQuery {
+enum CorpusEventCount: StoreQuery, SyncStatement {
     /// Events of one type.
     case ofType
     /// Redacted events.
@@ -85,6 +85,4 @@ enum CorpusEventCount: StoreQuery {
         case .edited: "SELECT count(*) FROM event_effective WHERE edit_nid IS NOT NULL AND ?1 IS NOT NULL"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

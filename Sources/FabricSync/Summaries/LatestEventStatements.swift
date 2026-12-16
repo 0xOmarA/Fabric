@@ -4,7 +4,8 @@ internal import FabricStore
 // `timeline_item_event`, and items before a key through the primary key, newest first and bounded.
 
 /// Where an event is placed, with the commit that placed it (hot).
-enum EventSlotQuery: StoreQuery {
+/// Per changed event.
+enum EventSlotQuery: StoreQuery, SyncStatement, HotStatement {
     /// By event.
     case ofEvent
 
@@ -17,14 +18,11 @@ enum EventSlotQuery: StoreQuery {
     var sql: StaticString {
         "SELECT sequence_id, order_key, inserted_commit FROM timeline_item WHERE event_nid = ?"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per changed event.
-    var heat: StatementHeat { .hot }
 }
 
 /// The items of a sequence before a key, newest first, at most a bound (hot: the pointer's bounded scan).
-enum ItemsBelowQuery: StoreQuery {
+/// Bounded by the scan limit.
+enum ItemsBelowQuery: StoreQuery, SyncStatement, HotStatement {
     /// Items before the key.
     case newestFirst
 
@@ -40,14 +38,11 @@ enum ItemsBelowQuery: StoreQuery {
         ORDER BY order_key DESC LIMIT ?3
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Bounded by the scan limit.
-    var heat: StatementHeat { .hot }
 }
 
 /// The newest items of a sequence, at most a bound (hot: the start of a scan without a pointer).
-enum NewestItemsQuery: StoreQuery {
+/// Bounded by the scan limit.
+enum NewestItemsQuery: StoreQuery, SyncStatement, HotStatement {
     /// The newest items.
     case newestFirst
 
@@ -60,10 +55,6 @@ enum NewestItemsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT order_key, event_nid FROM timeline_item WHERE sequence_id = ?1 ORDER BY order_key DESC LIMIT ?2"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Bounded by the scan limit.
-    var heat: StatementHeat { .hot }
 }
 
 /// An event's slot.

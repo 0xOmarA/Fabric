@@ -351,7 +351,7 @@ struct DecryptionServiceTests {
 }
 
 /// Counts the replay guard's rows.
-private enum IndexUseCount: StoreQuery {
+private enum IndexUseCount: StoreQuery, E2EEStatement {
     /// Every row.
     case all
 
@@ -362,7 +362,4 @@ private enum IndexUseCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM megolm_index_use" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

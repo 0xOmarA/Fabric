@@ -255,7 +255,8 @@ struct RoomNidSet: SQLBindable {
 
 /// Reads highlight records of every room newest first, after a cursor, leaving out records whose event was redacted
 /// and records of a forgotten room waiting for deletion.
-enum HistoryHighlightsQuery: StoreQuery {
+/// Reads DC's `event_ref` and `event`.
+enum HistoryHighlightsQuery: StoreQuery, NotifyStatement {
     /// In every room.
     case every
 
@@ -276,13 +277,12 @@ enum HistoryHighlightsQuery: StoreQuery {
         ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
         """
     }
-    /// `notify`, reading DC's `event_ref` and `event`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads highlight records of chosen rooms newest first, after a cursor, leaving out records whose event was redacted
 /// and records of a forgotten room waiting for deletion.
-enum HistoryRoomHighlightsQuery: StoreQuery {
+/// Reads DC's `event_ref` and `event`.
+enum HistoryRoomHighlightsQuery: StoreQuery, NotifyStatement {
     /// In the rooms of a JSON array.
     case rooms
 
@@ -304,12 +304,11 @@ enum HistoryRoomHighlightsQuery: StoreQuery {
         ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
         """
     }
-    /// `notify`, reading DC's `event_ref` and `event`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the conversations with highlight records by their newest highlight.
-enum HistoryConversationsQuery: StoreQuery {
+/// Reads DC's `event_ref` and `event`.
+enum HistoryConversationsQuery: StoreQuery, NotifyStatement {
     /// The newest first, at most a count.
     case newest
 
@@ -331,12 +330,11 @@ enum HistoryConversationsQuery: StoreQuery {
         ORDER BY latest DESC, max(h.record_id) DESC LIMIT ?1
         """
     }
-    /// `notify`, reading DC's `event_ref` and `event`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads whether a joined, listed, encrypted conversation has a gap in its main timeline or an undecryptable message.
-enum UnreadEncryptedHistoryQuery: StoreQuery {
+/// Reads DC's room, list and timeline tables and EI's `undecryptable`.
+enum UnreadEncryptedHistoryQuery: StoreQuery, NotifyStatement {
     /// Over every conversation.
     case every
 
@@ -362,13 +360,12 @@ enum UnreadEncryptedHistoryQuery: StoreQuery {
         LIMIT 1
         """
     }
-    /// `notify`, reading DC's room, list and timeline tables and EI's `undecryptable`.
-    var module: SchemaModuleID { .notify }
 }
 
 /// Reads whether one of a set of joined, listed, encrypted conversations has a gap in its main timeline or an
 /// undecryptable message.
-enum UnreadEncryptedHistoryOfRoomsQuery: StoreQuery {
+/// Reads DC's room, list and timeline tables and EI's `undecryptable`.
+enum UnreadEncryptedHistoryOfRoomsQuery: StoreQuery, NotifyStatement {
     /// Over the set.
     case rooms
 
@@ -395,8 +392,6 @@ enum UnreadEncryptedHistoryOfRoomsQuery: StoreQuery {
         LIMIT 1
         """
     }
-    /// `notify`, reading DC's room, list and timeline tables and EI's `undecryptable`.
-    var module: SchemaModuleID { .notify }
 }
 
 
@@ -411,7 +406,7 @@ package struct MentionHistoryWindow: Sendable {
 }
 
 /// The time range of the ledger itself, including redacted entries that still take up retention space.
-private enum HistoryMentionFloorQuery: StoreQuery {
+private enum HistoryMentionFloorQuery: StoreQuery, NotifyStatement {
     /// The newest retained highlights.
     case every
 
@@ -429,9 +424,6 @@ private enum HistoryMentionFloorQuery: StoreQuery {
         )
         """
     }
-
-    /// The notification ledger's tables.
-    var module: SchemaModuleID { .notify }
 }
 
 /// The range of the retained ledger before hiding records that cannot be opened.

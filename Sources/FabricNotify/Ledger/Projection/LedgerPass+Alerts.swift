@@ -78,7 +78,9 @@ enum AlertRule: Sendable, Equatable {
 }
 
 /// Reads a scope's quarantine record.
-enum QuarantineCommitQuery: StoreQuery {
+/// Reads FabricStore's table.
+/// Runs per room whose health changed.
+enum QuarantineCommitQuery: StoreQuery, NotifyStatement, HotStatement {
     /// By scope.
     case ofScope
 
@@ -89,8 +91,4 @@ enum QuarantineCommitQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT last_commit FROM quarantine WHERE scope = ?1" }
-    /// `notify`, reading FabricStore's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per room whose health changed.
-    var heat: StatementHeat { .hot }
 }

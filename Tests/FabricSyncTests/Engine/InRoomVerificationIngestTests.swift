@@ -248,7 +248,7 @@ struct InRoomVerificationIngestTests {
 
 /// Whether an event is placed in its room's main sequence: a bootstrap chunk's request must be in main for the test
 /// to show that the delivery, not the merge, keeps it from EI.
-private enum MainPlacement: StoreQuery {
+private enum MainPlacement: StoreQuery, SyncStatement {
     /// One event by its ID.
     case ofEvent
 
@@ -265,8 +265,6 @@ private enum MainPlacement: StoreQuery {
         WHERE er.event_id = ?1 AND ts.role = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// An in-room transport whose every request of this device is still on its way, so an in-room event for an unknown

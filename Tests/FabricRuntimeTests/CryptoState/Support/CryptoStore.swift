@@ -182,7 +182,7 @@ final class FixtureSealingKey: SealingKeyProvider {
 
 /// The identity binding row login writes, inserted directly because its writer (FabricAccount's login flow)
 /// comes in a later package.
-enum RawBinding: StoreStatement {
+enum RawBinding: AccountStatement {
     /// Inserts the row at watermark 0 with a confirmed gate.
     case insert
 
@@ -198,9 +198,6 @@ enum RawBinding: StoreStatement {
         VALUES (1, zeroblob(16), 1, 'FIXTUREDEV', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
         """
     }
-
-    /// `account`.
-    var module: SchemaModuleID { .account }
 
     /// Inserts the row.
     static func insert(in txn: inout WriteTransaction) throws(StoreFailure) {

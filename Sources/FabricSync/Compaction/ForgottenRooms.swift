@@ -237,7 +237,7 @@ struct ForgottenItem: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's own membership.
-enum ForgottenMembershipQuery: StoreQuery {
+enum ForgottenMembershipQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -248,12 +248,11 @@ enum ForgottenMembershipQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT own_membership FROM room_meta WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads whether one room's forget mark is stored.
-enum ForgottenMarkQuery: StoreQuery {
+/// Reads FabricWork's table.
+enum ForgottenMarkQuery: StoreQuery, SyncStatement {
     /// One room.
     case ofRoom
 
@@ -264,8 +263,6 @@ enum ForgottenMarkQuery: StoreQuery {
 
     /// The SQL; a seek on `job_mark`'s primary key.
     var sql: StaticString { "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2" }
-    /// `sync`, reading FabricWork's table.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One row of a pass over a forgotten room's events.
@@ -287,7 +284,7 @@ struct ForgottenScanRow: Sendable, SQLRowDecodable {
 
 /// Reads a forgotten room's first events in `event_room_type` order, state rows included, so a chunk reads a bounded
 /// number of rows however much state the room keeps.
-enum ForgottenEventsQuery: StoreQuery {
+enum ForgottenEventsQuery: StoreQuery, SyncStatement {
     /// At most a count.
     case fromStart
 
@@ -300,13 +297,11 @@ enum ForgottenEventsQuery: StoreQuery {
     var sql: StaticString {
         "SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 ORDER BY type, event_nid LIMIT ?2"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a forgotten room's next events after a place in `event_room_type` order (a seek, then at most a count of
 /// rows).
-enum ForgottenEventsAfterQuery: StoreQuery {
+enum ForgottenEventsAfterQuery: StoreQuery, SyncStatement {
     /// After a type and integer.
     case after
 
@@ -322,12 +317,10 @@ enum ForgottenEventsAfterQuery: StoreQuery {
         ORDER BY type, event_nid LIMIT ?4
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a forgotten room's next timeline items.
-enum ForgottenItemsQuery: StoreQuery {
+enum ForgottenItemsQuery: StoreQuery, SyncStatement {
     /// At most a count.
     case next
 
@@ -343,12 +336,10 @@ enum ForgottenItemsQuery: StoreQuery {
         WHERE s.room_nid = ?1 LIMIT ?2
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Deletes one timeline item of a forgotten room.
-enum ForgottenItemDelete: StoreStatement {
+enum ForgottenItemDelete: SyncStatement {
     /// By sequence and key.
     case item
 
@@ -357,12 +348,10 @@ enum ForgottenItemDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM timeline_item WHERE sequence_id = ?1 AND order_key = ?2" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The deletions of a forgotten room's timeline structure once its items are gone, in order.
-enum ForgottenStructureDelete: StoreStatement, CaseIterable {
+enum ForgottenStructureDelete: SyncStatement, CaseIterable {
     /// The room's gap rows.
     case gaps
     /// The room's page boundaries.
@@ -382,13 +371,11 @@ enum ForgottenStructureDelete: StoreStatement, CaseIterable {
         case .sequences: "DELETE FROM timeline_sequence WHERE room_nid = ?1"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Drops a forgotten room's accepted third-party invitation tokens with the rest of its history (DC 9.9): the only
 /// statement that removes a token.
-enum ForgottenTokensDelete: StoreStatement {
+enum ForgottenTokensDelete: SyncStatement {
     /// Every token of the room.
     case room
 
@@ -397,6 +384,4 @@ enum ForgottenTokensDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM accepted_invite_token WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

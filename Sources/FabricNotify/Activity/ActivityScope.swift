@@ -105,13 +105,12 @@ package struct ActivityScopeChoice: Sendable {
 }
 
 /// Membership of Home sidebar sections and user tags, without reading timeline or preview text.
-private enum ActivityScopedRoomsQuery: StoreQuery {
+private enum ActivityScopedRoomsQuery: StoreQuery, NotifyStatement {
     case section
     case tag
 
     typealias Bindings = String
     typealias Row = RoomNid
-    var module: SchemaModuleID { .notify }
 
     var sql: StaticString {
         switch self {
@@ -122,11 +121,10 @@ private enum ActivityScopedRoomsQuery: StoreQuery {
 }
 
 /// Reads available room identities before resolving their labels.
-private enum ActivityScopeCatalogQuery: StoreQuery {
+private enum ActivityScopeCatalogQuery: StoreQuery, NotifyStatement {
     case available
     typealias Bindings = NoBindings
     typealias Row = ActivityScopeCatalogRow
-    var module: SchemaModuleID { .notify }
 
     var sql: StaticString {
         """

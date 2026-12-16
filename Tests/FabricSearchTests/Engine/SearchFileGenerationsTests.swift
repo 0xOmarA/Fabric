@@ -128,7 +128,7 @@ struct SearchFileGenerationsTests {
 }
 
 /// One blob value of `search_state`.
-private enum GenerationsBlobWrite: StoreStatement {
+private enum GenerationsBlobWrite: SearchStatement {
     /// By key.
     case value
 
@@ -137,12 +137,10 @@ private enum GenerationsBlobWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One integer value of `search_state`.
-private enum GenerationsIntegerWrite: StoreStatement {
+private enum GenerationsIntegerWrite: SearchStatement {
     /// By key.
     case value
 
@@ -151,8 +149,6 @@ private enum GenerationsIntegerWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }
 
 /// One `search_state` row, its value as text.
@@ -170,7 +166,7 @@ private struct GenerationsStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `search_state` row.
-private enum GenerationsStateDump: StoreQuery {
+private enum GenerationsStateDump: StoreQuery, SearchStatement {
     /// All rows.
     case all
 
@@ -183,6 +179,4 @@ private enum GenerationsStateDump: StoreQuery {
     var sql: StaticString {
         "SELECT key, CASE typeof(value) WHEN 'blob' THEN hex(value) ELSE CAST(value AS TEXT) END FROM search_state ORDER BY key"
     }
-    /// `search`.
-    var module: SchemaModuleID { .search }
 }

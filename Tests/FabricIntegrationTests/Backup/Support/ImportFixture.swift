@@ -316,7 +316,7 @@ private struct MergeAdditions: Sendable {
 }
 
 /// Counts every inbound session.
-enum InboundSessionCount: StoreQuery {
+enum InboundSessionCount: StoreQuery, E2EEStatement {
     /// The count.
     case all
 
@@ -327,13 +327,10 @@ enum InboundSessionCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM inbound_megolm" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The session IDs of every inbound Megolm session, for the provenance count of a test export.
-enum InboundSessionIds: StoreQuery {
+enum InboundSessionIds: StoreQuery, E2EEStatement {
     /// Every ID.
     case all
 
@@ -344,7 +341,4 @@ enum InboundSessionIds: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT session_id FROM inbound_megolm" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

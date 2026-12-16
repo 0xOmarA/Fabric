@@ -191,7 +191,7 @@ struct ServerRead: Sendable, Equatable {
 }
 
 /// The newest stored event of one type and state key in a room.
-private enum NewestEventProbe: StoreQuery {
+private enum NewestEventProbe: StoreQuery, SyncStatement {
     /// By room, type and state key.
     case byKey
 
@@ -202,8 +202,6 @@ private enum NewestEventProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND state_key = ? ORDER BY event_nid DESC LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Why a room administration step could not be taken.

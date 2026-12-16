@@ -347,7 +347,7 @@ enum UpgradeSteps {
 }
 
 /// A room's account-data document of one type.
-private enum RoomTagsProbe: StoreQuery {
+private enum RoomTagsProbe: StoreQuery, SyncStatement {
     /// By room and type.
     case content
 
@@ -358,12 +358,10 @@ private enum RoomTagsProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// A room's state key `""` of one type.
-private enum RoomStateTypeProbe: StoreQuery {
+private enum RoomStateTypeProbe: StoreQuery, SyncStatement {
     /// By room and type.
     case byKey
 
@@ -374,8 +372,6 @@ private enum RoomStateTypeProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT type FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ''" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// What the store holds of a settings migration: whether its intent is still there, and how many shared-document
@@ -404,7 +400,7 @@ private enum IntentLanesOfKindProbe: StoreQuery {
 }
 
 /// Whether the store recorded an opening of a room (`room_opened`, DC 16).
-private enum RoomOpenedProbe: StoreQuery {
+private enum RoomOpenedProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -415,8 +411,6 @@ private enum RoomOpenedProbe: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The kinds of the store's intents.

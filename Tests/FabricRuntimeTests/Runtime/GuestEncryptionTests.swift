@@ -157,7 +157,7 @@ enum GuestEncryptionSteps {
 }
 
 /// What a store holds of key requests and undecryptable events.
-private enum GuestCryptoCount: StoreQuery {
+private enum GuestCryptoCount: StoreQuery, E2EEStatement {
     /// The number of `key_request` rows.
     case keyRequests
     /// The reason code of each undecryptable event.
@@ -175,12 +175,10 @@ private enum GuestCryptoCount: StoreQuery {
         case .undecryptableReasons: "SELECT reason FROM undecryptable ORDER BY event_nid"
         }
     }
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }
 
 /// The intents of one kind in a store, in any state.
-private enum GuestIntentCount: StoreQuery {
+private enum GuestIntentCount: StoreQuery, WorkStatement {
     /// By kind.
     case ofKind
 
@@ -191,7 +189,5 @@ private enum GuestIntentCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ?1" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
 

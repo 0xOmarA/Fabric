@@ -132,7 +132,7 @@ nonisolated struct OrphanCall: Sendable, Equatable {
 }
 
 /// The calls nothing settled: invited or answered.
-nonisolated private enum UnsettledCallQuery: StoreQuery {
+nonisolated private enum UnsettledCallQuery: StoreQuery, VoIPStatement {
     /// Every one.
     case all
 
@@ -148,8 +148,6 @@ nonisolated private enum UnsettledCallQuery: StoreQuery {
         FROM call WHERE phase IN (1, 2)
         """
     }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
 }
 
 /// One unsettled call.
@@ -194,7 +192,7 @@ nonisolated private struct UnsettledCallRow: SQLRowDecodable, Sendable {
 }
 
 /// Whether an event was sent from this device (the server echoed its transaction here).
-nonisolated private enum OwnEventQuery: StoreQuery {
+nonisolated private enum OwnEventQuery: StoreQuery, SyncStatement {
     /// By event.
     case byEvent
 
@@ -205,12 +203,10 @@ nonisolated private enum OwnEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_nid FROM event_txn WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The own user's accepted answer of a call.
-nonisolated private enum AnswerEventQuery: StoreQuery {
+nonisolated private enum AnswerEventQuery: StoreQuery, VoIPStatement {
     /// By room, call and party.
     case byCall
 
@@ -221,12 +217,10 @@ nonisolated private enum AnswerEventQuery: StoreQuery {
 
     /// The SQL (kind 2: answer).
     var sql: StaticString { "SELECT event_nid FROM call_event WHERE room_nid = ?1 AND call_id = ?2 AND kind = 2 AND party IS ?3" }
-    /// `voip`.
-    var module: SchemaModuleID { .voip }
 }
 
 /// A call signal of a room still to be sent (queued, waiting, uploading, sending or blocked).
-nonisolated private enum PendingCallSignalQuery: StoreQuery {
+nonisolated private enum PendingCallSignalQuery: StoreQuery, SyncStatement {
     /// In one room.
     case inRoom
 
@@ -237,8 +231,6 @@ nonisolated private enum PendingCallSignalQuery: StoreQuery {
 
     /// The SQL (kind 9: call signal; phases 5 sent, 7 failed and 8 withdrawn send nothing more).
     var sql: StaticString { "SELECT room_nid FROM outgoing WHERE room_nid = ?1 AND kind = 9 AND phase NOT IN (5, 7, 8) LIMIT 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// One number.

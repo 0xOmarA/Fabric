@@ -104,7 +104,7 @@ enum RepairInterruption: Sendable, Equatable {
 }
 
 /// The state keys of the scripted snapshot's members.
-enum SnapshotMemberKeys: StoreQuery {
+enum SnapshotMemberKeys: StoreQuery, SyncStatement {
     /// Every `m.room.member` key of a `@u<i>:server.example` user.
     case all
 
@@ -117,12 +117,10 @@ enum SnapshotMemberKeys: StoreQuery {
     var sql: StaticString {
         "SELECT state_key FROM room_state WHERE type = 'm.room.member' AND state_key LIKE '@u%:server.example'"
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The scripted snapshot's members the room's member index holds as joined.
-enum JoinedSnapshotMembers: StoreQuery {
+enum JoinedSnapshotMembers: StoreQuery, SyncStatement {
     /// Every joined `@u<i>:server.example` member.
     case all
 
@@ -133,12 +131,10 @@ enum JoinedSnapshotMembers: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_id FROM room_member WHERE membership = 1 AND user_id LIKE '@u%:server.example'" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Counts the stored `m.room.name` keys.
-enum RoomNameKeys: StoreQuery {
+enum RoomNameKeys: StoreQuery, SyncStatement {
     /// Every room's.
     case all
 
@@ -149,6 +145,4 @@ enum RoomNameKeys: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT COUNT(*) FROM room_state WHERE type = 'm.room.name'" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

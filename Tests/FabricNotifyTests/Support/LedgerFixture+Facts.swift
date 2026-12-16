@@ -70,7 +70,7 @@ extension LedgerFixture {
 }
 
 /// Makes a member list partial.
-enum TestFactsWrite: StoreStatement {
+enum TestFactsWrite: SyncStatement {
     /// Partial, not yet loaded.
     case partialMembers
 
@@ -79,12 +79,10 @@ enum TestFactsWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes the server's joined-count hint.
-enum TestHintWrite: StoreStatement {
+enum TestHintWrite: SyncStatement {
     /// The joined count.
     case joined
 
@@ -99,12 +97,10 @@ enum TestHintWrite: StoreStatement {
         ON CONFLICT (room_nid) DO UPDATE SET joined_count = excluded.joined_count
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes sender lookups.
-enum TestLookupWrite: StoreStatement {
+enum TestLookupWrite: SyncStatement {
     /// A pending lookup.
     case pending
     /// A resolved lookup.
@@ -122,12 +118,10 @@ enum TestLookupWrite: StoreStatement {
             "UPDATE sender_lookup SET outcome = 2 WHERE room_nid = ?1 AND user_nid = ?2"
         }
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Writes a member's disambiguated display name.
-enum TestDisplayWrite: StoreStatement {
+enum TestDisplayWrite: SyncStatement {
     /// The name.
     case name
 
@@ -136,6 +130,4 @@ enum TestDisplayWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }

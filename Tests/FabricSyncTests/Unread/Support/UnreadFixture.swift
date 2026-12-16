@@ -442,7 +442,7 @@ struct UnreadEvent: Sendable {
 }
 
 /// The oldest gap of a room's main sequence, by room ID.
-enum OldestGapProbe: StoreQuery {
+enum OldestGapProbe: StoreQuery, SyncStatement {
     /// By room ID.
     case ofRoom
 
@@ -459,8 +459,6 @@ enum OldestGapProbe: StoreQuery {
         WHERE r.room_id = ?1 ORDER BY ti.order_key LIMIT 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// A gap ID column.
@@ -475,7 +473,7 @@ struct GapIDRow: Sendable, SQLRowDecodable {
 }
 
 /// The main-sequence key of an event, by event ID.
-enum MainKeyProbe: StoreQuery {
+enum MainKeyProbe: StoreQuery, SyncStatement {
     /// By event ID.
     case ofEvent
 
@@ -491,12 +489,10 @@ enum MainKeyProbe: StoreQuery {
         JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id AND s.role = 1 WHERE e.event_id = ?1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// A user's unthreaded receipt row of a type, by IDs.
-enum ReceiptProbe: StoreQuery {
+enum ReceiptProbe: StoreQuery, SyncStatement {
     /// By room ID, user ID and raw type.
     case unthreaded
 
@@ -513,8 +509,6 @@ enum ReceiptProbe: StoreQuery {
         WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = ?3 AND r.thread = 1
         """
     }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }
 
 /// A receipt row as the tests read it.
@@ -532,7 +526,7 @@ struct StoredReceiptProbe: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Touches one event row so a mark can be recorded without changing data.
-enum UnreadTouch: StoreStatement {
+enum UnreadTouch: SyncStatement {
     /// The event.
     case event
 
@@ -541,6 +535,4 @@ enum UnreadTouch: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE event SET decode = decode WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }

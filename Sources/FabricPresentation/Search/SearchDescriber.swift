@@ -313,7 +313,7 @@ nonisolated enum SpaceChildTally {
 }
 
 /// Counts a space's child events.
-nonisolated enum SpaceChildCountQuery: StoreQuery {
+nonisolated enum SpaceChildCountQuery: StoreQuery, SyncStatement {
     /// Of one room.
     case ofRoom
 
@@ -325,8 +325,6 @@ nonisolated enum SpaceChildCountQuery: StoreQuery {
     /// The SQL: the room's current `m.space.child` state whose content is valid (an empty content is a removed child and
     /// reads as absent).
     var sql: StaticString { "SELECT count(*) FROM room_state WHERE room_nid = ?1 AND type = 'm.space.child' AND validity = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The names a search card's pills read: its message's people, named as the store holds them.
