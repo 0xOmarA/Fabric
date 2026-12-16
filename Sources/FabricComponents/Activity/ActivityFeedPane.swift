@@ -78,7 +78,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     private var rowWords: [String: ActivityRowWords] = [:]
     private var rowHeights: [CGFloat] = []
     private let labels: ActivityFeedLabels
-    private var style: ActivityFeedStyle
+    package private(set) var style: ActivityFeedStyle
     private weak var hostingWindow: NSWindow?
     private var scrollObservation: NotificationObservation?
     private var actions: [NSView] { [select, unread, filters, search, scope] }

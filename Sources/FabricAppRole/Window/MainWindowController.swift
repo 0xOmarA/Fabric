@@ -51,7 +51,6 @@ package final class MainWindowController: NSWindowController {
     package let timeline: TimelineViewController
     /// The content pane.
     package let pane: RoomPaneController
-    var activityInbox: ActivityInboxController?
     /// Whether Activity is presenting a conversation or thread as its detail.
     var activitySourceShown = false {
         didSet {
@@ -728,6 +727,7 @@ package final class MainWindowController: NSWindowController {
         windowDisplayOptions = shell.options.observe { [weak self, weak typingLine] options in
             typingLine?.options = options
             self?.followSidebarPalette()
+            self?.refreshActivityStyle()
         }
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)

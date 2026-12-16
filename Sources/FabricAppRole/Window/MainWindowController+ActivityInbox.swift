@@ -11,6 +11,12 @@ internal import FabricUI
 internal import FabricWork
 
 extension MainWindowController {
+    /// The account keeps its page warm on other tabs. Only the visible page handles commands.
+    var activityInbox: ActivityInboxController? {
+        guard let page = session?.activityPage, page.presented else { return nil }
+        return page
+    }
+
     var showsActivityFeedOnly: Bool { activityInbox.map { pane.tabContent === $0 } ?? false }
 
     /// A normal opener restores the current query. The retired command is a compatibility route into Mentions.
@@ -39,20 +45,18 @@ extension MainWindowController {
     /// The normal shell keeps the inbox query on the session while its conversation is open or Home is chosen.
     func showActivityFeed(_ shown: Bool) {
         guard shown, let session, lockedSlots.state == .active else {
-            guard activityInbox != nil else { return }
-            let wasShown = activityInbox.map { pane.tabContent === $0 } ?? false
+            guard let activityInbox else { return }
+            let wasShown = pane.tabContent === activityInbox
             leaveActivityInbox()
             // The conversation Activity covered gets its header back.
             if wasShown { refreshShell() }
             return
         }
-        let controller = session.activityPage ?? makeActivityInbox(in: session)
-        session.activityPage = controller
-        if activityInbox === controller {
+        let controller = activityPage(for: session)
+        if controller.presented {
             if activitySourceShown, session.sidebar.replacement === controller { return }
             if !activitySourceShown, pane.tabContent === controller { return }
         }
-        activityInbox = controller
         controller.resume()
         if activitySourceShown {
             if pane.tabContent === controller {
@@ -83,9 +87,18 @@ extension MainWindowController {
     /// its rows rather than its loading line.
     func prepareActivityFeed(for session: AccountSession) {
         guard session.ui.isLive, lockedSlots.state == .active else { return }
-        let controller = session.activityPage ?? makeActivityInbox(in: session)
-        session.activityPage = controller
-        controller.prepare()
+        activityPage(for: session).prepare()
+    }
+
+    private func activityPage(for session: AccountSession) -> ActivityInboxController {
+        if let page = session.activityPage {
+            // An inactive account can miss changes made in another account's window.
+            styleActivity(page)
+            return page
+        }
+        let page = makeActivityInbox(in: session)
+        session.activityPage = page
+        return page
     }
 
     /// Attaches the feed after the launch frame, while its content and focus are still hidden.
@@ -104,7 +117,6 @@ extension MainWindowController {
             if session?.sidebar.replacement === controller { session?.sidebar.showReplacement(nil) }
             controller.hide()
         }
-        activityInbox = nil
         activitySourceShown = false
         if let target = session?.list.table, let window { focus.register(target, as: .roomList, in: window) }
     }
@@ -174,7 +186,7 @@ extension MainWindowController {
 
     /// The window and its detached inboxes follow the same text-size setting.
     func refreshActivityStyle() {
-        if let activityInbox { styleActivity(activityInbox) }
+        if let page = session?.activityPage { styleActivity(page) }
         for controller in activityWindows.values {
             if let inbox = controller.contentViewController as? ActivityInboxController { styleActivity(inbox) }
         }

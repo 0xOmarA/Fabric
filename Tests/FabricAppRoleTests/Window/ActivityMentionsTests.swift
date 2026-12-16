@@ -5,13 +5,34 @@ import FabricComponents
 import FabricCore
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTextLayout
 import FabricUI
 import Testing
 
-/// The current Activity view asks for older mentions through the account's lease.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
+    @Test func activityFollowsTextSizeChangesWhileHomeIsOpen() async throws {
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let window = open.window
+        window.perform(.activityInbox)
+        let feed = try #require(window.activityInbox?.activityFeed)
+
+        window.perform(.home)
+        #expect(window.activityInbox == nil)
+        window.applyTextSize(try TextSize(points: 30))
+        window.perform(.activityInbox)
+        #expect(window.activityInbox?.activityFeed === feed)
+        #expect(feed.style.scale == 2)
+
+        window.perform(.home)
+        window.perform(.actualSize)
+        window.perform(.activityInbox)
+        #expect(window.activityInbox?.activityFeed.style.scale == 1)
+        await open.close()
+    }
+
     /// A failed request leaves the retry in the empty view. Retrying stores the event and makes
     /// its preview available to both keyboard navigation and VoiceOver. Opening it asks for the missing root.
     @Test func retryingOlderMentionsShowsTheRecoveredMessage() async throws {

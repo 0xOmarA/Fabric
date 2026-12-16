@@ -28,7 +28,7 @@ final class ActivityInboxController: ProgrammaticViewController {
     private var revision = 0
     private var reading: ModelTask?
     private var following: ModelTask?
-    private var presented = false
+    private(set) var presented = false
     private var refreshOnPresentation = false
     /// Coalesces changes to a retained text search until the user returns or the burst ends.
     private var hiddenSearchRefresh: ModelTask?
@@ -73,7 +73,7 @@ final class ActivityInboxController: ProgrammaticViewController {
     private var portraits: [MxcUri: NSImage] = [:]
     private var fallbackPortraits: [UserId: NSImage] = [:]
     private lazy var unknownPortrait = AvatarContent.personNotKnown.image(side: 36)
-    private var feedStyle = ActivityFeedStyle.system
+    private var contrast: ContrastSetting?
 
     var openTarget: (ActivityGroup, ActivitySourceAction) -> Void = { _, _ in }
     var openLink: (MentionTarget, TimelineKey) -> Void = { _, _ in }
@@ -371,8 +371,9 @@ final class ActivityInboxController: ProgrammaticViewController {
     }
 
     func updateStyle(contrast: ContrastSetting, textScale: CGFloat) {
-        feedStyle = .fabric(contrast: contrast, textScale: textScale)
-        feed.updateStyle(feedStyle)
+        guard self.contrast != contrast || feed.style.scale != textScale else { return }
+        self.contrast = contrast
+        feed.updateStyle(.fabric(contrast: contrast, textScale: textScale))
     }
 
     func detailClosed() {
@@ -1088,7 +1089,7 @@ extension ActivityInboxController {
             NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: ActivityFilterLook.glyphSize, weight: .regular))
         }
         let baseline = baseline(of: selected).types
-        let controller = ActivityFiltersController(style: feedStyle)
+        let controller = ActivityFiltersController(style: feed.style)
         var expanded = false
         func update(_ query: ActivityQuery, in controller: ActivityFiltersController) {
             var values: [ActivityFacetOption] = []
@@ -1140,7 +1141,7 @@ extension ActivityInboxController {
     /// Scope choices close the filter list while they are open and update its matching query in place.
     private func showScopePicker() {
         guard let session else { return }
-        let picker = ActivityFiltersController(style: feedStyle, seeksScopes: true)
+        let picker = ActivityFiltersController(style: feed.style, seeksScopes: true)
         let reader = session.surface.readers
         var choices: [ActivityScope: String] = [:]
         var catalogLoaded = false
