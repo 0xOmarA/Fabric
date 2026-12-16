@@ -130,6 +130,12 @@ def sighting(line: str) -> bool:
     return AUTOFILL_STOP in line or AUTOFILL_UP in line or AUTOFILL_ELEMENT.search(line) is not None
 
 
+def echo(lines: Iterable[str]) -> Iterable[str]:
+    for line in lines:
+        print(line, end="", flush=True)
+        yield line
+
+
 def scan(lines: Iterable[str], row: str) -> Tuple[Optional[str], Optional[str]]:
     """What one row's output says: its result (PASS, FAIL or SKIP; None when the runner printed none) and the line that
     names the system's password list (None when no line does)."""
@@ -235,22 +241,17 @@ def main(argv: List[str]) -> int:
             continue
         group = {FIRST: "FIRST", LAST: "LAST"}.get(plan_row.group, f"group {plan_row.group}")
         print(f"== {plan_row.key} ({group}): {shown_call}", flush=True)
-        process = subprocess.Popen(argv_row, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-                                   env={**os.environ, **added})
-        output: List[str] = []
-        assert process.stdout is not None
-        for line in process.stdout:
-            print(line, end="", flush=True)
-            output.append(line)
-        status = process.wait()
-        result, autofill = scan(output, plan_row.row)
+        with subprocess.Popen(argv_row, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                              env={**os.environ, **added}) as process:
+            assert process.stdout is not None
+            result, autofill = scan(echo(process.stdout), plan_row.row)
         results[plan_row.key] = result
         if autofill is not None:
             stopped = f"{plan_row.key}: {autofill}"
             break
-        if first and status not in (0, 1):
+        if first and process.returncode not in (0, 1):
             setup_failed = True
-            print(f"!! THE GATE STOPPED: {plan_row.key} did not set up the bundle (exit {status}); nothing more ran")
+            print(f"!! THE GATE STOPPED: {plan_row.key} did not set up the bundle (exit {process.returncode}); nothing more ran")
             break
         first = False
     if skipped:
