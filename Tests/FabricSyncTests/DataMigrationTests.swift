@@ -7,12 +7,10 @@ import FabricWork
 import Foundation
 import Testing
 
-/// Data migration bookkeeping: job start, stale chunks, readiness reported to repositories (DC 2.6).
+/// Data migrations start with the schema change and resume from committed chunks.
 @Suite(.serialized, .scratchDirectory)
 struct DataMigrationTests {
-    /// The step that names the job starts it in its own transaction with the migration's estimate, and a
-    /// repository of an area the job makes wait reports its progress while other areas report `complete`.
-    @Test func runningJobMakesOnlyItsWaitingAreasReportProgress() async throws {
+    @Test func committedChunkReportsItsProgress() async throws {
         let fixture = try await Self.digestStore(events: 1_200)
         let writer = try await fixture.writer()
         let catalog = try MigrationScenarioModules.digestMigrations()
@@ -21,12 +19,9 @@ struct DataMigrationTests {
             try txn.runMigrationChunk(EventDigestBackfill(), expecting: .start)
         }
         let readers = try fixture.readers()
-
-        let search = try await RepositoryReader(readers: readers, area: .search, migrations: catalog).read { _ in 0 }
-        let roomList = try await RepositoryReader(readers: readers, area: .roomList, migrations: catalog).read { _ in 0 }
-
-        #expect(search.migration == .inProgress(try MigrationFraction(processed: 500, total: 1_200)))
-        #expect(roomList.migration == .complete)
+        let progress = try await readers.read { snapshot throws(StoreFailure) in try snapshot.runningMigrationJobs() }.value
+        #expect(progress.first?.fraction == (try MigrationFraction(processed: 500, total: 1_200)))
+        await writer.release()
     }
 
     /// A chunk planned from a cursor another owner has since moved writes nothing and reports `stale`; the

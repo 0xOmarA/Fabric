@@ -208,7 +208,7 @@ struct AgentWriteReadModelTests {
 
     /// The read scope over `harness`'s readers with `rooms` as the grant's room filter.
     static func scope(_ harness: SendHarness, _ rooms: GrantRoomFilter) -> AccountReadScope {
-        AccountReadScope(account: harness.schema.store.account, readers: harness.readers, migrations: .empty, rooms: rooms)
+        AccountReadScope(account: harness.schema.store.account, readers: harness.readers, rooms: rooms)
     }
 
     /// A complete snapshot of a direct chat of the user and `user` alone, encrypted when `encrypted` says so.

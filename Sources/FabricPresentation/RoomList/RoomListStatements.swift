@@ -1,11 +1,7 @@
 internal import FabricStore
 internal import FabricSync
 
-/// The room list's page reads with their filters (DC 10.6 "Filtered list": the first-page query with predicates).
-///
-/// DC's `RoomListPages` reads each page in a reader hop of its own; a view-model update must read its rows and the
-/// summaries beside them in one hop (PERF-07), so presentation runs the same statement shape inside its own
-/// snapshot. Rows decode through DC's `RoomListRow`, so the columns, codes and corruption rules are DC's.
+/// The sidebar uses `sidebar_order`, independent of the directory’s `sort_key` cursor.
 nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement, HotStatement {
     /// Every room, in list order.
     case all

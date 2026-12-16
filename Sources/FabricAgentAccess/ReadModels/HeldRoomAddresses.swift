@@ -10,7 +10,7 @@ package import FabricStore
 /// let held = try await account.read(HeldRoomAddresses.self).room(publishing: alias)
 /// ```
 package struct HeldRoomAddresses: AgentReadable {
-    /// The account's readers, migrations and the grant's room filter.
+    /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
     /// The addresses over `scope`.

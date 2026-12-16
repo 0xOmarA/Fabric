@@ -16,7 +16,7 @@ import Synchronization
 /// server hints.
 ///
 /// Every helper commits one fenced transaction, so the projections run exactly as in production; reads go
-/// through `RoomSummaryRead`, `RoomListPages` and `SpaceChildren` on a reader snapshot.
+/// through `RoomSummaryRead`, `roomListPage` and `SpaceChildren` on a reader snapshot.
 struct SummaryFixture {
     /// The account.
     static let me = UserID.make("@me:example.org")
@@ -286,8 +286,8 @@ struct SummaryFixture {
 
     /// Every room-list row, in list order.
     func list() async throws -> [RoomListRow] {
-        let pages = RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
-        return try await pages.firstPage(limit: try PageLimit(500)).value.items
+        let limit = try PageLimit(500)
+        return try await readers.read { snapshot throws(StoreFailure) in try snapshot.roomListPage(limit: limit) }.value.items
     }
 
     /// Drains every `latestEventScan` mark with the fixture's limits; returns the chunks committed. The drain's clock

@@ -13,7 +13,7 @@ internal import FabricSync
 /// let name = try await context.account().read(StoredOwnName.self).displayName()
 /// ```
 package struct StoredOwnName: AgentReadable {
-    /// The account's readers, migrations and the grant's room filter.
+    /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
     /// The name over `scope`.
@@ -29,15 +29,14 @@ package struct StoredOwnName: AgentReadable {
         guard let limit = try? PageLimit(Self.rowsRead) else {
             return nil
         }
-        let rows = try await RoomListPages(reader: RepositoryReader(readers: scope.readers, area: .roomList, migrations: scope.migrations))
-            .firstPage(limit: limit).value.items.map(\.room)
         let rule = scope.rooms
         return try await scope.readers.read { snapshot throws(StoreFailure) -> UserText? in
             guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
                 return nil
             }
             let facts = RoomFacts(account: user)
-            for room in rows {
+            for row in try snapshot.roomListPage(limit: limit).items {
+                let room = row.room
                 guard try RoomVisibilityReading.read(room, in: snapshot).shown(in: [.joined], under: rule),
                     case .content(let content) = try facts.state("m.room.member", stateKey: user.rawValue, of: room, in: snapshot),
                     let name = try? content.decode(String.self, at: "displayname"), !name.isEmpty

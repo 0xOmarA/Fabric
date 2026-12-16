@@ -13,7 +13,7 @@ internal import FabricSync
 /// let rooms = try await context.account().read(FixtureRoomTally.self).rooms()
 /// ```
 package struct FixtureRoomTally: AgentReadable {
-    /// The account's readers, migrations and the grant's room filter.
+    /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
     /// The tally over `scope`.
@@ -22,19 +22,15 @@ package struct FixtureRoomTally: AgentReadable {
     }
 
     /// The rooms the grant shows among the room list's first `PageLimit.maximum` rows, in the list's order, each with
-    /// its unread messages (absent until the counts projection wrote the room's row). The list and its counts are one
-    /// snapshot and the grant's rule a second one, so a room whose visibility changed between the two is decided by the
-    /// later reading.
+    /// its unread messages (absent until the counts projection wrote the room's row).
     package func rooms() async throws(StoreFailure) -> [FixtureTalliedRoom] {
         guard let limit = try? PageLimit(PageLimit.maximum) else {
             return []
         }
-        let pages = RoomListPages(reader: RepositoryReader(readers: scope.readers, area: .roomList, migrations: scope.migrations))
-        let rows = try await pages.firstPage(limit: limit).value.items
         let filter = scope.rooms
         return try await scope.readers.read { snapshot throws(StoreFailure) -> [FixtureTalliedRoom] in
             var shown: [FixtureTalliedRoom] = []
-            for row in rows {
+            for row in try snapshot.roomListPage(limit: limit).items {
                 guard try RoomVisibilityReading.read(row.room, in: snapshot).shown(in: [.joined, .invited], under: filter) else {
                     continue
                 }

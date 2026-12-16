@@ -1,69 +1,18 @@
 package import FabricCore
-package import FabricProtocol
 package import FabricStore
 
-/// The room list's page queries (DC 2.7 step 2, 10.6): one indexed read of `room_list_entry` in `sort_key`
-/// order joined with `room_summary`, the room-total `room_unread` row and the room's hold (`held_room`).
-///
-/// This is the query the first frame waits for (5 ms for 2,000 rooms, 350 ms to the first frame, backbone
-/// 9.1), so it reads exactly the rows it shows and never scans a large table (`hotStatementsNeverScanLargeTables`).
-/// `RoomListRepository` (W3.4) builds filters, badges and freshness on top of these pages.
-///
-/// ```swift
-/// let pages = RoomListPages(reader: RepositoryReader(readers: pool, area: .roomList, migrations: catalog))
-/// let first = try await pages.firstPage(limit: try PageLimit(60))
-/// ```
-package struct RoomListPages: Sendable {
-    /// The repository base, for the `roomList` area.
-    private let reader: RepositoryReader
-
-    /// Pages read through `reader`.
-    package init(reader: RepositoryReader) {
-        self.reader = reader
-    }
-
-    /// The first `limit` rows of the list.
-    package func firstPage(limit: PageLimit) async throws(StoreFailure)
-        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
+extension ReadTransaction {
+    /// A page and its continuation use the same ordering. Read visibility and trust in this snapshot too.
+    package func roomListPage(after cursor: [UInt8]? = nil, limit: PageLimit) throws(StoreFailure)
+        -> RoomListSlice
     {
-        try await reader.read { snapshot throws(StoreFailure) in
-            ValuePage(fetched: try snapshot.query(roomListFirstPageQuery, limit.probe), limit: limit, cursor: \.cursor)
+        let rows: [RoomListRow]
+        if let cursor {
+            rows = try query(roomListPageAfterQuery, Parameters(cursor, limit.probe))
+        } else {
+            rows = try query(roomListFirstPageQuery, limit.probe)
         }
-    }
-
-    /// The `limit` rows that follow `cursor`.
-    package func page(after cursor: RoomListCursor, limit: PageLimit) async throws(StoreFailure)
-        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
-    {
-        try await reader.read { snapshot throws(StoreFailure) in
-            ValuePage(
-                fetched: try snapshot.query(roomListPageAfterQuery, Parameters(cursor.sortKey, limit.probe)),
-                limit: limit, cursor: \.cursor)
-        }
-    }
-
-    /// The account's user tags, by display name (`UserTagReads.tags(in:)`).
-    package func userTags() async throws(StoreFailure) -> RepositoryRead<[UserTag]> {
-        try await reader.read { snapshot throws(StoreFailure) in try UserTagReads.tags(in: snapshot) }
-    }
-
-    /// The first `limit` rows under the user tag `tag`, in that tag's `order`.
-    package func firstPage(tagged tag: TagName, limit: PageLimit) async throws(StoreFailure)
-        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
-    {
-        try await reader.read { snapshot throws(StoreFailure) in
-            ValuePage(fetched: try UserTagReads.rooms(tagged: tag, probe: limit.probe, in: snapshot), limit: limit, cursor: \.cursor)
-        }
-    }
-
-    /// The `limit` rows under the user tag `tag` that follow `cursor`.
-    package func page(tagged tag: TagName, after cursor: RoomListCursor, limit: PageLimit) async throws(StoreFailure)
-        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
-    {
-        try await reader.read { snapshot throws(StoreFailure) in
-            ValuePage(
-                fetched: try UserTagReads.rooms(tagged: tag, after: cursor, probe: limit.probe, in: snapshot), limit: limit, cursor: \.cursor)
-        }
+        return RoomListSlice(rows, limit: limit)
     }
 }
 
@@ -74,7 +23,7 @@ package struct RoomListRow: Sendable, Hashable {
     /// Its section.
     package let section: ListSection
     /// Its position: the next page starts after it.
-    package let cursor: RoomListCursor
+    package let sortKey: [UInt8]
     /// The independently indexed order used by the sidebar.
     package let sidebarOrder: [UInt8]
     /// The encoded `RoomDisplayName` the summary projection wrote (DC 10.2); presentation formats it.
@@ -102,15 +51,19 @@ package enum RoomListStanding: Sendable, Hashable {
     case held(HeldKind)
 }
 
-/// A room-list position: the row's `sort_key` (memcmp order of section, activity and room, DC 10.5).
-package struct RoomListCursor: Sendable, Hashable {
-    /// The sort key bytes.
-    package let sortKey: [UInt8]
+/// Fetch one extra row to tell whether more follow, but resume after the last row actually shown.
+package struct RoomListSlice: Sendable {
+    package let items: [RoomListRow]
+    package let next: [UInt8]?
 
-    /// The position of the row whose sort key is `sortKey` (a cursor a caller kept, such as agent access's sealed page
-    /// cursor, 7.1).
-    package init(sortKey: [UInt8]) {
-        self.sortKey = sortKey
+    package init(_ rows: [RoomListRow], limit: PageLimit) {
+        if rows.count > limit.value {
+            items = Array(rows.prefix(limit.value))
+            next = items.last?.sortKey
+        } else {
+            items = rows
+            next = nil
+        }
     }
 }
 
@@ -201,7 +154,7 @@ extension RoomListRow: SQLRowDecodable {
             throw row.failure(0, .outOfRange)
         }
         section = try row.code(ListSection.self, 1)
-        cursor = RoomListCursor(sortKey: try row.blob(2))
+        sortKey = try row.blob(2)
         sidebarOrder = try row.blob(12)
         displayName = EncodedRoomDisplayName(bytes: try row.blob(3))
         sendQueue = try row.code(SendQueueState.self, 4)

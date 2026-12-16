@@ -25,7 +25,7 @@ struct TimelineWindowTests {
             _ = try TimelineFixture.applySync(initial, &txn)
             return try TimelineFixture.applySync(limited, &txn)
         }
-        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+        let windows = try fixture.schema.readers()
         let rows = try WindowRows(TimelineWindow.maximumRows)
 
         var snapshots = [try await Self.latest(windows, scripted.room, rows)]
@@ -71,14 +71,14 @@ struct TimelineWindowTests {
             _ = try TimelineFixture.applyContext(sealing, &txn)
             return try TimelineFixture.applySync(overtaken, &txn)
         }
-        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+        let windows = try fixture.schema.readers()
 
-        let around = try await windows.window(room: scripted.room, .around(try scripted.eventID(15), try WindowRows(6))).value
+        let around = try await windows.timelineWindow(room: scripted.room, .around(try scripted.eventID(15), try WindowRows(6))).value
         let aroundRows = Self.window(around)
-        let before = try await windows.window(
+        let before = try await windows.timelineWindow(
             room: scripted.room, .before(try #require(aroundRows?.items.first?.cursor), try WindowRows(4))).value
-        let missing = try await windows.window(room: scripted.room, .around(try scripted.eventID(35), try WindowRows(6))).value
-        let latest = try await windows.window(room: scripted.room, .latest(try WindowRows(2))).value
+        let missing = try await windows.timelineWindow(room: scripted.room, .around(try scripted.eventID(35), try WindowRows(6))).value
+        let latest = try await windows.timelineWindow(room: scripted.room, .latest(try WindowRows(2))).value
 
         #expect(aroundRows.map(Self.events) == [12, 13, 14, 15, 16, 17])
         #expect(aroundRows?.liveEdge == .notAtLiveEnd)
@@ -109,7 +109,7 @@ struct TimelineWindowTests {
             _ = try TimelineFixture.applySync(first, &txn)
             return try TimelineFixture.applySync(second, &txn)
         }
-        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+        let windows = try fixture.schema.readers()
 
         let latest = try await Self.latest(windows, scripted.room, try WindowRows(TimelineWindow.maximumRows))
 
@@ -151,14 +151,14 @@ struct TimelineWindowTests {
             try TimelineFixture.createRoom(scripted.room, &txn)
             return try TimelineFixture.applySync(initial, &txn)
         }
-        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+        let windows = try fixture.schema.readers()
         let all = try WindowRows(TimelineWindow.maximumRows)
 
         try await IgnoredUserRows.ignore(ServerRoom.other, writer: fixture.writer)
         let hidden = try await Self.latest(windows, scripted.room, all)
         let newestThree = try await Self.latest(windows, scripted.room, try WindowRows(3))
         let cursor = try #require(hidden.items.first { Self.position($0) == 5 }?.cursor)
-        let before = try #require(Self.window(try await windows.window(room: scripted.room, .before(cursor, try WindowRows(2))).value))
+        let before = try #require(Self.window(try await windows.timelineWindow(room: scripted.room, .before(cursor, try WindowRows(2))).value))
         try await IgnoredUserRows.unignore(ServerRoom.other, writer: fixture.writer)
         let restored = try await Self.latest(windows, scripted.room, all)
 
@@ -185,18 +185,18 @@ struct TimelineWindowTests {
             try TimelineFixture.createRoom(scripted.room, &txn)
             return try TimelineFixture.applySync(initial, &txn)
         }
-        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+        let windows = try fixture.schema.readers()
         let stored = try await Self.latest(windows, scripted.room, try WindowRows(TimelineWindow.maximumRows))
         let start = try #require(stored.items.first { Self.position($0) == 1 }?.cursor)
         let around = WindowRequest.around(try scripted.eventID(5), try WindowRows(4))
         let after = WindowRequest.after(start, try WindowRows(3))
 
         try await IgnoredUserRows.ignore(ServerRoom.other, writer: fixture.writer)
-        let hiddenAround = Self.window(try await windows.window(room: scripted.room, around).value)
-        let hiddenAfter = Self.window(try await windows.window(room: scripted.room, after).value)
+        let hiddenAround = Self.window(try await windows.timelineWindow(room: scripted.room, around).value)
+        let hiddenAfter = Self.window(try await windows.timelineWindow(room: scripted.room, after).value)
         try await IgnoredUserRows.unignore(ServerRoom.other, writer: fixture.writer)
-        let restoredAround = Self.window(try await windows.window(room: scripted.room, around).value)
-        let restoredAfter = Self.window(try await windows.window(room: scripted.room, after).value)
+        let restoredAround = Self.window(try await windows.timelineWindow(room: scripted.room, around).value)
+        let restoredAfter = Self.window(try await windows.timelineWindow(room: scripted.room, after).value)
 
         #expect(hiddenAround.map(Self.events) == [2, 4, 5, 7])
         #expect(hiddenAfter.map(Self.events) == [2, 4, 5])
@@ -205,8 +205,8 @@ struct TimelineWindowTests {
     }
 
     /// The latest window of a room.
-    private static func latest(_ windows: TimelineWindows, _ room: RoomId, _ rows: WindowRows) async throws -> TimelineWindow {
-        try #require(window(try await windows.window(room: room, .latest(rows)).value))
+    private static func latest(_ windows: ReaderPool, _ room: RoomId, _ rows: WindowRows) async throws -> TimelineWindow {
+        try #require(window(try await windows.timelineWindow(room: room, .latest(rows)).value))
     }
 
     /// The window of a read, if any.

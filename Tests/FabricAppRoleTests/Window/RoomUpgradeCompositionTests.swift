@@ -114,8 +114,10 @@ struct RoomUpgradeCompositionTests {
 
         let outcome = await open.session.surface.upgrades.goToPredecessor(from: try RoomId("!room1:fabric.test"), access: .member, mayJoin: false)
         let joins = open.scene.transport.paths(.post, prefix: "/_matrix/client/v3/join/")
-        let listed = try await RoomListPages(reader: RepositoryReader(readers: open.session.surface.readers, area: .roomList, migrations: .empty))
-            .firstPage(limit: try PageLimit(500)).value.items.map(\.room)
+        let limit = try PageLimit(500)
+        let listed = try await open.session.surface.readers.read { snapshot throws(StoreFailure) in
+            try snapshot.roomListPage(limit: limit).items.map(\.room)
+        }.value
         await open.close()
 
         #expect(outcome == .open(.predecessor(Self.old, at: .tombstone(try EventId("$room0-state0")))))

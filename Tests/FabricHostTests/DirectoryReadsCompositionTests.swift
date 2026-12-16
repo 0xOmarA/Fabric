@@ -43,7 +43,7 @@ struct DirectoryReadsCompositionTests {
         let process = try await NonOwningProcess.build(over: host)
         host.server.answerAlways(Self.profile, with: .response(.ok(["displayname": .string("Alice")])))
         host.server.answerAlways(Self.publicRooms, with: .response(.ok(["chunk": [], "total_room_count_estimate": 0])))
-        let reads = try await ProcessAccountSources(access: process.access, migrations: .empty).directory(under: process.grant)
+        let reads = try await ProcessAccountSources(access: process.access).directory(under: process.grant)
         let manual = try host.manual
 
         let reading = manual.activity.root("test.directoryReads") { () async -> DirectoryAnswers in
@@ -80,7 +80,7 @@ struct DirectoryReadsCompositionTests {
         let host = try await ComposedHost.build(named: "directory-non-owner", HostSettleTests.manualApp)
         let process = try await NonOwningProcess.build(over: host)
         host.server.answerAlways(Self.profile, with: .response(.matrixError(status: 401, errcode: "M_UNKNOWN_TOKEN", message: "unknown token")))
-        let reads = try await ProcessAccountSources(access: process.access, migrations: .empty).directory(under: process.grant)
+        let reads = try await ProcessAccountSources(access: process.access).directory(under: process.grant)
         let manual = try host.manual
         let ended = ReadEnded()
 

@@ -103,7 +103,7 @@ package enum AgentAccess {
         let catalog = try AccessCatalog(entries: parts.catalog)
         let access = parts.accounts
         let time = parts.clock
-        let sources = ProcessAccountSources(access: access, migrations: .empty)
+        let sources = ProcessAccountSources(access: access)
         let keys = ProcessAccessKeys(access: access)
         let clocks = ProcessServerClocks(access: access)
         let grants = AgentAccessGrants(

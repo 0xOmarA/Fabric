@@ -115,8 +115,6 @@ final class CountingSafetyPasses: SafetyPassObserver {
 struct CountingMigration: DataMigration {
     /// `test.counting`.
     static let id = DataMigrationJobID("test.counting")
-    /// Nothing reads its items.
-    static let readiness = DataJobReadiness.consumersCorrectMeanwhile
 
     /// The items.
     let total: Int64

@@ -280,7 +280,7 @@ package struct DirectoryReads: Sendable {
         guard person.server != user.server else {
             return true
         }
-        let shared = SharedPeople(scope: AccountReadScope(account: account, readers: readers, migrations: .empty, rooms: rooms))
+        let shared = SharedPeople(scope: AccountReadScope(account: account, readers: readers, rooms: rooms))
         do throws(StoreFailure) {
             return try await shared.sharing([person]).contains(person)
         } catch {

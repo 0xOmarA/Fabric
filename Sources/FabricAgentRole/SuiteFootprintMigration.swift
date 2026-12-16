@@ -10,17 +10,10 @@ internal import os
 /// code path.
 ///
 /// It walks every stored event in `event_nid` order, `chunkSize` per chunk, reading each event's stored bytes as a
-/// real transform would, and changes nothing but its own cursor, so its readiness is `consumersCorrectMeanwhile` and
-/// the notification path is untouched. The test starts it as a schema step would, with a `migration_job` row.
-///
-/// ```swift
-/// let migrations = try DataMigrationSet([SuiteFootprintMigration()])
-/// ```
+/// real transform would, and changes nothing but its own cursor.
 package struct SuiteFootprintMigration: DataMigration {
     /// `suite.footprint`.
     package static let id = DataMigrationJobID("suite.footprint")
-    /// Readers see the rows unchanged at every chunk boundary.
-    package static let readiness = DataJobReadiness.consumersCorrectMeanwhile
     /// Events per chunk: well inside the 50 ms chunk bound with the agent's cache sizes (DC 2.6).
     package static let chunkSize: Int64 = 200
 

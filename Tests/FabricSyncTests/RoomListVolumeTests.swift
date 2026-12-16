@@ -35,7 +35,7 @@ struct RoomListVolumeTests {
         #expect(largeFifty <= 50 * largeOne)
     }
 
-    /// The first page's query (`RoomListPages.firstPage`, 60 rows of a seek down the room-list order) costs the same
+    /// The first page's query (`ReadTransaction.roomListPage`, 60 rows of a seek down the room-list order) costs the same
     /// SQLite steps on stores of 100, 1,000 and 10,000 rooms (two orders of magnitude, each more than a page), within
     /// one step per B-tree level the larger tables gain, and on each store it returns the 60 most recent rooms and
     /// reports more. A first page that scanned or sorted the list would cost steps in proportion to the rooms.
@@ -59,6 +59,18 @@ struct RoomListVolumeTests {
             #expect(starts[rooms]?.rooms.first == RoomListSeeder.roomID(rooms - 1), "\(rooms) rooms")
             #expect(starts[rooms]?.hasMore == true, "\(rooms) rooms")
         }
+    }
+
+    @Test func aPageBoundaryNeitherSkipsTheProbeNorRepeatsTheLastRoom() async throws {
+        let fixture = try await Self.seededWithoutEvents(rooms: 6)
+        let limit = try PageLimit(3)
+        let readers = try fixture.readers()
+        let first = try await readers.read { snapshot throws(StoreFailure) in try snapshot.roomListPage(limit: limit) }.value
+        let cursor = try #require(first.next)
+        let last = try await readers.read { snapshot throws(StoreFailure) in try snapshot.roomListPage(after: cursor, limit: limit) }.value
+
+        #expect((first.items + last.items).map { $0.room.rawValue } == (0..<6).reversed().map(RoomListSeeder.roomID))
+        #expect(last.next == nil)
     }
 
     /// A store of `rooms` rooms with ten events each.
@@ -86,14 +98,13 @@ struct RoomListVolumeTests {
         let readers = try OpenedStore.readers(
             try StoreOpening.openReaders(
                 fixture.store, modules: fixture.modules, connections: .forRole(.app), profile: .app, sealing: fixture.keys))
-        let pages = RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
-        let read = try await pages.firstPage(limit: try PageLimit(60))
-        let hasMore =
-            switch read.value.continuation {
-            case .more: true
-            case .end: false
-            }
-        return ColdStart(rooms: read.value.items.map(\.room.rawValue), hasMore: hasMore, steps: read.statementSteps)
+        let work = StoreReadWork.of(fixture.store.paths.store)
+        let before = work.reading
+        let limit = try PageLimit(60)
+        let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.roomListPage(limit: limit) }
+        let pageWork = work.reading - before
+        #expect(pageWork.statements == 1)
+        return ColdStart(rooms: read.value.items.map(\.room.rawValue), hasMore: read.value.next != nil, steps: pageWork.statementSteps)
     }
 
     /// The WAL pages one batch with a new message in each of `rooms` appends, measured from an empty WAL.

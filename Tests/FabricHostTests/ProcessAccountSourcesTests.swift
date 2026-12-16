@@ -305,7 +305,7 @@ struct SourcesWorld {
         try await quiescence.settle(untilExchanges: nil)
         return SourcesWorld(
             host: host, runtime: runtime, running: running, access: access, account: account,
-            sources: ProcessAccountSources(access: access, migrations: .empty), syncs: syncs)
+            sources: ProcessAccountSources(access: access), syncs: syncs)
     }
 
     /// A grant of Read on Alice's account with the room filter `rooms`.

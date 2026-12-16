@@ -15,7 +15,7 @@ internal import FabricSync
 /// let link = MessageLink.of(event, in: room, via: servers[room] ?? [])
 /// ```
 package struct MessageLinkServers: AgentReadable {
-    /// The account's readers, migrations and the grant's room filter.
+    /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
     /// The servers over `scope`.
@@ -73,7 +73,7 @@ enum MessageLink {
 /// store holds the event in the room; whether the room is encrypted; and whether the account ignores a sender. The room
 /// an address names comes from the grant's resolver, which reads it from the store alone.
 package struct LinkedMessageFacts: AgentReadable {
-    /// The account's readers, migrations and the grant's room filter.
+    /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
     /// The facts over `scope`.

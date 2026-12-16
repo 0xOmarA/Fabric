@@ -6,7 +6,7 @@ internal import FabricRichText
 package import FabricStore
 
 /// The messages of one room as agent access reads them (agent access 15.4, 6.0, 6.5): a window of the room's main
-/// timeline (`TimelineWindows`) assembled into messages, oldest first. An encrypted event shows its decryption
+/// timeline (`ReaderPool`) assembled into messages, oldest first. An encrypted event shows its decryption
 /// (`DecryptedPayloadReader`, which only reads stored results) or, when it has none, `pending` or `failed` and never
 /// any text; one decrypted from a device its owner has not cross-signed (`SenderDeviceTrust`), or edited from one, is
 /// `unverifiedDevice` with no text or attachment (owner decision 16, answer 5); an edited message shows its confirmed
@@ -22,7 +22,7 @@ package import FabricStore
 /// let window = try await account.room(ConversationMessages.self, in: room).window(.latest, limit: 30, events: false)
 /// ```
 package struct ConversationMessages: AgentRoomReadable {
-    /// The account's readers and migrations.
+    /// The account's readers and grant scope.
     private let scope: AccountReadScope
     /// The room.
     private let room: VisibleRoom
@@ -47,21 +47,19 @@ package struct ConversationMessages: AgentRoomReadable {
             case .after(let cursor): .after(cursor, count)
             case .around(let event): .around(event, count)
             }
-        let read = try await TimelineWindows(reader: RepositoryReader(readers: scope.readers, area: .timeline, migrations: scope.migrations))
-            .window(room: room.id, request).value
-        guard case .window(let window) = read else {
-            return nil
-        }
         let account = scope.account
         let roomID = room.id
-        let assembled = try await scope.readers.read { snapshot throws(StoreFailure) -> [AssembledRow] in
+        return try await scope.readers.read { snapshot throws(StoreFailure) -> ConversationMessageWindow? in
+            guard case .window(let window) = try snapshot.timelineWindow(room: roomID, request) else {
+                return nil
+            }
             let own: UserId? =
                 if case .bound(let user) = try IdentityBindingStore.user(in: snapshot) { user } else { nil }
             let ignored = Set(try IgnoredUsersReading.list(in: snapshot))
             let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
             let highlights = try own.map { user throws(StoreFailure) in try EventHighlights.prepare(room: roomID, account: user, in: snapshot) }
             let clear = try ClearArrival.room(roomID, in: snapshot)
-            return try window.items.map { row throws(StoreFailure) -> AssembledRow in
+            let assembled = try window.items.map { row throws(StoreFailure) -> AssembledRow in
                 switch row.content {
                 case .event(let event):
                     guard !ignored.contains(event.sender) else {
@@ -77,8 +75,8 @@ package struct ConversationMessages: AgentRoomReadable {
                     return AssembledRow(cursor: row.cursor, event: nil, message: nil, mark: .start)
                 }
             }
+            return Self.cut(assembled, anchor: anchor, limit: limit, liveEdge: window.liveEdge)
         }.value
-        return Self.cut(assembled, anchor: anchor, limit: limit, liveEdge: window.liveEdge)
     }
 
     /// Who sent the room's newest messages, newest first and each once, among the latest `rows` rows of its main
@@ -88,8 +86,7 @@ package struct ConversationMessages: AgentRoomReadable {
         guard let count = try? WindowRows(min(TimelineWindow.maximumRows, max(rows, 1))) else {
             return []
         }
-        let read = try await TimelineWindows(reader: RepositoryReader(readers: scope.readers, area: .timeline, migrations: scope.migrations))
-            .window(room: room.id, .latest(count)).value
+        let read = try await scope.readers.timelineWindow(room: room.id, .latest(count)).value
         guard case .window(let window) = read else {
             return []
         }

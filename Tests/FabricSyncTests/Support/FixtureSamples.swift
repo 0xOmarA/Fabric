@@ -98,14 +98,11 @@ enum FixtureSamples {
 
     /// The sync lines: the stream position, the room list's first page, each room's encryption and row counts.
     private static func syncLines(_ readers: ReaderPool) async throws -> [String] {
-        let pages = RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
-        let page = try await pages.firstPage(limit: try PageLimit(60)).value
-        let snapshot = try await readers.read { txn throws(StoreFailure) in
-            (
-                position: positionLine(try txn.streamPosition()), encryption: try encryptionLines(txn),
-                counts: try countLine(txn))
+        let limit = try PageLimit(60)
+        return try await readers.read { txn throws(StoreFailure) in
+            let page = try txn.roomListPage(limit: limit)
+            return [positionLine(try txn.streamPosition())] + page.items.map(listLine) + (try encryptionLines(txn)) + [try countLine(txn)]
         }.value
-        return [snapshot.position] + page.items.map(listLine) + snapshot.encryption + [snapshot.counts]
     }
 
     /// The lines of the modules read in one snapshot.

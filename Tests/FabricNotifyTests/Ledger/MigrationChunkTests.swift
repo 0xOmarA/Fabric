@@ -7,9 +7,7 @@ import FabricTestScratchTesting
 import FabricWork
 import Testing
 
-/// `notificationPathCorrectAtEveryMigrationChunk` (DC 2.6, PN 1.4): a data job over rows the notification path
-/// reads declares `consumersCorrectMeanwhile`, so a job killed and resumed at every chunk boundary leaves the
-/// ledger, the counts and the notification decisions exactly as a store without the job (R2-INTEGRITY-14).
+/// Restarting at any chunk boundary must leave the same ledger, counts and notification decisions.
 @Suite(.scratchDirectory)
 struct MigrationChunkTests {
     /// The sender.
@@ -112,8 +110,6 @@ struct MigrationChunkTests {
 struct ReorderedEventBytes: DataMigration {
     /// `reorderedEventBytes`.
     static let id = DataMigrationJobID("reorderedEventBytes")
-    /// Readers decode both representations.
-    static let readiness = DataJobReadiness.consumersCorrectMeanwhile
 
     /// Every stored event.
     func estimateTotal(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {

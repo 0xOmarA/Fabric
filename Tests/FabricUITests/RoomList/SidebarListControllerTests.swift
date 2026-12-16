@@ -227,7 +227,7 @@ struct SidebarListControllerTests {
         #expect(archivedPeer == ListsStore.alice)
         #expect(shown == [active, archived])
         #expect(definition.build(first, parameters: parameters, prior: .nothingShown).items.map(\.id) == [active])
-        #expect(first.continuation != .end)
+        #expect(first.more == .available)
     }
 
     /// The empty Direct Messages pane is drawn as Home's (V2N-2: it was a grey line and a button): the glyph, the title,

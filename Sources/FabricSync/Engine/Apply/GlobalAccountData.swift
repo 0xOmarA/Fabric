@@ -111,7 +111,7 @@ enum DirectEntries {
 /// `ignored_user`, decoded from `m.ignored_user_list` (DC 4.2, 9.9 "Ignored users").
 ///
 /// The rows are the only primary change: timelines and reaction counts leave an ignored user's events out when they
-/// are read (`TimelineWindows`, `RelationsRead`), so ignoring and unignoring rewrite no event, relation or aggregate.
+/// are read (`ReaderPool`, `RelationsRead`), so ignoring and unignoring rewrite no event, relation or aggregate.
 /// The room list's preview is the one derived output that changes: an ignored user's message is no latest-event
 /// candidate (`LatestEvent`), so the summary projection finds the pointer of every room this write marks again, in the
 /// same commit, by the bounded scan from the newest item (`RoomSummary`, DC 10.3).

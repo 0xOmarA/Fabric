@@ -55,8 +55,6 @@ struct YieldOrderTests {
 private struct GatedMigration: DataMigration {
     /// `test.gated`.
     static let id = DataMigrationJobID("test.gated")
-    /// Nothing a reader sees changes.
-    static let readiness = DataJobReadiness.consumersCorrectMeanwhile
     /// The items, one per chunk: the held first one and one after it.
     static let items: Int64 = 2
 

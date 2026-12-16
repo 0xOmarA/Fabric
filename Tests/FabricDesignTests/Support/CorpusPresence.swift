@@ -253,8 +253,7 @@ enum CorpusPresence {
 
     /// Whether the newest rows of `room`'s timeline hold a gap before `event` and no row of `missing`.
     static func gap(before event: EventId, missing: EventId, in room: RoomId, readers: ReaderPool) async throws -> Bool {
-        let windows = TimelineWindows(reader: RepositoryReader(readers: readers, area: .timeline, migrations: .empty))
-        guard case .window(let window) = try await windows.window(room: room, .latest(try WindowRows(TimelineWindow.maximumRows))).value else {
+        guard case .window(let window) = try await readers.timelineWindow(room: room, .latest(try WindowRows(TimelineWindow.maximumRows))).value else {
             return false
         }
         let events = window.items.map { row -> EventId? in if case .event(let stored) = row.content { stored.id } else { nil } }

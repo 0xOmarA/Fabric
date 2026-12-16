@@ -100,8 +100,6 @@ enum DigestV2Module: SchemaModule {
 struct EventDigestBackfill: DataMigration {
     /// `eventDigest`.
     static let id = DataMigrationJobID("eventDigest")
-    /// Search waits for it, as a job over message rows would.
-    static let readiness = DataJobReadiness.consumersWait([.search])
 
     /// Events per chunk: a crash matrix takes small chunks, so a store of a thousand events has a dozen of them.
     let chunkSize: Int64

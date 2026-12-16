@@ -1,41 +1,21 @@
 package import FabricCore
 package import FabricStore
 
-/// Reads timeline windows on a reader snapshot (DC 7.8): one query for the rows, plus point reads of the
-/// live end in the same snapshot, so the rows and their `liveEdge` always describe one store version.
-///
-/// Any process builds it over its `ReaderPool`; the read never holds a snapshot between calls, and moving the
-/// anchor re-queries, so far rows leave memory without leaving the store (timeline mode 13).
-///
-/// Events whose sender is in `ignored_user` are left out by every window query at read time, and no row changes
-/// when the list does (DC 9.9 "Ignored users"): a window holds the requested number of the other rows, its
-/// cursors skip the hidden ones, and its live edge is judged by the newest row it may show.
-///
-/// ```swift
-/// let windows = TimelineWindows(reader: RepositoryReader(readers: pool, area: .timeline, migrations: catalog))
-/// let read = try await windows.window(room: room, .latest(try WindowRows(TimelineWindow.pageRows)))
-/// ```
-package struct TimelineWindows: Sendable {
-    /// The repository base, for the `timeline` area.
-    private let reader: RepositoryReader
-
-    /// Windows read through `reader`.
-    package init(reader: RepositoryReader) {
-        self.reader = reader
-    }
-
-    /// The window `request` names in `room`: only `room`'s rows, so an event placed in another room is `focusNotPlaced`
-    /// and a cursor of another room's sequence reads no rows (agent access 4.10: no room-scoped read reaches another room).
-    package func window(room: RoomId, _ request: WindowRequest) async throws(StoreFailure) -> RepositoryRead<TimelineWindowRead> {
-        try await reader.read { snapshot throws(StoreFailure) in
-            try WindowBuilder(room: room).read(request, snapshot)
+extension ReaderPool {
+    package func timelineWindow(room: RoomId, _ request: WindowRequest) async throws(StoreFailure) -> Versioned<TimelineWindowRead> {
+        try await read { snapshot throws(StoreFailure) in
+            try snapshot.timelineWindow(room: room, request)
         }
     }
 }
 
-/// Raw window reads shared by the repository and presentation. Presentation reads related data on
-/// the same snapshot. Every query excludes ignored senders before applying its limit.
 extension ReadTransaction {
+    /// A cursor or event from another room cannot reach that room’s rows. Ignored senders are
+    /// excluded before applying the limit. The rows and their live edge reflect this snapshot.
+    package func timelineWindow(room: RoomId, _ request: WindowRequest) throws(StoreFailure) -> TimelineWindowRead {
+        try WindowBuilder(room: room).read(request, self)
+    }
+
     /// Newest first.
     package func latestTimelineRows(in sequence: SequenceID, limit: Int64) throws(StoreFailure) -> [TimelineRow] {
         try query(latestWindowQuery, Parameters(sequence, limit))

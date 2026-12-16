@@ -297,7 +297,7 @@ package enum QueryClockSleep: Sendable, Hashable {
 /// Where `AccountReads` reads (agent access 6.0, 6.1, 4.10): the agent's composition backs it with
 /// `ProcessAccountSources` over `ProcessAccess`; the framework tests with doubles.
 package protocol AccountReadSource: Sendable {
-    /// The scope of `grant`'s account: its readers, the build's migrations and the grant's room filter.
+    /// The scope of `grant`'s account: its readers and the grant's room filter.
     func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope
     /// The room `reference` names when `grant` shows it and the account's membership is one of `memberships`.
     func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom

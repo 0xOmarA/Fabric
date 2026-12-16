@@ -4,7 +4,6 @@ package import FabricStore
 /// evidence to infer a new unread badge for these rows, so this import gives them a read baseline.
 package struct ActivityHistoryMigration: DataMigration {
     package static let id = DataMigrationJobID("notify.activityHistory")
-    package static let readiness = DataJobReadiness.consumersCorrectMeanwhile
     private static let batch: Int64 = 250
 
     package init() {}

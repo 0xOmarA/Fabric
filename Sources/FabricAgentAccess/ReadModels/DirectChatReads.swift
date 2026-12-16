@@ -11,7 +11,7 @@ internal import FabricSync
 /// let chat = try await context.account().read(DirectChatReads.self).chat(with: bob)
 /// ```
 package struct DirectChatReads: AgentReadable {
-    /// The account's readers, migrations and the grant's room filter.
+    /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
     /// The reads over `scope`.

@@ -18,7 +18,7 @@ package import FabricSync
 /// let page = try await context.account().read(ConversationListing.self).page(after: nil, limit: 30, filter: .all, matching: nil)
 /// ```
 package struct ConversationListing: AgentReadable {
-    /// The account's readers, migrations and the grant's room filter.
+    /// The account's readers and the grant's room filter.
     private let scope: AccountReadScope
 
     /// The listing over `scope`.
@@ -37,23 +37,19 @@ package struct ConversationListing: AgentReadable {
             if let text { Set(try await DirectorySearch(readers: scope.readers, damage: LoggedSearchDamage()).rooms(matching: text, limit: PageLimit.maximum)) } else {
                 nil
             }
-        let pages = RoomListPages(reader: RepositoryReader(readers: scope.readers, area: .roomList, migrations: scope.migrations))
         guard let probe = try? PageLimit(min(max(limit * 2, 20), PageLimit.maximum)) else {
             return ListingPage(conversations: [], more: false)
         }
-        var cursor = position.map { RoomListCursor(sortKey: $0.sortKey) }
+        var cursor = position?.sortKey
         var kept: [ListedConversationFacts] = []
         let filterRule = scope.rooms
         let account = scope.account
-        let user = try await ownUser()
         while kept.count < limit {
-            let read: ValuePage<RoomListRow, RoomListCursor>
-            if let cursor {
-                read = try await pages.page(after: cursor, limit: probe).value
-            } else {
-                read = try await pages.firstPage(limit: probe).value
-            }
-            let shown = try await scope.readers.read { snapshot throws(StoreFailure) -> [ListedConversationFacts] in
+            let (shown, next) = try await scope.readers.read { [cursor] snapshot throws(StoreFailure) -> ([ListedConversationFacts], [UInt8]?) in
+                guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
+                    return ([], nil)
+                }
+                let read = try snapshot.roomListPage(after: cursor, limit: probe)
                 let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
                 var shown: [ListedConversationFacts] = []
                 for row in read.items {
@@ -65,44 +61,21 @@ package struct ConversationListing: AgentReadable {
                     }
                     shown.append(facts)
                 }
-                return shown
+                return (shown, read.next)
             }.value
-            var left = false
-            for facts in shown {
-                if kept.count < limit {
-                    kept.append(facts)
-                } else {
-                    left = true
-                }
-            }
-            switch read.continuation {
-            case .end:
-                return ListingPage(conversations: kept, more: left)
-            case .more(let after):
-                if kept.count >= limit {
-                    return ListingPage(conversations: kept, more: true)
-                }
-                cursor = after
-            }
+            let remaining = limit - kept.count
+            kept.append(contentsOf: shown.prefix(remaining))
+            guard let next else { return ListingPage(conversations: kept, more: shown.count > remaining) }
+            cursor = next
         }
         return ListingPage(conversations: kept, more: true)
     }
 
-    /// The account's own user as the store's binding names it.
-    private func ownUser() async throws(StoreFailure) -> UserId? {
-        try await scope.readers.read { snapshot throws(StoreFailure) -> UserId? in
-            guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
-                return nil
-            }
-            return user
-        }.value
-    }
-
     /// One list row's facts, or `nil` for a row that is no conversation a tool may name or that the grant hides.
     private static func facts(
-        of row: RoomListRow, user: UserId?, rule: GrantRoomFilter, trust: SenderDeviceTrust, in snapshot: borrowing ReadTransaction
+        of row: RoomListRow, user: UserId, rule: GrantRoomFilter, trust: SenderDeviceTrust, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ListedConversationFacts? {
-        guard case .member = row.standing, let user else {
+        guard case .member = row.standing else {
             return nil
         }
         let visibility = try RoomVisibilityReading.read(row.room, in: snapshot)
@@ -134,7 +107,7 @@ package struct ConversationListing: AgentReadable {
         }
         let sent = try latest.flatMap { event throws(StoreFailure) in try trust.latest(event, in: snapshot) }
         return ListedConversationFacts(
-            room: row.room, position: ListingPosition(sortKey: row.cursor.sortKey), name: summary.displayName, isSpace: summary.kind == .space,
+            room: row.room, position: ListingPosition(sortKey: row.sortKey), name: summary.displayName, isSpace: summary.kind == .space,
             direct: summary.directness == .direct, membership: membership, encrypted: visibility.encrypted || summary.encryption != .unencrypted && summary.encryption != .unknown,
             section: row.section, unread: unread, activity: summary.activity.timestamp > 0 ? ServerInstant(milliseconds: summary.activity.timestamp) : nil,
             preview: summary.preview, latestEvent: latest, latestSent: sent, tags: summary.tags.entries.map(\.name), invitedBy: inviter, directWith: directWith)

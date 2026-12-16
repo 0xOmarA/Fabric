@@ -77,7 +77,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .space(let space):
             try Self.reachScopedRead()
             guard case .interned(let nid) = try snapshot.lookup(space) else {
-                return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])), accountTags: tags)
+                return RoomListPage(entries: [], more: .complete, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])), accountTags: tags)
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
@@ -139,7 +139,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         rows: [RoomListRow], extra: [RoomListRow], dates: [RoomId: DirectMessageDate],
         parameters: RoomListParameters, limit: PageLimit, tags: [UserTag], snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> RoomListPage {
-        let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
+        let page = RoomListSlice(rows, limit: limit)
         let sidebar = try Self.sidebarRows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         var listed = sidebar.rows
         if !extra.isEmpty {
@@ -199,7 +199,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     unreadBeyondPage: sidebar.unreadOnly.contains(row.room),
                     pagedTags: sidebar.tags.map { $0[row.room] ?? [:] }, tagPageOnly: sidebar.tagOnly.contains(row.room)))
         }
-        return RoomListPage(entries: entries, continuation: page.continuation,
+        return RoomListPage(entries: entries, more: page.next == nil ? .complete : .available,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
     }
 
@@ -257,7 +257,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// Reads supplementary sections in their own order. A row fetched just for a tag or for unread counts
     /// does not leak into an expanded section ahead of that section's page.
     private static func sidebarRows(
-        of page: ValuePage<RoomListRow, RoomListCursor>, parameters: RoomListParameters, tags: [UserTag], limit: PageLimit,
+        of page: RoomListSlice, parameters: RoomListParameters, tags: [UserTag], limit: PageLimit,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SidebarReadRows {
         let space: RoomNid?
@@ -277,7 +277,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             let invitations = try snapshot.query(RoomListPageQuery.invitations, count)
             ordinary += invitations.filter { known.insert($0.room).inserted }
         }
-        if case .more = page.continuation {
+        if page.next != nil {
             if space == nil {
                 let lowPriority = try snapshot.query(RoomListPageQuery.lowPriority, count)
                 let notices = try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
@@ -314,10 +314,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     candidates += try UserTagReads.rooms(tagged: tag.name, probe: count, in: snapshot)
                 }
             }
-            let ranked = group.count == 1 ? candidates : candidates.sorted { $0.cursor.sortKey.lexicographicallyPrecedes($1.cursor.sortKey) }
+            let ranked = group.count == 1 ? candidates : candidates.sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) }
             var seen: Set<RoomId> = []
             for row in ranked.filter({ seen.insert($0.room).inserted }).prefix(limit.value) {
-                tagPages[row.room, default: [:]][name] = row.cursor.sortKey
+                tagPages[row.room, default: [:]][name] = row.sortKey
                 if known.insert(row.room).inserted { tagOnly.append(row) }
             }
         }
@@ -375,11 +375,6 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .nothingShown: .inserting(count: items.count)
             case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
             }
-        let more: PageMore =
-            switch page.continuation {
-            case .more: .available
-            case .end: .complete
-            }
         let scope: ListScopeTitle
         var sections = SpaceSections.none
         switch page.scope {
@@ -392,7 +387,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 subspaces: read.subspaces.map { SubspaceSection(space: $0.space, name: $0.name.map { RoomTitle($0, locale: parameters.locale) }, rooms: $0.rooms) },
                 unjoined: read.unjoined)
         }
-        return RoomListOutput(items: items, diff: diff, more: more, scope: scope, sections: sections, accountTags: page.accountTags)
+        return RoomListOutput(items: items, diff: diff, more: page.more, scope: scope, sections: sections, accountTags: page.accountTags)
     }
 
     /// The item of one entry; a row whose stored name does not decode is left out of this build (it is `corruptRow`
@@ -541,7 +536,7 @@ nonisolated package struct RoomListPage: Sendable {
     /// The rows with their summaries, in list order.
     package let entries: [RoomListEntry]
     /// Whether more rows follow the page.
-    package let continuation: PageContinuation<RoomListCursor>
+    package let more: PageMore
     /// The scope the filter names.
     package let scope: ListScope
     /// Tags available anywhere in this account, read in the same snapshot as the page.

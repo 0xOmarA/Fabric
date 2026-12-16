@@ -98,8 +98,6 @@ struct DeferredMigrationTests {
 struct GatedMigration: DataMigration {
     /// `test.gated`.
     static let id = DataMigrationJobID("test.gated")
-    /// Nothing reads its items.
-    static let readiness = DataJobReadiness.consumersCorrectMeanwhile
 
     /// The items.
     let total: Int64

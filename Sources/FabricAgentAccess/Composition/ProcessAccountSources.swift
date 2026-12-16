@@ -19,19 +19,15 @@ internal import os
 /// exactly as an unknown one, so nothing tells the two apart.
 ///
 /// ```swift
-/// let sources = ProcessAccountSources(access: processAccess, migrations: .empty)
+/// let sources = ProcessAccountSources(access: processAccess)
 /// let gated = try await sources.room(.room(id), under: grant)
 /// ```
 package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
     /// The process's accounts.
     private let access: ProcessAccess
-    /// The build's data migrations, for the scopes' "migrating" state.
-    private let migrations: DataMigrationCatalog
-
-    /// Sources over `access`, reporting `migrations`.
-    package init(access: ProcessAccess, migrations: DataMigrationCatalog) {
+    /// Sources over `access`.
+    package init(access: ProcessAccess) {
         self.access = access
-        self.migrations = migrations
     }
 
     /// The account's capabilities (5.6); an account the registry no longer holds or whose store cannot be read is
@@ -54,9 +50,9 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
     }
 
-    /// The scope of `grant`'s account: its readers, the build's migrations and the grant's room filter.
+    /// The scope of `grant`'s account: its readers and the grant's room filter.
     package func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope {
-        AccountReadScope(account: grant.account, readers: try await readers(of: grant.account), migrations: migrations, rooms: grant.rooms)
+        AccountReadScope(account: grant.account, readers: try await readers(of: grant.account), rooms: grant.rooms)
     }
 
     /// The grant's one resolver (4.10). A conversation given by address resolves only against the addresses the rooms the

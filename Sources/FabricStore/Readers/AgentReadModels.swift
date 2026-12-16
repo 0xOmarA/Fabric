@@ -15,25 +15,19 @@ package protocol AgentRoomReadable: Sendable {
     init(scope: AccountReadScope, room: VisibleRoom)
 }
 
-/// What an agent read model is built over (agent access 6.0): the account whose store it reads (so a model that asks
-/// EI's trust graph about a message's sending device names this device's account), the account's reader pool, the
-/// build's data migrations (so a repository reports the same "migrating" state the interface's does) and the grant's
-/// room filter, which an account-wide model applies inside its query.
+/// The account identifies the trust graph. Apply the grant’s room filter in the same snapshot as the data.
 package struct AccountReadScope: Sendable {
     /// The account.
     package let account: AccountKey
     /// The account's reader pool.
     package let readers: ReaderPool
-    /// The build's data migrations with their readiness.
-    package let migrations: DataMigrationCatalog
     /// Which rooms the grant shows.
     package let rooms: GrantRoomFilter
 
-    /// A scope of `account` over `readers`, reporting `migrations`, showing the rooms `rooms` allows.
-    package init(account: AccountKey, readers: ReaderPool, migrations: DataMigrationCatalog, rooms: GrantRoomFilter) {
+    /// A scope of `account` over `readers`, showing the rooms `rooms` allows.
+    package init(account: AccountKey, readers: ReaderPool, rooms: GrantRoomFilter) {
         self.account = account
         self.readers = readers
-        self.migrations = migrations
         self.rooms = rooms
     }
 }

@@ -11,7 +11,6 @@
 /// ```swift
 /// struct EventDigestBackfill: DataMigration {
 ///     static let id = DataMigrationJobID("eventDigest")
-///     static let readiness = DataJobReadiness.consumersWait([.search])
 ///     func estimateTotal(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 { ... count ... }
 ///     func migrateChunk(after cursor: MigrationCursor, in txn: inout WriteTransaction)
 ///         throws(StoreFailure) -> DataMigrationChunk { ... 500 rows after cursor ... }
@@ -20,8 +19,6 @@
 package protocol DataMigration: Sendable {
     /// The job's identifier, as the schema step's `MigrationFollowUp.dataJob` names it.
     static var id: DataMigrationJobID { get }
-    /// What readers of the affected rows may assume while the job runs.
-    static var readiness: DataJobReadiness { get }
     /// The number of items the job will process, fixed when the job starts; read in the step's transaction.
     func estimateTotal(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64
     /// Transforms the next bounded chunk of items after `cursor` inside `txn`.
@@ -74,43 +71,6 @@ package enum DataMigrationChunk: Sendable, Hashable {
     case finished(processed: Int64)
 }
 
-/// What readers of a data job's rows may assume while it runs (DC 2.6).
-package enum DataJobReadiness: Sendable, Hashable {
-    /// Every reader decodes both the old and the new representation, so results are correct at every chunk
-    /// boundary. The only value allowed for rows the notification path reads (ledger inputs,
-    /// `PushContextSource`, `LedgerReadModel`, `ReadPosition`, counts).
-    case consumersCorrectMeanwhile
-    /// The listed repository areas report `DataMigrationState.inProgress` until the job finishes; none of them
-    /// is on the notification path.
-    case consumersWait(Set<RepositoryArea>)
-}
-
-/// A family of repositories that may wait for a data migration (DC 2.6, 21.1).
-package enum RepositoryArea: Sendable, Hashable, CaseIterable {
-    /// `RoomListRepository`.
-    case roomList
-    /// `TimelineRepository`.
-    case timeline
-    /// `MemberRepository`.
-    case members
-    /// `OutgoingRepository`.
-    case outgoing
-    /// `SearchRepository`.
-    case search
-    /// `SpaceRepository`.
-    case spaces
-    /// `InviteRepository`.
-    case invites
-}
-
-/// Whether a repository's results are complete with respect to data migrations (DC 2.6).
-package enum DataMigrationState: Sendable, Hashable {
-    /// No data migration affecting the area is running.
-    case complete
-    /// A data migration affecting the area is running; the repository serves what exists.
-    case inProgress(MigrationFraction)
-}
-
 /// How far a data migration has come: items processed of the estimate fixed when it started.
 package struct MigrationFraction: Sendable, Hashable {
     /// Items processed so far.
@@ -140,10 +100,7 @@ package struct MigrationFraction: Sendable, Hashable {
     }
 }
 
-/// The data migrations this build registers, by job identifier.
-///
-/// `Migrator` asks it for the estimate when a step starts a job, and repositories ask it for each running
-/// job's readiness. A step that names a job the catalog lacks is a build defect and fails the step.
+/// Lookup of the backfill a schema step requests.
 package struct DataMigrationCatalog: Sendable {
     /// Migrations by identifier.
     private let migrations: [DataMigrationJobID: any DataMigration]
@@ -167,29 +124,6 @@ package struct DataMigrationCatalog: Sendable {
         migrations[id].map(DataMigrationRegistration.registered) ?? .unregistered
     }
 
-    /// The state an area's repositories report, given the running jobs.
-    ///
-    /// A job this build does not register cannot be run by it and is not reported: a store whose running job
-    /// belongs to a newer build is read-only for this one anyway (backbone 3.8).
-    package func state(of area: RepositoryArea, running jobs: [MigrationJobProgress]) -> DataMigrationState {
-        let waiting = jobs.filter { job in
-            switch migration(job.job) {
-            case .registered(let migration):
-                switch type(of: migration).readiness {
-                case .consumersCorrectMeanwhile: false
-                case .consumersWait(let areas): areas.contains(area)
-                }
-            case .unregistered:
-                false
-            }
-        }
-        guard let slowest = waiting.min(by: { $0.fraction.fraction < $1.fraction.fraction }) else {
-            return .complete
-        }
-        return .inProgress(slowest.fraction)
-    }
-
-    /// Wraps a dictionary known to be keyed correctly.
     private init(validated migrations: [DataMigrationJobID: any DataMigration]) {
         self.migrations = migrations
     }

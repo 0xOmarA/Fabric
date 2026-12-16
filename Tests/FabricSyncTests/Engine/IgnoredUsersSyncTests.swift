@@ -38,20 +38,19 @@ struct IgnoredUsersSyncTests {
         local.server.answer(since: nil, with: .body(Self.response("s1", ignored: [], withRooms: true)))
         try await local.apply(through: "s1")
         let listed = try await Self.listedRooms(local)
-        let windows = TimelineWindows(reader: RepositoryReader(readers: local.readers, area: .timeline, migrations: .empty))
         let room = try RoomId(Self.shared)
 
         local.server.answer(since: "s1", with: .body(Self.response("s2", ignored: [Self.bob, Self.carol], withRooms: false)))
         try await local.apply(through: "s2")
         let hiddenList = try await Self.listedRooms(local)
-        let hiddenSenders = try await Self.senders(windows, room)
+        let hiddenSenders = try await Self.senders(local.readers, room)
         let refreshesWhileIgnored = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(refreshKeyQuery, NoBindings()) }
         let marks = local.feed.subscribe([.accountData])
         local.server.answer(since: "s2", with: .body(Self.response("s3", ignored: [], withRooms: false)))
         try await local.apply(through: "s3")
         let markedRooms = Set(marks.drain().flatMap { $0.changes.scopes(of: .accountData) })
         let restoredList = try await Self.listedRooms(local)
-        let restoredSenders = try await Self.senders(windows, room)
+        let restoredSenders = try await Self.senders(local.readers, room)
         let refreshes = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(refreshKeyQuery, NoBindings()) }
 
         #expect(listed.contains(try RoomId(Self.invited)))
@@ -109,13 +108,13 @@ struct IgnoredUsersSyncTests {
 
     /// The rooms of the room list's first page.
     private static func listedRooms(_ local: LocalEngine) async throws -> [RoomId] {
-        let pages = RoomListPages(reader: RepositoryReader(readers: local.readers, area: .roomList, migrations: .empty))
-        return try await pages.firstPage(limit: try PageLimit(500)).value.items.map(\.room)
+        let limit = try PageLimit(500)
+        return try await local.readers.read { snapshot throws(StoreFailure) in try snapshot.roomListPage(limit: limit) }.value.items.map(\.room)
     }
 
     /// The distinct senders of the message rows of `room`'s latest window, sorted.
-    private static func senders(_ windows: TimelineWindows, _ room: RoomId) async throws -> [String] {
-        guard case .window(let window) = try await windows.window(room: room, .latest(try WindowRows(TimelineWindow.maximumRows))).value else {
+    private static func senders(_ windows: ReaderPool, _ room: RoomId) async throws -> [String] {
+        guard case .window(let window) = try await windows.timelineWindow(room: room, .latest(try WindowRows(TimelineWindow.maximumRows))).value else {
             return []
         }
         let messages = window.items.compactMap { row -> String? in
