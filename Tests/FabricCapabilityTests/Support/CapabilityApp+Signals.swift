@@ -177,9 +177,17 @@ extension CapabilityApp {
         (composition.dock?.tile as? RecordedDockTile)?.shown.last
     }
 
-    /// The conversations the Dock menu lists under the account's Mentions.
-    func dockMentions() -> [RoomId] {
-        composition.dock?.accounts.flatMap(\.mentions).map(\.room) ?? []
+    /// Open Activity's Mentions view and read the visible row for the received event.
+    func mentionLabel(for event: EventId) async throws -> String? {
+        let window = try window
+        await act { window.perform(.mentions) }
+        func row() -> ActivityNotificationRowView? {
+            window.window?.contentView?.descendants(of: ActivityNotificationRowView.self).first {
+                !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityIdentifier() == "activity-row-\(event.rawValue)"
+            }
+        }
+        try await settle("the incoming mention in Activity") { row() != nil }
+        return row()?.accessibilityLabel()
     }
 
     /// The shown timeline's message item of `event`, nil while it shows none.

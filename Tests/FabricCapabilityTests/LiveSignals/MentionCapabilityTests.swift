@@ -8,7 +8,7 @@ import Testing
 /// Mentions through the app as it ships (PLAN W15.2; trace row CAP-mentions; ES 1.7.6, 1.8.6 rule 4; spec "User and
 /// room mentions"; DESIGN C6, C58): Alice mentions Bob by choosing him from the composer's suggestions, which tuwunel and
 /// nio hold as the event's `m.mentions` and tuwunel counts as a highlight for Bob; Bob's mention of Alice from nio
-/// highlights the message in her timeline and lists the room under the Dock's Mentions.
+/// highlights the message in her timeline and shows it under Mentions in Activity.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MentionCapabilityTests {
@@ -46,8 +46,7 @@ struct MentionCapabilityTests {
     }
 
     /// Bob mentions Alice from nio (a pill and `m.mentions`): tuwunel counts a highlight for her, her timeline shows the
-    /// message as mentioning her (its pill names her and the push rules highlighted it), and the Dock menu lists the
-    /// room under her Mentions.
+    /// message as mentioning her, and Activity shows the same event with its preview.
     @Test func mentionFromNioHighlightsTheMessageAndListsItUnderMentions() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -61,17 +60,16 @@ struct MentionCapabilityTests {
 
             // Act
             let sent = try await bob.sendMention(of: alice.userID, named: alicesName, saying: "are you free?", to: room)
-            try await app.settle("Bob's mention shown and listed") {
-                (try? app.shownMessage(sent)) != nil && app.dockMentions().contains(room)
-            }
+            try await app.settle("Bob's mention shown") { (try? app.shownMessage(sent)) != nil }
             let shown = try #require(try app.shownMessage(sent))
             let atTuwunel = try await scenario.server.served(room, as: alice)
+            let mention = try await app.mentionLabel(for: sent)
 
             // Assert
             #expect(atTuwunel.highlights == 1)
             #expect(shown.mentionsOfYou.highlight == .highlighted)
             #expect(shown.mentionsOfYou.pills == .naming(alice.userID))
-            #expect(app.dockMentions() == [room])
+            #expect(mention?.contains("are you free?") == true)
         }
     }
 }
