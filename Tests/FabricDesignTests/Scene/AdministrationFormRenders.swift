@@ -4,6 +4,7 @@ import FabricCore
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -45,7 +46,7 @@ struct AdministrationFormRenders {
                     let key = try RenderKey(surface: "c-administration", state: fixture.state, appearance: appearance, contrast: .standard,
                                             size: DesignSize(width: Int(frame.width.rounded()), height: Int(frame.height.rounded())))
                     let render = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                    let mounted = Self.views(under: sheet)
+                    let mounted = TestViews.all(in: sheet)
                     let switches = mounted.compactMap { $0 as? FormToggle }
                     let viewport = mounted.compactMap { $0 as? AppKitFormViewport }.first
                     let connection = mounted.compactMap { $0 as? AppKitFormMetadataView }.first
@@ -183,10 +184,5 @@ struct AdministrationFormRenders {
         let fullAgent: String?
         /// Whether the sheet scrolls everything above its trailing lines, as a narrow or short parent needs.
         let wholeBody: Bool
-    }
-
-    /// Reads the mounted native sheet tree.
-    private static func views(under parent: NSView) -> [NSView] {
-        [parent] + parent.subviews.flatMap { views(under: $0) }
     }
 }

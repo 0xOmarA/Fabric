@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import FabricUI
 import Foundation
 import Synchronization
@@ -73,7 +74,7 @@ struct AgentAsksWindowTests {
     static func asks(in root: NSView) -> [AskBox] {
         root.layoutSubtreeIfNeeded()
         let titles = Set(AgentAsk.allCases.map(\.title))
-        return AgentApprovalSheetTests.views(of: NSButton.self, in: root).compactMap { button in
+        return TestViews.descendants(NSButton.self, of: root).compactMap { button in
             guard let label = button.accessibilityLabel(), titles.contains(label) else {
                 return nil
             }

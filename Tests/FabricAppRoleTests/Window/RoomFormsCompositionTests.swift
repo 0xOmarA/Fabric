@@ -17,6 +17,7 @@ import FabricUI
 import FabricWork
 import Foundation
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 /// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites, answers once the
@@ -261,7 +262,7 @@ struct RoomFormsCompositionTests {
         await open.scene.settled { menu.performActionForItem(at: browse) }
         let page = try #require(open.window.spaceBrowserPage)
         page.view.layoutSubtreeIfNeeded()
-        let texts = FirstClickTests.views(of: NSTextField.self, in: page.view).map(\.stringValue)
+        let texts = TestViews.all(NSTextField.self, in: page.view).map(\.stringValue)
         await open.close()
 
         // Assert

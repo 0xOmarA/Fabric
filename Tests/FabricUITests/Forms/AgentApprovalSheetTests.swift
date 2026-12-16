@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -20,8 +21,8 @@ struct AgentApprovalSheetTests {
         // Act
         let signedSheet = Self.host(signed)
         let unsignedSheet = Self.host(unsigned)
-        let signedIcons = Self.views(of: AgentAppIconImageView.self, in: signedSheet.view)
-        let unsignedIcons = Self.views(of: AgentAppIconImageView.self, in: unsignedSheet.view)
+        let signedIcons = TestViews.descendants(AgentAppIconImageView.self, of: signedSheet.view)
+        let unsignedIcons = TestViews.descendants(AgentAppIconImageView.self, of: unsignedSheet.view)
         let drawnSigned = try Self.pixels(of: signedIcons.first?.image)
         let drawnUnsigned = try Self.pixels(of: unsignedIcons.first?.image)
         let measured = try Self.pixels(of: bundle.image(side: AgentApprovalSheet.iconSide))
@@ -98,23 +99,18 @@ struct AgentApprovalSheetTests {
     /// The states of the sheet's "Ask before sending files from this Mac" checkboxes: none when it does not show it.
     static func fileQuestion(in hosted: HostedSheet) -> [NSControl.StateValue] {
         hosted.view.layoutSubtreeIfNeeded()
-        return views(of: NSButton.self, in: hosted.view).filter { $0.accessibilityLabel() == AgentsCopy.askFiles }.map(\.state)
+        return TestViews.descendants(NSButton.self, of: hosted.view).filter { $0.accessibilityLabel() == AgentsCopy.askFiles }.map(\.state)
     }
 
     /// Chooses Read and Send in the sheet's Access pop-up (its one pop-up, Read Only first), as a click on its item does,
     /// and lays the sheet out again.
     static func chooseReadAndSend(in hosted: HostedSheet) throws {
-        let selects = views(of: PrefsSelectButton.self, in: hosted.view)
+        let selects = TestViews.descendants(PrefsSelectButton.self, of: hosted.view)
         try #require(selects.count == 1 && selects.first?.itemTitles == AgentsCopy.scopes, "\(selects.map(\.itemTitles))")
         let access = try #require(selects.first)
         access.selectItem(at: 1)
         _ = access.sendAction(access.action, to: access.target)
         hosted.view.layoutSubtreeIfNeeded()
-    }
-
-    /// Every view of type `kind` under `root`, depth first.
-    static func views<Kind: NSView>(of kind: Kind.Type, in root: NSView) -> [Kind] {
-        root.subviews.flatMap { [$0].compactMap { $0 as? Kind } + views(of: kind, in: $0) }
     }
 
     /// `image` drawn into a 48 pt bitmap at the renderer's scale, as PNG bytes, so two images compare by what they draw;

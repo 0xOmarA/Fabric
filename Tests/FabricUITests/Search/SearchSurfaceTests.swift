@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 @testable import FabricSearch
 import FabricUI
 import Foundation
@@ -400,12 +401,7 @@ struct SearchSurfaceTests {
 
         // Assert
         #expect(spinner.map { $0.isDescendant(of: people) && !$0.isHidden } == true)
-        #expect(Self.progressIndicators(in: people).isEmpty)
-    }
-
-    /// The system progress indicators under `view`.
-    static func progressIndicators(in view: NSView) -> [NSProgressIndicator] {
-        view.subviews.flatMap { sub in ((sub as? NSProgressIndicator).map { [$0] } ?? []) + progressIndicators(in: sub) }
+        #expect(TestViews.descendants(NSProgressIndicator.self, of: people).isEmpty)
     }
 
     /// The results card is half the content area, clamped to 400 to 600 pt (532 pt in a 1440 pt window's 1108 pt
@@ -430,7 +426,6 @@ struct SearchSurfaceTests {
         #expect(SearchLayout.arrangement(windowWidth: 960, chosen: false) == .resultsOnly)
         #expect(SearchLayout.arrangement(windowWidth: 960, chosen: true) == .conversationOnly)
     }
-
 }
 
 /// The suggestions panel as one frame shows it: whether it is hidden, its rows in order, and for each row its view, its

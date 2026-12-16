@@ -4,6 +4,7 @@ import FabricCore
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import Testing
@@ -58,14 +59,9 @@ struct DirectorySwitchCapabilityTests {
         guard let tab = window.details.sheet?.settings as? RoomSettingsTabController else {
             return nil
         }
-        let card = tab.appendix.flatMap { [$0] + descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first {
+        let card = tab.appendix.flatMap { [$0] + TestViews.descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first {
             $0.accessibilityLabel() == L10n.roomAdminDirectoryTitle()
         }
-        return card.flatMap { descendants(of: $0).compactMap { $0 as? DetailsCheckbox }.first }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
+        return card.flatMap { TestViews.descendants(of: $0).compactMap { $0 as? DetailsCheckbox }.first }
     }
 }

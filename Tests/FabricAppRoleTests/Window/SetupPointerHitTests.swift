@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -21,7 +22,7 @@ struct SetupPointerHitTests {
         let window = try #require(controller.window)
         window.layoutIfNeeded()
         let page = try #require(controller.signInPage)
-        let views = Self.descendants(of: page.view)
+        let views = TestViews.descendants(of: page.view)
         let primary = try #require(views.compactMap { $0 as? SetupPrimaryButton }.first)
         let box = try #require(views.compactMap { $0 as? SetupFieldBox }.first)
 
@@ -41,10 +42,5 @@ struct SetupPointerHitTests {
         #expect(boxHit, "a click at the server field's middle reaches its box")
         #expect(reached)
         #expect(!beside, "a point a button's height away is not Continue")
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

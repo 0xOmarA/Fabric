@@ -4,6 +4,7 @@ import FabricCore
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import Testing
@@ -59,13 +60,8 @@ struct ServerACLCardsCapabilityTests {
         guard let tab = window.details.sheet?.settings as? RoomSettingsTabController else {
             return nil
         }
-        return tab.appendix.flatMap { [$0] + descendants(of: $0) }.compactMap { $0 as? NSButton }.first {
+        return tab.appendix.flatMap { [$0] + TestViews.descendants(of: $0) }.compactMap { $0 as? NSButton }.first {
             $0.accessibilityLabel() == title || $0.title == title
         }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

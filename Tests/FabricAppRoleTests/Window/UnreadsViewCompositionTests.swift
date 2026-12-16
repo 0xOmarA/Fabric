@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -36,7 +37,7 @@ struct UnreadsViewCompositionTests {
         let labels = (1...3).map { offset in
             let cell = list.table.view(atColumn: 0, row: header + offset, makeIfNecessary: true)
                 ?? list.table.rowView(atRow: header + offset, makeIfNecessary: true)
-            return FirstClickTests.views(of: NSView.self, in: cell)
+            return TestViews.all(NSView.self, in: cell)
                 .filter { $0.isAccessibilityElement() && $0.accessibilityRole() == .button }
                 .compactMap { $0.accessibilityLabel() }
         }

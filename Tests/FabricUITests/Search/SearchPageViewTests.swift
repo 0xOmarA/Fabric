@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricTestViews
 import Foundation
 import Observation
 import Testing
@@ -168,7 +169,7 @@ struct SearchPageViewTests {
         page.model.search("pricing in:\(gull.room.rawValue)")
         page.refresh()
         let chip = try #require(page.chips.first { $0.role == .in })
-        let picture = try #require(SearchPersonPhotoTests.avatars(in: chip).first)
+        let picture = try #require(TestViews.descendants(AvatarView.self, of: chip).first)
         let first = picture.content
         let cachedTitle = page.titleLabel.stringValue
 
@@ -181,7 +182,7 @@ struct SearchPageViewTests {
         avatars.waiting.first { $0.uri == ternURI }?.deliver(late)
         let received = picture.content
         let receivedTitle = page.titleLabel.stringValue
-        let reused = SearchPersonPhotoTests.avatars(in: chip).first === picture
+        let reused = TestViews.descendants(AvatarView.self, of: chip).first === picture
         page.model.search("pricing")
         page.refresh()
         avatars.waiting.first { $0.uri == ternURI }?.deliver(late)
@@ -195,7 +196,7 @@ struct SearchPageViewTests {
         #expect(reused)
         #expect(cachedTitle.contains("pricing") && !cachedTitle.contains("in:"))
         #expect(receivedTitle == cachedTitle)
-        #expect(SearchPersonPhotoTests.avatars(in: chip).isEmpty)
+        #expect(TestViews.descendants(AvatarView.self, of: chip).isEmpty)
         #expect(picture.content == .personNotKnown)
         #expect(Self.attachmentPicture(page.titleLabel.attributedStringValue) == nil)
     }

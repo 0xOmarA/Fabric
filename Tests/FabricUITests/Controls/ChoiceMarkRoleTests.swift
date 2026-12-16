@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -49,7 +50,7 @@ struct ChoiceMarkRoleTests {
         ).disabled(true)
         let hosted = IncreaseContrastAndPrefsRowTests.host(choice, in: .light)
         defer { hosted.window.close() }
-        let button = try #require(IncreaseContrastAndPrefsRowTests.descendants(of: hosted.view).compactMap { $0 as? FabricChoiceMark }.first)
+        let button = try #require(TestViews.descendants(of: hosted.view).compactMap { $0 as? FabricChoiceMark }.first)
 
         // Act
         button.performClick(nil)

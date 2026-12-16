@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -16,11 +17,6 @@ struct ShellAccessibilityNamesTests {
             return nil
         }
         return content.ancestorShared(with: close)
-    }
-
-    /// Every view under `root`, `root` first.
-    static func views(under root: NSView) -> [NSView] {
-        [root] + root.subviews.flatMap(views(under:))
     }
 
     /// Every accessibility element in the tree below `node`, in tree order, the way the audit walks it.
@@ -54,10 +50,10 @@ struct ShellAccessibilityNamesTests {
             frame.displayIfNeeded()
         }
         func viewers() -> [NSView] {
-            Self.views(under: frame).filter { NSStringFromClass(type(of: $0)).contains("NSToolbarItemViewer") }
+            TestViews.all(in: frame).filter { NSStringFromClass(type(of: $0)).contains("NSToolbarItemViewer") }
         }
         func toolbarElements() -> [any NSAccessibilityProtocol] {
-            Self.views(under: frame).filter { NSStringFromClass(type(of: $0)) == "NSToolbarView" }.flatMap { Self.elements(under: $0) }
+            TestViews.all(in: frame).filter { NSStringFromClass(type(of: $0)) == "NSToolbarView" }.flatMap { Self.elements(under: $0) }
         }
 
         // Act

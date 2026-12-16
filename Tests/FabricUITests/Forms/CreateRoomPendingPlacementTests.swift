@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -37,16 +38,16 @@ struct CreateRoomPendingPlacementTests {
             PersonToken(user: try UserId("@leila:example.org"), name: "Leila"),
         ]
         controller.prefill(draft, step: 3)
-        let editable = try #require(DirectoryPointerTests.views(of: PeopleTokenField.self, in: controller.view).first)
+        let editable = try #require(TestViews.all(PeopleTokenField.self, in: controller.view).first)
 
         // Act
         controller.createPressed()
         await model.awaitHeld(at: hold)
         DirectoryPointerTests.apply(controller, in: window)
         let pending = try #require(controller.sheet?.buttons.last)
-        let spinner = try #require(DirectoryPointerTests.views(of: SlackSpinnerView.self, in: pending).first)
-        let pendingWords = DirectoryPointerTests.views(of: NSTextField.self, in: controller.view).map(\.stringValue)
-        let fields = DirectoryPointerTests.views(of: PeopleTokenField.self, in: controller.view)
+        let spinner = try #require(TestViews.all(SlackSpinnerView.self, in: pending).first)
+        let pendingWords = TestViews.all(NSTextField.self, in: controller.view).map(\.stringValue)
+        let fields = TestViews.all(PeopleTokenField.self, in: controller.view)
         let stillEditing = editable.input.currentEditor() != nil
         if let index = editable.tokens.indices.first {
             editable.remove(at: index)
@@ -56,7 +57,7 @@ struct CreateRoomPendingPlacementTests {
         await time.settle()
         await time.advance(by: CreateRoomModel.limit)
         DirectoryPointerTests.apply(controller, in: window)
-        let timeoutWords = DirectoryPointerTests.views(of: NSTextField.self, in: controller.view).map(\.stringValue)
+        let timeoutWords = TestViews.all(NSTextField.self, in: controller.view).map(\.stringValue)
         hold.open()
         await model.settled()
 

@@ -8,6 +8,7 @@ import FabricJSON
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import FabricWork
 import Foundation
@@ -266,7 +267,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
         let sheet = SheetPrompts.sheet(asking: AppComposition.quitLosingActsQuestion)
 
         // Act
-        let buttons = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { $0 as? NSButton }
+        let buttons = TestViews.descendants(of: sheet.view).compactMap { $0 as? NSButton }
         let quit = buttons.first { $0.title == AppCopy.quitAnyway }
         let cancel = buttons.first { $0.title == AppCopy.cancel }
 

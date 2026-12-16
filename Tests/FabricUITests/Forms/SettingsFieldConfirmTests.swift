@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -90,13 +91,8 @@ struct SettingsFieldConfirmTests {
         window.contentView = host
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.fields(under: host).first, "no text field")
+        let field = try #require(TestViews.descendants(AccessibleTextField.self, of: host).first, "no text field")
         return (window, field)
-    }
-
-    /// The accessible text fields under `view`, depth first.
-    static func fields(under view: NSView) -> [AccessibleTextField] {
-        view.subviews.flatMap { subview in [subview as? AccessibleTextField].compactMap(\.self) + fields(under: subview) }
     }
 
     /// Runs what the main queue holds now.

@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricPresentation
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -33,7 +34,7 @@ struct PasswordRefusalKeepsContinueTests {
         let window = SetupFlowHarness.window(showing: view)
         defer { window.close() }
         view.layoutSubtreeIfNeeded()
-        let views = SetupPointerTests.descendants(of: view)
+        let views = TestViews.descendants(of: view)
         let primary = try #require(views.compactMap { $0 as? SetupPrimaryButton }.first)
         let forgot = try #require(views.compactMap { $0 as? ContentLinkButton }.first { $0.title == SetupCopy.forgotPassword })
         let refusal = views.contains { $0 is InlineNoticeView && !$0.isHidden }

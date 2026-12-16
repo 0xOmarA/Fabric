@@ -8,6 +8,7 @@ import FabricProtocol
 import FabricSearch
 import FabricSync
 import FabricTestTime
+import FabricTestViews
 import Synchronization
 import Testing
 
@@ -45,8 +46,8 @@ struct RoomFormFlowTests {
         sheet.createPressed()
         await model.settled()
         Self.apply(sheet)
-        let words = Self.words(in: sheet.view)
-        let buttons = Self.views(of: FormButton.self, in: sheet.view).map(\.title)
+        let words = TestViews.visibleWords(in: sheet.view)
+        let buttons = TestViews.all(FormButton.self, in: sheet.view).map(\.title)
 
         // Assert
         #expect(words.contains(RoomAdminCopy.failure(.connection(.noAnswer))), "\(words)")
@@ -73,7 +74,7 @@ struct RoomFormFlowTests {
         sheet.prefill(draft, step: 2)
         sheet.next()
         let step = sheet.stepShown
-        let words = Self.words(in: sheet.view)
+        let words = TestViews.visibleWords(in: sheet.view)
 
         // Assert
         #expect(fits == nil)
@@ -108,7 +109,7 @@ struct RoomFormFlowTests {
         window.makeFirstResponder(input)
         let editing = input.currentEditor() != nil
         let fields = AccessibilityAudit.audit(window.contentView).elements.filter { $0.label == FormsCopy.peoplePlaceholder }
-        let views = Self.views(of: PeopleTokenField.self, in: window.contentView ?? sheet.view).count
+        let views = TestViews.all(PeopleTokenField.self, in: window.contentView ?? sheet.view).count
 
         // Act
         switch entry {
@@ -157,7 +158,7 @@ struct RoomFormFlowTests {
         // Act
         sheet.showStep(3)
         let after = sheet.picker?.field.input
-        let fields = Self.views(of: PeopleTokenField.self, in: window.contentView ?? sheet.view).count
+        let fields = TestViews.all(PeopleTokenField.self, in: window.contentView ?? sheet.view).count
         sheet.createPressed()
         await model.settled()
         window.close()
@@ -232,10 +233,10 @@ struct RoomFormFlowTests {
 
         // Act
         let titles = [menuTitles(offered), menuTitles(plain), menuTitles(spaceMode)]
-        let lineBefore = Self.words(in: offered.view).contains(FormsCopy.coCreatorsLine)
+        let lineBefore = TestViews.visibleWords(in: offered.view).contains(FormsCopy.coCreatorsLine)
         let tick = offered.picker?.field.menu(forChipAt: 0).items.first { $0.title == FormsCopy.coCreator }
         _ = tick.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
-        let lineAfter = Self.words(in: offered.view).contains(FormsCopy.coCreatorsLine)
+        let lineAfter = TestViews.visibleWords(in: offered.view).contains(FormsCopy.coCreatorsLine)
         offered.createPressed()
         await model.settled()
 
@@ -320,8 +321,8 @@ struct RoomFormFlowTests {
         page.showAsk = { ask, _ in asks.append(ask) }
         await model.settled()
         Self.apply(page)
-        let labels = { Self.views(of: RoomRowView.self, in: page.view).map { $0.accessibilityLabel() ?? "" } }
-        let titled = { (title: String) in Self.views(of: FormButton.self, in: page.view).filter { $0.title == title } }
+        let labels = { TestViews.all(RoomRowView.self, in: page.view).map { $0.accessibilityLabel() ?? "" } }
+        let titled = { (title: String) in TestViews.all(FormButton.self, in: page.view).filter { $0.title == title } }
 
         // Act
         let rows = labels()
@@ -341,7 +342,7 @@ struct RoomFormFlowTests {
         ask.sendRequest()
         await model.settled()
         Self.apply(page)
-        let words = Self.words(in: page.view)
+        let words = TestViews.visibleWords(in: page.view)
 
         // Assert
         #expect(rows.count == 6)
@@ -385,11 +386,11 @@ struct RoomFormFlowTests {
         page.view.frame = CGRect(x: 0, y: 0, width: 820, height: 640)
         await model.settled()
         Self.apply(page)
-        let titled = { (title: String) in Self.views(of: FormButton.self, in: page.view).filter { $0.title == title } }
+        let titled = { (title: String) in TestViews.all(FormButton.self, in: page.view).filter { $0.title == title } }
 
         // Act
         let offers = children.map { $0.offer(in: Self.space) }
-        let words = Self.words(in: page.view)
+        let words = TestViews.visibleWords(in: page.view)
         let asks = titled(FormsCopy.askToJoin).count
         model.knock(children[3], message: "Again")
         Self.press(titled(FormsCopy.joinAll).first)
@@ -444,7 +445,7 @@ struct RoomFormFlowTests {
             return picture
         }
         let window = ShownWindow.holding(sheet)
-        let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
+        let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
         // Act
         let enabledAtFirst = save()?.isEnabled
@@ -482,15 +483,15 @@ struct RoomFormFlowTests {
         sheet.openPage = { opened.append($0) }
         let sheetWindow = ShownWindow.holding(sheet)
         sheet.prefill(settings.with(name: "Garden"))
-        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+        let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
         // Act
         Self.press(save)
         await model.settled()
         sheet.view.layoutSubtreeIfNeeded()
         let problem = sheet.saveProblem
-        let titles = Self.views(of: FormButton.self, in: sheet.view).map(\.title)
-        Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }.map(Self.press)
+        let titles = TestViews.all(FormButton.self, in: sheet.view).map(\.title)
+        TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }.map(Self.press)
         sheetWindow.close()
 
         // Assert
@@ -510,7 +511,7 @@ struct RoomFormFlowTests {
         let sheet = SettingsEditSheet(model: model, kind: .name)
         let sheetWindow = ShownWindow.holding(sheet)
         sheet.prefill(settings.with(name: "Garden"))
-        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+        let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
         // Act
         Self.press(save)
@@ -534,11 +535,11 @@ struct RoomFormFlowTests {
         let sheetWindow = ShownWindow.holding(sheet)
         let tab = RoomSettingsTabController(model: model)
         let tabWindow = ShownWindow.holding(tab)
-        let guests = try #require(Self.views(of: DetailsCheckbox.self, in: tab.view).first)
+        let guests = try #require(TestViews.all(DetailsCheckbox.self, in: tab.view).first)
         model.save(settings.with(topic: "First"))
         await model.awaitHeld(at: release)
         sheet.prefill(settings.with(name: "Garden"))
-        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+        let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
         // Act
         Self.press(save)
@@ -599,7 +600,7 @@ struct RoomFormFlowTests {
         let picture = try #require(Self.picture())
         sheet.readPhoto = { _ in picture }
         let window = ShownWindow.holding(sheet)
-        let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
+        let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
         // Act
         let actions = sheet.editPhotoButton?.accessibilityCustomActions() ?? []
@@ -628,7 +629,7 @@ struct RoomFormFlowTests {
         let sheet = SettingsEditSheet(model: model, kind: .name)
         let window = ShownWindow.holding(sheet)
         defer { window.close() }
-        let avatar = try #require(Self.views(of: AvatarView.self, in: sheet.view).first)
+        let avatar = try #require(TestViews.all(AvatarView.self, in: sheet.view).first)
         let visible = avatar.content
         let menu = sheet.photoMenu().items.map(\.title)
         let actions = try #require(sheet.editPhotoButton?.accessibilityCustomActions())
@@ -637,9 +638,9 @@ struct RoomFormFlowTests {
         let remove = try #require(actions.first { $0.name == AccountFormCopy.removePhoto })
         let removed = remove.handler?()
         let draft = sheet.photo
-        let card = try #require(Self.views(of: AvatarView.self, in: sheet.view).first)
+        let card = try #require(TestViews.all(AvatarView.self, in: sheet.view).first)
         let appliedBeforeSave = gateway.asked
-        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+        let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
         Self.press(save)
         await model.settled()
 
@@ -671,14 +672,14 @@ struct RoomFormFlowTests {
             return nil
         }
         let window = ShownWindow.holding(sheet)
-        let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
+        let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
         // Act
         Self.press(sheet.editPhotoButton)
         let choose = menus.first?.items.first { $0.title == FormsCopy.choosePhoto }
         _ = choose.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
         await sheet.photoSettled()
-        let words = Self.words(in: sheet.view)
+        let words = TestViews.visibleWords(in: sheet.view)
 
         // Assert
         #expect(sheet.photo == .unchanged)
@@ -750,37 +751,6 @@ struct RoomFormFlowTests {
     private static func apply(_ controller: NSViewController) {
         controller.view.needsUpdateConstraints = true
         controller.view.layoutSubtreeIfNeeded()
-    }
-
-    /// Every view of `type` under `root`, in order.
-    private static func views<T: NSView>(of type: T.Type, in root: NSView) -> [T] {
-        var found: [T] = []
-        func walk(_ view: NSView) {
-            if let match = view as? T {
-                found.append(match)
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(root)
-        return found
-    }
-
-    /// The texts of the labels and buttons under `root`, after layout.
-    private static func words(in root: NSView) -> [String] {
-        root.layoutSubtreeIfNeeded()
-        var words: [String] = []
-        func walk(_ view: NSView) {
-            if !view.isHidden {
-                if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty {
-                    words.append(field.stringValue)
-                } else if let button = view as? NSButton, !button.title.isEmpty {
-                    words.append(button.title)
-                }
-                view.subviews.forEach(walk)
-            }
-        }
-        walk(root)
-        return words
     }
 }
 

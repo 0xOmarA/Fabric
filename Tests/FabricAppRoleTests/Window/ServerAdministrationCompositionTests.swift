@@ -6,6 +6,7 @@ import FabricCore
 import FabricJSON
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -71,7 +72,7 @@ struct ServerAdministrationCompositionTests {
 
     /// The switch titled `title` in `sheet`.
     static func box(_ title: String, in sheet: ServerAdministrationSheet) -> FormToggle? {
-        MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { $0 as? FormToggle }.first { $0.accessibilityLabel() == title }
+        TestViews.descendants(of: sheet.view).compactMap { $0 as? FormToggle }.first { $0.accessibilityLabel() == title }
     }
 
     /// Each confirmed switch is visible while another status or the optional sessions request is still held.
@@ -141,7 +142,7 @@ struct ServerAdministrationCompositionTests {
         let requestCountAfterFailure = open.scene.transport.requests(.get, Self.capabilitiesPath).count
         let readBeforeRetry = open.scene.transport.requests(.get, Self.lockPath)
         let fieldsBeforeRetry = [sheet.content.lock, sheet.content.suspend]
-        let retryButtons = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { ($0 as? FormWeatherLine)?.button }
+        let retryButtons = TestViews.descendants(of: sheet.view).compactMap { ($0 as? FormWeatherLine)?.button }
         let retry = try #require(retryButtons.first)
         open.scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.granting)
         retry.performClick(nil)
@@ -262,7 +263,7 @@ struct ServerAdministrationCompositionTests {
         await open.scene.settle { sheet.content.offline }
         let off = Self.box(L10n.serverAdminLock(), in: sheet)
         let offline = (on: off.map { $0.state == .on }, enabled: off?.isEnabled, value: sheet.content.lock)
-        let notices = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { ($0 as? NSTextField)?.stringValue }
+        let notices = TestViews.descendants(of: sheet.view).compactMap { ($0 as? NSTextField)?.stringValue }
         sheet.onSwitch?(.lock, false)
         events.goOnline()
         await open.scene.settle { !sheet.content.offline }

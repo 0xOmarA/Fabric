@@ -13,6 +13,7 @@ import Testing
 
 @testable import FabricUI
 import FabricTestScratchTesting
+import FabricTestViews
 
 /// The directory and the space explorer: paging, stale results, joining, and "Join all".
 @MainActor
@@ -773,7 +774,7 @@ struct DirectoryAndSpaceTests {
         await model.settled()
         await time.settle()
         page.view.layoutSubtreeIfNeeded()
-        let line = try #require(DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view).first)
+        let line = try #require(TestViews.all(FormWeatherLine.self, in: page.view).first)
 
         // Assert
         #expect(line.symbol == (oneFails ? .exclamationmarkTriangle : .checkmark), "\(line.symbol)")

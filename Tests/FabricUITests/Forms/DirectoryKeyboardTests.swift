@@ -8,6 +8,7 @@ import FabricRichText
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -77,7 +78,7 @@ struct DirectoryKeyboardTests {
         _ = (try row(1, "7")).accessibilityCustomActions()?.first { $0.name == "View" }?.handler?()
         let presses = ((try row(0, "8")).accessibilityPerformPress(), (try row(2, "9")).accessibilityPerformPress())
         let serverReads = (words: server.stringValue, editable: server.isEditable || server.isSelectable, stop: server.acceptsFirstResponder, menu: server.menu)
-        let defaults = (window.defaultButtonCell == nil, DirectoryPointerTests.views(of: NSButton.self, in: page.view).allSatisfy { $0.keyEquivalent.isEmpty })
+        let defaults = (window.defaultButtonCell == nil, TestViews.all(NSButton.self, in: page.view).allSatisfy { $0.keyEquivalent.isEmpty })
         window.makeFirstResponder((try row(0, "10")).litWithRow.first)
         press(.carriageReturn)
         await model.settled()
@@ -152,7 +153,7 @@ struct DirectoryKeyboardTests {
         DirectoryPointerTests.apply(page, in: window)
         let header = try #require(page.groupHeaderView)
         let rows = page.roomRows
-        let close = try #require(DirectoryPointerTests.views(of: FormButton.self, in: page.view).first { $0.accessibilityLabel() == "Close" })
+        let close = try #require(TestViews.all(FormButton.self, in: page.view).first { $0.accessibilityLabel() == "Close" })
 
         // Act
         let loop = Self.loop(from: close, names: Self.names(rows: rows, search: nil, address: nil, chip: nil, header: header))
@@ -174,7 +175,7 @@ struct DirectoryKeyboardTests {
         newRows[0].keyDown(with: Self.key(.downArrow, in: window))
         newRows[1].keyDown(with: Self.key(.carriageReturn, in: window))
         await model.settled()
-        let defaults = (window.defaultButtonCell == nil, DirectoryPointerTests.views(of: NSButton.self, in: page.view).allSatisfy { $0.keyEquivalent.isEmpty })
+        let defaults = (window.defaultButtonCell == nil, TestViews.all(NSButton.self, in: page.view).allSatisfy { $0.keyEquivalent.isEmpty })
         window.close()
 
         // Assert

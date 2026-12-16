@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -22,12 +23,7 @@ struct SettingsPersonRowReasonTests {
         window.isReleasedWhenClosed = false
         window.contentView = card
         card.layoutSubtreeIfNeeded()
-        return (window, labels(in: card).first { $0.stringValue == reason })
-    }
-
-    /// Every text field under `view`.
-    static func labels(in view: NSView) -> [NSTextField] {
-        view.subviews.flatMap { child in [child as? NSTextField].compactMap { $0 } + labels(in: child) }
+        return (window, TestViews.descendants(NSTextField.self, of: card).first { $0.stringValue == reason })
     }
 
     /// The height `label`'s whole text needs at its laid-out width.

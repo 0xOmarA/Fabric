@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 import FabricUI
 import Foundation
 import SwiftUI
@@ -71,7 +72,7 @@ struct SkeletonTintAndRowTests {
 
         // Act
         let bezels = OffscreenTints.bezels(in: page)
-        let button = try #require(Self.descendants(of: page).compactMap { $0 as? TintedPushButton }.first)
+        let button = try #require(TestViews.all(in: page).compactMap { $0 as? TintedPushButton }.first)
 
         // Assert
         let bezel = try #require(bezels.first)
@@ -122,9 +123,9 @@ struct SkeletonTintAndRowTests {
         let query = try #require(cells.first { $0.state == "searchField-query" })
         let two = try #require(cells.first { $0.state == "monogram-two-initials" })
         let one = try #require(cells.first { $0.state == "monogram-one-initial" })
-        let labels = [two, one].compactMap { cell in Self.descendants(of: cell.view).compactMap { $0 as? NSTextField }.first }
+        let labels = [two, one].compactMap { cell in TestViews.all(in: cell.view).compactMap { $0 as? NSTextField }.first }
         let fonts = labels.compactMap { SpecimenAndNoticeTests.font(of: $0.attributedStringValue) }
-        let queryLabel = try #require(Self.descendants(of: query.view).compactMap { $0 as? NSTextField }.first)
+        let queryLabel = try #require(TestViews.all(in: query.view).compactMap { $0 as? NSTextField }.first)
         let queryFont = try #require(SpecimenAndNoticeTests.font(of: queryLabel.attributedStringValue))
 
         // Assert
@@ -137,10 +138,5 @@ struct SkeletonTintAndRowTests {
         #expect(fonts.count == 2 && abs(fonts[0].pointSize - 14.4) < 0.01 && abs(fonts[1].pointSize - 12) < 0.01, "\(fonts.map(\.pointSize))")
         #expect(fonts.allSatisfy { Self.weight(of: $0) >= 0.2 && Self.weight(of: $0) < 0.4 })
         #expect(two.view.frame.size == CGSize(width: 36, height: 36) && one.view.frame.size == CGSize(width: 24, height: 24))
-    }
-
-    /// Every view under `root`, `root` included.
-    static func descendants(of root: NSView) -> [NSView] {
-        [root] + root.subviews.flatMap(descendants)
     }
 }

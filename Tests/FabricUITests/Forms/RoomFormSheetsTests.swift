@@ -8,6 +8,7 @@ import FabricProtocol
 import FabricStrings
 import FabricSync
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -68,13 +69,13 @@ struct RoomFormSheetsTests {
 
         // Act
         sheet.next()
-        let list = try #require(Self.views(of: FormChoiceList.self, in: sheet.view).first)
+        let list = try #require(TestViews.all(FormChoiceList.self, in: sheet.view).first)
         let rows = list.rows
         let combined = try #require(rows.first { $0.label.stringValue == "People in a space or who ask to join" })
         combined.radio.performClick(nil)
         sheet.next()
-        let refused = Self.words(in: sheet.view)
-        let add = try #require(Self.views(of: NSButton.self, in: sheet.view).first { $0.toolTip == FormsCopy.addAllowedSpace })
+        let refused = TestViews.visibleWords(in: sheet.view)
+        let add = try #require(TestViews.all(NSButton.self, in: sheet.view).first { $0.toolTip == FormsCopy.addAllowedSpace })
         add.performClick(nil)
         let lastItem = menu?.items.last
         let item = try #require(lastItem)
@@ -144,19 +145,19 @@ struct RoomFormSheetsTests {
         let space = CreateRoomSheetController(model: model, context: NewRoomContext(isSpace: true))
         _ = NSWindow(contentViewController: sheet)
         _ = NSWindow(contentViewController: space)
-        let name = try #require(Self.views(of: FormTextBox.self, in: sheet.view).first)
+        let name = try #require(TestViews.all(FormTextBox.self, in: sheet.view).first)
 
         // Act
         name.text = "Plans"
-        var steps: [[String]] = [Self.words(in: sheet.view)]
+        var steps: [[String]] = [TestViews.visibleWords(in: sheet.view)]
         sheet.next()
-        steps.append(Self.words(in: sheet.view))
+        steps.append(TestViews.visibleWords(in: sheet.view))
         sheet.next()
-        steps.append(Self.words(in: sheet.view))
+        steps.append(TestViews.visibleWords(in: sheet.view))
         sheet.showStep(1)
-        let kept = Self.views(of: FormTextBox.self, in: sheet.view).first?.text
+        let kept = TestViews.all(FormTextBox.self, in: sheet.view).first?.text
         space.showStep(2)
-        let spaceWords = Self.words(in: space.view)
+        let spaceWords = TestViews.visibleWords(in: space.view)
 
         // Assert
         #expect(steps[0].contains("Step 1 of 3") && steps[0].contains("Next") && !steps[0].contains("Back"))
@@ -181,8 +182,8 @@ struct RoomFormSheetsTests {
 
         // Act
         let name = try #require(sheet.nameBox)
-        let help = try #require(Self.views(of: NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.nameHelp })
-        let topic = try #require(Self.views(of: NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.topicLabel })
+        let help = try #require(TestViews.all(NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.nameHelp })
+        let topic = try #require(TestViews.all(NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.topicLabel })
         let root = sheet.view
         let nameFrame = root.convert(name.bounds, from: name)
         let helpFrame = root.convert(help.bounds, from: help)
@@ -190,7 +191,7 @@ struct RoomFormSheetsTests {
         let edge = nameFrame.insetBy(dx: name.haloOutset, dy: name.haloOutset)
         let gap = root.isFlipped ? helpFrame.minY - edge.maxY : edge.minY - helpFrame.maxY
         let helpAboveTopic = root.isFlipped ? helpFrame.maxY <= topicFrame.minY : helpFrame.minY >= topicFrame.maxY
-        let spaceWords = Self.words(in: space.view)
+        let spaceWords = TestViews.visibleWords(in: space.view)
 
         // Assert
         #expect(abs(gap - 3) < 0.5, "\(gap)")
@@ -199,7 +200,7 @@ struct RoomFormSheetsTests {
         #expect(help.textColor == FabricColor.color(.dialogHint))
         #expect(abs(helpFrame.height - 36) < 1, "two lines 18 pt apart: \(helpFrame.height)")
         #expect(help.maximumNumberOfLines == 2)
-        #expect(!Self.words(in: sheet.view).contains("#"))
+        #expect(!TestViews.visibleWords(in: sheet.view).contains("#"))
         #expect(spaceWords.contains(FormsCopy.spaceNameHelp))
     }
 
@@ -211,7 +212,7 @@ struct RoomFormSheetsTests {
         let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
         _ = NSWindow(contentViewController: sheet)
-        let add = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.add } }
+        let add = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.add } }
 
         // Act
         let emptyEnabled = add()?.isEnabled
@@ -243,7 +244,7 @@ struct RoomFormSheetsTests {
         _ = NSWindow(contentViewController: sheet)
         sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
         sheet.view.layoutSubtreeIfNeeded()
-        let buttons = Self.views(of: FormButton.self, in: sheet.view)
+        let buttons = TestViews.all(FormButton.self, in: sheet.view)
         let cancel = try #require(buttons.first { $0.title == FormsCopy.cancel }, "\(buttons.map(\.title))")
         let add = try #require(buttons.first { $0.title == FormsCopy.add })
         let cancelX = cancel.convert(cancel.bounds, to: sheet.view).minX
@@ -278,8 +279,8 @@ struct RoomFormSheetsTests {
         sheet.add()
         await model.settled()
         sheet.view.layoutSubtreeIfNeeded()
-        let titles = Self.views(of: FormButton.self, in: sheet.view).map(\.title)
-        let words = Self.words(in: sheet.view)
+        let titles = TestViews.all(FormButton.self, in: sheet.view).map(\.title)
+        let words = TestViews.visibleWords(in: sheet.view)
 
         // Assert
         #expect(!titles.contains(FormsCopy.tryAgain), "\(titles)")
@@ -307,8 +308,8 @@ struct RoomFormSheetsTests {
         sheet.add()
         await model.settled()
         sheet.view.layoutSubtreeIfNeeded()
-        let words = Self.words(in: sheet.view)
-        let learnMore = Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }
+        let words = TestViews.visibleWords(in: sheet.view)
+        let learnMore = TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }
         learnMore?.performClick(nil)
 
         // Assert
@@ -348,7 +349,7 @@ struct RoomFormSheetsTests {
         // Assert
         #expect(member.searchBox != nil)
         #expect(guestPage.searchBox == nil)
-        #expect(Self.words(in: guestPage.view).contains("on example.org"))
+        #expect(TestViews.visibleWords(in: guestPage.view).contains("on example.org"))
     }
 
     /// Browse Public Rooms searches from an Accessibility confirm on its search box as from Return (VoiceOver, Voice
@@ -402,8 +403,8 @@ struct RoomFormSheetsTests {
             model: RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), capabilities: guest, time: ManualTimeSource().timeSource))
 
         // Act
-        let adminWords = Self.words(in: admin.view)
-        let memberWords = Self.words(in: member.view)
+        let adminWords = TestViews.visibleWords(in: admin.view)
+        let memberWords = TestViews.visibleWords(in: member.view)
 
         // Assert
         let captions = ["General", "Access", "History", "Advanced"]
@@ -429,8 +430,8 @@ struct RoomFormSheetsTests {
         }
 
         // Act
-        let encryptedWords = Self.words(in: tab(encrypted).view)
-        let plainWords = Self.words(in: tab(plain).view)
+        let encryptedWords = TestViews.visibleWords(in: tab(encrypted).view)
+        let plainWords = TestViews.visibleWords(in: tab(plain).view)
 
         // Assert
         let line = "A conversation's name, topic and picture are not encrypted."
@@ -451,19 +452,6 @@ struct RoomFormSheetsTests {
         #expect(glyphs == [.number, .number, .lock, .lock, .lock, .lock])
     }
 
-    /// Every view of `type` under `root`, in order.
-    private static func views<T: NSView>(of type: T.Type, in root: NSView) -> [T] {
-        var found: [T] = []
-        func walk(_ view: NSView) {
-            if let match = view as? T {
-                found.append(match)
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(root)
-        return found
-    }
-
     /// The texts of the labels and buttons under `root`, after layout.
     /// The accessibility labels of the cards that are groups, in order: the groups' names, which Slack never draws.
     private static func cardLabels(in root: NSView) -> [String] {
@@ -477,22 +465,5 @@ struct RoomFormSheetsTests {
         }
         walk(root)
         return labels
-    }
-
-    private static func words(in root: NSView) -> [String] {
-        root.layoutSubtreeIfNeeded()
-        var words: [String] = []
-        func walk(_ view: NSView) {
-            if !view.isHidden {
-                if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty {
-                    words.append(field.stringValue)
-                } else if let button = view as? NSButton, !button.title.isEmpty {
-                    words.append(button.title)
-                }
-                view.subviews.forEach(walk)
-            }
-        }
-        walk(root)
-        return words
     }
 }

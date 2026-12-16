@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricVoIP
 import SwiftUI
 import Testing
@@ -42,11 +43,11 @@ struct FirstClickReachesOthersTests {
         let tabWindow = InactiveWindowClick.window(tab)
         let sheet = SettingsEditSheet(model: model, kind: .name)
         let sheetWindow = InactiveWindowClick.window(sheet)
-        let box = try #require(InactiveWindowClick.views(of: FormTextBox.self, in: sheet.view).first)
+        let box = try #require(TestViews.all(FormTextBox.self, in: sheet.view).first)
         box.text = "Ideas"
         box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         InactiveWindowClick.lay(sheet)
-        let save = try #require(InactiveWindowClick.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+        let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
         // Act
         let saveFirst = InactiveWindowClick.first("Save Changes", on: save)
@@ -56,7 +57,7 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         let afterSaveSecond = gateways.asked
         InactiveWindowClick.lay(tab)
-        let guests = try #require(InactiveWindowClick.views(of: DetailsCheckbox.self, in: tab.view).first)
+        let guests = try #require(TestViews.all(DetailsCheckbox.self, in: tab.view).first)
         let guestsFirst = InactiveWindowClick.first("Allow Guests", on: guests)
         await model.settled()
         let afterGuestsFirst = gateways.asked
@@ -84,11 +85,11 @@ struct FirstClickReachesOthersTests {
         let model = RoomSettingsModel(room: Self.room, settings: Self.settings, editor: gateways, time: ManualTimeSource().timeSource)
         let sheet = SettingsEditSheet(model: model, kind: .name)
         let window = InactiveWindowClick.window(sheet)
-        let box = try #require(InactiveWindowClick.views(of: FormTextBox.self, in: sheet.view).first)
+        let box = try #require(TestViews.all(FormTextBox.self, in: sheet.view).first)
         box.text = "Ideas"
         box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         InactiveWindowClick.lay(sheet)
-        let save = try #require(InactiveWindowClick.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+        let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
         // Act
         let first = InactiveWindowClick.first("Save Changes", on: save)
@@ -116,7 +117,7 @@ struct FirstClickReachesOthersTests {
         let window = InactiveWindowClick.window(sheet)
         sheet.prefill([PersonToken(user: Self.ava, name: "Ava")])
         InactiveWindowClick.lay(sheet)
-        let add = try #require(InactiveWindowClick.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.add })
+        let add = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.add })
 
         // Act
         let addFirst = InactiveWindowClick.first("Add", on: add)
@@ -126,7 +127,7 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         InactiveWindowClick.lay(sheet)
         let afterAddSecond = gateways.asked
-        let retry = try #require(InactiveWindowClick.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.tryAgain })
+        let retry = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.tryAgain })
         let retryFirst = InactiveWindowClick.first("Try Again", on: retry)
         await model.settled()
         let afterRetryFirst = gateways.asked
@@ -157,7 +158,7 @@ struct FirstClickReachesOthersTests {
         draft.name = "Plans"
         sheet.prefill(draft, step: 3)
         InactiveWindowClick.lay(sheet)
-        let buttons = { (title: String) in InactiveWindowClick.views(of: FormButton.self, in: sheet.view).first { $0.title == title && !$0.isHiddenOrHasHiddenAncestor } }
+        let buttons = { (title: String) in TestViews.all(FormButton.self, in: sheet.view).first { $0.title == title && !$0.isHiddenOrHasHiddenAncestor } }
         let back = try #require(buttons(FormsCopy.back))
 
         // Act
@@ -207,7 +208,7 @@ struct FirstClickReachesOthersTests {
         local.onEnd = { localEnded.append($0) }
         let localWindow = InactiveWindowClick.window(local)
         let confirm = try #require(leave.confirmButton)
-        let cancel = try #require(InactiveWindowClick.views(of: FormButton.self, in: leave.view).first { $0.title == FormsCopy.cancel })
+        let cancel = try #require(TestViews.all(FormButton.self, in: leave.view).first { $0.title == FormsCopy.cancel })
         let go = try #require(local.confirmButton)
 
         // Act

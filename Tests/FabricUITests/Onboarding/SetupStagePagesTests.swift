@@ -3,6 +3,7 @@ import FabricAPI
 import FabricCore
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 @testable import FabricAccount
@@ -540,7 +541,7 @@ struct SetupStagePagesTests {
             view.layoutSubtreeIfNeeded()
             let primary = view.trailingButton
             let fill = primary?.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }.map { FabricColor.components(of: $0, in: .light) }
-            let all = Self.descendants(of: view)
+            let all = TestViews.all(in: view)
             return (name, primary?.activity, fill, all.filter { $0 is SetupSpinner }.count, all.filter { $0 is NSProgressIndicator }.count)
         }
 
@@ -578,11 +579,6 @@ struct SetupStagePagesTests {
 
         // Assert
         #expect(capitalised.isEmpty, "\(capitalised)")
-    }
-
-    /// Every view under `root`, `root` included.
-    static func descendants(of root: NSView) -> [NSView] {
-        [root] + root.subviews.flatMap(descendants)
     }
 }
 

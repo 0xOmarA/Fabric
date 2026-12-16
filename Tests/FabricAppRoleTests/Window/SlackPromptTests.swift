@@ -4,6 +4,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -209,8 +210,8 @@ struct SlackPromptTests {
         let question = Confirmation(message: "Permissions", detail: "Choose a permission.", confirmTitle: "Next")
         _ = prompts.chooseOption(question, options: ["Invite people", "Remove people"], selected: nil, on: window) { answers.append($0) }
         let sheet = try #require(sheets.shown.first)
-        let popUp = try #require(Self.views(in: sheet.contentView).compactMap { $0 as? NSPopUpButton }.first)
-        let next = try #require(Self.views(in: sheet.contentView).compactMap { $0 as? NSButton }.first { $0.title == "Next" })
+        let popUp = try #require(TestViews.all(in: sheet.contentView).compactMap { $0 as? NSPopUpButton }.first)
+        let next = try #require(TestViews.all(in: sheet.contentView).compactMap { $0 as? NSButton }.first { $0.title == "Next" })
 
         // Act
         popUp.selectItem(withTitle: "Invite people")
@@ -221,12 +222,6 @@ struct SlackPromptTests {
         #expect(answers == [.chosen(0)], "\(answers)")
         #expect(sheets.shown.isEmpty)
         window.close()
-    }
-
-    /// Every view under `view`, depth first.
-    static func views(in view: NSView?) -> [NSView] {
-        guard let view else { return [] }
-        return [view] + view.subviews.flatMap { views(in: $0) }
     }
 
     static func window() -> (NSWindow, NSView) {

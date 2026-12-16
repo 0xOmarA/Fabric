@@ -8,6 +8,7 @@ import FabricSync
 import FabricTextLayout
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -53,14 +54,6 @@ struct FirstClickTests {
         NSEvent.mouseEvent(
             with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window?.windowNumber ?? 0, context: nil,
             eventNumber: 0, clickCount: 1, pressure: 1)
-    }
-
-    /// Every view of type `T` under `root`, in drawing order.
-    static func views<T: NSView>(of type: T.Type, in root: NSView?) -> [T] {
-        guard let root else {
-            return []
-        }
-        return ((root as? T).map { [$0] } ?? []) + root.subviews.flatMap { views(of: type, in: $0) }
     }
 
     @Test func theConversationHeaderAndTheListHeaderTakeTheFirstClick() async throws {
@@ -111,7 +104,7 @@ struct FirstClickTests {
         try await open.showRoomWithRows(room)
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
-        let texts = Self.views(of: MessageTextView.self, in: open.window.timeline.table)
+        let texts = TestViews.all(MessageTextView.self, in: open.window.timeline.table)
         let text = try #require(texts.first { view in view.regionFrames.contains { Self.isLink($0.target) } }, "the message text with the link")
         let rect = try #require(text.regionFrames.first { Self.isLink($0.target) }?.rects.first)
         let linkRect = text.convert(rect, to: nil)
@@ -137,7 +130,7 @@ struct FirstClickTests {
         await open.scene.settle { open.window.details.panel != nil }
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
-        let panel = try #require(Self.views(of: ProfilePanelHeaderView.self, in: window.contentView).first)
+        let panel = try #require(TestViews.all(ProfilePanelHeaderView.self, in: window.contentView).first)
         let buttons = [("close", panel.close as NSView), ("back", panel.back as NSView)].filter { !$0.1.isHiddenOrHasHiddenAncestor }
 
         // Act
@@ -156,7 +149,7 @@ struct FirstClickTests {
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
-        let card = try #require(Self.views(of: ThreadCardHeader.self, in: window.contentView).first)
+        let card = try #require(TestViews.all(ThreadCardHeader.self, in: window.contentView).first)
         let buttons: [(String, NSView)] = [("⋮", card.more), ("close", card.close)]
 
         // Act
@@ -171,10 +164,10 @@ struct FirstClickTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.notifications)
-        await open.scene.settle { Self.views(of: SettingsPaneTable.self, in: open.window.settings?.window?.contentView).first?.numberOfRows ?? 0 > 2 }
+        await open.scene.settle { TestViews.all(SettingsPaneTable.self, in: open.window.settings?.window?.contentView).first?.numberOfRows ?? 0 > 2 }
         let settings = try #require(open.window.settings?.window)
         settings.layoutIfNeeded()
-        let table = try #require(Self.views(of: SettingsPaneTable.self, in: settings.contentView).first)
+        let table = try #require(TestViews.all(SettingsPaneTable.self, in: settings.contentView).first)
         var rows: [NSTableRowView] = []
         table.enumerateAvailableRowViews { row, index in
             if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false), cell.accessibilityRole() != nil, row.bounds.height > 20 {
@@ -209,7 +202,7 @@ struct FirstClickTests {
         let preview = try #require(RoomLinksCompositionTests.preview(in: open))
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
-        let close = try #require(Self.views(of: FormButton.self, in: preview.view).first { $0.accessibilityLabel() == FormsCopy.close })
+        let close = try #require(TestViews.all(FormButton.self, in: preview.view).first { $0.accessibilityLabel() == FormsCopy.close })
 
         // Act
         let join = Self.answer("Join (\(preview.actionButton.title))", preview.actionButton)
@@ -229,15 +222,15 @@ struct FirstClickTests {
         window.layoutIfNeeded()
         // Empty composers have no drafts to open. Check that disabled state, then exercise every
         // enabled control, including the pencil and the live Send buttons in both composers.
-        let surfaces = Self.views(of: ComposerSurfaceView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let surfaces = TestViews.all(ComposerSurfaceView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
         let unavailable = surfaces.filter { !$0.draftsButton.isEnabled }.map { Self.answer("Empty drafts", $0.draftsButton) }
         for surface in surfaces {
             surface.composer?.textView.insertText("Unsent", replacementRange: NSRange(location: NSNotFound, length: 0))
         }
         window.layoutIfNeeded()
         let available = surfaces.count { $0.draftsButton.isEnabled }
-        let sends = Self.views(of: ComposerSendButton.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
-        let others = Self.views(of: IconButton.self, in: window.contentView).filter {
+        let sends = TestViews.all(ComposerSendButton.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let others = TestViews.all(IconButton.self, in: window.contentView).filter {
             !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 && ($0.shape == .composer || $0.shape.isCircle)
         }
 

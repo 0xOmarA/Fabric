@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import FabricWork
 import Foundation
@@ -59,14 +60,14 @@ struct BannedPeopleCompositionTests {
 
     /// The Banned People card of `tab`, if it shows.
     static func card(in tab: RoomSettingsTabController) -> SettingsCardView? {
-        tab.appendix.flatMap { [$0] + descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first {
+        tab.appendix.flatMap { [$0] + TestViews.descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first {
             $0.accessibilityLabel() == L10n.roomAdminBannedTitle()
         }
     }
 
     /// The person rows of `card`, in order.
     static func rows(of card: SettingsCardView) -> [SettingsPersonRowView] {
-        descendants(of: card).compactMap { $0 as? SettingsPersonRowView }
+        TestViews.descendants(of: card).compactMap { $0 as? SettingsPersonRowView }
     }
 
     /// A right mouse-down, which a row's `menu(for:)` answers.
@@ -76,14 +77,9 @@ struct BannedPeopleCompositionTests {
             ?? NSEvent()
     }
 
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
     /// The words under `view`'s labels, in order, without the marks that isolate a name's direction.
     static func words(in view: NSView) -> [String] {
-        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }.map(plain)
+        TestViews.descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }.map(plain)
     }
 
     /// `text` without the first-strong and pop isolates (U+2068, U+2069) that set a name's direction apart.

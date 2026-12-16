@@ -6,6 +6,7 @@ import FabricJSON
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import Testing
@@ -67,7 +68,7 @@ struct BannedPeopleCapabilityTests {
         guard let tab = window.details.sheet?.settings as? RoomSettingsTabController else {
             return nil
         }
-        return tab.appendix.flatMap { [$0] + descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first {
+        return tab.appendix.flatMap { [$0] + TestViews.descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first {
             $0.accessibilityLabel() == L10n.roomAdminBannedTitle()
         }
     }
@@ -77,16 +78,11 @@ struct BannedPeopleCapabilityTests {
         guard let card = card(of: window) else {
             return nil
         }
-        return descendants(of: card).compactMap { $0 as? SettingsPersonRowView }.first { $0.user == user.rawValue }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
+        return TestViews.descendants(of: card).compactMap { $0 as? SettingsPersonRowView }.first { $0.user == user.rawValue }
     }
 
     /// The words of `view`'s labels.
     static func words(in view: NSView) -> [String] {
-        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+        TestViews.descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
     }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -27,7 +28,7 @@ struct SettingsReviewRenders {
 
         // Act
         let size = host.fittingSize
-        let scroll = try #require(Self.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
+        let scroll = try #require(TestViews.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
         let outputs = try Self.render(view, state: "theme-diagnostics", in: folder)
         let allDiagnostics = if case .refused(_, let problems) = model.review { problems.count } else { 0 }
         let labels = SwiftUIElements.labels(in: host)
@@ -161,7 +162,7 @@ struct SettingsReviewRenders {
         let window = Self.window(host)
 
         // Act
-        let scroll = try #require(Self.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
+        let scroll = try #require(TestViews.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
         let size = host.fittingSize
         let outputs = try Self.render(sending, state: "approval-writing", in: folder)
         _ = SwiftUIElements.press("Close", in: host)
@@ -169,7 +170,7 @@ struct SettingsReviewRenders {
         _ = SwiftUIElements.press(AgentsCopy.allow, in: host)
         await SwiftUIElements.mainQueueTurn()
         let during = actions
-        let controls = Self.descendants(of: scroll).compactMap { $0 as? NSButton }
+        let controls = TestViews.descendants(of: scroll).compactMap { $0 as? NSButton }
         let marked = controls.filter { $0.state == .on }.compactMap { $0.accessibilityLabel() }
         let enabled = controls.contains { $0.isEnabled && ($0.accessibilityLabel()?.hasPrefix("@member") == true) }
         let expected = accounts.suffix(2).map(\.name)
@@ -206,10 +207,5 @@ struct SettingsReviewRenders {
                     surface: "c-settings-review", state: state, appearance: appearance, contrast: set.contrast, into: folder)
             }
         }
-    }
-
-    /// The views mounted by the scroll region.
-    private static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

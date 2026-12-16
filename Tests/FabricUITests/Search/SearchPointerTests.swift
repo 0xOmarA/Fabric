@@ -7,6 +7,7 @@ import FabricSearch
 import FabricStrings
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import Foundation
 import Synchronization
 import Testing
@@ -118,15 +119,10 @@ final class PanelBench {
 
     /// Scrolls the panel's rows down by `distance` under the resting pointer.
     func scroll(by distance: CGFloat) throws {
-        let scroller = try #require(Self.descendants(of: panel).compactMap { $0 as? NSScrollView }.first)
+        let scroller = try #require(TestViews.all(in: panel).compactMap { $0 as? NSScrollView }.first)
         scroller.contentView.scroll(to: CGPoint(x: 0, y: scroller.contentView.bounds.minY + distance))
         scroller.reflectScrolledClipView(scroller.contentView)
         layout()
-    }
-
-    /// Every view under `view`, itself included.
-    static func descendants(of view: NSView) -> [NSView] {
-        [view] + view.subviews.flatMap { descendants(of: $0) }
     }
 
     func close() {

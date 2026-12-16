@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -41,8 +42,8 @@ struct SettingsPaneListLookTests {
         defer { hosted.window.close() }
 
         // Act
-        let views = Self.descendants(of: hosted.root)
-        let listViews = Self.descendants(of: hosted.columns.list.view) + [hosted.columns.list.view]
+        let views = TestViews.descendants(of: hosted.root)
+        let listViews = TestViews.descendants(of: hosted.columns.list.view) + [hosted.columns.list.view]
         let image = try hosted.snapshot()
         let card = FabricColor.resolved(.cardBackground, in: appearance).hex
         let height = hosted.root.bounds.height
@@ -310,7 +311,7 @@ struct SettingsPaneListLookTests {
         // Act
         let cells = (0..<4).map { table.view(atColumn: 0, row: $0, makeIfNecessary: true) ?? NSView() }
         let texts = cells.map { cell in
-            Self.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }
+            TestViews.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }
                 .map { field in (field.stringValue, field.attributedStringValue.size().width <= field.frame.width) }
         }
         let labels = hosted.elements.compactMap { $0.accessibilityLabel() }
@@ -337,7 +338,7 @@ struct SettingsPaneListLookTests {
         defer { hosted.window.close() }
 
         // Act
-        let badges = Self.descendants(of: hosted.columns.list.table).compactMap { $0 as? SettingsCountBadgeView }.filter { !$0.isHidden }
+        let badges = TestViews.descendants(of: hosted.columns.list.table).compactMap { $0 as? SettingsCountBadgeView }.filter { !$0.isHidden }
         let dot = try #require(badges.first { $0.frame.width == 8 })
         let capsule = try #require(badges.first { $0.frame.width > 8 })
         let dotCentre = try PixelGrid(try GalleryRenderer.bitmap(of: dot)).colour(atPoint: CGPoint(x: 4, y: 4)).hex
@@ -373,7 +374,7 @@ struct SettingsPaneListLookTests {
         list.refresh()
         hosted.root.layoutSubtreeIfNeeded()
         let after = (0..<list.table.numberOfRows).map { list.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
-        let count = Self.descendants(of: try #require(after[agents])).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden }
+        let count = TestViews.descendants(of: try #require(after[agents])).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden }
 
         // Assert
         #expect(before.count == after.count && before.allSatisfy { $0 != nil })
@@ -426,7 +427,7 @@ struct SettingsPaneListLookTests {
         let point = CGPoint(x: 3, y: 9)
 
         // Act
-        let selected = try #require(Self.descendants(of: list.table).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden })
+        let selected = try #require(TestViews.descendants(of: list.table).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden })
         let selectedFrame = selected.frame
         let selectedFill = try PixelGrid(GalleryRenderer.bitmap(of: selected)).colour(atPoint: point)
         let selectedText = selected.digitsLabel.stringValue
@@ -437,7 +438,7 @@ struct SettingsPaneListLookTests {
         model.showBadges(.none)
         list.refresh()
         hosted.root.layoutSubtreeIfNeeded()
-        let hasBadgeAfterClearing = Self.descendants(of: list.table).contains { $0 is SettingsCountBadgeView && !$0.isHidden }
+        let hasBadgeAfterClearing = TestViews.descendants(of: list.table).contains { $0 is SettingsCountBadgeView && !$0.isHidden }
         let spokenAfterClearing = hosted.elements.compactMap { $0.accessibilityLabel() }.first { $0.hasPrefix("Agents") }
 
         // Assert
@@ -573,9 +574,9 @@ struct SettingsPaneListLookTests {
         let row = try #require(hosted.elements.first { $0.accessibilityLabel() == notice })
         let cell = try #require(table.rowView(atRow: index, makeIfNecessary: false)?.view(atColumn: 0) as? NSView)
         cell.layoutSubtreeIfNeeded()
-        let field = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == notice })
+        let field = try #require(TestViews.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == notice })
         let needed = field.sizeThatFits(NSSize(width: field.frame.width, height: .greatestFiniteMagnitude)).height
-        let button = try #require(Self.descendants(of: cell).compactMap { $0 as? NSButton }.first)
+        let button = try #require(TestViews.descendants(of: cell).compactMap { $0 as? NSButton }.first)
         let labels = hosted.elements.map { $0.accessibilityLabel() ?? "" }
         let chosen = hosted.columns.list.tableView(table, shouldSelectRow: index)
         let root = try #require(hosted.window.contentView)
@@ -629,11 +630,6 @@ struct SettingsPaneListLookTests {
     /// Whether two `0xRRGGBB` colours are within `within` levels in each channel (a colour space's rounding apart).
     static func near(_ one: UInt32, _ other: UInt32, within: Int = 3) -> Bool {
         [16, 8, 0].allSatisfy { shift in abs(Int((one >> UInt32(shift)) & 0xFF) - Int((other >> UInt32(shift)) & 0xFF)) <= within }
-    }
-
-    /// Every view under `root`, depth first.
-    static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }
 

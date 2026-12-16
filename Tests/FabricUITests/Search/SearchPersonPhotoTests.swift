@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -55,11 +56,6 @@ struct SearchPersonPhotoTests {
             membership: .joined, encrypted: true, photo: try MxcUri(photo))
     }
 
-    /// Every avatar under `view`.
-    static func avatars(in view: NSView) -> [AvatarView] {
-        view.subviews.flatMap { subview in [subview as? AvatarView].compactMap(\.self) + avatars(in: subview) }
-    }
-
     /// A matching conversation in the search panel draws Alice's default
     /// avatar first and her photo once it arrives late, from the photo her member event names.
     @Test func searchShowsAPersonsPhotoWhenItArrives() throws {
@@ -74,9 +70,9 @@ struct SearchPersonPhotoTests {
 
         // Act
         panel.show(SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.conversation(conversation, query: "ali")])], footer: false), selection: .none)
-        let before = Self.avatars(in: panel).map(\.content)
+        let before = TestViews.descendants(AvatarView.self, of: panel).map(\.content)
         source.deliver(image)
-        let after = Self.avatars(in: panel).map(\.content)
+        let after = TestViews.descendants(AvatarView.self, of: panel).map(\.content)
 
         // Assert
         #expect(source.waiting.map(\.uri.rawValue) == [Self.photo])

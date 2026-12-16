@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -21,15 +22,15 @@ struct RoomAdminCardUpdatesTests {
         let second = RoomSettingsSection("Banned People", rows: [.note("No bans.")])
         tab.showAdministration([first])
         DirectoryPointerTests.apply(tab, in: window)
-        let core = try #require(DirectoryPointerTests.views(of: SettingsCardView.self, in: tab.view).first { !$0.isDescendant(of: first.view) })
-        let mounted = try #require(DirectoryPointerTests.views(of: NSStackView.self, in: tab.view).first {
+        let core = try #require(TestViews.all(SettingsCardView.self, in: tab.view).first { !$0.isDescendant(of: first.view) })
+        let mounted = try #require(TestViews.all(NSStackView.self, in: tab.view).first {
             $0.arrangedSubviews.contains { $0 === first.view }
         })
 
         // Act
         tab.showAdministration([first, second])
         DirectoryPointerTests.apply(tab, in: window)
-        let current = DirectoryPointerTests.views(of: SettingsCardView.self, in: tab.view)
+        let current = TestViews.all(SettingsCardView.self, in: tab.view)
         let retainsCore = current.contains { $0 === core }
         let retainsFirst = mounted.arrangedSubviews.contains { $0 === first.view }
         let mountsSecond = mounted.arrangedSubviews.contains { $0 === second.view }
@@ -63,7 +64,7 @@ struct RoomAdminCardUpdatesTests {
         // Act
         tab.showAdministration([section(["west.example", "east.example"])])
         DirectoryPointerTests.apply(tab, in: window)
-        let controls = DirectoryPointerTests.views(of: NSButton.self, in: tab.view)
+        let controls = TestViews.all(NSButton.self, in: tab.view)
         let unblocks = controls.compactMap { $0 as? LinkButton }.filter { $0.title == "Unblock" }
         let retry = try #require(controls.first { $0.title == "Retry" })
         for control in unblocks { control.performClick(nil) }

@@ -3,6 +3,7 @@ import FabricCore
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Testing
 
@@ -35,7 +36,7 @@ struct RoomAdminPeopleRenders {
                 return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
             }
         }
-        let rows = Self.rows(in: card)
+        let rows = TestViews.descendants(SettingsPersonRowView.self, of: card)
         let actionByPerson = rows.reduce(into: [String: [String]]()) { results, row in
             results[row.user] = (row.accessibilityCustomActions() ?? []).map(\.name)
         }
@@ -49,11 +50,6 @@ struct RoomAdminPeopleRenders {
             let text = RenderedText.texts(in: output.sidecar).joined(separator: " ")
             #expect(text.contains(L10n.detailsRoleCreator()) && text.contains(FormsCopy.unbanPending))
         }
-    }
-
-    /// The person elements that the production card installed.
-    private static func rows(in root: NSView) -> [SettingsPersonRowView] {
-        root.subviews.flatMap { child in [child as? SettingsPersonRowView].compactMap { $0 } + rows(in: child) }
     }
 }
 

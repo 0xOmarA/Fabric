@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricTestHarness
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -41,7 +42,7 @@ extension SettingsSheetRenders {
                 window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
                 window.setContentSize(controller.view.fittingSize)
                 controller.view.layoutSubtreeIfNeeded()
-                let field = try #require(Self.reportViews(of: NSTextField.self, in: controller.view).first { $0.isEditable })
+                let field = try #require(TestViews.descendants(NSTextField.self, of: controller.view).first { $0.isEditable })
                 field.setAccessibilityValue(typed)
                 await SwiftUIElements.mainQueueTurn()
                 let reached = await entry.script.drive(model, reporter: reporter, typed: typed, time: time)
@@ -73,11 +74,6 @@ extension SettingsSheetRenders {
                 #expect(RenderedText.contains(word, in: output.words), "\(output.state): \(word) in \(output.words)")
             }
         }
-    }
-
-    /// Every view of type `T` in `view`'s subtree, depth first.
-    static func reportViews<T: NSView>(of type: T.Type, in view: NSView) -> [T] {
-        view.subviews.flatMap { [$0 as? T].compactMap { $0 } + reportViews(of: type, in: $0) }
     }
 }
 

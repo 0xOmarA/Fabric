@@ -4,6 +4,7 @@ import FabricCore
 import FabricRichText
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Foundation
@@ -161,12 +162,12 @@ struct MismatchedLinkCompositionTests {
         try await open.showRoomWithRows(room)
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
-        let texts = FirstClickTests.views(of: MessageTextView.self, in: open.window.timeline.table)
+        let texts = TestViews.all(MessageTextView.self, in: open.window.timeline.table)
         let text = try #require(texts.first { view in view.regionFrames.contains { FirstClickTests.isLink($0.target) } }, "the message text with the link")
         let region = try #require(text.regionFrames.first { FirstClickTests.isLink($0.target) })
         let rect = try #require(region.rects.first)
         let linkRect = text.convert(rect, to: nil)
-        let row = try #require(FirstClickTests.views(of: TimelineRowView.self, in: open.window.timeline.table).first { text.isDescendant(of: $0) }, "the message's row")
+        let row = try #require(TestViews.all(TimelineRowView.self, in: open.window.timeline.table).first { text.isDescendant(of: $0) }, "the message's row")
         return Shown(open: open, text: text, row: row, target: region.target, onLink: CGPoint(x: linkRect.midX, y: linkRect.midY))
     }
 

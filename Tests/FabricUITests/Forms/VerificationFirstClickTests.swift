@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricPresentation
 import FabricProtocol
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -91,7 +92,7 @@ struct VerificationFirstClickTests {
     static func sheet(_ model: VerificationSheetModel, close: @escaping () -> Void) -> (NSWindow, [FormButton]) {
         let controller = FormHosting.verification(model, cameras: AbsentQRCodeCameras(), close: close)
         let window = SheetPointerTests.laidOut(SheetWindow(contentViewController: controller))
-        let buttons = SheetPointerTests.descendants(of: controller.view).compactMap { $0 as? FormButton }
+        let buttons = TestViews.all(in: controller.view).compactMap { $0 as? FormButton }
         return (window, buttons)
     }
 }

@@ -8,6 +8,7 @@ import FabricProtocol
 import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -211,10 +212,10 @@ struct SheetPointerTests {
             ], target: nil, readOnly: false)
         card.frame = CGRect(x: 0, y: 0, width: 480, height: 200)
         let window = Self.window(holding: card)
-        let rows = Self.descendants(of: card).filter {
+        let rows = TestViews.all(in: card).filter {
             $0.accessibilityRole() == .group && ["Name, design", "Topic, Weekly"].contains($0.accessibilityLabel() ?? "")
         }
-        let links = Self.descendants(of: card).compactMap { $0 as? LinkButton }
+        let links = TestViews.all(in: card).compactMap { $0 as? LinkButton }
         let pointer = PointerPath(window: window, order: order)
         let appearance = DesignAppearance(card.effectiveAppearance)
         let tint = { (state: ContentButtonState) in ContentButtonLook.fill(of: .plain, in: state, appearance: appearance)?.cgColor }
@@ -255,7 +256,7 @@ struct SheetPointerTests {
             flow: VerificationFlowSnapshot(id: try FlowID("flow-1"), phase: Self.comparing), gateway: gateway, languages: ["en"], time: time.timeSource)
         let controller = FormHosting.verification(model, cameras: AbsentQRCodeCameras()) {}
         let window = Self.laidOut(SheetWindow(contentViewController: controller))
-        let buttons = Self.descendants(of: controller.view).compactMap { $0 as? FormButton }
+        let buttons = TestViews.all(in: controller.view).compactMap { $0 as? FormButton }
         let mismatch = try #require(buttons.first { $0.title == VerificationCopy.mismatch })
         let match = try #require(buttons.first { $0.title == VerificationCopy.match })
         let pointer = PointerPath(window: window)
@@ -276,7 +277,7 @@ struct SheetPointerTests {
         await time.settle()
         let pending = FormHosting.verification(model, cameras: AbsentQRCodeCameras()) {}
         let pendingWindow = Self.laidOut(SheetWindow(contentViewController: pending))
-        let waiting = Self.descendants(of: pending.view).compactMap { $0 as? FormButton }.first { $0.title == VerificationCopy.match }
+        let waiting = TestViews.all(in: pending.view).compactMap { $0 as? FormButton }.first { $0.title == VerificationCopy.match }
         if let waiting {
             PointerPath(window: pendingWindow).move(to: Self.middle(of: waiting))
         }
@@ -468,11 +469,6 @@ struct SheetPointerTests {
     /// A colour's lightness: the sum of its channels.
     static func lightness(_ colour: [CGFloat]) -> CGFloat {
         colour.prefix(3).reduce(0, +)
-    }
-
-    /// Every view under `root`, itself included.
-    static func descendants(of root: NSView) -> [NSView] {
-        [root] + root.subviews.flatMap(descendants(of:))
     }
 
     /// Where a control's focus ring mask fills, drawn 4 times its size: its centre, and a point 1 pt in from its top

@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import Synchronization
 import Testing
 
@@ -46,15 +47,15 @@ struct InviteResultsViewportTests {
         DirectoryPointerTests.apply(editor, in: window)
         let viewport = try #require(editor.sheet?.body.arrangedSubviews.first as? AppKitFormViewport)
         let pending = editor.resultRows
-        let busy = DirectoryPointerTests.views(of: SlackSpinnerView.self, in: viewport)
-        let queueLabels = DirectoryPointerTests.views(of: NSTextField.self, in: viewport).filter { $0.stringValue == FormsCopy.invitationQueued }
+        let busy = TestViews.all(SlackSpinnerView.self, in: viewport)
+        let queueLabels = TestViews.all(NSTextField.self, in: viewport).filter { $0.stringValue == FormsCopy.invitationQueued }
         let pendingDone = try #require(editor.sheet?.buttons.last)
         let pendingDoneEnabled = pendingDone.isEnabled
         hold.open()
         await model.settled()
         DirectoryPointerTests.apply(editor, in: window)
         let final = try #require(editor.resultRows.last)
-        let retry = try #require(DirectoryPointerTests.views(of: FormButton.self, in: final).first { $0.title == FormsCopy.tryAgain })
+        let retry = try #require(TestViews.all(FormButton.self, in: final).first { $0.title == FormsCopy.tryAgain })
         _ = retry.scrollToVisible(retry.bounds)
         let reachable = viewport.contentView.bounds.contains(retry.convert(retry.bounds, to: viewport.contentView))
         let settledDone = editor.sheet?.buttons.last
@@ -70,7 +71,7 @@ struct InviteResultsViewportTests {
         #expect(reachable)
         #expect(editor.resultRows.map { $0.accessibilityLabel() } == people.map(\.rawValue))
         #expect(editor.resultRows.first === firstResult)
-        #expect(DirectoryPointerTests.views(of: FormButton.self, in: viewport).filter { $0.title == FormsCopy.tryAgain }.count == 1)
+        #expect(TestViews.all(FormButton.self, in: viewport).filter { $0.title == FormsCopy.tryAgain }.count == 1)
         #expect(attempted.withLock { $0 } == people + [last])
     }
 }

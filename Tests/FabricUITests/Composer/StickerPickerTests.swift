@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Foundation
@@ -294,7 +295,7 @@ struct StickerPickerTests {
         let inWindow = content.subviews.contains { $0 === picker.pickerView }
         let frame = picker.pickerView.frame
         let keyboard = window.firstResponder
-        let named = Self.cells(in: picker.pickerView).compactMap { $0.accessibilityLabel() }
+        let named = TestViews.descendants(StickerCell.self, of: picker.pickerView).compactMap { $0.accessibilityLabel() }
         picker.close()
         let inWindowAfter = content.subviews.contains { $0 === picker.pickerView }
         let keyboardAfter = window.firstResponder
@@ -310,11 +311,6 @@ struct StickerPickerTests {
         #expect(chosen == 0)
         #expect(closed == 1)
         #expect(images.held == 0)
-    }
-
-    /// The sticker cells under `view`, depth first.
-    static func cells(in view: NSView) -> [StickerCell] {
-        view.subviews.flatMap { child in [child as? StickerCell].compactMap(\.self) + cells(in: child) }
     }
 
     /// Searching shows every pack's stickers whose body or shortcode holds the text, and chooses nothing; clearing it

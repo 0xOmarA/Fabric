@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricProtocol
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import FabricVoIP
 import Testing
@@ -135,7 +136,7 @@ struct CallWindowTests {
         // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         video.controller.loadViewIfNeeded()
-        let overlays = ([video.controller.view] + Self.subviews(of: video.controller.view)).compactMap { $0 as? CallOverlayView }
+        let overlays = ([video.controller.view] + TestViews.descendants(of: video.controller.view)).compactMap { $0 as? CallOverlayView }
         let layers = overlays.map { overlay in
             let layer = AnimationRecordingLayer()
             overlay.layer = layer
@@ -153,11 +154,6 @@ struct CallWindowTests {
         #expect(after.count == 1, "\(after.count) caption fades over \(overlays.count) overlays")
         #expect(after.allSatisfy { $0.type == .fade && $0.duration == MotionToken.quick.seconds })
         #expect(video.controller.statusText == "Couldn't share your screen")
-    }
-
-    /// Every view under `view`, depth first.
-    private static func subviews(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + subviews(of: $0) }
     }
 
     /// A muted microphone reads "Unmute", and pressing it asks for the microphone to send again.

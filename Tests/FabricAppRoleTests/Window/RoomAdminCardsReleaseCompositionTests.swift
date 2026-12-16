@@ -6,6 +6,7 @@ import FabricCore
 import FabricStrings
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 @testable import FabricUI
 import Testing
 
@@ -62,18 +63,13 @@ struct RoomAdminCardsReleaseCompositionTests {
             guard let tab = window.details.sheet?.settings as? RoomSettingsTabController else {
                 return false
             }
-            return tab.appendix.contains { Self.buttons(in: $0).contains { $0.title == upgrade || $0.accessibilityLabel() == upgrade } }
+            return tab.appendix.contains { TestViews.all(NSButton.self, in: $0).contains { $0.title == upgrade || $0.accessibilityLabel() == upgrade } }
         }
         let tab = window.details.sheet?.settings as? RoomSettingsTabController
-        let offered = tab?.appendix.contains { Self.buttons(in: $0).contains { $0.title == upgrade || $0.accessibilityLabel() == upgrade } } ?? false
+        let offered = tab?.appendix.contains { TestViews.all(NSButton.self, in: $0).contains { $0.title == upgrade || $0.accessibilityLabel() == upgrade } } ?? false
         let session = WeakSession(object: open.session)
         let end = await open.scene.quit(open.composition, run: open.run)
         return ShownCard(offered: offered, end: end, session: session)
-    }
-
-    /// Every button under `view`, itself included.
-    private static func buttons(in view: NSView) -> [NSButton] {
-        ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
     }
 }
 

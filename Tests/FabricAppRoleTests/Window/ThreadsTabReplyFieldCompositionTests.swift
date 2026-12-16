@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Testing
@@ -70,7 +71,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         let bottom = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .bottom })
         let rootRow = try #require(table.rowView(atRow: top + 1, makeIfNecessary: true) as? TimelineRowView)
         rootRow.layoutSubtreeIfNeeded()
-        let avatarView = try #require(Self.views(in: rootRow).first { String(describing: type(of: $0)) == "AvatarView" })
+        let avatarView = try #require(TestViews.descendants(of: rootRow).first { String(describing: type(of: $0)) == "AvatarView" })
         let avatar = avatarView.convert(avatarView.bounds, to: table)
         let words = rootRow.textView.convert(rootRow.textView.bounds, to: table)
         let field = try Self.card(of: root, in: list, live: false).field
@@ -103,8 +104,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         _ = await open.scene.rest()
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         row.layoutSubtreeIfNeeded()
-        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
-        let target = try #require(Self.views(in: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
+        let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let target = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
         let preview = try #require(box.surface.restingDraft?.view)
 
         // Assert
@@ -192,7 +193,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         list.reply(in: other)
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
-        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
 
         // Assert
         #expect(box.surface.restingDraft?.view.string == "Meet at four\n\n")
@@ -214,7 +215,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         row.layoutSubtreeIfNeeded()
-        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         let tool = box.surface.formattingButton
         let tip = list.replySurface.formatting.shown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting()
         #expect(tool.slackTooltip?.title == tip)
@@ -337,7 +338,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         // Assert
         #expect(list.replyComposer?.attachments.isEmpty == true)
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
-        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         #expect(box.surface.chips.map(\.content.name) == ["review-notes.txt"])
         #expect(list.table.rect(ofRow: index).height == height)
         list.reply(in: root)
@@ -347,7 +348,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         list.reply(in: other)
         _ = await open.scene.rest()
         let updated = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
-        let preview = try #require(Self.views(in: updated).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let preview = try #require(TestViews.descendants(of: updated).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         #expect(preview.surface.chips.isEmpty)
         #expect(list.table.rect(ofRow: index).height < height)
         await open.close()
@@ -380,7 +381,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         row.layoutSubtreeIfNeeded()
-        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         let button = box.surface.sendButton
         let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: list.table)
 
@@ -439,8 +440,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         row.layoutSubtreeIfNeeded()
-        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
-        let target = try #require(Self.views(in: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
+        let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let target = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
         let resting = (purpose: box.surface.resting, read: box.accessibilityChildren()?.isEmpty, label: target.accessibilityLabel())
 
         // Act
@@ -524,12 +525,12 @@ struct ThreadsTabReplyFieldCompositionTests {
             list.replySurface.layoutSubtreeIfNeeded()
             field = list.replySurface.glass.convert(list.replySurface.glass.bounds, to: table)
         } else {
-            let rest = try #require(Self.views(in: replyView).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+            let rest = try #require(TestViews.descendants(of: replyView).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
             rest.surface.layoutSubtreeIfNeeded()
             field = rest.surface.glass.convert(rest.surface.glass.bounds, to: table)
         }
         let messageView = try #require(table.rowView(atRow: message, makeIfNecessary: true))
-        let avatarView = try #require(Self.views(in: messageView).first { String(describing: type(of: $0)) == "AvatarView" })
+        let avatarView = try #require(TestViews.descendants(of: messageView).first { String(describing: type(of: $0)) == "AvatarView" })
         let avatar = avatarView.convert(avatarView.bounds, to: table)
         let inPlace = (reply..<min(reply + 3, table.numberOfRows)).allSatisfy { index in
             table.rowView(atRow: index, makeIfNecessary: false).map { abs($0.frame.minY - table.rect(ofRow: index).minY) <= 0.5 && abs($0.frame.height - table.rect(ofRow: index).height) <= 0.5 } ?? true
@@ -537,10 +538,5 @@ struct ThreadsTabReplyFieldCompositionTests {
         return CardReading(
             field: field, avatar: avatar, width: table.bounds.width, above: field.minY - table.rect(ofRow: message).maxY,
             below: table.rect(ofRow: reply + 1).minY - field.maxY, rowsInPlace: inPlace)
-    }
-
-    /// Every view under `view`, depth first.
-    static func views(in view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + views(in: $0) }
     }
 }

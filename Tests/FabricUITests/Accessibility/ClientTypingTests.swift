@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -224,7 +225,7 @@ struct ClientTypingTests {
         let window = Self.window(holding: host)
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
-        let field = try #require(AccessibilityValueTests.views(NSTextField.self, under: host).first, "no AppKit field in the input")
+        let field = try #require(TestViews.descendants(NSTextField.self, of: host).first, "no AppKit field in the input")
 
         // Act
         let typed = try Self.typeAsClient(into: field, under: host, in: window) { box.text }
@@ -244,7 +245,7 @@ struct ClientTypingTests {
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let field = try #require(
-            AccessibilityValueTests.views(NSTextField.self, under: host).first ?? AccessibilityValueTests.views(NSTextView.self, under: host).first,
+            TestViews.descendants(NSTextField.self, of: host).first ?? TestViews.descendants(NSTextView.self, of: host).first,
             "no AppKit text in the area")
 
         // Act

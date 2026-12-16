@@ -4,6 +4,7 @@ import FabricCore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import Foundation
 import Testing
 
@@ -37,10 +38,10 @@ struct ReactionsListTests {
 
         // Act
         list.show(.groups([ReactionListGroup(key: "🎉", people: [person])]))
-        let view = try #require(SearchPersonPhotoTests.avatars(in: list.view).first)
+        let view = try #require(TestViews.descendants(AvatarView.self, of: list.view).first)
         let drawn = view.content
         source.deliver(lateImage)
-        let updated = SearchPersonPhotoTests.avatars(in: list.view).first
+        let updated = TestViews.descendants(AvatarView.self, of: list.view).first
 
         // Assert
         #expect(drawn == .photo(image))

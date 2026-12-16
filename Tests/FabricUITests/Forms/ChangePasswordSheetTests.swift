@@ -3,6 +3,7 @@ import FabricAccount
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -49,7 +50,7 @@ struct ChangePasswordSheetTests {
         // Act
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let fields = Self.descendants(of: host).compactMap { $0 as? NSSecureTextField }
+        let fields = TestViews.descendants(of: host).compactMap { $0 as? NSSecureTextField }
             .sorted { Self.top(of: $0, in: host) < Self.top(of: $1, in: host) }
         let types = fields.map(\.contentType)
         window.close()
@@ -98,7 +99,7 @@ struct ChangePasswordSheetTests {
             window.contentView = host
             host.setFrameSize(host.fittingSize)
             host.layoutSubtreeIfNeeded()
-            return Self.descendants(of: host).compactMap { ($0 as? NSSecureTextField)?.isEnabled }
+            return TestViews.descendants(of: host).compactMap { ($0 as? NSSecureTextField)?.isEnabled }
         }
         window.close()
 
@@ -115,7 +116,7 @@ struct ChangePasswordSheetTests {
         window.contentView = host
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let types = descendants(of: host).compactMap { $0 as? NSSecureTextField }.sorted { top(of: $0, in: host) < top(of: $1, in: host) }.map(\.contentType)
+        let types = TestViews.descendants(of: host).compactMap { $0 as? NSSecureTextField }.sorted { top(of: $0, in: host) < top(of: $1, in: host) }.map(\.contentType)
         window.close()
         return types
     }
@@ -124,10 +125,5 @@ struct ChangePasswordSheetTests {
     static func top(of view: NSView, in root: NSView) -> CGFloat {
         let frame = root.convert(view.bounds, from: view)
         return root.isFlipped ? frame.minY : root.bounds.height - frame.maxY
-    }
-
-    /// Every view under `root`, depth first.
-    static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

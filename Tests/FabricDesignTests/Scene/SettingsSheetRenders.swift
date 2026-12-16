@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricTestTime
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import SwiftUI
@@ -484,8 +485,8 @@ extension SettingsSheetRenders {
         let importing = Self.hosted(SecurityInputSheetView(sheet: .importKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
         let chose = SwiftUIElements.press(SecurityPaneCopy.chooseFile, in: export.host)
         await SwiftUIElements.mainQueueTurn()
-        let fields = Self.secureFields(under: export.host)
-        let importFields = Self.secureFields(under: importing.host)
+        let fields = TestViews.descendants(AccessibleSecureField.self, of: export.host)
+        let importFields = TestViews.descendants(AccessibleSecureField.self, of: importing.host)
         try #require(fields.count == 2, "the export sheet draws \(fields.count) passphrase fields")
 
         // Act
@@ -529,16 +530,16 @@ extension SettingsSheetRenders {
             account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(time: ManualTimeSource().timeSource),
             time: ManualTimeSource().timeSource)
         let sheet = Self.hosted(SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: AnsweringChooser(destination: URL(filePath: "/x"))) {})
-        let randomFields = Self.secureFields(under: sheet.host).count
+        let randomFields = TestViews.descendants(AccessibleSecureField.self, of: sheet.host).count
         let passphraseChoice = try #require(
-            Self.buttons(under: sheet.host).first { $0.accessibilityLabel() == SecurityCopy.passphraseChoice }, "no Use a passphrase radio")
+            TestViews.descendants(NSButton.self, of: sheet.host).first { $0.accessibilityLabel() == SecurityCopy.passphraseChoice }, "no Use a passphrase radio")
 
         // Act
         passphraseChoice.performClick(nil)
         await SwiftUIElements.mainQueueTurn()
         sheet.host.setFrameSize(sheet.host.fittingSize)
         sheet.host.layoutSubtreeIfNeeded()
-        let fields = Self.secureFields(under: sheet.host)
+        let fields = TestViews.descendants(AccessibleSecureField.self, of: sheet.host)
         try #require(fields.count == 2, "Use a passphrase draws \(fields.count) fields")
         fields[0].setAccessibilityValue("tall trees whisper")
         fields[1].setAccessibilityValue("tall trees whispr")
@@ -557,16 +558,6 @@ extension SettingsSheetRenders {
         #expect(!differingPress)
         #expect(matchingPress)
         #expect(calls.actions == [.setUpRecovery(.passphrase(Passphrase("tall trees whisper")))])
-    }
-
-    /// The buttons under `view`, depth first.
-    static func buttons(under view: NSView) -> [NSButton] {
-        view.subviews.flatMap { subview in [subview as? NSButton].compactMap(\.self) + buttons(under: subview) }
-    }
-
-    /// The secure fields under `view`, depth first.
-    static func secureFields(under view: NSView) -> [AccessibleSecureField] {
-        view.subviews.flatMap { subview in [subview as? AccessibleSecureField].compactMap(\.self) + secureFields(under: subview) }
     }
 
     /// `view` in a borderless window at its fitting size, laid out.
@@ -661,7 +652,7 @@ extension SettingsSheetRenders {
         window.contentView = host
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.views(AccessibleTextField.self, under: host).first, "no fillable field for the last group")
+        let field = try #require(TestViews.descendants(AccessibleTextField.self, of: host).first, "no fillable field for the last group")
 
         // Act
         let drawn = RenderedText.texts(in: outputs[0].sidecar) + SwiftUIElements.labels(in: host)
@@ -691,11 +682,6 @@ extension SettingsSheetRenders {
         #expect(rightPress)
         #expect(calls.actions == [.showKeptRecoveryKey, .confirmRecoveryKeySaved(RecoveryKeyText(shown))])
         #expect(actions.state == .finished(.confirmRecoveryKeySaved(RecoveryKeyText(shown)), .completed(.recoveryKeyConfirmed)))
-    }
-
-    /// Every view of `type` under `view`, depth first.
-    static func views<T: NSView>(_ type: T.Type, under view: NSView) -> [T] {
-        view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + views(type, under: subview) }
     }
 }
 

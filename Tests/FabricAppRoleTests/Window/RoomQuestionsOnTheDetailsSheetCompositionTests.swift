@@ -5,6 +5,7 @@ import FabricAccount
 import FabricCore
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import Testing
@@ -106,13 +107,13 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let list = try #require(card.subviews.compactMap { $0 as? NSStackView }.first)
         let rows = list.arrangedSubviews.filter { $0.accessibilityLabel()?.isEmpty == false && $0.accessibilityLabel() != FormsCopy.editPermissions }
         let inCard = ServerACLCardsCompositionTests.words(in: card)
-        let section = tab.appendix.flatMap { [$0] + ServerACLCardsCompositionTests.descendants(of: $0) }.compactMap { $0 as? NSStackView }
+        let section = tab.appendix.flatMap { [$0] + TestViews.descendants(of: $0) }.compactMap { $0 as? NSStackView }
             .first { $0.arrangedSubviews.contains { $0 === card } }
         let aboveCard = section.map { stack in
             stack.arrangedSubviews.filter { $0 !== card }.flatMap { [($0 as? NSTextField)?.stringValue].compactMap(\.self) + ServerACLCardsCompositionTests.words(in: $0) }
         } ?? []
         let mixed = rows.first { $0.accessibilityLabel()?.hasPrefix(FormsCopy.permissionNameAndPhoto) == true }
-        let edits = MemberMenuCompositionTests.descendants(of: card).compactMap { $0 as? NSButton }.filter { $0.title == FormsCopy.editPermissions }
+        let edits = TestViews.descendants(of: card).compactMap { $0 as? NSButton }.filter { $0.title == FormsCopy.editPermissions }
         let startsOnDetails = Self.asksOnTheDetails(open) { edits.first?.performClick(nil) }
         let offered = open.scene.prompts.optionQuestions.last
         await open.close()
@@ -186,7 +187,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let blockQuestions = open.scene.prompts.askedOn.dropFirst(before).map { $0 === open.window.details.sheetWindow }
         let blockAsked = open.scene.prompts.confirmations.last?.message
         let allowedRows = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminBlockedServersTitle(), in: tab))
-        let removes = MemberMenuCompositionTests.descendants(of: allowedRows).compactMap { $0 as? NSButton }.filter { $0.title == L10n.roomAdminRemove() }
+        let removes = TestViews.descendants(of: allowedRows).compactMap { $0 as? NSButton }.filter { $0.title == L10n.roomAdminRemove() }
         let allowedAsked = Self.asksOnTheDetails(open) { removes.last?.performClick(nil) }
         let policyAsked = try Self.asksOnTheDetails(open) { try Self.press(L10n.roomAdminPolicyRemove(), in: L10n.roomAdminPolicyTitle(), of: tab) }
         await open.close()
@@ -333,7 +334,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let sheet = SheetPrompts.sheet(asking: Confirmation(message: "Block evil.example?", detail: "", confirmTitle: "Block", destructive: true))
 
         // Act
-        let labels = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { $0 as? NSButton }.map { $0.accessibilityLabel() ?? $0.title }
+        let labels = TestViews.descendants(of: sheet.view).compactMap { $0 as? NSButton }.map { $0.accessibilityLabel() ?? $0.title }
 
         // Assert
         #expect(labels.filter { $0 == AppCopy.cancel }.count == 1, "\(labels)")

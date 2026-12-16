@@ -9,6 +9,7 @@ import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import FabricWork
 import Foundation
@@ -81,7 +82,7 @@ struct MemberMenuCompositionTests {
         members.table.scrollRowToVisible(row)
         members.table.layoutSubtreeIfNeeded()
         let cell = try #require(members.table.view(atColumn: 0, row: row, makeIfNecessary: true))
-        let button = try #require(Self.descendants(of: cell).compactMap { $0 as? DetailsPillButton }.first)
+        let button = try #require(TestViews.descendants(of: cell).compactMap { $0 as? DetailsPillButton }.first)
         let host = try #require(open.window.details.sheetWindow)
 
         let startedFocused = host.makeFirstResponder(button) && host.firstResponder === button
@@ -123,7 +124,7 @@ struct MemberMenuCompositionTests {
             NSEvent.mouseEvent(
                 with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                 clickCount: 1, pressure: 1))
-        let chain = ([content] + descendants(of: content)).filter { hit.isDescendant(of: $0) }
+        let chain = ([content] + TestViews.descendants(of: content)).filter { hit.isDescendant(of: $0) }
         let outward = chain.sorted { inner, outer in inner.isDescendant(of: outer) && inner !== outer }
         for view in outward {
             if let menu = view.menu(for: event) {
@@ -131,11 +132,6 @@ struct MemberMenuCompositionTests {
             }
         }
         return nil
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// The writes the account sent so far: every request that is not a read.
@@ -178,7 +174,7 @@ struct MemberMenuCompositionTests {
         sheet.members.showHover(atRow: row)
         let cell = try #require(sheet.members.table.view(atColumn: 0, row: row, makeIfNecessary: false))
         cell.layoutSubtreeIfNeeded()
-        let more = try #require(Self.descendants(of: cell).compactMap { $0 as? DetailsPillButton }.first)
+        let more = try #require(TestViews.descendants(of: cell).compactMap { $0 as? DetailsPillButton }.first)
         let moreHit = window.contentView?.hitTest(more.convert(CGPoint(x: more.bounds.midX, y: more.bounds.midY), to: nil))
         (moreHit as? NSButton)?.performClick(nil)
         let writesAfterMenus = Self.writes(open)

@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -80,11 +81,6 @@ struct ServerAdministrationCapabilityTests {
 
     /// The switch titled `title` in `sheet`.
     static func box(_ title: String, in sheet: ServerAdministrationSheet) -> FormToggle? {
-        descendants(of: sheet.view).compactMap { $0 as? FormToggle }.first { $0.accessibilityLabel() == title }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
+        TestViews.descendants(of: sheet.view).compactMap { $0 as? FormToggle }.first { $0.accessibilityLabel() == title }
     }
 }

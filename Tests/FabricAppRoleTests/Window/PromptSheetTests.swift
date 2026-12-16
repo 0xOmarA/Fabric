@@ -5,6 +5,7 @@ import FabricCore
 import FabricRichText
 import FabricRuntime
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -226,7 +227,7 @@ struct PromptSheetTests {
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         let field = try #require(sheet.field)
         let confirm = try #require(sheet.confirmButton)
-        let stepper = try #require(FirstClickTests.views(of: NSStepper.self, in: sheet.view).first)
+        let stepper = try #require(TestViews.all(NSStepper.self, in: sheet.view).first)
         let step = try #require(stepper.action)
 
         // Act

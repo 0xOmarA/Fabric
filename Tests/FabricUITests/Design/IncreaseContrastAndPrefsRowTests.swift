@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricE2EE
 import FabricPresentation
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import SwiftUI
@@ -158,7 +159,7 @@ struct IncreaseContrastAndPrefsRowTests {
         // Act
         let hosted = Self.host(group, in: .light)
         let host = hosted.view
-        let radios = Self.descendants(of: host).compactMap { $0 as? NSButton }.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
+        let radios = TestViews.descendants(of: host).compactMap { $0 as? NSButton }.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
         let frames = radios.map { host.convert($0.bounds, from: $0) }
         hosted.window.close()
 
@@ -189,7 +190,7 @@ struct IncreaseContrastAndPrefsRowTests {
         // Act
         let hosted = Self.host(rows, in: .light)
         let host = hosted.view
-        let boxes = Self.descendants(of: host).compactMap { $0 as? NSButton }.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
+        let boxes = TestViews.descendants(of: host).compactMap { $0 as? NSButton }.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
         let frames = boxes.map { host.convert($0.bounds, from: $0) }
         hosted.window.close()
         let corner = Self.pixel(of: mark, at: CGPoint(x: 6.5, y: 1.5), in: .light)
@@ -236,7 +237,7 @@ struct IncreaseContrastAndPrefsRowTests {
 
         // Act
         let hosted = Self.host(row, in: .light)
-        let views = Self.descendants(of: hosted.view)
+        let views = TestViews.descendants(of: hosted.view)
         let select = try #require(views.compactMap { $0 as? PrefsSelectButton }.first)
         let titles = select.itemTitles
         let shown = select.indexOfSelectedItem
@@ -262,7 +263,7 @@ struct IncreaseContrastAndPrefsRowTests {
 
         // Act
         let hosted = Self.host(card.frame(width: 496), in: .light)
-        let views = Self.descendants(of: hosted.view)
+        let views = TestViews.descendants(of: hosted.view)
         let spinner = try #require(views.compactMap { $0 as? SlackSpinnerView }.first)
         spinner.layout()
         let turning = spinner.arc.animation(forKey: SlackSpinnerView.turnKey) != nil
@@ -320,7 +321,7 @@ struct IncreaseContrastAndPrefsRowTests {
         window.contentView = made.view
         window.layoutIfNeeded()
         made.view.layoutSubtreeIfNeeded()
-        let banner = try #require(Self.descendants(of: made.view).compactMap { $0 as? BannerCardView }.first)
+        let banner = try #require(TestViews.descendants(of: made.view).compactMap { $0 as? BannerCardView }.first)
         banner.layoutSubtreeIfNeeded()
         let size = banner.frame.size
         let rowHeight = made.view.fittingSize.height
@@ -350,11 +351,6 @@ struct IncreaseContrastAndPrefsRowTests {
         window.layoutIfNeeded()
         host.layoutSubtreeIfNeeded()
         return HostedRow(view: host, window: window)
-    }
-
-    /// Every view under `root`, depth first.
-    static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }
 

@@ -96,14 +96,6 @@ enum InactiveWindowClick {
         return Reach(name: name, hit: hit, hitIsTheControl: hit === control || hit.isDescendant(of: control), delivered: delivered)
     }
 
-    /// Every view of type `T` under `root`, in drawing order.
-    static func views<T: NSView>(of type: T.Type, in root: NSView?) -> [T] {
-        guard let root else {
-            return []
-        }
-        return ((root as? T).map { [$0] } ?? []) + root.subviews.flatMap { views(of: type, in: $0) }
-    }
-
     /// A titled window, never shown and so never key, holding `controller`'s view laid out.
     static func window(_ controller: NSViewController) -> NSWindow {
         let window = NSWindow(contentViewController: controller)

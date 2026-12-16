@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricSQLite
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import SwiftUI
@@ -469,7 +470,7 @@ struct ChangePasswordCompositionTests {
         window.contentView = host
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let fields = descendants(of: host).compactMap { $0 as? NSSecureTextField }.sorted { top(of: $0, in: host) < top(of: $1, in: host) }
+        let fields = TestViews.descendants(of: host).compactMap { $0 as? NSSecureTextField }.sorted { top(of: $0, in: host) < top(of: $1, in: host) }
         let types = fields.map(\.contentType)
         window.close()
         return types
@@ -479,11 +480,6 @@ struct ChangePasswordCompositionTests {
     static func top(of view: NSView, in root: NSView) -> CGFloat {
         let frame = root.convert(view.bounds, from: view)
         return root.isFlipped ? frame.minY : root.bounds.height - frame.maxY
-    }
-
-    /// Every view under `root`, depth first.
-    static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }
 

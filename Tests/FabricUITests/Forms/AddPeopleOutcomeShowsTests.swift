@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricSearch
 import FabricStrings
 import FabricTestTime
+import FabricTestViews
 import QuartzCore
 import Testing
 
@@ -40,7 +41,7 @@ struct AddPeopleOutcomeShowsTests {
         window.setContentSize(controller.preferredContentSize)
         defer { window.close() }
         Self.layout(window)
-        let box = try #require(DirectoryPointerTests.views(of: PeopleFieldBox.self, in: controller.view).first)
+        let box = try #require(TestViews.all(PeopleFieldBox.self, in: controller.view).first)
         let viewport = try #require(controller.sheet?.body.arrangedSubviews.first as? AppKitFormViewport)
 
         // Act
@@ -49,8 +50,8 @@ struct AddPeopleOutcomeShowsTests {
         await model.suggestions.settled()
         Self.layout(window)
         let expected = answer == .failed ? L10n.peopleSearchDirectoryFailed(server: "example.org") : L10n.peopleSearchNoMatch(server: "example.org")
-        let line = DirectoryPointerTests.views(of: NSTextField.self, in: viewport).first { $0.stringValue == expected }
-        let retry = DirectoryPointerTests.views(of: NSButton.self, in: viewport).first { $0.title == L10n.designTryAgain() }
+        let line = TestViews.all(NSTextField.self, in: viewport).first { $0.stringValue == expected }
+        let retry = TestViews.all(NSButton.self, in: viewport).first { $0.title == L10n.designTryAgain() }
         let visible = viewport.contentView.bounds.insetBy(dx: -0.5, dy: -0.5)
 
         // Assert

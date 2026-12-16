@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -86,7 +87,7 @@ struct RoomBrowserCompositionTests {
         let document = try #require(grid.scroll.documentView)
         func pictures() -> [PersonPictureView] {
             window.layoutIfNeeded()
-            return Self.descendants(of: document).compactMap { $0 as? PersonPictureView }
+            return TestViews.descendants(of: document).compactMap { $0 as? PersonPictureView }
         }
 
         // Act
@@ -482,9 +483,9 @@ struct RoomBrowserCompositionTests {
             return false
         }
         open.window.window?.layoutIfNeeded()
-        let list = Self.descendants(of: preview.view).compactMap { $0 as? RoomPreviewMessageList }.first
+        let list = TestViews.descendants(of: preview.view).compactMap { $0 as? RoomPreviewMessageList }.first
         let row = list?.arrangedSubviews.first
-        let parts = row.map(Self.descendants(of:)) ?? []
+        let parts = row.map(TestViews.descendants(of: )) ?? []
         let picture = parts.compactMap { $0 as? AvatarView }.first.map { $0.convert($0.bounds, to: row) }
         let fields = parts.compactMap { $0 as? NSTextField }
         let name = fields.first { $0.stringValue.hasPrefix("Bob") }
@@ -504,11 +505,6 @@ struct RoomBrowserCompositionTests {
         #expect(nameFrame != nil && bodyFrame != nil && bodyFrame!.maxY <= nameFrame!.minY + 0.5, "the body sits under the sender's line")
         #expect((picture?.maxX ?? .infinity) <= (nameLeading ?? 0), "the picture \(String(describing: picture)) before the sender's line at \(String(describing: nameLeading))")
         #expect(spoken == "Bob: The notes are up.")
-    }
-
-    /// Every view under `view`, depth first.
-    private static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// Only a recorded join replaces the preview and moves the keyboard.
@@ -579,7 +575,7 @@ struct RoomBrowserCompositionTests {
         let page = try #require(open.window.roomPreviewPage)
         await Self.waitForOffer(in: page, open: open)
         let listed = page.shownLines.contains("Directory Room")
-        let skeletons = FirstClickTests.views(of: SkeletonPlaceholderRow.self, in: page.view).count
+        let skeletons = TestViews.all(SkeletonPlaceholderRow.self, in: page.view).count
         let joins = open.scene.transport.count(.post, Self.joinPath)
         await open.close()
 
@@ -601,8 +597,8 @@ struct RoomBrowserCompositionTests {
         open.window.presentRoomPreview(.room(room), via: [], in: open.session)
         let page = try #require(open.window.roomPreviewPage)
         page.view.layoutSubtreeIfNeeded()
-        let skeletons = FirstClickTests.views(of: SkeletonPlaceholderRow.self, in: page.view).count
-        let spinners = FirstClickTests.views(of: SlackSpinnerView.self, in: page.view).count
+        let skeletons = TestViews.all(SkeletonPlaceholderRow.self, in: page.view).count
+        let spinners = TestViews.all(SlackSpinnerView.self, in: page.view).count
         let loading = Self.accessibilityLabels(in: page.view).contains(L10n.roomPreviewLoading())
         await open.close()
 
@@ -637,7 +633,7 @@ struct RoomBrowserCompositionTests {
         }
         open.window.window?.layoutIfNeeded()
         let fallback = page.shownLines.contains("Directory Room")
-        let retry = try #require(FirstClickTests.views(of: FormButton.self, in: page.view).first { $0.title == FormsCopy.tryAgain })
+        let retry = try #require(TestViews.all(FormButton.self, in: page.view).first { $0.title == FormsCopy.tryAgain })
         retry.performClick(nil)
         await Self.waitForOffer(in: page, open: open)
         await open.scene.settle {
@@ -707,7 +703,7 @@ struct RoomBrowserCompositionTests {
         }
         open.window.window?.layoutIfNeeded()
         let kept = page.shownLines.contains("Directory Room")
-        let offered = FirstClickTests.views(of: FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
+        let offered = TestViews.all(FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
         await open.close()
 
         // Assert

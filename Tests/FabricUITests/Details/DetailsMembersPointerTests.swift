@@ -6,6 +6,7 @@ import Testing
 
 @testable import FabricUI
 import FabricTestScratchTesting
+import FabricTestViews
 
 /// The Members tab answers the pointer and the keyboard as Slack's member list does (the audit's batch B15; DESIGN
 /// 3.13.5, 3.13.18 and the lead's rules of 2026-11-13): the member row under the pointer, and only it, draws the
@@ -174,7 +175,7 @@ struct DetailsMembersPointerTests {
         let heights = rows.map { view.table.rect(ofRow: $0).height }
         let cell = try #require(rows.first.flatMap { view.table.view(atColumn: 0, row: $0, makeIfNecessary: true) })
         cell.layoutSubtreeIfNeeded()
-        let label = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == reason })
+        let label = try #require(TestViews.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == reason })
         let needed = try #require(label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: .greatestFiniteMagnitude)))
         window.close()
 
@@ -215,7 +216,7 @@ struct DetailsMembersPointerTests {
         let after = view.table.rect(ofRow: row).height
         let cell = try #require(view.table.view(atColumn: 0, row: row, makeIfNecessary: true))
         cell.layoutSubtreeIfNeeded()
-        let label = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == reason })
+        let label = try #require(TestViews.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == reason })
         let needed = try #require(label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: .greatestFiniteMagnitude)))
         window.close()
 
@@ -278,7 +279,7 @@ struct DetailsMembersPointerTests {
             NSEvent.mouseEvent(
                 with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                 clickCount: 1, pressure: 1))
-        let chain = ([content] + descendants(of: content)).filter { hit.isDescendant(of: $0) }
+        let chain = ([content] + TestViews.descendants(of: content)).filter { hit.isDescendant(of: $0) }
         let outward = chain.sorted { inner, outer in inner.isDescendant(of: outer) && inner !== outer }
         for view in outward {
             if let menu = view.menu(for: event) {
@@ -286,11 +287,6 @@ struct DetailsMembersPointerTests {
             }
         }
         return nil
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// In both orders AppKit may send exits and enters: the member row under the pointer, and only it, draws the plate

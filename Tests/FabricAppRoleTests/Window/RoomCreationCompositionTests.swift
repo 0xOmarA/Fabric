@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import FabricWork
 import Foundation
@@ -378,7 +379,7 @@ struct RoomCreationCompositionTests {
         }
         sheet.view.layoutSubtreeIfNeeded()
         let texts = Self.texts(in: sheet.view)
-        let learnMore = Self.buttons(in: sheet.view).first { $0.title == FormsCopy.learnMore }
+        let learnMore = TestViews.all(NSButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }
         learnMore?.performClick(nil)
         await open.close()
 
@@ -398,12 +399,7 @@ struct RoomCreationCompositionTests {
 
     /// The titles of every button under `view`.
     static func buttonTitles(in view: NSView) -> [String] {
-        buttons(in: view).map(\.title)
-    }
-
-    /// Every button under `view`.
-    static func buttons(in view: NSView) -> [NSButton] {
-        ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
+        TestViews.all(NSButton.self, in: view).map(\.title)
     }
 
     /// Every item of `menu` and its submenus.

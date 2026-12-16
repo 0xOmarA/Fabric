@@ -13,6 +13,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -118,7 +119,7 @@ struct WindowHeaderPeopleTests {
         await open.scene.settle { window.header.content?.kindPresence == .online }
         let set = window.header.content
         window.header.layoutSubtreeIfNeeded()
-        let shownTexts = Self.labels(in: window.header).filter { !$0.isHidden }.map(\.stringValue)
+        let shownTexts = TestViews.descendants(NSTextField.self, of: window.header).filter { !$0.isHidden }.map(\.stringValue)
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p2", #"{"presence":"unavailable"}"#))
         await open.scene.settle { window.header.content?.kindPresence == .away }
         let cleared = window.header.content
@@ -135,11 +136,6 @@ struct WindowHeaderPeopleTests {
         #expect(!shownTexts.contains("The room's own topic"))
         #expect(cleared?.topic == nil)
         #expect(cleared?.kindPresence == .away)
-    }
-
-    /// Every text field under `view`, depth first.
-    static func labels(in view: NSView) -> [NSTextField] {
-        view.subviews.flatMap { ([$0 as? NSTextField].compactMap(\.self)) + labels(in: $0) }
     }
 
     /// Showing a one-to-one conversation asks the server once for the person's presence (`presence.md`, C29), so an old

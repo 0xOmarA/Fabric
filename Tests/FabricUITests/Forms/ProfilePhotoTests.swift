@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricMedia
 import FabricPresentation
+import FabricTestViews
 @testable import FabricUI
 import ImageIO
 import SwiftUI
@@ -33,11 +34,6 @@ struct ProfilePhotoTests {
         try RoomListAvatarTests.image()
     }
 
-    /// Every view under `root`, depth first.
-    static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
     /// Account Information draws the photo control, and its Choose Photo… and Remove Photo reach the form as
     /// `.choosePhoto(file)` (the file the open panel gave) and `.removePhoto`: the form's own wiring, not a stand-in.
     @Test func accountInformationDrawsThePhotoWiredToTheForm() throws {
@@ -55,7 +51,7 @@ struct ProfilePhotoTests {
         host.layoutSubtreeIfNeeded()
 
         // Act
-        let photo = try #require(Self.descendants(of: host).compactMap { $0 as? ProfilePhotoButton }.first)
+        let photo = try #require(TestViews.descendants(of: host).compactMap { $0 as? ProfilePhotoButton }.first)
         let menu = photo.photoMenu()
         menu.performActionForItem(at: 0)
         menu.performActionForItem(at: 1)

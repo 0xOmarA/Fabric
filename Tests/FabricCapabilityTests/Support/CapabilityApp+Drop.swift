@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricTestViews
 import FabricUI
 
 /// Dropping files on the shown conversation as a drag from Finder does: the drag enters the place it is dropped on,

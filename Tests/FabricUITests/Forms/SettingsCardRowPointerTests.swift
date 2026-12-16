@@ -5,6 +5,7 @@ import FabricCore
 import FabricPlatform
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -307,7 +308,7 @@ final class CardRowWindow {
     /// Scrolls the content column down by `distance` under the resting pointer, then hands the views the move AppKit
     /// sends after a scroll.
     func scroll(by distance: CGFloat) throws {
-        let scrolls = Self.descendants(of: root).compactMap { $0 as? NSScrollView }
+        let scrolls = TestViews.all(in: root).compactMap { $0 as? NSScrollView }
         let scroll = try #require(
             scrolls.first { $0.convert($0.bounds, to: nil).minX >= AppKitSettingsNavigationTable.railWidth - 1 },
             "the content column's scroll view: \(scrolls.map { $0.convert($0.bounds, to: nil) })")
@@ -366,11 +367,6 @@ final class CardRowWindow {
         host.cacheDisplay(in: host.bounds, to: rep)
         let colour = try #require(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB))
         return [colour.redComponent, colour.greenComponent, colour.blueComponent].map { ($0 * 255).rounded() }
-    }
-
-    /// Every view under `view`, itself included.
-    static func descendants(of view: NSView) -> [NSView] {
-        [view] + view.subviews.flatMap { descendants(of: $0) }
     }
 
     /// Whether two colours are within 2 of 255 on every channel.

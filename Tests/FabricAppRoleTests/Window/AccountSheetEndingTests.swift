@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -209,17 +210,12 @@ struct AccountSheetEndingTests {
         prompts.inform("Fabric couldn't ban Field Reviewer.", detail: "You are not allowed to do that here.", on: window)
         let sheet = try #require(sheets.sheets.first?.contentViewController as? PromptSheet)
         let form = try #require(sheet.sheet)
-        let texts = Self.views(of: NSTextField.self, in: form.body).map(\.stringValue)
+        let texts = TestViews.descendants(NSTextField.self, of: form.body).map(\.stringValue)
 
         // Assert
         #expect(form.titleLabel.stringValue == "Fabric couldn't ban Field Reviewer.")
         #expect(texts.contains("You are not allowed to do that here."), "\(texts)")
         #expect(sheet.buttons.map(\.title) == ["OK"])
-    }
-
-    /// The views of `type` under `root`, depth first.
-    static func views<View: NSView>(of type: View.Type, in root: NSView) -> [View] {
-        root.subviews.flatMap { ([$0 as? View].compactMap { $0 }) + views(of: type, in: $0) }
     }
 
     /// Forward… opens Slack's modal with no conversation chosen, so Forward stays off until the user picks one (B-76).

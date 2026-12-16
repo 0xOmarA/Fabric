@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -26,7 +27,7 @@ struct ProfilePhotoCropCursorTests {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         defer { window.close() }
-        let region = try #require(Self.views(in: host).compactMap { $0 as? ControlHoverView }.first)
+        let region = try #require(TestViews.descendants(of: host).compactMap { $0 as? ControlHoverView }.first)
         let centre = NSPoint(x: region.bounds.midX, y: region.bounds.midY)
 
         // Act
@@ -64,10 +65,5 @@ struct ProfilePhotoCropCursorTests {
         // Assert
         #expect(endedOver == [.openHand, .closedHand, .openHand])
         #expect(shown == [.openHand, .closedHand, .openHand, .closedHand, .arrow])
-    }
-
-    /// Every view under `root`.
-    static func views(in root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + views(in: $0) }
     }
 }

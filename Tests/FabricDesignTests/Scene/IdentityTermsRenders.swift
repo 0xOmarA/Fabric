@@ -2,6 +2,7 @@ import AppKit
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import SwiftUI
@@ -36,14 +37,14 @@ struct IdentityTermsRenders {
                 try SecurityRender.render(view, surface: "c-identity-terms", state: "same-translation", appearance: appearance, contrast: set.contrast, into: folder)
             }
         }
-        let first = try #require(Self.buttons(in: host).first { $0.accessibilityLabel() == "\(shared) (privacy, v2)" })
+        let first = try #require(TestViews.descendants(NSButton.self, of: host).first { $0.accessibilityLabel() == "\(shared) (privacy, v2)" })
         first.performClick(nil)
         await SwiftUIElements.mainQueueTurn()
         _ = SwiftUIElements.press(L10n.identityTermsAgree(), in: host)
         await SwiftUIElements.mainQueueTurn()
         let beforeSecond = agreements
         let policyLabels = Set(["\(shared) (privacy, v2)", "\(shared) (community, v2)"])
-        let afterOne = Self.buttons(in: host).filter { policyLabels.contains($0.accessibilityLabel() ?? "") }
+        let afterOne = TestViews.descendants(NSButton.self, of: host).filter { policyLabels.contains($0.accessibilityLabel() ?? "") }
         let count = afterOne.filter { $0.state == .on }.count
         try #require(afterOne.first { $0.state == .off }).performClick(nil)
         await SwiftUIElements.mainQueueTurn()
@@ -54,10 +55,5 @@ struct IdentityTermsRenders {
         // Assert
         #expect(outputs.count == 4 && outputs.allSatisfy { $0.sidecar.render.size.width == 420 })
         #expect(afterOne.count == 2 && count == 1 && beforeSecond == 0 && agreements == 1)
-    }
-
-    /// The native choices under the hosted terms.
-    private static func buttons(in view: NSView) -> [NSButton] {
-        view.subviews.flatMap { child in [child as? NSButton].compactMap { $0 } + buttons(in: child) }
     }
 }

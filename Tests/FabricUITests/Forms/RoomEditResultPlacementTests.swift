@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import Synchronization
 import Testing
 
@@ -27,7 +28,7 @@ struct RoomEditResultPlacementTests {
         let window = DirectoryPointerTests.window(for: editor)
         defer { window.close() }
         DirectoryPointerTests.apply(editor, in: window)
-        let box = try #require(DirectoryPointerTests.views(of: FormTextBox.self, in: editor.view).first)
+        let box = try #require(TestViews.all(FormTextBox.self, in: editor.view).first)
         let text = kind == .name ? "Studio" : "A place for this week’s work, pending questions for the review and the gallery opening dates."
         let originalHeight = box.bounds.height
         let line = try #require(box.field.font).pointSize
@@ -131,7 +132,7 @@ struct RoomEditResultPlacementTests {
         let noticeInSheet = notice.convert(notice.bounds, to: failedForm)
         let actionInSheet = lowerAction.convert(lowerAction.bounds, to: failedForm)
         let retained = parent.editSheet === editor && editor.draft == edit
-        let parentNotices = DirectoryPointerTests.views(of: FormWeatherLine.self, in: parent.view)
+        let parentNotices = TestViews.all(FormWeatherLine.self, in: parent.view)
         retry.performClick(nil)
         await model.settled()
         DirectoryPointerTests.apply(editor, in: window)

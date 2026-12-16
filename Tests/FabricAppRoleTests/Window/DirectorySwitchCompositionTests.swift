@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import Testing
@@ -52,12 +53,12 @@ struct DirectorySwitchCompositionTests {
 
     /// The card titled `title` in `tab`'s window cards.
     static func card(_ title: String, in tab: RoomSettingsTabController) -> SettingsCardView? {
-        tab.appendix.flatMap { [$0] + descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first { $0.accessibilityLabel() == title }
+        tab.appendix.flatMap { [$0] + TestViews.descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first { $0.accessibilityLabel() == title }
     }
 
     /// The directory switch of `tab`, if it shows.
     static func box(in tab: RoomSettingsTabController) -> DetailsCheckbox? {
-        card(L10n.roomAdminDirectoryTitle(), in: tab).flatMap { descendants(of: $0).compactMap { $0 as? DetailsCheckbox }.first }
+        card(L10n.roomAdminDirectoryTitle(), in: tab).flatMap { TestViews.descendants(of: $0).compactMap { $0 as? DetailsCheckbox }.first }
     }
 
     /// The words of every Settings card and of the lines under them, as the tab shows them: a card's footer (its
@@ -66,14 +67,9 @@ struct DirectorySwitchCompositionTests {
         tab.appendix.flatMap { words(in: $0) }
     }
 
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
     /// The words of the labels under `view`.
     static func words(in view: NSView) -> [String] {
-        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+        TestViews.descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
     }
 
     /// The visibilities the `PUT`s asked for, in order.
@@ -235,7 +231,7 @@ struct DirectorySwitchCompositionTests {
         let unavailable = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: tab))
         let addresses = Self.card(L10n.roomAdminAddressesTitle(), in: tab)
         let words = Self.words(in: unavailable)
-        let retry = try #require(Self.descendants(of: unavailable).compactMap { $0 as? NSButton }.first { $0.title == L10n.roomAdminTryAgain() })
+        let retry = try #require(TestViews.descendants(of: unavailable).compactMap { $0 as? NSButton }.first { $0.title == L10n.roomAdminTryAgain() })
         let showedNoUnconfirmedSwitch = Self.box(in: tab) == nil
         let beforeRetry = open.scene.transport.count(.get, Self.path)
         open.scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
@@ -320,7 +316,7 @@ struct DirectorySwitchCompositionTests {
         let shown = Self.box(in: tab)?.isOn
         let column = try #require(tab.appendix.first { Self.card(L10n.roomAdminDirectoryTitle(), in: tab)?.isDescendant(of: $0) == true })
         let words = Self.words(in: column)
-        let retry = Self.descendants(of: column).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminTryAgain() }
+        let retry = TestViews.descendants(of: column).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminTryAgain() }
         let retryFirstClick = (retry as NSView?)?.acceptsFirstMouse(for: nil)
         retry?.performClick(nil)
         await open.scene.settle { Self.puts(open).count == 2 }

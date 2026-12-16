@@ -22,6 +22,7 @@ my %FRAMEWORKS = (
     FabricTestHarness => "$COMMON Network CryptoKit",
     FabricTestScratch => "$COMMON System",
     FabricTestScratchTesting => "$COMMON Testing",
+    FabricTestViews => "$COMMON AppKit",
     FabricNet => "$COMMON Network CryptoKit Security",
     FabricAccount => "$COMMON Security",
     FabricMedia => "$COMMON ImageIO AVFoundation UniformTypeIdentifiers CoreGraphics CoreVideo CryptoKit",

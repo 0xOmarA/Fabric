@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -9,11 +10,6 @@ import Testing
 /// holds, so a filled password enables Continue.
 @MainActor
 struct AccessibilityValueTests {
-    /// Every `T` under `view`, in tree order.
-    static func views<T: NSView>(_ type: T.Type, under view: NSView) -> [T] {
-        view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + views(type, under: subview) }
-    }
-
     /// A Settings sheet's password field (Create an Account, Change Password, the recovery key): a value set through
     /// Accessibility reaches the sheet's binding, as typing does.
     @Test func settingsSecureFieldTakesAValueSetThroughAccessibility() throws {
@@ -29,7 +25,7 @@ struct AccessibilityValueTests {
         window.contentView = host
         host.setFrameSize(CGSize(width: 320, height: 80))
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.views(NSSecureTextField.self, under: host).first, "no AppKit secure field in the input")
+        let field = try #require(TestViews.descendants(NSSecureTextField.self, of: host).first, "no AppKit secure field in the input")
 
         // Act
         field.setAccessibilityValue("correct horse battery staple")
@@ -56,7 +52,7 @@ struct AccessibilityValueTests {
         window.contentView = host
         host.setFrameSize(CGSize(width: 320, height: 80))
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.views(NSSecureTextField.self, under: host).first, "no AppKit secure field in the input")
+        let field = try #require(TestViews.descendants(NSSecureTextField.self, of: host).first, "no AppKit secure field in the input")
         let element = try #require(field.cell as AnyObject?)
 
         // Act
@@ -96,7 +92,7 @@ struct AccessibilityValueTests {
         window.contentView = host
         host.setFrameSize(CGSize(width: 320, height: 80))
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.views(AccessibleSecureField.self, under: host).first, "no AppKit secure field in the input")
+        let field = try #require(TestViews.descendants(AccessibleSecureField.self, of: host).first, "no AppKit secure field in the input")
         let cell = try #require(field.cell as? AccessibleSecureFieldCell)
 
         // Act
@@ -130,7 +126,7 @@ struct AccessibilityValueTests {
         window.contentView = host
         host.setFrameSize(CGSize(width: 320, height: 80))
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.views(AccessibleSecureField.self, under: host).first, "no AppKit secure field in the input")
+        let field = try #require(TestViews.descendants(AccessibleSecureField.self, of: host).first, "no AppKit secure field in the input")
         window.makeFirstResponder(field)
         let editor = try #require(field.currentEditor() as? NSTextView)
         let delegate = editor.delegate
@@ -300,11 +296,6 @@ struct TableCellAuditTests {
 /// scroll area around it).
 @MainActor
 struct ReactionGridAccessibilityTests {
-    /// Every `ComposerEmojiGridView` under `view`.
-    static func grids(under view: NSView) -> [ComposerEmojiGridView] {
-        view.subviews.flatMap { subview in [subview as? ComposerEmojiGridView].compactMap(\.self) + grids(under: subview) }
-    }
-
     /// A picker offering `frequentlyUsed`, not on screen.
     static func picker(_ frequentlyUsed: [String]) -> NSView {
         EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()), frequentlyUsed: frequentlyUsed).pickerView
@@ -314,7 +305,7 @@ struct ReactionGridAccessibilityTests {
     @Test func gridIsTheParentItsEmojiName() throws {
         // Arrange
         let picker = ReactionGridAccessibilityTests.picker(["👍"])
-        let grid = try #require(Self.grids(under: picker).first)
+        let grid = try #require(TestViews.descendants(ComposerEmojiGridView.self, of: picker).first)
 
         // Act
         let first = grid.accessibilityChildren() ?? []
@@ -342,7 +333,7 @@ struct OwnElementsEnabledTests {
         let group = VoiceOverGroup(role: .tabGroup, label: "Views", host: host, members: [member])
         let part = PressableElement(label: "Grinning face", frame: NSRect(x: 0, y: 0, width: 10, height: 10), in: host) {}
         let picker = ReactionGridAccessibilityTests.picker(["👍"])
-        let emoji = try #require(ReactionGridAccessibilityTests.grids(under: picker).first?.accessibilityChildren()?.first as? NSAccessibilityElement)
+        let emoji = try #require(TestViews.descendants(ComposerEmojiGridView.self, of: picker).first?.accessibilityChildren()?.first as? NSAccessibilityElement)
 
         // Act
         let enabled = [group.isAccessibilityEnabled(), part.isAccessibilityEnabled(), emoji.isAccessibilityEnabled()]
@@ -380,7 +371,6 @@ struct ParentNamesTheListerTests {
         #expect((group.accessibilityParent() as AnyObject?) === outer)
         #expect((named.accessibilityParent() as AnyObject?) === element)
     }
-
 }
 
 /// The requests an assistive application's calls become inside the app (AppKit sends the element these messages for an

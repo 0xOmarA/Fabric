@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -27,19 +28,14 @@ struct DirectMessagesEmptyStateColourTests {
         // Act
         window.appearance = to
         let ended = DesignAppearance(to, contrast: .standard)
-        let words = Self.views(in: state).compactMap { $0 as? NSTextField }.map { Self.words(of: $0, in: to) }
-        let glyph = Self.views(in: state).compactMap { $0 as? NSImageView }.map { Self.srgb($0.contentTintColor, in: to) }
+        let words = TestViews.descendants(of: state).compactMap { $0 as? NSTextField }.map { Self.words(of: $0, in: to) }
+        let glyph = TestViews.descendants(of: state).compactMap { $0 as? NSImageView }.map { Self.srgb($0.contentTintColor, in: to) }
 
         // Assert
         #expect(words == [
             Self.srgb(palette.color(.listTextUnread, in: ended), in: to), Self.srgb(palette.color(.listMeta, in: ended), in: to),
         ])
         #expect(glyph == [Self.srgb(palette.color(.listMeta, in: ended), in: to)])
-    }
-
-    /// Every view under `view`, depth first.
-    static func views(in view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + views(in: $0) }
     }
 
     /// The colour of `label`'s first word, drawn in `appearance`.

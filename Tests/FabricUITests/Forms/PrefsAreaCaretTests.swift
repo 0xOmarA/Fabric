@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -27,7 +28,7 @@ struct PrefsAreaCaretTests {
         window.autorecalculatesKeyViewLoop = true
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.descendants(of: host).compactMap { $0 as? PrefsAreaField }.first)
+        let field = try #require(TestViews.descendants(of: host).compactMap { $0 as? PrefsAreaField }.first)
 
         // Act
         _ = window.makeFirstResponder(field)
@@ -61,7 +62,7 @@ struct PrefsAreaCaretTests {
         window.autorecalculatesKeyViewLoop = true
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
-        let field = try #require(Self.descendants(of: host).compactMap { $0 as? PrefsAreaField }.first)
+        let field = try #require(TestViews.descendants(of: host).compactMap { $0 as? PrefsAreaField }.first)
 
         // Act
         _ = window.makeFirstResponder(field)
@@ -75,11 +76,6 @@ struct PrefsAreaCaretTests {
         #expect(kept)
         #expect(field.stringValue == "planning budget")
         #expect(back == NSRange(location: 12, length: 0), "\(String(describing: back))")
-    }
-
-    /// Every view under `root`, depth first.
-    private static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// The area's text, kept outside the view.

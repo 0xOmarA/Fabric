@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -169,7 +170,7 @@ struct WindowShellTests {
         #expect(split.splitViewItems.map(\.behavior) == [.default, .default, .default])
         #expect(split.listItem.canCollapse && split.listItem.canCollapseFromWindowResize)
         let listPane = split.listItem.viewController.view
-        let glassAround = Self.views(in: split.splitView).contains { $0 is NSGlassEffectView && listPane.isDescendant(of: $0) }
+        let glassAround = TestViews.all(in: split.splitView).contains { $0 is NSGlassEffectView && listPane.isDescendant(of: $0) }
         #expect(!glassAround)
         #expect(split.listItem.minimumThickness == 181)
         #expect(split.listItem.maximumThickness == 451)
@@ -312,11 +313,6 @@ struct WindowShellTests {
         #expect(first.alphaComponent == 1)
     }
 
-    /// Every view in `root`'s tree, `root` first.
-    static func views(in root: NSView) -> [NSView] {
-        [root] + root.subviews.flatMap(views(in:))
-    }
-
     /// A drag of the list pane's divider stops at 181 and 451 pt, Slack's sidebar's limits (3.3.3's cases; the drags
     /// themselves are `ShellPaneLimitsTests`').
     @Test func listPaneStopsAtItsLimits() {
@@ -411,7 +407,7 @@ struct WindowShellTests {
         window.layoutIfNeeded()
         let page = try #require(controller.storePage)
         let reason = newerVersion ? AppCopy.olderVersion : AppCopy.storeUnavailable
-        let labels = Self.views(in: controller.pane.view).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }
+        let labels = TestViews.all(in: controller.pane.view).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }
         let visibleReason = labels.filter { $0.stringValue == reason }.count
         let visibleHeading = labels.filter { $0.stringValue == page.headlineLabel.stringValue }.count
         let outsidePage = labels.filter { !$0.isDescendant(of: page) }.count

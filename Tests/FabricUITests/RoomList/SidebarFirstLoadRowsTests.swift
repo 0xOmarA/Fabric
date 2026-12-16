@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -49,11 +50,6 @@ struct SidebarFirstLoadRowsTests {
 
     /// The loading rows in the list's view, if any.
     static func loadingRows(in window: RoomListWindow) -> SidebarLoadingRows? {
-        Self.descendants(of: window.list.view).compactMap { $0 as? SidebarLoadingRows }.first
-    }
-
-    /// Every view under `root`.
-    static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
+        TestViews.descendants(of: window.list.view).compactMap { $0 as? SidebarLoadingRows }.first
     }
 }

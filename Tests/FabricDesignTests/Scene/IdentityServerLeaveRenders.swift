@@ -4,6 +4,7 @@ import FabricCore
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import Foundation
 import SwiftUI
@@ -43,7 +44,7 @@ struct IdentityServerLeaveRenders {
         let drawn = RenderedText.texts(in: outputs[0].sidecar) + SwiftUIElements.labels(in: host)
         let continued = SwiftUIElements.press(AccountFormCopy.continueTitle, in: host)
         await SwiftUIElements.mainQueueTurn()
-        let phoneBox = Self.buttons(under: host).first { $0.accessibilityLabel() == L10n.identityServerLeaveStop(address: "447700900123") }
+        let phoneBox = TestViews.descendants(NSButton.self, of: host).first { $0.accessibilityLabel() == L10n.identityServerLeaveStop(address: "447700900123") }
         phoneBox?.performClick(nil)
         await SwiftUIElements.mainQueueTurn()
         let continuedWithout = SwiftUIElements.press(AccountFormCopy.continueTitle, in: host)
@@ -119,10 +120,5 @@ struct IdentityServerLeaveRenders {
             #expect(RenderedText.contains("The remaining address could not be stopped.", in: partialWords))
             #expect(!RenderedText.contains(L10n.identityServerLeaveStop(address: first), in: partialWords))
         }
-    }
-
-    /// The buttons under `view`, depth first.
-    static func buttons(under view: NSView) -> [NSButton] {
-        view.subviews.flatMap { subview in [subview as? NSButton].compactMap(\.self) + buttons(under: subview) }
     }
 }

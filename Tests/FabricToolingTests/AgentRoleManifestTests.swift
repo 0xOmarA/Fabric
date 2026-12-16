@@ -8,7 +8,7 @@ struct AgentRoleManifestTests {
     private static let appOnly: Set<String> = [
         "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC", "FabricAppRole",
         "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestTime",
-        "FabricTestStore", "FabricTestServer",
+        "FabricTestStore", "FabricTestServer", "FabricTestViews",
     ]
 
     /// G3 on the evaluated manifest: the transitive closure of `FabricAgentRole` holds the runtime and the platform

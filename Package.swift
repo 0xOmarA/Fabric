@@ -87,6 +87,7 @@ let nodes: [Node] = [
     Node(name: "FabricTestScratch", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestBeeps", level: 0, kind: .cTestSupport, deps: []),
     Node(name: "FabricTestSearchQuality", level: 0, kind: .testSupport, deps: []),
+    Node(name: "FabricTestViews", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricCrashFile", level: 0, kind: .cLibrary, deps: []),
     Node(name: "FabricTestScratchTesting", level: 1, kind: .testSupport, deps: ["FabricTestScratch", "FabricTestBeeps"]),
     Node(name: "FabricWebRTCAudio", level: 1, kind: .headers, deps: ["WebRTC"]),
@@ -375,8 +376,10 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
 let unitTestExcludes: [String: [String]] = ["FabricStore": ["Fixtures"], "FabricRichText": ["Fixtures"]]
 
 /// The test-support target a unit-test target links when its library's closure holds the key: unit tests build
-/// stores and servers from these instead of FabricTestDoubles, whose level puts it out of reach of most of them.
-let unitTestSupportByReach: [String: String] = ["FabricStore": "FabricTestStore", "FabricAPI": "FabricTestServer"]
+/// stores and servers from these instead of FabricTestDoubles. Only UI tests need the AppKit fixtures.
+let unitTestSupportByReach: [String: String] = [
+    "FabricStore": "FabricTestStore", "FabricAPI": "FabricTestServer", "FabricComponents": "FabricTestViews",
+]
 
 /// The library itself plus the store and server support its closure calls for.
 func unitTestDependencies(of library: String) -> [String] {
@@ -409,7 +412,7 @@ let suiteTests: [Target] = [
         depending: [
             "FabricAppRole", "FabricUI", "FabricComponents", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricNet", "FabricAPI",
             "FabricStore", "FabricSync", "FabricNotify", "FabricCallMedia", "FabricVoIP", "FabricRichText", "FabricProtocol", "FabricTestHarness",
-            "FabricTestDoubles", "FabricTestStore", "FabricAgentRole", "FabricHostKit", "FabricMCP",
+            "FabricTestDoubles", "FabricTestStore", "FabricAgentRole", "FabricHostKit", "FabricMCP", "FabricTestViews",
         ]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation", "FabricHostKit"]),
     testTarget(
@@ -417,7 +420,7 @@ let suiteTests: [Target] = [
         depending: [
             "FabricAppRole", "FabricUI", "FabricComponents", "FabricPresentation", "FabricRuntime", "FabricAccount", "FabricStore", "FabricNet", "FabricTestHarness",
             "FabricTestServer", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestStore", "FabricStrings", "FabricMedia",
-            "FabricTestSearchQuality",
+            "FabricTestSearchQuality", "FabricTestViews",
         ],
         exclude: ["Fixtures"]),
     testTarget(

@@ -1,5 +1,6 @@
 import AppKit
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -30,7 +31,7 @@ struct RecoveryEntryTests {
         window.isReleasedWhenClosed = false
         window.contentViewController = controller
         controller.view.layoutSubtreeIfNeeded()
-        let field = try #require(AccessibilityValueTests.views(AccessibleSecureField.self, under: controller.view).first, "no secure field")
+        let field = try #require(TestViews.descendants(AccessibleSecureField.self, of: controller.view).first, "no secure field")
         window.makeFirstResponder(field)
         let editor = try #require(field.currentEditor() as? NSTextView, "the field is not being edited")
         return (controller, window, field, editor)
@@ -151,7 +152,7 @@ struct RecoveryEntryTests {
         window.contentView = host
         host.setFrameSize(CGSize(width: 320, height: 80))
         host.layoutSubtreeIfNeeded()
-        let field = try #require(AccessibilityValueTests.views(AccessibleSecureField.self, under: host).first, "no secure field")
+        let field = try #require(TestViews.descendants(AccessibleSecureField.self, of: host).first, "no secure field")
         window.makeFirstResponder(field)
         let editor = try #require(field.currentEditor() as? NSTextView, "the field is not being edited")
 

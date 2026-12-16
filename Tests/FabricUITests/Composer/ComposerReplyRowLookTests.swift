@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -25,7 +26,7 @@ struct ComposerReplyRowLookTests {
 
         // Act
         fixture.controller.beginReply(to: try EventId("$original"), thread: .main)
-        let fields = Self.views(in: surface.replyRow).compactMap { $0 as? NSTextField }
+        let fields = TestViews.descendants(of: surface.replyRow).compactMap { $0 as? NSTextField }
         let field = fields.first { $0.stringValue == quote }
         let lead = fields.first { $0.stringValue.hasPrefix("Replying to") }
         let leadInk = lead.flatMap { try? AttributedString($0.attributedStringValue, including: \.appKit) }?.runs.first?.appKit.foregroundColor
@@ -39,10 +40,5 @@ struct ComposerReplyRowLookTests {
         #expect(shown.textColor != FabricColor.color(.composerPlaceholder))
         #expect(leadInk == FabricColor.color(.metaText))
         #expect(ratio >= 4.5, "the quote reads at \(ratio):1 on the box")
-    }
-
-    /// Every view under `view`.
-    static func views(in view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + views(in: $0) }
     }
 }

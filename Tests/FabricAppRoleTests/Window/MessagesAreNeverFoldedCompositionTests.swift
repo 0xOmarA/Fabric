@@ -9,6 +9,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -132,7 +133,7 @@ struct MessagesAreNeverFoldedCompositionTests {
         }
         var faults: [String] = []
         let textHeight = CGFloat(text.size.height)
-        if Self.views(in: row).contains(where: { !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == L10n.searchPageShowMore() }) {
+        if TestViews.descendants(of: row).contains(where: { !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == L10n.searchPageShowMore() }) {
             faults.append("shows Show More")
         }
         if text.lines.count < lines.count {
@@ -145,11 +146,6 @@ struct MessagesAreNeverFoldedCompositionTests {
             faults.append("row \(height) under the text's \(textHeight)")
         }
         return faults
-    }
-
-    /// Every view under `view`.
-    static func views(in view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + views(in: $0) }
     }
 
     /// Launches over the room holding the long message as Alice's thread root with one reply, pinned, with an empty

@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricPresentation
 import FabricProtocol
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -273,7 +274,7 @@ struct ComponentRuleTests {
 
         // Assert
         for view in views {
-            #expect(!StateSymbols.descendants(of: view).contains { $0 is NSButton }, "\(view.toast)")
+            #expect(!TestViews.all(in: view).contains { $0 is NSButton }, "\(view.toast)")
             #expect(!view.acceptsFirstResponder)
         }
     }
@@ -340,18 +341,13 @@ func offscreenWindow() -> NSWindow {
 enum StateSymbols {
     /// The symbols of every list state and full page in `view`'s tree.
     static func of(_ view: NSView) -> [SymbolName] {
-        descendants(of: view).compactMap { view in
+        TestViews.all(in: view).compactMap { view in
             switch view {
             case let list as ListStateView: list.symbol
             case let page as FullPageStateView: page.kind.symbol
             default: nil
             }
         }
-    }
-
-    /// `view` and every view under it.
-    static func descendants(of view: NSView) -> [NSView] {
-        [view] + view.subviews.flatMap(descendants(of:))
     }
 }
 

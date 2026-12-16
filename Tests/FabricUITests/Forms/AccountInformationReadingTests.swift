@@ -4,6 +4,7 @@ import FabricCore
 import FabricPlatform
 import FabricPresentation
 import FabricStrings
+import FabricTestViews
 @testable import FabricUI
 import SwiftUI
 import Testing
@@ -79,7 +80,7 @@ struct AccountInformationReadingTests {
 
         // Act
         let form = await HostedForm(model)
-        let marks = ProfilePhotoTests.descendants(of: form.host).compactMap { $0 as? FabricChoiceMark }
+        let marks = TestViews.descendants(of: form.host).compactMap { $0 as? FabricChoiceMark }
         let states = Dictionary(marks.map { ($0.cell?.accessibilityLabel() ?? "", $0.state) }, uniquingKeysWith: { first, _ in first })
         form.close()
 

@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricRichText
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Foundation
@@ -187,7 +188,7 @@ struct JoinLinkCompositionTests {
         await Self.open("matrix:roomid/elsewhere:a.example?via=b.example", in: open)
         let page = open.window.roomPreviewPage
         let lines = page?.shownLines ?? []
-        let retries = page.map { FirstClickTests.views(of: FormButton.self, in: $0.view).filter { $0.title == FormsCopy.tryAgain }.count } ?? 0
+        let retries = page.map { TestViews.all(FormButton.self, in: $0.view).filter { $0.title == FormsCopy.tryAgain }.count } ?? 0
         await open.close()
 
         // Assert
@@ -230,7 +231,7 @@ struct JoinLinkCompositionTests {
         window.layoutIfNeeded()
 
         // Act
-        let texts = FirstClickTests.views(of: MessageTextView.self, in: open.window.timeline.table)
+        let texts = TestViews.all(MessageTextView.self, in: open.window.timeline.table)
         let pills = texts.flatMap(\.regionFrames).compactMap { region -> MentionTarget? in
             if case .mention(let target, _) = region.target {
                 return target

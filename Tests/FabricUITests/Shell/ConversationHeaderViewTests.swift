@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -80,11 +81,6 @@ struct ConversationHeaderViewTests {
         header.show(content)
         header.layoutSubtreeIfNeeded()
         return header
-    }
-
-    /// Every view in `view`'s tree.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// Every glass view and glass container in `view`'s tree.
@@ -558,7 +554,7 @@ struct ConversationHeaderViewTests {
             header.titleButton.performClick(nil)
         }
         let spoken = header.titleButton.accessibilityLabel() ?? ""
-        let badgeElements = Self.descendants(of: header).filter { $0.isAccessibilityElement() && $0.accessibilityLabel() == L10n.headerNotEncrypted() }
+        let badgeElements = TestViews.descendants(of: header).filter { $0.isAccessibilityElement() && $0.accessibilityLabel() == L10n.headerNotEncrypted() }
         window.close()
 
         // Assert

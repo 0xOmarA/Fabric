@@ -3,6 +3,7 @@ import FabricCore
 import FabricPlatform
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -106,17 +107,12 @@ struct RecoveryKeyFieldTests {
         let sheet = await Hosted(SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: PanelFileChooser()) {})
 
         // Act
-        let fields = Self.views(under: sheet.host).compactMap { $0 as? NSSecureTextField }
+        let fields = TestViews.descendants(of: sheet.host).compactMap { $0 as? NSSecureTextField }
         sheet.close()
 
         // Assert
         #expect(fields.count == 1)
         #expect(fields.first?.placeholderAttributedString?.string == SecurityCopy.recoveryKeyPlaceholder)
-    }
-
-    /// Every view under `root`, depth first.
-    private static func views(under root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + views(under: $0) }
     }
 }
 

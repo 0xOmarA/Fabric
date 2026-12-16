@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -25,7 +26,7 @@ struct SearchRangePromptTests {
         prompts.chooseDateRange(initial: day(3)...day(9), latest: day(16), calendar: calendar, on: window) { answers.append($0) }
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         _ = sheet.view
-        let pickers = Self.pickers(in: try #require(sheet.control))
+        let pickers = TestViews.descendants(MonthCalendarView.self, of: try #require(sheet.control))
         let captions = Self.labels(in: try #require(sheet.control))
         let started = pickers.map(\.dateValue)
         let limits = pickers.map(\.maxDate)
@@ -68,8 +69,8 @@ struct SearchRangePromptTests {
         let range = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         range.view.layoutSubtreeIfNeeded()
         let control = try #require(range.control)
-        let calendars = Self.pickers(in: control)
-        let labels = Self.textFields(in: control).filter { ["From", "To"].contains($0.stringValue) }.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        let calendars = TestViews.descendants(MonthCalendarView.self, of: control)
+        let labels = TestViews.descendants(NSTextField.self, of: control).filter { ["From", "To"].contains($0.stringValue) }.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
         let ordered = calendars.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
         let gaps = zip(labels, ordered).map { label, month in label.convert(label.bounds, to: nil).minY - month.convert(month.bounds, to: nil).maxY }
         range.cancelButton?.performClick(nil)
@@ -77,7 +78,7 @@ struct SearchRangePromptTests {
         let jump = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         jump.view.layoutSubtreeIfNeeded()
         let jumpControl = try #require(jump.control)
-        let month = try #require(jumpControl as? MonthCalendarView ?? Self.pickers(in: jumpControl).first)
+        let month = try #require(jumpControl as? MonthCalendarView ?? TestViews.descendants(MonthCalendarView.self, of: jumpControl).first)
         jump.cancelButton?.performClick(nil)
         window.close()
 
@@ -86,16 +87,6 @@ struct SearchRangePromptTests {
         #expect(gaps.count == 2 && gaps.allSatisfy { $0 >= 0 && $0 <= FormKit.labelGap + 1 }, "label to month title: \(gaps)")
         #expect(abs(month.frame.width - MonthCalendarView.naturalWidth) < 0.5, "Jump to Date's month is \(month.frame.width) pt")
         #expect(abs(calendars.map(\.frame.width).reduce(0, +) + SearchPageMetrics.rangeCalendarGap - column) < 1, "\(calendars.map(\.frame.width))")
-    }
-
-    /// The month calendars under `view`, in order.
-    static func pickers(in view: NSView) -> [MonthCalendarView] {
-        view.subviews.flatMap { subview in [subview as? MonthCalendarView].compactMap(\.self) + pickers(in: subview) }
-    }
-
-    /// The labels under `view`.
-    static func textFields(in view: NSView) -> [NSTextField] {
-        view.subviews.flatMap { subview in [subview as? NSTextField].compactMap(\.self) + textFields(in: subview) }
     }
 
     /// The words of the labels under `view`.

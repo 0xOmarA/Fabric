@@ -136,9 +136,4 @@ struct OwnLevelQuestionCompositionTests {
         #expect(asked.first?.detail == L10n.roomAdminLowerOwnDetail(role: L10n.roomAdminRoleModerator()))
         #expect(writes == 0)
     }
-
-    /// Every button under `view`, itself included.
-    static func buttons(in view: NSView) -> [NSButton] {
-        ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
-    }
 }

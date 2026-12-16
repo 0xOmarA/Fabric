@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -41,7 +42,7 @@ struct SettingsSelectRowTests {
     ) throws -> (height: CGFloat, items: [String], selected: String?, selectSize: CGSize) {
         let host = IncreaseContrastAndPrefsRowTests.host(content, in: appearance)
         defer { host.window.close() }
-        let buttons = IncreaseContrastAndPrefsRowTests.descendants(of: host.view).compactMap { $0 as? PrefsSelectButton }
+        let buttons = TestViews.descendants(of: host.view).compactMap { $0 as? PrefsSelectButton }
         try #require(buttons.count == 1)
         let select = try #require(buttons.first)
         return (host.view.bounds.height, select.itemTitles, select.titleOfSelectedItem, select.bounds.size)

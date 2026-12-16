@@ -7,7 +7,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct TestSupportLayeringTests {
     /// The support a unit-test target links when its library's closure holds the key (BB 1.5).
-    private static let supportByReach: [String: String] = ["FabricStore": "FabricTestStore", "FabricAPI": "FabricTestServer"]
+    private static let supportByReach: [String: String] = ["FabricStore": "FabricTestStore", "FabricAPI": "FabricTestServer", "FabricComponents": "FabricTestViews"]
 
     /// The direct dependencies BB 1.1 gives each new support target, the implicit FabricCore and FabricJSON included.
     private static let supportDependencies: [String: Set<String>] = [
@@ -31,9 +31,8 @@ struct TestSupportLayeringTests {
         #expect(without.sorted() == [])
     }
 
-    /// A library's unit-test target links FabricTestStore exactly when the library reaches FabricStore and
-    /// FabricTestServer exactly when it reaches FabricAPI; FabricSyncTests and FabricRuntimeTests get both.
-    @Test func unitTestTargetsLinkStoreAndServerSupportExactlyWhenTheirLibraryReachesThem() async throws {
+    /// Unit tests get only the store, server and AppKit fixtures their library's dependencies call for.
+    @Test func unitTestTargetsLinkSupportExactlyWhenTheirLibraryReachesIt() async throws {
         // Arrange
         let manifest = try await EvaluatedManifest.checkedIn()
         let libraries = manifest.regularTargets.filter { !$0.hasPrefix("FabricTest") && manifest.testTargets.contains("\($0)Tests") }

@@ -10,6 +10,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 @testable import FabricUI
 import FabricWork
 import Foundation
@@ -49,22 +50,17 @@ struct ServerACLCardsCompositionTests {
 
     /// The card titled `title` in `tab`'s window cards.
     static func card(_ title: String, in tab: RoomSettingsTabController) -> SettingsCardView? {
-        tab.appendix.flatMap { [$0] + descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first { $0.accessibilityLabel() == title }
+        tab.appendix.flatMap { [$0] + TestViews.descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first { $0.accessibilityLabel() == title }
     }
 
     /// The button of `card` titled `title`.
     static func button(_ title: String, in card: SettingsCardView) -> NSButton? {
-        descendants(of: card).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == title || $0.title == title }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
+        TestViews.descendants(of: card).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == title || $0.title == title }
     }
 
     /// The words of the labels under `view`.
     static func words(in view: NSView) -> [String] {
-        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+        TestViews.descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
     }
 
     /// The shared-document edits the account recorded.
@@ -120,7 +116,7 @@ struct ServerACLCardsCompositionTests {
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let words = Self.words(in: card)
         let unblock = Self.button(L10n.roomAdminUnblock(), in: card)
-        let box = Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
+        let box = TestViews.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
         await open.close()
 
         // Assert
@@ -145,7 +141,7 @@ struct ServerACLCardsCompositionTests {
         let words = Self.words(in: card)
         let block = Self.button(L10n.roomAdminBlockServer(), in: card)
         let unblock = Self.button(L10n.roomAdminUnblock(), in: card)
-        let box = Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
+        let box = TestViews.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
         await open.close()
 
         // Assert
@@ -162,7 +158,7 @@ struct ServerACLCardsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), acl]])
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
-        let box = try #require(Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first)
+        let box = try #require(TestViews.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first)
 
         // Act
         let firstClick = (box as NSView).acceptsFirstMouse(for: nil)
@@ -211,7 +207,7 @@ struct ServerACLCardsCompositionTests {
         sheet.type("policy.example")
         await open.scene.settle { sheet.offersUse }
         let offered = sheet.resultWords
-        let use = Self.descendants(of: sheet.view).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminPolicyUse() }
+        let use = TestViews.descendants(of: sheet.view).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminPolicyUse() }
         let useFirstClick = (use as NSView?)?.acceptsFirstMouse(for: nil)
         sheet.pressUse()
         await open.scene.settle(untilAsync: { (try? await open.recordedPayloads(of: SetStateKind.self))?.isEmpty == false })

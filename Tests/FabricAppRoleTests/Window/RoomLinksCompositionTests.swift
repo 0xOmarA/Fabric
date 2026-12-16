@@ -13,6 +13,7 @@ import FabricTextLayout
 import FabricUI
 import Foundation
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 /// Links through the production window (ES 1.8.2, spec appendices "URIs" and "Routing"): Copy Link writes the one
@@ -237,7 +238,7 @@ struct RoomLinksCompositionTests {
             default: false
             }
         }
-        let learnMore = preview.map { Self.buttons(in: $0.view) }?.first { $0.title == FormsCopy.learnMore }
+        let learnMore = preview.map { TestViews.all(NSButton.self, in: $0.view) }?.first { $0.title == FormsCopy.learnMore }
         learnMore?.performClick(nil)
         let retry = preview?.actionButton.isHidden == false
         await open.close()
@@ -610,7 +611,7 @@ struct RoomLinksCompositionTests {
         let page = try #require(open.window.roomPreviewPage)
         open.window.window?.layoutIfNeeded()
         let lines = page.shownLines
-        let retry = FirstClickTests.views(of: FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
+        let retry = TestViews.all(FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
         await open.close()
 
         // Assert
@@ -725,8 +726,4 @@ struct LinkMark {
 }
 
 extension RoomLinksCompositionTests {
-    /// Every button under `view`.
-    static func buttons(in view: NSView) -> [NSButton] {
-        ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
-    }
 }

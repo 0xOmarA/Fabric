@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -36,7 +37,7 @@ struct DetailsPointerCompositionTests {
         let sheetWindow = try #require(window.details.sheetWindow)
         sheetWindow.layoutIfNeeded()
         sheetWindow.contentView?.layoutSubtreeIfNeeded()
-        let cards = Self.descendants(of: try #require(sheetWindow.contentView)).compactMap { $0 as? DetailsCardView }.filter { !$0.isHiddenOrHasHiddenAncestor }
+        let cards = TestViews.descendants(of: try #require(sheetWindow.contentView)).compactMap { $0 as? DetailsCardView }.filter { !$0.isHiddenOrHasHiddenAncestor }
         let pressable = cards.flatMap { card in card.rowViews.filter { $0.rowCommand != nil }.map { (card, $0) } }
 
         // Act
@@ -64,7 +65,7 @@ struct DetailsPointerCompositionTests {
         main.layoutIfNeeded()
         let content = try #require(main.contentView)
         content.layoutSubtreeIfNeeded()
-        let views = Self.descendants(of: content)
+        let views = TestViews.descendants(of: content)
         let body = try #require(views.compactMap { $0 as? ProfileBodyView }.first)
         let header = try #require(views.compactMap { $0 as? ProfilePanelHeaderView }.first)
         var panelResults: [(control: String, reached: Bool, lit: Bool)] = []
@@ -107,11 +108,6 @@ struct DetailsPointerCompositionTests {
         for area in view.trackingAreas where area.options.contains(.mouseEnteredAndExited) {
             (area.owner as? NSResponder)?.mouseEntered(with: event)
         }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// Whether a profile button shows its hovered face, whichever kit button it is.

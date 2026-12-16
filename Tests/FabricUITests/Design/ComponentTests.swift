@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricPresentation
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -164,7 +165,7 @@ struct ComponentTests {
         let skeleton = SkeletonView(shapes: SkeletonView.rows(count: 3, block: 36, width: 300), surface: .card, label: "Loading", frame: CGRect(x: 0, y: 0, width: 300, height: 170))
 
         // Act
-        let images = Self.descendants(of: state).filter { $0 is NSImageView }
+        let images = TestViews.all(in: state).filter { $0 is NSImageView }
         let keys = skeleton.shapeLayers.flatMap { $0.animationKeys() ?? [] }
 
         // Assert
@@ -217,7 +218,7 @@ struct ComponentTests {
         let first = presenter.showing
         presenter.show(.codeCopied, bottomInset: 60, options: .standard)
         let toasts = host.subviews.compactMap { $0 as? ToastView }
-        let buttons = toasts.flatMap { Self.descendants(of: $0).filter { $0 is NSButton } }
+        let buttons = toasts.flatMap { TestViews.all(in: $0).filter { $0 is NSButton } }
         departures.last?()
         let afterDeparture = presenter.showing
 
@@ -412,11 +413,6 @@ struct ComponentTests {
     /// The foreground colour of the first run of `text`.
     static func foreground(of text: NSAttributedString) -> NSColor? {
         (try? AttributedString(text, including: \.appKit))?.runs.first?.appKit.foregroundColor
-    }
-
-    /// Every view under `root`, `root` included.
-    static func descendants(of root: NSView) -> [NSView] {
-        [root] + root.subviews.flatMap(descendants)
     }
 }
 

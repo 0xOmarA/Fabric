@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import Foundation
 import SwiftUI
@@ -23,7 +24,7 @@ struct SpecimenAndNoticeTests {
         // Act
         var ratios: [String: CGFloat] = [:]
         for cell in cells {
-            let label = try #require(Self.descendants(of: cell.view).compactMap { $0 as? NSTextField }.first, "\(cell.state)")
+            let label = try #require(TestViews.all(in: cell.view).compactMap { $0 as? NSTextField }.first, "\(cell.state)")
             let ink = try #require(Self.foreground(of: label.attributedStringValue).map { FabricColor.components(of: $0, in: appearance) }, "\(cell.state)")
             let surface = cell.background.colour(in: appearance)
             let fill = cell.view === label ? nil : cell.view.layer?.backgroundColor.flatMap(Self.colour(cg:))
@@ -52,7 +53,7 @@ struct SpecimenAndNoticeTests {
             band.layoutSubtreeIfNeeded()
         }
         let eye = try #require(change.eye)
-        let requestImages = Self.descendants(of: request).filter { $0 is NSImageView }
+        let requestImages = TestViews.all(in: request).filter { $0 is NSImageView }
         let font = Self.font(of: request.visibility.attributedStringValue)
 
         // Assert
@@ -122,7 +123,7 @@ struct SpecimenAndNoticeTests {
         let card = ContentCardView(rows: [.labelValue(label: "Display name", value: "Noor Haddad", edit: "Edit")], width: 420, appearance: .light)
 
         // Act
-        let labels = Self.descendants(of: card).compactMap { $0 as? NSTextField }
+        let labels = TestViews.all(in: card).compactMap { $0 as? NSTextField }
         let edit = try #require(labels.first { $0.stringValue == "Edit" })
         let font = Self.font(of: edit.attributedStringValue)
         let colour = Self.foreground(of: edit.attributedStringValue)
@@ -142,7 +143,7 @@ struct SpecimenAndNoticeTests {
         // Act
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let button = try #require(Self.descendants(of: host).compactMap { $0 as? PrefsSelectButton }.first)
+        let button = try #require(TestViews.all(in: host).compactMap { $0 as? PrefsSelectButton }.first)
 
         // Assert
         #expect(!button.isBordered)
@@ -210,10 +211,5 @@ struct SpecimenAndNoticeTests {
             return nil
         }
         return SRGBValue(red: parts[0], green: parts[1], blue: parts[2], alpha: parts[3])
-    }
-
-    /// Every view under `root`, `root` included.
-    static func descendants(of root: NSView) -> [NSView] {
-        [root] + root.subviews.flatMap(descendants)
     }
 }

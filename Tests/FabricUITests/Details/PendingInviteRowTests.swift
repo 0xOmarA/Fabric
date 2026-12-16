@@ -1,5 +1,6 @@
 import AppKit
 import FabricStrings
+import FabricTestViews
 @testable import FabricUI
 import Testing
 
@@ -18,7 +19,7 @@ struct PendingInviteRowTests {
 
         // Act
         cell.layoutSubtreeIfNeeded()
-        let labels = Self.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
+        let labels = TestViews.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
         let cut = labels.filter { $0.frame.width + 0.5 < $0.intrinsicContentSize.width }.map { "\($0.stringValue): \($0.frame.width) of \($0.intrinsicContentSize.width)" }
 
         // Assert
@@ -26,10 +27,5 @@ struct PendingInviteRowTests {
         #expect(cut.isEmpty, "cut at 320 pt: \(cut)")
         #expect(cell.revoke.accessibilityLabel() == L10n.detailsRevokeInviteOf(name: "pat@example.com"))
         #expect(cell.revoke.fittingWidth > 0 && cell.revoke.fittingWidth <= 40, "the action takes \(cell.revoke.fittingWidth) pt of the row")
-    }
-
-    /// Every view under `root`.
-    static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

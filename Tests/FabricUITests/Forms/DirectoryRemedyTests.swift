@@ -4,6 +4,7 @@ import FabricAPI
 import FabricCore
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import Synchronization
 import Testing
 
@@ -53,7 +54,7 @@ struct DirectoryRemedyTests {
         model.join(oldRoom)
         await model.settled()
         DirectoryPointerTests.apply(page, in: window)
-        let retry = try #require(DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view).first?.button)
+        let retry = try #require(TestViews.all(FormWeatherLine.self, in: page.view).first?.button)
         retry.performClick(nil)
         await model.settled()
         DirectoryPointerTests.apply(page, in: window)

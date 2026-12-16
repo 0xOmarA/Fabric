@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricStrings
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -627,7 +628,7 @@ struct DetailsPointerTests {
         split.chevron.isEnabled = false
         split.chevron.pointerHoverChanged(true)
         let disabled = Self.fill(of: split.chevron)
-        let name = Self.descendants(of: card.view).compactMap { $0 as? NSTextField }.first { $0.attributedStringValue.string.hasPrefix("Ava Chen") }
+        let name = TestViews.descendants(of: card.view).compactMap { $0 as? NSTextField }.first { $0.attributedStringValue.string.hasPrefix("Ava Chen") }
         window.close()
 
         // Assert
@@ -648,10 +649,6 @@ struct DetailsPointerTests {
 }
 
 extension DetailsPointerTests {
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
 }
 
 /// The pointer shapes a view showed, in order.

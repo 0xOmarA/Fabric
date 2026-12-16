@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -116,7 +117,7 @@ struct SetupPointerTests {
             options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         window.appearance = NSAppearance(named: .aqua)
-        let links = Self.descendants(of: view).compactMap { $0 as? ContentLinkButton }
+        let links = TestViews.descendants(of: view).compactMap { $0 as? ContentLinkButton }
         let forgot = try #require(links.first { $0.title == SetupCopy.forgotPassword })
         let tryAgain = try #require(links.first { $0.title == SetupCopy.tryAgain })
         for link in links {
@@ -151,7 +152,7 @@ struct SetupPointerTests {
         // Act
         let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
-        let buttons = Self.descendants(of: view).compactMap { $0 as? NSButton }
+        let buttons = TestViews.descendants(of: view).compactMap { $0 as? NSButton }
         let plain = buttons.filter { !($0 is SetupPointerButton) && !($0 is ContentLinkButton) }.map(\.title)
         let links = buttons.compactMap { $0 as? ContentLinkButton }.map(\.title)
         window.close()
@@ -238,11 +239,6 @@ struct SetupPointerTests {
         return (0..<bitmap.pixelsHigh).reduce(0) { count, y in
             count + (0..<bitmap.pixelsWide).filter { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 }.count
         }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// `colour` as `0xRRGGBB`.

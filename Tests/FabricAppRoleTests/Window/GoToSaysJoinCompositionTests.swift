@@ -6,6 +6,7 @@ import FabricCore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -72,12 +73,7 @@ struct GoToSaysJoinCompositionTests {
             return nil
         }
         view.layoutSubtreeIfNeeded()
-        return descendants(of: view).compactMap { $0 as? DetailsRowView }.first { $0.rowCommand == command }
-    }
-
-    /// Every view under `view`.
-    static func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
+        return TestViews.descendants(of: view).compactMap { $0 as? DetailsRowView }.first { $0.rowCommand == command }
     }
 
     /// Opens the details of the scene's first room.

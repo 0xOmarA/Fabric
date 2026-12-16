@@ -3,6 +3,7 @@ import FabricCore
 import FabricPresentation
 import FabricProtocol
 import FabricTestTime
+import FabricTestViews
 @testable import FabricUI
 import Testing
 
@@ -364,20 +365,7 @@ struct SpaceJoinAllQuestionTests {
 
     /// The shown form button titled `title` under `root`.
     static func button(_ title: String, in root: NSView) -> FormButton? {
-        views(of: FormButton.self, in: root).first { $0.title == title && !$0.isHiddenOrHasHiddenAncestor }
-    }
-
-    /// Every view of `type` under `root`, in order.
-    static func views<T: NSView>(of type: T.Type, in root: NSView) -> [T] {
-        var found: [T] = []
-        func walk(_ view: NSView) {
-            if let match = view as? T {
-                found.append(match)
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(root)
-        return found
+        TestViews.all(FormButton.self, in: root).first { $0.title == title && !$0.isHiddenOrHasHiddenAncestor }
     }
 
     /// The words shown under `root`: labels and button titles of views not hidden.

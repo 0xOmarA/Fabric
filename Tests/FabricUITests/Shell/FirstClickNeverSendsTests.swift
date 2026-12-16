@@ -6,6 +6,7 @@ import FabricProtocol
 import FabricStrings
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricVoIP
 import Testing
 @testable import FabricUI
@@ -82,14 +83,6 @@ struct FirstClickNeverSendsTests {
         return window
     }
 
-    /// Every view of type `T` under `root`, in drawing order.
-    static func views<T: NSView>(of type: T.Type, in root: NSView?) -> [T] {
-        guard let root else {
-            return []
-        }
-        return ((root as? T).map { [$0] } ?? []) + root.subviews.flatMap { views(of: type, in: $0) }
-    }
-
     /// A profile showing `buttons`.
     static func profile(_ buttons: [ProfileButton]) -> ProfileBodyView {
         ProfileBodyView(
@@ -155,7 +148,7 @@ struct FirstClickNeverSendsTests {
         let browserWindow = Self.window(browser, CGSize(width: 820, height: 640))
         let request = AskToJoinPopoverController { _ in }
         let requestWindow = Self.window(request, CGSize(width: 320, height: 160))
-        let titled = { (title: String, root: NSView) in Self.views(of: FormButton.self, in: root).filter { $0.title == title && !$0.isHiddenOrHasHiddenAncestor } }
+        let titled = { (title: String, root: NSView) in TestViews.all(FormButton.self, in: root).filter { $0.title == title && !$0.isHiddenOrHasHiddenAncestor } }
         let rowJoin = try #require(titled(FormsCopy.join, browser.view).first)
         let rowAsk = try #require(titled(FormsCopy.askToJoin, browser.view).first)
         let joinAll = try #require(titled(FormsCopy.joinAll, browser.view).first)
@@ -182,7 +175,7 @@ struct FirstClickNeverSendsTests {
         let sheet = PromptSheet(question: question, fields: [(L10n.locationDescription(), FormTextBox(placeholder: ""))])
         let window = Self.window(sheet, CGSize(width: 440, height: 260))
         let send = try #require(sheet.confirmButton)
-        let cancel = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.cancel })
+        let cancel = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.cancel })
 
         // Act
         let answers = (send: Self.answer("Send Location", send), cancel: Self.answer("Cancel", cancel))

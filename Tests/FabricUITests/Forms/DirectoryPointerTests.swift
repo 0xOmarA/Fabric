@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricSync
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -33,8 +34,8 @@ struct DirectoryPointerTests {
         Self.apply(page, in: window)
         let pointer = PointerPath(window: window, order: order)
         page.hover.tracker.pointerSource = { pointer.location }
-        let rows = Self.views(of: RoomRowView.self, in: page.view)
-        let scroll = try #require(Self.views(of: NSScrollView.self, in: page.view).first)
+        let rows = TestViews.all(RoomRowView.self, in: page.view)
+        let scroll = try #require(TestViews.all(NSScrollView.self, in: page.view).first)
         let joins = rows.map { $0.litWithRow.first }
         let bare = { (row: RoomRowView) in Self.point(in: row, x: 80) }
 
@@ -94,8 +95,8 @@ struct DirectoryPointerTests {
         Self.apply(page, in: window)
         let pointer = PointerPath(window: window)
         page.hover.tracker.pointerSource = { pointer.location }
-        let header = try #require(Self.views(of: GroupHeaderView.self, in: page.view).first)
-        let rows = Self.views(of: RoomRowView.self, in: page.view)
+        let header = try #require(TestViews.all(GroupHeaderView.self, in: page.view).first)
+        let rows = TestViews.all(RoomRowView.self, in: page.view)
         let pill = { header.layer?.backgroundColor == FabricColor.resolved(.rowHover, in: DesignAppearance(header.effectiveAppearance)).color.cgColor }
 
         // Act
@@ -144,19 +145,6 @@ struct DirectoryPointerTests {
         page.view.needsUpdateConstraints = true
         page.view.layoutSubtreeIfNeeded()
         window.layoutIfNeeded()
-    }
-
-    /// Every view of `type` under `root`, in order.
-    static func views<T: NSView>(of type: T.Type, in root: NSView) -> [T] {
-        var found: [T] = []
-        func walk(_ view: NSView) {
-            if let match = view as? T {
-                found.append(match)
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(root)
-        return found
     }
 
     /// The indices of the rows that draw `rowHover`, read from each row's layer after it drew.
