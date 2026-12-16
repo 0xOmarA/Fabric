@@ -25,7 +25,7 @@ internal import os
 /// try kinds.register(ClaimKeysKind(device: own, sender: coordinator, custody: mirror))
 /// let claim = try OlmChannels.claim(devicesWithoutSessions, in: &txn)
 /// ```
-package struct ClaimKeysKind: ReplayableIntentKind {
+package struct ClaimKeysKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.claimKeys`.
     package static let id = IntentKindID("e2ee.claimKeys")
     /// Sessions must eventually exist.
@@ -34,8 +34,6 @@ package struct ClaimKeysKind: ReplayableIntentKind {
     package static let initialStep = ClaimKeysStep.claim
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The first pause before claiming again for devices that got no key.
     package static let firstOwedPause = Duration.seconds(2)
@@ -63,11 +61,6 @@ package struct ClaimKeysKind: ReplayableIntentKind {
     /// A claim is safe to repeat: a second claim only uses another key.
     package func placement(of step: ClaimKeysStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: ClaimKeysPayload) -> Lane {
-        .independent
     }
 
     /// Session creation is outbound state: it waits for the identity gate.

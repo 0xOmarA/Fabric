@@ -29,7 +29,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: notifyWork, throttle: throttle))
 /// ```
-package struct NotificationGapFillKind: ReplayableIntentKind {
+package struct NotificationGapFillKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.notificationGapFill`.
     package static var id: IntentKindID { IntentKindID("sync.notificationGapFill") }
     /// The gap must be evaluated eventually.
@@ -38,8 +38,6 @@ package struct NotificationGapFillKind: ReplayableIntentKind {
     package static var initialStep: GapFillStep { .page }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// Page requests and commits.
     private let exchange: PageExchange
@@ -63,11 +61,6 @@ package struct NotificationGapFillKind: ReplayableIntentKind {
     /// Each attempt reads the gap the work row currently names.
     package func placement(of step: GapFillStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent.
-    package func lane(for payload: NotificationGapFillPayload) -> Lane {
-        .independent
     }
 
     /// No local steps.

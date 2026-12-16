@@ -19,7 +19,7 @@ internal import os
 /// ```swift
 /// try kinds.register(RepairChannelKind(device: own, sender: coordinator, custody: mirror, creator: creator))
 /// ```
-package struct RepairChannelKind: ReplayableIntentKind {
+package struct RepairChannelKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.repairChannel`.
     package static let id = IntentKindID("e2ee.repairChannel")
     /// A wedged channel must eventually be repaired.
@@ -28,8 +28,6 @@ package struct RepairChannelKind: ReplayableIntentKind {
     package static let initialStep = RepairChannelStep.resolve
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// The `m.dummy` event type.
     package static let dummyType = "m.dummy"
 
@@ -61,11 +59,6 @@ package struct RepairChannelKind: ReplayableIntentKind {
         case .claim, .send: .remote(.idempotent, .response)
         case .establish: .local(.freezesRequest)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: RepairChannelPayload) -> Lane {
-        .independent
     }
 
     /// Claiming and session creation wait for the identity gate; the request waits for the mirror.

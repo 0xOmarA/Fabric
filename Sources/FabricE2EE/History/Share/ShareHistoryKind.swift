@@ -44,7 +44,7 @@ internal import os
 ///                      decryption: ingest.decryption, creator: creator))
 /// let share = try HistorySharing(creator: creator).share(room, with: bob, in: &txn)
 /// ```
-package struct ShareHistoryKind: IntentKind {
+package struct ShareHistoryKind: IndependentIntentKind {
     /// `e2ee.shareHistory`.
     package static let id = IntentKindID("e2ee.shareHistory")
     /// The user is inviting someone.
@@ -53,8 +53,6 @@ package struct ShareHistoryKind: IntentKind {
     package static let initialStep = ShareHistoryStep.prepare
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// The bundle notice's event type.
     package static let bundleType = "m.room_key_bundle"
 
@@ -100,11 +98,6 @@ package struct ShareHistoryKind: IntentKind {
         case .restore: .remote(.idempotent, .response)
         case .upload: .remote(.requiresVerification, .response)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: ShareHistoryPayload) -> Lane {
-        .independent
     }
 
     /// Checks visibility and the restore, merges a batch of the restore, builds the bundle, or queues its notices.

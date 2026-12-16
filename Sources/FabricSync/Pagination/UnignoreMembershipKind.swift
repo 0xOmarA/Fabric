@@ -30,7 +30,7 @@ package import FabricWork
 /// try kinds.register(UnignoreMembershipKind(sender: sender, account: key, kinds: registry, time: time, versions: stored))
 /// _ = try UnignoreMembershipKind.enqueue(bob, candidates: rooms, creator: creator, trace: trace, in: &txn)
 /// ```
-package struct UnignoreMembershipKind: ReplayableIntentKind {
+package struct UnignoreMembershipKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.unignoreMembership`.
     package static var id: IntentKindID { IntentKindID("sync.unignoreMembership") }
     /// The refetches it decides must happen eventually.
@@ -39,8 +39,6 @@ package struct UnignoreMembershipKind: ReplayableIntentKind {
     package static var initialStep: UnignoreMembershipStep { .list }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// The rooms one `check` step asks about.
     package static let batch = 8
@@ -89,11 +87,6 @@ package struct UnignoreMembershipKind: ReplayableIntentKind {
     /// Both steps are reads.
     package func placement(of step: UnignoreMembershipStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent.
-    package func lane(for payload: UnignoreMembershipPayload) -> Lane {
-        .independent
     }
 
     /// No local steps.

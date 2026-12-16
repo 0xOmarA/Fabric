@@ -25,7 +25,7 @@ internal import os
 /// ```swift
 /// try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
 /// ```
-package struct CompleteSharesKind: IntentKind {
+package struct CompleteSharesKind: IndependentIntentKind {
     /// `e2ee.completeShares`.
     package static let id = IntentKindID("e2ee.completeShares")
     /// Late keys must eventually go out.
@@ -34,8 +34,6 @@ package struct CompleteSharesKind: IntentKind {
     package static let initialStep = CompleteSharesStep.share
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// What the step reads and shares with the encryption service.
     private let context: EncryptionContext
@@ -52,11 +50,6 @@ package struct CompleteSharesKind: IntentKind {
     /// Local.
     package func placement(of step: CompleteSharesStep) -> StepPlacement {
         .local(.ordinary)
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: CompleteSharesPayload) -> Lane {
-        .independent
     }
 
     /// Shares what is due.

@@ -23,7 +23,7 @@ package import FabricWork
 /// try kinds.register(RefreshRoomStateKind(steps: steps))
 /// _ = try RefreshRoomStateKind.enqueue(room, creator: IntentCreator(kinds: kinds), trace: trace, in: &txn)
 /// ```
-package struct RefreshRoomStateKind: ReplayableIntentKind {
+package struct RefreshRoomStateKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.refreshRoomState`.
     package static var id: IntentKindID { IntentKindID("sync.refreshRoomState") }
     /// Must eventually succeed: encryption recipients and names depend on complete state.
@@ -32,8 +32,6 @@ package struct RefreshRoomStateKind: ReplayableIntentKind {
     package static var initialStep: RefreshStep { .capture }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// The snapshot steps.
     private let steps: StateSnapshotSteps
@@ -72,11 +70,6 @@ package struct RefreshRoomStateKind: ReplayableIntentKind {
         case .fetchState: .remote(.idempotent, .response)
         case .capture, .applyState, .discardSpill: .local(.ordinary)
         }
-    }
-
-    /// Independent.
-    package func lane(for payload: RefreshRoomStatePayload) -> Lane {
-        .independent
     }
 
     /// `capture`, `applyState` and `discardSpill`.

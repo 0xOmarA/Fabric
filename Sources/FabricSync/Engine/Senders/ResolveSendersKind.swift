@@ -22,7 +22,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(ResolveSendersKind(sender: coordinator, account: key))
 /// ```
-package struct ResolveSendersKind: ReplayableIntentKind {
+package struct ResolveSendersKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.resolveSenders`.
     package static var id: IntentKindID { IntentKindID("sync.resolveSenders") }
     /// The user sees raw IDs until it succeeds.
@@ -31,8 +31,6 @@ package struct ResolveSendersKind: ReplayableIntentKind {
     package static var initialStep: ResolveSendersStep { .plan }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// The rooms whose member list is fetched whole rather than per sender.
     package static let wholeListLimit: Int64 = 500
@@ -71,11 +69,6 @@ package struct ResolveSendersKind: ReplayableIntentKind {
         case .plan: .local(.ordinary)
         case .fetchMembers, .fetchSender, .fetchProfile: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent.
-    package func lane(for payload: ResolveSendersPayload) -> Lane {
-        .independent
     }
 
     /// `plan`: the whole member list for a small room, the next pending sender otherwise; done when none is pending.

@@ -21,7 +21,7 @@ internal import os
 /// try kinds.register(ReadBackupVersionKind(device: own, sender: coordinator))
 /// try BackupVersionReads(creator: creator).request(in: &txn)
 /// ```
-package struct ReadBackupVersionKind: ReplayableIntentKind {
+package struct ReadBackupVersionKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.readBackupVersion`.
     package static let id = IntentKindID("e2ee.readBackupVersion")
     /// Uploads and restores wait for the answer.
@@ -30,8 +30,6 @@ package struct ReadBackupVersionKind: ReplayableIntentKind {
     package static let initialStep = ReadBackupVersionStep.read
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Version 2 can carry a sealed backup reply. Version 1 reads are still decoded.
     package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
@@ -49,11 +47,6 @@ package struct ReadBackupVersionKind: ReplayableIntentKind {
     /// One read, proven by its response.
     package func placement(of step: ReadBackupVersionStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: ReadBackupVersionPayload) -> Lane {
-        .independent
     }
 
     /// The kind has no local step.

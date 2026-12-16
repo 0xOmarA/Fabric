@@ -20,7 +20,7 @@ package import FabricWork
 /// var kinds = IntentKindRegistry()
 /// try kinds.register(PublishTypingKind(account: account, accountKey: key, sender: coordinator))
 /// ```
-package struct PublishTypingKind: IntentKind {
+package struct PublishTypingKind: IndependentIntentKind {
     /// `sync.typing`.
     package static let id = IntentKindID("sync.typing")
     /// Typing is best effort.
@@ -29,8 +29,6 @@ package struct PublishTypingKind: IntentKind {
     package static let initialStep = PublishTypingStep.prepare
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent only.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// A typing notice is dropped once its newest state is five seconds old, and never sent after a quit or a crash: a
     /// "typing" shown late would say the person is typing when they are not (audit row 9).
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
@@ -59,11 +57,6 @@ package struct PublishTypingKind: IntentKind {
         case .prepare: .local(.freezesRequest)
         case .send: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: PublishTypingPayload) -> Lane {
-        .independent
     }
 
     /// Freezes the room's newest desired state; a room without a row, or whose newest revision is already

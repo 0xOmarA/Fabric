@@ -23,7 +23,7 @@ internal import os
 /// ```swift
 /// try kinds.register(RequestKeyKind(device: own, sender: coordinator, custody: mirror))
 /// ```
-package struct RequestKeyKind: IntentKind {
+package struct RequestKeyKind: IndependentIntentKind {
     /// `e2ee.requestKey`.
     package static let id = IntentKindID("e2ee.requestKey")
     /// A request that never goes out costs only the key it might have brought.
@@ -32,8 +32,6 @@ package struct RequestKeyKind: IntentKind {
     package static let initialStep = RequestKeyStep.freeze
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// How long the key may take to arrive by itself before anyone is asked (EI 1.22).
     package static let arrivalWait = Duration.seconds(10)
     /// How long the window says the key is being asked for after the request went out (EI 1.22): an own device that is
@@ -69,11 +67,6 @@ package struct RequestKeyKind: IntentKind {
     /// room; nothing else can end them, so no other commit re-checks them.
     package func watchedChanges(for step: RequestKeyStep, _ payload: RequestKeyPayload) -> ObservationWatch {
         .changes([WatchedChange(kind: .decryption, scope: .room(payload.room))])
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: RequestKeyPayload) -> Lane {
-        .independent
     }
 
     /// Chooses the devices to ask and freezes the request.

@@ -35,7 +35,7 @@ package import FabricWork
 /// try kinds.register(LoadMembersKind(sender: coordinator, account: key, paths: store.paths, parts: parts))
 /// _ = try LoadMembersKind.enqueue(room, source: .internalWork, trace: trace, creator: creator, in: &txn)
 /// ```
-package struct LoadMembersKind: ReplayableIntentKind {
+package struct LoadMembersKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.loadMembers`.
     package static var id: IntentKindID { IntentKindID("sync.loadMembers") }
     /// The user is looking at the partial list.
@@ -44,8 +44,6 @@ package struct LoadMembersKind: ReplayableIntentKind {
     package static var initialStep: LoadMembersStep { .plan }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// The coordinator.
     private let sender: any RequestSender
@@ -101,11 +99,6 @@ package struct LoadMembersKind: ReplayableIntentKind {
         case .awaitParts: .local(.freezesRequest)
         case .plan, .applyMembers, .discardSpill: .local(.ordinary)
         }
-    }
-
-    /// Independent.
-    package func lane(for payload: LoadMembersPayload) -> Lane {
-        .independent
     }
 
     /// `plan` and `awaitParts`, one part of `applyMembers`, and `discardSpill`.

@@ -7,7 +7,7 @@ import FabricWork
 /// `merge` (local, `.freezesRequest`: base plus patch becomes the bytes to PUT) and `put` (remote), whose
 /// resumption is `.rebaseFrom(.fetchLatest)`, so bytes merged against an old base are never resent
 /// (attack R1-IC-07).
-struct DocumentKind: IntentKind {
+struct DocumentKind: IndependentIntentKind {
     /// `test.document`.
     static let id = IntentKindID("test.document")
     /// User-visible.
@@ -16,8 +16,6 @@ struct DocumentKind: IntentKind {
     static let initialStep = DocumentStep.fetchLatest
     /// A `put` the server answers with "needs the user" (interactive auth) parks.
     static let userParking = UserParking.mayPark
-    /// Independent.
-    static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The server.
     let server: FakeServer
@@ -37,11 +35,6 @@ struct DocumentKind: IntentKind {
         case .merge: .local(.freezesRequest)
         case .put: .remote(.requiresVerification, .response)
         }
-    }
-
-    /// Independent.
-    func lane(for payload: DocumentPayload) -> Lane {
-        .independent
     }
 
     /// `merge`: a patch already in the latest copy succeeds without a PUT; otherwise freeze base plus patch.
@@ -180,7 +173,7 @@ enum DocumentBase: Sendable, Equatable {
 /// A write guarded by a check step, shaped like EI 1.28's secret-storage writes: `check` (remote read of the
 /// current value) and `write` (remote), whose resumption is `.rebaseFrom(.check)`, so a lost response is never
 /// resent without re-running the check (attack R2-INTEGRITY-10).
-struct CheckedWriteKind: IntentKind {
+struct CheckedWriteKind: IndependentIntentKind {
     /// `test.checkedWrite`.
     static let id = IntentKindID("test.checkedWrite")
     /// Must succeed.
@@ -189,8 +182,6 @@ struct CheckedWriteKind: IntentKind {
     static let initialStep = CheckedStep.check
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Independent.
-    static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The server.
     let server: FakeServer
@@ -198,11 +189,6 @@ struct CheckedWriteKind: IntentKind {
     /// Two remote steps.
     func placement(of step: CheckedStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent.
-    func lane(for payload: CheckedPayload) -> Lane {
-        .independent
     }
 
     /// No local steps.

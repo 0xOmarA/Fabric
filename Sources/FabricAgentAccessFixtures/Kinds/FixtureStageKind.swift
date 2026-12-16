@@ -138,7 +138,7 @@ enum FixtureStagePhase: String, IntentStep {
 }
 
 /// The intent kind of `fixture.access.stage`: one local step that succeeds with the facts as its final state.
-struct FixtureStageKind: IntentKind {
+struct FixtureStageKind: IndependentIntentKind {
     /// `fixture.access.stage`.
     static let id = IntentKindID("fixture.access.stage")
     /// The user sees it.
@@ -147,17 +147,10 @@ struct FixtureStageKind: IntentKind {
     static let initialStep = FixtureStagePhase.record
     /// It never waits for the user.
     static let userParking = UserParking.never
-    /// The independent lane.
-    static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// Local.
     func placement(of step: FixtureStagePhase) -> StepPlacement {
         .local(.ordinary)
-    }
-
-    /// Independent.
-    func lane(for payload: FixtureStageSuccess) -> Lane {
-        .independent
     }
 
     /// Succeeds.

@@ -42,7 +42,7 @@ package struct RemovePusherCommand: CommandPayload {
 /// ```swift
 /// try PusherRemoval(device: own, sender: coordinator).register(into: &kinds)
 /// ```
-package struct RemovePusherKind: ReplayableIntentKind {
+package struct RemovePusherKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.removePusher`.
     package static let id = IntentKindID("sync.removePusher")
     /// The user sees it.
@@ -51,8 +51,6 @@ package struct RemovePusherKind: ReplayableIntentKind {
     package static let initialStep = RemovePusherStep.remove
     /// Nothing waits for the user.
     package static let userParking = UserParking.never
-    /// Independent.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Kept so Settings can follow the removal to its end (`IntentFollower`): a deletion leaves no other trace in the
     /// store.
     package static let succeededRetention = SucceededRetention.keepForDisplay
@@ -71,11 +69,6 @@ package struct RemovePusherKind: ReplayableIntentKind {
     /// One idempotent request, confirmed by its response.
     package func placement(of step: RemovePusherStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent.
-    package func lane(for payload: RemovePusherPayload) -> Lane {
-        .independent
     }
 
     /// No local step.

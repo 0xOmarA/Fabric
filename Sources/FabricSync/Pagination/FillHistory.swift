@@ -93,7 +93,7 @@ package enum HistoryFillLimitError: Error, Sendable, Equatable {
 /// ```swift
 /// try kinds.register(FillHistoryKind(controller: controller, readers: readers))
 /// ```
-package struct FillHistoryKind: ReplayableIntentKind {
+package struct FillHistoryKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.fillHistory`.
     package static let id = IntentKindID("sync.fillHistory")
     /// The reader waits for it, and it gives up.
@@ -102,8 +102,6 @@ package struct FillHistoryKind: ReplayableIntentKind {
     package static let initialStep = FillHistoryStep.fill
     /// Nothing waits for the user.
     package static let userParking = UserParking.never
-    /// Independent.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The owner's pagination controller.
     private let controller: PaginationController
@@ -121,11 +119,6 @@ package struct FillHistoryKind: ReplayableIntentKind {
     /// Each attempt uses the gap's current tokens.
     package func placement(of step: FillHistoryStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent.
-    package func lane(for payload: FillHistoryPayload) -> Lane {
-        .independent
     }
 
     /// No local step.

@@ -28,7 +28,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds)))
 /// ```
-package struct MigrateRoomSettingsKind: IntentKind {
+package struct MigrateRoomSettingsKind: IndependentIntentKind {
     /// `sync.migrateRoomSettings`.
     package static let id = IntentKindID("sync.migrateRoomSettings")
     /// The user sees it.
@@ -37,8 +37,6 @@ package struct MigrateRoomSettingsKind: IntentKind {
     package static let initialStep = MigrateRoomSettingsStep.awaitSuccessor
     /// Nothing waits for the user.
     package static let userParking = UserParking.never
-    /// Independent.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// Where the join is awaited.
     private let context: RoomAdminContext
@@ -75,11 +73,6 @@ package struct MigrateRoomSettingsKind: IntentKind {
         case .awaitSuccessor: .local(.freezesRequest)
         case .copy: .local(.ordinary)
         }
-    }
-
-    /// Independent.
-    package func lane(for payload: MigrateRoomSettingsPayload) -> Lane {
-        .independent
     }
 
     /// Waits for the join, then copies.

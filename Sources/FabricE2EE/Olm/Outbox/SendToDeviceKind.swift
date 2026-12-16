@@ -28,7 +28,7 @@ internal import os
 /// try kinds.register(SendToDeviceKind(device: own, sender: coordinator, custody: mirror, readers: readers))
 /// let ids = try outbox.sendEncrypted(type: roomKey, content: content, to: recipients, in: &txn)
 /// ```
-package struct SendToDeviceKind: ReplayableIntentKind {
+package struct SendToDeviceKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.sendToDevice`.
     package static let id = IntentKindID("e2ee.sendToDevice")
     /// Key shares must eventually arrive.
@@ -37,8 +37,6 @@ package struct SendToDeviceKind: ReplayableIntentKind {
     package static let initialStep = SendToDeviceStep.freeze
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The sending device.
     private let device: OwnDevice
@@ -65,11 +63,6 @@ package struct SendToDeviceKind: ReplayableIntentKind {
         case .freeze: .local(.freezesRequest)
         case .send: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: SendToDevicePayload) -> Lane {
-        .independent
     }
 
     /// Encryption waits for the identity gate; the request waits for the mirror to hold its watermark.

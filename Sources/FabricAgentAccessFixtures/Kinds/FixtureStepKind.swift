@@ -243,7 +243,7 @@ struct FixtureStepHeld: Sendable {}
 /// The intent kind of `fixture.access.step`: `begin`, `hold` as many times as asked, then `finish`. A held step is
 /// placed as a remote step so the engine runs it outside a transaction, where it can wait on the clock; it makes no
 /// request, and on a restart or a handover it holds its step again (its count moves only when a step is recorded).
-struct FixtureStepKind: IntentKind {
+struct FixtureStepKind: IndependentIntentKind {
     /// `fixture.access.step`.
     static let id = IntentKindID("fixture.access.step")
     /// The user sees it.
@@ -252,8 +252,6 @@ struct FixtureStepKind: IntentKind {
     static let initialStep = FixtureStepPhase.begin
     /// It never waits for the user.
     static let userParking = UserParking.never
-    /// The independent lane.
-    static let permittedLanes: Set<LaneKind> = [.independent]
     /// How long one held step lasts on the clock (agent access 7.2).
     static let stepLength = Duration.milliseconds(200)
 
@@ -266,11 +264,6 @@ struct FixtureStepKind: IntentKind {
         case .begin, .finish: .local(.ordinary)
         case .hold: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent.
-    func lane(for payload: FixtureStepState) -> Lane {
-        .independent
     }
 
     /// `begin` goes to its first hold, or straight to `finish`; `finish` succeeds or fails as the run asked.

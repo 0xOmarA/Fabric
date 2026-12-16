@@ -16,7 +16,7 @@ package import Foundation
 /// ```swift
 /// try kinds.register(StagedMediaKind(staging: paths.staging))
 /// ```
-package struct StagedMediaKind: IntentKind {
+package struct StagedMediaKind: IndependentIntentKind {
     /// `sync.stagedMedia`.
     package static let id = IntentKindID("sync.stagedMedia")
     /// Housekeeping.
@@ -25,8 +25,6 @@ package struct StagedMediaKind: IntentKind {
     package static let initialStep = StagedMediaStep.hold
     /// Nothing waits for the user.
     package static let userParking = UserParking.never
-    /// Independent of every lane.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Version 2 records how the file went up (`mode`), so a plain reference imports only a file that went up in clear
     /// (C-13); version 1 payloads read with no mode, which imports only through an encrypted reference whose ciphertext
     /// hash matches.
@@ -71,11 +69,6 @@ package struct StagedMediaKind: IntentKind {
     /// Local.
     package func placement(of step: StagedMediaStep) -> StepPlacement {
         .local(.ordinary)
-    }
-
-    /// Independent.
-    package func lane(for payload: StagedMediaPayload) -> Lane {
-        .independent
     }
 
     /// Ends at once when the window passed; otherwise waits for it as an observation.

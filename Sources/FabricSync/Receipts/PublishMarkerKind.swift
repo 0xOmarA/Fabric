@@ -19,7 +19,7 @@ package import FabricWork
 /// var kinds = IntentKindRegistry()
 /// try kinds.register(PublishMarkerKind(account: account, accountKey: key, sender: coordinator))
 /// ```
-package struct PublishMarkerKind: IntentKind {
+package struct PublishMarkerKind: IndependentIntentKind {
     /// `sync.publishMarker`.
     package static let id = IntentKindID("sync.publishMarker")
     /// Receipts must eventually reach the server.
@@ -28,8 +28,6 @@ package struct PublishMarkerKind: IntentKind {
     package static let initialStep = PublishMarkerStep.prepare
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent only.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The account's user.
     private let account: UserId
@@ -51,11 +49,6 @@ package struct PublishMarkerKind: IntentKind {
         case .prepare: .local(.freezesRequest)
         case .send: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: PublishMarkerPayload) -> Lane {
-        .independent
     }
 
     /// Freezes the newest desired value; nothing desired (an outbox row that never existed) ends the intent.

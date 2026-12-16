@@ -28,7 +28,7 @@ internal import os
 /// ```swift
 /// try kinds.register(UploadKeysKind(device: own, sender: coordinator, custody: mirror))
 /// ```
-package struct UploadKeysKind: ReplayableIntentKind {
+package struct UploadKeysKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.uploadKeys`.
     package static let id = IntentKindID("e2ee.uploadKeys")
     /// Keys must eventually be published.
@@ -37,8 +37,6 @@ package struct UploadKeysKind: ReplayableIntentKind {
     package static let initialStep = UploadKeysStep.generate
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent: one batch at a time by its idempotency key, not by a lane (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The device whose keys are published.
     private let device: OwnDevice
@@ -64,11 +62,6 @@ package struct UploadKeysKind: ReplayableIntentKind {
         case .generate: .local(.freezesRequest)
         case .upload: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: UploadKeysPayload) -> Lane {
-        .independent
     }
 
     /// Generation waits for the identity gate; the upload waits for the mirror to hold the watermark of the

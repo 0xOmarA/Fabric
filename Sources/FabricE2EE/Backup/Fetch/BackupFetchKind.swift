@@ -20,7 +20,7 @@ internal import os
 /// try kinds.register(BackupFetchKind(device: own, sender: coordinator, decryption: ingest.decryption, creator: creator))
 /// try BackupFetches(creator: creator).ensure(session, room: room, in: &txn)
 /// ```
-package struct BackupFetchKind: ReplayableIntentKind {
+package struct BackupFetchKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.backupFetch`.
     package static let id = IntentKindID("e2ee.backupFetch")
     /// The user is looking at the event, or about to be notified of it.
@@ -29,8 +29,6 @@ package struct BackupFetchKind: ReplayableIntentKind {
     package static let initialStep = BackupFetchStep.fetch
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// This device.
     private let device: OwnDevice
@@ -56,11 +54,6 @@ package struct BackupFetchKind: ReplayableIntentKind {
         case .fetch: .remote(.idempotent, .response)
         case .settle: .local(.ordinary)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: BackupFetchPayload) -> Lane {
-        .independent
     }
 
     /// Merges the fetched copy, or classifies the waiting events again when the backup holds none.

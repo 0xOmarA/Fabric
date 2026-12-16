@@ -146,7 +146,7 @@ struct FixtureCompareHeld: Sendable {}
 /// The intent kind of `fixture.access.compare`: `hold`, then `ask`, which parks; the user's retry reopens `ask`, which
 /// the engine then rebases to `compared` (a reopened remote step counts as possibly attempted), and the run succeeds.
 /// Neither remote step makes a request.
-struct FixtureCompareKind: IntentKind {
+struct FixtureCompareKind: IndependentIntentKind {
     /// `fixture.access.compare`.
     static let id = IntentKindID("fixture.access.compare")
     /// The user sees it.
@@ -155,8 +155,6 @@ struct FixtureCompareKind: IntentKind {
     static let initialStep = FixtureComparePhase.hold
     /// It parks for the user.
     static let userParking = UserParking.mayPark
-    /// The independent lane, which may wait for the user.
-    static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The account's clocks.
     let time: TimeSource
@@ -167,11 +165,6 @@ struct FixtureCompareKind: IntentKind {
         case .hold, .ask: .remote(.idempotent, .response)
         case .compared: .local(.ordinary)
         }
-    }
-
-    /// Independent.
-    func lane(for payload: FixtureCompareState) -> Lane {
-        .independent
     }
 
     /// `compared` succeeds.

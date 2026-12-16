@@ -25,7 +25,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
 /// ```
-package struct RepairRoomKind: IntentKind {
+package struct RepairRoomKind: IndependentIntentKind {
     /// `sync.repairRoom`.
     package static var id: IntentKindID { IntentKindID("sync.repairRoom") }
     /// A repair the user can see; it never gives up on transient failures.
@@ -34,8 +34,6 @@ package struct RepairRoomKind: IntentKind {
     package static var initialStep: RepairStep { .capture }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// The snapshot steps.
     private let steps: StateSnapshotSteps
@@ -66,11 +64,6 @@ package struct RepairRoomKind: IntentKind {
         case .fetchState: .remote(.idempotent, .response)
         case .capture, .applyState, .replay, .rebuild, .verify: .local(.ordinary)
         }
-    }
-
-    /// Independent.
-    package func lane(for payload: RepairRoomPayload) -> Lane {
-        .independent
     }
 
     /// The local steps.

@@ -7,7 +7,7 @@ import Synchronization
 /// work rows (DC 7.4): its one idempotent remote step creates a room keyed by the payload, so the fake server's
 /// room list shows the order the engine started the intents in, and its start order is whatever the test put on
 /// the board.
-struct RankedFetchKind: ReplayableIntentKind {
+struct RankedFetchKind: IndependentIntentKind, ReplayableIntentKind {
     /// `test.rankedFetch`.
     static let id = IntentKindID("test.rankedFetch")
     /// Must succeed, like a gap fill.
@@ -16,8 +16,6 @@ struct RankedFetchKind: ReplayableIntentKind {
     static let initialStep = CreateRoomStep.create
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Independent.
-    static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The server.
     let server: FakeServer
@@ -27,11 +25,6 @@ struct RankedFetchKind: ReplayableIntentKind {
     /// An idempotent remote step confirmed by its response.
     func placement(of step: CreateRoomStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent.
-    func lane(for payload: KeyPayload) -> Lane {
-        .independent
     }
 
     /// No local steps.

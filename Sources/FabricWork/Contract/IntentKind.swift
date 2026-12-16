@@ -13,15 +13,14 @@ package import FabricStore
 /// repeat all their remote requests and need only their responses can adopt `ReplayableIntentKind`.
 ///
 /// ```swift
-/// struct PingKind: ReplayableIntentKind {
+/// struct PingKind: IndependentIntentKind, ReplayableIntentKind {
 ///     static let id = IntentKindID("test.ping")
 ///     static let profile = RetryProfile.userVisible
 ///     static let initialStep = PingStep.send
 ///     static let userParking = UserParking.never
-///     static let permittedLanes: Set<LaneKind> = [.independent]
 ///     static let payloadVersions = DeclaredPayloadVersions.firstOnly
 ///     func placement(of step: PingStep) -> StepPlacement { .remote(.idempotent, .response) }
-///     // lane(for:), runLocal, runRemote, record
+///     // runLocal, runRemote, record
 /// }
 /// ```
 package protocol IntentKind: Sendable {
@@ -165,6 +164,21 @@ extension IntentKind {
         case .remote: .bytesFrozen
         }
     }
+}
+
+/// An intent that never needs a serial lane. Keep this explicit so a new kind must still
+/// choose how it is ordered, independently of its retry policy.
+package protocol IndependentIntentKind: IntentKind {}
+
+/// The same immutable set is checked at registration and at every enqueue.
+private let independentOnly: Set<LaneKind> = [.independent]
+
+extension IndependentIntentKind {
+    /// The only lane that this kind can declare at registration.
+    package static var permittedLanes: Set<LaneKind> { independentOnly }
+
+    /// Every payload can run independently.
+    package func lane(for payload: Payload) -> Lane { .independent }
 }
 
 /// An intent whose remote steps are all idempotent and confirmed by the response. Retrying the

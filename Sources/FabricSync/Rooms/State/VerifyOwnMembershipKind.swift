@@ -25,7 +25,7 @@ package import FabricWork
 /// try kinds.register(VerifyOwnMembershipKind(sender: coordinator, account: key, user: me, kinds: kinds))
 /// _ = try VerifyOwnMembershipKind.enqueue(room, stored: .invited, creator: creator, trace: trace, in: &txn)
 /// ```
-package struct VerifyOwnMembershipKind: ReplayableIntentKind {
+package struct VerifyOwnMembershipKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.verifyOwnMembership`.
     package static var id: IntentKindID { IntentKindID("sync.verifyOwnMembership") }
     /// Must eventually succeed: until it does the room list and every membership-dependent rule read a membership the
@@ -35,8 +35,6 @@ package struct VerifyOwnMembershipKind: ReplayableIntentKind {
     package static var initialStep: VerifyOwnMembershipStep { .fetch }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// The coordinator.
     private let sender: any RequestSender
@@ -80,11 +78,6 @@ package struct VerifyOwnMembershipKind: ReplayableIntentKind {
     /// One idempotent read.
     package func placement(of step: VerifyOwnMembershipStep) -> StepPlacement {
         .remote(.idempotent, .response)
-    }
-
-    /// Independent.
-    package func lane(for payload: VerifyOwnMembershipPayload) -> Lane {
-        .independent
     }
 
     /// No local step.

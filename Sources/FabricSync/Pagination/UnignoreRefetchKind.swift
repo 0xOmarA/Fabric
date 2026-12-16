@@ -34,7 +34,7 @@ package import FabricWork
 /// try kinds.register(UnignoreRefetchKind(sender: sender, account: key, writer: writer, settlement: settlement, time: time))
 /// _ = try UnignoreRefetchKind.enqueue(room, stop: oldest, creator: creator, trace: trace, in: &txn)
 /// ```
-package struct UnignoreRefetchKind: ReplayableIntentKind {
+package struct UnignoreRefetchKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.unignoreRefetch`.
     package static var id: IntentKindID { IntentKindID("sync.unignoreRefetch") }
     /// The room's history must be whole again eventually.
@@ -43,8 +43,6 @@ package struct UnignoreRefetchKind: ReplayableIntentKind {
     package static var initialStep: UnignoreRefetchStep { .capture }
     /// Nothing waits for the user.
     package static var userParking: UserParking { .never }
-    /// Independent of every lane.
-    package static var permittedLanes: Set<LaneKind> { [.independent] }
 
     /// The most pages one refetch fetches (100 events each) before it leaves the rest to a gap.
     package static let pageLimit: Int64 = 20
@@ -93,11 +91,6 @@ package struct UnignoreRefetchKind: ReplayableIntentKind {
         case .capture: .local(.ordinary)
         case .page: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent.
-    package func lane(for payload: UnignoreRefetchPayload) -> Lane {
-        .independent
     }
 
     /// `capture`: the stream position the pages start from and the newest main event, the first page's neighbour.

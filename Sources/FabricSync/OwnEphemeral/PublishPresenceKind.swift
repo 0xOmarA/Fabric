@@ -17,7 +17,7 @@ package import FabricWork
 /// var kinds = IntentKindRegistry()
 /// try kinds.register(PublishPresenceKind(account: account, accountKey: key, sender: coordinator))
 /// ```
-package struct PublishPresenceKind: ReplayableIntentKind {
+package struct PublishPresenceKind: IndependentIntentKind, ReplayableIntentKind {
     /// `sync.presence`.
     package static let id = IntentKindID("sync.presence")
     /// Presence is best effort.
@@ -26,8 +26,6 @@ package struct PublishPresenceKind: ReplayableIntentKind {
     package static let initialStep = PublishPresenceStep.prepare
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent only.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The account's user.
     private let account: UserId
@@ -49,11 +47,6 @@ package struct PublishPresenceKind: ReplayableIntentKind {
         case .prepare: .local(.freezesRequest)
         case .send: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: PublishPresencePayload) -> Lane {
-        .independent
     }
 
     /// Freezes the newest choice; no choice, or one already acknowledged, ends the intent without a request.

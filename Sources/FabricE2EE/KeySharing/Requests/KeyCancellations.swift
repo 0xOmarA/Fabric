@@ -120,7 +120,7 @@ package struct KeyCancellationJob: DeferredJob {
 /// elsewhere. `freeze` (local) commits the plaintext `m.room_key_request` `request_cancellation` for every own device;
 /// `send` waits `KeyCancellationLimits.pace` (the pace of `KeyCancellationJob`), then sends it, unless the row was
 /// asked again meanwhile, when nothing is sent. Profile `bestEffort`, lane `.independent`.
-package struct CancelKeyRequestKind: IntentKind {
+package struct CancelKeyRequestKind: IndependentIntentKind {
     /// `e2ee.cancelKeyRequest`.
     package static let id = IntentKindID("e2ee.cancelKeyRequest")
     /// A cancellation that never goes out costs only an answer the other devices send for nothing.
@@ -129,8 +129,6 @@ package struct CancelKeyRequestKind: IntentKind {
     package static let initialStep = CancelKeyRequestStep.freeze
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent (EI 1.34).
-    package static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The device whose request is cancelled.
     private let device: OwnDevice
@@ -160,11 +158,6 @@ package struct CancelKeyRequestKind: IntentKind {
     /// The wait ends early only when the request row changes, which marks the decryption of its room.
     package func watchedChanges(for step: CancelKeyRequestStep, _ payload: RequestKeyPayload) -> ObservationWatch {
         .changes([WatchedChange(kind: .decryption, scope: .room(payload.room))])
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: RequestKeyPayload) -> Lane {
-        .independent
     }
 
     /// Freezes the cancellation for every own device.

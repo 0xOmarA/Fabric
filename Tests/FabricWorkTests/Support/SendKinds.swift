@@ -151,7 +151,7 @@ enum FrozenRequest: Sendable, Equatable {
 
 /// A room creation shaped like DC's `sync.createRoom` (backbone 4.5): one non-idempotent `POST` verified by a
 /// read-back of its idempotency key after an unknown outcome.
-struct CreateRoomKind: IntentKind {
+struct CreateRoomKind: IndependentIntentKind {
     /// `test.createRoom`.
     static let id = IntentKindID("test.createRoom")
     /// User-visible.
@@ -160,8 +160,6 @@ struct CreateRoomKind: IntentKind {
     static let initialStep = CreateRoomStep.create
     /// It never parks on the user.
     static let userParking = UserParking.never
-    /// Independent.
-    static let permittedLanes: Set<LaneKind> = [.independent]
 
     /// The server.
     let server: FakeServer
@@ -169,11 +167,6 @@ struct CreateRoomKind: IntentKind {
     /// A non-idempotent remote step.
     func placement(of step: CreateRoomStep) -> StepPlacement {
         .remote(.requiresVerification, .response)
-    }
-
-    /// Independent.
-    func lane(for payload: KeyPayload) -> Lane {
-        .independent
     }
 
     /// No local steps.

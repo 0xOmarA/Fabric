@@ -25,7 +25,7 @@ internal import os
 /// ```swift
 /// try kinds.register(QueryKeysKind(device: own, sender: coordinator, changes: .serverChanges, answers: verification))
 /// ```
-package struct QueryKeysKind: ReplayableIntentKind {
+package struct QueryKeysKind: IndependentIntentKind, ReplayableIntentKind {
     /// `e2ee.queryKeys`.
     package static let id = IntentKindID("e2ee.queryKeys")
     /// Device lists must eventually be current.
@@ -34,8 +34,6 @@ package struct QueryKeysKind: ReplayableIntentKind {
     package static let initialStep = QueryKeysStep.prepare
     /// It never waits for the user.
     package static let userParking = UserParking.never
-    /// Independent only.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Users per request (EI 1.14).
     package static let batchLimit: Int64 = 250
 
@@ -85,11 +83,6 @@ package struct QueryKeysKind: ReplayableIntentKind {
         case .prepare: .local(.ordinary)
         case .fetchChanges, .query: .remote(.idempotent, .response)
         }
-    }
-
-    /// Independent of every other intent.
-    package func lane(for payload: QueryKeysPayload) -> Lane {
-        .independent
     }
 
     /// Picks the next batch, or ends the loop when nothing is pending.

@@ -12,7 +12,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(CreateRoomKind(device: own, sender: coordinator, kinds: kinds))
 /// ```
-package struct CreateRoomKind: IntentKind {
+package struct CreateRoomKind: IndependentIntentKind {
     /// `sync.createRoom`.
     package static let id = IntentKindID("sync.createRoom")
     /// The user sees it.
@@ -26,8 +26,6 @@ package struct CreateRoomKind: IntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.personsAct
     }
-    /// Independent.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Version 2 adds the purpose `inSpace` (CR-W12-98); version 1 payloads read unchanged, and a build that knows only
     /// version 1 never runs a creation inside a space without placing the room there (backbone 4.2).
     /// Version 3 starts at `prepare`. Older records still resume at their stored step.
@@ -48,9 +46,6 @@ package struct CreateRoomKind: IntentKind {
 
     /// See `RoomCreationSteps`.
     package func placement(of step: RoomCreationStep) -> StepPlacement { steps.placement(of: step) }
-
-    /// Independent.
-    package func lane(for payload: RoomCreationPayload) -> Lane { .independent }
 
     /// See `RoomCreationSteps`.
     package func runLocal(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in txn: inout WriteTransaction)
@@ -99,7 +94,7 @@ package struct CreateRoomKind: IntentKind {
 /// A chat created for a verification is EI's internal work with no echo and no form: when it fails for good (the
 /// server refuses the invite, the user does not exist), nobody could see, retry or cancel it, so `failing` hands
 /// the failure to EI as an unsent request (CR-W7-10) instead of leaving the user waiting for a flow.
-package struct OpenDMKind: IntentKind {
+package struct OpenDMKind: IndependentIntentKind {
     /// `sync.openDM`.
     package static let id = IntentKindID("sync.openDM")
     /// The user sees it.
@@ -113,8 +108,6 @@ package struct OpenDMKind: IntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.personsAct
     }
-    /// Independent.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Version 2 adds the purpose `verificationRequest` and version 3 the first message (agent access 15.8); older
     /// payloads read unchanged, and a build that knows only an older version never runs a chat created for a
     /// verification without sending its request, or one created with a first message without sending it (backbone 4.2).
@@ -148,9 +141,6 @@ package struct OpenDMKind: IntentKind {
 
     /// See `RoomCreationSteps`.
     package func placement(of step: RoomCreationStep) -> StepPlacement { steps.placement(of: step) }
-
-    /// Independent.
-    package func lane(for payload: RoomCreationPayload) -> Lane { .independent }
 
     /// See `RoomCreationSteps`.
     package func runLocal(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in txn: inout WriteTransaction)

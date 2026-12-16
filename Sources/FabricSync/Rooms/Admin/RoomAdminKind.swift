@@ -29,7 +29,7 @@ package import FabricWork
 /// try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds)))
 /// try kinds.register(RoomAdminKind(context: context, creator: IntentCreator(kinds: kinds)))
 /// ```
-package struct RoomAdminKind: IntentKind {
+package struct RoomAdminKind: IndependentIntentKind {
     /// `sync.roomAdmin`.
     package static let id = IntentKindID("sync.roomAdmin")
     /// The user sees it.
@@ -43,8 +43,6 @@ package struct RoomAdminKind: IntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.personsAct
     }
-    /// No ordering with the room's sends.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Kept so the producer can read the replacement room of an upgrade after its handle resolved.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 
@@ -65,11 +63,6 @@ package struct RoomAdminKind: IntentKind {
         case .request: .remote(.requiresVerification, .response)
         case .settle: .local(.ordinary)
         }
-    }
-
-    /// Independent of every lane.
-    package func lane(for payload: RoomAdminPayload) -> Lane {
-        .independent
     }
 
     /// `settle`: queues the settings migration of the upgraded room, then waits for the user's join of it when this

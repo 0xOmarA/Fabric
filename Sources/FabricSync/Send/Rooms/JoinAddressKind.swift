@@ -94,7 +94,7 @@ package struct JoinAddressAnswer: Sendable, Equatable {
 /// the user's own join applied to the store once the server named the room, as `MembershipKind` applies one, and
 /// confirmed when the store shows the user joined, else by reading the member event back. A refusal is the server's to
 /// state: an address it does not know is `M_NOT_FOUND`, which the operation reports as `address_not_found`.
-package struct JoinAddressKind: IntentKind {
+package struct JoinAddressKind: IndependentIntentKind {
     /// `sync.joinAddress`.
     package static let id = IntentKindID("sync.joinAddress")
     /// The user sees it.
@@ -107,8 +107,6 @@ package struct JoinAddressKind: IntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.personsAct
     }
-    /// Its own lane: the room is not known before the answer.
-    package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Kept so the joined room can be read once it succeeded.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 
@@ -129,11 +127,6 @@ package struct JoinAddressKind: IntentKind {
     /// One effect-idempotent request, observed in the store.
     package func placement(of step: JoinAddressStep) -> StepPlacement {
         .remote(.idempotent, .observation(deadline: .seconds(30)))
-    }
-
-    /// Its own lane.
-    package func lane(for payload: JoinAddressPayload) -> Lane {
-        .independent
     }
 
     /// No local step.
