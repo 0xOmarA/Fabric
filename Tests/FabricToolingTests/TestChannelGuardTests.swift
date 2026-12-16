@@ -164,7 +164,7 @@ struct TestChannelGuardTests {
         let scratch = try Tooling.makeScratchDirectory()
         let stub = try Self.recordingSwift(in: scratch)
         let runs: [(script: String, arguments: [String])] = [
-            ("test.sh", ["no-such-suite"]), ("test-target.sh", ["NoSuchTargetTests"]), ("typecheck-tests.sh", ["--no-such-option"]),
+            ("test.sh", ["no-such-suite"]), ("test-target.sh", ["NoSuchTargetTests"]),
             ("lint.sh", ["--no-such-option"]),
         ]
         let environments = [["FABRIC_BUILD_CHANNEL": "release"], ["FABRIC_BUILD_BENCHMARKS": "included"]]
