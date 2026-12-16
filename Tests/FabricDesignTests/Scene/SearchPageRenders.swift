@@ -53,7 +53,7 @@ struct SearchPageRenders {
             }
             await scene.operate("page.loading") { window.search?.search(for: "launch plan") }
             let page = try #require(window.search?.page)
-            try await scene.settle("the skeleton cards") { page.skeletons.count == 3 }
+            try await scene.settle("the skeleton cards") { page.skeletons.count == SkeletonPlaceholderRow.Placement.searchCards }
             var outputs = try await SearchRenders.render("page-loading", in: scene, into: folder)
             var words: [String: String] = [:]
             for (query, coverage, state) in [

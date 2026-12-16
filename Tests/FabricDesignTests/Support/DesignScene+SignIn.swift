@@ -146,6 +146,10 @@ extension DesignScene {
     /// registration-token stage asks for.
     private func registerWithToken(atItsForm: SignInFormHook) async throws -> AccountSession {
         let form = try await openSignInForm()
+        try await settle("the server to offer registration") {
+            guard case .choosing(let options, _) = form.model.state else { return false }
+            return options.registration.offer != nil
+        }
         form.model.requestRegistration()
         try await settle("the registration form") { form.registration != nil }
         guard let registration = form.registration else {
