@@ -8,8 +8,6 @@ internal import FabricStrings
 
 /// The account-scoped inputs the suggestions panel reads.
 package struct SearchPanelFeeds {
-    /// Reads the text at the caret (part F's parser; `SearchTextReaderStandIn` until then).
-    package var reader: any SearchTextReader = SearchTextReaderStandIn()
     /// The conversations and people.
     package var directory: (any SearchPanelDirectory)?
     /// Recent searches.
@@ -32,6 +30,10 @@ package struct SearchPanelFeeds {
     package var now: () -> Date = { Date() }
     /// The calendar dates are read in.
     package var calendar = Calendar.autoupdatingCurrent
+
+    func read(_ text: String, caret: Int) -> SearchTextReading {
+        SearchTextReading(text: text, caret: caret, dates: QueryDateContext(now: now(), timeZone: calendar.timeZone))
+    }
 
     /// No feeds.
     package init() {}
@@ -85,11 +87,9 @@ package final class SearchPanelDriver {
     /// Tells the results page when the toolbar draft contains an unreadable date.
     package var unreadableDateDraftChanged: (Bool) -> Void = { _ in }
     /// What the panel shows for the newest text.
-    package private(set) var reading: SearchTextReading
+    package private(set) var reading = SearchTextReading.empty
     /// What the feeds answered for the newest text.
     package private(set) var inputs = SearchPanelInputs()
-    /// The texts the feeds were asked for, in order (tests read that each keystroke asked).
-    package private(set) var asked: [String] = []
     /// Counts the asks: an answer of an older ask is dropped.
     private var askNumber: UInt64 = 0
     /// The last capability read for this account, refreshed when the panel opens.
@@ -150,7 +150,6 @@ package final class SearchPanelDriver {
     init(field: BandSearchField, census: ResourceCensus) {
         self.field = field
         tasks = ModelTasks(census: census)
-        reading = SearchTextReaderStandIn().read("", caret: 0)
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
         panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
@@ -225,7 +224,7 @@ package final class SearchPanelDriver {
             }
         }
         let previous = reading
-        reading = feeds.reader.read(text, caret: read.caret)
+        reading = feeds.read(text, caret: read.caret)
         if !reading.text.hasPrefix(previous.text) { confirmedConversation = nil }
         unreadableDateDraftChanged(!reading.unreadableDateRanges.isEmpty)
         if reading != previous {
@@ -316,7 +315,6 @@ package final class SearchPanelDriver {
         askNumber &+= 1
         let number = askNumber
         let reading = reading
-        asked.append(reading.text)
         let sources = SearchPanelAskSources(directory: feeds.directory, recents: feeds.recents)
         let remembers = feeds.remembersSearches()
         let rooms = reading.place == .nothing ? Array(feeds.recentRooms().prefix(SearchPanelRules.recentConversationLimit)) : []
@@ -772,7 +770,7 @@ package final class SearchPanelDriver {
         case .openMessage:
             break
         case .run(let text):
-            if let date = feeds.reader.read(text, caret: 0).unreadableDateRanges.first {
+            if let date = feeds.read(text, caret: 0).unreadableDateRanges.first {
                 write(SearchFieldEdit(text: text, caret: date.upperBound))
                 return
             }

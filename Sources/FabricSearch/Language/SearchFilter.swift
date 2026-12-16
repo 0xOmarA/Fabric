@@ -29,10 +29,20 @@ package enum SearchModifier: String, Sendable, Hashable, CaseIterable {
 
     /// The modifier named `name`, compared without case; nil for any other text.
     package init?(name: String) {
-        guard let modifier = Self(rawValue: QueryFolding.asciiLowercased(name)) else {
-            return nil
-        }
-        self = modifier
+        self.init(rawValue: QueryFolding.asciiLowercased(name))
+    }
+
+    package static func beginning(with prefix: String) -> [Self] {
+        let folded = QueryFolding.asciiLowercased(prefix)
+        return allCases.filter { $0.rawValue.hasPrefix(folded) }
+    }
+
+    /// A partially typed filter may not yet be a valid clause. Ignore its opening quote for suggestions.
+    package static func typedValue(in text: String) -> (name: Self, value: String)? {
+        guard let colon = text.firstIndex(of: ":"), let name = Self(name: String(text[..<colon])) else { return nil }
+        let value = text[text.index(after: colon)...].unicodeScalars
+        if let first = value.first, SearchQueryParsing.isQuote(first) { return (name, String(value.dropFirst())) }
+        return (name, String(value))
     }
 }
 

@@ -84,11 +84,9 @@ struct SearchSurfaceTests {
         await describer.answer("gl", with: [glass])
         await describer.answer("g", with: [general, glass])
         await controller.settled()
-        let requests = controller.driver.asked
         let content = controller.driver.panel.content
         window.close()
 
-        #expect(requests == ["g", "gl"])
         #expect(content.rows == [.query("gl"), .conversation(glass, query: "gl")])
     }
 

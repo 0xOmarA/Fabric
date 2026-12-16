@@ -1,6 +1,5 @@
 package import FabricCore
-internal import FabricSearch
-package import FabricOrdering
+package import FabricSearch
 package import FabricRichText
 package import Foundation
 
@@ -9,37 +8,9 @@ package import Foundation
 // is a value computed from the field's reading (`SearchTextReading`) and what the sources answered; the view draws it and
 // the field controller acts on it.
 
-/// A modifier the panel offers (Q10 to Q13, spec 2.3), in the filter list's order (S6, Slack's "More options").
-nonisolated package enum SearchPanelModifier: String, Sendable, Hashable, CaseIterable {
-    /// `from:` a person.
-    case from
-    /// `mentions:` a person.
-    case mentions
-    /// `with:` a person.
-    case with
-    /// `in:` a conversation.
-    case `in`
-    /// `has:` a kind of content.
-    case has
-    /// `is:` a state.
-    case `is`
-    /// `before:` a date.
-    case before
-    /// `after:` a date.
-    case after
-    /// `on:` a date.
-    case on
-    /// `during:` a month or year.
-    case during
-    /// `type:` a kind of file.
-    case type
-    /// `hasmy:` a reaction of the account's.
-    case hasmy
-
-    /// The modifier named `name`, case-insensitively.
-    package init?(name: String) {
-        self.init(rawValue: name.lowercased())
-    }
+nonisolated extension SearchModifier {
+    /// Filter menu order, independent of the order of modifiers in the parser.
+    static let panelOrder: [Self] = [.from, .mentions, .with, .in, .has, .is, .before, .after, .on, .during, .type, .hasmy]
 
     /// Its syntax as the field holds it: `from:`.
     package var syntax: String {
@@ -72,31 +43,19 @@ nonisolated package enum SearchModifierValues: Sendable, Hashable {
     case none
 }
 
-/// A modifier Fabric does not have (Q13, S8), said once while its clause is typed.
-nonisolated package enum SearchMissingModifier: Sendable, Hashable, CaseIterable {
-    /// `to:`: "Fabric has no to:. Use with: or mentions:".
-    case to
-    /// `is:saved`: "Fabric has no saved messages."
-    case isSaved
-    /// `has:star`: as `is:saved`.
-    case hasStar
-    /// `creator:`: "Fabric has no canvases."
-    case creator
-}
-
-/// What the field's text holds at the caret, as the query language reads it (part F's parser; `SearchTextReader`).
+/// The parsed clause or word at the field editor's UTF-16 caret.
 nonisolated package enum SearchCaretPlace: Sendable, Hashable {
     /// The field holds only spaces, or nothing.
     case nothing
     /// Plain words: the caret is in or after a term, or between clauses.
     case words
     /// The clause at the caret is two or more letters that begin these modifiers' names (Q16, S6), over `range`.
-    case modifierName([SearchPanelModifier], range: Range<Int>)
+    case modifierName([SearchModifier], range: Range<Int>)
     /// The clause at the caret is `modifier`'s name, its colon and `value` so far (Q15, S5), over `range` (the whole
     /// clause, a leading `-` included).
-    case modifierValue(SearchPanelModifier, value: String, range: Range<Int>)
+    case modifierValue(SearchModifier, value: String, range: Range<Int>)
     /// The clause at the caret is a modifier Fabric does not have (Q13, S8).
-    case missing(SearchMissingModifier)
+    case missing(UnsupportedModifier)
     /// The date clause at the caret names no calendar interval (S7).
     case unreadableDate(String)
     /// The clause at the caret is a term ending in `*` with fewer than three letters before it (M15, S9).
@@ -105,35 +64,19 @@ nonisolated package enum SearchCaretPlace: Sendable, Hashable {
 
 /// The field's text read at the caret: where the caret is and the query's plain terms. Offsets are UTF-16, as the field
 /// editor's selection is.
-nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable {
-    /// The field's text.
+nonisolated package struct SearchTextReading: Sendable, Equatable {
     package let text: String
-    /// The caret.
-    package let caret: Int
-    /// What is at the caret.
+    let caret: Int
     package let place: SearchCaretPlace
-    /// The plain terms and phrases, outside every filter and exclusion, in order.
+    /// Plain terms and phrases outside filters and exclusions, in order.
     package let terms: [String]
-    /// The term the caret ends, which matches as a word's beginning while it is typed (M16, O1), and its range.
-    package let lastTerm: (text: String, range: Range<Int>)?
-    /// Whether the query holds an `in:` clause.
+    /// The word the caret ends, replaced when a quick filter is accepted.
+    package let lastTermRange: Range<Int>?
     package let hasConversationFilter: Bool
-    /// UTF-16 spans of date clauses the parser could not resolve, regardless of the caret.
     package let unreadableDateRanges: [Range<Int>]
 
-    /// A reading of these parts.
-    package init(
-        text: String, caret: Int, place: SearchCaretPlace, terms: [String], lastTerm: (text: String, range: Range<Int>)?,
-        hasConversationFilter: Bool, unreadableDateRanges: [Range<Int>] = []
-    ) {
-        self.text = text
-        self.caret = caret
-        self.place = place
-        self.terms = terms
-        self.lastTerm = lastTerm
-        self.hasConversationFilter = hasConversationFilter
-        self.unreadableDateRanges = unreadableDateRanges
-    }
+    package static let empty = SearchTextReading(
+        text: "", caret: 0, place: .nothing, terms: [], lastTermRange: nil, hasConversationFilter: false, unreadableDateRanges: [])
 
     /// The letters, digits and marks of the plain terms: a field of one or two of them shows no filter or message rows
     /// (M17, the owner's "sometimes it would match if a letter is there").
@@ -144,46 +87,6 @@ nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable
     /// The trimmed text.
     package var trimmed: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// What equality compares: the text, the caret and everything read from them (`KeyedEquatable` owns the operator; the
-    /// last term is a tuple, so it is compared by its parts).
-    package struct ReadingKey: Hashable {
-        /// The field's text.
-        let text: String
-        /// The caret.
-        let caret: Int
-        /// What is at the caret.
-        let place: SearchCaretPlace
-        /// The plain terms.
-        let terms: [String]
-        /// The text of the term the caret ends.
-        let lastTermText: String?
-        /// The range of the term the caret ends.
-        let lastTermRange: Range<Int>?
-        /// Whether the query holds an `in:` clause.
-        let hasConversationFilter: Bool
-        /// The dates that could not be read.
-        let unreadableDateRanges: [Range<Int>]
-    }
-
-    /// Readings are equal when their text, caret and what was read are.
-    package var equalityKey: ReadingKey {
-        ReadingKey(
-            text: text, caret: caret, place: place, terms: terms, lastTermText: lastTerm?.text, lastTermRange: lastTerm?.range,
-            hasConversationFilter: hasConversationFilter, unreadableDateRanges: unreadableDateRanges)
-    }
-
-    /// Hashes what equality compares.
-    package func hash(into hasher: inout Hasher) {
-        hasher.combine(text)
-        hasher.combine(caret)
-        hasher.combine(place)
-        hasher.combine(terms)
-        hasher.combine(lastTerm?.text)
-        hasher.combine(lastTerm?.range)
-        hasher.combine(hasConversationFilter)
-        hasher.combine(unreadableDateRanges)
     }
 }
 
@@ -236,7 +139,7 @@ nonisolated package struct SearchOpenConversation: Sendable, Hashable {
 
     /// Its clause: `in:#design-review:example.org`.
     package var clause: String {
-        SearchPanelModifier.in.syntax + conversation.written
+        SearchModifier.in.syntax + conversation.written
     }
 }
 
@@ -378,7 +281,7 @@ nonisolated package enum SearchFixedOffer: String, Sendable, Hashable, CaseItera
     case code
 
     /// The values of `modifier`, in the panel's order.
-    package static func values(of modifier: SearchPanelModifier) -> [SearchFixedOffer] {
+    package static func values(of modifier: SearchModifier) -> [SearchFixedOffer] {
         switch modifier {
         case .has: [.link, .file, .image, .video, .audio, .poll, .location, .pin, .reaction]
         case .is: [.thread, .dm]
@@ -421,7 +324,7 @@ nonisolated package enum SearchPanelNotice: Sendable, Hashable {
     /// "“Ava” could be several people".
     case severalPeople(String)
     /// A modifier Fabric does not have.
-    case missing(SearchMissingModifier)
+    case missing(UnsupportedModifier)
     /// "Type at least 3 letters before *".
     case prefixTooShort
 }
@@ -436,8 +339,8 @@ nonisolated package enum SearchFilterOffer: Sendable, Hashable {
     /// The clause it writes.
     package var clause: String {
         switch self {
-        case .from(let person): SearchPanelModifier.from.syntax + person.user.rawValue
-        case .inConversation(let conversation): SearchPanelModifier.in.syntax + conversation.written
+        case .from(let person): SearchModifier.from.syntax + person.user.rawValue
+        case .inConversation(let conversation): SearchModifier.in.syntax + conversation.written
         }
     }
 }
@@ -473,9 +376,9 @@ nonisolated package enum SearchPanelRow: Sendable, Hashable {
     /// A message.
     case message(SearchMessagePreview)
     /// A modifier: offered while its name is begun (S6), or listed by More.
-    case modifier(SearchPanelModifier)
+    case modifier(SearchModifier)
     /// A modifier's value.
-    case value(SearchPanelModifier, SearchValueOffer)
+    case value(SearchModifier, SearchValueOffer)
 }
 
 /// A section header of the panel.
@@ -619,7 +522,7 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
 /// The rules of the new panel (DESIGN.md 3.6.8.2): what it shows for a reading and inputs, and what a choice does.
 ///
 /// ```swift
-/// let reading = SearchTextReaderStandIn().read("from:", caret: 5)
+/// let reading = SearchTextReading(text: "from:", caret: 5, dates: dates)
 /// let content = SearchPanelRules.content(reading: reading, inputs: inputs) { _ in "" }
 /// ```
 nonisolated package enum SearchPanelRules {
@@ -672,12 +575,12 @@ nonisolated package enum SearchPanelRules {
 
     /// The explicitly opened filter list, with the rebuilt panel's available modifier rows.
     package static func filterList(inputs: SearchPanelInputs) -> SearchPanelContent {
-        let rows = SearchPanelModifier.allCases.filter { offersSuggestions(for: $0, inputs: inputs) }.map(SearchPanelRow.modifier)
+        let rows = SearchModifier.panelOrder.filter { offersSuggestions(for: $0, inputs: inputs) }.map(SearchPanelRow.modifier)
         return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: rows)], footer: true)
     }
 
     /// The modifier completions that can narrow to a person or conversation.
-    private static func offersSuggestions(for modifier: SearchPanelModifier, inputs: SearchPanelInputs) -> Bool {
+    private static func offersSuggestions(for modifier: SearchModifier, inputs: SearchPanelInputs) -> Bool {
         switch modifier {
         case .from: inputs.supportsFrom
         case .with: inputs.supportsWith
@@ -736,7 +639,7 @@ nonisolated package enum SearchPanelRules {
     }
 
     /// At a modifier (S5): its values only, up to eight, filtered by `value`; an unresolved value says so (S7).
-    static func values(of modifier: SearchPanelModifier, value: String, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
+    static func values(of modifier: SearchModifier, value: String, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
         let typed = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
         var offers: [SearchValueOffer] = []
         var notice: SearchPanelNotice?
@@ -802,7 +705,7 @@ nonisolated package enum SearchPanelRules {
         case .person(let person, _): return .openProfile(person.user)
         case .message(let preview): return .openMessage(reading.trimmed, preview)
         case .filter(let offer):
-            let range = reading.lastTerm?.range ?? (utf16Count(reading.text)..<utf16Count(reading.text))
+            let range = reading.lastTermRange ?? (utf16Count(reading.text)..<utf16Count(reading.text))
             return .write(replacing(range, in: reading.text, with: offer.clause, spaced: true))
         case .modifier(let modifier):
             let range: Range<Int> =
@@ -841,7 +744,7 @@ nonisolated package enum SearchPanelRules {
     }
 
     /// The clause `offer` writes after `modifier` (Q10 to Q12, O2).
-    package static func clause(of offer: SearchValueOffer, after modifier: SearchPanelModifier, now: Date, calendar: Calendar) -> String {
+    package static func clause(of offer: SearchValueOffer, after modifier: SearchModifier, now: Date, calendar: Calendar) -> String {
         switch offer {
         case .me: return modifier.syntax + "me"
         case .person(let person): return modifier.syntax + person.user.rawValue
@@ -854,7 +757,7 @@ nonisolated package enum SearchPanelRules {
             case .lastSevenDays: return "after:" + day(back: 7, from: now, calendar: calendar)
             case .lastThirtyDays: return "after:" + day(back: 30, from: now, calendar: calendar)
             case .month(let year, let month):
-                let name = modifier == .on ? SearchPanelModifier.during : modifier
+                let name = modifier == .on ? SearchModifier.during : modifier
                 return name.syntax + padded(year, 4) + "-" + padded(month, 2)
             case .typed(let text): return modifier.syntax + text
             }

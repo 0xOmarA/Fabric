@@ -12,8 +12,6 @@ import Testing
 struct PastedLinkTests {
     /// A link to the message `$launch` of `!plans:example.org`.
     static let message = "https://matrix.to/#/!plans:example.org/$launch?via=example.org"
-    /// The reader.
-    static let reader = SearchTextReaderStandIn()
 
     /// matrix.to and `matrix:` forms read by what they link to; text that is not such a link reads as none. Fails if a
     /// message link reads as its conversation, if a broken link reads as one, or if an ordinary web address does.
@@ -40,7 +38,7 @@ struct PastedLinkTests {
     /// something else.
     @Test func thePanelOffersGoToMessageFirstForAPastedLink() throws {
         let link = try #require(PastedLink(Self.message))
-        let reading = Self.reader.read(Self.message, caret: (Self.message as NSString).length)
+        let reading = SearchPanelRulesTests.read(Self.message)
 
         let panel = SearchPanelRules.content(reading: reading, inputs: SearchPanelInputs(open: nil)) { _ in "" }
         let action = SearchPanelRules.action(of: try #require(panel.rows.first), reading: reading, now: Date(timeIntervalSince1970: 0), calendar: Calendar(identifier: .gregorian))

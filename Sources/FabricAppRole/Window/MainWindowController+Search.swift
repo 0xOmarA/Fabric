@@ -280,9 +280,7 @@ extension MainWindowController {
             dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
     }
 
-    /// What the owner's order's suggestions panel reads for `session` (3.6.2): the directories behind the
-    /// panel's protocols, the open conversation, the recents; recent searches in memory and no use signals until the
-    /// store step that keeps them.
+    /// The active account supplies the directory, history and clock for the suggestions panel.
     private func panelFeeds(of session: AccountSession, describer: StoreSearchDescriber) -> SearchPanelFeeds {
         let surface = session.surface
         let key = surface.key
@@ -296,14 +294,10 @@ extension MainWindowController {
             guard case .conversations(let matches) = await resolver.resolve(conversation: kind), matches.count == 1 else { return nil }
             return await describer.conversations(of: matches.map(\.roomID)).first
         }
-        // The text is read by the query language, with dates read as the results page reads them (3.6.2).
-        feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
         feeds.abilities = {
             await surface.messageSearch.abilities(.account, visible: .everything)
         }
-        feeds.now = { [clock = parts.echoClock] in
-            Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
-        }
+        feeds.now = { TimeFormatter.date(of: echo.now()) }
         feeds.recentRooms = { [weak self] in
             self?.recentRooms(of: key) ?? []
         }

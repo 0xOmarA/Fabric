@@ -4,13 +4,10 @@ import FabricSearch
 import Foundation
 import Testing
 
-/// The owner's order's suggestions panel as rules over plain inputs (DESIGN.md 3.6.8.2; spec S2 to
-/// S9, Q13 to Q17, M17, R12, O6): what each state lists, in which order, and what choosing a row or chip writes. The
-/// reading comes from the stand-in reader, the seam part F's parser takes over. Each test names the mistake it fails on.
+/// What the panel lists and what choosing a row or chip writes to the field.
 @MainActor
 struct SearchPanelRulesTests {
-    /// The reader the window gives the panel: the query language's, as the results page reads the text.
-    static let reader = SearchPanelQueryReader { QueryDateContext(now: Date(timeIntervalSince1970: 1_763_510_400), timeZone: .gmt) }
+    static let dates = QueryDateContext(now: Date(timeIntervalSince1970: 1_763_510_400), timeZone: .gmt)
     /// Monday 16 November 2026, noon UTC.
     static let now = Date(timeIntervalSince1970: 1_794_830_400)
     /// A UTC calendar.
@@ -22,7 +19,7 @@ struct SearchPanelRulesTests {
 
     /// `text` read with the caret at its end.
     static func read(_ text: String) -> SearchTextReading {
-        reader.read(text, caret: (text as NSString).length)
+        SearchTextReading(text: text, caret: text.utf16.count, dates: dates)
     }
 
     /// A conversation `name`.
@@ -227,12 +224,12 @@ struct SearchPanelRulesTests {
         let text = "budget in:\"Design review\" -from:ben roadm"
 
         let atEnd = Self.read(text)
-        let inQuote = Self.reader.read(text, caret: 20)
-        let excluded = Self.reader.read(text, caret: 35)
+        let inQuote = SearchTextReading(text: text, caret: 20, dates: Self.dates)
+        let excluded = SearchTextReading(text: text, caret: 35, dates: Self.dates)
 
         #expect(atEnd.place == .words)
         #expect(atEnd.terms == ["budget", "roadm"])
-        #expect(atEnd.lastTerm?.text == "roadm")
+        #expect(atEnd.lastTermRange == (text.utf16.count - 5)..<text.utf16.count)
         #expect(atEnd.hasConversationFilter)
         #expect(inQuote.place == .modifierValue(.in, value: "Design re", range: 7..<25))
         #expect(excluded.place == .modifierValue(.from, value: "ben", range: 26..<35))
@@ -249,7 +246,7 @@ struct SearchPanelRulesTests {
         #expect(readings[0].place == .missing(.to))
         #expect(readings[1].place == .prefixTooShort)
         #expect(readings[2].place == .modifierName([.from], range: 7..<10))
-        #expect(readings[2].lastTerm?.text == "fro")
+        #expect(readings[2].lastTermRange == 7..<10)
         #expect(readings[3].terms == ["design review", "budg"])
         #expect(readings[3].hasConversationFilter)
         #expect(!readings[0].hasConversationFilter)

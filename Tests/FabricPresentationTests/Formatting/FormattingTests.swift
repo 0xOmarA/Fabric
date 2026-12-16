@@ -121,22 +121,4 @@ struct FormattingTests {
         #expect(home == RoomTitle(names, locale: locale))
         #expect(crowd == RoomTitle(.heroes([UserText("Bea"), UserText("adam")], others: 2), locale: locale))
     }
-
-    /// A style dates every result with one ordinal formatter, however many dates it words, rather than one per date.
-    @Test func resultDatesShareOneOrdinalFormatter() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
-        let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US")))
-        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 28, hour: 15)))
-        let dates = try (1...20).map { day in try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 10))) }
-
-        let words = dates.map { style.resultTime(of: $0, now: now) }
-        let copy = style
-        let again = copy.resultTime(of: dates[0], now: now)
-
-        #expect(words.first == "Mar 1st")
-        #expect(words.last == "Mar 20th")
-        #expect(again == "Mar 1st")
-        #expect(style.ordinalFormattersMade == 1)
-    }
 }

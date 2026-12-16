@@ -129,7 +129,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             let includesDate = clauses.contains { clause in
                 if case .filter(let modifier, _) = clause.kind { dateNames.contains(modifier.rawValue) } else { false }
             }
-            let badDates = includesDate ? self?.driver.feeds.reader.read(text, caret: 0).unreadableDateRanges ?? [] : []
+            let badDates = includesDate ? self?.driver.feeds.read(text, caret: 0).unreadableDateRanges ?? [] : []
             return clauses.compactMap { clause in
                 guard case .filter(let modifier, let value) = clause.kind else {
                     return nil

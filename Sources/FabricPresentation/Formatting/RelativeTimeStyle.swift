@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricOrdering
 package import Foundation
 internal import Synchronization
 
@@ -19,7 +18,7 @@ internal import Synchronization
 /// row.time = style.listTime(of: item.timestamp, now: Date())
 /// line.text = style.timeLine(of: message.originTimestamp, now: Date())
 /// ```
-nonisolated package struct RelativeTimeStyle: Sendable, KeyedEquatable {
+nonisolated package struct RelativeTimeStyle: Sendable {
     /// The calendar, time zone and locale the times are formatted in.
     package let formatter: TimeFormatter
     /// The ordinal words of the style's locale ("28th"), one formatter for every result date the style dates.
@@ -29,17 +28,6 @@ nonisolated package struct RelativeTimeStyle: Sendable, KeyedEquatable {
     package init(formatter: TimeFormatter) {
         self.formatter = formatter
         ordinals = OrdinalWords(locale: formatter.locale)
-    }
-
-    /// Styles over the same calendar and locale are the same style: the formatter is compared, the ordinal cache is not
-    /// (`KeyedEquatable` owns the operator).
-    package var equalityKey: TimeFormatter {
-        formatter
-    }
-
-    /// How many ordinal formatters this style made (tests and diagnostics): one at most, however many dates it dates.
-    package var ordinalFormattersMade: Int {
-        ordinals.made
     }
 
     /// The day of `date` relative to `now`.
@@ -194,33 +182,22 @@ nonisolated package enum RelativeDay: Sendable, Hashable, CaseIterable {
 nonisolated final class OrdinalWords: Sendable {
     /// The locale.
     private let locale: Locale
-    /// The formatter once made, and how many were made.
-    private let state = Mutex<(words: NumberFormatter?, made: Int)>((nil, 0))
+    private let formatter = Mutex<NumberFormatter?>(nil)
 
     /// The ordinals of `locale`.
     init(locale: Locale) {
         self.locale = locale
     }
 
-    /// How many formatters were made.
-    var made: Int {
-        state.withLock { $0.made }
-    }
-
-    /// `number` as an ordinal.
     func string(_ number: Int) -> String? {
-        state.withLock { state in
-            let words: NumberFormatter
-            if let made = state.words {
-                words = made
-            } else {
-                words = NumberFormatter()
+        formatter.withLock { cached in
+            if cached == nil {
+                let words = NumberFormatter()
                 words.locale = locale
                 words.numberStyle = .ordinal
-                state.words = words
-                state.made += 1
+                cached = words
             }
-            return words.string(from: NSNumber(value: number))
+            return cached?.string(from: NSNumber(value: number))
         }
     }
 }

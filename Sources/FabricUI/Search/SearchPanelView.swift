@@ -3,7 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
-internal import FabricSearch
+package import FabricSearch
 internal import FabricStrings
 internal import FabricTextLayout
 
@@ -759,7 +759,7 @@ package enum SearchPanelWords {
     }
 
     /// A modifier's symbol.
-    static func symbol(of modifier: SearchPanelModifier) -> SymbolName {
+    static func symbol(of modifier: SearchModifier) -> SymbolName {
         switch modifier {
         case .from: .personFill
         case .mentions: .at
@@ -774,7 +774,7 @@ package enum SearchPanelWords {
     }
 
     /// A modifier's meaning in the filter list.
-    package static func meaning(of modifier: SearchPanelModifier) -> String {
+    package static func meaning(of modifier: SearchModifier) -> String {
         switch modifier {
         case .from: L10n.searchModifierFrom()
         case .mentions: L10n.searchModifierMentions()
