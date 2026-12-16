@@ -101,8 +101,6 @@ nonisolated package struct AccountSurface: Sendable {
     /// The edits of the person's settings a pane follows, whose refusal it says at its control; the session's
     /// `RefusedSettingEdits` says every other refusal in the window's health footer.
     package let followedEdits: FollowedEdits
-    /// The image-pack editor of the account's rooms (W14.10).
-    package let packEditor: ImagePackEditorBackend
     /// The account's identity features through its owner: the identity question, lookups, invitations by address and
     /// the validation before a bind (EI 1.37; W14.9, W14.10).
     package let identity: AccountIdentity
@@ -219,7 +217,6 @@ nonisolated package struct AccountSurface: Sendable {
                 ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, feed: feed, commands: commands, owner: owner,
                                                   inbox: inbox, followed: followedEdits),
                 followedEdits: followedEdits,
-                packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator),
                 identity: AccountIdentity(owner: owner, commands: commands),
                 time: environment.time, location: process.system.location,
                 closing: SurfaceClosing(inbox: inbox, live: environment.resources.counter(Self.liveSurfaces))))
