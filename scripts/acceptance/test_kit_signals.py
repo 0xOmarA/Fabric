@@ -9,6 +9,7 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_k
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import os
@@ -53,16 +54,17 @@ READY_LIMIT = 60
 # So each test pays that check here, outside the bounds of what it measures.
 FIRST_LAUNCH_LIMIT = 300
 REAL_KILL = os.kill
-COMPILED: list = []
 
 
+@functools.lru_cache(maxsize=1)
 def compiled_sleeper() -> Path:
-    """The sleeper, compiled once per test process."""
-    if not COMPILED:
-        folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-sleeper-", dir="/private/tmp")))
-        subprocess.run(["/usr/bin/cc", "-x", "c", "-o", str(folder / "sleeper"), "-"], input=SLEEPER, text=True, check=True)
-        COMPILED.append(folder / "sleeper")
-    return COMPILED[0]
+    """The sleeper, compiled once per run of this module."""
+    folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-sleeper-", dir="/private/tmp")))
+    unittest.addModuleCleanup(shutil.rmtree, folder, True)
+    unittest.addModuleCleanup(compiled_sleeper.cache_clear)
+    binary = folder / "sleeper"
+    subprocess.run(["/usr/bin/cc", "-x", "c", "-o", str(binary), "-"], input=SLEEPER, text=True, check=True)
+    return binary
 
 
 class Guarded(unittest.TestCase):
@@ -70,6 +72,7 @@ class Guarded(unittest.TestCase):
 
     def setUp(self) -> None:
         self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-signals-", dir="/private/tmp")))
+        self.addCleanup(shutil.rmtree, self.base, True)
         self.root = self.base / "fabric-acceptance"
         self.folder = self.root / "7" / "R1"
         self.folder.mkdir(parents=True)
@@ -104,7 +107,6 @@ class Guarded(unittest.TestCase):
                 process.wait(5)
             if process.stdout is not None:
                 process.stdout.close()
-        shutil.rmtree(self.base, ignore_errors=True)
 
     def kill(self, pid: int, sig: int) -> None:
         """The recorder: a signal (or a 0 check) to one of this test's sleepers goes out; anything else is recorded and
@@ -362,11 +364,6 @@ class SynapseGuard(Guarded):
         self.assertIsNone(server.poll())
 
 
-def tearDownModule() -> None:
-    for binary in COMPILED:
-        shutil.rmtree(binary.parent, ignore_errors=True)
-
-
 class AppSignals(Guarded):
     """App.signal and what uses it (kill, freeze, resume): only an app the row launched, still running the row's bundle."""
 
@@ -563,7 +560,7 @@ class NotifyIdentity(Guarded):
         shared = work / "bundle" / "Fabric.app"
         values = {"FabricTestSuite": kit.SUITE, "CFBundleIdentifier": kit.SHARED, "CFBundleDisplayName": "Fabric Dev"}
         self.fake_app(shared, values)
-        with mock.patch.object(kit, "WORK", work), mock.patch.object(kit, "queue", side_effect=AssertionError("built")):
+        with mock.patch.object(kit, "WORK", work), mock.patch.object(kit, "build", side_effect=AssertionError("built")):
             with self.assertRaises(kit.SetupError) as refused:
                 kit.build_shared(skip_build=True)
             self.assertIn("not compiled as the tests channel", str(refused.exception))
@@ -645,72 +642,60 @@ class OwnersPermissionStep(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base, True)
         self.bundle = self.base / "Fabric Notify Test.app"
         (self.bundle / "Contents" / "MacOS").mkdir(parents=True)
-        self.calls: list = []
-        for name in ("build_bundles", "build_shared", "queue", "prepare_notify_identity"):
+        for name in ("build_bundles", "build_shared", "build", "prepare_notify_identity"):
             patch = mock.patch.object(kit, name, side_effect=AssertionError(f"the owner's step called {name}"))
             patch.start()
             self.addCleanup(patch.stop)
 
-    def step(self, readings: list, ask: bool, prepared: bool = True) -> tuple:
-        calls = self.calls
+    def step(self, readings: list, ask: bool, prepared: bool = True, expect_prompt: bool = False) -> tuple:
+        instance = mock.Mock()
+        row = mock.create_autospec(kit.Row)
+        answers = iter([*readings, AssertionError("unexpected extra permission read or prompt")])
+        row.return_value.notification_permission.side_effect = answers
+        row.return_value.request_notification_permission.side_effect = answers
+        out = io.StringIO()
+        with mock.patch.multiple(kit, NOTIFY_BUNDLE=self.bundle, Instance=instance, Row=row,
+                                 supports_permission_self_tests=mock.Mock(return_value=prepared),
+                                 NotificationLock=contextlib.nullcontext, build_driver=mock.Mock(),
+                                 driver_fresh=mock.Mock(return_value=True)), \
+                mock.patch.object(self.run, "accessibility", return_value=False), contextlib.redirect_stdout(out):
+            status = self.run.permission_command(types.SimpleNamespace(instance=None), ask=ask)
 
-        class FakeRow:
-            def __init__(self, *arguments, **options):
-                calls.append(("row", options.get("place")))
-
-            def notification_permission(self):
-                calls.append("read")
-                return readings.pop(0)
-
-            def request_notification_permission(self, waiting=None):
-                calls.append("ask")
-                return readings.pop(0)
-
-            def clean(self, keep):
-                calls.append("clean")
-
-        instance = mock.MagicMock()
-        patches = [mock.patch.object(kit, "NOTIFY_BUNDLE", self.bundle),
-                   mock.patch.object(kit, "supports_permission_self_tests", return_value=prepared),
-                   mock.patch.object(kit, "Instance", return_value=instance),
-                   mock.patch.object(kit, "Row", FakeRow),
-                   mock.patch.object(kit, "NotificationLock", contextlib.nullcontext),
-                   mock.patch.object(kit, "build_driver"), mock.patch.object(kit, "driver_fresh", return_value=True),
-                   mock.patch.object(self.run, "accessibility", return_value=False)]
-        for patch in patches:
-            patch.start()
-        try:
-            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-                status = self.run.permission_command(types.SimpleNamespace(instance=None), ask=ask)
-        finally:
-            for patch in reversed(patches):
-                patch.stop()
+        if prepared:
+            row.assert_called_once_with(instance.return_value, "PERMISSION", kit.NOTIFYING,
+                                        {kit.NOTIFYING: self.bundle}, hidden=True)
+            expected = [mock.call.notification_permission()]
+            if expect_prompt:
+                expected.append(mock.call.request_notification_permission(waiting=mock.ANY))
+            self.assertEqual(row.return_value.method_calls, expected + [mock.call.clean(False)])
+            instance.return_value.release.assert_called_once_with(False)
+        else:
+            instance.assert_not_called()
+            row.assert_not_called()
         return status, out.getvalue()
 
     def test_the_owners_step_asks_only_while_macos_has_had_no_answer(self) -> None:
         undecided = {"status": "notDetermined", "alerts": "notSupported", "alertStyle": "none"}
         allowed = {"status": "authorized", "alerts": "enabled", "alertStyle": "banner"}
-        status, out = self.step([dict(undecided), dict(allowed)], ask=True)
-        self.assertEqual((status, self.calls), (0, [("row", False), "read", "ask", "clean"]))
+        status, out = self.step([undecided, allowed], ask=True, expect_prompt=True)
+        self.assertEqual(status, 0)
         self.assertIn(self.run.ASKING, out)
         self.assertIn(self.run.ALLOWED, out)
         for reading in ({"status": "denied", "alerts": "disabled"}, {"status": "authorized", "alerts": "disabled"}):
-            self.calls.clear()
-            status, out = self.step([dict(reading)], ask=True)
-            self.assertEqual((status, self.calls), (1, [("row", False), "read", "clean"]))
+            status, out = self.step([reading], ask=True)
+            self.assertEqual(status, 1)
             self.assertIn(self.run.TO_SETTINGS, out)
-        self.calls.clear()
-        status, out = self.step([dict(allowed)], ask=True)
-        self.assertEqual((status, self.calls), (0, [("row", False), "read", "clean"]))
+        status, out = self.step([allowed], ask=True)
+        self.assertEqual(status, 0)
 
     def test_the_check_reads_and_never_asks(self) -> None:
         status, out = self.step([{"status": "notDetermined", "alerts": "notSupported"}], ask=False)
-        self.assertEqual((status, self.calls), (1, [("row", False), "read", "clean"]))
+        self.assertEqual(status, 1)
         self.assertNotIn(self.run.ASKING, out)
 
     def test_an_unprepared_test_identity_is_refused_before_anything_starts(self) -> None:
         status, out = self.step([], ask=True, prepared=False)
-        self.assertEqual((status, self.calls), (2, []))
+        self.assertEqual(status, 2)
         self.assertIn(self.run.NOT_PREPARED, out)
 
     def test_a_copy_without_the_permission_self_tests_is_not_prepared(self) -> None:
