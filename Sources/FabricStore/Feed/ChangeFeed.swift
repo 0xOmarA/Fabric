@@ -24,9 +24,7 @@ package final class ChangeFeed: Sendable {
     /// Live subscriptions in the composition's census (`feed.subscribers`, backbone 6.4): a listener a view model or a
     /// loop forgets to cancel shows as one more per room opened or per restart.
     private let subscribers: LiveCounter
-    /// The census of the composition that built this feed (backbone 6.4): what is built over the feed (a relay's
-    /// watched feed, a view model's task root, a send's decryption) counts there too, so a model that only receives the
-    /// feed still counts in its composition's census.
+    /// Models and tasks built over this feed also count in its composition's census (backbone 6.4).
     package let census: ResourceCensus
 
     /// An empty feed whose subscriptions count in `census`.
@@ -146,7 +144,7 @@ package final class ChangeFeed: Sendable {
         return number
     }
 
-    /// Removes a subscription's mailbox or a latch; a second call for the same number does nothing.
+    /// Removes a recipient once, even if cancellation and release both unregister it.
     fileprivate func unsubscribe(_ number: Int) {
         mailboxes.withLock { state in
             if state.byNumber.removeValue(forKey: number) != nil {
@@ -158,8 +156,11 @@ package final class ChangeFeed: Sendable {
 
 /// A window feed can receive the writer's records directly. It retains no queue of its own.
 extension ChangeFeed: FeedSink {
+    /// The window's subscribers choose their own interests.
     fileprivate func wants(_ record: CommitRecord) -> Bool { true }
+    /// Forward outside the writer feed's lock, before the write returns.
     fileprivate func deliver(_ record: CommitRecord) { publish(record) }
+    /// The window accounts for its own mailboxes.
     fileprivate var heldRecords: Int { 0 }
 }
 

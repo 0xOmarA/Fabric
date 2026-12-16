@@ -16,13 +16,10 @@ internal import os
 /// | owns the account | every record of the owner's writer feed, republished as it is (precise scopes) |
 /// | does not own it | the coarse records of a `CrossProcessCommitWatcher` over the UI's reader pool (every kind at account scope, on each `storeCommitted` signal, on a poke, and every 5 minutes) |
 ///
-/// The relay keeps the store version the UI feed last carried (`FeedPosition`): the version the window read when the
-/// surface opened, then every record it republished or published itself. At each switch it reads the store once and
-/// publishes one coarse record when the store moved past that position, and the watcher starts from the same
-/// position; the watcher's `storeCommitted` subscription is taken before that read. So a commit that lands between
-/// the two sources, before the read or after it, is never lost: one counted as published was published, and one after
-/// the read either moves the version the watcher compares or wakes it through the subscription. A lost wakeup costs
-/// latency, never correctness.
+/// At each switch the relay subscribes to the next source before reading the store. It compares that
+/// read with the last version the window saw and publishes one account-wide change to cover any gap.
+/// Later commits reach the window directly from the writer or through the watcher's signal subscription.
+/// A lost signal delays the next check until a poke or the periodic read.
 ///
 /// ```swift
 /// let relay = AccountFeedRelay(account: key, ownership: runtime.coordinator, readers: pool, feed: uiFeed, signals: signals,
