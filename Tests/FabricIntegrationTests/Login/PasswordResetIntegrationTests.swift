@@ -246,7 +246,7 @@ private final class ResetSheet {
         let completion = RecordingCompletion()
         let signIn = SignInModel(backend: env.flows, accounts: completion, deviceName: nil, time: ManualTimeSource().timeSource)
         signIn.submitServer(env.homeserver.baseText)
-        _ = await untilState(of: signIn) { if case .discovering = $0 { false } else { true } }
+        await signIn.settled()
         return ResetSheet(signIn: signIn, completion: completion, reset: signIn.makePasswordReset())
     }
 

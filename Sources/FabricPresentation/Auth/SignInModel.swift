@@ -456,52 +456,48 @@ package final class SignInModel: StateModel<SignInState> {
     /// Reuse a definitive answer from this sheet and fill in provider pictures as they arrive.
     private func openMethods(_ options: SignInOptions) {
         var page = options
-        var sending: [PageProbe] = []
-        if page.probesRegistration {
-            if let verdict = registrationVerdicts[page.homeserver] {
-                page = page.applying(registration: verdict, gaveUp: false)
-            } else {
-                sending.append(.registration)
-            }
+        if let verdict = registrationVerdicts[page.homeserver] {
+            page = page.applying(registration: verdict, gaveUp: false)
         }
         for (icon, result) in pictureResults[page.homeserver] ?? [:] {
             page = page.applying(picture: result, of: icon)
         }
         methods = page
         show(.choosing(page, nil))
-        for probe in sending {
-            send(probe, on: page.homeserver, retry: 0, whenOffline: .failImmediately, after: nil)
+        if page.registration == .checking {
+            probeRegistration(on: page.homeserver, retry: 0, whenOffline: .failImmediately, after: nil)
         }
         for icon in page.picturesToFetch {
             fetchPicture(icon, on: page.homeserver)
         }
     }
 
-    /// Sends `probe` to `homeserver` (DESIGN 3.22's probe rule), after `delay` when one is given; retry 0 is the
+    /// Checks whether the server offers legacy registration (DESIGN 3.22.5). Retry zero is the
     /// initial probe on the methods page. Five seconds without an answer counts as a timeout for a probe
     /// that can fail immediately offline. One that waits for the network has no such bound.
-    private func send(_ probe: PageProbe, on homeserver: HomeserverURL, retry: Int, whenOffline: OfflineBehavior, after delay: Duration?) {
+    private func probeRegistration(on homeserver: HomeserverURL, retry: Int, whenOffline: OfflineBehavior, after delay: Duration?) {
         let round = probeRound
         let backend = backend
         let clock = clock
         let activity = activity
+        let retryLabel = "signIn.registrationProbeRetry"
         let limit: Duration? =
             switch whenOffline {
             case .failImmediately: Self.probeLimit
             case .waitForPath: nil
             }
         if let delay {
-            probes.spawn(tracked: activity, probe.retryLabel) { [weak self] in
+            probes.spawn(tracked: activity, retryLabel) { [weak self] in
                 guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled, self?.probeRound == round else { return }
-                self?.send(probe, on: homeserver, retry: retry, whenOffline: whenOffline, after: nil)
+                self?.probeRegistration(on: homeserver, retry: retry, whenOffline: whenOffline, after: nil)
             }
             return
         }
         let owner = retry == 0 ? tasks : probes
-        let label = retry == 0 ? probe.label : probe.retryLabel
+        let label = retry == 0 ? "signIn.registrationProbe" : retryLabel
         registrationRequest = owner.spawnCancellable(tracked: activity, label) { [weak self] in
-            let answer = await Self.bounded(within: limit, clock: clock, activity: activity, timeout: probe.timeout) {
-                await probe.ask(backend, on: homeserver, whenOffline: whenOffline)
+            let answer = await Self.bounded(within: limit, clock: clock, activity: activity, timeout: .temporary(.unavailable)) {
+                await backend.probeRegistration(on: homeserver, whenOffline: whenOffline)
             }
             self?.probed(answer, on: homeserver, retry: retry, round: round)
         }
@@ -510,39 +506,30 @@ package final class SignInModel: StateModel<SignInState> {
     /// Applies a probe answer to the methods page it belongs to, keeps a definitive one for the server and schedules
     /// the next retry of a temporary one: after the server's delay (5 s without one) for a 429, after 5, 15 and 45 s
     /// for the others, and as soon as the network returns offline. After three retries the link stays disabled until
-    /// the server is looked up again. Step 1 gives way to the methods page once the look-up's last probe answered.
-    private func probed(_ answer: PageProbeAnswer, on homeserver: HomeserverURL, retry: Int, round: Int) {
+    /// the server is looked up again.
+    private func probed(_ answer: RegistrationProbeAnswer, on homeserver: HomeserverURL, retry: Int, round: Int) {
         guard round == probeRound, let current = methods, current.homeserver == homeserver else {
             discardedResults += 1
             return
         }
         registrationRequest = nil
         let gaveUp = retry >= Self.probeRetries
-        let updated: SignInOptions
-        let delay: ProbeDelay?
+        methods = current.applying(registration: answer, gaveUp: gaveUp)
         switch answer {
-        case .registration(let registration):
-            updated = current.applying(registration: registration, gaveUp: gaveUp)
-            switch registration {
-            case .offered, .notOffered:
-                registrationVerdicts[homeserver] = registration
-                delay = nil
-            case .temporary(let reason):
-                delay = reason
-            }
+        case .offered, .notOffered:
+            registrationVerdicts[homeserver] = answer
+        case .temporary:
+            break
         }
-        methods = updated
         show(state)
-        guard let delay, !gaveUp else {
-            return
-        }
+        guard case .temporary(let delay) = answer, !gaveUp else { return }
         switch delay {
         case .rateLimited(let retryAfter):
-            send(answer.probe, on: homeserver, retry: retry + 1, whenOffline: .failImmediately, after: retryAfter ?? Self.retryDelay(after: 0))
+            probeRegistration(on: homeserver, retry: retry + 1, whenOffline: .failImmediately, after: retryAfter ?? Self.retryDelay(after: 0))
         case .unavailable:
-            send(answer.probe, on: homeserver, retry: retry + 1, whenOffline: .failImmediately, after: Self.retryDelay(after: retry))
+            probeRegistration(on: homeserver, retry: retry + 1, whenOffline: .failImmediately, after: Self.retryDelay(after: retry))
         case .offline:
-            send(answer.probe, on: homeserver, retry: retry + 1, whenOffline: .waitForPath, after: nil)
+            probeRegistration(on: homeserver, retry: retry + 1, whenOffline: .waitForPath, after: nil)
         }
     }
 
@@ -824,55 +811,6 @@ extension SignInState {
         case .showingDeviceGrant(_, let prompt): .showingDeviceGrant(options, prompt)
         case .registrationRequested: .registrationRequested(options)
         case .askingServer, .discovering, .confirmingServer, .signedIn: self
-        }
-    }
-}
-
-/// The methods page's probe (DESIGN 3.22.5's probe rule): the registration probe of Create Account…. Forgot Password?
-/// has none: the spec's only signed-out answer to whether a server resets passwords is the 401 of a password change,
-/// and the sign-in page never sends one to find out.
-nonisolated private enum PageProbe: Sendable, Hashable {
-    /// `POST /register` with `{}` (`SignInBackend.probeRegistration`).
-    case registration
-
-    /// Sends the probe through `backend`.
-    func ask(_ backend: any SignInBackend, on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> PageProbeAnswer {
-        switch self {
-        case .registration: .registration(await backend.probeRegistration(on: homeserver, whenOffline: whenOffline))
-        }
-    }
-
-    /// What a probe with no answer within 5 s counts as: a temporary answer.
-    var timeout: PageProbeAnswer {
-        switch self {
-        case .registration: .registration(.temporary(.unavailable))
-        }
-    }
-
-    /// The tracked task label of the look-up's own probe.
-    var label: String {
-        switch self {
-        case .registration: "signIn.registrationProbe"
-        }
-    }
-
-    /// The tracked task label of a retry.
-    var retryLabel: String {
-        switch self {
-        case .registration: "signIn.registrationProbeRetry"
-        }
-    }
-}
-
-/// The answer of the methods page's probe.
-nonisolated private enum PageProbeAnswer: Sendable {
-    /// The registration probe's.
-    case registration(RegistrationProbeAnswer)
-
-    /// The probe that answered.
-    var probe: PageProbe {
-        switch self {
-        case .registration: .registration
         }
     }
 }
