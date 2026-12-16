@@ -95,7 +95,7 @@ struct EventHubTests {
         for hub in hubs {
             starts.append(try await hub.wait(Self.wait(["message"])).cursor)
         }
-        var random = SplitMix(seed: 0x17)
+        var random = SplitMix64(seed: 0x17)
         var expected: [Int64: EventKindName] = [:]
         var expectedRefined: [Int64: EventKindName] = [:]
         var toDevice: [Int64] = []

@@ -1,6 +1,7 @@
 import CryptoKit
 import FabricCore
 import FabricStore
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -19,7 +20,7 @@ struct TokenizerTests {
     /// whole-word candidates that miss a whole-word hit (a hit lost at the group boundary).
     @Test func tokenizerAndPostFilterFindEveryWordBeginning() {
         // Arrange
-        var generator = SeededGenerator(seed: 0x5EA2C4)
+        var generator = SplitMix64(seed: 0x5EA2C4)
         var cases: [SubstringCase] = []
         var inside: [SubstringCase] = []
         while cases.count < 3_000 {

@@ -1,3 +1,4 @@
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -72,7 +73,7 @@ struct QueryParserPropertyTests {
     @Test func randomTextsReadAsTheirOwnCharactersWithLinearWork() throws {
         // Arrange
         let context = try LanguageFixture.context()
-        var generator = SeededGenerator(seed: 0x51A9_2026)
+        var generator = SplitMix64(seed: 0x51A9_2026)
         let texts = (0..<3_000).map { _ in
             (0..<Int.random(in: 0...60, using: &generator)).map { _ in Self.pieces.randomElement(using: &generator) ?? "" }
                 .joined()

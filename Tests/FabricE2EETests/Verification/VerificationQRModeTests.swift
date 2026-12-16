@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import Testing
 
 /// QR verification between a user's own devices (spec "QR codes", modes 0x01 and 0x02) and the two mismatches the spec
@@ -15,7 +16,7 @@ struct VerificationQRModeTests {
     /// confirmed, signs the new device and marks no master key.
     @Test func qrMode01OwnDeviceTrustingMasterVerifiesBothWays() throws {
         // Arrange
-        var generator = SplitMix(seed: 30)
+        var generator = SplitMix64(seed: 30)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(Self.shownCode(pair.trusted))
@@ -43,7 +44,7 @@ struct VerificationQRModeTests {
     /// verified and asks for the secrets.
     @Test func qrMode02OwnDeviceNotTrustingMasterVerifiesBothWays() throws {
         // Arrange
-        var generator = SplitMix(seed: 31)
+        var generator = SplitMix64(seed: 31)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(Self.shownCode(pair.new))
@@ -69,7 +70,7 @@ struct VerificationQRModeTests {
     /// The new device finishes QR verification even if the initial backup version read has yet to answer.
     @Test func newDeviceFinishesVerificationBeforeTheBackupVersionRead() throws {
         // Arrange
-        var generator = SplitMix(seed: 32)
+        var generator = SplitMix64(seed: 32)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .notYetRead, using: &generator)
         let code = try #require(Self.shownCode(pair.trusted))
@@ -90,7 +91,7 @@ struct VerificationQRModeTests {
     /// Verification transfers the same secrets whether the server has a backup or not.
     @Test func verificationRequestsOnlyCrossSigningForKnownAndAbsentBackups() throws {
         // Arrange
-        var generator = SplitMix(seed: 33)
+        var generator = SplitMix64(seed: 33)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var known = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .versionKnown, using: &generator)
         var absent = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .noVersion, using: &generator)
@@ -113,7 +114,7 @@ struct VerificationQRModeTests {
     /// (`reciprocateSecretMismatch`), `m.key_mismatch` goes out, and nothing is verified or signed.
     @Test func reciprocateWithWrongSecretEndsAsAttackAttempted() throws {
         // Arrange
-        var generator = SplitMix(seed: 32)
+        var generator = SplitMix64(seed: 32)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
         let received = VerificationPhase.requested(
@@ -142,7 +143,7 @@ struct VerificationQRModeTests {
     /// wrong keys in each mode.
     @Test func scannedCodeWithWrongKeysEndsAsIncorrectCode() throws {
         // Arrange
-        var generator = SplitMix(seed: 33)
+        var generator = SplitMix64(seed: 33)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
         let stranger = try Ed25519PrivateKey.generate(using: &generator).publicKey

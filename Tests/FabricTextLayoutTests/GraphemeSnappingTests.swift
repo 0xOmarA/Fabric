@@ -1,4 +1,5 @@
 import CoreText
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -59,7 +60,7 @@ struct GraphemeSnappingTests {
 
         // Act
         let findings = requests.flatMap { indexed -> [String] in
-            var random = SeededGenerator(seed: 0x6EA9_2026, item: indexed.index * Self.widths.count + width)
+            var random = SplitMix64(seed: 0x6EA9_2026, item: indexed.index * Self.widths.count + width)
             let prepared = TextLayoutEngine.preparedText(for: indexed.request)
             let text = prepared.attributedString.string
             let boundaries = LayoutFixtures.clusterBoundaries(of: text)

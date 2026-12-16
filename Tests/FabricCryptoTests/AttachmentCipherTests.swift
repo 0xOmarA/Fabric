@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Testing
 
 /// The streaming attachment cipher's local properties (weaker oracle: FabricCrypto's AES-CTR primitive,
@@ -11,21 +12,21 @@ struct AttachmentCipherTests {
     /// and the hash is the SHA-256 of the ciphertext.
     @Test func ciphertextAndHashDoNotDependOnChunking() throws {
         // Arrange
-        var source = SeededGenerator(seed: 0xA77_5001)
+        var source = SplitMix64(seed: 0xA77_5001)
         let plaintext = RandomBytes.bytes(count: 100_003, using: &source)
         let sizes = [1, 15, 17, 4_096]
         let chunks = Self.chunks(of: plaintext, sizes: sizes)
 
         // Act
-        var wholeGenerator = SeededGenerator(seed: 7)
+        var wholeGenerator = SplitMix64(seed: 7)
         var whole = try AttachmentEncryptor(using: &wholeGenerator)
         let wholeCiphertext = try whole.encrypt(plaintext)
         let wholeResult = whole.finish()
-        var chunkedGenerator = SeededGenerator(seed: 7)
+        var chunkedGenerator = SplitMix64(seed: 7)
         var chunked = try AttachmentEncryptor(using: &chunkedGenerator)
         let chunkedCiphertext = try chunks.flatMap { try chunked.encrypt($0) }
         let chunkedResult = chunked.finish()
-        var keyGenerator = SeededGenerator(seed: 7)
+        var keyGenerator = SplitMix64(seed: 7)
         let reference = try AESCTR.apply(
             key: try AES256Key(RandomBytes.secret(count: 32, using: &keyGenerator)), iv: wholeResult.iv, to: plaintext)
 
@@ -42,7 +43,7 @@ struct AttachmentCipherTests {
     /// no plaintext of a tampered file reaches the caller or stays in staging.
     @Test func decryptionReleasesPlaintextOnlyForTheExpectedHash() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xA77_5002)
+        var generator = SplitMix64(seed: 0xA77_5002)
         let plaintext = RandomBytes.bytes(count: 70_001, using: &generator)
         var encryptor = try AttachmentEncryptor(using: &generator)
         let ciphertext = try encryptor.encrypt(plaintext)
@@ -70,7 +71,7 @@ struct AttachmentCipherTests {
     /// key; a 31-byte key, a character outside both alphabets, a 15-byte IV and a 31-byte hash are refused.
     @Test func wireStringsParseStrictlyAndRoundTrip() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xA77_5003)
+        var generator = SplitMix64(seed: 0xA77_5003)
         var encryptor = try AttachmentEncryptor(using: &generator)
         _ = try encryptor.encrypt(Array("thumbnail".utf8))
         let encryption = encryptor.finish()

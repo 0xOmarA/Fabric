@@ -1,5 +1,6 @@
 import FabricRuntime
 import FabricSync
+import FabricTestTime
 import Testing
 
 /// The Dock badge follows Slack's (owner decision, 2026-11-12): a number for unread mentions, unread direct messages

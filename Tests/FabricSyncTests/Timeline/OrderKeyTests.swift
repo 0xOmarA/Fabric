@@ -1,4 +1,5 @@
 import FabricSync
+import FabricTestTime
 import Testing
 
 /// Order keys (DC 7.1). Weaker oracle: these are property tests of Fabric's own allocator against the
@@ -119,7 +120,7 @@ struct OrderKeyTests {
     /// to the same key, for random keys including negative majors and fractions.
     @Test func storedBytesSortLikeKeysAndRoundTrip() throws {
         // Arrange
-        var random = SeededRandom(seed: 0x5EED_0002)
+        var random = SplitMix64(seed: 0x5EED_0002)
         let keys = try (0..<2_000).map { _ in
             let major = [Int64.min, -1, 0, 1, Int64.max, Int64(random.below(1_000)) - 500][random.below(6)]
             let length = random.below(4)

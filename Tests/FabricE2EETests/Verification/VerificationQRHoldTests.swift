@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -21,7 +22,7 @@ struct VerificationQRHoldTests {
     /// master key and asks the trusted device for the secrets.
     @Test func theTrustedDevicesCodeIsBuiltOnlyOnceAnAnswerListsTheNewDevice() throws {
         // Arrange
-        var generator = SplitMix(seed: 55)
+        var generator = SplitMix64(seed: 55)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var new = try OwnDeviceFixtures.newParty(devices, phase: MachineFixtures.sentRequest(to: [devices.trusted.device]), using: &generator)
         let received = VerificationPhase.requested(
@@ -71,7 +72,7 @@ struct VerificationQRHoldTests {
     /// are the ones fixed.
     @Test func aHeldScanIsCheckedAndReciprocatedOnceTheAnswerListsTheShowingDevice() throws {
         // Arrange
-        var generator = SplitMix(seed: 50)
+        var generator = SplitMix64(seed: 50)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(Self.shownCode(pair.new))
@@ -101,7 +102,7 @@ struct VerificationQRHoldTests {
     /// the trusted device for the secrets.
     @Test func aHeldReciprocateAsksTheUserOnceTheAnswerListsTheScanningDevice() throws {
         // Arrange
-        var generator = SplitMix(seed: 51)
+        var generator = SplitMix64(seed: 51)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(Self.shownCode(pair.new))
@@ -132,7 +133,7 @@ struct VerificationQRHoldTests {
     /// to wait for, so each flow fails as an unknown device and tells the other device `m.key_mismatch`.
     @Test func heldQRStepsFailWhenTheAnswerDoesNotListTheOtherDevice() throws {
         // Arrange
-        var generator = SplitMix(seed: 52)
+        var generator = SplitMix64(seed: 52)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var scanning = try Self.heldScan(devices, using: &generator)
         var shown = try Self.heldReciprocate(devices, using: &generator)
@@ -152,7 +153,7 @@ struct VerificationQRHoldTests {
     /// answer still does not list the device: the held scan and the held reciprocate stay held and send nothing.
     @Test func heldQRStepsStayHeldWhileAnotherQueryIsDue() throws {
         // Arrange
-        var generator = SplitMix(seed: 53)
+        var generator = SplitMix64(seed: 53)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var scanning = try Self.heldScan(devices, using: &generator)
         var shown = try Self.heldReciprocate(devices, using: &generator)
@@ -172,7 +173,7 @@ struct VerificationQRHoldTests {
     /// asking again cancels it with `m.unexpected_message`, and another verification message is unexpected.
     @Test func aHeldQRStepEndsAsAnOpenFlowDoes() throws {
         // Arrange
-        var generator = SplitMix(seed: 54)
+        var generator = SplitMix64(seed: 54)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         let scanning = try Self.heldScan(devices, using: &generator)
         let shown = try Self.heldReciprocate(devices, using: &generator)
@@ -206,7 +207,7 @@ struct VerificationQRHoldTests {
     }
 
     /// The trusted device after scanning the new device's code while its own list was due without the new device.
-    private static func heldScan(_ devices: OwnDeviceFixtures.Devices, using generator: inout SplitMix) throws -> MachineParty {
+    private static func heldScan(_ devices: OwnDeviceFixtures.Devices, using generator: inout SplitMix64) throws -> MachineParty {
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(shownCode(pair.new))
         pair.trusted.peer = without(devices.new.device, pair.trusted.peer, listing: .queryDue)
@@ -217,7 +218,7 @@ struct VerificationQRHoldTests {
 
     /// The new device after receiving the trusted device's reciprocate for its code while its list was due without the
     /// trusted device.
-    private static func heldReciprocate(_ devices: OwnDeviceFixtures.Devices, using generator: inout SplitMix) throws -> MachineParty {
+    private static func heldReciprocate(_ devices: OwnDeviceFixtures.Devices, using generator: inout SplitMix64) throws -> MachineParty {
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(shownCode(pair.new))
         pair.new.peer = without(devices.trusted.device, pair.new.peer, listing: .queryDue)

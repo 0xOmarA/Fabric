@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -17,7 +18,7 @@ struct VerificationMachineRowTests {
     /// is the larger, so alice ignores bob's start, sends nothing and keeps waiting for the accept of hers.
     @Test func simultaneousStartFromTheLargerUserIdIsIgnored() throws {
         // Arrange
-        var generator = SplitMix(seed: 21)
+        var generator = SplitMix64(seed: 21)
         let alice = try PartyKeys(user: "@alice:fabric.test", device: "ZZZDEV", using: &generator)
         let bob = try PartyKeys(user: "@bob:fabric.test", device: "AAADEV", using: &generator)
         var party = try MachineFixtures.party(alice, peer: bob, peerDevice: bob.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
@@ -43,7 +44,7 @@ struct VerificationMachineRowTests {
     /// is the one from the larger user ID, so bob drops it and accepts alice's, as the accepter.
     @Test func simultaneousStartFromTheSmallerUserIdIsAccepted() throws {
         // Arrange
-        var generator = SplitMix(seed: 22)
+        var generator = SplitMix64(seed: 22)
         let alice = try PartyKeys(user: "@alice:fabric.test", device: "ZZZDEV", using: &generator)
         let bob = try PartyKeys(user: "@bob:fabric.test", device: "AAADEV", using: &generator)
         var party = try MachineFixtures.party(bob, peer: alice, peerDevice: alice.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
@@ -70,7 +71,7 @@ struct VerificationMachineRowTests {
     /// `AAADEV`, and `ZZZDEV` accepts the start from `AAADEV`.
     @Test func simultaneousStartOfOneUserIsDecidedByDeviceId() throws {
         // Arrange
-        var generator = SplitMix(seed: 23)
+        var generator = SplitMix64(seed: 23)
         let smaller = try PartyKeys(user: "@alice:fabric.test", device: "AAADEV", using: &generator)
         let larger = PartyKeys(user: smaller.user, device: try DeviceId("ZZZDEV"), deviceKey: try Ed25519PrivateKey.generate(using: &generator), master: smaller.master)
         var low = try MachineFixtures.party(smaller, peer: larger, peerDevice: larger.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
@@ -96,7 +97,7 @@ struct VerificationMachineRowTests {
     /// only when the last of them arrives (C68).
     @Test func selfSignatureWithSecretsStillMissingIsNotVerified() throws {
         // Arrange
-        var generator = SplitMix(seed: 24)
+        var generator = SplitMix64(seed: 24)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
         let subjects = VerifiedSubjects(user: alice.user, device: other.device, masterKey: alice.master.publicKey)
@@ -130,7 +131,7 @@ struct VerificationMachineRowTests {
     /// `verifiedWithoutSecrets` naming it, and a retry asks for it alone (C68).
     @Test func confirmedSelfSignatureMissingSecretEndsWithoutSecretsAtDeadline() throws {
         // Arrange
-        var generator = SplitMix(seed: 25)
+        var generator = SplitMix64(seed: 25)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
         let pinned = PinnedKeys(device: other.device, deviceKey: other.deviceKey.publicKey, masterKey: alice.master.publicKey)
@@ -154,7 +155,7 @@ struct VerificationMachineRowTests {
     /// cannot carry a cancellation either.
     @Test func unsentEventEndsAnOpenFlowWithoutSendingAnything() throws {
         // Arrange
-        var generator = SplitMix(seed: 26)
+        var generator = SplitMix64(seed: 26)
         let alice = try PartyKeys(user: "@alice:fabric.test", device: "ALICEDEV", using: &generator)
         let bob = try PartyKeys(user: "@bob:fabric.test", device: "BOBDEV", using: &generator)
         var party = try MachineFixtures.party(alice, peer: bob, peerDevice: bob.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
@@ -173,7 +174,7 @@ struct VerificationMachineRowTests {
     /// `done`) fails to send: the flow keeps its phase, since a lost event does not undo a verification.
     @Test func unsentEventAfterTheKeysAreVerifiedChangesNothing() throws {
         // Arrange
-        var generator = SplitMix(seed: 27)
+        var generator = SplitMix64(seed: 27)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
         let subjects = VerifiedSubjects(user: alice.user, device: other.device, masterKey: alice.master.publicKey)

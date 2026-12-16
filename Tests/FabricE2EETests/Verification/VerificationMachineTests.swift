@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import Testing
 
 /// The transition table of EI 1.24 (verification report mode 4, spec S9), checked on the pure machine: event
@@ -22,7 +23,7 @@ struct VerificationMachineTests {
         var duplicates = 0
         var simultaneous = 0
         for seed in seeds {
-            var generator = SplitMix(seed: seed)
+            var generator = SplitMix64(seed: seed)
             let starter = FlowSimulation.Starter.allCases[Int(seed % 3)]
             var simulation = try FlowSimulation(starter: starter, using: &generator)
             let outcome = simulation.run(using: &generator)
@@ -47,7 +48,7 @@ struct VerificationMachineTests {
     /// devices asked get `m.accepted`.
     @Test func fanOutReadyCancelsTheOtherDevicesWithAccepted() throws {
         // Arrange
-        var generator = SplitMix(seed: 1)
+        var generator = SplitMix64(seed: 1)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = try DeviceId("OTHERDEV")
         let second = try DeviceId("SECONDDEV")
@@ -72,7 +73,7 @@ struct VerificationMachineTests {
     /// `m.user`.
     @Test func declinedFanOutEndsCancelledAndTellsEveryDeviceAsked() throws {
         // Arrange
-        var generator = SplitMix(seed: 2)
+        var generator = SplitMix64(seed: 2)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var party = try MachineFixtures.party(
@@ -90,7 +91,7 @@ struct VerificationMachineTests {
     /// Both devices start, with different methods: the flow is cancelled with `m.unexpected_message`.
     @Test func startsWithDifferentMethodsCancelUnexpectedMessage() throws {
         // Arrange
-        var generator = SplitMix(seed: 3)
+        var generator = SplitMix64(seed: 3)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var party = try MachineFixtures.party(
@@ -110,7 +111,7 @@ struct VerificationMachineTests {
     /// A flow without progress for 10 minutes ends timed out and tells the peer `m.timeout`.
     @Test func deadlineInReadyTimesOutAndSendsTimeout() throws {
         // Arrange
-        var generator = SplitMix(seed: 4)
+        var generator = SplitMix64(seed: 4)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var party = try MachineFixtures.party(
@@ -128,7 +129,7 @@ struct VerificationMachineTests {
     /// `requested`, and sends nothing.
     @Test func inRoomEventBeforeOwnRequestIsBuffered() throws {
         // Arrange
-        var generator = SplitMix(seed: 5)
+        var generator = SplitMix64(seed: 5)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         let placeholder = VerificationPhase.requested(
@@ -153,7 +154,7 @@ struct VerificationMachineTests {
     /// that key verifies the device (C70).
     @Test func macNamingKeyOutsideTheFixedSetCancelsKeyMismatch() throws {
         // Arrange
-        var generator = SplitMix(seed: 6)
+        var generator = SplitMix64(seed: 6)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         let bobEphemeral = try Curve25519PrivateKey.generate(using: &generator)
@@ -181,7 +182,7 @@ struct VerificationMachineTests {
     /// sends) both verify; a MAC over another key does not.
     @Test func legacyMacInEitherEncodingVerifiesAndAnotherKeyDoesNot() throws {
         // Arrange
-        var generator = SplitMix(seed: 7)
+        var generator = SplitMix64(seed: 7)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         let bobEphemeral = try Curve25519PrivateKey.generate(using: &generator)
@@ -213,7 +214,7 @@ struct VerificationMachineTests {
     /// not alice's master key is refused with `m.key_mismatch`.
     @Test func qrScanAndReciprocationVerifyBothMasterKeys() throws {
         // Arrange
-        var generator = SplitMix(seed: 10)
+        var generator = SplitMix64(seed: 10)
         let aliceKeys = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
         var alice = try MachineFixtures.party(
@@ -257,7 +258,7 @@ struct VerificationMachineTests {
     /// An action that does not fit the phase changes nothing and sends nothing.
     @Test func actionOutsideItsPhaseIsIgnored() throws {
         // Arrange
-        var generator = SplitMix(seed: 8)
+        var generator = SplitMix64(seed: 8)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var party = try MachineFixtures.party(
@@ -277,7 +278,7 @@ struct VerificationMachineTests {
     /// flow never moves again (the owner's log: a retried flow went from done back to waiting for secrets).
     @Test func secretsDeadlineEndsTypedAndRetryAsksAgain() throws {
         // Arrange
-        var generator = SplitMix(seed: 9)
+        var generator = SplitMix64(seed: 9)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
         let pinned = PinnedKeys(device: other.device, deviceKey: other.deviceKey.publicKey, masterKey: alice.master.publicKey)
@@ -305,7 +306,7 @@ struct VerificationMachineTests {
     /// the older messages); with it, `verified`. A secret that comes later is still kept (`SecretReceipt`).
     @Test func selfVerificationFinishesWithoutWaitingForTheBackupKey() throws {
         // Arrange
-        var generator = SplitMix(seed: 11)
+        var generator = SplitMix64(seed: 11)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
         let pinned = PinnedKeys(device: other.device, deviceKey: other.deviceKey.publicKey, masterKey: alice.master.publicKey)

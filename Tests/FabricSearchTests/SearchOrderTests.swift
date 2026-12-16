@@ -1,6 +1,7 @@
 import FabricCore
 import FabricSearch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -22,7 +23,7 @@ struct SearchOrderTests {
         let room = TestIDs.room("history")
         let start2016: Int64 = 1_451_606_400_000
         let span: Int64 = 1_717_200_000_000 - start2016
-        var generator = SeededGenerator(seed: 2016)
+        var generator = SplitMix64(seed: 2016)
         let corpus = (0..<400).map { index -> TestEvent in
             let timestamp = start2016 + span * Int64(index) / 400 + Int64.random(in: 0..<1_000, using: &generator)
             let body = Bool.random(using: &generator) ? "status report \(index)" : "unrelated chatter \(index)"

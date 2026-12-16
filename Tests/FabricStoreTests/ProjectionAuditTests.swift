@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -20,7 +21,7 @@ struct ProjectionAuditTests {
         let registry = try ProjectionRegistry([RoomTotals()])
         let writer = try await fixture.writer(registry: registry)
         let rooms = try (0..<5).map { try RoomId("!room\($0):example.org") }
-        var generator = SeededGenerator(seed: 0x5EED)
+        var generator = SplitMix64(seed: 0x5EED)
         for index in 0..<120 {
             let room = rooms[Int.random(in: 0..<rooms.count, using: &generator)]
             try await writer.insertProbe(room: room.rawValue, label: "item \(index)", amount: Int64.random(in: -50...50, using: &generator))
@@ -64,25 +65,5 @@ struct ProjectionAuditTests {
         #expect(after.mismatches == [])
         #expect(try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeTotals.stored, damaged.rawValue) }.value
             == [ProbeTotalRow(room: damaged.rawValue, total: 4)])
-    }
-}
-
-/// A deterministic generator for reproducible random scenarios (SplitMix64).
-struct SeededGenerator: RandomNumberGenerator {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator starting at `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next value.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
     }
 }

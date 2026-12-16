@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -15,7 +16,7 @@ import Testing
     /// Every family contains inputs both implementations accept, so agreement is never vacuous.
     @Test func malformedInputsAcceptRejectAgreeWithVodozemac() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xBAD_C65)
+        var generator = SplitMix64(seed: 0xBAD_C65)
         let account = try OlmAccountSecrets.generate(using: &generator)
         let oneTimeKeys = try (0..<2).map { _ in try Curve25519PrivateKey.generate(using: &generator) }
         let randomKeys = (0..<300).map { _ in RandomBytes.bytes(count: 32, using: &generator) }
@@ -44,7 +45,7 @@ import Testing
     /// Olm normal-message variants decided by Fabric's session and by a vodozemac twin of it.
     private static func olmNormalCases(
         _ account: OlmAccountSecrets, _ oneTimeKey: Curve25519PrivateKey, _ vodozemac: Vodozemac,
-        using generator: inout SeededGenerator
+        using generator: inout SplitMix64
     ) async throws -> [AgreementCase] {
         let sender = try await vodozemac.newAccount(oneTimeKeys: 0)
         let peer = try await vodozemac.outbound(

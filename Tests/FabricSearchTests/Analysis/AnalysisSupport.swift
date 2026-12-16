@@ -1,3 +1,4 @@
+import FabricTestTime
 import Foundation
 import NaturalLanguage
 
@@ -99,23 +100,6 @@ extension IndexToken {
     var rendered: String { "\(position):\(mark):\(text)" }
 }
 
-/// A random generator from a seed, so the property tests are repeatable.
-struct AnalysisSeededGenerator: RandomNumberGenerator {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
-    }
-}
-
 /// Random texts that mix the shapes the analyser treats apart: words with accents and capitals, identifiers, numbers,
 /// links, mentions, emoji with skin tones, Chinese, Japanese, Korean and Thai, punctuation and spaces.
 enum AnalysisCorpus {
@@ -126,7 +110,7 @@ enum AnalysisCorpus {
         "İstanbul", "ıi", "Häuser", ",", ".", "!", "?", "--", "...", "#design-review", "\u{FE0F}", "ＡＢＣ", "ﬁle",
     ]
 
-    static func text(using generator: inout AnalysisSeededGenerator) -> String {
+    static func text(using generator: inout SplitMix64) -> String {
         let count = Int.random(in: 1...14, using: &generator)
         let separators = [" ", "  ", "\n", "\t", ", ", "", "-", "."]
         return (0..<count).map { _ in

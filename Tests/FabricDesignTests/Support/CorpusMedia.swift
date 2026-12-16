@@ -4,6 +4,7 @@ import FabricCrypto
 import FabricJSON
 import FabricTestHarness
 import FabricTestServer
+import FabricTestTime
 import Foundation
 
 /// The corpus's files (DESIGN.md 5.2): photos of abstract shapes (no faces), a PDF, an audio file and stickers, each
@@ -136,7 +137,7 @@ struct HostedCorpusFile {
             return HostedCorpusFile(location: JSONObject.Member(key: "url", value: .string(url)), size: plaintext.count, uri: url)
         }
         var sink = MemoryAttachmentSink()
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let encryption = try AttachmentCipher.encrypt(source: MemoryByteSource(data: Data(plaintext)), into: &sink, using: &generator)
         let url = media.host(sink.bytes, contentType: "application/octet-stream", fileName: name)
         let described: JSONValue = [
@@ -145,25 +146,5 @@ struct HostedCorpusFile {
             "iv": .string(encryption.ivBase64), "hashes": ["sha256": .string(encryption.sha256Base64)], "v": "v2",
         ]
         return HostedCorpusFile(location: JSONObject.Member(key: "file", value: described), size: plaintext.count, uri: url)
-    }
-}
-
-/// SplitMix64: the corpus's attachment keys and IVs, the same every build.
-struct SeededGenerator: RandomNumberGenerator {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator from `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next 64 bits.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
     }
 }

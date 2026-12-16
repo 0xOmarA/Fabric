@@ -1,6 +1,7 @@
 import CryptoKit
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -44,7 +45,7 @@ struct KeyValidationTests {
     /// Random Curve25519 keys and generated public keys are accepted and keep their exact bytes.
     @Test func ordinaryCurve25519KeysAreAcceptedVerbatim() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 25519)
+        var generator = SplitMix64(seed: 25519)
         let random = (0..<200).map { _ in RandomBytes.bytes(count: 32, using: &generator) }
 
         // Act
@@ -122,7 +123,7 @@ struct KeyValidationTests {
     /// length from 0 to 99.
     @Test func base64AgreesWithFoundationOnRandomData() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 64)
+        var generator = SplitMix64(seed: 64)
         let samples = (0..<2_000).map { RandomBytes.bytes(count: $0 % 100, using: &generator) }
 
         // Act

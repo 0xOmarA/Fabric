@@ -4,6 +4,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -355,25 +356,5 @@ enum OutboundMegolm {
                 room: room, state: state, initialKey: key, createdAt: ServerInstant(milliseconds: 1_700_000_000_000),
                 rotation: rotation, sharedHistory: .notShared),
             in: &txn)
-    }
-}
-
-/// A small seeded generator (SplitMix64), so every failing sequence reproduces from its seed.
-struct SplitMix64: RandomNumberGenerator, Sendable {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator at `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next value.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
     }
 }

@@ -4,6 +4,7 @@ import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -195,11 +196,11 @@ private struct SyntheticMessages {
     /// The senders.
     private let senders: [UserId]
     /// The generator.
-    private var random: SeededNumbers
+    private var random: SplitMix64
 
     /// The corpus of `seed`.
     init(seed: UInt64) {
-        var random = SeededNumbers(seed: seed)
+        var random = SplitMix64(seed: seed)
         let syllables = ["ka", "lo", "mi", "ne", "ru", "sa", "te", "vo", "zi", "pa", "dre", "qua", "ston", "ber", "lin", "gor"]
         var words: [String] = []
         var seen: Set<String> = []
@@ -266,25 +267,5 @@ private struct SyntheticMessages {
             }
         }
         return low
-    }
-}
-
-/// A repeatable generator (SplitMix64).
-private struct SeededNumbers {
-    /// The state.
-    private var state: UInt64
-
-    /// The generator of `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next number.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
     }
 }

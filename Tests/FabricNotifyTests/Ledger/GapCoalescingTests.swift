@@ -3,6 +3,7 @@ import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T23: gap work follows its intent through coalescing (PN 1.7.7 rules 1 and 5, R3-INTEGRITY-04).
@@ -66,7 +67,7 @@ struct GapCoalescingTests {
     @Test(arguments: [UInt64(1), 2, 3, 4, 5, 6])
     func bothRowsMergeIntoOneThatKeepsItsIntent(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let fixture = try await LedgerFixture.make()
         let survivor = try await Self.roomWithWork(fixture)
         let deleted = try await fixture.insertGap(Self.room, after: survivor, marked: .timeline)

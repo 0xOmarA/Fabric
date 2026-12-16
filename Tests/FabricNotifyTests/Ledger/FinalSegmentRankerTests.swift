@@ -2,6 +2,7 @@ import FabricCore
 import FabricNotify
 import FabricPush
 import FabricStore
+import FabricTestTime
 import Testing
 
 /// `FinalSegmentRanker` ranks a final segment fed room by room exactly as PN 1.7.5 ranks the whole response at once:
@@ -15,7 +16,7 @@ struct FinalSegmentRankerTests {
     @Test(arguments: Array(UInt64(1)...UInt64(60)))
     func roomByRoomRankingEqualsWholeResponseRanking(seed: UInt64) throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let response = try RandomResponse(generator: &generator)
         let expected = WholeResponseRule(policy: .standard, budget: response.budget).rank(response.candidates)
 
@@ -46,7 +47,7 @@ struct FinalSegmentRankerTests {
     @Test(arguments: Array(UInt64(1)...UInt64(60)))
     func rankerHoldsEachRoomsBestAndOpenSlotsOnlyAfterEveryRoom(seed: UInt64) throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let response = try RandomResponse(generator: &generator)
         let census = ResourceCensus.standalone()
         let views = census.heldBytes(CensusName("notify.rankerViews"))
@@ -105,7 +106,7 @@ private struct RandomResponse {
     let budget: EpisodeBudget
 
     /// A response drawn from `generator`.
-    init(generator: inout SeededGenerator) throws {
+    init(generator: inout SplitMix64) throws {
         let roomCount = Int.random(in: 1...40, using: &generator)
         var rooms: [RoomNid] = []
         var candidates: [CatchUpCandidate] = []

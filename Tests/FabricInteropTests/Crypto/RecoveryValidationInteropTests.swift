@@ -3,6 +3,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -19,7 +20,7 @@ import Testing
     /// yet loaded is `notLoaded`.
     @Test func recoveryKeyVariantsAccepted() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x8B01_0001)
+        var generator = SplitMix64(seed: 0x8B01_0001)
         let key = Base64.encode(RandomBytes.bytes(count: 32, using: &generator))
         let other = Base64.encode(RandomBytes.bytes(count: 32, using: &generator))
         let iv = Self.clearedIV(using: &generator)
@@ -93,7 +94,7 @@ import Testing
     }
 
     /// Sixteen random bytes with bit 63 cleared, as the spec asks of IVs.
-    private static func clearedIV(using generator: inout SeededGenerator) -> [UInt8] {
+    private static func clearedIV(using generator: inout SplitMix64) -> [UInt8] {
         var iv = RandomBytes.bytes(count: 16, using: &generator)
         iv[8] &= 0x7F
         return iv

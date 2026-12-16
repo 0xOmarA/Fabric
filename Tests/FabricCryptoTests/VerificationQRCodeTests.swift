@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Testing
 
 /// The verification QR codec (EI 4.1 level L4: the spec's example bytes; the fuzz cases are the 4.3 rows).
@@ -67,7 +68,7 @@ struct VerificationQRCodeTests {
     /// with a `QRCodeError` or decodes to a code that re-encodes to exactly the input.
     @Test func fuzzedQrSegmentsDecodeToTypedErrorsOrRoundTrip() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x9C0DE)
+        var generator = SplitMix64(seed: 0x9C0DE)
         let valid = try VerificationQRCode(
             mode: .selfVerifyingTrustedMaster, flowId: "$event:fabric.test", firstKey: try QRCodeKey(validating: Array(repeating: 9, count: 32)),
             secondKey: try QRCodeKey(validating: Array(repeating: 8, count: 32)), sharedSecret: QRSharedSecret.generate(using: &generator)

@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import Testing
 
 /// Both devices start SAS at once while this device's start is still held because it does not have the other device's
@@ -15,7 +16,7 @@ struct VerificationHeldStartTests {
     /// nothing, and once the list answers with `ZZZDEV` sends that accept as the accepter, never a start.
     @Test func aHeldStartGivesWayToTheOtherDevicesStartAndAcceptsItOnceTheKeysArrive() throws {
         // Arrange
-        var generator = SplitMix(seed: 31)
+        var generator = SplitMix64(seed: 31)
         let smaller = try PartyKeys(user: "@alice:fabric.test", device: "AAADEV", using: &generator)
         let larger = PartyKeys(user: smaller.user, device: try DeviceId("ZZZDEV"), deviceKey: try Ed25519PrivateKey.generate(using: &generator), master: smaller.master)
         var low = try MachineFixtures.party(smaller, peer: larger, peerDevice: larger.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)

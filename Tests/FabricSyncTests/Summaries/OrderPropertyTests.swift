@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -58,7 +59,7 @@ struct OrderPropertyTests {
     /// an order sorts after both.
     @Test func orderedKeysCompareByTagOrderInsideTheirSection() throws {
         // Arrange
-        var random = SeededRandom(seed: 0x5EED_0A73)
+        var random = SplitMix64(seed: 0x5EED_0A73)
         let pairs = try (0..<3_000).map { index in
             let section = ListSection.allCases[random.below(ListSection.allCases.count)]
             let first = SortEntry(

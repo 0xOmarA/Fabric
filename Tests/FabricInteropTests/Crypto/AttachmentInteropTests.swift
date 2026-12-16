@@ -3,6 +3,7 @@ import FabricCrypto
 import FabricJSON
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -17,7 +18,7 @@ import Testing
     /// half, and no two encryptions share key or IV.
     @Test func attachmentsInteropBothDirections() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xA77_0001)
+        var generator = SplitMix64(seed: 0xA77_0001)
         let scratch = try TestScratch.newFolder(named: "ei")
         let sizes = [0, 1, 15, 16, 17, 65_539, 196_621]
         let originals = try sizes.enumerated().map { index, size in

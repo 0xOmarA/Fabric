@@ -1,3 +1,4 @@
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -15,7 +16,7 @@ struct AnalyzerPropertyTests {
     /// Fails if a token is emitted out of order, empty, or unfolded, or an accented token lacks its folded word.
     @Test func positionsNeverDecreaseAndTokensAreFolded() {
         // Arrange
-        var generator = AnalysisSeededGenerator(seed: 0xA11A)
+        var generator = SplitMix64(seed: 0xA11A)
         let texts = (0..<800).map { _ in AnalysisCorpus.text(using: &generator) }
 
         // Act
@@ -49,7 +50,7 @@ struct AnalyzerPropertyTests {
     /// twice in a row. Fails if analysis keeps shared state between calls.
     @Test func sameTextGivesSameTokensOnAnyThread() async {
         // Arrange
-        var generator = AnalysisSeededGenerator(seed: 0xD371)
+        var generator = SplitMix64(seed: 0xD371)
         let texts = (0..<40).map { _ in AnalysisCorpus.text(using: &generator) }
         let expected = texts.map { analyzer.document($0) }
         let analyzer = analyzer
@@ -77,7 +78,7 @@ struct AnalyzerPropertyTests {
     /// a word.
     @Test func singleCharacterFindsOnlyWholeWordsAndParts() {
         // Arrange
-        var generator = AnalysisSeededGenerator(seed: 0x5E77)
+        var generator = SplitMix64(seed: 0x5E77)
         let texts = (0..<1_000).map { _ in AnalysisCorpus.text(using: &generator) }
         let terms = "abcdefghijklmnopqrstuvwxyz0123456789".map { (String($0), analyzer.term(String($0), beginning: true)) }
 
@@ -227,7 +228,7 @@ struct AnalyzerPropertyTests {
     /// last one ended, or if a well-formed word is rejected.
     @Test func systemSplitterWordsAreWellFormedAndNeverOverlap() {
         // Arrange
-        var generator = AnalysisSeededGenerator(seed: 0x5E9)
+        var generator = SplitMix64(seed: 0x5E9)
         let texts = (0..<800).map { _ in AnalysisCorpus.text(using: &generator) } + ["x \u{301} y", "a \u{301}\u{301} b c"]
 
         // Act

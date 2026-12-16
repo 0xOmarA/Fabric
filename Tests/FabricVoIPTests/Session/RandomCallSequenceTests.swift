@@ -1,6 +1,7 @@
 import FabricCore
 import FabricJSON
 import FabricProtocol
+import FabricTestTime
 import FabricVoIP
 import Testing
 
@@ -80,7 +81,7 @@ private final class RandomCallRun {
     /// Plays `steps` random steps, checking the invariants after each, then hangs up everything and checks
     /// that nothing is held.
     func play(steps: Int) async -> RunOutcome {
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         var violations: [SequenceViolation] = []
         var phases: Set<String> = []
         for step in 0..<steps {
@@ -125,7 +126,7 @@ private final class RandomCallRun {
 
     /// Starts or answers a call whose `prepare` stays in flight while another random step runs, then lets it
     /// finish: a media session created after its call ended must still be released.
-    private func stepWhilePreparing(using generator: inout SeededGenerator) async {
+    private func stepWhilePreparing(using generator: inout SplitMix64) async {
         let room = Self.rooms.randomElement(using: &generator) ?? Self.rooms[0]
         let registry = harness.registry
         let sessions = await registry.sessions()
@@ -151,7 +152,7 @@ private final class RandomCallRun {
     }
 
     /// One random step.
-    private func step(using generator: inout SeededGenerator) async {
+    private func step(using generator: inout SplitMix64) async {
         let room = Self.rooms.randomElement(using: &generator) ?? Self.rooms[0]
         let session = await harness.registry.sessions().first { $0.call.room == room }
         let call = Bool.random(using: &generator)
@@ -221,7 +222,7 @@ private final class RandomCallRun {
     }
 
     /// Delivers a random engine event for a random media session, live or not.
-    private func mediaEvent(using generator: inout SeededGenerator) async {
+    private func mediaEvent(using generator: inout SplitMix64) async {
         let prepared = harness.engine.requests.keys.sorted { $0.value < $1.value }
         guard let session = prepared.randomElement(using: &generator) else {
             return
@@ -236,7 +237,7 @@ private final class RandomCallRun {
     }
 
     /// Reports random progress for a random submission.
-    private func signalProgress(using generator: inout SeededGenerator) async {
+    private func signalProgress(using generator: inout SplitMix64) async {
         guard let submission = harness.sender.submissions.randomElement(using: &generator) else {
             return
         }

@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T16: the join horizon covers post-join events behind a gap (PN 1.7.3, R2-NOTIFICATIONS-01).
@@ -51,7 +52,7 @@ struct JoinHorizonTests {
     @Test(arguments: [UInt64(1), 2, 3])
     func joinInTheTimelineRaisesTheHorizonToTheJoinEvent(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let timeline = Timeline(seed: seed, pre: Int.random(in: 1...6, using: &generator), post: Int.random(in: 1...6, using: &generator))
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])
@@ -252,7 +253,7 @@ struct JoinHorizonTests {
     @Test(arguments: [UInt64(11), 12, 13, 14])
     func joinHorizonCoversPostJoinEventsBehindAGap(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let timeline = Timeline(seed: seed, pre: Int.random(in: 1...8, using: &generator), post: Int.random(in: 3...12, using: &generator))
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])

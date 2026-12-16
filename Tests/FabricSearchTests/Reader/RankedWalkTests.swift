@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -29,7 +30,7 @@ struct RankedWalkTests {
 
     @Test func repeatedPhrasePositionsKeepTheSameClosenessAsTheExhaustiveWalk() {
         // Arrange
-        var random = SplitMix(seed: 93)
+        var random = SplitMix64(seed: 93)
         let mixed = (0..<100).map { _ in
             (0..<3).map { _ in
                 (0..<18).map { _ in
@@ -157,7 +158,7 @@ struct RankedWalkTests {
     @Test func theBoundStopsEarlyAndLosesNothing() throws {
         // Arrange
         let fixture = try ReaderFixture()
-        var generator = SplitMix(seed: 1116)
+        var generator = SplitMix64(seed: 1116)
         let rooms = [ReaderFixture.daily, ReaderFixture.quiet, ReaderFixture.other]
         let people = [ReaderFixture.me, ReaderFixture.ann, ReaderFixture.bob, ReaderFixture.cat]
         let texts = ["budget plan", "budgeting plan", "the budget for the plan", "plan budget", "budget planning now"]
@@ -395,25 +396,5 @@ struct RankedWalkTests {
         SearchRecord(
             key: record.key, event: record.event, room: record.room, sender: record.sender, threadRoot: record.threadRoot,
             kinds: record.kinds, contentVersion: [2], text: UserText(text))
-    }
-}
-
-/// A small seeded generator, so a corpus is the same on every run.
-struct SplitMix {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator from `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next value.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
     }
 }

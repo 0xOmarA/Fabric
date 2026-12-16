@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -25,7 +26,7 @@ struct AttachmentKeystreamLargeOffsetTests {
         // Arrange
         let plaintext = (0..<48).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 11) }
         let ivs = [try AESBlock(Array(repeating: 0x5A, count: 8) + Array(repeating: 0, count: 8)), try AESBlock(Array(repeating: 0xC3, count: 8) + Array(repeating: 0xFF, count: 8))]
-        var generator = SeededGenerator(seed: 0x0FF5E7)
+        var generator = SplitMix64(seed: 0x0FF5E7)
         let key = AttachmentKey(using: &generator)
 
         // Act
@@ -70,7 +71,7 @@ struct AttachmentKeystreamLargeOffsetTests {
         let file = try TestScratch.newFolder(named: "sparse").appending(path: "large.bin")
         let tail = (0..<17).map { UInt8(truncatingIfNeeded: 0xA0 &+ $0) }
         try Self.writeSparse(size: size, tail: tail, to: file)
-        var generator = SeededGenerator(seed: 0x4_0000_0001)
+        var generator = SplitMix64(seed: 0x4_0000_0001)
         let key = AttachmentKey(using: &generator)
         let iv = try AESBlock(Array(repeating: 0x21, count: 8) + Array(repeating: 0, count: 8))
 

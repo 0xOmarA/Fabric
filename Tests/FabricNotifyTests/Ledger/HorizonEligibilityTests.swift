@@ -3,6 +3,7 @@ import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T14: eligibility is first placement in main at or above the horizon, whatever the writer (PN 1.7.3, C1,
@@ -36,7 +37,7 @@ struct HorizonEligibilityTests {
     @Test(arguments: Array(UInt64(1)...UInt64(40)))
     func horizonEligibilityIsPlacementOnce(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let server = Self.serverTimeline(seed: seed)
         let ids = server.map(\.id)
         let index = Dictionary(uniqueKeysWithValues: server.enumerated().map { ($0.element.id, $0.offset) })
@@ -122,7 +123,7 @@ struct HorizonEligibilityTests {
     /// (a limited segment delivers only its last two events), sometimes after an island of one of them fetched by
     /// `/context` (a held-sync permalink); returns the events it delivered.
     static func syncSegment(
-        _ fixture: LedgerFixture, server: [TestEvent], tail: Int, count: Int, step: Int, forceLimited: Bool, generator: inout SeededGenerator
+        _ fixture: LedgerFixture, server: [TestEvent], tail: Int, count: Int, step: Int, forceLimited: Bool, generator: inout SplitMix64
     ) async throws -> [TestEvent] {
         let batch = Array(server[tail..<(tail + count)])
         let limited = forceLimited || Int.random(in: 0..<10, using: &generator) < 3
@@ -150,7 +151,7 @@ struct HorizonEligibilityTests {
     }
 
     /// A random main gap of `view` that hides at least one event.
-    static func randomGapRange(_ view: LedgerView, index: [EventId: Int], generator: inout SeededGenerator) -> GapRange? {
+    static func randomGapRange(_ view: LedgerView, index: [EventId: Int], generator: inout SplitMix64) -> GapRange? {
         let items = view.mainItems[room] ?? []
         var nidToIndex: [Int64: Int] = [:]
         for (event, nid) in view.nids {

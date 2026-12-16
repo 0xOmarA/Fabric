@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import Testing
 
 /// A second message of the comparison's own steps never cancels a comparison in progress (DC transition rules): while the
@@ -13,7 +14,7 @@ struct VerificationSecondStepMessageTests {
     /// stays open through the second MAC, the confirmation sends this device's MAC, and the first MAC verifies the device.
     @Test func aSecondMacWhileComparingLeavesTheComparisonOpenAndTheConfirmationVerifies() throws {
         // Arrange
-        var generator = SplitMix(seed: 60)
+        var generator = SplitMix64(seed: 60)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         let bobEphemeral = try Curve25519PrivateKey.generate(using: &generator)
@@ -40,7 +41,7 @@ struct VerificationSecondStepMessageTests {
     /// neither cancels; the confirmation sends this device's MAC, and the MAC then verifies the device.
     @Test func anotherKeyWhileComparingOrAfterTheConfirmationNeverCancels() throws {
         // Arrange
-        var generator = SplitMix(seed: 61)
+        var generator = SplitMix64(seed: 61)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         let bobEphemeral = try Curve25519PrivateKey.generate(using: &generator)
@@ -67,7 +68,7 @@ struct VerificationSecondStepMessageTests {
     }
 
     /// Alice comparing the codes of an exchange with bob's device, whose ephemeral key is `theirKey`, its keys fixed.
-    private static func comparing(_ alice: PartyKeys, bob: PartyKeys, theirKey: Curve25519PublicKey, using generator: inout SplitMix) throws
+    private static func comparing(_ alice: PartyKeys, bob: PartyKeys, theirKey: Curve25519PublicKey, using generator: inout SplitMix64) throws
         -> MachineParty
     {
         let pinned = PinnedKeys(device: bob.device, deviceKey: bob.deviceKey.publicKey, masterKey: nil)

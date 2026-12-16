@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 
 /// Runs each Fabric Olm operation a second time on a vodozemac twin built from the same state, and
 /// records every difference: the decision, the plaintext, the produced bytes and the successor state.
@@ -50,7 +51,7 @@ final class OlmTwin {
 
     /// Fabric encrypts with `state`; when the sending chain exists (no new random ratchet key is needed)
     /// the twin encrypts the same plaintext and must produce the same bytes and successor.
-    func encrypt(_ state: OlmSessionState, _ plaintext: [UInt8], label: String, using generator: inout SeededGenerator)
+    func encrypt(_ state: OlmSessionState, _ plaintext: [UInt8], label: String, using generator: inout SplitMix64)
         async throws -> OlmEncryption
     {
         let encryption = try Olm.encrypt(state, plaintext, using: &generator)

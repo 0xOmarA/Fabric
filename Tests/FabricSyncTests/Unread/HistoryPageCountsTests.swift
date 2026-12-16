@@ -3,6 +3,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// A page of older history placed in a room (DC 11.4): one lying wholly at or before the read position of every
@@ -235,7 +236,7 @@ struct HistoryPageCountsTests {
     @Test(arguments: Array<UInt64>(1...24))
     func generatedHistoriesOverTheCapEqualARecount(seed: UInt64) async throws {
         // Arrange
-        var random = SeededRandom(seed: seed)
+        var random = SplitMix64(seed: seed)
         let fixture = try await Self.overTheCap(gapBelow: true)
         var stored = (0..<Self.capRoomSize).map { "$c\($0)" }
         var synced = 1

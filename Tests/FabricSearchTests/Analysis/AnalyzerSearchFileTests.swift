@@ -3,6 +3,7 @@ import FabricSQLite
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -77,7 +78,7 @@ struct AnalyzerSearchFileTests {
     /// reaches a token.
     @Test func analysedTokensAlwaysBecomeColumnText() {
         // Arrange
-        var generator = AnalysisSeededGenerator(seed: 0xC011)
+        var generator = SplitMix64(seed: 0xC011)
         let texts = (0..<800).map { _ in AnalysisCorpus.text(using: &generator) }
             + ["a\u{1F}b\u{1D}c", "x \u{301} y", "\u{1F}", "ok\u{0}go"]
 

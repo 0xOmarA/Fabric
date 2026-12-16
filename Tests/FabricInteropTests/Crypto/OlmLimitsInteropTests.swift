@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Testing
 
 /// The Olm limits of EI V1, V2 and V8 against vodozemac 0.10 (EI 4.1 level L2): vodozemac sends, Fabric
@@ -13,7 +14,7 @@ import Testing
     /// decides every one of these deliveries the same way, with the same successor state.
     @Test func olmLimitsMatchVodozemac() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x1_1A17)
+        var generator = SplitMix64(seed: 0x1_1A17)
         let account = try OlmAccountSecrets.generate(using: &generator)
         let oneTimeKeys = try (0..<10).map { _ in try Curve25519PrivateKey.generate(using: &generator) }
 
@@ -86,7 +87,7 @@ import Testing
         /// message and replies, and vodozemac decrypts the reply.
         static func establish(
             _ account: OlmAccountSecrets, _ oneTimeKey: Curve25519PrivateKey?, _ twin: OlmTwin,
-            using generator: inout SeededGenerator
+            using generator: inout SplitMix64
         ) async throws -> Link {
             guard let oneTimeKey else {
                 throw OracleError.refused("the scenario ran out of one-time keys")
@@ -118,7 +119,7 @@ import Testing
 
         /// One ratchet turn each way: vodozemac sends and Fabric decrypts (twin-checked), Fabric replies
         /// and vodozemac decrypts.
-        mutating func roundTrip(label: String, using generator: inout SeededGenerator) async throws {
+        mutating func roundTrip(label: String, using generator: inout SplitMix64) async throws {
             let vodozemac = twin.vodozemac
             let incoming = try await vodozemac.encrypt(peer, Array("a".utf8))
             fabric = try await twin.decrypt(fabric, incoming, label: "\(label) incoming").successor ?? fabric

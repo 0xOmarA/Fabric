@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 
 /// Two Fabric Olm sessions talking to each other, for the unit suites. Weaker oracle: Fabric against
 /// itself; the vodozemac suites in `FabricInteropTests` check the same behaviour against an implementation
@@ -17,7 +18,7 @@ struct OlmPair {
 
     /// Establishes a session from Alice to Bob with keys drawn from `generator`, delivering Alice's first
     /// message and, when `replied`, one reply from Bob so both sides are established.
-    static func established(using generator: inout SeededGenerator, replied: Replied = .yes) throws -> OlmPair {
+    static func established(using generator: inout SplitMix64, replied: Replied = .yes) throws -> OlmPair {
         let aliceAccount = try OlmAccountSecrets.generate(using: &generator)
         let bobAccount = try OlmAccountSecrets.generate(using: &generator)
         let oneTimeKey = try Curve25519PrivateKey.generate(using: &generator)

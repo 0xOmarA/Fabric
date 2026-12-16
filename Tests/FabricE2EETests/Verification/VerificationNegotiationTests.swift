@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import Testing
 
 /// What this device's `ready` offers (spec "Key verification framework" and "QR codes"): showing a code answers a
@@ -13,7 +14,7 @@ struct VerificationNegotiationTests {
     /// not showing; scanning its code then verifies its master key and answers with its secret.
     @Test func readyToAShowOnlyRequesterAdvertisesScanAndReciprocate() throws {
         // Arrange
-        var generator = SplitMix(seed: 20)
+        var generator = SplitMix64(seed: 20)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
         var bob = try MachineFixtures.party(
@@ -43,7 +44,7 @@ struct VerificationNegotiationTests {
     /// requester's as stored) and reciprocates.
     @Test func readyToAScanOnlyRequesterShowsACode() throws {
         // Arrange
-        var generator = SplitMix(seed: 21)
+        var generator = SplitMix64(seed: 21)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
         var bob = try MachineFixtures.party(
@@ -64,7 +65,7 @@ struct VerificationNegotiationTests {
     /// A requester offering SAS alone gets a ready with SAS alone and no code.
     @Test func readyToASasOnlyRequesterOffersNoQr() throws {
         // Arrange
-        var generator = SplitMix(seed: 22)
+        var generator = SplitMix64(seed: 22)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
         var bob = try MachineFixtures.party(
@@ -84,7 +85,7 @@ struct VerificationNegotiationTests {
     /// shares no method, and Accept on it is ignored: nothing is sent, the flow stays requested, nothing cancels it.
     @Test func noCommonMethodIsNeitherCancelledNorAccepted() throws {
         // Arrange
-        var generator = SplitMix(seed: 23)
+        var generator = SplitMix64(seed: 23)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
         let offers: [[VerificationMethod]] = [[.unknown("m.unknown.v1")], [.reciprocateV1], [.qrCodeShowV1]]

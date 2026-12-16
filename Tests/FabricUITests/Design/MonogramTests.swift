@@ -4,6 +4,7 @@ import FabricComponents
 import FabricCore
 import FabricMedia
 import FabricPresentation
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -22,7 +23,7 @@ struct MonogramTests {
             ("@noor:example.org", 0x426E_84E9_6036_CED5, 7), ("!design:example.org", 0x3CBF_F252_849B_2526, 4),
             ("@élodie:example.net", 0xE859_1456_6D23_8711, 2),
         ]
-        var generator = SplitMix(seed: 7)
+        var generator = SplitMix64(seed: 7)
 
         // Act
         let hashes = vectors.map { MonogramHue.fnv1a($0.0) }
@@ -138,25 +139,7 @@ struct MonogramTests {
     }
 }
 
-/// A seeded generator for synthetic IDs (SplitMix64), the same sequence in every process.
-struct SplitMix {
-    /// The state.
-    var state: UInt64
-
-    /// A generator seeded with `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next 64 random bits.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
+extension SplitMix64 {
     /// A localpart of 3 to 12 letters and digits.
     mutating func localpart() -> String {
         let alphabet = Array("abcdefghijklmnopqrstuvwxyz0123456789")

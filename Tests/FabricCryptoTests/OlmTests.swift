@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Testing
 
 /// Olm ratchet behaviour of Fabric against itself (weaker oracle; vodozemac checks the same limits and
@@ -20,7 +21,7 @@ struct OlmTests {
     }
 
     /// Encrypts `plaintexts` in order on the sender's current chain.
-    private static func send(_ plaintexts: [[UInt8]], from session: OlmSessionState, using generator: inout SeededGenerator)
+    private static func send(_ plaintexts: [[UInt8]], from session: OlmSessionState, using generator: inout SplitMix64)
         throws -> Sent
     {
         try plaintexts.reduce(Sent(session: session, messages: [])) { sent, plaintext in
@@ -33,7 +34,7 @@ struct OlmTests {
     /// messages and, after a reply, normal messages flow both ways.
     @Test func sessionEstablishesAndSwitchesToNormalMessagesAfterReply() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 1)
+        var generator = SplitMix64(seed: 1)
         let unreplied = try OlmPair.established(using: &generator, replied: .no)
 
         // Act
@@ -55,7 +56,7 @@ struct OlmTests {
     /// skipped, exactly forty older messages remain decryptable and the oldest are lost (V1).
     @Test func skippedKeysAreBoundedAtFortyPerChain() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 2)
+        var generator = SplitMix64(seed: 2)
         let skips = [39, 40, 41, 50]
 
         // Act
@@ -78,7 +79,7 @@ struct OlmTests {
     /// A message 2,000 indices ahead of its chain decrypts and one 2,001 ahead is refused with the gap (V2).
     @Test func chainGapAbove2000IsRefused() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 3)
+        var generator = SplitMix64(seed: 3)
         let pair = try OlmPair.established(using: &generator)
         let sent = try Self.send(Self.numbered(2_002), from: pair.alice, using: &generator)
 
@@ -95,7 +96,7 @@ struct OlmTests {
     /// receiving chains are kept (V8).
     @Test func receivingChainsAreBoundedAtFive() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 4)
+        var generator = SplitMix64(seed: 4)
         let turns = [3, 4, 5, 6, 8]
 
         // Act
@@ -122,7 +123,7 @@ struct OlmTests {
     /// refused attempt leaves the caller's state able to decrypt the next message.
     @Test func replayedMessageIsRefusedAndLeavesStateUsable() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 5)
+        var generator = SplitMix64(seed: 5)
         let pair = try OlmPair.established(using: &generator)
         let sent = try Self.send(Self.numbered(2), from: pair.alice, using: &generator)
         let first = try Olm.decrypt(pair.bob, sent.messages[0])
@@ -140,7 +141,7 @@ struct OlmTests {
     /// wrong one-time key or sender key never creates a session.
     @Test func corruptedAndMisdirectedMessagesAreRefused() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 6)
+        var generator = SplitMix64(seed: 6)
         let pair = try OlmPair.established(using: &generator)
         let other = try OlmPair.established(using: &generator, replied: .no)
         let message = try Olm.encrypt(pair.alice, Array("x".utf8), using: &generator).message
@@ -178,12 +179,12 @@ struct OlmTests {
     /// same random draws it produces byte-identical messages and decrypts the same skipped message.
     @Test func persistedSessionContinuesIdentically() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 7)
+        var generator = SplitMix64(seed: 7)
         let pair = try OlmPair.established(using: &generator)
         let sent = try Self.send(Self.numbered(3), from: pair.alice, using: &generator)
         let bobAfterNewest = try Olm.decrypt(pair.bob, sent.messages[2]).successor
-        var originalDraws = SeededGenerator(seed: 70)
-        var restoredDraws = SeededGenerator(seed: 70)
+        var originalDraws = SplitMix64(seed: 70)
+        var restoredDraws = SplitMix64(seed: 70)
 
         // Act
         let restoredBob = try OlmSessionState(serialized: bobAfterNewest.serialized())
@@ -205,7 +206,7 @@ struct OlmTests {
     /// read as a different state.
     @Test func damagedPersistedSessionIsRefused() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 8)
+        var generator = SplitMix64(seed: 8)
         let pair = try OlmPair.established(using: &generator)
         let bytes = pair.bob.serialized().revealed
 

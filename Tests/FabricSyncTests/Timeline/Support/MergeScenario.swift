@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestTime
 
 /// One random interleaving of server growth, sync responses, pages into random gaps, `/context` islands and
 /// sync responses racing a permalink, applied to the store and to the reference model in one transaction,
@@ -182,7 +183,7 @@ private struct ScenarioState {
     /// The reference model.
     var model = ReferenceModel()
     /// The random source.
-    var random: SeededRandom
+    var random: SplitMix64
     /// The operation mix.
     let mix: ScenarioMix
     /// The client's sync position.
@@ -197,7 +198,7 @@ private struct ScenarioState {
 
     /// A room seeded from the scenario's seed.
     init(seed: UInt64, mix: ScenarioMix, txn: inout WriteTransaction) throws(StoreFailure) {
-        random = SeededRandom(seed: seed)
+        random = SplitMix64(seed: seed)
         self.mix = mix
         server = try Fixture.make { try ServerRoom(tag: "s\(seed)", head: 1 + Int(seed % 7)) }
         try TimelineFixture.createRoom(server.room, &txn)

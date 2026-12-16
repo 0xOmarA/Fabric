@@ -3,16 +3,17 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricTestTime
 
 /// Single machines in a chosen phase for the rows of the transition table that one side decides alone.
 enum MachineFixtures {
     /// Alice's keys.
-    static func alice(using generator: inout SplitMix) throws -> PartyKeys {
+    static func alice(using generator: inout SplitMix64) throws -> PartyKeys {
         try PartyKeys(user: "@alice:fabric.test", device: "ALICEDEV", using: &generator)
     }
 
     /// Bob's keys.
-    static func bob(using generator: inout SplitMix) throws -> PartyKeys {
+    static func bob(using generator: inout SplitMix64) throws -> PartyKeys {
         try PartyKeys(user: "@bob:fabric.test", device: "BOBDEV", using: &generator)
     }
 
@@ -21,7 +22,7 @@ enum MachineFixtures {
     static func party(
         _ keys: PartyKeys, peer: PartyKeys, peerDevices: [DeviceId: Ed25519PublicKey]? = nil, role: FlowRole = .initiator,
         transport: FlowTransport = .toDevice, peerDevice: DeviceId?, pinned: PinnedKeys?, phase: VerificationPhase,
-        using generator: inout SplitMix
+        using generator: inout SplitMix64
     ) throws -> MachineParty {
         let devices = (peerDevices ?? [peer.device: peer.deviceKey.publicKey]).mapValues { PeerDevice(deviceKey: $0, signing: .crossSigned) }
         return MachineParty(

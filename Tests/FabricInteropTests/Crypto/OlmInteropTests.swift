@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Testing
 
 /// Olm between Fabric and vodozemac 0.10 (EI 4.1 level L2, EI L2 of PLAN W1.3): real sessions in both
@@ -27,7 +28,7 @@ import Testing
     /// the decision of a vodozemac twin holding Fabric's state, with equal successor states.
     @Test func olmInteropBothDirectionsWithVodozemac() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x01_3A)
+        var generator = SplitMix64(seed: 0x01_3A)
         let fabricAccount = try OlmAccountSecrets.generate(using: &generator)
         let fabricOneTimeKey = try Curve25519PrivateKey.generate(using: &generator)
 
@@ -92,7 +93,7 @@ import Testing
     /// Fabric (Alice) creates an outbound session to a vodozemac account (Bob) and they talk over three
     /// ratchet turns with skipped, reordered, replayed and corrupted deliveries both ways.
     private static func fabricInitiates(
-        account: OlmAccountSecrets, twin: OlmTwin, using generator: inout SeededGenerator
+        account: OlmAccountSecrets, twin: OlmTwin, using generator: inout SplitMix64
     ) async throws -> ScenarioDecisions {
         let vodozemac = twin.vodozemac
         let bob = try await vodozemac.newAccount(oneTimeKeys: 1)
@@ -143,7 +144,7 @@ import Testing
     /// A vodozemac account (Alice) creates an outbound session to Fabric (Bob), whose first delivery is a
     /// later pre-key message, followed by skipped, replayed and corrupted messages and two ratchet turns.
     private static func vodozemacInitiates(
-        account: OlmAccountSecrets, oneTimeKey: Curve25519PrivateKey, twin: OlmTwin, using generator: inout SeededGenerator
+        account: OlmAccountSecrets, oneTimeKey: Curve25519PrivateKey, twin: OlmTwin, using generator: inout SplitMix64
     ) async throws -> ScenarioDecisions {
         let vodozemac = twin.vodozemac
         let alice = try await vodozemac.newAccount(oneTimeKeys: 0)

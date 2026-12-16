@@ -1,4 +1,5 @@
 import FabricCore
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -42,7 +43,7 @@ enum LanguageFixture {
 
     /// `count` random texts of up to 60 pieces, the same for the same seed.
     static func randomTexts(count: Int, seed: UInt64) -> [String] {
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         return (0..<count).map { _ in
             (0..<Int.random(in: 0...60, using: &generator)).map { _ in pieces.randomElement(using: &generator) ?? "" }.joined()
         }

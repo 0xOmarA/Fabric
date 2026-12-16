@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -279,7 +280,7 @@ struct RepairPropertyOutcome: Equatable {
 enum RepairProperty {
     /// One seed's run.
     static func run(seed: UInt64) async throws -> RepairPropertyOutcome {
-        var random = SeededRandom(seed: seed)
+        var random = SplitMix64(seed: seed)
         var room = try ServerRoom(tag: "pr\(seed)", head: 1)
         let repaired = try await PaginationFixture.make(room)
         let plain = try await PaginationFixture.make(room)

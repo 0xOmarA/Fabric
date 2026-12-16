@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricSearch
@@ -49,7 +50,7 @@ struct WordBeginningSearchTests {
         // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("deploys")
-        var generator = SeededGenerator(seed: UInt64(whole))
+        var generator = SplitMix64(seed: UInt64(whole))
         let kinds = (Array(repeating: 0, count: whole) + Array(repeating: 1, count: 50) + Array(repeating: 2, count: 25)).shuffled(using: &generator)
         var events: [TestEvent] = []
         var expectedWhole: [EventId] = []

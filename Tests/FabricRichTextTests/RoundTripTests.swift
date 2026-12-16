@@ -1,5 +1,6 @@
 import FabricCore
 import FabricProtocol
+import FabricTestTime
 import Testing
 
 @testable import FabricRichText
@@ -20,7 +21,7 @@ struct RoundTripTests {
         // Arrange
         let indices = FuzzCorpus.slice(shard, of: Self.documentShards, size: Self.documentCount)
         let documents = indices.map { index in
-            var generator = DocumentGenerator(random: SeededGenerator(seed: 0x5EED_0004, item: index))
+            var generator = DocumentGenerator(random: SplitMix64(seed: 0x5EED_0004, item: index))
             return generator.document()
         }
 

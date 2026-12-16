@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Testing
 
 /// The attachment cipher's census meter (backbone 6.4, CR-W13-70): a whole-file pass holds each chunk it read and the
@@ -57,7 +58,7 @@ struct CipherCensusTests {
     /// session between calls, at 4 and at 40 sessions alike (`ImportKeysJob` meters this as `e2ee.keyExportReader`).
     @Test func keyExportDecryptorBuffersAtMostOnePieceAtAnyFileSize() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xCE5)
+        var generator = SplitMix64(seed: 0xCE5)
         let session = Array(repeating: UInt8(ascii: "k"), count: 200)
         let small = try Self.export(sessions: 4, session: session, generator: &generator)
         let large = try Self.export(sessions: 40, session: session, generator: &generator)
@@ -82,7 +83,7 @@ struct CipherCensusTests {
     }
 
     /// An export of `sessions` copies of `session` (a JSON string, so the array splits on it) at one KDF round.
-    private static func export(sessions: Int, session: [UInt8], generator: inout SeededGenerator) throws -> [UInt8] {
+    private static func export(sessions: Int, session: [UInt8], generator: inout SplitMix64) throws -> [UInt8] {
         var writer = try KeyExportWriter(passphrase: Passphrase("census"), rounds: 1, using: &generator)
         let element = Array("\"".utf8) + session + Array("\"".utf8)
         let body = try (0..<sessions).flatMap { _ in try writer.write(session: SecretBytes(element)) }

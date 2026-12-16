@@ -1,4 +1,5 @@
 import FabricJSON
+import FabricTestTime
 
 /// Random JSON values and deliberately non-canonical texts of them, from a seeded generator.
 ///
@@ -8,16 +9,16 @@ import FabricJSON
 /// comparison shows Fabric normalises everything the specification lets vary.
 struct JSONCorpus {
     /// The random source.
-    private var generator: SeededGenerator
+    private var generator: SplitMix64
 
     /// A corpus from a seed.
     init(seed: UInt64) {
-        generator = SeededGenerator(seed: seed)
+        generator = SplitMix64(seed: seed)
     }
 
     /// The corpus of item `index` of the corpus seeded with `seed`, so a shard generates exactly its own items.
     init(seed: UInt64, item index: Int) {
-        generator = SeededGenerator(seed: seed, item: index)
+        generator = SplitMix64(seed: seed, item: index)
     }
 
     /// A random top-level object.

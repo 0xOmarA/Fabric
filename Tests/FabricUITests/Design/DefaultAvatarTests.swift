@@ -4,6 +4,7 @@ import enum FabricComponents.MonogramHue
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -44,7 +45,7 @@ struct DefaultAvatarTests {
             ("@ava:example.org", 18), ("@ben:example.org", 2), ("@noor:example.org", 7), ("@élodie:example.net", 24),
             ("@zoe:example.org", 1), ("@matt:example.org", 26),
         ]
-        var generator = SplitMix(seed: 11)
+        var generator = SplitMix64(seed: 11)
 
         // Act
         let numbers = try vectors.map { try DefaultAvatarPalette.pair(for: UserId($0.0)).number }

@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Testing
 
 /// The streaming key export writer and the two-pass reader (weaker oracle: files composed in the test from
@@ -11,7 +12,7 @@ struct KeyExportTests {
     /// sessions reads as an empty array.
     @Test func writtenExportReadsBackInAnyChunkSize() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xE4B_5001)
+        var generator = SplitMix64(seed: 0xE4B_5001)
         let sessions = (0..<25).map { index in
             Array(#"{"room_id":"!r\#(index):x","note":"a]b,c{\"d\"}[e","chain":[["x"],[]],"n":\#(index),"t":"grüße"}"#.utf8)
         }
@@ -35,7 +36,7 @@ struct KeyExportTests {
     /// over another file.
     @Test func malformedExportsFailWithTypedErrors() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xE4B_5002)
+        var generator = SplitMix64(seed: 0xE4B_5002)
         let good = try ExportComposer.file(#"[{"a":1}]"#, generator: &generator)
         let crlf = Array(String(decoding: good, as: UTF8.self).split(separator: "\n").joined(separator: "\r\n").utf8) + [0x0D, 0x0A]
         let header = Array("-----BEGIN MEGOLM SESSION DATA-----\n".utf8)
@@ -84,7 +85,7 @@ struct KeyExportTests {
     /// still arrive.
     @Test func oversizedElementIsReportedWithoutItsBytes() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xE4B_5003)
+        var generator = SplitMix64(seed: 0xE4B_5003)
         let long = "\"" + String(repeating: "a", count: 1_048_586) + "\""
         let file = try ExportComposer.file("[" + long + #",{"k":"v"}]"#, generator: &generator)
 
@@ -99,7 +100,7 @@ struct KeyExportTests {
     }
 
     /// Writes sessions with the writer and a small round count.
-    private static func write(_ sessions: [[UInt8]], rounds: Int, generator: inout SeededGenerator) throws -> [UInt8] {
+    private static func write(_ sessions: [[UInt8]], rounds: Int, generator: inout SplitMix64) throws -> [UInt8] {
         var writer = try KeyExportWriter(passphrase: Passphrase("passphrase"), rounds: rounds, using: &generator)
         let body = try sessions.flatMap { try writer.write(session: SecretBytes($0)) }
         return body + (try writer.finish())
@@ -161,7 +162,7 @@ enum ExportComposer {
     /// A file with passphrase `passphrase` and 10 PBKDF2 rounds unless the header names other rounds, in
     /// which case the keys are random (the reader refuses such a header before deriving any key).
     static func file(
-        _ plaintext: String, version: UInt8 = 1, headerRounds: Int? = nil, generator: inout SeededGenerator
+        _ plaintext: String, version: UInt8 = 1, headerRounds: Int? = nil, generator: inout SplitMix64
     ) throws -> [UInt8] {
         let salt = RandomBytes.bytes(count: 16, using: &generator)
         let random = RandomBytes.bytes(count: 16, using: &generator)

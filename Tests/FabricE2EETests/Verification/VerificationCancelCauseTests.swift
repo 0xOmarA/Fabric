@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricTestTime
 import Testing
 
 /// Why this device cancelled (EI 1.24): a mismatch it found is never the user's cancel, the same device asking again
@@ -12,7 +13,7 @@ struct VerificationCancelCauseTests {
     /// match its commitment ends as `commitmentMismatch`; neither reads as the user's cancel.
     @Test func sasMacMismatchAndCommitmentMismatchAreNotUserCancels() throws {
         // Arrange
-        var generator = SplitMix(seed: 40)
+        var generator = SplitMix64(seed: 40)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         let bobEphemeral = try Curve25519PrivateKey.generate(using: &generator)
@@ -43,7 +44,7 @@ struct VerificationCancelCauseTests {
     /// `m.mismatched_sas`.
     @Test func userCancelStaysUserCancel() throws {
         // Arrange
-        var generator = SplitMix(seed: 41)
+        var generator = SplitMix64(seed: 41)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var ready = try MachineFixtures.party(alice, peer: bob, peerDevice: bob.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
@@ -67,7 +68,7 @@ struct VerificationCancelCauseTests {
     /// `repeatedAttempt`; an attempt whose keys are already verified keeps going.
     @Test func repeatedAttemptCancelsAnOpenFlowButNotAVerifiedOne() throws {
         // Arrange
-        var generator = SplitMix(seed: 42)
+        var generator = SplitMix64(seed: 42)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var open = try MachineFixtures.party(alice, peer: bob, role: .responder, peerDevice: bob.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
@@ -90,7 +91,7 @@ struct VerificationCancelCauseTests {
     /// or when its deadline passes: the request it waits for may be someone else's.
     @Test func placeholderCancelOrExpirySendsNothing() throws {
         // Arrange
-        var generator = SplitMix(seed: 43)
+        var generator = SplitMix64(seed: 43)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         let placeholder = VerificationPhase.requested(

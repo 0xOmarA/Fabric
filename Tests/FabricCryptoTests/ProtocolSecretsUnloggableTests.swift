@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -12,7 +13,7 @@ struct ProtocolSecretsUnloggableTests {
     /// Base64, hexadecimal or recovery-key form of a secret.
     @Test func protocolSecretsRenderOnlyTheirTypeNames() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x10_6001)
+        var generator = SplitMix64(seed: 0x10_6001)
         let storageKey = SecretStorageKey.generate(using: &generator)
         let backupKey = try BackupPrivateKey.generate(using: &generator)
         let sasSecret = try Sas.establish(try Curve25519PrivateKey.generate(using: &generator), try Curve25519PrivateKey.generate(using: &generator).publicKey)

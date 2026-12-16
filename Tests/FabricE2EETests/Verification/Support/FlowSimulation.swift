@@ -3,6 +3,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricTestTime
 
 /// Two machines verifying each other (alice requests, bob answers) with every event order the scheduler draws:
 /// the two directions interleave freely (each stays in order, as to-device messages of one sender do), any
@@ -88,7 +89,7 @@ struct FlowSimulation {
 
     /// A simulation of a verification between two users who hold their user-signing keys and know each other's
     /// master keys; alice's request is on its way to bob.
-    init(starter: Starter, using generator: inout SplitMix) throws {
+    init(starter: Starter, using generator: inout SplitMix64) throws {
         aliceKeys = try PartyKeys(user: "@alice:fabric.test", device: "ALICEDEV", using: &generator)
         bobKeys = try PartyKeys(user: "@bob:fabric.test", device: "BOBDEV", using: &generator)
         self.starter = starter
@@ -117,7 +118,7 @@ struct FlowSimulation {
     private let bobSecrets: FlowSecrets
 
     /// Runs until both flows are terminal and nothing is in flight, or `limit` steps passed.
-    mutating func run(using generator: inout SplitMix, limit: Int = 400) -> Outcome {
+    mutating func run(using generator: inout SplitMix64, limit: Int = 400) -> Outcome {
         for _ in 0..<limit {
             let choices = availableChoices()
             guard !choices.isEmpty else {
@@ -179,7 +180,7 @@ struct FlowSimulation {
     }
 
     /// Performs one choice.
-    private mutating func perform(_ choice: Choice, using generator: inout SplitMix) {
+    private mutating func perform(_ choice: Choice, using generator: inout SplitMix64) {
         switch choice {
         case .deliver(.alice):
             let message = toAlice.removeFirst()
@@ -290,7 +291,7 @@ struct FlowSimulation {
     }
 
     /// Flow secrets drawn from `generator`.
-    private static func secrets(using generator: inout SplitMix) throws -> FlowSecrets {
+    private static func secrets(using generator: inout SplitMix64) throws -> FlowSecrets {
         FlowSecrets(ephemeral: try Curve25519PrivateKey.generate(using: &generator), qrSecret: QRSharedSecret.generate(using: &generator))
     }
 }

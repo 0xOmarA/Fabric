@@ -1,5 +1,6 @@
 import FabricCore
 import FabricProtocol
+import FabricTestTime
 
 @testable import FabricRichText
 
@@ -8,7 +9,7 @@ import FabricProtocol
 /// into a link. Fabric's subset round-trips losslessly through HTML exactly for these (RENDER-04).
 struct DocumentGenerator {
     /// The randomness.
-    var random: SeededGenerator
+    var random: SplitMix64
 
     /// Words of the generated text: markup characters, quotes, entities-to-be, non-Latin scripts, emoji and a
     /// no-break space, but no `@`, `#`, `!`, `:` or `www.` that the link scanner would pick up.

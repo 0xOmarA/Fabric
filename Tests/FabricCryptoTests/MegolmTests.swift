@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Testing
 
 /// Megolm behaviour of Fabric against itself (weaker oracle; vodozemac checks the same session keys,
@@ -81,7 +82,7 @@ struct MegolmTests {
     /// advances once per message and the plaintext and index come back.
     @Test func outboundMessagesDecryptWithSessionKeyAndOwnCopy() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 11)
+        var generator = SplitMix64(seed: 11)
         let outbound = try Megolm.newOutbound(using: &generator)
         let fromKey = try Megolm.inbound(from: try Megolm.sessionKey(outbound))
         let ownCopy = Megolm.inbound(fromOutbound: outbound)
@@ -110,7 +111,7 @@ struct MegolmTests {
     /// first index is refused.
     @Test func exportStartsAtItsIndex() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 12)
+        var generator = SplitMix64(seed: 12)
         let outbound = try Megolm.newOutbound(using: &generator)
         let inbound = Megolm.inbound(fromOutbound: outbound)
         let first = try Megolm.encrypt(outbound, Array("zero".utf8))
@@ -137,7 +138,7 @@ struct MegolmTests {
     /// fails the signature check and a flipped ciphertext byte fails the signature before the MAC.
     @Test func tamperedKeysAndMessagesAreRefused() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 13)
+        var generator = SplitMix64(seed: 13)
         let outbound = try Megolm.newOutbound(using: &generator)
         let other = try Megolm.newOutbound(using: &generator)
         let keyBytes = try Megolm.sessionKey(outbound).bytes.revealed
@@ -169,7 +170,7 @@ struct MegolmTests {
     /// so a better copy never decrypts with a ratchet derived from another one.
     @Test func ratchetCacheServesOnlyTheCopyItWasFilledFrom() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 14)
+        var generator = SplitMix64(seed: 14)
         let outbound = try Megolm.newOutbound(using: &generator)
         let early = Megolm.inbound(fromOutbound: outbound)
         let encryptions = try (0..<4).reduce(into: [MegolmEncryption]()) { list, number in
@@ -196,7 +197,7 @@ struct MegolmTests {
     /// encrypts at the same index with the same key, and the restored inbound copy decrypts it.
     @Test func persistedMegolmStatesRoundTrip() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 15)
+        var generator = SplitMix64(seed: 15)
         let outbound = try Megolm.encrypt(try Megolm.newOutbound(using: &generator), Array("a".utf8)).successor
         let inbound = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: outbound), at: MessageIndex(1)))
 

@@ -10,6 +10,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import ImageIO
 import Testing
@@ -30,7 +31,7 @@ import Testing
             let nio = try await NioPeer.start(
                 account: bob, homeserver: instance.baseURL,
                 extensions: [HarnessEnvironment.current.peersDirectory.appending(path: "media", directoryHint: .isDirectory)])
-            var generator = SeededGenerator(seed: 0xA7_7A06)
+            var generator = SplitMix64(seed: 0xA7_7A06)
             let plaintext = Data(RandomBytes.bytes(count: 300_007, using: &generator))
             let large = Data(RandomBytes.bytes(count: AttachmentReads.limit + 1, using: &generator))
             let encrypted = try EncryptedFile(json: try await Self.upload(plaintext, by: nio, in: scratch, encrypt: true, flip: nil).member("file"))

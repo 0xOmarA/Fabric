@@ -4,6 +4,7 @@ import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T4: counts and the ledger share one decision per event (PN 1.6.3; attack R1-B13, R2-NOTIFICATIONS-04).
@@ -58,7 +59,7 @@ struct CountsAgreementTests {
     }
 
     /// The random cases of a seed.
-    static func cases(seed: UInt64, generator: inout SeededGenerator) -> [Case] {
+    static func cases(seed: UInt64, generator: inout SplitMix64) -> [Case] {
         (0..<Int.random(in: 6...14, using: &generator)).map { index in
             let room = try! RoomId("!c\(seed)_\(index):example.org")
             let direct = Bool.random(using: &generator)
@@ -88,7 +89,7 @@ struct CountsAgreementTests {
     @Test(arguments: Array(UInt64(1)...UInt64(15)))
     func countsAndLedgerShareOneDecisionPerEvent(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let fixture = try await LedgerFixture.make()
         let cases = Self.cases(seed: seed, generator: &generator)
         let rules = Self.rules(seed: seed, muted: cases[0].room)

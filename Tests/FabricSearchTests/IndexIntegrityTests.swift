@@ -4,6 +4,7 @@ import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -242,7 +243,7 @@ struct IndexingSeed: Sendable {
     /// Messages of three to eight words from a 12-word vocabulary, at distinct timestamps.
     static func corpus(count: Int) -> [TestEvent] {
         let words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"]
-        var generator = SeededGenerator(seed: 95)
+        var generator = SplitMix64(seed: 95)
         return (0..<count).map { index in
             let body = (0..<Int.random(in: 3...8, using: &generator)).map { _ in words.randomElement(using: &generator) ?? "alpha" }
                 .joined(separator: " ")

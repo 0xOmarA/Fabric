@@ -2,6 +2,7 @@ import FabricCore
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 
 /// A random interleaving of server activity, deliveries and receipts for the resolution property (DC 20.4):
 /// the server gains messages, the store receives them through sync batches (some limited, leaving gaps) and
@@ -15,7 +16,7 @@ struct ReceiptDriver {
     /// The store.
     let fixture: UnreadFixture
     /// The generator.
-    private var random: SeededRandom
+    private var random: SplitMix64
     /// Messages on the server.
     private var serverCount = 0
     /// The server index the last sync reached.
@@ -35,14 +36,14 @@ struct ReceiptDriver {
     static func start(seed: UInt64) async throws -> ReceiptDriver {
         let fixture = try await UnreadFixture.make()
         try await fixture.join(room)
-        var driver = ReceiptDriver(fixture: fixture, random: SeededRandom(seed: seed))
+        var driver = ReceiptDriver(fixture: fixture, random: SplitMix64(seed: seed))
         driver.serverCount = 2
         try await driver.sync()
         return driver
     }
 
     /// A driver from its parts.
-    private init(fixture: UnreadFixture, random: SeededRandom) {
+    private init(fixture: UnreadFixture, random: SplitMix64) {
         self.fixture = fixture
         self.random = random
     }

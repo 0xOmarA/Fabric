@@ -1,3 +1,5 @@
+internal import FabricTestTime
+
 /// A seeded corpus of timeline events built to break a renderer (ES 1.7.9, C97): mutated real message shapes, every
 /// hard kind of text (emoji sequences, combining marks, right-to-left and bidirectional controls, zero-width characters),
 /// HTML from the allowlist and outside it, unclosed and 1,000-deep markup, 40 KB bodies, contents that fail their
@@ -12,12 +14,12 @@
 package enum PoisonCorpus {
     /// The first `count` events, in send order.
     package static func events(count: Int, seed: UInt64 = 0xC97) -> [PoisonEvent] {
-        var random = PoisonRandom(seed: seed)
+        var random = SplitMix64(seed: seed)
         return (0..<count).map { index in event(index, random: &random) }
     }
 
     /// Event `index`.
-    private static func event(_ index: Int, random: inout PoisonRandom) -> PoisonEvent {
+    private static func event(_ index: Int, random: inout SplitMix64) -> PoisonEvent {
         switch index % 10 {
         case 0:
             return message(#"{"msgtype":"m.text","body":\#(json(words(random: &random, count: 4 + random.below(30))))}"#, .row)
@@ -63,12 +65,12 @@ package enum PoisonCorpus {
     ]
 
     /// `count` pieces joined by spaces.
-    private static func words(random: inout PoisonRandom, count: Int) -> String {
+    private static func words(random: inout SplitMix64, count: Int) -> String {
         (0..<count).map { _ in pieces[random.below(pieces.count)] }.joined(separator: " ")
     }
 
     /// Random markup up to `depth` levels: allowlisted and forbidden tags, attributes, and unclosed elements.
-    private static func markup(random: inout PoisonRandom, depth: Int) -> String {
+    private static func markup(random: inout SplitMix64, depth: Int) -> String {
         let tags = ["b", "i", "u", "s", "code", "pre", "blockquote", "ul", "li", "ol", "a href=\"https://example.org\"", "span data-mx-spoiler",
             "font color=\"#ff0000\"", "script", "iframe src=\"x\"", "img src=\"mxc://example.org/e\" alt=\"e\"", "table", "tr", "td", "details", "summary"]
         guard depth > 0 else {
@@ -117,31 +119,6 @@ package enum PoisonRowExpectation: Sendable, Equatable {
     case row
     /// As an unsupported row.
     case unsupported
-}
-
-/// SplitMix64, the corpus's deterministic generator.
-struct PoisonRandom {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator seeded with `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next 64 bits.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
-    }
-
-    /// A number in `0..<bound`.
-    mutating func below(_ bound: Int) -> Int {
-        Int(next() % UInt64(max(bound, 1)))
-    }
 }
 
 /// Zero padding for the corpus's `\u` escapes.

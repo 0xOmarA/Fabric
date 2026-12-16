@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -18,7 +19,7 @@ struct UnloggableTests {
     /// Base64 or hexadecimal form of any secret byte string it holds.
     @Test func secretTypesRenderOnlyTheirTypeNames() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 99)
+        var generator = SplitMix64(seed: 99)
         let pair = try OlmPair.established(using: &generator)
         let outbound = try Megolm.newOutbound(using: &generator)
         let sessionKey = try Megolm.sessionKey(outbound)

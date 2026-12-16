@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Testing
 
 /// Low-order and zero keys against vodozemac 0.10 (C65, EI 4.1 level L2): every such key is refused by
@@ -38,7 +39,7 @@ import Testing
     /// universal forgery that CryptoKit alone accepts.
     @Test func lowOrderAndZeroKeysRejectedLikeVodozemac() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xC65)
+        var generator = SplitMix64(seed: 0xC65)
         let fabricAccount = try OlmAccountSecrets.generate(using: &generator)
         let honest = try Ed25519PrivateKey.generate(using: &generator)
         let honestSignature = try honest.sign(Array("message".utf8)).bytes
@@ -78,7 +79,7 @@ import Testing
         let normal: [UInt8]
 
         /// Establishes the session and produces the two messages.
-        static func make(_ account: OlmAccountSecrets, _ vodozemac: Vodozemac, using generator: inout SeededGenerator)
+        static func make(_ account: OlmAccountSecrets, _ vodozemac: Vodozemac, using generator: inout SplitMix64)
             async throws -> LowOrderFixture
         {
             let peer = try await vodozemac.newAccount(oneTimeKeys: 2)

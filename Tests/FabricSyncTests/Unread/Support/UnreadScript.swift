@@ -2,6 +2,7 @@ import FabricCore
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 
 /// A random history of one room driven through the store and the ground-truth model side by side: sync
 /// batches (some limited, leaving gaps), gap fills, the account's receipts (some naming events still in a
@@ -15,7 +16,7 @@ struct UnreadScript {
     /// The ground truth.
     private(set) var model = UnreadModel()
     /// The generator.
-    private var random: SeededRandom
+    private var random: SplitMix64
     /// The server index the last sync reached.
     private var synced = 0
 
@@ -23,13 +24,13 @@ struct UnreadScript {
     static func start(seed: UInt64) async throws -> UnreadScript {
         let fixture = try await UnreadFixture.make()
         try await fixture.join(room)
-        var script = UnreadScript(fixture: fixture, random: SeededRandom(seed: seed))
+        var script = UnreadScript(fixture: fixture, random: SplitMix64(seed: seed))
         try await script.sync()
         return script
     }
 
     /// A script from its parts.
-    private init(fixture: UnreadFixture, random: SeededRandom) {
+    private init(fixture: UnreadFixture, random: SplitMix64) {
         self.fixture = fixture
         self.random = random
     }

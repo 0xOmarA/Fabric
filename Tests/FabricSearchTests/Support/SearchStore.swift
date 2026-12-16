@@ -566,11 +566,11 @@ final class RequestingDamage: SearchDamageSink {
 /// A verification sampler drawing from a fixed seed, so every run of a test samples the same documents.
 final class SeededVerificationSampler: VerificationSampler {
     /// The generator, advanced by every draw.
-    private let generator: Mutex<SeededGenerator>
+    private let generator: Mutex<SplitMix64>
 
     /// A sampler starting at `seed`.
     init(seed: UInt64) {
-        generator = Mutex(SeededGenerator(seed: seed))
+        generator = Mutex(SplitMix64(seed: seed))
     }
 
     /// The next seeded value in `range`.

@@ -3,6 +3,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricTestTime
 
 /// One side of a simulated verification: its identity, keys and standing, and its flow state, driven only through
 /// the pure machine (`VerificationFlowState.applying`), as the service drives it, without a store.
@@ -95,30 +96,10 @@ struct PartyKeys {
     }
 
     /// Fresh keys for `user` on `device` drawn from `generator`.
-    init(user: String, device: String, using generator: inout SplitMix) throws {
+    init(user: String, device: String, using generator: inout SplitMix64) throws {
         self.user = try UserId(user)
         self.device = try DeviceId(device)
         deviceKey = try Ed25519PrivateKey.generate(using: &generator)
         master = try Ed25519PrivateKey.generate(using: &generator)
-    }
-}
-
-/// A deterministic random source for the simulations (SplitMix64).
-struct SplitMix: RandomNumberGenerator {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator starting at `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next value.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
     }
 }

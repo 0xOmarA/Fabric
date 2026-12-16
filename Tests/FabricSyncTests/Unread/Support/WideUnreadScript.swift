@@ -3,6 +3,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -21,7 +22,7 @@ struct WideUnreadScript {
     /// The store.
     let fixture: UnreadFixture
     /// The generator.
-    private var random: SeededRandom
+    private var random: SplitMix64
     /// The server's timeline, oldest first.
     private(set) var server: [WideEvent] = []
     /// Indexes of `server` the store holds.
@@ -47,13 +48,13 @@ struct WideUnreadScript {
     static func start(seed: UInt64) async throws -> WideUnreadScript {
         let fixture = try await UnreadFixture.make()
         try await fixture.join(room)
-        var script = WideUnreadScript(fixture: fixture, random: SeededRandom(seed: seed))
+        var script = WideUnreadScript(fixture: fixture, random: SplitMix64(seed: seed))
         try await script.sync()
         return script
     }
 
     /// A script from its parts.
-    private init(fixture: UnreadFixture, random: SeededRandom) {
+    private init(fixture: UnreadFixture, random: SplitMix64) {
         self.fixture = fixture
         self.random = random
     }

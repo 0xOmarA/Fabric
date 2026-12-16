@@ -375,26 +375,6 @@ enum ProbeToDevice: SequenceEventProbe {
     static let arrivals = ArrivalFilter.toDevice(["m.room_key_request"])
 }
 
-/// A SplitMix64 source, so the random-arrival test draws the same arrivals on every run.
-struct SplitMix: RandomNumberGenerator {
-    /// The position.
-    private var state: UInt64
-
-    /// A source at the start of `seed`'s sequence.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next 64 bits.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
-    }
-}
-
 /// A probe kind refining `membership_changed`: a membership change in a direct chat. Its filter overlaps only the kind
 /// it refines.
 enum ProbeDirectMembership: SequenceEventProbe {

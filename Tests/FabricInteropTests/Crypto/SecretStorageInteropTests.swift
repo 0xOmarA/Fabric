@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -15,7 +16,7 @@ import Testing
     /// the 500,000 iterations Fabric writes.
     @Test func ssssMatchesPythonDriver() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x555_0001)
+        var generator = SplitMix64(seed: 0x555_0001)
         let names = ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1", "org.example.grüße"]
         let keys = (0..<names.count).map { _ in SecretStorageKey.generate(using: &generator) }
         let secrets = names.indices.map { index in
@@ -78,7 +79,7 @@ import Testing
     /// extra character, a wrong prefix, a wrong parity byte, 34 key bytes) both refuse for the same reason.
     @Test func recoveryKeyRoundTrips1000Keys() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x4EC_0001)
+        var generator = SplitMix64(seed: 0x4EC_0001)
         let keys = (0..<1_000).map { _ in SecretStorageKey.generate(using: &generator) }
         let fabricTexts = keys.map { $0.recoveryKey.revealForRecovery() }
         let sample = keys[7].secret.revealed

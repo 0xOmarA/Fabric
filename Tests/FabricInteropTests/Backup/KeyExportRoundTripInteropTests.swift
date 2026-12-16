@@ -33,7 +33,7 @@ struct KeyExportRoundTripInteropTests {
     /// production 500,000 alone take seconds.
     @Test func keyExportsCrossBetweenFabricAndNioAndEachSideDecryptsTheSameMessages() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xE4B_0002)
+        var generator = SplitMix64(seed: 0xE4B_0002)
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
         let fabric = try await FabricSessions.plant(120, rooms: 5, on: core, generator: &generator)
         let files = ExchangeFiles(folder: try TestScratch.newFolder(named: "ei"))
@@ -161,7 +161,7 @@ private struct SenderKeys: Sendable {
     let ed: Ed25519PublicKey
 
     /// New keys drawn from `generator`.
-    static func generate(using generator: inout SeededGenerator) throws -> SenderKeys {
+    static func generate(using generator: inout SplitMix64) throws -> SenderKeys {
         SenderKeys(
             curve: try Curve25519PrivateKey.generate(using: &generator).publicKey, ed: try Ed25519PrivateKey.generate(using: &generator).publicKey)
     }
@@ -294,7 +294,7 @@ private struct FabricSessions: Sendable {
     /// outbound session) or by Bob's or Carol's device, received directly (odd `n`) or forwarded by another device (even
     /// `n`), so how it was received repeats every six sessions; it encrypted `n / 6 % 3` messages before the copy the
     /// store holds (its first known index) and two after, so every kind starts at index 0, 1 and 2.
-    static func plant(_ count: Int, rooms: Int, on core: CoreDevice, generator: inout SeededGenerator) async throws -> FabricSessions {
+    static func plant(_ count: Int, rooms: Int, on core: CoreDevice, generator: inout SplitMix64) async throws -> FabricSessions {
         let own = try await core.keys()
         let bob = try SenderKeys.generate(using: &generator)
         let carol = try SenderKeys.generate(using: &generator)
@@ -363,7 +363,7 @@ private struct PlantedSession: Sendable {
     /// next index, and encrypts two more.
     static func create(
         index: Int, firstKnownIndex first: Int, room: RoomId, sender: SenderKeys, user: UserId, provenance: SessionProvenance,
-        generator: inout SeededGenerator
+        generator: inout SplitMix64
     ) throws -> PlantedSession {
         var outbound = try Megolm.newOutbound(using: &generator)
         let session = outbound.sessionId.value

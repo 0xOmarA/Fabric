@@ -1,4 +1,5 @@
 import FabricCore
+import FabricTestTime
 import Testing
 
 @testable import FabricRichText
@@ -23,7 +24,7 @@ struct PlainProjectionTests {
 
     /// The documents the surface comparison runs over: the spec corpus and 500 generated documents.
     static func documents() -> [RichDocument] {
-        var generator = DocumentGenerator(random: SeededGenerator(seed: 0xD0C5))
+        var generator = DocumentGenerator(random: SplitMix64(seed: 0xD0C5))
         return HTMLCorpusTests.corpus.map { RichContent.document(html: $0.html) } + (0..<500).map { _ in generator.document() }
     }
 

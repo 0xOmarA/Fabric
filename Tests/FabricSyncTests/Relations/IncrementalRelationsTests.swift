@@ -3,6 +3,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The incremental relations index equals a rebuild from primary data (DC 4.1, 20.4, C89).
@@ -53,7 +54,7 @@ struct RelationsScenario {
     /// The number of event names, so targets may name events that arrive later.
     private let names = 160
     /// The generator.
-    private var generator: ScenarioGenerator
+    private var generator: SplitMix64
     /// The next event name to create.
     private var next = 0
     /// The room each created event went to.
@@ -75,7 +76,7 @@ struct RelationsScenario {
 
     /// A scenario from `seed`.
     init(seed: UInt64) {
-        generator = ScenarioGenerator(seed: seed)
+        generator = SplitMix64(seed: seed)
     }
 
     /// Events created so far.
@@ -83,30 +84,30 @@ struct RelationsScenario {
 
     /// Runs one random commit.
     mutating func step(_ fixture: RelationsFixture) async throws {
-        switch generator.below(10) {
+        switch generator.uniformBelow(10) {
         case 0 where !encrypted.isEmpty:
-            let index = encrypted.remove(at: generator.below(encrypted.count))
+            let index = encrypted.remove(at: generator.uniformBelow(encrypted.count))
             let room = roomOf[index] ?? rooms[0]
             try await fixture.decrypt(
                 Self.id(index), in: room, type: "m.room.message",
-                content: generator.below(4) == 0
+                content: generator.uniformBelow(4) == 0
                     ? ["msgtype": "m.text", "body": "* no new content"]
                     : ["msgtype": "m.text", "body": "* new", "m.new_content": ["msgtype": "m.text", "body": "new"]],
-                version: UInt8(generator.below(200)))
+                version: UInt8(generator.uniformBelow(200)))
         case 1:
             try await outgoing(fixture)
         case 2 where !replies.isEmpty:
-            let reply = replies.keys.sorted()[generator.below(replies.count)]
+            let reply = replies.keys.sorted()[generator.uniformBelow(replies.count)]
             let root = replies.removeValue(forKey: reply) ?? 0
             batches += 1
             try await fixture.appendLive(
                 [ThreadLiveReply(event: Self.id(reply), root: Self.id(root))], room: roomOf[reply] ?? rooms[0],
-                nextBatch: "s\(batches)", liveGapSequence: Int64(generator.below(2)))
+                nextBatch: "s\(batches)", liveGapSequence: Int64(generator.uniformBelow(2)))
         case 3:
             try await place(fixture)
         default:
-            let room = rooms[generator.below(rooms.count)]
-            let events = (0..<(1 + generator.below(5))).compactMap { _ in makeEvent(in: room) }
+            let room = rooms[generator.uniformBelow(rooms.count)]
+            let events = (0..<(1 + generator.uniformBelow(5))).compactMap { _ in makeEvent(in: room) }
             try await fixture.store(events, in: room)
         }
     }
@@ -140,16 +141,16 @@ struct RelationsScenario {
         next += 1
         roomOf[index] = room
         let name = Self.name(index)
-        let sender = users[generator.below(users.count)]
-        let target = Self.name(generator.below(names))
-        let timestamp = Int64(1_000 + generator.below(50))
-        switch generator.below(9) {
+        let sender = users[generator.uniformBelow(users.count)]
+        let target = Self.name(generator.uniformBelow(names))
+        let timestamp = Int64(1_000 + generator.uniformBelow(50))
+        switch generator.uniformBelow(9) {
         case 0:
             return .edit(name, of: target, "edit \(index)", sender: sender, timestamp: timestamp)
         case 1:
-            return .reaction(name, to: target, key: keys[generator.below(keys.count)], sender: sender, timestamp: timestamp)
+            return .reaction(name, to: target, key: keys[generator.uniformBelow(keys.count)], sender: sender, timestamp: timestamp)
         case 2:
-            let root = generator.below(names)
+            let root = generator.uniformBelow(names)
             replies[index] = root
             return .threadReply(name, root: Self.name(root), "reply \(index)", sender: sender, timestamp: timestamp)
         case 3:
@@ -160,12 +161,12 @@ struct RelationsScenario {
                 name, type: "m.room.encrypted", sender: sender, timestamp: timestamp,
                 content: [
                     "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "AAAA",
-                    "m.relates_to": ["rel_type": generator.below(3) == 0 ? "m.thread" : "m.replace", "event_id": .string(Self.id(generator.below(names)).rawValue)],
+                    "m.relates_to": ["rel_type": generator.uniformBelow(3) == 0 ? "m.thread" : "m.replace", "event_id": .string(Self.id(generator.uniformBelow(names)).rawValue)],
                 ])
         case 5:
             return TestEvent(
                 name, type: "m.poll.response", sender: sender, timestamp: timestamp,
-                content: ["m.relates_to": ["rel_type": "m.reference", "event_id": .string(Self.id(generator.below(names)).rawValue)], "m.selections": ["a"]])
+                content: ["m.relates_to": ["rel_type": "m.reference", "event_id": .string(Self.id(generator.uniformBelow(names)).rawValue)], "m.selections": ["a"]])
         default:
             return .message(name, "message \(index)", sender: sender, timestamp: timestamp)
         }
@@ -173,20 +174,20 @@ struct RelationsScenario {
 
     /// Queues or unqueues an outgoing reaction or edit of the user.
     private mutating func outgoing(_ fixture: RelationsFixture) async throws {
-        if !queued.isEmpty, generator.below(2) == 0 {
-            let item = queued.remove(at: generator.below(queued.count))
+        if !queued.isEmpty, generator.uniformBelow(2) == 0 {
+            let item = queued.remove(at: generator.uniformBelow(queued.count))
             try await fixture.unqueue(item.transaction, target: item.target, in: item.room)
             return
         }
         guard next > 0 else {
             return
         }
-        let index = generator.below(next)
+        let index = generator.uniformBelow(next)
         let room = roomOf[index] ?? rooms[0]
         queuedCount += 1
         let transaction = "txn-\(queuedCount)"
-        if generator.below(2) == 0 {
-            try await fixture.queueReaction(transaction, key: keys[generator.below(keys.count)], to: Self.id(index), in: room)
+        if generator.uniformBelow(2) == 0 {
+            try await fixture.queueReaction(transaction, key: keys[generator.uniformBelow(keys.count)], to: Self.id(index), in: room)
         } else {
             try await fixture.queueEdit(transaction, of: Self.id(index), body: "queued \(queuedCount)", in: room)
         }
@@ -195,14 +196,14 @@ struct RelationsScenario {
 
     /// Places a few stored events of one room in its main sequence.
     private mutating func place(_ fixture: RelationsFixture) async throws {
-        let room = rooms[generator.below(rooms.count)]
+        let room = rooms[generator.uniformBelow(rooms.count)]
         let candidates = (0..<next).filter { roomOf[$0] == room && !placed.contains($0) }
-        let chosen = Array(candidates.shuffled(using: &generator).prefix(1 + generator.below(3)))
+        let chosen = Array(candidates.shuffled(using: &generator).prefix(1 + generator.uniformBelow(3)))
         guard !chosen.isEmpty else {
             return
         }
         let start = majors[room] ?? 1
-        majors[room] = start + Int64(chosen.count) + Int64(generator.below(3))
+        majors[room] = start + Int64(chosen.count) + Int64(generator.uniformBelow(3))
         placed.formUnion(chosen)
         try await fixture.place(chosen.map(Self.id), in: room, from: start)
     }
@@ -228,27 +229,9 @@ private struct QueuedItem {
     let room: RoomId
 }
 
-/// A deterministic generator for reproducible scenarios (SplitMix64).
-struct ScenarioGenerator: RandomNumberGenerator {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator starting at `seed`.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next value.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
-    }
-
+private extension SplitMix64 {
     /// A value in `0..<bound`.
-    mutating func below(_ bound: Int) -> Int {
+    mutating func uniformBelow(_ bound: Int) -> Int {
         Int.random(in: 0..<bound, using: &self)
     }
 }

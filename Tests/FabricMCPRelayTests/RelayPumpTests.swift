@@ -1,4 +1,5 @@
 import FabricMCPRelay
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -17,7 +18,7 @@ extension FabricMCPRelaySuite {
             // Arrange
             let limits = RelayLimits.standard.bytesDivided(by: 1024)
             let chunk = limits.chunkBytes
-            var random = SeededRandom(seed: 0x5EED)
+            var random = SplitMix64(seed: 0x5EED)
             let lines = (0..<40).map { _ in
                 Data((0..<Int.random(in: 0..<(chunk * 11 / 4), using: &random)).map { _ in random.byteExceptNewline() })
             }
@@ -306,25 +307,7 @@ extension FabricMCPRelaySuite {
     }
 }
 
-/// A small deterministic generator (SplitMix64), so a failing corpus can be reproduced from its seed.
-struct SeededRandom: RandomNumberGenerator {
-    /// The state.
-    private var state: UInt64
-
-    /// A generator from a seed.
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    /// The next 64 random bits.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
-    }
-
+private extension SplitMix64 {
     /// A random byte that is not a newline.
     mutating func byteExceptNewline() -> UInt8 {
         let byte = UInt8.random(in: .min ... .max, using: &self)

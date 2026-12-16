@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricTestTime
 import Testing
 
 /// Secret storage, the key representation and the backup key's local rules (weaker oracle: Fabric's own
@@ -27,7 +28,7 @@ struct SecretStorageTests {
     /// a flipped ciphertext bit are all `badMac`, and an IV of 15 bytes is refused when parsed.
     @Test func secretDecryptsOnlyUnderItsKeyNameAndFullMac() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x55_5001)
+        var generator = SplitMix64(seed: 0x55_5001)
         let key = SecretStorageKey.generate(using: &generator)
         let other = SecretStorageKey.generate(using: &generator)
         let secret = SecretBytes(Array("cross-signing private key".utf8))
@@ -61,7 +62,7 @@ struct SecretStorageTests {
     /// for it; a backup key's representation round-trips and derives the same public key.
     @Test func recoveryAndBackupKeyRepresentationsRoundTrip() throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x4EC_5001)
+        var generator = SplitMix64(seed: 0x4EC_5001)
         let key = SecretStorageKey.generate(using: &generator)
         let backupKey = try BackupPrivateKey.generate(using: &generator)
         let check = try SecretStorageCipher.keyCheck(for: key, using: &generator)

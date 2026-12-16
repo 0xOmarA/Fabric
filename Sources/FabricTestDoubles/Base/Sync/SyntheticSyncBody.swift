@@ -1,3 +1,4 @@
+internal import FabricTestTime
 package import Foundation
 
 /// The bytes of a `/sync` response built from a seed, for parser, pipeline and benchmark tests.
@@ -95,7 +96,7 @@ private struct SyntheticSyncWriter {
 
     /// `"rooms":{"join":{...}}`.
     private func roomsSection() -> String {
-        var generator = SeededGenerator(seed: spec.seed)
+        var generator = SplitMix64(mixing: spec.seed)
         let rooms = (0..<spec.roomCount).map { index in
             roomEntry(index: index, generator: &generator)
         }
@@ -103,7 +104,7 @@ private struct SyntheticSyncWriter {
     }
 
     /// One room: its create event as state, its timeline, and empty ephemeral and account data.
-    private func roomEntry(index: Int, generator: inout SeededGenerator) -> String {
+    private func roomEntry(index: Int, generator: inout SplitMix64) -> String {
         let roomId = SyntheticContent.roomId(&generator)
         let state = SyntheticEventText.stateEvent(
             type: "m.room.create", content: "{\"room_version\":\"11\"}", generator: &generator)
@@ -119,7 +120,7 @@ private struct SyntheticSyncWriter {
 
     /// The sections that are not `rooms`.
     private func headSections() -> String {
-        var generator = SeededGenerator(seed: spec.seed ^ 0xA5A5_A5A5_A5A5_A5A5)
+        var generator = SplitMix64(mixing: spec.seed ^ 0xA5A5_A5A5_A5A5_A5A5)
         let accountData = (0..<spec.accountDataEventCount).map { index in
             "{\"type\":\"org.synthetic.setting\(index)\",\"content\":{\"value\":\(generator.next() % 1000)}}"
         }
@@ -142,7 +143,7 @@ private enum SyntheticEventText {
     static let epochMilliseconds: Int64 = 1_760_000_000_000
 
     /// A text message event.
-    static func message(generator: inout SeededGenerator, senderIndex: Int, position: Int) -> String {
+    static func message(generator: inout SplitMix64, senderIndex: Int, position: Int) -> String {
         let eventId = SyntheticContent.eventId(&generator)
         let body = SyntheticContent.messageBody(&generator)
         let timestamp = epochMilliseconds + Int64(position) * 1_000
@@ -152,7 +153,7 @@ private enum SyntheticEventText {
     }
 
     /// A state event with an empty state key.
-    static func stateEvent(type: String, content: String, generator: inout SeededGenerator) -> String {
+    static func stateEvent(type: String, content: String, generator: inout SplitMix64) -> String {
         let eventId = SyntheticContent.eventId(&generator)
         return "{\"type\":\"\(type)\",\"state_key\":\"\",\"event_id\":\"\(eventId)\","
             + "\"sender\":\"\(SyntheticContent.userId(index: 0))\",\"origin_server_ts\":\(epochMilliseconds),"

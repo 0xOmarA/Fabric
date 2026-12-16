@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricTestTime
 internal import Synchronization
 
 /// An in-memory secret store for tests that must never touch the login keychain (backbone 5.3, EI 4.2).
@@ -57,7 +58,7 @@ package final class EphemeralSecretStore: Sendable {
     /// Stores a 32-byte sealing key derived from `seed` under `item`, so every process of a test that uses the
     /// same seed derives the same key.
     package func provisionSealingKey(_ item: SecretItemName, seed: UInt64) throws(EphemeralSecretStoreError) {
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(mixing: seed)
         try write(SecretBytes(generator.bytes(count: 32)), to: item)
     }
 

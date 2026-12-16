@@ -4,6 +4,7 @@ import FabricPush
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T6: the catch-up policy respects the episode's caps, ages and sound across segments, yields, re-requests and
@@ -25,7 +26,7 @@ struct CatchUpPolicyTests {
     @Test(arguments: Array(UInt64(1)...UInt64(40)))
     func catchUpPolicyRespectsEpisodeCapsAgesAndSound(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let fixture = try await LedgerFixture.make()
         let scenario = EpisodeScenario(seed: seed, generator: &generator)
         try await fixture.createRooms(scenario.rooms.map { RoomMembers(room: $0.id, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
@@ -63,7 +64,7 @@ struct CatchUpPolicyTests {
     @Test(arguments: Array(UInt64(1)...UInt64(40)))
     func catchUpCutByAnOwnerChangeAfterAnySegmentStaysOneEpisode(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let first = try await LedgerFixture.make()
         let scenario = EpisodeScenario(seed: seed, generator: &generator, minimumSegments: 2)
         try await first.createRooms(scenario.rooms.map { RoomMembers(room: $0.id, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
@@ -210,7 +211,7 @@ struct EpisodeScenario {
     let live: Set<EventId>
 
     /// A scenario drawn from `generator`, with at least `minimumSegments` segments.
-    init(seed: UInt64, generator: inout SeededGenerator, minimumSegments: Int = 1) {
+    init(seed: UInt64, generator: inout SplitMix64, minimumSegments: Int = 1) {
         segments = Int.random(in: max(1, minimumSegments)...4, using: &generator)
         var highlights = Set<EventId>()
         var tooOld = Set<EventId>()
@@ -260,7 +261,7 @@ struct EpisodeScenario {
     }
 
     /// Applies the response, with its yield and re-request.
-    func apply(to fixture: LedgerFixture, generator: inout SeededGenerator) async throws {
+    func apply(to fixture: LedgerFixture, generator: inout SplitMix64) async throws {
         let order: [Int] = Array(0..<segments)
         var schedule = order
         if let yieldAfter {
@@ -293,7 +294,7 @@ struct EpisodeScenario {
     }
 
     /// Fills the limited rooms' gaps with random gap-fill pages, newest first, closing each gap with its last page.
-    func fillGaps(_ fixture: LedgerFixture, generator: inout SeededGenerator) async throws {
+    func fillGaps(_ fixture: LedgerFixture, generator: inout SplitMix64) async throws {
         for room in rooms where room.limited {
             let pages = Array(room.hidden.randomChunks(using: &generator, maximum: 3).reversed())
             for (index, page) in pages.enumerated() {

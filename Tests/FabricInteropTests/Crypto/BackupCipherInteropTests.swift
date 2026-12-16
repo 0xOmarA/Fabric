@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Testing
 
 /// The backup cipher `m.megolm_backup.v1.curve25519-aes-sha2` between Fabric and vodozemac 0.10's
@@ -13,7 +14,7 @@ import Testing
     /// padded and URL-safe Base64) Fabric accepts exactly what vodozemac accepts, with the same plaintext.
     @Test func backupCipherBothDirectionsWithVodozemacPk() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0xBAC_0001)
+        var generator = SplitMix64(seed: 0xBAC_0001)
         let fabricKey = try BackupPrivateKey.generate(using: &generator)
         let sharedKey = try BackupPrivateKey.generate(using: &generator)
         let plaintexts: [[UInt8]] = [[], [0x7B], Array(repeating: 0x41, count: 15), Array(repeating: 0x42, count: 16), Array(repeating: 0x43, count: 17)]
@@ -117,7 +118,7 @@ import Testing
     /// The crafted messages, built from the spec's construction with the test's own ephemeral key so the
     /// final block and the MAC can be chosen freely.
     private static func craftedCases(
-        recipient: Curve25519PublicKey, ephemeral: Curve25519PrivateKey, generator: inout SeededGenerator
+        recipient: Curve25519PublicKey, ephemeral: Curve25519PrivateKey, generator: inout SplitMix64
     ) throws -> [CraftedMessage] {
         let shared = try KeyAgreement.agree(ephemeral, recipient)
         let derived = HKDF.sha256(input: shared, salt: .zero, info: [], length: .cipherKeys).revealed

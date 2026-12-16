@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricTestTime
 
 /// A deterministic account's worth of rooms and messages, the content that app benchmarks and store tests
 /// seed a store with (DC 17, ES 1.10).
@@ -44,7 +45,7 @@ package struct SyntheticTimeline: Sendable, Equatable {
 
     /// Derives room `index` from the seed and the index alone.
     private func generate(at index: Int) throws(IdentifierError) -> SyntheticRoom {
-        var generator = SeededGenerator(seed: spec.seed, stream: UInt64(index))
+        var generator = SplitMix64(mixing: spec.seed, stream: UInt64(index))
         let roomId = try RoomId(SyntheticContent.roomId(&generator))
         let senders = try (0..<spec.senderCount).map { (sender: Int) throws(IdentifierError) -> UserId in
             try UserId(SyntheticContent.userId(index: sender))
@@ -58,7 +59,7 @@ package struct SyntheticTimeline: Sendable, Equatable {
     }
 
     /// One message at `timestamp`; the senders take turns.
-    private func event(at position: Int, timestamp: Int64, among senders: [UserId], generator: inout SeededGenerator)
+    private func event(at position: Int, timestamp: Int64, among senders: [UserId], generator: inout SplitMix64)
         throws(IdentifierError) -> SyntheticEvent
     {
         SyntheticEvent(

@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Testing
 
 /// SAS between Fabric and vodozemac 0.10 (EI 4.1 level L2): the shared secret, the emoji and decimal codes
@@ -15,7 +16,7 @@ import Testing
     /// the accept commitment matches the oracle's; and both refuse an all-zero ephemeral key.
     @Test func sasBytesAndMacsMatchVodozemac() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x5A5_0019)
+        var generator = SplitMix64(seed: 0x5A5_0019)
         let alice = try SasDevice(user: "@alice:fabric.test", device: "FABRICDEV")
         let bob = try SasDevice(user: "@bob:vodozemac.test", device: "VODODEV")
         let runs = try (0..<8).map { index in

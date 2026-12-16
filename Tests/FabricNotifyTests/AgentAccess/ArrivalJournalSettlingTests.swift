@@ -4,6 +4,7 @@ import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// AA-T24 (agent access 8.2 "Settling", 18): over random arrivals with pending highlights and pending decryptions, a
@@ -21,7 +22,7 @@ struct ArrivalJournalSettlingTests {
     @Test(arguments: Array(UInt64(1)...UInt64(10)))
     func journalSettlesBeforeCursorsPass(seed: UInt64) async throws {
         // Arrange
-        var generator = SeededGenerator(seed: seed)
+        var generator = SplitMix64(seed: seed)
         let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: KnownServerClock())
         let fixture = try await LedgerFixture.make()
         var reader = SettlingReader()

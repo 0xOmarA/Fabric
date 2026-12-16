@@ -1,6 +1,7 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestTime
 import Testing
 
 /// Megolm between Fabric and vodozemac 0.10 (EI 4.1 level L2): session keys, exports and messages in both
@@ -19,7 +20,7 @@ import Testing
     /// vodozemac's export of Fabric's session decrypts in Fabric.
     @Test func megolmExportImportAgreeWithVodozemac() async throws {
         // Arrange
-        var generator = SeededGenerator(seed: 0x3E_601)
+        var generator = SplitMix64(seed: 0x3E_601)
         let boundaryStarts: [UInt32] = [65_530, 16_777_210]
         let fabricSessions = try boundaryStarts.map { start in
             MegolmOutboundState(
