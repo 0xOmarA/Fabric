@@ -43,7 +43,7 @@ struct DirectoriesPageTextTests {
         // Act
         let detail = DirectoriesRoomText.detail(of: topical)
         let standing = DirectoriesRoomText.detail(of: bare, caption: "Request sent")
-        let names = [topical, bare, unnamed].map(DirectoriesRoomText.name(of:))
+        let names = [topical, bare, unnamed].map(\.displayName)
 
         // Assert
         #expect(detail == "1,204 members  ·  Open chat all day")

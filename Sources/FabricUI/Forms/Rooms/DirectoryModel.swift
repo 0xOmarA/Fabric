@@ -45,6 +45,11 @@ nonisolated package struct PublicRoomSummary: Sendable, Equatable {
         self.guestAccess = guestAccess
     }
 
+    /// The title for both directories and their alphabetical order.
+    package var displayName: String {
+        name?.revealForDisplay() ?? alias?.rawValue ?? id.rawValue
+    }
+
     /// What the room's join rule lets the user do, by the rule the preview pane shares; a directory entry states no
     /// allowed rooms, so a restricted rule's are not known here.
     package var joinAction: DirectoryJoinAction {

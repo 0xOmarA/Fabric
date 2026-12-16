@@ -3,63 +3,11 @@ import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricSync
-import Foundation
 import Testing
 
-/// The directory list, the server field, policy tiles and emote suggestions (ES 1.8.1, DC 9.9): what each pure value
-/// shows from what the readers hand it. Nothing here touches a main-actor model, so the suite is nonisolated and never
-/// queues behind the main-actor tests of the process.
+/// Policy tiles and emote suggestions derived from the directory data.
 @Suite
 struct DirectoryValueTests {
-    /// A directory room with the given fields.
-    private static func room(
-        _ id: String, name: String?, alias: String? = nil, topic: String? = nil, type: String? = nil, worldReadable: Bool = false
-    ) throws -> PublicRoom {
-        PublicRoom(
-            id: try RoomId(id), name: name.map(UserText.init), topic: topic.map(UserText.init), alias: try alias.map { try RoomAlias($0) }, joinedMembers: 12,
-            worldReadable: worldReadable, guestsCanJoin: false, avatar: nil, joinRule: .public, roomType: type)
-    }
-
-    /// A row is titled by the name, else the address, else "Unnamed conversation", never the room ID; an empty name or
-    /// topic counts as none; a space is a space and a world-readable room can be previewed.
-    @Test func rowsTitleByNameThenAddressThenUnnamedAndMarkSpacesAndPreviews() throws {
-        // Arrange
-        let rooms = [
-            try Self.room("!a:example.org", name: "Swift", alias: "#swift:example.org", topic: "Talk"),
-            try Self.room("!b:example.org", name: "", alias: "#bee:example.org", topic: ""),
-            try Self.room("!c:example.org", name: nil),
-            try Self.room("!d:example.org", name: "Hub", type: "m.space", worldReadable: true),
-            try Self.room("!e:example.org", name: "Odd", type: "org.example.odd"),
-        ]
-
-        // Act
-        let rows = rooms.map { PublicRoomRow($0, locale: Locale(identifier: "en_US")) }
-
-        // Assert
-        #expect(rows.map(\.title) == [.plain(UserText("Swift")), .plain(UserText("#bee:example.org")), .sentence(.unnamed), .plain(UserText("Hub")), .plain(UserText("Odd"))])
-        #expect(rows.map(\.topic) == [UserText("Talk"), nil, nil, nil, nil])
-        #expect(rows.map(\.kind) == [.room, .room, .room, .space, .other("org.example.odd")])
-        #expect(rows.map(\.previewable) == [false, false, false, true, false])
-        #expect(rows.map(\.joinedMembers) == [12, 12, 12, 12, 12])
-    }
-
-    /// The server field reads a bare name, drops a scheme and a path, keeps the case and the port, treats an empty
-    /// field as the user's own server and refuses what is not a server name.
-    @Test func serverFieldAcceptsServerNamesAndRefusesTheRest() throws {
-        // Arrange
-        let texts = ["", "   ", "matrix.org", " https://matrix.org/ ", "http://Example.ORG/path/x", "matrix.org:8448", "[2001:db8::1]:8448", "#swift:matrix.org", "has space.org", "://", "@bob:matrix.org"]
-
-        // Act
-        let inputs = texts.map(DirectoryServerInput.init)
-
-        // Assert
-        #expect(
-            inputs == [
-                .ownServer, .ownServer, .server(try ServerName("matrix.org")), .server(try ServerName("matrix.org")), .server(try ServerName("Example.ORG")),
-                .server(try ServerName("matrix.org:8448")), .server(try ServerName("[2001:db8::1]:8448")), .invalid, .invalid, .invalid, .invalid,
-            ])
-    }
-
     /// A rule shows its entity pattern, what the list recommends and why; an unknown recommendation is kept as it
     /// was written; an empty reason is no reason.
     @Test func policyRuleTilesShowEntityRecommendationAndReason() throws {

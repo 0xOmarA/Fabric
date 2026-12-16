@@ -504,7 +504,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
                 default: actions.previewRoom == nil ? nil : .view
                 }
             return DirectoriesRoomRow(
-                id: room.id.rawValue, kind: kind, name: DirectoriesRoomText.name(of: room), locked: JoinRuleGlyph.of(room.joinRule) != .number,
+                id: room.id.rawValue, kind: kind, name: room.displayName, locked: JoinRuleGlyph.of(room.joinRule) != .number,
                 joined: joined, detail: refusal ?? DirectoriesRoomText.detail(of: room, caption: DirectoryRowsText.caption(offer)), action: action,
                 place: place)
         }
@@ -864,15 +864,10 @@ private struct DirectoriesRoomMatches {
     }
 }
 
-/// What a Rooms row says: the room's name, and its member count and topic.
+/// The rooms directory’s shared text and filtering rules.
 nonisolated package enum DirectoriesRoomText {
     /// Between the meta line's parts.
     package static let separator = "  ·  "
-
-    /// The room's name, else its address, else its ID.
-    package static func name(of room: PublicRoomSummary) -> String {
-        room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
-    }
 
     /// The account's standing where it has one ("Your request to join wasn't accepted"), "N members", then the topic on
     /// one line where the room has one.
@@ -887,7 +882,7 @@ nonisolated package enum DirectoriesRoomText {
         let joinedIDs = Set(joined.map(\.id))
         // The page fetched before a join still counts the room without us.
         let first = joined.map { recentlyJoined.contains($0.id) ? $0 : listed[$0.id] ?? $0 }
-            .sorted { name(of: $0).localizedStandardCompare(name(of: $1)) == .orderedAscending }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
         return first + directory.filter { !joinedIDs.contains($0.id) }
     }
 
@@ -983,12 +978,11 @@ nonisolated package struct DirectoriesRoomFilter: Equatable, Sendable {
         }
         guard order != .recommended else { return kept }
         let ranked = Array(kept.enumerated())
-        let name = { (room: PublicRoomSummary) in DirectoriesRoomText.name(of: room) }
         let before: (PublicRoomSummary, PublicRoomSummary) -> Bool? =
             switch order {
             case .recommended: { _, _ in nil }
-            case .aToZ: { name($0).localizedStandardCompare(name($1)).ordered(ascending: true) }
-            case .zToA: { name($0).localizedStandardCompare(name($1)).ordered(ascending: false) }
+            case .aToZ: { $0.displayName.localizedStandardCompare($1.displayName).ordered(ascending: true) }
+            case .zToA: { $0.displayName.localizedStandardCompare($1.displayName).ordered(ascending: false) }
             case .mostMembers: { $0.memberCount == $1.memberCount ? nil : $0.memberCount > $1.memberCount }
             case .fewestMembers: { $0.memberCount == $1.memberCount ? nil : $0.memberCount < $1.memberCount }
             }

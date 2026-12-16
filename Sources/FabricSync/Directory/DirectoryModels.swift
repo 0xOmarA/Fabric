@@ -83,29 +83,18 @@ package struct PublicRoom: Sendable, Equatable {
     /// The type of room (`m.space` for a space), when it has one.
     package let roomType: String?
 
-    /// A room from its parts.
-    package init(
-        id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, joinedMembers: Int64, worldReadable: Bool, guestsCanJoin: Bool,
-        avatar: MxcUri?, joinRule: JoinRule?, roomType: String?
-    ) {
-        self.id = id
-        self.name = name
-        self.topic = topic
-        self.alias = alias
-        self.joinedMembers = joinedMembers
-        self.worldReadable = worldReadable
-        self.guestsCanJoin = guestsCanJoin
-        self.avatar = avatar
-        self.joinRule = joinRule
-        self.roomType = roomType
-    }
-
     /// The room a directory chunk describes.
     init(_ chunk: PublicRoomsChunk) {
-        self.init(
-            id: chunk.roomId, name: chunk.name.map(UserText.init), topic: chunk.topic.map(UserText.init), alias: chunk.canonicalAlias,
-            joinedMembers: chunk.numJoinedMembers, worldReadable: chunk.worldReadable, guestsCanJoin: chunk.guestCanJoin,
-            avatar: chunk.avatarUrl.flatMap { try? MxcUri($0) }, joinRule: chunk.joinRule.map { JoinRule(wireValue: $0) }, roomType: chunk.roomType)
+        id = chunk.roomId
+        name = chunk.name.map(UserText.init)
+        topic = chunk.topic.map(UserText.init)
+        alias = chunk.canonicalAlias
+        joinedMembers = chunk.numJoinedMembers
+        worldReadable = chunk.worldReadable
+        guestsCanJoin = chunk.guestCanJoin
+        avatar = chunk.avatarUrl.flatMap { try? MxcUri($0) }
+        joinRule = chunk.joinRule.map { JoinRule(wireValue: $0) }
+        roomType = chunk.roomType
     }
 }
 

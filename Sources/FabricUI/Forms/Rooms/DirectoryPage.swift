@@ -947,7 +947,7 @@ package enum DirectoryRowsText {
 private enum DirectoryRows {
     /// The row of `room` offering `offer`, its buttons reporting to `page`.
     static func row(room: PublicRoomSummary, offer: DirectoryOffer, joining: Bool, refusal: String? = nil, page: DirectoryPageController) -> RoomRowView {
-        let name = room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
+        let name = room.displayName
         var trailing: [NSView] = []
         var lit: [FormButton] = []
         if (page.previewsUnjoinedRows ? offer != .joined : room.worldReadable), page.openPreview != nil {
