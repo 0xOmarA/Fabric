@@ -719,19 +719,15 @@ package actor SearchFileLiveIndex {
         }.value
         let file = self.file
         let prepared = try await prepare(plan.changes)
-        let changes = prepared.changes
-        let skipped = prepared.skipped
-        let analysed = prepared.analysed
         let writer = self.writer
-        let set = changes
         var counts = try await file.write { txn throws(StoreFailure) in
-            let counts = try writer.apply(set, in: &txn)
+            // Acquire the file write lock before the upserts read it. Records and progress commit together.
             if let through = plan.through {
                 try writer.markApplied(through, in: &txn)
             }
-            return counts
+            return try writer.apply(prepared.changes, in: &txn)
         }
-        counts.unchanged += skipped
+        counts.unchanged += prepared.skipped
         counts.waitingForKey += plan.waiting
         if redo {
             counts.redone += Int64(plan.rows)
@@ -743,8 +739,8 @@ package actor SearchFileLiveIndex {
         var work = SearchDrainWork()
         work.chunks = plan.rows + plan.aheadRows > 0 ? 1 : 0
         work.rows = Int64(plan.rows + plan.aheadRows)
-        work.analysed = Int64(analysed)
-        work.skipped = skipped
+        work.analysed = Int64(prepared.analysed)
+        work.skipped = prepared.skipped
         work.readerSteps = plan.readerSteps
         counters.add(counts, work: work)
         if plan.rows > 0 {
@@ -921,8 +917,10 @@ package actor SearchFileLiveIndex {
             let set = changes
             let writer = self.writer
             let counts = try await self.guardedWrite { txn throws(StoreFailure) in
-                let counts = try writer.apply(set, in: &txn)
+                // Claim the search-file write lock before reading existing records. A checkpoint can otherwise
+                // advance search_meta between a deferred read and its upgrade to a write (SQLITE_BUSY_SNAPSHOT).
                 try txn.execute(SearchFileSQL.raiseBatchCount, NoBindings())
+                let counts = try writer.apply(set, in: &txn)
                 try txn.execute(
                     MoveConversationWrite.batch,
                     .batch(conversation, below: below, walked: Int64(events.count), last: done))
