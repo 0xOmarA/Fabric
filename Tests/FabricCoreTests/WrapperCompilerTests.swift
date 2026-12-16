@@ -5,10 +5,6 @@ import Testing
 
 /// The FabricCore wrappers fail to compile in a logger, both `os.Logger` and the `Log` facade every Fabric call site
 /// logs through (part of BB-A17, BB 7.3, F14), checked by the real compiler against this test build's FabricCore.
-///
-/// A suite of its own because its one test spawns `scripts/check-unloggable.sh`, whose `swiftc -typecheck` loads
-/// FabricCore: the test's cost is that child process, as for FabricToolingTests, so scripts/test-classes.txt gives this
-/// suite the `process` class (TESTING.md rule 6) while the rest of FabricCoreTests stays `unit`.
 @Suite(.scratchDirectory) struct WrapperCompilerTests {
     /// The `-package-name` SwiftPM gives the modules of the package checked out at `root`: the package
     /// identity (the lower-cased folder name) made a C99 extended identifier, every character that cannot

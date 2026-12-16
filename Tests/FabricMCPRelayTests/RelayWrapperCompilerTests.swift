@@ -7,10 +7,6 @@ import Testing
 /// arguments, results and raw lines, FabricJSON's `JSONValue` and `JSONView` and the relay's `BridgeFrame` and
 /// `AgentFrame`, fails to compile in `os.Logger` and through the `Log` facade, checked by the real compiler against
 /// this test build's modules.
-///
-/// A suite of its own because its one test spawns `scripts/check-unloggable.sh`, whose `swiftc -typecheck` loads the
-/// modules: scripts/test-classes.txt gives it the `process` class (TESTING.md rule 6), as FabricCoreTests'
-/// `WrapperCompilerTests`, while the rest of FabricMCPRelayTests stays `unit`.
 @Suite(.scratchDirectory) struct RelayWrapperCompilerTests {
     /// The modules whose rows of the script's default table this suite checks.
     private static let modules: Set<String> = ["FabricJSON", "FabricMCPRelay"]

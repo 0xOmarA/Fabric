@@ -25,7 +25,7 @@
 #
 # A bundle passes only when its process exits 0 and the run's own record says it ended: every test, case and suite
 # that started ended, the event stream holds the run's end, and the final "Test run with N tests" line names as many
-# tests as started or were skipped (scripts/lib/run-ended.py). A process that exits 0 before that (a test that calls exit(0), or runs
+# tests as started or were skipped (scripts/test-report.py --check-end). A process that exits 0 before that (a test that calls exit(0), or runs
 # AppKit's event loop until the application terminates) fails its bundle with "the test process ended before the run
 # finished", naming the tests that started and did not end. A bundle whose process exits 69 (the arguments select no
 # test in it) is no failure when its record shows that no test started, and fails by name when one did; so one filter
@@ -186,7 +186,7 @@ for target in "${TARGETS[@]}"; do
         # Stopped on a stall: the verdict decides whether the tests failed or the Mac starved them.
         { read -r verdict; read -r verdict_line; read -r running_line; } <"$RUN_TMP/stall-$target.txt"
         if [[ -z "$running_line" ]]; then
-            running_line="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$RUN_TMP/events-$target.jsonl")"
+            running_line="$(/usr/bin/python3 -I "$SCRIPT_DIR/test-report.py" --check-end "$RUN_TMP/events-$target.jsonl")"
         fi
         if [[ "$verdict" == starved ]]; then
             echo "test-target.sh: $target: STARVED, NOT A TEST FAILURE: stopped on the test process's stall report, the Mac had no processor to give it; run it again. $verdict_line; $running_line" >&2
@@ -207,16 +207,16 @@ for target in "${TARGETS[@]}"; do
     fi
     # An exit status of 0 vouches for nothing by itself: a test that calls exit(0), or runs AppKit's event loop until
     # the application is told to terminate, ends the process with 0 partway through the run. The run's own record has
-    # to say it ended (scripts/lib/run-ended.py). Status 69 says the arguments selected no test in this bundle, which
+    # to say it ended (scripts/test-report.py --check-end). Status 69 says the arguments selected no test in this bundle, which
     # the record has to show too: no test or test case started (a process that exits 69 after starting tests fails by
     # name). Such a bundle prints no final "Test run with N tests" line, and is no failure when another bundle ran.
     if [[ $status -eq $NO_TESTS ]]; then
-        if ! started="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" --none-started "$RUN_TMP/events-$target.jsonl")"; then
+        if ! started="$(/usr/bin/python3 -I "$SCRIPT_DIR/test-report.py" --none-started "$RUN_TMP/events-$target.jsonl")"; then
             echo "test-target.sh: $target: the test process exited $NO_TESTS (no test selected), but $started" >&2
             status=1
         fi
     elif [[ $status -eq 0 ]] \
-        && ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$RUN_TMP/events-$target.jsonl" "$RUN_TMP/console-$target.txt")"; then
+        && ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/test-report.py" --check-end "$RUN_TMP/events-$target.jsonl" "$RUN_TMP/console-$target.txt")"; then
         echo "test-target.sh: $target: $ended" >&2
         status=1
     fi

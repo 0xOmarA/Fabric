@@ -10,10 +10,6 @@ import Testing
 /// a channel line and a resource title; each must fail to build for its own reason, while a control file making the
 /// same calls with the types the templates take (the user's own identifier, `UntrustedText`, a labelled identifier in
 /// a field) builds clean. The reveal allowlist holds one agent-access file, `TextValues.swift`.
-///
-/// A suite of its own because its one test spawns `swiftc`, which loads the modules: scripts/test-classes.txt gives it
-/// the `process` class (TESTING.md rule 6), as `RelayWrapperCompilerTests`, while the rest of FabricAgentAccessTests
-/// stays `unit`.
 @Suite(.scratchDirectory) struct FreeTextEncoderCompilerTests {
     /// The checkout this test file belongs to.
     private static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

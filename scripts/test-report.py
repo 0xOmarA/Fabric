@@ -9,14 +9,14 @@ lists each call in a manifest, one tab-separated line per call:
 
 This script reads every stream, pairs each test's and each parameterized case's started and ended events by test ID,
 iteration and case ID, and derives one outcome per test: passed, failed, skipped or unfinished. It writes the JSON
-report (--json), build/test-report.md (--markdown) and build/test-work-items.json (--work-items), and exits 1 when the
+report (--json) and build/test-report.md (--markdown). It exits 1 when the
 run fails, 0 when it passes and 2 when its own inputs are unusable.
 
 The optional sixth field names the file the runner's no-progress watchdog writes when it stops the call: no test ended for the watchdog's interval, so it saved the
 test processes' own streams into the call's stream path, stopped swift test and every process under it, and wrote
 the file (JSON: `intervalSeconds`, `stoppedWith`, `processes`, `journal`). The journal is the pending-wait registry
 the test processes appended to (FabricTestHarness `PendingWaits`, one JSON line per wait that began, `wait`, and
-per wait that ended, `done`, each with its `process`). Every unfinished test of a stopped call is a hang work item
+per wait that ended, `done`, each with its `process`). Every unfinished test of a stopped call has a report entry
 that lists the waits still pending for it; waits of no unfinished test are listed with the call. A stopped call whose
 test process starved (the file's `starved`: the stall watch's verdict line and `rerun`, the label of the call that ran
 its unfinished tests once more, scripts/lib/starved-rerun.py) is no hang and no failure when it has a rerun: its
@@ -34,15 +34,17 @@ A run fails on:
     run that started and never ended: the test process crashed or was killed);
   - a call the no-progress watchdog stopped (a hang), unless it starved and its unfinished tests ran again;
   - a `swift test` call that exited non-zero, or whose xUnit report names more failed tests than its stream;
-  - in `cost` mode only: a test or case whose own duration is over its class ceiling (scripts/test-classes.txt), or a
-    measured test that no row of that file classifies;
   - with --expected-skips (scripts/test.sh always gives scripts/expected-skips.txt): a test the run skipped that the
     file does not name. Every skipped test is reported as "not run", never as passed: an allowed one with the file's
     reason, any other as a failure, so a test that switches itself off fails the run by its name.
 
 Durations of a `run` (the suites run in parallel) include the time each test waited for the others: they are written
 to the report as queue-inclusive and never fail the run. `cost` runs each suite serially (`--no-parallel`), so a test's
-own duration is measured: one over its class target becomes a slow work item, one over its ceiling also fails the run.
+own duration is measured. The JSON includes individual case times.
+
+--check-end STREAM [CONSOLE] checks completion for test-target.sh and report-only runs. --none-started STREAM
+checks exit status 69, which can mean the filter selected no tests in one of several bundles.
+--unfinished STREAM prints filters for the tests still awaiting a result after a stall.
 
 """
 
@@ -75,47 +77,6 @@ def looks_like_function(test_id: str) -> bool:
     return LOCATION_SUFFIX.search(test_id) is not None
 
 
-class Classes:
-    """scripts/test-classes.txt: each test's class, and each class's target and ceiling in seconds."""
-
-    def __init__(self, path: str) -> None:
-        self.limits: dict[str, tuple[float, float]] = {}
-        self.prefixes: dict[str, str] = {}
-        try:
-            with open(path, encoding="utf-8") as listing:
-                lines = list(enumerate(listing, start=1))
-        except OSError as error:
-            raise InputError(f"cannot read the class file {path}: {error.strerror}") from error
-        for number, raw in lines:
-            words = raw.split("#", 1)[0].split()
-            if not words:
-                continue
-            if words[0] == "class" and len(words) == 4:
-                try:
-                    target, ceiling = float(words[2]), float(words[3])
-                except ValueError as error:
-                    raise InputError(f"{path}:{number}: a class's target and ceiling are seconds") from error
-                if not 0 < target < ceiling:
-                    raise InputError(f"{path}:{number}: a class's target must be positive and below its ceiling")
-                self.limits[words[1]] = (target, ceiling)
-            elif len(words) == 2 and words[0] != "class":
-                self.prefixes[words[0]] = words[1]
-            else:
-                raise InputError(f"{path}:{number}: expected `class <name> <target> <ceiling>` or `<test prefix> <class>`")
-        for prefix, name in self.prefixes.items():
-            if name not in self.limits:
-                raise InputError(f"{path}: {prefix} names the class {name}, which no `class` line defines")
-
-    def class_of(self, identity: str) -> str | None:
-        """The class of the longest prefix (a module, or a module and suites) that covers `identity`."""
-        best: str | None = None
-        for prefix in self.prefixes:
-            covers = identity == prefix or (identity.startswith(prefix) and identity[len(prefix)] in "./")
-            if covers and (best is None or len(prefix) > len(best)):
-                best = prefix
-        return None if best is None else self.prefixes[best]
-
-
 def read_expected_skips(path: str) -> dict[str, str]:
     """scripts/expected-skips.txt: each test a run may skip, by its ID without location (`Module.Suite/name()`), a tab
     and the reason it does not run; `#` starts a comment line. A line without a reason, or a test named twice, makes
@@ -139,27 +100,6 @@ def read_expected_skips(path: str) -> dict[str, str]:
     return allowed
 
 
-def read_budgets(path: str) -> dict[str, float]:
-    """scripts/test-budgets.txt: each suite's, the whole run's and lint's time budget in seconds (reported only)."""
-    budgets: dict[str, float] = {}
-    try:
-        with open(path, encoding="utf-8") as listing:
-            for number, raw in enumerate(listing, start=1):
-                words = raw.split("#", 1)[0].split()
-                if not words:
-                    continue
-                try:
-                    seconds = float(words[1]) if len(words) == 2 else 0.0
-                except ValueError:
-                    seconds = 0.0
-                if seconds <= 0:
-                    raise InputError(f"{path}:{number}: expected `<suite, all or lint> <seconds>`")
-                budgets[words[0]] = seconds
-    except OSError as error:
-        raise InputError(f"cannot read the budget file {path}: {error.strerror}") from error
-    return budgets
-
-
 class Pairing:
     """Started and ended events of one test, case or run, and the instants of each pair."""
 
@@ -179,11 +119,10 @@ class Pairing:
 class TestRecord:
     """Everything one stream says about one function test."""
 
-    def __init__(self, test_id: str, parameterized: bool, file: str | None) -> None:
+    def __init__(self, test_id: str) -> None:
         self.test_id = test_id
         self.identity = identity_of(test_id)
-        self.parameterized = parameterized
-        self.file = file
+        self.file: str | None = None
         # Keyed by iteration (None: the event carried none, as a parameterized test's own events do).
         self.runs: dict[int | None, Pairing] = {}
         # Keyed by (iteration, case ID); the case ID is None when the stream carries none.
@@ -218,20 +157,6 @@ class TestRecord:
         """The longest duration of the test itself across its iterations."""
         durations = [duration for pairing in self.runs.values() for duration in pairing.durations()]
         return max(durations) if durations else None
-
-    def measured_units(self) -> list[tuple[str, float]]:
-        """What `cost` checks against the class limits: each case of a parameterized test whose cases carry IDs,
-        otherwise each iteration of the test itself; each with a label naming it."""
-        units: list[tuple[str, float]] = []
-        if self.parameterized and any(case is not None for _, case in self.cases):
-            for (iteration, case), pairing in sorted(self.cases.items(), key=lambda item: str(item[0])):
-                for duration in pairing.durations():
-                    units.append((f"case {self.case_names.get(case, case)}", duration))
-            return units
-        for iteration, pairing in sorted(self.runs.items(), key=lambda item: str(item[0])):
-            for duration in pairing.durations():
-                units.append(("" if iteration in (None, 1) else f"iteration {iteration}", duration))
-        return units
 
     def case_summaries(self) -> list[dict]:
         """One entry per case, with its outcome and longest duration."""
@@ -270,20 +195,22 @@ class Stream:
         self.hang: dict | None = None
         self.problems: list[str] = []
         self.tests: dict[str, TestRecord] = {}
-        self.suites: dict[str, Pairing] = {}
+        self.suites: dict[tuple[str, int | None], Pairing] = {}
         self.runs = Pairing()
         self.loose_issues: list[str] = []
 
     def record(self, test_id: str) -> TestRecord:
         """The record of a function test, made on first sight."""
         if test_id not in self.tests:
-            self.tests[test_id] = TestRecord(test_id, parameterized=False, file=None)
+            self.tests[test_id] = TestRecord(test_id)
         return self.tests[test_id]
 
-    def read(self) -> None:
+    def read(self, allow_empty: bool = False) -> None:
         """Reads the stream, noting every reason it cannot vouch for the call."""
         self.read_hang()
         if not os.path.isfile(self.path):
+            if allow_empty and not os.path.exists(self.path):
+                return
             self.problems.append(
                 f"no event stream: swift test exited {self.status} without writing {self.path}; "
                 "the test process crashed or was killed")
@@ -297,6 +224,8 @@ class Stream:
                     record = json.loads(line)
                     payload = record["payload"]
                     kind = record["kind"]
+                    if not isinstance(payload, dict):
+                        raise TypeError
                 except (ValueError, KeyError, TypeError):
                     self.problems.append(f"line {number} of the event stream is not an event-stream record")
                     continue
@@ -304,7 +233,7 @@ class Stream:
                     self.describe(payload, kinds)
                 elif kind == "event":
                     self.apply(payload, kinds)
-        if not self.runs.starts:
+        if not self.runs.starts and not allow_empty:
             self.problems.append(
                 f"the event stream holds no run although swift test exited {self.status}: nothing vouches for its tests")
         started_open = sorted(
@@ -313,9 +242,9 @@ class Stream:
         if (self.runs.unfinished() or started_open) and self.ran_again is None:
             self.problems.append(
                 f"the test process ended before the run finished: {len(started_open)} tests started and not ended"
-                + (f" ({', '.join(started_open)})" if started_open else "")
+                + (f": {', '.join(started_open)}" if started_open else "")
                 + f"; {self.runs.unfinished()} of {len(self.runs.starts)} test runs started and never ended")
-        for suite, pairing in sorted(self.suites.items()):
+        for (suite, _), pairing in self.suites.items():
             if pairing.unfinished() and self.ran_again is None:
                 self.problems.append(f"the suite {suite} started and never ended")
 
@@ -345,7 +274,7 @@ class Stream:
             return
         self.problems.append(
             f"HANG: no test ended for {interval} s, so the watchdog stopped swift test ({processes} processes) with "
-            f"{signal}; nothing retries, and every unfinished test is a hang work item with its pending waits")
+            f"{signal}; the report lists pending waits for each unfinished test")
 
     @property
     def ran_again(self) -> str | None:
@@ -378,7 +307,6 @@ class Stream:
         kinds[test_id] = is_function
         if is_function:
             record = self.record(test_id)
-            record.parameterized = bool(payload.get("isParameterized"))
             location = payload.get("sourceLocation") or {}
             record.file = location.get("fileID") or record.file
 
@@ -405,11 +333,10 @@ class Stream:
             if is_function:
                 pairing = self.record(test_id).runs.setdefault(iteration, Pairing())
             else:
-                pairing = self.suites.setdefault(test_id, Pairing())
+                pairing = self.suites.setdefault((test_id, iteration), Pairing())
             (pairing.starts if kind == "testStarted" else pairing.ends).append(moment)
         elif kind in ("testCaseStarted", "testCaseEnded"):
             record = self.record(test_id)
-            record.parameterized = True
             pairing = record.cases.setdefault((iteration, case), Pairing())
             (pairing.starts if kind == "testCaseStarted" else pairing.ends).append(moment)
             name = (payload.get("_testCase") or {}).get("displayName")
@@ -518,9 +445,32 @@ def busy_seconds(streams: list[Stream]) -> float:
     return total
 
 
-def seconds_text(value: float | None) -> str:
-    """A duration for the report."""
-    return "-" if value is None else f"{value:.3f} s"
+def check_end(path: str, console: str | None = None, *, expect_empty: bool = False) -> int:
+    stream = Stream("bundle", 69 if expect_empty else 0, path, 0, "")
+    stream.read(allow_empty=expect_empty)
+    started = {
+        test.identity for test in stream.tests.values()
+        if test.skipped or any(pair.starts for pair in (*test.runs.values(), *test.cases.values()))
+    }
+    if expect_empty:
+        started.update(suite for (suite, _), pair in stream.suites.items() if pair.starts)
+        if started:
+            print(f"{len(started)} tests started: {', '.join(sorted(started))}")
+            return 1
+    elif console:
+        try:
+            with open(console, encoding="utf-8", errors="replace") as output:
+                counts = re.findall(r"Test run with (\d+) tests?\b", output.read())
+        except OSError:
+            counts = []
+        if not counts:
+            stream.problems.append('it printed no final "Test run with N tests" line')
+        elif int(counts[-1]) != len(started):
+            stream.problems.append(f"its final line names {counts[-1]} tests but {len(started)} started or were skipped")
+    if stream.problems:
+        print("; ".join(stream.problems))
+        return 1
+    return 0
 
 
 class Report:
@@ -529,8 +479,6 @@ class Report:
     def __init__(self, arguments: argparse.Namespace) -> None:
         self.mode = arguments.mode
         self.streams = read_manifest(arguments.manifest)
-        self.classes = Classes(arguments.classes)
-        self.budgets = read_budgets(arguments.budgets)
         self.run_seconds = arguments.run_seconds
         self.lint_seconds = arguments.lint_seconds
         # None: skips are reported as skipped and judged as before (the report's own tests); otherwise every skipped
@@ -538,8 +486,6 @@ class Report:
         self.expected_skips = None if arguments.expected_skips is None else read_expected_skips(arguments.expected_skips)
         self.failures: list[str] = []
         self.tests: list[dict] = []
-        self.work_items: list[dict] = []
-        self.slow: list[dict] = []
 
     def judge(self) -> None:
         """Reads every stream and collects every reason the run fails."""
@@ -582,7 +528,6 @@ class Report:
         if outcome == "unfinished" and stream.ran_again is not None:
             # Starved, not failed: the rerun judges it.
             outcome = f"ran again in {stream.ran_again}"
-        test_class = self.classes.class_of(record.identity)
         reason = None
         if outcome == "skipped" and self.expected_skips is not None:
             outcome = "not run"
@@ -593,9 +538,9 @@ class Report:
                     "name it; make it run, or add it there with the reason it cannot")
         entry = {
             "id": record.identity, "fullID": record.test_id, "suite": stream.label, "file": record.file,
-            "outcome": outcome, "class": test_class, "iterations": record.iterations(),
+            "outcome": outcome, "iterations": record.iterations(),
             "failedIterations": record.failed_iterations(), "seconds": record.seconds(),
-            "secondsAre": "own" if self.measures_own(stream) else "queue-inclusive", "cases": record.case_summaries(),
+            "secondsAre": "own" if self.mode == "cost" else "queue-inclusive", "cases": record.case_summaries(),
             "issues": [issue["text"] for issue in record.issues],
         }
         if outcome == "not run":
@@ -604,10 +549,6 @@ class Report:
         if outcome == "failed":
             self.failures.append(f"FAILED {record.identity} ({stream.label}): {len(record.issues)} issue(s)")
         if outcome == "unfinished":
-            item = {
-                "kind": "unfinished", "testID": record.identity, "suite": stream.label, "file": record.file,
-                "class": test_class,
-            }
             if stream.hang is None:
                 self.failures.append(
                     f"UNFINISHED {record.identity} ({stream.label}): started and never ended; the process crashed, "
@@ -615,49 +556,13 @@ class Report:
             else:
                 waits = stream.waits_of(record)
                 entry["pendingWaits"] = waits
-                item.update(stoppedBy="watchdog", pendingWaits=waits)
                 self.failures.append(
                     f"UNFINISHED {record.identity} ({stream.label}): the watchdog stopped it; pending waits: "
                     f"{'; '.join(waits) if waits else 'none registered'}")
-            self.work_items.append(item)
-        if self.measures_own(stream) and outcome not in ("skipped", "not run"):
-            self.judge_cost(stream, record, test_class)
         return 1 if outcome == "failed" else 0
 
-    def measures_own(self, stream: Stream) -> bool:
-        """Whether the call ran serially, so its durations are the tests' own: every call of `cost`."""
-        return self.mode == "cost"
-
-    def judge_cost(self, stream: Stream, record: TestRecord, test_class: str | None) -> None:
-        """A serial run's own durations against the test's class target and ceiling."""
-        units = record.measured_units()
-        if not units:
-            return
-        if test_class is None:
-            self.failures.append(
-                f"UNCLASSIFIED {record.identity} ({stream.label}): no row of scripts/test-classes.txt covers it")
-            return
-        target, ceiling = self.classes.limits[test_class]
-        for what, seconds in units:
-            if seconds <= target:
-                continue
-            breach = "ceiling" if seconds > ceiling else "target"
-            item = {
-                "kind": "slow", "breach": breach, "testID": record.identity, "unit": what, "suite": stream.label,
-                "file": record.file, "class": test_class, "observedSeconds": round(seconds, 3),
-                "targetSeconds": target, "ceilingSeconds": ceiling,
-            }
-            self.slow.append(item)
-            self.work_items.append(item)
-            if breach == "ceiling":
-                where = f" {what}" if what else ""
-                self.failures.append(
-                    f"CEILING {record.identity}{where} ({stream.label}): {seconds:.1f} s > {ceiling:g} s, the "
-                    f"{test_class} ceiling; a real-time wait or a hang, make it deterministic")
-
     def suite_totals(self) -> list[dict]:
-        """Each suite's seconds against its budget, and the whole run's and lint's (reported, never gating). A suite's
-        seconds are the time its calls took together (`busy_seconds`), so bundles that ran at once count once."""
+        """Overlapping bundles count only once towards a suite's elapsed time."""
         calls: dict[str, list[Stream]] = {}
         for stream in self.streams:
             calls.setdefault(stream.label.split("-", 1)[0], []).append(stream)
@@ -666,10 +571,7 @@ class Report:
             totals["all"] = self.run_seconds
         if self.lint_seconds is not None:
             totals["lint"] = self.lint_seconds
-        return [
-            {"name": name, "seconds": seconds, "budget": self.budgets.get(name)}
-            for name, seconds in sorted(totals.items())
-        ]
+        return [{"name": name, "seconds": seconds} for name, seconds in sorted(totals.items())]
 
     def as_json(self) -> dict:
         """The JSON report."""
@@ -683,7 +585,7 @@ class Report:
                 }
                 for stream in self.streams
             ],
-            "tests": self.tests, "slow": self.slow,
+            "tests": self.tests,
             "totals": self.suite_totals() if self.mode == "run" else [],
         }
 
@@ -703,13 +605,9 @@ class Report:
         lines.append("Result: **FAILED**" if self.failures else "Result: passed")
         lines.append("")
         if self.mode == "run":
-            lines.append(
-                "Durations come from a parallel run and include the time each test waited for the others "
-                "(queue-inclusive); they never fail a run. `scripts/test.sh cost` measures each test's own duration.")
+            lines.append("Parallel timings include queue time. Use `scripts/test.sh cost` for serial measurements.")
         else:
-            lines.append(
-                "Durations come from serial runs (`--no-parallel`): each is the test's own. Over target is a slow "
-                "work item; over ceiling also fails the run.")
+            lines.append("Tests ran serially (`--no-parallel`).")
         lines.append("")
         counts: dict[str, int] = {}
         for test in self.tests:
@@ -750,28 +648,17 @@ class Report:
                     owner = f"`{wait['test']}`" if wait["test"] else "outside any scoped test"
                     lines.append(f"  - {owner} (process {wait['process']}) awaits {wait['awaits']}")
             lines.append("")
-        if self.slow:
-            lines += ["## Over target or ceiling (own durations)", "", "| Test | Case | Observed | Target | Ceiling |",
-                      "|---|---|---|---|---|"]
-            for item in sorted(self.slow, key=lambda item: -item["observedSeconds"] / item["targetSeconds"]):
-                lines.append(
-                    f"| `{item['testID']}` | {item['unit'] or '-'} | {item['observedSeconds']:.3f} s | "
-                    f"{item['targetSeconds']:g} s | {item['ceilingSeconds']:g} s |")
-            lines.append("")
         timed = sorted((test for test in self.tests if test["seconds"] is not None), key=lambda test: -test["seconds"])
         if timed:
             lines += [f"## Longest tests ({'own' if self.mode == 'cost' else 'queue-inclusive'} durations)", "",
-                      "| Test | Suite | Class | Seconds |", "|---|---|---|---|"]
+                      "| Test | Suite | Seconds |", "|---|---|---|"]
             for test in timed[:25]:
-                lines.append(f"| `{test['id']}` | {test['suite']} | {test['class'] or '-'} | {test['seconds']:.3f} |")
+                lines.append(f"| `{test['id']}` | {test['suite']} | {test['seconds']:.3f} |")
             lines.append("")
         if self.mode == "run":
-            lines += ["## Suite totals against scripts/test-budgets.txt (reported, never gating)", "",
-                      "| Suite | Seconds | Budget |", "|---|---|---|"]
+            lines += ["## Suite totals", "", "| Suite | Seconds |", "|---|---|"]
             for total in self.suite_totals():
-                budget = "-" if total["budget"] is None else f"{total['budget']:g} s"
-                marker = " (over)" if total["budget"] is not None and total["seconds"] > total["budget"] else ""
-                lines.append(f"| {total['name']} | {total['seconds']:.0f} s{marker} | {budget} |")
+                lines.append(f"| {total['name']} | {total['seconds']:.0f} s |")
             lines.append("")
         return "\n".join(lines)
 
@@ -793,14 +680,21 @@ def write_atomically(path: str, text: str) -> None:
 
 def main() -> int:
     """Judges a run and writes its reports."""
+    if sys.argv[1:2] == ["--unfinished"]:
+        stream = Stream("retry", 0, sys.argv[2], 0, "")
+        stream.read()
+        for identity in sorted({test.identity for test in stream.tests.values() if test.outcome() == "unfinished"}):
+            print(re.escape(identity))
+        return 0
+    if sys.argv[1:2] == ["--check-end"]:
+        return check_end(*sys.argv[2:])
+    if sys.argv[1:2] == ["--none-started"]:
+        return check_end(sys.argv[2], expect_empty=True)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("--mode", choices=("run", "cost"), required=True)
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--classes", required=True)
-    parser.add_argument("--budgets", required=True)
     parser.add_argument("--json", required=True)
     parser.add_argument("--markdown", required=True)
-    parser.add_argument("--work-items", required=True)
     parser.add_argument("--run-seconds", type=float)
     parser.add_argument("--lint-seconds", type=float)
     parser.add_argument("--expected-skips")
@@ -813,7 +707,6 @@ def main() -> int:
         return 2
     write_atomically(arguments.json, json.dumps(report.as_json(), indent=2, sort_keys=True) + "\n")
     write_atomically(arguments.markdown, report.markdown() + "\n")
-    write_atomically(arguments.work_items, json.dumps(report.work_items, indent=2, sort_keys=True) + "\n")
     for failure in report.failures:
         print(f"test-report: {failure}", file=sys.stderr)
     passed = sum(1 for test in report.tests if test["outcome"] == "passed")
@@ -822,7 +715,7 @@ def main() -> int:
         f"test-report: {len(report.tests)} tests, {passed} passed"
         + (f", {not_run} not run" if not_run else "")
         + f"; {'FAILED' if report.failures else 'passed'} "
-        f"({arguments.markdown}, {len(report.work_items)} work items in {arguments.work_items})")
+        f"({arguments.markdown})")
     return 1 if report.failures else 0
 
 

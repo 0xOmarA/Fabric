@@ -15,7 +15,7 @@ import Foundation
 /// `FABRIC_REPORT`, `FABRIC_REPORT_DIR`, `FABRIC_OPT_IN_SUITE` and the host executable's variable that are set, sorted
 /// and tab-separated. The Python
 /// stand-in answers every module check (`-c`) at once and hands anything else to the system's Python, so the real
-/// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it. `swift test` writes the event stream it is asked for: the file
+/// `scripts/test-report.py` judges the run. `swift test` writes the event stream it is asked for: the file
 /// `FAKE_SWIFT_EVENTS` names, none when that is `none`, otherwise a run without tests; a serial call (`--no-parallel`)
 /// writes `FAKE_SWIFT_SERIAL_EVENTS` instead when it is set, so serial and parallel calls each get a stream of their
 /// own; it exits with `FAKE_SWIFT_TEST_STATUS` (default 0), or for a serial call with `FAKE_SWIFT_SERIAL_STATUS`
@@ -167,8 +167,7 @@ struct RunnerStandIns {
         return path
     }
 
-    /// The throwaway repository's root, where the runner writes `build/test-report.md` and
-    /// `build/test-work-items.json`.
+    /// The throwaway repository's root, where the runner writes `build/test-report.md`.
     var repositoryRoot: URL {
         runner.deletingLastPathComponent().deletingLastPathComponent()
     }
@@ -193,11 +192,11 @@ struct RunnerStandIns {
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         home = scratch.appending(path: "home", directoryHint: .isDirectory)
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
-        for name in ["test.sh", "prebuild.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt", "expected-skips.txt"] {
+        for name in ["test.sh", "prebuild.sh", "test-report.py", "design-shards.txt", "expected-skips.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
-        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py", "lib/gui-bundle.sh", "lib/prebuilt.sh"] {
+        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/starved-rerun.py", "lib/gui-bundle.sh", "lib/prebuilt.sh"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         // The gui-suite bundle step of `system`, `gui`, `all` and `cost` (scripts/lib/gui-bundle.sh): the real identity

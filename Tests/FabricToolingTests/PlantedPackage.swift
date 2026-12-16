@@ -9,7 +9,7 @@ struct PlantedPackage {
     static func copyRunner(to root: URL) throws {
         let files = FileManager.default
         try files.createDirectory(at: root.appending(path: "scripts/lib", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        for name in ["test-target.sh", "lib/swift-flags.sh", "lib/run-ended.py", "lib/stall-stop.py"] {
+        for name in ["test-target.sh", "lib/swift-flags.sh", "test-report.py", "lib/stall-stop.py"] {
             try files.copyItem(at: Tooling.script(name), to: root.appending(path: "scripts/\(name)"))
         }
     }

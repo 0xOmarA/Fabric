@@ -136,9 +136,8 @@ struct RunnerScratchPathTests {
             environment: repository.environment.merging(["FAKE_SWIFT_SERIAL_EVENTS": stream.path(percentEncoded: false)]) { _, new in new })
 
         #expect(result.status != 0, "\(result.standardError)")
-        #expect(result.standardError.contains(
-            "test.sh: report: the test process ended before the run finished: 1 tests started and not ended: "
-                + "FabricAlphaTests.AlphaReportTests/figure(); the run started and never ended (no runEnded event)"), "\(result.standardError)")
+        #expect(result.standardError.contains("1 tests started and not ended: FabricAlphaTests.AlphaReportTests/figure()"))
+        #expect(result.standardError.contains("1 of 1 test runs started and never ended"))
     }
 
     /// Without a `.reportRun` suite under Tests/ the report run fails before it builds, naming why, and bench.sh

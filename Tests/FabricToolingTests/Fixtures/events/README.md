@@ -25,6 +25,5 @@ What the recordings showed, and the report relies on:
 - A parameterized test's own `testStarted` and `testEnded` carry no `iteration`; its cases and every other test's
   events do.
 
-`RunnerReportTests` derives the other streams it needs from these in code (`EventStream`): a stream cut right after
-`crashes()` started (what a helper's own stream holds when it dies), a bundle whose test ended two minutes later, an
-issue recorded for one of the same-named tests, and an empty stream.
+The report tests in `scripts/lib/test_report.py` read these recordings directly. The runner tests also replay
+individual bundles and interrupted streams to exercise the watchdog and starvation retry.

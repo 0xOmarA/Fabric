@@ -15,6 +15,10 @@ import Testing
 /// clock.
 @Suite(.scratchDirectory)
 struct RunnerStarvedRerunTests {
+    static func markdown(_ repository: RunnerStandIns) throws -> String {
+        try String(contentsOf: repository.repositoryRoot.appending(path: "build/test-report.md"), encoding: .utf8)
+    }
+
     /// The Alpha bundle's tests the stopped call did not finish: four cut off, two never started.
     static let unfinished = [
         "RecorderAlphaTests.OutcomeTests/cases(value:)", "RecorderAlphaTests.OutcomeTests/crashes()",
@@ -33,7 +37,7 @@ struct RunnerStarvedRerunTests {
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
         let said = run.output
-        let report = try StarvedReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let readings = try repository.lines(of: starving.readings)
 
@@ -43,7 +47,7 @@ struct RunnerStarvedRerunTests {
         #expect(readings.count == 3)
         #expect(said.contains("test.sh: STARVED, NOT A TEST FAILURE: unit stopped while the Mac had no processor to give it"))
         #expect(said.contains("the processors were 31.0% idle after 15 s; running the starved tests again"))
-        #expect(report.firstLine.hasPrefix("STARVED, NOT A TEST FAILURE: unit stopped while the Mac had no processor to give it"))
+        #expect(try Self.markdown(repository).split(separator: "\n").dropFirst().first?.hasPrefix("STARVED, NOT A TEST FAILURE: unit stopped while the Mac had no processor to give it") == true)
         #expect(report.outcome("unit", "RecorderAlphaTests.OutcomeTests/fails()") == "ran again in unit-rerun")
         #expect(report.outcome("unit-rerun", "RecorderAlphaTests.OutcomeTests/fails()") == "failed")
         #expect(report.outcome("unit-rerun", "RecorderAlphaTests.OutcomeTests/crashes()") == "passed")
@@ -62,7 +66,7 @@ struct RunnerStarvedRerunTests {
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
         let said = run.output
-        let report = try StarvedReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let readings = try repository.lines(of: starving.readings)
 
@@ -71,8 +75,8 @@ struct RunnerStarvedRerunTests {
         #expect(said.contains("the processors were still only 2.5% idle after 30 s; running the starved tests again anyway"))
         #expect(said.contains("test.sh: STARVED again: unit-rerun"))
         #expect(report.failures.contains { $0.hasPrefix("unit-rerun: STARVED again: no test ended for 86400 s") }, "\(report.failures)")
-        #expect(report.markdown.contains("STARVED, NOT A TEST FAILURE: unit-rerun stopped while the Mac had no processor to give it"))
-        #expect(report.markdown.contains("it was the one rerun, so its unfinished tests are not judged and the run fails."))
+        #expect(try Self.markdown(repository).contains("STARVED, NOT A TEST FAILURE: unit-rerun stopped while the Mac had no processor to give it"))
+        #expect(try Self.markdown(repository).contains("it was the one rerun, so its unfinished tests are not judged and the run fails."))
         #expect(run.status == 1)
     }
 
@@ -84,7 +88,7 @@ struct RunnerStarvedRerunTests {
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: stalled.environment)
         let said = run.output
-        let report = try StarvedReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
 
         #expect(calls.count == 1)
@@ -101,7 +105,7 @@ struct RunnerStarvedRerunTests {
         let starving = try await StarvingSwift(in: repository, starves: 1, idles: ["50.0"], rerunBundle: "RecorderBetaTests")
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
-        let report = try StarvedReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
 
         #expect(report.failures.filter { $0.hasPrefix("UNJUDGED ") }.sorted() == Self.unfinished.map {
             "UNJUDGED \($0) (unit): starved, and its rerun unit-rerun has no record of it"
@@ -163,57 +167,5 @@ struct StarvingSwift {
             environment["FABRIC_STARVED_WAIT_SECONDS"] = String(waitSeconds)
         }
         self.environment = environment
-    }
-}
-
-/// What the run's reports say about a starved call: each test's outcome by call, why the run failed, and the
-/// Markdown report.
-struct StarvedReport {
-    /// Each test's outcome by call label and test ID without location.
-    let outcomes: [String: String]
-    /// Why the run failed.
-    let failures: [String]
-    /// build/test-report.md.
-    let markdown: String
-
-    /// The first line after the Markdown report's title.
-    var firstLine: String {
-        markdown.split(separator: "\n").dropFirst().first.map(String.init) ?? ""
-    }
-
-    /// The outcome of `test` in the call `label`.
-    func outcome(_ label: String, _ test: String) -> String? {
-        outcomes["\(label) \(test)"]
-    }
-
-    /// The report's layout, as far as these tests read it.
-    private struct Layout: Decodable {
-        /// One judged test.
-        struct Test: Decodable {
-            /// Its ID without location.
-            let id: String
-            /// The call that ran it.
-            let suite: String
-            /// Its outcome.
-            let outcome: String
-        }
-
-        /// Every judged test.
-        let tests: [Test]
-        /// Why the run failed.
-        let failures: [String]
-    }
-
-    /// The reports of the repository's only run.
-    static func latest(in repository: RunnerStandIns) throws -> StarvedReport {
-        let runs = try FileManager.default.contentsOfDirectory(at: repository.runRoot, includingPropertiesForKeys: nil)
-        guard runs.count == 1, let run = runs.first else {
-            throw ToolingError.runnerCallsUnexpected("expected one run folder, found \(runs.count)")
-        }
-        let layout = try JSONDecoder().decode(Layout.self, from: Data(contentsOf: run.appending(path: "test-report.json")))
-        let markdown = try String(contentsOf: repository.repositoryRoot.appending(path: "build/test-report.md"), encoding: .utf8)
-        return StarvedReport(
-            outcomes: Dictionary(layout.tests.map { ("\($0.suite) \($0.id)", $0.outcome) }) { first, _ in first },
-            failures: layout.failures, markdown: markdown)
     }
 }

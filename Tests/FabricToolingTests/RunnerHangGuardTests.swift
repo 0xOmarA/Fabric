@@ -4,7 +4,7 @@ import Testing
 
 /// The runner's no-progress watchdog: a `swift test`
 /// whose tests stop ending is stopped, SIGTERM first and SIGKILL for what is left after the grace, and the report
-/// names every unfinished test with the waits the harness journal still held for it, as hang work items; the run
+/// names every unfinished test with the waits the harness journal still held for it. The run
 /// fails, and nothing retries.
 ///
 /// The stand-in `swift` of ``RunnerStandIns`` never exits (`FAKE_SWIFT_HANGS`): it writes per-bundle streams as
@@ -28,7 +28,7 @@ struct RunnerHangGuardTests {
     ]
 
     /// A `swift test` that never exits and ignores SIGTERM is killed with SIGKILL; each in-flight test is an
-    /// unfinished hang item listing exactly the waits still pending for it (an ended wait and a line the kill cut
+    /// unfinished test listing exactly the waits still pending for it (an ended wait and a line the kill cut
     /// short are not), a wait outside any test is listed with the call, the bundle that ended keeps its outcome, and
     /// the run fails.
     @Test func swiftThatNeverExitsIsKilledAndItsInFlightTestsAreHangItemsWithTheirPendingWaits() async throws {
@@ -36,22 +36,20 @@ struct RunnerHangGuardTests {
         let hang = try await HangingSwift(in: repository, mode: "ignoring-term")
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
-        let items = try JSONDecoder().decode(
-            [HangWorkItem].self, from: Data(contentsOf: repository.repositoryRoot.appending(path: "build/test-work-items.json")))
-        let report = try HangReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
         let standIn = try #require(try repository.lines(of: repository.hangLog).first)
         let alive = try await Tooling.run(URL(filePath: "/bin/ps"), arguments: ["-p", standIn])
 
         #expect(run.status == 1)
         #expect(run.standardOutput.contains("test.sh: HANG no test ended for 86400 s: stopped swift test (1 processes) with SIGKILL"))
-        #expect(Dictionary(uniqueKeysWithValues: items.filter { $0.kind == "unfinished" }.map { ($0.testID, $0.pendingWaits ?? ["not stopped by the watchdog"]) }) == [
+        #expect(Dictionary(uniqueKeysWithValues: report.unfinished.map { ($0.id, $0.pendingWaits ?? ["not stopped by the watchdog"]) }) == [
             "RecorderAlphaTests.OutcomeTests/cases(value:)": [], "RecorderAlphaTests.OutcomeTests/crashes()": ["nio-alice to answer sync_once (command 4)"],
             "RecorderAlphaTests.OutcomeTests/fails()": ["tuwunel-7 to exit", "scripted-peer event tick (from event 0)"],
             "RecorderAlphaTests.SharedNameTests/same()": [], "RecorderAlphaTests.OutcomeTests/knownIssue()": [],
             "RecorderAlphaTests.OutcomeTests/skipped()": [],
         ])
-        #expect(items.filter { $0.kind == "unfinished" }.allSatisfy { $0.stoppedBy == "watchdog" })
-        #expect(report.outcomes[Self.beta] == "passed")
+
+        #expect(report.outcome("unit", Self.beta) == "passed")
         #expect(report.hang?.stoppedWith == "SIGKILL")
         #expect(report.hang?.intervalSeconds == 86400)
         #expect(report.hang?.unattributedWaits.map(\.awaits) == ["harness template build"])
@@ -65,7 +63,7 @@ struct RunnerHangGuardTests {
         let hang = try await HangingSwift(in: repository, mode: "honouring-term", graceSeconds: 86400)
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
-        let report = try HangReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
 
         #expect(run.status == 1)
         #expect(report.hang?.stoppedWith == "SIGTERM")
@@ -80,7 +78,7 @@ struct RunnerHangGuardTests {
         let hang = try await HangingSwift(in: repository, mode: "honouring-term", intervalSeconds: nil)
 
         let run = try await Tooling.run(repository.runner, arguments: [expected.suite], environment: hang.environment)
-        let report = try HangReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
 
         #expect(run.status == 1)
         #expect(report.hang?.intervalSeconds == expected.seconds)
@@ -101,7 +99,7 @@ struct RunnerWatchdogProgressTests {
         let ticking = try await TickingSwift(in: repository, ticks: 4, progress: kind, stream: .own, intervalTicks: 2)
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
-        let report = try HangReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
         let acknowledged = try repository.lines(of: ticking.log)
 
         #expect(run.status == 0)
@@ -153,7 +151,7 @@ struct RunnerWatchdogProgressTests {
             in: repository, ticks: 5, progress: noProgress.kind, stream: noProgress.stream, intervalTicks: 3)
 
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
-        let report = try HangReport.latest(in: repository)
+        let report = try RunReport.latest(in: repository)
         let acknowledged = try repository.lines(of: ticking.log)
 
         #expect(run.status == 1)
@@ -266,8 +264,6 @@ struct HangingSwift {
         guard made.status == 0 else {
             throw ToolingError.scratchSetupFailed("mkfifo: \(made.standardError)")
         }
-        try repository.classify("RecorderBetaTests", as: "unit")
-        try repository.classify("RecorderAlphaTests", as: "unit")
         // An empty interval is the runner's default, whatever the test process inherited.
         environment = repository.environment.merging([
             "FAKE_SWIFT_HANGS": mode, "FAKE_SWIFT_HANG_STREAMS": streams.path(percentEncoded: false),
@@ -276,79 +272,5 @@ struct HangingSwift {
             "FABRIC_WATCHDOG_SECONDS": intervalSeconds.map(String.init) ?? "",
             "FABRIC_WATCHDOG_GRACE_SECONDS": String(graceSeconds),
         ]) { _, new in new }
-    }
-}
-
-/// An unfinished work item of build/test-work-items.json, with what the watchdog added.
-struct HangWorkItem: Decodable {
-    /// unfinished, slow or flaky.
-    let kind: String
-    /// The test.
-    let testID: String
-    /// `watchdog` for a test of a call the watchdog stopped.
-    let stoppedBy: String?
-    /// The waits still pending for it then.
-    let pendingWaits: [String]?
-}
-
-/// What the run's JSON report (<run>/test-report.json) says about a hang.
-struct HangReport {
-    /// Each test's outcome.
-    let outcomes: [String: String]
-    /// Why the run failed.
-    let failures: [String]
-    /// The watchdog's stop of the run's one call.
-    let hang: Stop?
-
-    /// The watchdog's stop, as the report lists it with its call.
-    struct Stop: Decodable {
-        /// The interval no test ended in.
-        let intervalSeconds: Int
-        /// SIGTERM or SIGKILL: the last signal it needed.
-        let stoppedWith: String
-        /// The waits of no unfinished test.
-        let unattributedWaits: [Wait]
-    }
-
-    /// A pending wait.
-    struct Wait: Decodable {
-        /// What it awaited.
-        let awaits: String
-    }
-
-    /// The report's layout, as far as these tests read it.
-    private struct Layout: Decodable {
-        /// One judged test.
-        struct Test: Decodable {
-            /// Its ID without location.
-            let id: String
-            /// passed, failed, skipped or unfinished.
-            let outcome: String
-        }
-
-        /// One `swift test` call.
-        struct Call: Decodable {
-            /// The watchdog's stop, when it stopped the call.
-            let hang: Stop?
-        }
-
-        /// Every judged test.
-        let tests: [Test]
-        /// Why the run failed.
-        let failures: [String]
-        /// Every call.
-        let streams: [Call]
-    }
-
-    /// The report of the repository's only run.
-    static func latest(in repository: RunnerStandIns) throws -> HangReport {
-        let runs = try FileManager.default.contentsOfDirectory(at: repository.runRoot, includingPropertiesForKeys: nil)
-        guard runs.count == 1, let run = runs.first else {
-            throw ToolingError.runnerCallsUnexpected("expected one run folder, found \(runs.count)")
-        }
-        let layout = try JSONDecoder().decode(Layout.self, from: Data(contentsOf: run.appending(path: "test-report.json")))
-        return HangReport(
-            outcomes: Dictionary(uniqueKeysWithValues: layout.tests.map { ($0.id, $0.outcome) }), failures: layout.failures,
-            hang: layout.streams.first?.hang)
     }
 }

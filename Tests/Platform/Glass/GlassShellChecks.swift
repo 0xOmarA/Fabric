@@ -18,9 +18,7 @@ extension PlatformChecks {
     /// come from the shell's own overrides (`override`: Fabric's display options and the high-contrast appearance, as
     /// the design harness renders them). Every window they open is the probe shell's, on the built-in display.
     ///
-    /// The run is split so each check stays inside the `platform` class's ceiling (scripts/test-classes.txt): one per
-    /// appearance with the inactive window, one for the layout states, one for the accessibility forms, one per group
-    /// of probes, and two for the broken runs. Each starts its own shell.
+    /// Each check starts its own shell.
     ///
     /// Every wait is on a signal: the shell's record file appearing (a file-system event), the driver's answer line,
     /// either process's exit. Each check reads the driver's status first: with the screen locked, or Accessibility not

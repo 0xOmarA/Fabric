@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// `scripts/test-target.sh` passes a bundle only when its run ended, not merely when its process exited 0
-/// (`scripts/lib/run-ended.py`): a test that calls `exit(0)` in its middle, and one that runs AppKit's event loop until
+/// (`scripts/test-report.py`): a test that calls `exit(0)` in its middle, and one that runs AppKit's event loop until
 /// the application is told to terminate, end the process with status 0 partway through the run, and each fails the run
 /// by name. A test that passes still passes.
 ///

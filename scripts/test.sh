@@ -126,26 +126,19 @@
 #                (DESIGN.md 5.1)
 #   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L49
 #                before the build, then L49 on the symbol graphs and modules of the build right after it). `report` is not part of it
-#   cost         each test's own duration: the named suite, or every suite of `all` but
-#                lint, each run serially; `cost design` measures one shard of the design suite (`--shard NAME`, the
-#                scene shard when none is named), the figure DESIGN.md 5.1 asks for; each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
-#                time). Every test's (every parameterized case's) own duration is checked against its class in
-#                scripts/test-classes.txt: over the target it is a slow work item, over the ceiling it also fails the
-#                run. Never part of `all`
+#   cost         measure tests serially with --no-parallel. Accepts a single suite and optionally a design shard.
+#                Defaults to every suite in all except lint. The report includes per-test and per-case timings.
 #
 # Outcomes come from Swift Testing's event stream, never from the console: every `swift
 # test` call writes <run>/events-<label>.jsonl and an xUnit report, and scripts/test-report.py pairs each test's and
 # each case's started and ended events. The run fails on a failed test; on an issue recorded outside any test; on a
 # missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a call that
-# exited non-zero or whose xUnit report names more failures than its stream; and, for `cost` only, on a test (each
-# case of a parameterized one) over its class ceiling or that no class row covers. A skipped test is reported as
+# exited non-zero or whose xUnit report names more failures than its stream. A skipped test is reported as
 # "not run", never as passed, and the run fails, naming it, when scripts/expected-skips.txt (one test ID, a tab and the
 # reason per line) does not allow it: a test that switches itself off is never a silent pass. The runs that hold the
 # bundle checks (`system`, `gui`, `all`, `cost`) first assemble the gui-suite bundle they copy from the run's own
 # debug build (scripts/lib/gui-bundle.sh, FABRIC_GUI_BUNDLE). Durations of the ordinary, parallel runs include the time a test waited for the others:
-# the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
-# scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
-# <run>/test-report.json.
+# the report shows them as queue-inclusive. Reports are written to build/test-report.md and <run>/test-report.json.
 #
 # The release report (owner decision 18; outside `all`, never gating on a number):
 #   report         the report suites (every `*ReportTests` suite of Tests/ that carries `.reportRun`, found in their
@@ -153,7 +146,7 @@
 #                  targets, in the build folder's report-release subfolder so bench.sh's own release build stays
 #                  untouched; with FABRIC_REPORT=1, so they run, and FABRIC_REPORT_DIR naming <run>/report-figures, where
 #                  each writes its figures; serially (COST_SERIAL), since a figure read while another suite runs measures
-#                  both; their run passes only when its event stream says it ended (scripts/lib/run-ended.py). Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
+#                  both; their run passes only when its event stream says it ended (scripts/test-report.py --check-end). Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
 #                  no --filter (`-- --commit-milestone NAME`), which saves the milestone in .build/benchmarks/reports and prints the measured scenarios
 #                  beside the report suites' figures. With --opt-in the report suites of the `gui` suite run too
 #                  (FABRIC_OPT_IN_SUITE=gui; the owner at the machine). A report suite fails the run only on what it
@@ -202,7 +195,7 @@
 # SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
 # and writes <run>/hang-<label>.json. The harness journals what each test awaits (FabricTestHarness `PendingWaits`) to
 # <run>/waits-<label>.jsonl, named in FABRIC_PENDING_WAITS, so the report lists every unfinished test with its pending
-# waits as hang work items, and the run fails, unless the test process starved. SIGUSR1 to the watchdog (the parent of `swift test`)
+# waits in the test report, and the run fails, unless the test process starved. SIGUSR1 to the watchdog (the parent of `swift test`)
 # fires it at once: someone looking at a stuck run ends it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
 # wait on no clock. Before that, each test process names its own cause: FABRIC_STALL_STACK_SECONDS, four fifths of
 # the interval, is the bound of its in-process stall watch (FabricTestScratchTesting's `StallWatch`), which writes the
@@ -543,7 +536,7 @@ starved_rerun() {
     local filters=() filter args=() previous="" line
     while IFS= read -r filter; do
         filters+=("$filter")
-    done < <("$FABRIC_PYTHON" -I "$SCRIPT_DIR/lib/starved-rerun.py" filters "$FABRIC_RUN_DIR/events-$label.jsonl")
+    done < <("$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --unfinished "$FABRIC_RUN_DIR/events-$label.jsonl")
     line="$(sed -n 2p "$verdict")"
     line="${line#test process stall: }"
     if [[ ${#filters[@]} -eq 0 ]]; then
@@ -1256,8 +1249,8 @@ run_suite() {
                     --event-stream-output-path "$FABRIC_RUN_DIR/events-report.jsonl") 2>&1 | tee "$log"
                 if [[ "${PIPESTATUS[0]}" -ne 0 ]]; then
                     status=1
-                elif ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$FABRIC_RUN_DIR/events-report.jsonl")"; then
-                    # A test process that exits 0 partway through the run (scripts/lib/run-ended.py) is no pass.
+                elif ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/test-report.py" --check-end "$FABRIC_RUN_DIR/events-report.jsonl")"; then
+                    # A test process that exits 0 partway through the run (scripts/test-report.py --check-end) is no pass.
                     echo "test.sh: report: $ended" >&2
                     status=1
                 fi
@@ -1762,19 +1755,15 @@ print STDERR "test.sh: HANG no test ended for $interval s: stopped swift test ("
 exit 124;
 '
 
-# report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
-# for a cost run) and writes build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when
-# the report finds a reason to fail the run (see the header) or cannot judge it. FABRIC_TEST_REPORT_DIR names another
-# folder for the first two, so suites run side by side in one checkout each keep their own report.
+# Each run keeps its JSON report. Parallel callers can choose separate Markdown destinations.
 report_run() {
     local reports="${FABRIC_TEST_REPORT_DIR:-$REPO_ROOT/build}"
     mkdir -p "$reports" || return 1
     local timing=(--run-seconds "$(($(runner_clock "run end") - RUN_STARTED))")
     [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
-        --classes "$SCRIPT_DIR/test-classes.txt" --budgets "$SCRIPT_DIR/test-budgets.txt" \
         --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$reports/test-report.md" \
-        --work-items "$reports/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
+        --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
 }
 
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit

@@ -227,8 +227,7 @@ struct RunnerUnitBundleTests {
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2).merging(clock) { _, new in new }
 
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
-        let report = try JSONDecoder().decode(
-            SuiteTotals.self, from: Data(contentsOf: URL(filePath: "\(try UnitBundles.runFolder(of: repository))/test-report.json")))
+        let report = try RunReport.latest(in: repository)
 
         #expect(result.status == 0, "\(result.standardError)")
         #expect(report.streams.map(\.seconds).sorted() == [20, 30, 40])
@@ -253,7 +252,7 @@ struct RunnerUnitBundleTests {
     /// Each bundle's test process runs under a no-progress watchdog of its own, as one `swift test` call does (the
     /// runner's hang guard): at the default width the Alpha bundle's stand-in stops ending tests, fires its watchdog and
     /// blocks, and the watchdog stops it with SIGTERM and writes `hang-unit-RecorderAlphaTests.json`. Every unfinished
-    /// Alpha test is a hang work item of `unit-RecorderAlphaTests` with exactly the waits its journal still held, the
+    /// Alpha test is reported under `unit-RecorderAlphaTests` with exactly the waits its journal still held, the
     /// other bundles run to their end and keep their outcomes, every bundle gives its place back, and the run fails
     /// naming only Alpha. A bundle run without the watchdog sends the alarm to a shell instead: nothing stops the stand-in
     /// and no hang is reported.
@@ -265,11 +264,8 @@ struct RunnerUnitBundleTests {
 
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hanging.environment)
         let run = try UnitBundles.runFolder(of: repository)
-        let report = try JSONDecoder().decode(
-            BundleRunReport.self, from: Data(contentsOf: URL(filePath: "\(run)/test-report.json")))
-        let unfinished = try JSONDecoder().decode(
-            [BundleWorkItem].self, from: Data(contentsOf: repository.repositoryRoot.appending(path: "build/test-work-items.json"))
-        ).filter { $0.kind == "unfinished" }
+        let report = try RunReport.latest(in: repository)
+        let unfinished = report.unfinished
         let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
         let replay = PlaceReplay(standardError: result.standardError, label: "unit", width: 4)
         let standIn = try #require(try repository.lines(of: repository.hangLog).first)
@@ -284,10 +280,10 @@ struct RunnerUnitBundleTests {
         #expect(report.streams.filter { $0.hang != nil }.map(\.label) == ["unit-RecorderAlphaTests"])
         #expect(report.streams.first { $0.label == "unit-RecorderAlphaTests" }?.hang?.stoppedWith == "SIGTERM")
         #expect(Dictionary(
-            unfinished.map { ($0.testID, $0.pendingWaits ?? ["not stopped by the watchdog"]) }, uniquingKeysWith: { first, _ in first })
+            unfinished.map { ($0.id, $0.pendingWaits ?? ["not stopped by the watchdog"]) }, uniquingKeysWith: { first, _ in first })
             == HangingBundle.pendingWaits)
         #expect(unfinished.count == HangingBundle.pendingWaits.count)
-        #expect(unfinished.allSatisfy { $0.suite == "unit-RecorderAlphaTests" && $0.stoppedBy == "watchdog" })
+        #expect(unfinished.allSatisfy { $0.suite == "unit-RecorderAlphaTests" })
         #expect(report.tests.first { $0.id == RunnerHangGuardTests.beta }?.outcome == "passed")
         #expect(result.standardError.contains("test.sh: unit: failed bundles: RecorderAlphaTests\n"), "\(result.standardError)")
         #expect(launched.sorted() == UnitBundles.unit.sorted())
@@ -414,27 +410,6 @@ struct SerialUnitRun: Sendable, CustomTestStringConvertible {
     var testDescription: String { "\(arguments.joined(separator: " ")) at width \(width)" }
 }
 
-/// The part of the JSON report that holds each call's seconds and each suite's total.
-struct SuiteTotals: Decodable {
-    /// One call of the run.
-    struct Call: Decodable {
-        /// The seconds the call took.
-        let seconds: Double
-    }
-
-    /// One suite's, the whole run's or lint's total.
-    struct Total: Decodable {
-        /// The suite, `all` or `lint`.
-        let name: String
-        /// Its seconds.
-        let seconds: Double
-    }
-
-    /// Every call of the run.
-    let streams: [Call]
-    /// The totals the report states against scripts/test-budgets.txt.
-    let totals: [Total]
-}
 
 /// Starts a shell descendant inside Alpha's bundle setup and holds it past the death of both bundle shells.
 private struct AbandonedBundleDescendant {
@@ -537,8 +512,6 @@ struct HangingBundle {
             throw ToolingError.scratchSetupFailed("cannot hold \(fifo) open for reading and writing")
         }
         self.holder = holder
-        try repository.classify("RecorderAlphaTests", as: "unit")
-        try repository.classify("RecorderBetaTests", as: "unit")
         // An empty width is the runner's default, whatever the test process inherited.
         environment = repository.environment.merging([
             "FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "",
@@ -554,50 +527,6 @@ struct HangingBundle {
     func release() {
         try? holder.close()
     }
-}
-
-/// The part of a unit run's JSON report (<run>/test-report.json) that says which calls the watchdog stopped.
-struct BundleRunReport: Decodable {
-    /// One call of the run.
-    struct Call: Decodable {
-        /// `unit-<Bundle>` for a bundle's call.
-        let label: String
-        /// The watchdog's stop, when it stopped the call.
-        let hang: Stop?
-    }
-
-    /// The watchdog's stop of a call.
-    struct Stop: Decodable {
-        /// SIGTERM or SIGKILL: the last signal it needed.
-        let stoppedWith: String
-    }
-
-    /// One judged test.
-    struct Test: Decodable {
-        /// Its ID without location.
-        let id: String
-        /// passed, failed, skipped or unfinished.
-        let outcome: String
-    }
-
-    /// Every call.
-    let streams: [Call]
-    /// Every judged test.
-    let tests: [Test]
-}
-
-/// A work item of build/test-work-items.json, with the call it came from.
-struct BundleWorkItem: Decodable {
-    /// unfinished, slow or flaky.
-    let kind: String
-    /// The test.
-    let testID: String
-    /// The call's label, `unit-<Bundle>` for a bundle's.
-    let suite: String?
-    /// `watchdog` for a test of a call the watchdog stopped.
-    let stoppedBy: String?
-    /// The waits still pending for it then.
-    let pendingWaits: [String]?
 }
 
 /// One line in which the runner says a unit bundle took a numbered place or gave it back.
