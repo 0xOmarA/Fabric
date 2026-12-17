@@ -1490,7 +1490,7 @@ class Server:
             "admin_room_notices = false", "startup_netburst = false", "media_startup_check = false",
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
-            "log_colors = false", "client_sync_timeout_min = 0",
+            'dns_servers = ["127.0.0.1"]', "log_colors = false", "client_sync_timeout_min = 0",
         ]
         config.write_text("\n".join(["[global]"] + merged_settings(settings, self.extra_config, self.SEPARATOR)) + "\n")
         # The server writes its own copy of the log's descriptor; the runner's is closed once it started.

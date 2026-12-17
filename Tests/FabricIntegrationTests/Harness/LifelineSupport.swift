@@ -165,6 +165,7 @@ enum CrashingChild {
         address = ["127.0.0.1"]
         port = 0
         allow_federation = false
+        dns_servers = ["127.0.0.1"]
         startup_netburst = false
         media_startup_check = false
         rocksdb_direct_io = false

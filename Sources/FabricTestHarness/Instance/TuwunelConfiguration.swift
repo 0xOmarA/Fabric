@@ -66,6 +66,8 @@ package struct TuwunelConfiguration: Sendable, Equatable {
             "allow_registration = true",
             "registration_token = \(Self.string(registrationToken))",
             "allow_federation = false",
+            // Test servers use numeric loopback hosts. Never depend on the Mac's DNS configuration.
+            #"dns_servers = ["127.0.0.1"]"#,
             "allow_encryption = true",
             "allow_legacy_media = \(configuration.media == .legacyReadsAllowed)",
             "create_admin_room = \(configuration.adminRoom == .created)",
