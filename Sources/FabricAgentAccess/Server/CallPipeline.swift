@@ -8,11 +8,7 @@ internal import FabricSync
 internal import FabricWork
 internal import Foundation
 
-/// Dispatch steps 6 to 15 of agent access 5.9, run with the typed input: strip the framework arguments and decode,
-/// the raising rules, the account (with the offering read, so a call refused at step 6 or 7 has read no account
-/// fact), the account and room gates, the begin step (signpost, activity assertion, deadline), the body or plan, the
-/// gateway for a plan, and the encoded result within its budget. Framework code, so every tool gets every step and a
-/// body cannot skip one.
+/// Resolve and authorize the call before entering a tool’s body or preparing a command.
 enum CallPipeline {
     /// An empty arguments object, for a request that carried none.
     private static let emptyArguments: JSONDocument? = try? JSONDocument.parse(Array("{}".utf8))
@@ -77,7 +73,7 @@ enum CallPipeline {
             }
             let digest = try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input))
             let wait = min(Duration.seconds(call.framework.waitSeconds), Tool.deadline.duration)
-            let context = CommandContext(reads: call.context.withoutRaised, drafts: CommandDrafts())
+            let context = CommandContext(reads: call.context, drafts: CommandDrafts())
             // Step 12's signpost spans the call from here; its assertion only the parts that run.
             let signpost = Signposts.begin(.accessCall)
             defer {
@@ -259,27 +255,10 @@ enum CallPipeline {
         } catch {
             throw .invalidArgument(error)
         }
-        // Step 7: a raising argument needs a grant holding the raised scope and class; checked again for the resolved
-        // account below.
-        let raises = Tool.scope.raises.filter { $0.applies(to: input) }
-        for raise in raises where !invocation.client.grants.contains(where: { raised($0, raise) }) {
-            throw .scopeInsufficient(raise.scope)
-        }
         // Step 8: the account, reading the offering facts only now; the call demands the accounts it resolved (2.4).
         let accounts = try await resolveAccount(Tool.self, arguments: parts.tool.root, invocation: invocation)
         invocation.audit.resolved(accounts.resolved?.account)
         await invocation.services.demand.called(accounts.grants.map(\.account))
-        for raise in raises {
-            // The catalog refuses a raising rule on a tool with no account field, so a raise always has one grant.
-            guard case .one(let grant) = accounts else {
-                throw .internalFault(FaultReference.logged("a raising rule on a call that resolved no account"))
-            }
-            guard raised(grant, raise) else {
-                throw .scopeInsufficient(raise.scope)
-            }
-        }
-        // Steps 9 and 10: the gates that apply to this input, for the resolved account (an account gate for every
-        // account the call acts under).
         var rooms: [FieldName: GatedRoom] = [:]
         for gate in Tool.gate.applying(to: input) {
             try await check(gate, input: input, accounts: accounts, facts: invocation.facts, rooms: &rooms)
@@ -289,25 +268,7 @@ enum CallPipeline {
                 invocation.audit.conversation(room)
             }
         }
-        let digest = try CommandIdentity.digest(of: Tool.Input.shape.encode(input))
-        let submitter = accounts.resolved.map { grant in
-            QuerySubmitter(
-                gateway: invocation.services.gateway,
-                call: QuerySubmissionCall(client: invocation.client.key, grant: grant, tool: Tool.name, digest: digest))
-        }
-        let raisedCommands: RaisedCommands? =
-            if let submitter, let raise = raises.first { RaisedCommands(submitter: submitter, actionClass: raise.actionClass, audit: invocation.audit) } else { nil }
-        let context = QueryContext(
-            client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
-            accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,
-            progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter, assertion: invocation.assertion),
-            charges: QueryCharges(submitter: submitter), raised: raisedCommands,
-            events: EventReads(
-                hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
-                reapproval: invocation.reapproval),
-            keys: invocation.services.gateway.keys, offers: invocation.services.offers,
-            clock: QueryClock(time: invocation.services.gateway.time, assertion: invocation.assertion),
-            media: invocation.services.media)
+        let context = QueryContext(invocation, accounts: accounts, rooms: rooms)
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 
@@ -371,7 +332,7 @@ enum CallPipeline {
     /// Step 15: the structured content and its text mirror within the result budget.
     static func encode(_ structured: JSONValue) throws(ToolError) -> ToolResultBody {
         let text = String(decoding: structured.encoded(), as: UTF8.self)
-        guard text.count <= ResultBudget.maximumCharacters else {
+        guard text.count <= AccessLimits.resultCharacters else {
             throw .resultTooLarge
         }
         let links = MediaLinks.of(structured).map { ContentBlock.resourceLink(uri: $0, name: MediaLinks.name, mimeType: nil) }
@@ -444,16 +405,11 @@ enum CallPipeline {
         return ArgumentParts(tool: toolDocument, framework: frameworkDocument)
     }
 
-    /// Whether `grant` holds a raising rule's scope and admits its class without a step.
-    private static func raised<Input: ToolInput>(_ grant: AccessGrant, _ raise: ScopeRaise<Input>) -> Bool {
-        grant.scope >= raise.scope && grant.admitsWithoutStep(raise.actionClass)
-    }
-
     /// Step 8: the grants the call acts under. With an `account` argument, the holding grant of that user (whose
     /// account gate step 9 then checks, so a granted account whose server refuses answers that fact) or
     /// `account_not_found`; without one, the only unnamed choice, or `account_required` listing the choices when there
     /// are several. The choices are the accounts the listing names (5.6), read here and not before, so a call refused
-    /// at step 6 or 7 has read no account fact. A tool with no account field acts under its only choice, or every
+    /// while decoding has read no account fact. A tool with no account field acts under its only choice, or every
     /// choice.
     private static func resolveAccount<Tool: AccessTool>(
         _ tool: Tool.Type, arguments: JSONView, invocation: ToolInvocation
@@ -545,9 +501,7 @@ private struct ArgumentParts {
     let framework: JSONDocument
 }
 
-/// The grants a call acts under once step 8 ran: one resolved grant, or every unnamed choice for a tool with no
-/// account field and several accounts. Only `.one` can carry a room gate or a raising rule, so neither is ever decided
-/// on one account's facts for another.
+/// A room permission always uses a single, resolved account.
 enum CallAccounts: Sendable {
     /// The grant the account argument named, or the only offering grant.
     case one(AccessGrant)

@@ -192,23 +192,6 @@ struct DispatchTests {
         #expect(allowed.body?.structured == ["room": "!design:example.org"])
     }
 
-    /// A raising argument needs the raised scope: under Read Only, `mark_as_read: true` is `scope_insufficient` while
-    /// the same call with it false runs; under Read and Send both run.
-    @Test func raisingArgumentNeedsTheRaisedScope() async throws {
-        let readOnly = try Self.oneAccount(scope: .read)
-        let readAndSend = try Self.oneAccount(scope: .readAndSend)
-        let raising = try AccessWorld.call("gated_room_read", #"{"conversation":"!design:example.org","mark_as_read":true}"#)
-        let plain = try AccessWorld.call("gated_room_read", #"{"conversation":"!design:example.org","mark_as_read":false}"#)
-
-        let refused = await readOnly.callTool(raising, for: AccessWorld.peer())
-        let ranPlain = await readOnly.callTool(plain, for: AccessWorld.peer())
-        let ranRaised = await readAndSend.callTool(raising, for: AccessWorld.peer())
-
-        #expect(refused.errorCode == "scope_insufficient")
-        #expect(ranPlain.body?.status == .success)
-        #expect(ranRaised.body?.status == .success)
-    }
-
     /// The `read` bucket grants a burst of 60 calls; the 61st is `rate_limited` with `retry_after_seconds: 1` (one
     /// token takes 100 ms at 600 a minute, rounded up), still refused 99 manual milliseconds later, and runs once the
     /// 100th has passed.
@@ -429,23 +412,6 @@ struct DispatchTests {
         #expect(unchecked.body?.structured == ["accounts": ["@alice:example.org", "@alice:work.example.org"]])
         #expect(checked.errorCode == "not_supported")
         #expect(checked.errorMember("fact") == .string("capability:m.profile_fields"))
-    }
-
-    /// A raising argument is decided on the grant of the account the call names: with alice's first account Read Only
-    /// and the work account Read and Send, `mark_as_read` naming the first is `scope_insufficient` although the other
-    /// grant holds the raised scope, and naming the work account runs.
-    @Test func raisingArgumentIsDecidedOnTheNamedAccountsGrant() async throws {
-        let server = try Self.twoAccounts(scope: .read, workScope: .readAndSend)
-        let call = { (account: String) throws in
-            try AccessWorld.call(
-                "gated_room_read", #"{"conversation":"!design:example.org","mark_as_read":true,"account":"\#(account)"}"#)
-        }
-
-        let readOnly = await server.callTool(try call("@alice:example.org"), for: AccessWorld.peer())
-        let readAndSend = await server.callTool(try call("@alice:work.example.org"), for: AccessWorld.peer())
-
-        #expect(readOnly.errorCode == "scope_insufficient")
-        #expect(readAndSend.body?.structured == ["room": "!design:example.org"])
     }
 
     /// A room gate reads the room through the named account's resolver: in the same room alice's first account may

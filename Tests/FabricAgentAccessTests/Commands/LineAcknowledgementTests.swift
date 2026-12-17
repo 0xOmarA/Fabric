@@ -197,7 +197,6 @@ private enum GatedProbe: CommandTool {
     static let name: ToolName = "gated_probe"
     static let title: StaticString = "Gated Probe"
     static let description: ToolDescription = "Waits at the test's gate, then submits a probe, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.converse
     static let effect = ToolEffect.command(.adds)
 

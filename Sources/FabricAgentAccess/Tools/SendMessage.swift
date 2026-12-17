@@ -59,7 +59,6 @@ enum SendMessage: CommandTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Send a message to a conversation as the user. Text is Markdown; mention a member by writing their full Matrix ID. Set reply_to to reply to a message, thread_root to post in a thread, style to notice for automated messages. Fabric encrypts it in encrypted conversations. Returns an operation: state succeeded means the server accepted the message. Pass the same client_request_id when retrying, so it is never sent twice."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.converse
     /// It adds an event.
     static let effect = ToolEffect.command(.adds)

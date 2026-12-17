@@ -2,6 +2,7 @@ package import FabricCore
 internal import FabricJSON
 package import FabricRuntime
 internal import FabricStore
+internal import FabricSync
 package import FabricWork
 internal import os
 internal import Synchronization
@@ -48,8 +49,8 @@ package struct CommandGateway: Sendable {
     let reads: any AccountReadSource
     /// Where a newly stored step's `fab1.a.step` notice goes (2.7, 4.7), whatever background delivery says.
     let notices: any AgentAccessNotices
-    /// The query submissions made once per key that may still be running (6.4: one history fill per gap).
-    let onceSubmissions = OnceSubmissions()
+    /// History fills that may still be running, by account, room and gap.
+    private let fills = PendingHistoryFills()
 
     package init(
         operations: any OperationsSource, index: any OperationIndex, keys: any AccessKeySource, limiter: AccessRateLimiter, time: TimeSource,
@@ -238,38 +239,29 @@ package struct CommandGateway: Sendable {
         return StartedCommand(record: existing, account: account, followUp: follow)
     }
 
-    /// A query body's submission (4.2 rule 6, step 13): a `local` value must be of a kind registered `.localOnly` and
-    /// resolve to `read`; a `raised` value must resolve to exactly the raising rule's class, which the grant admits
-    /// without a step and consented to. Anything else is `internal_fault` with nothing submitted. The command is named
-    /// at random and carries the call's origin.
-    func submitFromQuery(_ prepared: PreparedCommand, rule: QuerySubmissionRule, call: QuerySubmissionCall) async throws(ToolError) -> CommandID {
-        let account = try await operations.operations(for: call.grant.account)
-        return try await submitQuery(prepared, rule: rule, call: call, on: account).command
-    }
-
-    /// Query submissions made once per key (6.4: `read_messages` submits one `sync.fillHistory` per gap): each of
-    /// `submissions` is submitted as `submitFromQuery(_:rule:call:)` submits it unless the command this process last
-    /// submitted under its key on the call's account is still running, which it joins instead; then every one of them
-    /// is followed on the account's change feed until it ends or `wait` of the injected clock passes, all within that
-    /// one wait and outside the call's activity assertion `assertion` (a wait, 12.2). Answers whether every one ended
-    /// within it. A command the account no longer names, or one that ended,
-    /// leaves its key free for the next submission; two calls racing on a key may each submit one, which the owner's
-    /// pagination controller joins (it keeps one request per room and direction).
-    func submitOnceFromQuery(
-        _ submissions: [OnceSubmission], rule: QuerySubmissionRule, call: QuerySubmissionCall, wait: Duration, progress: CallProgress,
-        outside assertion: CallAssertion
+    /// Reuse unfinished fills for the same gap, then wait outside the activity assertion.
+    func fillHistory(
+        _ gaps: [GapID], in room: VisibleRoom, limit: HistoryFillLimit, under grant: AccessGrant, client: ClientKey,
+        digest: ArgumentDigest, wait: Duration, progress: CallProgress, outside assertion: CallAssertion
     ) async throws(ToolError) -> Bool {
-        let account = try await operations.operations(for: call.grant.account)
+        let account = try await operations.operations(for: grant.account)
+        let origin = AgentAccessOrigin(client: client, tool: try Self.tag(ReadMessages.name), arguments: digest)
         var records: [OperationRecord] = []
-        for submission in submissions {
-            let key = OnceSubmissions.Key(account: call.grant.account, value: submission.key)
-            if let running = onceSubmissions.command(for: key), case .found(let record) = try await lookup(running, on: account), !record.status.settles {
+        for gap in Set(gaps).sorted() {
+            let key = PendingHistoryFills.Key(account: grant.account, room: room.id, gap: gap)
+            if let running = fills.command(for: key), case .found(let record) = try await lookup(running, on: account), !record.status.settles {
                 records.append(record)
                 continue
             }
-            let record = try await submitQuery(submission.prepared, rule: rule, call: call, on: account)
-            onceSubmissions.record(record.command, for: key)
-            records.append(record)
+            let fill = FillHistoryCommand(room: room.id, before: gap, limit: limit)
+            let prepared = try CommandDrafts().prepare(fill, in: room)
+            guard prepared.submission == .localOnly, case .is(.read) = prepared.actionClass else {
+                throw Self.refusal("a history fill was not a local-only read")
+            }
+            let command = try await submit(prepared, origin: origin, on: account)
+            fills.record(command.id, for: key)
+            records.append(OperationRecord(
+                command: command.id, kind: command.kind, origin: command.origin, payload: command.payload, status: .queued))
         }
         let time = time
         return try await assertion.outside { () async throws(ToolError) -> Bool in
@@ -282,34 +274,6 @@ package struct CommandGateway: Sendable {
             }
             return ended
         }
-    }
-
-    /// Checks and submits one query body's value on `account`, answering it as queued.
-    private func submitQuery(
-        _ prepared: PreparedCommand, rule: QuerySubmissionRule, call: QuerySubmissionCall, on account: any AccountOperations
-    ) async throws(ToolError) -> OperationRecord {
-        let resolved = try await resolvedClass(of: prepared, under: call.grant, on: account)
-        switch rule {
-        case .local:
-            guard prepared.submission == .localOnly, resolved == .read else {
-                throw Self.refusal("a local submission was not a local-only read")
-            }
-        case .raised(let actionClass):
-            guard resolved == actionClass, call.grant.admitsWithoutStep(actionClass) else {
-                throw Self.refusal("a raised submission acted outside its raising rule's class")
-            }
-        }
-        let id = CommandID.random()
-        let origin = AgentAccessOrigin(client: call.client, tool: try Self.tag(call.tool), arguments: call.digest)
-        let command = Command(
-            id: id, kind: prepared.kind, payloadVersion: prepared.payloadVersion, lane: prepared.lane, origin: .agentAccess(origin),
-            payload: prepared.payload, trace: TraceID.random())
-        do {
-            _ = try await account.submit(command)
-        } catch {
-            throw ToolError(submitting: error)
-        }
-        return OperationRecord(command: id, kind: prepared.kind, origin: .agentAccess(origin), payload: prepared.payload, status: .queued)
     }
 
     /// The cancel route (4.2 rule 5, 7.3): no class check and no step. The operation must be the caller's own. An
@@ -384,7 +348,6 @@ package struct CommandGateway: Sendable {
         return .record(try await current(record, on: account))
     }
 
-    /// Submits `value` as a new command of the cancel route under `origin`.
     @discardableResult
     private func submit(_ value: PreparedCommand, origin: AgentAccessOrigin, on account: any AccountOperations) async throws(ToolError) -> Command {
         let command = Command(
@@ -650,25 +613,6 @@ private struct SentProgress: Sendable {
     let at: ContinuousClock.Instant
 }
 
-/// What the gateway needs of a query body's submission.
-struct QuerySubmissionCall: Sendable {
-    /// The calling client.
-    let client: ClientKey
-    /// The resolved account's grant.
-    let grant: AccessGrant
-    let tool: ToolName
-    /// The digest of the decoded input.
-    let digest: ArgumentDigest
-}
-
-/// Which query submission a value came through (4.2 rule 6).
-enum QuerySubmissionRule: Sendable, Hashable {
-    /// `QueryContext.local`.
-    case local
-    /// `QueryContext.raised`, under a raising rule of this class.
-    case raised(ActionClass)
-}
-
 /// How a follow-up ended.
 private enum FollowResult: Sendable {
     /// The status settled.
@@ -701,22 +645,13 @@ extension KindStatus {
     }
 }
 
-/// One query submission made once per key (6.4).
-struct OnceSubmission: Sendable {
-    /// What names it among the account's submissions: one per gap for a history fill.
-    let key: String
-    /// The value.
-    let prepared: PreparedCommand
-}
-
-/// The commands the gateway submitted once per key, by account and key, that may still be running: the newest
-/// `capacity` of them, so keys no call reads again never grow it.
-final class OnceSubmissions: Sendable {
+/// Only the most recent fills are retained, so vanished gaps cannot accumulate.
+private final class PendingHistoryFills: Sendable {
     /// An account's key.
     struct Key: Hashable, Sendable {
         let account: AccountKey
-        /// The key.
-        let value: String
+        let room: RoomId
+        let gap: GapID
     }
 
     /// The most keys kept.

@@ -94,25 +94,14 @@ struct DispatchOrderTests {
         }
     }
 
-    /// A call refused at step 6 or 7 has read no account fact, though the tool's listing reads one and the call names
-    /// no account: the offering read belongs to step 8.
-    @Test func refusalAtStepSixOrSevenReadsNoAccountFact() async throws {
-        let readOnly = AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)])
-        let undecodable = try AccessWorld.call("gated_room_read", #"{"conversation":7}"#)
-        let raising = try AccessWorld.call("gated_room_read", #"{"conversation":"!design:example.org","mark_as_read":true}"#)
-        var traces: [[String]] = []
-        var codes: [String?] = []
-
-        for call in [undecodable, raising] {
-            let world = CommandWorld()
-            let server = try Self.server(world, standing: readOnly)
-            codes.append(await server.callTool(call, for: AccessWorld.peer()).errorCode)
-            traces.append(world.trace.all)
-            await world.finish()
-        }
-
-        #expect(codes == ["invalid_argument", "scope_insufficient"])
-        #expect(traces == [[], []])
+    @Test func invalidInputReadsNoAccountFacts() async throws {
+        let world = CommandWorld()
+        let server = try Self.server(world, standing: AccessWorld.sender)
+        let call = try AccessWorld.call("gated_room_read", #"{"conversation":7}"#)
+        let outcome = await server.callTool(call, for: AccessWorld.peer())
+        #expect(outcome.errorCode == "invalid_argument")
+        #expect(world.trace.all.isEmpty)
+        await world.finish()
     }
 
     /// A body that outlives its deadline answers `waiting_for_owner` once the deadline passes on the manual clock;

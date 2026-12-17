@@ -39,8 +39,6 @@ enum ListConversations: PagedTool {
     /// What the model reads.
     static let description: ToolDescription =
         "List the user's conversations, joined ones and invitations waiting for an answer, in the order Fabric's sidebar shows them, with unread counts. Use filter to narrow and next_cursor for more; a conversation can move between pages, so rely on its id. Use the id with read_messages, get_conversation or send_message."
-    /// Read Only.
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.reads
     /// Thirty a page unless the call asks, at most a hundred.
     static let pageSize = PageSize(standard: 30, maximum: 100)

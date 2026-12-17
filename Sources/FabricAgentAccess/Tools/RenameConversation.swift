@@ -48,7 +48,6 @@ enum RenameConversation: CommandTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Rename a conversation. You need permission in that conversation; get_conversation lists rename_conversation in available_actions when you have it. Returns an operation: state succeeded means the server accepted the new name."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.roomSettings
     /// The name is replaced.
     static let effect = ToolEffect.command(.replaces)

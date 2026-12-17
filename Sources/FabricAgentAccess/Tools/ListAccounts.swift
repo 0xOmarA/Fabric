@@ -28,8 +28,6 @@ enum ListAccounts: QueryTool {
     /// What the model reads.
     static let description: ToolDescription =
         "List the Matrix accounts this app may use in Fabric, with each account's ID, kind, state and access, and the tools an account does not offer with the reason. Pass an ID as account to other tools when there is more than one."
-    /// Read Only.
-    static let scope = ScopeRule<Input>.read
     /// Reads Fabric's own records of the accounts.
     static let effect = ToolEffect.readsLocalState
 

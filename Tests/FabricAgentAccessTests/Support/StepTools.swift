@@ -36,7 +36,6 @@ enum StepProbe: CommandTool {
     static let name: ToolName = "step_probe"
     static let title: StaticString = "Step Probe"
     static let description: ToolDescription = "Asks a Fabric-side step before a probe, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.converse
     static let alsoActsIn: Set<ActionClass> = [.moderation, .security]
     static let effect = ToolEffect.command(.adds)
@@ -155,7 +154,6 @@ enum FirstContactProbe: CommandTool {
     static let name: ToolName = "first_contact_probe"
     static let title: StaticString = "First Contact Probe"
     static let description: ToolDescription = "Sends a probe, first asking when the person is someone new, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.converse
     static let effect = ToolEffect.command(.adds)
 

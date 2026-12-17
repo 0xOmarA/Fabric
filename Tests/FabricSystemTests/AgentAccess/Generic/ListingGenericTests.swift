@@ -90,7 +90,7 @@ enum ListingCondition: String, Sendable, CaseIterable, RawValueTestArgument {
     /// Whether the condition withholds `tool`: a listed class the grant does not consent to, or an account gate on an
     /// action the condition makes fail.
     func withholds(_ tool: AccessToolDescriptor) -> Bool {
-        if let consented, !tool.listedClasses.isSubset(of: consented) {
+        if let consented, !tool.allClasses.isSubset(of: consented) {
             return true
         }
         return tool.accountGates.contains { gate in
@@ -131,30 +131,9 @@ struct ListedHints: Sendable, Equatable, CustomStringConvertible {
     /// `openWorldHint`.
     let openWorld: Bool?
 
-    /// The hints 5.7's table gives `descriptor`'s effect, written out here rather than read from the catalog's own
-    /// derivation, so a derivation that drifts from the table fails: Fabric's own records are read-only and closed-world,
-    /// conversation and directory reads and waits read-only and open-world, and a command not read-only and open-world,
-    /// destructive when it replaces or removes, idempotent unless it adds. A query tool with a raising rule takes the
-    /// rule's effect, since the hints describe what the tool may do (5.7; `fixture_raise`).
     init(derivedFrom descriptor: AccessToolDescriptor) {
         name = descriptor.name.rawValue
         title = descriptor.title
-        if let raise = descriptor.raises.first {
-            readOnly = false
-            openWorld = true
-            switch raise.effect {
-            case .adds:
-                destructive = false
-                idempotent = false
-            case .reachesState:
-                destructive = false
-                idempotent = true
-            case .replaces, .removes:
-                destructive = true
-                idempotent = true
-            }
-            return
-        }
         switch descriptor.effect {
         case .readsLocalState:
             readOnly = true

@@ -267,7 +267,6 @@ enum ProbeTool<Marker: ProbeMarker>: CommandTool {
     static var name: ToolName { Marker.name }
     static var title: StaticString { "Probe" }
     static var description: ToolDescription { "Plans what its plan argument names, for the framework tests." }
-    static var scope: ScopeRule<Input> { .readAndSend }
     static var actionClass: ActionClass { Marker.actionClass }
     static var effect: ToolEffect { .command(.adds) }
     /// The framework probes plan every production kind, so they declare every effect; `OthersSeeTests` checks the rule.
@@ -354,130 +353,6 @@ typealias ModerationProbe = ProbeTool<ModerationMarker>
 typealias SecurityProbe = ProbeTool<SecurityMarker>
 typealias AccountProbe = ProbeTool<AccountMarker>
 
-/// A test-only payload registered `.localOnly`, whose value names its class, so the local route is tested over a value
-/// that resolves to `read` and one that does not.
-struct LocalProbe: RegisteredCommandPayload {
-    /// `test.localProbe`.
-    static let kind = CommandKindID("test.localProbe")
-
-    let acts: ActionClass
-
-    /// A value acting in `acts`.
-    init(acts: ActionClass) {
-        self.acts = acts
-    }
-
-    /// Decodes `{"class"}`.
-    init(json: JSONView) throws(JSONDecodingError) {
-        acts = try json.decode(ActionClass.self, at: "class")
-    }
-
-    /// Encodes `{"class"}`.
-    func jsonValue() -> JSONValue {
-        ["class": acts.jsonValue()]
-    }
-
-    var actionClass: PayloadActionClass {
-        .is(acts)
-    }
-
-    /// One row.
-    var preview: CommandPreview {
-        CommandPreview(rows: [], stepLine: .none)
-    }
-
-    /// Only the local route.
-    static let submission = SubmissionRule.localOnly
-    static let consent = ConsentRule.agentSubmits
-    /// None.
-    static let failureReasons: [KindFailureReason] = []
-    /// None.
-    static let waits: [RegisteredWait] = []
-    /// Never cancelled after import.
-    static let cancelRule = CancelRule.beforeImportOnly
-
-    typealias Success = ProbeSuccess
-
-    /// Follows the intent.
-    static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<ProbeSuccess> {
-        .followIntent
-    }
-
-    /// Unknown once the intent is gone.
-    static func reading(afterIntentOf command: CommandID, payload: LocalProbe, after: AfterIntent, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> FinishedReading<ProbeSuccess>
-    {
-        .unknown
-    }
-
-    /// The shared reason.
-    static func failure(of reason: TerminalReason, payload: LocalProbe, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FailureMeaning {
-        .shared
-    }
-
-    /// No preview from an intent.
-    static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
-        .unavailable
-    }
-}
-
-/// What a probe reader submits, by argument.
-enum SubmitChoice: String, SchemaEnum, Hashable {
-    case nothing
-    /// A raised `converse` probe.
-    case raisedConverse = "raised_converse"
-    /// A raised `membership` probe.
-    case raisedMembership = "raised_membership"
-    /// A local value resolving to `read`.
-    case localRead = "local_read"
-    /// A local value resolving to `converse`.
-    case localConverse = "local_converse"
-    /// A `.localOnly`-less kind through the local route (a `converse` probe).
-    case localAnyContext = "local_any_context"
-}
-
-/// A query tool whose `mark` argument raises its scope to Read and Send in `converse`, and whose `submit` argument
-/// chooses what it submits through `raised` or `local`.
-enum ProbeReader: QueryTool {
-    /// Arguments.
-    struct Input: ToolInput {
-        let account: AccountRef?
-        /// Whether to raise the scope.
-        let mark: Bool
-        let submit: SubmitChoice
-        static let shape = ObjectShape(
-            Input.init(account:mark:submit:), .account(\.account), Field("mark", \.mark, doc: "Raise the scope.", default: false),
-            Field("submit", \.submit, doc: "What to submit."))
-    }
-
-    /// Whether `raised` was present.
-    struct Output: ToolOutput {
-        /// Whether the body had a raised submitter.
-        let raised: Bool
-        static let shape = ObjectShape(Output.init(raised:), Field("raised", \.raised, doc: "Whether raised was present."))
-    }
-
-    static let name: ToolName = "probe_reader"
-    static let title: StaticString = "Probe Reader"
-    static let description: ToolDescription = "Submits what its submit argument names, for the framework tests."
-    static let scope = ScopeRule<Input>.read.raising(to: .readAndSend, when: \.mark, effect: .reachesState, class: .converse)
-    static let effect = ToolEffect.reads
-
-    /// Submits what `submit` names.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        StepTrace.current?.record("body")
-        switch input.submit {
-        case .nothing: break
-        case .raisedConverse: _ = try await context.raised?.submit(ProbeCommand(.acts(.converse)), in: nil)
-        case .raisedMembership: _ = try await context.raised?.submit(ProbeCommand(.acts(.membership)), in: nil)
-        case .localRead: _ = try await context.local.submit(LocalProbe(acts: .read), in: nil)
-        case .localConverse: _ = try await context.local.submit(LocalProbe(acts: .converse), in: nil)
-        case .localAnyContext: _ = try await context.local.submit(ProbeCommand(.acts(.read)), in: nil)
-        }
-        return Output(raised: context.raised != nil)
-    }
-}
-
 /// One number of a page.
 struct NumberItem: PageItem, ToolOutput, Hashable {
     let value: Int64
@@ -534,7 +409,6 @@ enum NumberPages: PagedTool {
     static let name: ToolName = "number_pages"
     static let title: StaticString = "Number Pages"
     static let description: ToolDescription = "Pages a sequence of numbers, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
     static let pageSize = PageSize(standard: 4, maximum: 10)
 
@@ -571,7 +445,6 @@ enum OrderedProbe: CommandTool {
     static let name: ToolName = "ordered_probe"
     static let title: StaticString = "Ordered Probe"
     static let description: ToolDescription = "Records its plan and submits a probe, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.converse
     static let effect = ToolEffect.command(.adds)
     static let gate: ToolGate<Input> = .all([.account(.action(.setDisplayName)), .room(.membership([.joined]), at: \.conversation)])
@@ -596,7 +469,6 @@ enum StalledRead: QueryTool {
     static let name: ToolName = "stalled_read"
     static let title: StaticString = "Stalled Read"
     static let description: ToolDescription = "Waits until its deadline, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
     /// Signals its arrival, then waits until cancelled.
@@ -678,7 +550,6 @@ enum StalledDirectoryRead: QueryTool {
     static let name: ToolName = "stalled_directory_read"
     static let title: StaticString = "Stalled Directory Read"
     static let description: ToolDescription = "Waits on the server until its deadline, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.reads
     static let latency = LatencyClass.homeserverRead
     static let deadline = ToolDeadline.seconds(8)
@@ -696,7 +567,6 @@ enum WaitingProbe: QueryTool {
     static let name: ToolName = "waiting_probe"
     static let title: StaticString = "Waiting Probe"
     static let description: ToolDescription = "Answers at once with a wait's effect, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.waits
 
     /// Answers at once.

@@ -96,13 +96,6 @@ private struct Declarations {
     init<Tool: AccessTool, Framework: FrameworkArguments>(_ tool: Tool.Type, kind: ToolKind, framework: Framework.Type) {
         let shape = Tool.Input.shape
         var failure: CatalogFailure?
-        let raises = Tool.scope.raises.compactMap { raise -> RaiseDescriptor? in
-            guard let name = shape.fieldName(reading: raise.argument) else {
-                failure = .unknownArgument(Tool.name)
-                return nil
-            }
-            return RaiseDescriptor(argument: name, scope: raise.scope, actionClass: raise.actionClass, effect: raise.effect)
-        }
         let roomGates = Tool.gate.roomGates.compactMap { use -> RoomGateDescriptor? in
             guard let name = shape.fieldName(reading: use.argument) else {
                 failure = .unknownArgument(Tool.name)
@@ -122,16 +115,15 @@ private struct Declarations {
         if shape.fields.contains(where: { Framework.names.contains($0.name.rawValue) }) {
             failure = .frameworkArgumentTaken(Tool.name)
         }
-        let hints = raises.first.map(\.effect.hints) ?? Tool.effect.hints
         descriptor = AccessToolDescriptor(
             name: Tool.name, title: Tool.title.description, description: OthersSee.description(Tool.description.text, effects: Tool.othersSee, asks: !Tool.asksAbout.isEmpty),
-            authoredDescription: Tool.description.text, othersSee: Tool.othersSee, asksAbout: Tool.asksAbout, kind: kind, baseScope: Tool.scope.base,
-            raises: raises, actionClass: Tool.actionClass, alsoActsIn: Tool.alsoActsIn, effect: Tool.effect, rate: Tool.rate,
+            authoredDescription: Tool.description.text, othersSee: Tool.othersSee, asksAbout: Tool.asksAbout, kind: kind,
+            actionClass: Tool.actionClass, alsoActsIn: Tool.alsoActsIn, effect: Tool.effect, rate: Tool.rate,
             latency: Tool.latency, deadline: Tool.deadline, accountGates: Tool.gate.accountGates,
             listingReadsAccountFacts: Tool.gate.listingReadsAccountFacts, roomGates: roomGates,
             inputSchema: Self.inputSchema(Tool.Input.schema.value, framework: Framework.self, kind: kind), outputSchema: Tool.Output.schema.value,
             inputFields: shape.fields, frameworkFields: Framework.shape.fields,
-            hints: hints)
+            hints: Tool.effect.hints)
         self.failure = failure
         listingGate = { capabilities in Tool.gate.holdsForListing { $0.verdict(capabilities) } }
     }
@@ -198,8 +190,6 @@ struct CallServices: Sendable {
     /// The demanded accounts, which each call's resolved accounts join for 120 seconds (2.4).
     let demand: AccessDemand
     let media: MediaHandleClock
-    /// This Mac's device preferences, for `QueryContext.device` (5.4).
-    let device: DeviceReads
     /// The event hub, for `QueryContext.events` (5.4, 8.5).
     let events: EventHub
     /// The catalog's gates, for `QueryContext.offers` (15.1, 15.3).

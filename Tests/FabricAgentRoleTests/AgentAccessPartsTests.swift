@@ -41,14 +41,13 @@ struct AgentAccessPartsTests {
     @Test func agentChoosesProductionPartsForItsRole() async throws {
         let time = ManualTimeSource()
         let episode = try await AgentEpisodeFixture.parts(named: "access-parts", time: time.timeSource)
-        let preferences = try await DevicePreferences.open(episode.paths, profile: .agent, signals: episode.signals)
         let feed = AgentEventFeed()
         let runtimes = try AgentRuntimes(parts: episode, safetyPasses: feed)
         let keychain = OneItemKeychain()
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
         let parts = try await AgentAccessComposition.parts(
-            of: episode, preferences: preferences, accounts: runtimes.accounts, events: feed, listener: SilentListener(), keychain: keychain,
+            of: episode, accounts: runtimes.accounts, events: feed, listener: SilentListener(), keychain: keychain,
             presenter: FixedPermissionPresenter(.alertsOff))
         let anchorBefore = try await parts.grantAnchor.contents()
         keychain.store([0xFF], at: episode.options.namespace.grantAnchorItem)

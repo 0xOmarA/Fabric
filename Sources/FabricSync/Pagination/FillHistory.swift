@@ -4,18 +4,13 @@ package import FabricStore
 package import FabricWork
 
 /// `sync.fillHistory(room, before:, limit:)` (DC 12.1, agent access 6.4, CR-W12-53 (2)): agent access's one owner-only
-/// read. `read_messages` that reaches a stored gap going older submits it through `QueryContext.local`, once per gap,
+/// read. `read_messages` that reaches a stored gap going older submits it through `QueryContext.fillHistory`, once per gap,
 /// and whichever process owns the account imports it and fills the gap with its pagination controller.
 ///
 /// It changes nothing for anyone else (it only places older history in this store), so its registration is
 /// `.localOnly` and every value is `read` (agent access 4.2 rule 6). Its pages are `PaginationPurpose.visibleGap`,
 /// exactly as the interface's scroll toward older history, so the ledger's placement rule decides whether a placed
 /// event is an arrival (agent access 8.2): placement before the horizon never is.
-///
-/// ```swift
-/// let fill = FillHistoryCommand(room: room, before: gap, limit: try HistoryFillLimit(30))
-/// _ = try await context.local.submit(fill)
-/// ```
 package struct FillHistoryCommand: CommandPayload {
     /// `sync.fillHistory`.
     package static let kind = CommandKindID("sync.fillHistory")

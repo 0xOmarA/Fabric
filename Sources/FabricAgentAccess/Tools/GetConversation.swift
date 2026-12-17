@@ -87,8 +87,6 @@ enum GetConversation: QueryTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Get one conversation's details: name, topic, members, encryption, your role, and which tools you can use in it now (available_actions), with the reason for the others. Accepts a room ID or an alias."
-    /// Read Only.
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.reads
 
     /// The most members a result lists.

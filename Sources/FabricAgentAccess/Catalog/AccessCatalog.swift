@@ -126,7 +126,7 @@ package struct AccessCatalog: Sendable {
         try self.init(entries: entries())
     }
 
-    /// This catalog followed by `other`'s entries (production plus fixtures, in the test host).
+    /// Combine catalogs, rechecking names and references across them.
     package func adding(_ other: AccessCatalog) throws(CatalogFailure) -> AccessCatalog {
         let entries: [AccessCatalogEntry] =
             (tools + other.tools).map { .tool($0) } + (eventKinds + other.eventKinds).map { .eventKind($0) }
@@ -173,22 +173,13 @@ package struct AccessCatalog: Sendable {
             throw .duplicateField(tool.name)
         }
         try InputSchemaRules.check(tool.inputSchema, tool: tool.name)
-        // A room gate and a raising rule are decided under the one account step 8 resolves; a tool with no account
-        // field resolves none when the client has several, and one account's facts must never decide for another.
-        guard tool.hasAccountField || (tool.roomGates.isEmpty && tool.raises.isEmpty) else {
+        // A room permission must be checked under exactly one account.
+        guard tool.hasAccountField || tool.roomGates.isEmpty else {
             throw .accountFieldMissing(tool.name)
         }
-        for actionClass in tool.listedClasses {
+        for actionClass in tool.allClasses {
             guard ScopeAdmission.admission(of: actionClass, at: tool.baseScope) != .refused else {
                 throw .classRefusedAtScope(tool.name, actionClass)
-            }
-        }
-        for raise in tool.raises {
-            guard raise.scope >= tool.baseScope else {
-                throw .raiseBelowBase(tool.name, raise.argument)
-            }
-            guard ScopeAdmission.admission(of: raise.actionClass, at: raise.scope) == .admitted else {
-                throw .raiseNeedsStep(tool.name, raise.argument)
             }
         }
         try checkKind(tool)
@@ -198,15 +189,12 @@ package struct AccessCatalog: Sendable {
 extension AccessCatalog {
     /// The checks of 5.8 that depend on the tool's kind: a query or paged tool reads at `.read`; a paged tool has a
     /// usable page size and an account field (its cursor is sealed under one account); a command tool declares a command
-    /// effect at `.readAndSend`, has an account field and no raising rule; an operation tool reads or withdraws only.
+    /// effect and has an account field; an operation tool reads or withdraws only.
     private static func checkKind(_ tool: AccessToolDescriptor) throws(CatalogFailure) {
         switch tool.kind {
         case .query, .paged:
             if case .command = tool.effect {
                 throw .commandEffectOnQuery(tool.name)
-            }
-            guard tool.baseScope == .read else {
-                throw .queryAboveRead(tool.name)
             }
             if case .paged(let size) = tool.kind {
                 guard size.isValid else {
@@ -220,21 +208,15 @@ extension AccessCatalog {
             guard case .command = tool.effect else {
                 throw .commandWithoutCommandEffect(tool.name)
             }
-            guard tool.baseScope == .readAndSend else {
-                throw .commandBelowReadAndSend(tool.name)
-            }
             guard tool.hasAccountField else {
                 throw .accountFieldMissing(tool.name)
-            }
-            guard tool.raises.isEmpty else {
-                throw .raiseOnCommand(tool.name)
             }
         case .operation:
             switch tool.effect {
             case .readsLocalState, .command(.removes): break
             case .reads, .waits, .command(.adds), .command(.reachesState), .command(.replaces): throw .operationToolEffect(tool.name)
             }
-            guard tool.actionClass == .read, tool.alsoActsIn.isEmpty, tool.raises.isEmpty else {
+            guard tool.actionClass == .read, tool.alsoActsIn.isEmpty else {
                 throw .operationToolEffect(tool.name)
             }
         }
@@ -341,21 +323,15 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case inputSchema(ToolName, InputSchemaViolation)
     /// A class the tool acts in is refused at its base scope.
     case classRefusedAtScope(ToolName, ActionClass)
-    /// A raising rule names a scope below the base.
-    case raiseBelowBase(ToolName, FieldName)
-    /// A raising rule's class is not admitted without a step at its scope.
-    case raiseNeedsStep(ToolName, FieldName)
-    /// A key path of a gate or raising rule names no input field.
+    /// A key path of a gate names no input field.
     case unknownArgument(ToolName)
     /// A choice gate does not cover every case.
     case partialChoice(ToolName)
     /// A query tool declares a command effect.
     case commandEffectOnQuery(ToolName)
-    /// A query tool's base scope is above `.read`.
-    case queryAboveRead(ToolName)
     /// More than one account field.
     case accountFields(ToolName)
-    /// A room gate or a raising rule on a tool with no account field, or a paged or command tool without one.
+    /// A room gate on a tool with no account field, or a paged or command tool without one.
     case accountFieldMissing(ToolName)
     /// An input field takes the name of an argument the framework adds by the tool's kind.
     case frameworkArgumentTaken(ToolName)
@@ -363,10 +339,6 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case pageSize(ToolName)
     /// A command tool declares no command effect.
     case commandWithoutCommandEffect(ToolName)
-    /// A command tool's base scope is not `.readAndSend`.
-    case commandBelowReadAndSend(ToolName)
-    /// A command tool declares a raising rule (a plan's class is checked as a plan).
-    case raiseOnCommand(ToolName)
     /// An operation tool does more than read or withdraw the caller's own operations.
     case operationToolEffect(ToolName)
     /// An event kind's name breaks the grammar.

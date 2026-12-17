@@ -58,7 +58,6 @@ enum JoinConversation: CommandTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Join a conversation by room ID or alias (#name:server). If you were invited, this accepts the invitation. via lists up to three servers to join through when the room is on another server. Returns an operation."
-    static let scope = ScopeRule<Input>.readAndSend
     /// The user's own membership.
     static let actionClass = ActionClass.membership
     /// The membership reaches `join`.

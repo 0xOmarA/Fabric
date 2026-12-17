@@ -32,7 +32,6 @@ package enum ToolEffect: Sendable, Hashable {
         }
     }
 
-    /// The MCP hints of 5.7's table, before a raising rule's effect is taken into account.
     package var hints: ToolHints {
         switch self {
         case .readsLocalState: ToolHints(readOnly: true, destructive: nil, idempotent: nil, openWorld: false)

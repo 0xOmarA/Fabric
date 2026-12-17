@@ -18,8 +18,6 @@ enum GetOperation: OperationTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Check an operation that send_message or another tool started: its state and, when it succeeded, its result. Operations stay readable for about 7 days."
-    /// Read Only: a client reads its own operations.
-    static let scope = ScopeRule<Input>.read
     /// Reads Fabric's own records.
     static let effect = ToolEffect.readsLocalState
 

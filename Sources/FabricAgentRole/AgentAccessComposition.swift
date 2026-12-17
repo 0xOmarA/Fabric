@@ -34,7 +34,7 @@ enum AgentAccessComposition {
         let parts: AgentAccessParts
         do {
             parts = try await Self.parts(
-                of: process.episodeParts, preferences: process.preferences, accounts: runtimes.accounts, events: events, listener: endpoint.listener,
+                of: process.episodeParts, accounts: runtimes.accounts, events: events, listener: endpoint.listener,
                 keychain: process.system.episodes.keychain, presenter: process.presenter)
         } catch {
             Log.agentAccess.fault("agent access could not be composed: \(cases: error)")
@@ -56,7 +56,7 @@ enum AgentAccessComposition {
     /// role's clocks and the running build. Everything here but the three given parts is the agent's own, so a test
     /// checks the choices without an XPC listener or the login Keychain.
     static func parts(
-        of process: AgentEpisodeParts, preferences: DevicePreferences, accounts: ProcessAccess, events: AgentEventFeed, listener: any MCPListener,
+        of process: AgentEpisodeParts, accounts: ProcessAccess, events: AgentEventFeed, listener: any MCPListener,
         keychain: any KeychainBackend, presenter: any NotificationPresenter
     ) async throws(AgentAccessPartsFailure) -> AgentAccessParts {
         let registry: AgentAccessRegistry
@@ -75,7 +75,7 @@ enum AgentAccessComposition {
             await AccountPrivacy.level(of: account, in: accounts)
         }
         return AgentAccessParts(
-            catalog: AccessCatalog.productionEntries, listener: listener, accounts: accounts, accessRegistry: registry, devicePreferences: preferences,
+            catalog: AccessCatalog.productionEntries, listener: listener, accounts: accounts, accessRegistry: registry,
             agentStore: process.agentStore, grantAnchor: KeychainGrantAnchor(backend: keychain, item: process.options.namespace.grantAnchorItem),
             notices: notices, demand: LifecycleDemandSink(events: events), signals: process.signals, clock: process.options.time,
             activity: ProcessActivityAssertions(), build: process.build, kinds: kinds, rates: .standard, listPageSize: .standard)

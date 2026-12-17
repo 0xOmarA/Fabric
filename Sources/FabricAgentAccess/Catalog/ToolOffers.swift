@@ -54,7 +54,7 @@ package struct ToolOffers: Sendable {
 
     /// Whether `grant` holds `tool`'s base scope and consents to its classes (5.9 step 3, as the listing filters).
     private static func admits(_ grant: AccessGrant, _ tool: AccessToolDescriptor) -> Bool {
-        grant.scope >= tool.baseScope && tool.listedClasses.allSatisfy(grant.admits)
+        grant.scope >= tool.baseScope && tool.allClasses.allSatisfy(grant.admits)
     }
 
     /// The fact of the first account gate that fails for `capabilities`.

@@ -1,6 +1,7 @@
 internal import FabricRuntime
 
 package enum AccessLimits {
+    package static let resultCharacters = 48_000
     /// Pending waits per connection.
     package static let waitsPerConnection = 4
     /// Pending waits per client.

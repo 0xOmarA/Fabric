@@ -57,7 +57,6 @@ enum RespondToInvite: CommandTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Accept or decline an invitation to a conversation. list_conversations with filter invites shows the invitations waiting. Returns an operation."
-    static let scope = ScopeRule<Input>.readAndSend
     /// The user's own membership.
     static let actionClass = ActionClass.membership
     /// The membership reaches `join` or `leave`.

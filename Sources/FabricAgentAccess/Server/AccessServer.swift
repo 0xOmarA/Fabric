@@ -49,7 +49,7 @@ package actor AccessServer: MCPHandler {
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand,
-        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork(), listPageSize: ListPageSize
+        records: AccessRecords, events: EventHub, work: AccessWork = AccessWork(), listPageSize: ListPageSize
     ) {
         self.listPageSize = listPageSize
         feeds = AccessChangeFeeds(time: commands.time)
@@ -63,7 +63,7 @@ package actor AccessServer: MCPHandler {
         self.info = info
         services = CallServices(
             gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, media: MediaHandleClock(time: commands.time),
-            device: device, events: events, offers: ToolOffers(catalog))
+            events: events, offers: ToolOffers(catalog))
     }
 
     /// Server info and the constant instructions.
@@ -203,8 +203,7 @@ package actor AccessServer: MCPHandler {
         switch (tool.descriptor.effect, recorded) {
         case (.command, _), (_, .failed), (_, .pending), (_, .refused): counting = .listed
         case (.readsLocalState, _), (.reads, _), (.waits, _):
-            // A read that acted through its raised scope changed something (11): it gets its own row with the operation.
-            counting = audit.snapshot.operation == nil ? .counted : .listed
+            counting = .counted
         }
         await record(tool, client: client.key, counting: counting, outcome: counting == .counted ? .counted : recorded, audit: audit)
         return outcome
@@ -719,7 +718,7 @@ package actor AccessServer: MCPHandler {
 
     /// The grants that hold `tool`'s base scope and every class listing requires (5.5).
     private static func holding(_ tool: AccessToolDescriptor, among grants: [AccessGrant]) -> [AccessGrant] {
-        grants.filter { grant in grant.scope >= tool.baseScope && tool.listedClasses.allSatisfy(grant.admits) }
+        grants.filter { grant in grant.scope >= tool.baseScope && tool.allClasses.allSatisfy(grant.admits) }
     }
 }
 

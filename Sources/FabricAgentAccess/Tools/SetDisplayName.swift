@@ -42,7 +42,6 @@ enum SetDisplayName: CommandTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Change the user's display name for an account. Returns an operation."
-    static let scope = ScopeRule<Input>.readAndSend
     /// The user's own profile.
     static let actionClass = ActionClass.profile
     /// The name is replaced.

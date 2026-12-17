@@ -22,8 +22,6 @@ enum CancelOperation: OperationTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Cancel an operation that has not finished, such as a message still waiting to be sent. A message that was already sent, or that may already have been delivered, cannot be cancelled: the answer is too_late_to_cancel, and a message that was not delivered is still sent."
-    /// Read and Send: only such a client has operations to cancel.
-    static let scope = ScopeRule<Input>.readAndSend
     /// Withdraws the caller's own operation.
     static let effect = ToolEffect.command(.removes)
 

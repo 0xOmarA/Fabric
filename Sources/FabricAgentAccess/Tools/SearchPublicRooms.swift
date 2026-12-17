@@ -37,8 +37,6 @@ enum SearchPublicRooms: PagedTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Search the public room directory of the account's server, or of another server, for conversations to join. With Read Only access, only the account's own server's directory is searched. Use join_conversation with a result's id or alias."
-    /// Read Only.
-    static let scope = ScopeRule<Input>.read
     /// Reads the directory.
     static let effect = ToolEffect.reads
     /// Browsing the directory; searching it is checked in the body when a query is given.

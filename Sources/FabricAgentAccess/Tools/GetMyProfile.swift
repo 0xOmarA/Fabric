@@ -50,8 +50,6 @@ enum GetMyProfile: QueryTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Get the user's own profile for an account: display name and Matrix ID, the device on this Mac, and whether the server lets you change the display name."
-    /// Read Only.
-    static let scope = ScopeRule<Input>.read
     /// Reads the profile from the server.
     static let effect = ToolEffect.reads
     static let rate = AccessRateClass.homeserverRead

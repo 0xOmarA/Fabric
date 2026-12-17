@@ -115,7 +115,7 @@ enum HostAgentAccessServer {
             throw .kinds(error)
         }
         return AgentAccessParts(
-            catalog: AccessCatalog.productionEntries, listener: listener, accounts: access, accessRegistry: registry, devicePreferences: environment.preferences,
+            catalog: AccessCatalog.productionEntries, listener: listener, accounts: access, accessRegistry: registry,
             agentStore: environment.agentStore, grantAnchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
             notices: PresenterAgentAccessNotices(presenter: environment.runtime.presenter, renderer: environment.runtime.renderer) { account in
                 await AccountPrivacy.level(of: account, in: access)

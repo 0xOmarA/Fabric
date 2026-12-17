@@ -6,10 +6,7 @@ package import FabricRuntime
 internal import FabricWork
 
 extension AccessCatalog {
-    /// The catalog summary the agent publishes at start (agent access 4.3): per tool its name, title, every class it
-    /// may act in (its own, its plans' and each raising rule's, so the sheet's sentence names a raised class), whether
-    /// it takes files and whether it is a command tool, in listing order; with the SHA-256 of the descriptors'
-    /// canonical form and the publishing `build`. Absent only when the digest is not 32 bytes, which SHA-256 never makes.
+    /// Hash the shipped tool descriptions and permissions in listing order, independently of the build.
     package func summary(build: BuildStamp) -> CatalogSummary? {
         let tools = descriptors.map { descriptor in
             CatalogSummaryTool(

@@ -1,88 +1,66 @@
 package import FabricCore
 package import FabricMCP
-package import FabricRuntime
+internal import FabricRuntime
 package import FabricSearch
 package import FabricSync
 package import FabricStore
-package import FabricWork
+internal import FabricWork
 internal import os
 
-/// Handed to query bodies (agent access 5.4). Every member reads; nothing here submits a command another person could
-/// see. The framework builds it after the dispatcher's checks, so a body sees only the account and rooms those checks
-/// resolved.
+/// Reads and event notifications under the grants admitted for this call.
 package struct QueryContext: Sendable {
-    package let client: ApprovedClient
-    /// Read-only device preferences of this Mac (`registry.sqlite`'s `device_preference`), by typed key, only for keys
-    /// conforming to `AgentReadablePreference` (agent access 5.4, 6.0).
-    package let device: DeviceReads
-    /// The grant of the account the dispatcher resolved, when the tool names one or the client has one account.
-    private let resolved: AccountReads?
-    /// Every granted account the call covers.
     package let accounts: [AccountReads]
-    /// The rooms the room gates resolved and checked, by the name of the argument that named them.
-    private let gatedRooms: [FieldName: GatedRoom]
-    /// The conversation a room gate resolved, when the call has one: the first by field name (a file step names it,
-    /// 7.7).
-    var gatedRoom: RoomId? {
-        gatedRooms.sorted { $0.key.rawValue < $1.key.rawValue }.first?.value.room
-    }
-    /// Characters left in this result (5.10).
-    package let budget: ResultBudget
-    /// Progress for the call; does nothing when the client sent no progress token.
     package let progress: CallProgress
-    /// Submits only kinds registered `.localOnly` whose values resolve to `read` (4.2 rule 6).
-    package let local: LocalCommands
-    /// Charge separate homeserver reads requested while reading a local message.
-    package let charges: QueryCharges
-    /// Present only when an argument raised the scope and the resolved grant holds it; submits only payloads of the
-    /// raising rule's class (4.2 rule 6).
-    package let raised: RaisedCommands?
-    /// The event hub over the accounts the call covers, for `wait_for_events` (5.4, 8.5).
     package let events: EventReads
-    /// The source of the resolved account's keys, for `tokens()`.
-    private let keys: any AccessKeySource
-    /// The catalog's gates: what an account or a conversation does not offer, and why (15.1, 15.3).
     package let offers: ToolOffers
-    /// The process's continuous clock, the host's injected one in a test host, for a body that paces its own steps
-    /// (`fixture_long`, 7.3).
     package let clock: QueryClock
-    /// The agent start and clock media handles are issued on (4.8, 9).
     package let media: MediaHandleClock
+    private let client: ClientKey
+    private let resolved: AccountReads?
+    private let gatedRooms: [FieldName: GatedRoom]
+    private let gateway: CommandGateway
+    private let assertion: CallAssertion
 
-    /// A context; only the dispatcher builds one.
-    init(
-        client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
-        budget: ResultBudget, progress: CallProgress, local: LocalCommands, charges: QueryCharges, raised: RaisedCommands?, events: EventReads,
-        keys: any AccessKeySource, offers: ToolOffers, clock: QueryClock, media: MediaHandleClock
-    ) {
-        self.charges = charges
-        self.media = media
-        self.offers = offers
-        self.clock = clock
-        self.events = events
-        self.client = client
-        self.device = device
-        self.resolved = resolved
-        self.accounts = accounts
-        self.gatedRooms = gatedRooms
-        self.budget = budget
-        self.progress = progress
-        self.local = local
-        self.raised = raised
-        self.keys = keys
+    init(_ invocation: ToolInvocation, accounts: CallAccounts, rooms: [FieldName: GatedRoom]) {
+        let services = invocation.services
+        gateway = services.gateway
+        client = invocation.client.key
+        assertion = invocation.assertion
+        resolved = accounts.resolved.map { AccountReads(grant: $0, source: services.gateway.reads) }
+        self.accounts = accounts.grants.map { AccountReads(grant: $0, source: services.gateway.reads) }
+        gatedRooms = rooms
+        progress = CallProgress(reporter: invocation.progress)
+        events = EventReads(
+            hub: services.events, client: client, connection: invocation.connection, accounts: accounts.grants,
+            reapproval: invocation.reapproval)
+        offers = services.offers
+        clock = QueryClock(time: services.gateway.time)
+        media = services.media
     }
 
-    /// Seals and opens this client's tokens on the resolved account (4.8); a call that resolved no account has none.
     package func tokens() async throws(ToolError) -> AccessTokens {
-        let account = try account()
-        return AccessTokens(client: client.key, account: account.grant.account, keys: try await keys.keys(for: account.grant.account))
+        let key = try account().grant.account
+        return AccessTokens(client: client, account: key, keys: try await gateway.keys.keys(for: key))
     }
 
-    /// The same context for a command body: `raised` absent, since a plan is checked as a plan.
-    var withoutRaised: QueryContext {
-        QueryContext(
-            client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            charges: charges, raised: nil, events: events, keys: keys, offers: offers, clock: clock, media: media)
+    func chargeForServerRead() async throws(ToolError) {
+        let key = try account().grant.account
+        if case .refused(let delay) = await gateway.limiter.take(.homeserverRead, for: client) {
+            throw .rateLimited(retryAfter: delay)
+        }
+        if case .refused(let delay) = await gateway.quotas.charge([.homeserverRead], client: client, account: key) {
+            throw .rateLimited(retryAfter: delay)
+        }
+    }
+
+    /// A read can request only a local fill of stored history. Only the owning process paginates.
+    func fillHistory(
+        _ gaps: [GapID], in room: VisibleRoom, limit: HistoryFillLimit, input: ReadMessages.Input, wait: Duration
+    ) async throws(ToolError) -> Bool {
+        try await gateway.fillHistory(
+            gaps, in: room, limit: limit, under: account().grant, client: client,
+            digest: CommandIdentity.digest(of: ReadMessages.Input.shape.encode(input)),
+            wait: wait, progress: progress, outside: assertion)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -194,41 +172,16 @@ package struct AccountReads: Sendable, Hashable {
     }
 }
 
-/// The process's continuous clock as a query body paces its own steps on it (agent access 7.3): the injected clock in a
-/// test host, so a body's step lasts exactly as long as the test advances it. A sleep runs outside the call's activity
-/// assertion, as every wait does (5.9 step 12), and ends early when the call is cancelled (`notifications/cancelled`
-/// cancels the body's task), so a body that checks the answer stops within the step it was in.
-///
-/// ```swift
-/// guard await context.clock.sleep(for: .milliseconds(input.stepMilliseconds)) == .elapsed else { return partial }
-/// ```
+/// Keep a long wait alive while a client is listening for progress.
 package struct QueryClock: Sendable {
     private let clock: any Clock<Duration>
     /// The tracked activity the call's tasks belong to, so a test host's settle sees a body's own children.
     private let activity: Activity
-    /// The call's activity assertion, released while the body sleeps.
-    private let assertion: CallAssertion
 
     /// The clock of a call on `time`'s continuous clock and activity; only the dispatcher builds one.
-    init(time: TimeSource, assertion: CallAssertion) {
+    init(time: TimeSource) {
         clock = time.continuous
         activity = time.activity
-        self.assertion = assertion
-    }
-
-    /// Sleeps `duration` on the clock outside the call's activity assertion: `elapsed` once it passed, `cancelled` when
-    /// the call was cancelled first.
-    package func sleep(for duration: Duration) async -> QueryClockSleep {
-        let clock = clock
-        let slept = try? await assertion.outside { () async throws(ToolError) -> Bool in
-            do {
-                try await clock.sleep(for: duration)
-                return true
-            } catch {
-                return false
-            }
-        }
-        return slept == true ? .elapsed : .cancelled
     }
 
     /// Runs `body` and, while it is pending, calls `tick` with 1, 2, … once every `interval` of the clock whose instant
@@ -284,14 +237,6 @@ private enum KeptAlive<Value: Sendable>: Sendable {
     case answered(Result<Value, ToolError>)
 }
 
-/// How a `QueryClock` sleep ended.
-package enum QueryClockSleep: Sendable, Hashable {
-    /// The duration passed.
-    case elapsed
-    /// The call was cancelled first.
-    case cancelled
-}
-
 /// Where `AccountReads` reads (agent access 6.0, 6.1, 4.10): the agent's composition backs it with
 /// `ProcessAccountSources` over `ProcessAccess`; the framework tests with doubles.
 package protocol AccountReadSource: Sendable {
@@ -320,43 +265,6 @@ package struct ResolvedMedia: Sendable, Hashable {
     package let room: VisibleRoom
 }
 
-/// This Mac's device preferences as a body reads them (agent access 5.4, 6.0): by typed key, and only for keys
-/// conforming to `AgentReadablePreference`, an explicit list, so a body cannot read a value nobody chose to show an
-/// agent. These are this Mac's settings, not account data, and name no room, so no grant filters them. Preferences that
-/// cannot be read are an `internal_fault`, since no account is unavailable.
-package struct DeviceReads: Sendable {
-    /// Where the preferences are read.
-    private let source: any DevicePreferenceSource
-
-    package init(source: any DevicePreferenceSource) {
-        self.source = source
-    }
-
-    /// The current value of `key`.
-    package func value<Key: AgentReadablePreference>(_ key: Key.Type) async throws(ToolError) -> Key.Reading {
-        do {
-            return try await Key.reading(from: try await source.preferences())
-        } catch {
-            Log.agentAccess.error("this Mac's device preferences could not be read: \(cases: error)")
-            throw .internalFault(FaultReference.logged("this Mac's device preferences could not be read"))
-        }
-    }
-}
-
-/// Where `DeviceReads` reads (agent access 6.0): the process's `DevicePreferences` in every composition.
-package protocol DevicePreferenceSource: Sendable {
-    /// The open device preferences.
-    func preferences() async throws(StoreFailure) -> DevicePreferences
-}
-
-/// The process's open preferences are their own source.
-extension DevicePreferences: DevicePreferenceSource {
-    /// This actor.
-    package nonisolated func preferences() async throws(StoreFailure) -> DevicePreferences {
-        self
-    }
-}
-
 /// A conversation a room gate resolved through the grant's resolver (4.10) and checked, with the capabilities read
 /// once for the check.
 package struct GatedRoom: Sendable, Equatable {
@@ -367,119 +275,6 @@ package struct GatedRoom: Sendable, Equatable {
     package init(room: RoomId, capabilities: RoomCapabilities) {
         self.room = room
         self.capabilities = capabilities
-    }
-}
-
-/// The characters a result may still use (5.10): at most 48,000 per result, below Claude Code's spill to a file.
-package struct ResultBudget: Sendable, Hashable {
-    /// The bound of one result's text.
-    package static let maximumCharacters = 48_000
-
-    /// The characters this result may use.
-    package let characters: Int
-
-    /// The full budget of a fresh call.
-    package static let full = ResultBudget(characters: maximumCharacters)
-}
-
-/// The local submissions of a query body (agent access 5.4, 6.4): kinds registered `.localOnly`, which change nothing
-/// for anyone else (`sync.fillHistory`), each value checked by the gateway to resolve to `read`.
-package struct LocalCommands: Sendable {
-    /// The gateway and the call's parts; absent for a call that resolved no account.
-    private let submitter: QuerySubmitter?
-    /// The call's activity assertion, let go while a submission is followed.
-    private let assertion: CallAssertion
-
-    /// Local submissions through `submitter`, followed outside `assertion`.
-    init(submitter: QuerySubmitter?, assertion: CallAssertion) {
-        self.submitter = submitter
-        self.assertion = assertion
-    }
-
-    /// Submits `payload`, on `room`'s lane when given; a value of another kind or class is `internal_fault` with nothing
-    /// submitted.
-    package func submit<Payload: RegisteredCommandPayload>(_ payload: Payload, in room: VisibleRoom?) async throws(ToolError) -> CommandID {
-        guard let submitter else {
-            throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
-        }
-        return try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .local, call: submitter.call)
-    }
-
-    /// Submits each of `payloads` by its key once (6.4: one history fill per gap): a key whose last submission on the
-    /// account is still running joins it instead of submitting again. Then follows them all on the account's change feed
-    /// for up to `wait` of the injected clock, outside the call's activity assertion, reporting their measured progress
-    /// to `progress`; answers whether every one ended within the wait. A value of another kind or class is
-    /// `internal_fault` with nothing more submitted.
-    package func submitOnce<Payload: RegisteredCommandPayload>(
-        _ payloads: [(key: String, payload: Payload)], in room: VisibleRoom?, following wait: Duration, progress: CallProgress
-    ) async throws(ToolError) -> Bool {
-        guard let submitter else {
-            throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
-        }
-        var submissions: [OnceSubmission] = []
-        for (key, payload) in payloads {
-            submissions.append(OnceSubmission(key: key, prepared: try CommandDrafts().prepare(payload, in: room)))
-        }
-        return try await submitter.gateway.submitOnceFromQuery(
-            submissions, rule: .local, call: submitter.call, wait: wait, progress: progress, outside: assertion)
-    }
-}
-
-/// The raised submissions of a query body (agent access 5.5): present only when a raising argument is true and the
-/// resolved grant holds the raised scope and class; every value must resolve to exactly the rule's class.
-package struct RaisedCommands: Sendable {
-    /// The gateway and the call's parts.
-    private let submitter: QuerySubmitter
-    /// The raising rule's class.
-    private let actionClass: ActionClass
-    /// The call's audit, which a raised submission tells so that step 16 lists the call: it changed something.
-    private let audit: CallAudit
-
-    /// Raised submissions in `actionClass` through `submitter`, noted in `audit`.
-    init(submitter: QuerySubmitter, actionClass: ActionClass, audit: CallAudit) {
-        self.submitter = submitter
-        self.actionClass = actionClass
-        self.audit = audit
-    }
-
-    /// Submits `payload`, on `room`'s lane when given; a value of another class is `internal_fault` with nothing
-    /// submitted.
-    package func submit<Payload: RegisteredCommandPayload>(_ payload: Payload, in room: VisibleRoom?) async throws(ToolError) -> CommandID {
-        let command = try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .raised(actionClass), call: submitter.call)
-        audit.operation(command)
-        return command
-    }
-}
-
-/// The gateway with a query call's parts.
-struct QuerySubmitter: Sendable {
-    let gateway: CommandGateway
-    let call: QuerySubmissionCall
-}
-
-/// Extra rate charges a query body takes (agent access 5.4, 12.1): the class's bucket, then its daily quota on the
-/// resolved account, as a command's extra charges are taken. A refused charge is `rate_limited` and the body does not do
-/// what it would have charged for.
-package struct QueryCharges: Sendable {
-    /// The gateway and the call's parts; absent for a call that resolved no account.
-    private let submitter: QuerySubmitter?
-
-    /// Charges through `submitter`.
-    init(submitter: QuerySubmitter?) {
-        self.submitter = submitter
-    }
-
-    /// Takes one charge of `rateClass` for the call's client and account.
-    package func take(_ rateClass: AccessRateClass) async throws(ToolError) {
-        guard let submitter else {
-            throw .internalFault(FaultReference.logged("a query charged an extra class on a call that resolved no account"))
-        }
-        if case .refused(let delay) = await submitter.gateway.limiter.take(rateClass, for: submitter.call.client) {
-            throw .rateLimited(retryAfter: delay)
-        }
-        if case .refused(let delay) = await submitter.gateway.quotas.charge([rateClass], client: submitter.call.client, account: submitter.call.grant.account) {
-            throw .rateLimited(retryAfter: delay)
-        }
     }
 }
 

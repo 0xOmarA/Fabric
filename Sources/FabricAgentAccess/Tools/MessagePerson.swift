@@ -94,7 +94,6 @@ enum MessagePerson: CommandTool {
     /// What the model reads.
     static let description: ToolDescription =
         "Send a message to one person. If the user has a direct chat with them, the message goes there. If not, Fabric creates a direct chat with the message as its first message, which invites the person; if the person invited the user to a direct chat, Fabric accepts that invitation and sends the message there. Without markdown nothing is created, accepted or sent and nobody is invited: you get the existing chat, or an error saying a text is needed. Returns the conversation and an operation."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.converse
     /// Accepting the person's pending invitation is a membership change.
     static let alsoActsIn: Set<ActionClass> = [.membership]

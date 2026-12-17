@@ -28,9 +28,9 @@ struct CatalogTests {
         #expect(schema == ["type": "object", "additionalProperties": false])
     }
 
-    @Test func brokenDeclarationsAreRefused() throws {
+    @Test func duplicateNamesAndUnauthorizedClassesAreRefused() throws {
         let entries: [[AccessCatalogEntry]] = [
-            [.tool(BadName.self)], [.tool(ModeratingQuery.self)], [.tool(RaiseIntoModeration.self)], [.tool(PartialChoice.self)],
+            [.tool(BadName.self)], [.tool(ModeratingQuery.self)],
             [.tool(NoArguments.self), .tool(NoArguments.self)],
         ]
 
@@ -39,20 +39,12 @@ struct CatalogTests {
         #expect(
             failures == [
                 .invalidName("Bad-Name"), .classRefusedAtScope("moderating_query", .moderation),
-                .raiseNeedsStep("raise_into_moderation", "kick"), .partialChoice("partial_choice"),
                 .duplicateName("no_arguments"),
             ])
     }
 
-    /// A room gate and a raising rule are decided under the one account step 8 resolves, so a tool with either and no
-    /// account field is refused: with two accounts it would resolve none, and one account's room or power levels would
-    /// decide for the other.
-    @Test func roomGatesAndRaisesNeedAnAccountField() throws {
-        let entries: [[AccessCatalogEntry]] = [[.tool(RoomGateWithoutAccount.self)], [.tool(RaiseWithoutAccount.self)], [.tool(GatedRoomRead.self)]]
-
-        let failures = entries.map(Self.failure(building:))
-
-        #expect(failures == [.accountFieldMissing("room_gate_without_account"), .accountFieldMissing("raise_without_account"), nil])
+    @Test func roomGatesNeedAnAccountField() throws {
+        #expect(Self.failure(building: [.tool(RoomGateWithoutAccount.self)]) == .accountFieldMissing("room_gate_without_account"))
     }
 
     /// The failure building `entries` throws, or `nil` when it builds.
@@ -64,21 +56,6 @@ struct CatalogTests {
             return error
         }
     }
-
-    /// The classes the catalog offers at a scope are the classes of its tools the scope admits, a raising rule's
-    /// class included: Read Only offers `read`, Read and Send also `converse`.
-    @Test func offeredClassesCountRaisingRules() throws {
-        let catalog = try AccessCatalog {
-            GatedRoomRead.self
-            NoArguments.self
-        }
-
-        let readOnly = catalog.offeredClasses(at: .read)
-        let readAndSend = catalog.offeredClasses(at: .readAndSend)
-
-        #expect(readOnly == [.read])
-        #expect(readAndSend == [.read, .converse])
-    }
 }
 
 /// A tool whose name breaks the grammar.
@@ -88,7 +65,6 @@ private enum BadName: QueryTool {
     static let name: ToolName = "Bad-Name"
     static let title: StaticString = "Bad"
     static let description: ToolDescription = "Refused."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
     /// Never runs.
@@ -104,60 +80,8 @@ private enum ModeratingQuery: QueryTool {
     static let name: ToolName = "moderating_query"
     static let title: StaticString = "Moderating Query"
     static let description: ToolDescription = "Refused."
-    static let scope = ScopeRule<Input>.read
     static let actionClass = ActionClass.moderation
     static let effect = ToolEffect.reads
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// A query tool whose raising rule acts in `moderation`, which needs a Fabric step.
-private enum RaiseIntoModeration: QueryTool {
-    /// The account and one Boolean argument.
-    struct Input: ToolInput {
-        let account: AccountRef?
-        let kick: Bool
-        static let shape = ObjectShape(Input.init(account:kick:), .account(\.account), Field("kick", \.kick, doc: "Kick.", default: false))
-    }
-
-    typealias Output = NoArguments.Output
-    static let name: ToolName = "raise_into_moderation"
-    static let title: StaticString = "Raise"
-    static let description: ToolDescription = "Refused."
-    static let scope = ScopeRule<Input>.read.raising(to: .readAndSend, when: \.kick, effect: .removes, class: .moderation)
-    static let effect = ToolEffect.reads
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// Two answers, one of which has a gate.
-private enum Answer: String, SchemaEnum, Hashable {
-    case yes
-    /// No.
-    case no
-}
-
-/// A choice gate that covers only `yes`.
-private enum PartialChoice: QueryTool {
-    /// One enum argument.
-    struct Input: ToolInput {
-        let answer: Answer
-        static let shape = ObjectShape(Input.init(answer:), Field("answer", \.answer, doc: "The answer."))
-    }
-
-    typealias Output = NoArguments.Output
-    static let name: ToolName = "partial_choice"
-    static let title: StaticString = "Partial"
-    static let description: ToolDescription = "Refused."
-    static let scope = ScopeRule<Input>.read
-    static let effect = ToolEffect.reads
-    static let gate: ToolGate<Input> = .choice(ChoiceGate(\Input.answer, [.yes: .always]))
 
     /// Never runs.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
@@ -177,31 +101,8 @@ private enum RoomGateWithoutAccount: QueryTool {
     static let name: ToolName = "room_gate_without_account"
     static let title: StaticString = "Room Gate Without Account"
     static let description: ToolDescription = "Refused."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.reads
     static let gate: ToolGate<Input> = .room(.membership([.joined]), at: \.conversation)
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// A tool whose raising rule acts in `converse` with no account field.
-private enum RaiseWithoutAccount: QueryTool {
-    /// One Boolean argument.
-    struct Input: ToolInput {
-        /// Whether to publish a read receipt.
-        let markAsRead: Bool
-        static let shape = ObjectShape(Input.init(markAsRead:), Field("mark_as_read", \.markAsRead, doc: "Publish a read receipt.", default: false))
-    }
-
-    typealias Output = NoArguments.Output
-    static let name: ToolName = "raise_without_account"
-    static let title: StaticString = "Raise Without Account"
-    static let description: ToolDescription = "Refused."
-    static let scope = ScopeRule<Input>.read.raising(to: .readAndSend, when: \.markAsRead, effect: .reachesState, class: .converse)
-    static let effect = ToolEffect.reads
 
     /// Never runs.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {

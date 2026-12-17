@@ -29,7 +29,6 @@ enum NameLength: QueryTool {
     static let name: ToolName = "name_length"
     static let title: StaticString = "Name Length"
     static let description: ToolDescription = "Answers the length of a name, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
     /// The length and the resolved account.
@@ -38,19 +37,12 @@ enum NameLength: QueryTool {
     }
 }
 
-/// A room-gated tool with a raising argument: the account must be allowed to set its display name, alice must have
-/// joined the room and be able to send `m.room.name`, and `mark_as_read` raises the scope to Read and Send in class
-/// `converse`. Answers the room the gate resolved.
 enum GatedRoomRead: QueryTool {
     /// Arguments.
     struct Input: ToolInput {
         let account: AccountRef?
         let conversation: ConversationRef
-        /// Whether to publish a read receipt.
-        let markAsRead: Bool
-        static let shape = ObjectShape(
-            Input.init(account:conversation:markAsRead:), .account(\.account), .conversation(\.conversation),
-            Field("mark_as_read", \.markAsRead, doc: "Publish a read receipt.", default: false))
+        static let shape = ObjectShape(Input.init(account:conversation:), .account(\.account), .conversation(\.conversation))
     }
 
     /// The result.
@@ -63,7 +55,6 @@ enum GatedRoomRead: QueryTool {
     static let name: ToolName = "gated_room_read"
     static let title: StaticString = "Gated Room Read"
     static let description: ToolDescription = "Answers the room its gates resolved, for the framework tests."
-    static let scope = ScopeRule<Input>.read.raising(to: .readAndSend, when: \.markAsRead, effect: .reachesState, class: .converse)
     static let effect = ToolEffect.reads
     static let gate: ToolGate<Input> = .all([
         .account(.action(.setDisplayName)),
@@ -93,7 +84,6 @@ enum NoArguments: QueryTool {
     static let name: ToolName = "no_arguments"
     static let title: StaticString = "No Arguments"
     static let description: ToolDescription = "Answers how many accounts the call covers."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
     /// The count.
@@ -115,7 +105,6 @@ enum DisplayNameAccounts: QueryTool {
     static let name: ToolName = "display_name_accounts"
     static let title: StaticString = "Display Name Accounts"
     static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
     static let gate: ToolGate<Input> = .account(.action(.setDisplayName))
 
@@ -132,7 +121,6 @@ enum GrantedAccounts: QueryTool {
     static let name: ToolName = "granted_accounts"
     static let title: StaticString = "Granted Accounts"
     static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
@@ -154,7 +142,6 @@ enum CheckedAccounts: QueryTool {
     static let name: ToolName = "checked_accounts"
     static let title: StaticString = "Checked Accounts"
     static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
     static let gate: ToolGate<Input> = .when(\.checked, .account(.action(.setDisplayName)))
 
@@ -213,7 +200,6 @@ enum HeldCall: QueryTool {
     static let name: ToolName = "held_call"
     static let title: StaticString = "Held Call"
     static let description: ToolDescription = "Waits until the test releases it."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
     /// Waits for the release.
@@ -232,7 +218,6 @@ enum HeldWait: QueryTool {
     static let name: ToolName = "held_wait"
     static let title: StaticString = "Held Wait"
     static let description: ToolDescription = "Waits until the test releases it, as a pending wait."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.waits
 
     /// Waits for the release.

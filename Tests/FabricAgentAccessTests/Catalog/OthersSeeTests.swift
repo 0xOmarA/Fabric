@@ -160,7 +160,6 @@ enum JoinProbe<Marker: JoinProbeMarker>: CommandTool {
     static var name: ToolName { Marker.name }
     static var title: StaticString { "Join Probe" }
     static var description: ToolDescription { "Joins the test room, for the framework tests." }
-    static var scope: ScopeRule<Input> { .readAndSend }
     static var actionClass: ActionClass { .membership }
     static var effect: ToolEffect { .command(.reachesState) }
     static var othersSee: Set<VisibleEffect> { Marker.othersSee }

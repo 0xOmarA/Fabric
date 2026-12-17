@@ -10,10 +10,7 @@ import FabricTestScratchTesting
 import FabricWork
 import Testing
 
-/// The gateway checks the payload, not the tool (agent access 4.2 rules 1 to 3 and 6, AA-T10's class legs): a plan's
-/// payload must act in one of the tool's classes, admitted without a step and consented to; a class that needs a step
-/// and a `.cancellation` value are refused in any plan; a query's raised and local submissions pass the same check
-/// against their own rule. Every refusal is `internal_fault` with nothing indexed or submitted.
+/// Refuse payloads outside a tool’s declared and approved classes before writing anything.
 @Suite(.scratchDirectory)
 struct PlanClassTests {
     /// A server for alice under Read and Send, every class consented, with every probe tool.
@@ -26,7 +23,6 @@ struct PlanClassTests {
                 ModerationProbe.self
                 SecurityProbe.self
                 AccountProbe.self
-                ProbeReader.self
             }, standings: ["approved": standing], facts: FixedFacts(accounts: [:], rooms: [:]))
     }
 
@@ -152,45 +148,6 @@ struct PlanClassTests {
 
         #expect(outcome.errorCode == "internal_fault")
         #expect(world.trace.entries(startingWith: "submit").isEmpty)
-        await world.finish()
-    }
-
-    /// A raised submission must act in exactly its raising rule's class: a `membership` value under a `converse` rule
-    /// is refused with nothing submitted, a `converse` value is submitted.
-    @Test func raisedSubmissionOfAnotherClassIsRefused() async throws {
-        let world = CommandWorld()
-        let server = try Self.server(world)
-        let other = try AccessWorld.call("probe_reader", #"{"mark":true,"submit":"raised_membership"}"#)
-        let own = try AccessWorld.call("probe_reader", #"{"mark":true,"submit":"raised_converse"}"#)
-
-        let refused = await server.callTool(other, for: AccessWorld.peer())
-        let submittedBeforeOwn = world.alice.submitted.count
-        let accepted = await server.callTool(own, for: AccessWorld.peer())
-
-        #expect(refused.errorCode == "internal_fault")
-        #expect(submittedBeforeOwn == 0)
-        #expect(accepted.value(at: "raised") == true)
-        #expect(world.alice.submitted.map(\.kind.rawValue) == ["test.probe"])
-        await world.finish()
-    }
-
-    /// The local route takes only a kind registered `.localOnly` whose value resolves to `read`: a local `converse`
-    /// value and a value of a kind any context may submit are refused with nothing submitted; a local read is
-    /// submitted, with the call's origin.
-    @Test func localValueMustBeALocalOnlyRead() async throws {
-        let world = CommandWorld()
-        let server = try Self.server(world)
-
-        let converse = await server.callTool(try AccessWorld.call("probe_reader", #"{"submit":"local_converse"}"#), for: AccessWorld.peer())
-        let anyContext = await server.callTool(try AccessWorld.call("probe_reader", #"{"submit":"local_any_context"}"#), for: AccessWorld.peer())
-        let submittedBeforeRead = world.alice.submitted.count
-        let read = await server.callTool(try AccessWorld.call("probe_reader", #"{"submit":"local_read"}"#), for: AccessWorld.peer())
-
-        #expect(converse.errorCode == "internal_fault")
-        #expect(anyContext.errorCode == "internal_fault")
-        #expect(submittedBeforeRead == 0)
-        #expect(read.value(at: "raised") == false)
-        #expect(world.alice.submitted.map(\.kind.rawValue) == ["test.localProbe"])
         await world.finish()
     }
 }

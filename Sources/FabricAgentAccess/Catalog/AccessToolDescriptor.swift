@@ -20,9 +20,12 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let asksAbout: Set<AskKind>
     /// Which protocol the tool conforms to.
     package let kind: ToolKind
-    package let baseScope: AccessScope
-    /// The arguments that raise the scope, with the scope and class each raises to.
-    package let raises: [RaiseDescriptor]
+    package var baseScope: AccessScope {
+        switch effect {
+        case .command: .readAndSend
+        case .readsLocalState, .reads, .waits: .read
+        }
+    }
     /// The tool's own class.
     package let actionClass: ActionClass
     /// The other classes its plans may prepare.
@@ -51,14 +54,7 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     /// The MCP hints.
     package let hints: ToolHints
 
-    /// Every class the tool may act in: its own, `alsoActsIn` and each raising rule's (the catalog summary's classes
-    /// and the admission check count them all; listing counts only the first two, 5.5).
     package var allClasses: Set<ActionClass> {
-        Set([actionClass]).union(alsoActsIn).union(raises.map(\.actionClass))
-    }
-
-    /// The classes listing requires the grant to have consented to.
-    package var listedClasses: Set<ActionClass> {
         Set([actionClass]).union(alsoActsIn)
     }
 
@@ -66,8 +62,7 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     func withOutputSchema(_ schema: JSONValue) -> AccessToolDescriptor {
         AccessToolDescriptor(
             name: name, title: title, description: description, authoredDescription: authoredDescription, othersSee: othersSee, asksAbout: asksAbout,
-            kind: kind, baseScope: baseScope,
-            raises: raises, actionClass: actionClass, alsoActsIn: alsoActsIn, effect: effect, rate: rate, latency: latency, deadline: deadline, accountGates: accountGates,
+            kind: kind, actionClass: actionClass, alsoActsIn: alsoActsIn, effect: effect, rate: rate, latency: latency, deadline: deadline, accountGates: accountGates,
             listingReadsAccountFacts: listingReadsAccountFacts, roomGates: roomGates, inputSchema: inputSchema, outputSchema: schema,
             inputFields: inputFields, frameworkFields: frameworkFields, hints: hints)
     }
@@ -118,18 +113,6 @@ package enum ToolKind: Sendable, Hashable {
     case command(outcome: JSONValue)
     /// A framework `OperationTool` (`get_operation`, `cancel_operation`).
     case operation
-}
-
-/// One raising rule as data.
-package struct RaiseDescriptor: Sendable, Hashable {
-    /// The Boolean argument.
-    package let argument: FieldName
-    /// The scope it then needs.
-    package let scope: AccessScope
-    /// The class it then acts in.
-    package let actionClass: ActionClass
-    /// What it may then change.
-    package let effect: CommandEffect
 }
 
 /// One room gate as data.

@@ -47,7 +47,6 @@ enum EventWaitProbe: QueryTool {
     static let name: ToolName = "test_wait_events"
     static let title: StaticString = "Test Wait Events"
     static let description: ToolDescription = "Waits for test messages, for the composition tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.waits
 
     /// One wait of at most 15 seconds of the injected clock, from now.
@@ -78,7 +77,6 @@ enum ReadOneRow: QueryTool {
     static let name: ToolName = "test_read_one_row"
     static let title: StaticString = "Test Read One Row"
     static let description: ToolDescription = "Reads one row of the account's store, for the composition tests."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
@@ -128,7 +126,6 @@ enum QuotaProbe: CommandTool {
     static let name: ToolName = "test_quota_probe"
     static let title: StaticString = "Test Quota Probe"
     static let description: ToolDescription = "Changes the display name in the send class, for the composition tests."
-    static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.profile
     static let effect = ToolEffect.command(.replaces)
     /// It plans a display-name edit, which everyone sees (`OthersSee`).

@@ -158,20 +158,4 @@ struct ListingTests {
         #expect(second.next == nil)
         #expect(foreign?.code == .invalidParams)
     }
-
-    /// Annotations come from the effect and, for a tool with a raising rule, from the rule's effect: `name_length`
-    /// reads Fabric's own state (read-only, closed world), `gated_room_read` may publish a receipt (not read-only,
-    /// not destructive, idempotent).
-    @Test func annotationsDeriveFromTheEffectAndTheRaisingRule() async throws {
-        let server = try Self.server(standing: .notApproved(AccessWorld.client))
-
-        let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
-
-        #expect(
-            listing.tools.first?.annotations
-                == ["title": "Name Length", "readOnlyHint": true, "openWorldHint": false])
-        #expect(
-            listing.tools.last?.annotations
-                == ["title": "Gated Room Read", "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true])
-    }
 }

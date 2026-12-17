@@ -22,8 +22,6 @@ package protocol AccessTool: Sendable {
     static var title: StaticString { get }
     /// What the model reads, at most 1,200 characters.
     static var description: ToolDescription { get }
-    /// The base scope and the arguments that raise it (5.5).
-    static var scope: ScopeRule<Input> { get }
     /// What kind of thing it does, as the user is told it (4.2).
     static var actionClass: ActionClass { get }
     /// Other classes its plans may prepare; empty by default.

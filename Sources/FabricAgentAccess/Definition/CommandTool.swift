@@ -20,7 +20,6 @@ package protocol CommandTool: AccessTool where Output == OperationReport<Outcome
 /// Handed to command bodies (agent access 5.4): the reads a query has, the generic command builder and the interaction
 /// route. No member submits.
 package struct CommandContext: Sendable {
-    /// The same reads a query has; `raised` is always absent here.
     package let reads: QueryContext
     /// Builds `PreparedCommand` values from any registered engine command payload (6.0).
     package let drafts: CommandDrafts
