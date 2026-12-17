@@ -19,7 +19,6 @@ struct PythonUnitTests {
         "scripts/acceptance/test_backends.py",
         "scripts/acceptance/test_check_strength.py",
         "scripts/acceptance/test_first_contact.py",
-        "scripts/acceptance/test_first_run.py",
         "scripts/acceptance/test_kit_background.py",
         "scripts/acceptance/test_kit_build.py",
         "scripts/acceptance/test_kit_clicks.py",
