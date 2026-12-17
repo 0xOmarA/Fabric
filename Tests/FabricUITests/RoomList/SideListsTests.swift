@@ -451,25 +451,18 @@ struct SideListsTests {
                     ? ListsMessage("$r\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000)
                     : ListsMessage("$r\(index)", in: room, body: "plain")
             })
-        let census = ResourceCensus.standalone()
-        let readers = try ReaderPool(store: store.store, connections: ReaderCount(1), profile: .host, sealing: ListsKeys(), census: census)
-        let runs = census.tally(CensusName("sqlite.runs"))
+        let work = StoreReadWork.of(store.store.paths.store)
         let definition = SpacesRailDefinition(account: ListsStore.me)
         let parameters = SpacesRailParameters(locale: Locale(identifier: "en_US_POSIX"))
 
-        runs.start()
-        let entries = try await readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
-        let counted = runs.stop()
+        let before = work.reading
+        let entries = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
+        let read = work.reading - before
         let marks = spaces.map { space in entries.first { $0.space == space }?.mark }
-        let unreadRuns = counted.filter { $0.key.contains("CROSS JOIN space_closure AS c") }.map(\.value.runs)
-        let ruleRuns = counted.filter { $0.key.contains("FROM account_data") }.map(\.value.runs)
-        let spaceRuns = counted.filter { $0.key.contains("WHERE s.kind = 2") }.map(\.value.runs)
         await store.release()
 
         #expect(marks == [.dot, .mentions(1), .dot, SpaceTileMark.none])
-        #expect(unreadRuns == [1], "\(counted.keys.sorted())")
-        #expect(ruleRuns.reduce(0, +) == 1, "\(counted.keys.sorted())")
-        #expect(spaceRuns == [1])
+        #expect(read.statements == 3)
     }
 
     /// The space region rests on whole tiles after every kind of scroll, so no tile is ever cut at rest: a trackpad's

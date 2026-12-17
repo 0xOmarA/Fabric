@@ -24,16 +24,11 @@ internal import SQLite3
     private var finalized: StatementLifecycle = .live
     /// Where the statement is in its run; the step that starts a run counts as one executed statement.
     private var run: StatementRun = .ready
-    /// Where the statement is counted as live, from here until `finalize()` (backbone 6.4).
-    private let counting: SQLiteCounting
 
-    /// Wraps a statement prepared on `connection`, whose work joins `ledger` and which counts as live in `counting`.
-    init(handle: OpaquePointer, connection: OpaquePointer, ledger: SQLiteWorkLedger, counting: SQLiteCounting) {
+    init(handle: OpaquePointer, connection: OpaquePointer, ledger: SQLiteWorkLedger) {
         unsafe self.handle = handle
         unsafe self.connection = connection
         self.ledger = ledger
-        self.counting = counting
-        counting.statementPrepared()
     }
 
     /// The number of parameters the SQL declares.
@@ -76,7 +71,6 @@ internal import SQLite3
         if case .ready = run {
             ledger.executedStatements &+= 1
             run = .running
-            counting.runStarted { sqlText }
         }
         let status = unsafe sqlite3_step(handle)
         switch status {
@@ -145,7 +139,6 @@ internal import SQLite3
         endRun()
         finalized = .finalized
         unsafe sqlite3_finalize(handle)
-        counting.statementFinalized()
     }
 
     /// Ends the current run: moves the statement's SQLite counters into the ledger (each is reset on read, so a
@@ -154,8 +147,6 @@ internal import SQLite3
     /// `VM_STEP` is a deterministic measure of the rows SQLite visited, including rows a scan reads and discards;
     /// `FULLSCAN_STEP` counts the steps forward of full table scans, so an index seek adds none; `SORT` counts
     /// sort operations and `AUTOINDEX` the steps of the loops that fill automatic indexes.
-    ///
-    /// A run that was under way is reported to the counting's run log with its steps (CR-W13-145).
     private func endRun() {
         let steps = takeCounter(SQLITE_STMTSTATUS_VM_STEP)
         ledger.virtualMachineSteps &+= steps
@@ -164,14 +155,7 @@ internal import SQLite3
         ledger.autoIndexSteps &+= takeCounter(SQLITE_STMTSTATUS_AUTOINDEX)
         if case .running = run {
             run = .finished
-            counting.runEnded(steps: steps) { sqlText }
         }
-    }
-
-    /// The statement's SQL as it was prepared (`sqlite3_sql`), its key in a run log; SQLite keeps the text for every
-    /// statement prepared with `sqlite3_prepare_v3`, so the fallback names only a statement SQLite lost it for.
-    private var sqlText: String {
-        unsafe sqlite3_sql(handle).map { unsafe String(cString: $0) } ?? "statement without SQL text"
     }
 
     /// One statement counter since its last read, resetting it (`sqlite3_stmt_status` with the reset flag).

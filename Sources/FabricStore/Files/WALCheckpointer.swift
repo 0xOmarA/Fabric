@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 internal import FabricSQLite
 
 /// The checkpoint policy of an account store (backbone 5.2, DC 2.1, 16; attack R1-IC-13).
@@ -14,13 +14,9 @@ package struct WALCheckpointer: Sendable {
     private let grant: WriteGrant
     /// The process's connection sizes.
     private let profile: ConnectionProfile
-    /// Where the checkpoint's connection counts (backbone 6.4).
-    private let census: ResourceCensus
 
-    /// A checkpointer for the store `writer` owns, under its lease, whose connection counts in `census`: a composition
-    /// passes its own, the default is a census nobody reads.
-    package init(writer: FencedWriter, profile: ConnectionProfile, census: ResourceCensus = .standalone()) {
-        self.census = census
+    /// A checkpointer for the store `writer` owns, under its lease.
+    package init(writer: FencedWriter, profile: ConnectionProfile) {
         store = writer.store
         grant = writer.grant
         self.profile = profile
@@ -31,18 +27,17 @@ package struct WALCheckpointer: Sendable {
         let store = store
         let grant = grant
         let profile = profile
-        let census = census
         let result = await DedicatedThread.run(.localWork) {
-            Result { () throws(StoreFailure) in try Self.truncateBlocking(store, grant: grant, profile: profile, census: census) }
+            Result { () throws(StoreFailure) in try Self.truncateBlocking(store, grant: grant, profile: profile) }
         }
         return try result.get()
     }
 
-    /// The blocking checkpoint, on a connection counted in `census`.
+    /// The blocking checkpoint.
     private static func truncateBlocking(
-        _ store: StoreLocation, grant: WriteGrant, profile: ConnectionProfile, census: ResourceCensus
+        _ store: StoreLocation, grant: WriteGrant, profile: ConnectionProfile
     ) throws(StoreFailure) -> CheckpointOutcome {
-        let connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
+        let connection = try ConnectionOpener(kind: .accountStore, profile: profile)
             .open(store.paths.store, as: .checkpoint(grant))
         defer { connection.close() }
         do {

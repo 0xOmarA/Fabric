@@ -54,11 +54,11 @@ package enum StoreFileAccess {
     /// (`corrupt`, `io`), and the caller's normal open reports it.
     package static func read(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile, build: BuildNumber = BuildIdentity.buildNumber,
-        census: ResourceCensus = .standalone(), keeping catalogs: LaunchCatalogs? = nil
+        keeping catalogs: LaunchCatalogs? = nil
     ) async throws(StoreFailure) -> FileAccessReading {
         let result = await DedicatedThread.run(.localWork) {
             Result { () throws(StoreFailure) in
-                try assess(url, kind: kind, modules: modules, profile: profile, build: build, census: census, keeping: catalogs)
+                try assess(url, kind: kind, modules: modules, profile: profile, build: build, keeping: catalogs)
             }
         }
         return try result.get()
@@ -67,14 +67,14 @@ package enum StoreFileAccess {
     /// The assessment, on the calling thread.
     private static func assess(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile, build: BuildNumber,
-        census: ResourceCensus, keeping catalogs: LaunchCatalogs?
+        keeping catalogs: LaunchCatalogs?
     ) throws(StoreFailure) -> FileAccessReading {
         switch FilePresence.of(url) {
         case .present: break
         case .absent: return .absent
         case .unknown(let failure): throw failure
         }
-        let connection = try ConnectionOpener(kind: kind, profile: profile, census: census).open(url, as: .inspection)
+        let connection = try ConnectionOpener(kind: kind, profile: profile).open(url, as: .inspection)
         let tables = try StatementRunner.rows(CatalogPresenceQuery.count, NoBindings(), on: connection)
         let records = tables.first == 1 ? try SchemaCatalog.records(on: connection) : []
         let access = SchemaVerdict(records: records, modules: modules, build: build, evolution: kind.evolution).access

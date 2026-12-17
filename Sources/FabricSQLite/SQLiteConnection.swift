@@ -30,19 +30,14 @@ internal import SQLite3
     private let ledger = SQLiteWorkLedger()
     /// The observer `sqlite3_wal_hook` calls, kept alive for as long as SQLite may call it.
     private var walObserver: WALCommitObserver?
-    /// Where this connection and its statements are counted (backbone 6.4).
-    private let counting: SQLiteCounting
-
     /// Opens the database file at `path` on `fileSystem`.
     ///
     /// In a debug build of a process that runs tests, the test VFS is installed as the default before the first
     /// connection opens (`SQLiteTestVFS.installInTestProcess`), so every store a test creates skips real flushes
-    /// and reports its syncs to the sync ledger. The connection counts itself in `counting` once it is open, until
-    /// `close()` or its deinit, and every statement from its prepare until its finalisation.
+    /// and reports its syncs to the sync ledger.
     package init(
-        path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem = .processDefault, counting: SQLiteCounting = .uncounted
+        path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem = .processDefault
     ) throws(SQLiteFailure) {
-        self.counting = counting
         #if DEBUG
             SQLiteTestVFS.installInTestProcess()
         #endif
@@ -78,7 +73,6 @@ internal import SQLite3
             throw failure
         }
         unsafe lifecycle = .open(handle)
-        counting.connectionOpened()
         #if DEBUG
             OpenConnectionLedger.opened(ObjectIdentifier(self), path: path)
         #endif
@@ -169,7 +163,7 @@ internal import SQLite3
             }
             if let compiled = unsafe prepared {
                 ledger.preparedStatements &+= 1
-                let statement = unsafe SQLiteStatement(handle: compiled, connection: handle, ledger: ledger, counting: counting)
+                let statement = unsafe SQLiteStatement(handle: compiled, connection: handle, ledger: ledger)
                 defer { statement.finalize() }
                 do {
                     while try statement.step() == .row {}
@@ -202,7 +196,6 @@ internal import SQLite3
         }
         let statement = try prepareUncached(sql)
         cache[sql] = statement
-        counting.statementCached(sql)
         return statement
     }
 
@@ -219,7 +212,7 @@ internal import SQLite3
                 extendedCode: SQLITE_MISUSE, systemError: .none, message: "the SQL text holds no statement")
         }
         ledger.preparedStatements &+= 1
-        return unsafe SQLiteStatement(handle: statement, connection: handle, ledger: ledger, counting: counting)
+        return unsafe SQLiteStatement(handle: statement, connection: handle, ledger: ledger)
     }
 
     /// Calls `observer` after every commit that wrote frames to the write-ahead log, on the committing thread,
@@ -329,15 +322,13 @@ internal import SQLite3
         guard case .open(let handle) = unsafe lifecycle else {
             return
         }
-        for (sql, statement) in cache {
+        for statement in cache.values {
             statement.finalize()
-            counting.cachedStatementReleased(sql)
         }
         cache.removeAll()
         unsafe lifecycle = .closed(finalPageRequests: unsafe SQLiteConnection.pageRequests(of: handle))
         unsafe sqlite3_close_v2(handle)
         walObserver = nil
-        counting.connectionClosed()
         #if DEBUG
             OpenConnectionLedger.closed(ObjectIdentifier(self))
         #endif

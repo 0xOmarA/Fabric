@@ -151,14 +151,14 @@ struct RealSearchFile {
         let plaintext = TestPlaintext()
         let store = SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
         let connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection = { attachment throws(StoreFailure) in
-            try writer.searchConnection(attachment, profile: .host, census: .standalone())
+            try writer.searchConnection(attachment, profile: .host)
         }
         let opened = try await SearchFileOpening.open(paths: location.paths, state: SearchStoreState(store), connect: connect)
         // The owner's grant, as `FencedWriter.searchFileConnection` gives it (a scratch grant may not write a file named
         // as an account store, so its checkpointer would never pass).
         let connection = try SearchFileConnection(
             try connect(opened.attachment), store: location.paths.store, attachment: opened.attachment, grant: writer.grant,
-            profile: .host, census: .standalone(), policy: policy ?? .passive(after: try CheckpointThreshold(frames: 1)))
+            profile: .host, policy: policy ?? .passive(after: try CheckpointThreshold(frames: 1)))
         let live = parts.liveIndex(
             readers: readers, file: connection, ownUser: SearchStore.alice, plaintext: plaintext, analyzer: StandInAnalyzer(),
             clock: FixedSearchReceiveClock(SearchStore.receiveLimit))

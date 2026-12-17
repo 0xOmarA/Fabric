@@ -194,29 +194,21 @@ struct ConnectionOpener: Sendable {
     let kind: StoreFileKind
     /// The process's sizes.
     let profile: ConnectionProfile
-    /// Where the connections it opens and their statements are counted (`sqlite.connections`, `sqlite.statements`;
-    /// backbone 6.4).
-    let census: ResourceCensus
-    /// What the statement caches of the connections it opens hold between them (`sqlite.statements.cached`,
-    /// `sqlite.statementTexts`; CR-W13-133): one count per opener, so a pool's readers count a text once.
-    let texts: CensusStatementTexts
     /// The search file every connection attaches as `search` (DC 2.8), nil for none: with one, the connection runs on
     /// the sealed-page layer, which passes the store's own files through and refuses every file not registered.
     let searchFile: SearchFileAttachment?
     /// Whether a writer's attach creates a missing search file.
     let searchCreation: SearchFileCreation
 
-    /// An opener of files of `kind` with `profile`'s sizes, counting in `census`, attaching `searchFile` when given.
+    /// An opener of files of `kind` with `profile`'s sizes, attaching `searchFile` when given.
     init(
-        kind: StoreFileKind, profile: ConnectionProfile, census: ResourceCensus = .standalone(),
+        kind: StoreFileKind, profile: ConnectionProfile,
         searchFile: SearchFileAttachment? = nil, searchCreation: SearchFileCreation = .existingFile
     ) {
         self.kind = kind
         self.profile = profile
-        self.census = census
         self.searchFile = searchFile
         self.searchCreation = searchCreation
-        texts = CensusStatementTexts(census: census)
     }
 
     /// Opens `url` for `purpose`: an account store read-only for a reader or an inspection; any file for a writer or a
@@ -239,8 +231,7 @@ struct ConnectionOpener: Sendable {
         let connection: SQLiteConnection
         do {
             connection = try SQLiteConnection(
-                path: path, mode: mode, fileSystem: searchFile == nil ? .processDefault : .sealedPages,
-                counting: census.sqliteCounting(texts: texts))
+                path: path, mode: mode, fileSystem: searchFile == nil ? .processDefault : .sealedPages)
             _ = try connection.configure(.doubleQuotedStringsInDML, .off)
             _ = try connection.configure(.doubleQuotedStringsInDDL, .off)
             _ = try connection.configure(.defensive, .on)

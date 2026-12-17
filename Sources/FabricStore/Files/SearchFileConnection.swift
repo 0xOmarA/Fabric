@@ -1,4 +1,3 @@
-package import FabricCore
 package import FabricSQLite
 package import Foundation
 
@@ -29,12 +28,12 @@ package actor SearchFileConnection {
     /// must return at once); closed when the checkpointer cannot be attached.
     package init(
         _ connection: sending SQLiteConnection, store: URL, attachment: SearchFileAttachment, grant: WriteGrant,
-        profile: ConnectionProfile, census: ResourceCensus, policy: CheckpointPolicy = .standard,
+        profile: ConnectionProfile, policy: CheckpointPolicy = .standard,
         onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) {
         do throws(StoreFailure) {
             checkpointer = try BackgroundCheckpointer.attached(
-                to: connection, file: store, kind: .accountStore, grant: grant, profile: profile, policy: policy, census: census,
+                to: connection, file: store, kind: .accountStore, grant: grant, profile: profile, policy: policy,
                 search: .sealed(attachment), searchCheckpointed: onSearchCheckpoint)
         } catch {
             connection.close()

@@ -10,7 +10,7 @@ internal import os
 extension OwnershipCoordinator {
     /// Takes the account's lock: at once, or after asking the holder to yield (app) or by blocking (agent).
     func lease(context: AccountContext, slot: AccountSlot) async -> LeaseOutcome {
-        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process)
         let role = environment.role.processRole
         switch environment.role.behaviour {
         case .app:
@@ -60,7 +60,7 @@ extension OwnershipCoordinator {
         }
         environment.signals.post(.yieldRequested(account))
         let store = StoreLocation(root: environment.paths, account: account)
-        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process)
         let role = environment.role.processRole
         let holder: LeaseHolder
         switch await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role, census: environment.resources) {
@@ -86,7 +86,7 @@ extension OwnershipCoordinator {
     /// Blocks for the lock on a dedicated thread until it is obtained or the process quits (`quit`); a quit returns at
     /// once, and the abandoned wait releases whatever the thread obtains later (`acquireUntilReleased`).
     func blockingAcquire(context: AccountContext, quit: WakeSignal) async -> LeaseOutcome {
-        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process)
         let role = environment.role.processRole
         let store = context.store
         let census = environment.resources
@@ -124,7 +124,7 @@ extension OwnershipCoordinator {
         let probe = environment.probe
         let readers = try? openReaders(context)
         let account = context.key
-        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process)
         let role = environment.role.processRole
         let store = context.store
         let census = environment.resources

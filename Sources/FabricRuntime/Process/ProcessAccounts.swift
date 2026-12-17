@@ -83,8 +83,7 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
         let role = environment.role
         do {
             let pool = try ReaderPool(
-                store: store, connections: role.readerCount, profile: role.connectionProfile, sealing: environment.custodian.sealingKey(for: account),
-                census: environment.resources)
+                store: store, connections: role.readerCount, profile: role.connectionProfile, sealing: environment.custodian.sealingKey(for: account))
             pools[account] = pool
             busyOpens.remove(account)
             return .readers(pool)

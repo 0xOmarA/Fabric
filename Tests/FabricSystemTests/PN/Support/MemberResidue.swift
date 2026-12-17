@@ -53,27 +53,16 @@ struct MemberResidue: Sendable, Equatable {
             census: census(of: member),
             sleepers: sleepers(of: member.time),
             rows: rows,
-            heldLocks: member.files.heldLocks,
+            heldLocks: member.scope.heldLocks,
             currentLeases: leases.filter { $0.standing == .current }.count,
             leaseSurvivors: leases.filter { $0.standing == .ended && !$0.alive.isEmpty }.map {
                 "\($0.generation.value): \($0.alive.joined(separator: ", "))"
             })
     }
 
-    /// `member`'s census by measure name, with its statements read apart from which reader of a pool serves a read
-    /// (CR-W13-133): a pool hands each read to its next reader in turn and each reader caches statements by SQL text, so
-    /// which reader first prepares a text depends on how the reads of one instant interleave, and `live(sqlite.statements)`
-    /// and `live(sqlite.statements.cached)` of a pool of four readers can grow by one in any later minute. Both are
-    /// replaced by the statements outside every cache (`live(sqlite.statements) uncached`, their difference); the texts
-    /// the caches hold between them (`live(sqlite.statementTexts)`) stay. A statement left behind shows in the first, a
-    /// new statement kind in the second, and a cache holds at most one statement per connection and text.
     static func census(of member: RigHost) -> [String: Int] {
-        var counts = Dictionary(
+        Dictionary(
             uniqueKeysWithValues: member.member.environment.runtime.resources.snapshot().counts.map { ($0.key.description, $0.value) })
-        let statements = counts.removeValue(forKey: "live(sqlite.statements)") ?? 0
-        let cached = counts.removeValue(forKey: "live(sqlite.statements.cached)") ?? 0
-        counts["live(sqlite.statements) uncached"] = statements - cached
-        return counts
     }
 
     /// The sleepers of `time` as `label on clock in distance`, so two readings at the same phase of a schedule compare

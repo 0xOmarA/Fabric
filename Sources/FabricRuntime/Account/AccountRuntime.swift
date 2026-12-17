@@ -91,7 +91,7 @@ package actor AccountRuntime {
         do {
             writer = try FencedWriter(
                 store: context.store, lease: lease, profile: context.role.connectionProfile, registry: composition.registry, sealing: context.sealing,
-                feed: feed, census: environment.resources)
+                feed: feed)
         } catch {
             throw .store(error)
         }

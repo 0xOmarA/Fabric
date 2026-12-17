@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricRuntime
 import FabricStore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
 import Foundation
@@ -19,17 +20,15 @@ struct NewerStoreCheckTests {
         let root = try await Self.root()
         let file = root.store.store.paths.store
         let modules = try AccountComposition.accountModules()
-        let census = ResourceCensus.standalone()
-        let connections = CensusMeasure.live(CensusName("sqlite.connections"))
         let catalogs = LaunchCatalogs()
         _ = try await StoreFileAccess.read(file, kind: .accountStore, modules: modules, profile: .app)
         let before = try FolderDigest.of(root.paths.root)
         let newer = NewerAccountStore.steppedForward
 
         let access = try await StoreFileAccess.read(
-            file, kind: .accountStore, modules: modules, profile: .app, census: census, keeping: catalogs)
+            file, kind: .accountStore, modules: modules, profile: .app, keeping: catalogs)
         let after = try FolderDigest.of(root.paths.root)
-        let held = census.snapshot()[connections]
+        let held = try HeldDescriptors.held(on: file).readOnly
         try RawFile.execute(newer.sql, on: file)
         let finding = await NewerStoreCheck.survey(root.paths, profile: .app, keeping: catalogs)
         catalogs.close()
@@ -38,7 +37,7 @@ struct NewerStoreCheckTests {
         #expect(after == before)
         #expect(held == 1)
         #expect(finding == .newer(.accountStore(root.store.store.account), newer.version))
-        #expect(census.snapshot()[connections] == 0)
+        #expect(try HeldDescriptors.held(on: file).modes.isEmpty)
     }
 
     /// The account store at this build's versions, and a registry, agent and UI file of this build's: nothing is newer.

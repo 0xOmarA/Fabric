@@ -37,7 +37,6 @@ struct AppCensusCompositionTests {
         #expect(process.environment.resources === scene.system.census)
         #expect(surface.feed.census === scene.system.census)
         #expect(Set(snapshot.counts.keys).isSuperset(of: Self.coordinatorAndLeases.map(CensusMeasure.live)))
-        #expect(snapshot[.live(CensusName("sqlite.connections"))] == RuntimeRole.app.readerCount.value)
         #expect(snapshot[.live(CensusName("leases.tracked"))] == 0)
     }
 

@@ -73,10 +73,10 @@ struct HostRigTests {
             try await app.settle()
             let paths = FabricPaths(root: rig.root, cachesRoot: rig.root.appending(path: "caches", directoryHint: .isDirectory))
             let store = StoreLocation(root: paths, account: account.key)
-            let heldBefore = app.files.heldLocks
+            let heldBefore = app.scope.heldLocks
 
             app.sever()
-            let heldAfter = app.files.heldLocks
+            let heldAfter = app.scope.heldLocks
             let ownerLock = RoleLock.probeOwnerLock(of: store)
             let appLock = RoleLock.isAppRunning(paths)
             try await app.bringToEnd(.leave)

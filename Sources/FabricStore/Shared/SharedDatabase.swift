@@ -36,18 +36,14 @@ package actor SharedDatabase {
     private let checkpointer: BackgroundCheckpointer?
 
     /// Opens (creating if missing) the database at `url` with this build's modules, on a dedicated thread; the folder
-    /// that holds it is created only outside the account directories (`StoreFileKind.folder`). Its connections count in
-    /// `census`: compositions leave it standalone (backbone 6.4), and a test that must show a simulated process closed
-    /// every connection it opened passes one it reads (CR-W13-112). `checkpoints` decides when the background checkpointer
-    /// runs: every composition keeps `standard` (DC 2.1); a test of the checkpointer's connection passes a threshold a
-    /// small write reaches.
+    /// that holds it is created only outside the account directories (`StoreFileKind.folder`).
     package static func open(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile,
-        sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber, census: ResourceCensus = .standalone(),
+        sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber,
         checkpoints: CheckpointPolicy = .standard
     ) async throws(StoreFailure) -> SharedDatabaseOpening {
         let settings = PreparationSettings(
-            profile: profile, build: build, census: census, checkpoints: checkpoints)
+            profile: profile, build: build, checkpoints: checkpoints)
         let result = await DedicatedThread.run(.localWork) {
             Result { () throws(StoreFailure) in
                 SharedDatabase(url, kind: kind, sealing: sealing, prepared: try prepare(url, kind: kind, modules: modules, settings: settings))
@@ -137,9 +133,7 @@ package actor SharedDatabase {
     /// action does, because its simulated processes all live in the test process, whose descriptors only a close gives
     /// back (docs/TESTING.md "Crash injection"). A background pass the last commit queued runs first, then the
     /// checkpointer stops (a pass queued later runs nothing) and the writer's connection closes; the call returns once
-    /// the checkpointer's own connection is closed too, so every connection the open made counts as closed in its
-    /// census. Every later `read` or `write` fails as one on a closed connection (`SQLITE_MISUSE`). Closing again does
-    /// nothing more.
+    /// the checkpointer's own connection is closed too. Further reads and writes fail with SQLITE_MISUSE.
     package func close() async {
         if let checkpointer {
             _ = await checkpointer.settled()
@@ -151,13 +145,13 @@ package actor SharedDatabase {
         }
     }
 
-    /// Integrity, creation, catalog check and pending additive steps, on connections counted in the settings' census.
+    /// Integrity, creation, catalog check and pending additive steps.
     private static func prepare(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, settings: PreparationSettings
     ) throws(StoreFailure) -> PreparedDatabase {
         let profile = settings.profile
         let build = settings.build
-        let opener = ConnectionOpener(kind: kind, profile: profile, census: settings.census)
+        let opener = ConnectionOpener(kind: kind, profile: profile)
         let recovery = try recoverIfDamaged(url, kind: kind, profile: profile)
         let exists = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         let records: [SchemaModuleRecord]
@@ -182,8 +176,7 @@ package actor SharedDatabase {
                 try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
             }
             let checkpointer = try BackgroundCheckpointer.attached(
-                to: connection, file: url, kind: kind, grant: .sharedFile, profile: profile, policy: settings.checkpoints,
-                census: opener.census)
+                to: connection, file: url, kind: kind, grant: .sharedFile, profile: profile, policy: settings.checkpoints)
             try applyPending(verdict.pending, on: connection, kind: kind, file: url)
             return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
@@ -317,8 +310,6 @@ private struct PreparationSettings: Sendable {
     let profile: ConnectionProfile
     /// The build the catalog is judged against.
     let build: BuildNumber
-    /// Where the connections count.
-    let census: ResourceCensus
     /// When the writer's log is checkpointed in the background.
     let checkpoints: CheckpointPolicy
 }

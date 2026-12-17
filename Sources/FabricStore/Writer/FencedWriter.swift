@@ -50,27 +50,24 @@ package actor FencedWriter {
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes of the lease's role (DC 2.1);
     /// `checkpoints` decides when the background checkpointer runs (tests pass `.manual` to show that commits never
-    /// checkpoint). The writer's and the checkpointer's connections count in `census` (backbone 6.4).
+    /// checkpoint).
     package init(
         store: StoreLocation, lease: consuming OwnershipLease, registry: ProjectionRegistry,
-        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard,
-        census: ResourceCensus = .standalone()
+        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard
     ) throws(StoreFailure) {
         /// The sizes of the lease's role, read before the lease is handed on.
         let profile = ConnectionProfile(lease.role)
         try self.init(
-            store: store, lease: lease, profile: profile, registry: registry, sealing: sealing, feed: feed, checkpoints: checkpoints,
-            census: census)
+            store: store, lease: lease, profile: profile, registry: registry, sealing: sealing, feed: feed, checkpoints: checkpoints)
     }
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes `profile` (DC 2.1, change record
     /// CR-W6-5): the test host's lease names the role `host` whichever role it behaves as, and a host behaving as the
     /// agent writes with the agent's sizes, so the agent's footprint budget measured on it (BB-A22) is measured with
-    /// the agent's page cache. The writer's and the checkpointer's connections count in `census` (backbone 6.4).
+    /// the agent's page cache.
     package init(
         store: StoreLocation, lease: consuming OwnershipLease, profile: ConnectionProfile, registry: ProjectionRegistry,
-        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard,
-        census: ResourceCensus = .standalone()
+        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard
     ) throws(StoreFailure) {
         guard lease.store == store else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store"))
@@ -79,11 +76,10 @@ package actor FencedWriter {
         generation = lease.generation
         self.grant = WriteGrant.owner(store.paths, lease.lock)
         syncs = profile.syncs
-        connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
+        connection = try ConnectionOpener(kind: .accountStore, profile: profile)
             .open(store.paths.store, as: .writer(self.grant))
         checkpointer = try BackgroundCheckpointer.attached(
-            to: connection, file: store.paths.store, kind: .accountStore, grant: self.grant, profile: profile, policy: checkpoints,
-            census: census)
+            to: connection, file: store.paths.store, kind: .accountStore, grant: self.grant, profile: profile, policy: checkpoints)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing
@@ -95,21 +91,21 @@ package actor FencedWriter {
     /// writing (a missing file is created through the attachment, DC 2.8.1): the search side's connection, which
     /// writes only the attached file. Opened beside this writer's own connection, never in its transactions.
     package nonisolated func searchConnection(
-        _ search: SearchFileAttachment, profile: ConnectionProfile, census: ResourceCensus
+        _ search: SearchFileAttachment, profile: ConnectionProfile
     ) throws(StoreFailure) -> SQLiteConnection {
-        try ConnectionOpener(kind: .accountStore, profile: profile, census: census, searchFile: search, searchCreation: .createIfMissing)
+        try ConnectionOpener(kind: .accountStore, profile: profile, searchFile: search, searchCreation: .createIfMissing)
             .open(store.paths.store, as: .writer(grant))
     }
 
     /// The search side's writing connection (`SearchFileConnection`): `searchConnection`'s connection with its
     /// transactions and the checkpointer that follows the search file's log.
     package nonisolated func searchFileConnection(
-        _ search: SearchFileAttachment, profile: ConnectionProfile, census: ResourceCensus,
+        _ search: SearchFileAttachment, profile: ConnectionProfile,
         onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) -> SearchFileConnection {
         try SearchFileConnection(
-            try searchConnection(search, profile: profile, census: census), store: store.paths.store, attachment: search, grant: grant,
-            profile: profile, census: census, onSearchCheckpoint: onSearchCheckpoint)
+            try searchConnection(search, profile: profile), store: store.paths.store, attachment: search, grant: grant,
+            profile: profile, onSearchCheckpoint: onSearchCheckpoint)
     }
 
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.

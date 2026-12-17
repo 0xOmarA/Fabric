@@ -31,17 +31,13 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     private let build: BuildNumber
     /// This run's pid and instance, written into the holder record and the `ownership` row.
     private let process: ProcessIdentity
-    /// Where the inspection and generation-bump connections count (backbone 6.4).
-    private let census: ResourceCensus
 
     /// An acquirer for a build with the given account-store modules, acquiring as `process` (a composition passes its
-    /// own, `RuntimeEnvironment.process`; the default is this process) and counting its connections in `census` (a
-    /// composition passes its own, the default is a census nobody reads).
+    /// own, `RuntimeEnvironment.process`; the default is this process).
     package init(
         modules: SchemaModuleSet, build: BuildNumber = BuildIdentity.buildNumber,
-        process: ProcessIdentity = .current, census: ResourceCensus = .standalone()
+        process: ProcessIdentity = .current
     ) {
-        self.census = census
         self.modules = modules
         self.build = build
         self.process = process
@@ -119,7 +115,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     private func checkAndBump(_ store: StoreLocation, as role: ProcessRole, holding lock: LockDescriptor) throws(OwnershipFailure)
         -> OwnershipGeneration
     {
-        let opener = ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role), census: census)
+        let opener = ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role))
         let inspection: Inspection
         do {
             inspection = try inspect(store, as: role, opener: opener)

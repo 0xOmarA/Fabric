@@ -49,7 +49,6 @@ final class RigHost: HostEndpoint {
     let time: ManualTimeSource
     /// Its crash world, bound to the rig root.
     let scope: CrashScope
-    let files: MemberFiles
     private let bus: RigSignalBus
     /// The rig's time, told of every stimulus this member is given.
     private let timeline: RigTime
@@ -77,7 +76,6 @@ final class RigHost: HostEndpoint {
         self.bus = bus
         self.timeline = timeline
         self.wire = wire
-        files = MemberFiles(scope: scope, census: member.environment.runtime.resources)
     }
 
     /// The member's exchanges now: what its coordinator has on the wire (`net.inFlight`) and how many of its requests
@@ -237,7 +235,7 @@ final class RigHost: HostEndpoint {
     /// commits again; the homeserver closes the requests it had parked, as a server sees a dead process's connections
     /// close, so none stays in flight beside a successor's, drops its later calls and never delivers an answer to it;
     /// the shared keychain and notification-center files refuse its calls; a point parked at a pause fails once let
-    /// go), its lock files are released (`files.heldLocks` is 0, so another member takes `app.lock`, `agent.lock` and
+    /// go), its lock files are released (`scope.heldLocks` is 0, so another member takes `app.lock`, `agent.lock` and
     /// `owner.lock` at once), its signals reach no one and nothing reaches it, and its later lines are dropped (its
     /// events kept apart for `lines.droppedEvents(named:)`). A keychain read held for the user (`awaitingUser`), the
     /// dialog of a process that is gone, answers "not available" and its lane ends. Its tasks are still there, running

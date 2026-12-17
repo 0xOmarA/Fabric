@@ -9,7 +9,7 @@ internal import Foundation
 /// (`FileLeaseAcquirer`, `AccountStoreFile`, the host's signals), never read from `ProcessInfo` there.
 ///
 /// ```swift
-/// let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
+/// let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process)
 /// let member = ProcessIdentity(pid: 90_001, instance: .drawn())
 /// ```
 package struct ProcessIdentity: Sendable, Hashable {

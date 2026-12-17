@@ -183,7 +183,7 @@ package enum SearchFileScratch {
         profile: ConnectionProfile = .host, onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) -> SearchFileConnection {
         try SearchFileConnection(
-            writer, store: store, attachment: search, grant: .scratch, profile: profile, census: .standalone(), policy: policy,
+            writer, store: store, attachment: search, grant: .scratch, profile: profile, policy: policy,
             onSearchCheckpoint: onSearchCheckpoint)
     }
 

@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricSQLite
 package import Foundation
 internal import os
@@ -53,17 +53,17 @@ package final class BackgroundCheckpointer: Sendable {
     /// commit follows. It must return at once (hand the work to another task).
     private let searchCheckpointed: (@Sendable (Int64) -> Void)?
 
-    /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
+    /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes.
     package init(
         file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile, policy: CheckpointPolicy,
-        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none,
+        search: SearchCheckpoint = .none,
         searchCheckpointed: (@Sendable (Int64) -> Void)? = nil
     ) {
         self.searchCheckpointed = searchCheckpointed
         self.file = file
         self.grant = grant
         self.search = search
-        opener = ConnectionOpener(kind: kind, profile: profile, census: census, searchFile: search.sealedFile)
+        opener = ConnectionOpener(kind: kind, profile: profile, searchFile: search.sealedFile)
         self.policy = policy
         queue = DispatchSerialQueue(label: "app.fabric.store.checkpoint")
     }
@@ -72,11 +72,11 @@ package final class BackgroundCheckpointer: Sendable {
     /// because `PRAGMA wal_autocheckpoint` would replace the hook.
     static func attached(
         to writer: SQLiteConnection, file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile,
-        policy: CheckpointPolicy, census: ResourceCensus, search: SearchCheckpoint = .none,
+        policy: CheckpointPolicy, search: SearchCheckpoint = .none,
         searchCheckpointed: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) -> BackgroundCheckpointer {
         let checkpointer = BackgroundCheckpointer(
-            file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census, search: search,
+            file: file, kind: kind, grant: grant, profile: profile, policy: policy, search: search,
             searchCheckpointed: searchCheckpointed)
         do {
             try writer.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }

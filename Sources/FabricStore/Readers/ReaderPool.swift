@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 internal import FabricSQLite
 internal import Synchronization
 
@@ -19,14 +19,14 @@ package struct ReaderPool: Sendable {
     /// Tracks reads already assigned to each connection.
     private let load: ReaderLoad
 
-    /// Opens `connections` readers on the store, counted in `census` until the pool's last copy goes (backbone 6.4).
+    /// Opens `connections` readers on the store.
     /// With `searchFile`, each reader also attaches the search file read-only as `search` (DC 2.8), so one snapshot
     /// reads both files: the search side's pool, which no other read uses.
     package init(
         store: StoreLocation, connections: ReaderCount, profile: ConnectionProfile, sealing: any SealingKeyProvider,
-        census: ResourceCensus = .standalone(), searchFile: SearchFileAttachment? = nil
+        searchFile: SearchFileAttachment? = nil
     ) throws(StoreFailure) {
-        let opener = ConnectionOpener(kind: .accountStore, profile: profile, census: census, searchFile: searchFile)
+        let opener = ConnectionOpener(kind: .accountStore, profile: profile, searchFile: searchFile)
         let work = StoreReadWork.of(store.paths.store)
         var readers: [StoreReader] = []
         for _ in 0..<connections.value {

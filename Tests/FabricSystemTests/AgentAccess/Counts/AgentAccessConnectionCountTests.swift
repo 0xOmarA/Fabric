@@ -125,17 +125,17 @@ struct AgentAccessConnectionCountTests {
             let firstCalled = try await kit.servingPlan()
             try await kit.rig.advance(by: .seconds(300))
             _ = try await kit.idleStretch()
-            let ownsNone = try await kit.residueCensus()
+            let ownsNone = try await kit.census()
             _ = try await clients[1].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
             try await kit.settle()
             let whileCalled = try await kit.servingPlan()
-            let whileOwning = try await kit.residueCensus()
+            let whileOwning = try await kit.census()
             try await kit.rig.advance(by: .seconds(300))
             try await kit.settle()
 
             let stretch = try await kit.idleStretch()
             let afterwards = try await kit.servingPlan()
-            let released = try await kit.residueCensus()
+            let released = try await kit.census()
             for client in clients {
                 try await client.disconnect()
                 await client.stop()
@@ -175,17 +175,6 @@ extension MCPScenario {
         for member in try await agent.command("census", [:]).member("counts").members() {
             counts[member.key.rawValue] = try member.value.decode(Int.self)
         }
-        return counts
-    }
-
-    /// The census as a residue check compares it (`MemberResidue.census(of:)`'s reading over the `census` line): the
-    /// statements outside every cache in place of the open and the cached statements, since which reader of a pool first
-    /// prepares a text depends on how one instant's reads interleave (CR-W13-133).
-    func residueCensus() async throws -> [String: Int] {
-        var counts = try await census()
-        let statements = counts.removeValue(forKey: "live(sqlite.statements)") ?? 0
-        let cached = counts.removeValue(forKey: "live(sqlite.statements.cached)") ?? 0
-        counts["live(sqlite.statements) uncached"] = statements - cached
         return counts
     }
 

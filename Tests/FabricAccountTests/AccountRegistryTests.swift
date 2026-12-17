@@ -140,26 +140,22 @@ struct AccountRegistryTests {
         #expect(rows.map(\.stage) == stages)
     }
 
-    /// A process's registry and its pending logouts each count their `registry.sqlite` connection in the census they
-    /// were opened with; closing both, as the end of a simulated process does (CR-W13-112), leaves none open while both
-    /// are still referenced, and a later read of either fails.
+    /// Both database handles close even while the objects themselves are still retained.
     @Test func closingTheRegistryAndThePendingLogoutsLeavesNoRegistryConnectionOpen() async throws {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let census = ResourceCensus.standalone()
-        let connections = CensusMeasure.live(CensusName("sqlite.connections"))
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals(), census: census)
-        let logouts = try await PendingServerLogouts.open(paths, profile: .host, census: census)
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
+        let logouts = try await PendingServerLogouts.open(paths, profile: .host)
         let key = try AccountKey("00112233445566778899aabbccddeeff")
-        let opened = census.snapshot()[connections]
+        let opened = try HeldDescriptors.held(on: paths.registry).writable
 
         await registry.close()
         await logouts.close()
-        let closed = census.snapshot()[connections]
+        let closed = try HeldDescriptors.held(on: paths.registry).modes
         let rows = await captured { () async throws(RegistryFailure) in try await registry.accounts() }
         let owed = await captured { () async throws(StoreFailure) in try await logouts.lookup(key) }
 
         #expect(opened == 2)
-        #expect(closed == 0)
+        #expect(closed.isEmpty)
         #expect((try? rows.get()) == nil)
         #expect((try? owed.get()) == nil)
     }

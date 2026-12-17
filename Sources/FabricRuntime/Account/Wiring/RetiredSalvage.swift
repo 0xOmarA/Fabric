@@ -72,7 +72,7 @@ package struct RuntimeSalvageSources: RetiredSalvageSources {
         do throws(StoreFailure) {
             outcome = try StoreOpening.openReaders(
                 store, modules: modules, connections: .forRole(.agent), profile: environment.role.connectionProfile,
-                sealing: environment.custodian.sealingKey(for: source.account), census: environment.resources)
+                sealing: environment.custodian.sealingKey(for: source.account))
         } catch {
             Log.ownership.notice("a retired store could not be opened for salvage now: \(cases: error)")
             return .notNow

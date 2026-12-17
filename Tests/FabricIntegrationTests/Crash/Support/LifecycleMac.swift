@@ -74,10 +74,6 @@ final class LifecycleMac: Sendable {
     let salvageChunk: SalvageChunkSize
     /// Whether the server parks the next registration request for the test to answer.
     let registrationHold = RegistrationHold()
-    /// Every connection the Mac's processes open on `registry.sqlite` (each process's registry and pending logouts, with
-    /// their checkpointers), as `sqlite.connections` from its open to its close: none once an incarnation ended.
-    let registryConnections = ResourceCensus(activity: .untracked)
-
     /// The external waits only something outside a process ends, as the test host's settle counts them (PN 4.4): a
     /// request on the wire (the server answers it when its clock or a stimulus says so), the app's standby behind the
     /// agent's `app.lock` and a lease acquisition waiting for another holder. Every other external wait (a Keychain
@@ -125,10 +121,7 @@ final class LifecycleMac: Sendable {
         ledger = RegistryLedger(paths: paths, copies: try TestScratch.newFolder(named: "ledger"))
     }
 
-    /// Runs one incarnation of the Mac arming `rules`: `body` gets a launcher of the incarnation's processes. Throws
-    /// when a registry connection of the incarnation is still open after its end, which closes them all. The count is
-    /// read while every environment the incarnation built is still held, so it shows what the end closed, never what
-    /// the release of those objects happened to close.
+    /// Runs one incarnation with its processes held through the simulated crash or normal exit.
     func incarnation<Value: Sendable>(
         rules: [CrashScopeRule] = [], _ body: @escaping @Sendable (LifecycleIncarnation) async throws -> Value
     ) async throws -> FabricTestStore.CrashRun<Value, any Error> {
@@ -137,17 +130,8 @@ final class LifecycleMac: Sendable {
         let run: FabricTestStore.CrashRun<Value, any Error> = try await world.run(rules: rules) { (process: CrashProcess) async throws(any Error) -> Value in
             try await body(LifecycleIncarnation(mac: mac, process: process, built: built))
         }
-        let open = openRegistryConnections
         withExtendedLifetime(built) {}
-        guard open == 0 else {
-            throw LifecycleFailure.unexpected("\(open) registry.sqlite connections stayed open after the incarnation ended (\(run.end))")
-        }
         return run
-    }
-
-    /// The `registry.sqlite` connections of the Mac's processes open now.
-    var openRegistryConnections: Int {
-        registryConnections.snapshot()[.live(CensusName("sqlite.connections"))]
     }
 
     /// The environment of a process of `role` over the root, as its composition root builds it, reporting its
@@ -164,7 +148,7 @@ final class LifecycleMac: Sendable {
             case .app: .app
             case .agent: .agent
             }
-        let registry = try await AccountRegistry.open(paths, writer: writer, profile: .host, signals: signals, census: registryConnections)
+        let registry = try await AccountRegistry.open(paths, writer: writer, profile: .host, signals: signals)
         #if DEBUG
             let ledger = ledger
             await registry.observeCommits { commit in ledger.record(commit) }
@@ -189,7 +173,7 @@ final class LifecycleMac: Sendable {
             probe: NoHolderProbe(), resources: ResourceCensus(activity: source.activity), creationRecoveries: recoveries, syncJitter: .none,
             salvageChunk: salvageChunk)
         return LifecycleProcessParts(
-            environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host, census: registryConnections),
+            environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host),
             wire: LifecycleWire(coordinator: coordinator, transport: transport))
     }
 

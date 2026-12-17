@@ -33,11 +33,9 @@ package actor AccountRegistry {
         private var readFaults: [RegistryFailure?] = []
     #endif
 
-    /// Opens (creating if missing) `registry.sqlite` under `paths` with this target's registry module; its connections
-    /// count in `census` (`SharedDatabase.open`: standalone in every composition, CR-W13-112).
+    /// Opens (creating if missing) `registry.sqlite` under `paths` with this target's registry module.
     package static func open(
-        _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals,
-        census: ResourceCensus = .standalone()
+        _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals
     ) async throws(RegistryFailure) -> AccountRegistry {
         let modules: SchemaModuleSet
         do {
@@ -45,17 +43,17 @@ package actor AccountRegistry {
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "registry module set: \(error)")))
         }
-        return try await open(paths, writer: writer, profile: profile, signals: signals, modules: modules, census: census)
+        return try await open(paths, writer: writer, profile: profile, signals: signals, modules: modules)
     }
 
     /// Opens `registry.sqlite` with `modules`, the registry module and the ones other subsystems keep in the
-    /// same file (PN's `device_preference`); its connections count in `census`.
+    /// same file (PN's `device_preference`).
     package static func open(
         _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals,
-        modules: SchemaModuleSet, census: ResourceCensus = .standalone()
+        modules: SchemaModuleSet
     ) async throws(RegistryFailure) -> AccountRegistry {
         do throws(StoreFailure) {
-            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile, census: census)
+            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile)
             return AccountRegistry(database: opening.database, writer: writer, signals: signals)
         } catch {
             throw .store(error)

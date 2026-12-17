@@ -337,7 +337,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(
                 AccountCompaction.job(
                     decryption: services.decryption,
-                    checkpointer: WALCheckpointer(writer: lease.writer, profile: context.role.connectionProfile, census: lease.census)))
+                    checkpointer: WALCheckpointer(writer: lease.writer, profile: context.role.connectionProfile)))
             for migration in backfills {
                 try register(migration, into: &jobs)
             }

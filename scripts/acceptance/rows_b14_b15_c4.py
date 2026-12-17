@@ -343,7 +343,7 @@ def b14(t: Row) -> None:
         t.note(f"the space menu offers: {', '.join(items)}")
 
         # The hierarchy and joining through the space.
-        app.in_app_menu(query, "Browse Conversations", "Space menu")
+        app.in_app_menu(query, "Browse conversations", "Space menu")
         app.wait_for("the space browser", 60, label=f"Conversations in {space_name}")
         t.check(app.find(role="AXSheet") is None, "the space browser opens in the conversation card, not a sheet")
         for name in (child_name, sub_name, grand_name):

@@ -27,8 +27,6 @@ struct CompositionCensusTests {
         await launch.quit(running)
         let after = launch.census.snapshot()
 
-        #expect(owning[.live(CensusName("sqlite.connections"))] == 1 + RuntimeRole.app.readerCount.value)
-        #expect(owning[.live(CensusName("sqlite.statements"))] > 0)
         #expect(owning[.live(CensusName("feed.subscribers"))] > 0)
         #expect(owning[.live(CensusName("leases.tracked"))] == 1)
         #expect(try after.difference(from: before).isEmpty)

@@ -38,12 +38,11 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     /// The top-level spaces with their summaries and marks: one read of the spaces, one of the unread rooms inside all
     /// of them and, when any is unread, one of the push rules, however many spaces there are.
     package func read(_ parameters: SpacesRailParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SpaceRailEntry] {
-        let rows = try snapshot.query(topLevelSpacesQuery, Int64(Self.limit))
-        let marks = rows.isEmpty ? [:] : try self.marks(of: Set(rows.map(\.nid)), in: snapshot)
-        var entries: [SpaceRailEntry] = []
-        entries.reserveCapacity(rows.count)
-        for row in rows {
-            entries.append(SpaceRailEntry(space: row.room, summary: try RoomSummaryRead.summary(of: row.room, in: snapshot), mark: marks[row.nid] ?? .none))
+        var entries = try snapshot.query(topLevelSpacesQuery, Int64(Self.limit))
+        guard !entries.isEmpty else { return [] }
+        let marks = try self.marks(of: Set(entries.map(\.nid)), in: snapshot)
+        for index in entries.indices {
+            entries[index].mark = marks[entries[index].nid] ?? .none
         }
         return entries
     }
@@ -68,11 +67,8 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
 
     /// The rail's items and their diff from what the rail shows.
     package func build(_ page: [SpaceRailEntry], parameters: SpacesRailParameters, prior: Prior<SpacesRailOutput>) -> SpacesRailOutput {
-        let items = page.compactMap { entry -> SpaceRailItem? in
-            guard case .summarised(let summary) = entry.summary else {
-                return nil
-            }
-            return SpaceRailItem(id: entry.space, title: RoomTitle(summary.displayName, locale: parameters.locale), avatar: summary.avatar, mark: entry.mark)
+        let items = page.map { entry in
+            SpaceRailItem(id: entry.space, title: RoomTitle(entry.name, locale: parameters.locale), avatar: entry.avatar, mark: entry.mark)
         }
         let diff: ListDiff =
             switch prior {
@@ -95,15 +91,29 @@ nonisolated package struct SpacesRailParameters: Sendable, Equatable {
 }
 
 /// One space as read.
-nonisolated package struct SpaceRailEntry: Sendable {
+nonisolated package struct SpaceRailEntry: Sendable, SQLRowDecodable {
     package let space: RoomId
-    package let summary: RoomSummaryLookup
-    package var mark = SpaceTileMark.none
+    fileprivate let nid: Int64
+    fileprivate let name: RoomDisplayName
+    fileprivate let avatar: MxcUri?
+    package fileprivate(set) var mark = SpaceTileMark.none
+
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        let id = try row.text(0)
+        do {
+            space = try RoomId(id)
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+        nid = try row.int64(1)
+        name = try EncodedRoomDisplayName(bytes: row.blob(2)).decoded()
+        avatar = try row.optionalText(3).map { text throws(StoreFailure) in
+            guard let uri = try? MxcUri(text) else { throw row.failure(3, .outOfRange) }
+            return uri
+        }
+    }
 }
 
-/// What a space tile marks (DESIGN.md 3.5.3, C31), as Slack's workspace switcher marks a workspace (shell/020): the
-/// number of the space's rooms with a highlight; else a dot while one of its rooms is unread with alerts on; else
-/// nothing.
 nonisolated package enum SpaceTileMark: Sendable, Hashable {
     /// Nothing unread.
     case none
@@ -147,24 +157,6 @@ nonisolated package struct SpacesRailOutput: Sendable {
     package let items: [SpaceRailItem]
     /// The change from the spaces shown before.
     package let diff: ListDiff
-}
-
-/// One top-level space's room ID and room integer.
-nonisolated struct TopLevelSpaceRow: Sendable, SQLRowDecodable {
-    let room: RoomId
-    /// Its room integer.
-    let nid: Int64
-
-    /// Decodes the room ID; one that no longer validates is a corrupt row.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        let text = try row.text(0)
-        do {
-            room = try RoomId(text)
-        } catch {
-            throw row.failure(0, .outOfRange)
-        }
-        nid = try row.int64(1)
-    }
 }
 
 /// One unread room inside a space: the space's room integer, the room's ID and its highlight count.
@@ -227,9 +219,9 @@ nonisolated struct SpaceNidSet: SQLBindable {
 /// closure contains.
 /// The rail reads it at frames that concern it.
 /// Binds the limit.
-nonisolated private let topLevelSpacesQuery: some StoreQuery<Int64, TopLevelSpaceRow> = SyncModule.query(
+nonisolated private let topLevelSpacesQuery: some StoreQuery<Int64, SpaceRailEntry> = SyncModule.query(
     """
-    SELECT r.room_id, e.room_nid
+    SELECT r.room_id, e.room_nid, s.display_name, s.avatar_mxc
     FROM room_list_entry AS e
     JOIN room_summary AS s ON s.room_nid = e.room_nid
     JOIN room_meta AS m ON m.room_nid = e.room_nid AND m.own_membership = 1

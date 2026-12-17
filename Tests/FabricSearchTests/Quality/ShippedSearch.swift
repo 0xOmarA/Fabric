@@ -101,10 +101,9 @@ struct ShippedSearch {
     }
 
     private static func open(_ store: CorpusEventStore) async throws -> SearchFileHandle {
-        let census = ResourceCensus.standalone()
         let writer = store.writer
         let opened = try await SearchFileOpening.open(paths: store.location.paths, state: store) { attachment throws(StoreFailure) in
-            try writer.searchConnection(attachment, profile: .host, census: census)
+            try writer.searchConnection(attachment, profile: .host)
         }
         let readers = try ReaderPool(
             store: store.location, connections: ReaderCount(1), profile: .host, sealing: CorpusStoreKeys(), searchFile: opened.attachment)
@@ -112,7 +111,7 @@ struct ShippedSearch {
         return SearchFileHandle(
             file: file,
             connect: { attachment, checkpoint throws(StoreFailure) in
-                try writer.searchFileConnection(attachment, profile: .host, census: census, onSearchCheckpoint: checkpoint)
+                try writer.searchFileConnection(attachment, profile: .host, onSearchCheckpoint: checkpoint)
             },
             renew: { _ in throw StoreFailure.corrupt })
     }

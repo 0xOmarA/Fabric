@@ -106,8 +106,7 @@ struct OwnerParts: Sendable {
         do {
             _ = try await writer.runPendingMigrations(composition.modules, trace: TraceID.random(), context: Self.plainContext(environment.time))
             readers = try ReaderPool(
-                store: context.store, connections: role.readerCount, profile: role.connectionProfile, sealing: context.sealing,
-                census: environment.resources)
+                store: context.store, connections: role.readerCount, profile: role.connectionProfile, sealing: context.sealing)
         } catch {
             throw .store(error)
         }
@@ -304,22 +303,21 @@ struct OwnerParts: Sendable {
             return nil
         }
         let profile = context.role.connectionProfile
-        let census = environment.resources
         let connect = { @Sendable (attachment: SearchFileAttachment) throws(StoreFailure) in
-            try writer.searchConnection(attachment, profile: profile, census: census)
+            try writer.searchConnection(attachment, profile: profile)
         }
         let writing = { @Sendable (attachment: SearchFileAttachment, onSearchCheckpoint: (@Sendable (Int64) -> Void)?) throws(StoreFailure) in
-            try writer.searchFileConnection(attachment, profile: profile, census: census, onSearchCheckpoint: onSearchCheckpoint)
+            try writer.searchFileConnection(attachment, profile: profile, onSearchCheckpoint: onSearchCheckpoint)
         }
         let state = OwnerSearchFileState(writer: writer, time: environment.time)
         let paths = context.store.paths
         do {
-            let readers = try Self.searchReaders(of: opened.attachment, context: context, environment: environment)
+            let readers = try Self.searchReaders(of: opened.attachment, context: context)
             return SearchFileHandle(
                 file: SearchFileHandle.File(attachment: opened.attachment, identity: opened.identity, readers: readers), connect: writing,
                 renew: { reason in
                     let fresh = try await SearchFileOpening.replace(paths: paths, state: state, connect: connect, because: reason)
-                    let readers = try Self.searchReaders(of: fresh.attachment, context: context, environment: environment)
+                    let readers = try Self.searchReaders(of: fresh.attachment, context: context)
                     return SearchFileHandle.File(attachment: fresh.attachment, identity: fresh.identity, readers: readers)
                 })
         } catch {
@@ -329,12 +327,12 @@ struct OwnerParts: Sendable {
     }
 
     /// The search side's readers over `attachment`: two store readers with the file attached read-only.
-    static func searchReaders(of attachment: SearchFileAttachment, context: AccountContext, environment: RuntimeEnvironment) throws
+    static func searchReaders(of attachment: SearchFileAttachment, context: AccountContext) throws
         -> ReaderPool
     {
         try ReaderPool(
             store: context.store, connections: try ReaderCount(2), profile: context.role.connectionProfile, sealing: context.sealing,
-            census: environment.resources, searchFile: attachment)
+            searchFile: attachment)
     }
 
     /// Opens the account's search file for a search file owner at acquisition (`SearchFileOpening`): created at the
@@ -344,11 +342,10 @@ struct OwnerParts: Sendable {
         -> SearchFileOpening.Opened?
     {
         let profile = context.role.connectionProfile
-        let census = environment.resources
         do {
             let opened = try await SearchFileOpening.open(
                 paths: context.store.paths, state: OwnerSearchFileState(writer: writer, time: environment.time),
-                connect: { attachment throws(StoreFailure) in try writer.searchConnection(attachment, profile: profile, census: census) })
+                connect: { attachment throws(StoreFailure) in try writer.searchConnection(attachment, profile: profile) })
             switch opened.outcome {
             case .opened: Log.ownership.info("search file opened")
             case .created: Log.ownership.notice("search file created")
@@ -536,7 +533,7 @@ struct OwnerParts: Sendable {
         let time = environment.time
         let fold = RemovalFold(
             writer: writer, readers: readers, feed: feed,
-            checkpointer: WALCheckpointer(writer: writer, profile: context.role.connectionProfile, census: environment.resources), time: time)
+            checkpointer: WALCheckpointer(writer: writer, profile: context.role.connectionProfile), time: time)
         return [
             Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups) },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
