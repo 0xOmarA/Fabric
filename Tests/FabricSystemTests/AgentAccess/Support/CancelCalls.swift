@@ -1,10 +1,7 @@
 import FabricJSON
 import FabricTestHarness
 
-/// `cancel_operation` calls that carry the owner's import while the call runs (agent access 7.3): the gateway's cancel
-/// route follows each cancel it submits until the account's owner imported it (`CommandGateway.cancelImportWait`), and a
-/// scenario's owner imports only as the test settles the rig, so a test that settled only after the call answered would
-/// leave the call waiting for an import it holds back.
+/// Keep forwarding command submissions between the test hosts while an SDK call waits for the owner.
 extension MCPScenario {
     /// Longer than the gateway waits for the owner to import a cancel (`CommandGateway.cancelImportWait`, 10 s).
     static let longerThanTheImportWait: Duration = .seconds(30)
@@ -17,12 +14,16 @@ extension MCPScenario {
     /// `outwaiting` moves the clocks further after each submission, past a wait for an import that cannot come (the owner
     /// stopped).
     func cancelCarryingImports(_ operation: String, through client: MCPClientPeer, outwaiting: Duration = .zero) async throws -> JSONView {
+        try await callCarryingImports("cancel_operation", arguments: ["operation": .string(operation)], through: client, outwaiting: outwaiting)
+    }
+
+    func callCarryingImports(_ name: String, arguments: JSONObject, through client: MCPClientPeer, outwaiting: Duration = .zero) async throws -> JSONView {
         try await rig.settle()
         let before = agent.events(named: "signal").filter { Self.isSubmission($0.data) }.count
-        let (progress, report) = AsyncStream.makeStream(of: CancelProgress.self)
+        let (progress, report) = AsyncStream.makeStream(of: ImportProgress.self)
         let call = Task {
             do {
-                report.yield(.answered(.success(try await client.callTool("cancel_operation", arguments: ["operation": .string(operation)]))))
+                report.yield(.answered(.success(try await client.callTool(name, arguments: arguments))))
             } catch {
                 report.yield(.answered(.failure(error)))
             }
@@ -57,25 +58,20 @@ extension MCPScenario {
                 try await rig.advance(by: Self.commitSignalWindows + outwaiting)
             }
         }
-        throw CancelCallFailure.noAnswer
-    }
-
-    /// Whether a host's `signal` event is a `commandsSubmitted`.
-    private static func isSubmission(_ data: JSONView) -> Bool {
-        (try? data.decode(String.self, at: "signal")) == "commandsSubmitted"
+        throw ImportCallFailure.noAnswer
     }
 }
 
-/// What happened while a cancel call ran.
-private enum CancelProgress: Sendable {
+/// Wake the rig on each submitted command or on completion of the client call.
+private enum ImportProgress: Sendable {
     /// The call answered, or failed.
     case answered(Result<JSONView, any Error>)
-    /// The agent submitted another cancel.
+    /// The client submitted a command.
     case submitted
 }
 
 /// A cancel call that ended without an answer.
-private enum CancelCallFailure: Error {
+private enum ImportCallFailure: Error {
     /// The progress stream ended first.
     case noAnswer
 }

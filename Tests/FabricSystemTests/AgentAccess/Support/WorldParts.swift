@@ -15,8 +15,7 @@ enum WorldPart: Sendable, Hashable, CaseIterable {
     /// An encrypted direct chat nio's bob started with alice, as Fabric and most clients create them: `is_direct` on
     /// the invite and alice's `m.direct` naming it.
     case encryptedDirectChat
-    /// Bob's 30 seeded messages in the plain room, and in the encrypted room when that is built (mentions, a reply, a
-    /// thread, an edit, a reaction, an image and a long message among them).
+    /// Enough messages from Bob to leave a gap at the first sync.
     case seededHistory
     /// A room bob invited alice to, which she has not answered.
     case pendingInvitation
@@ -60,8 +59,7 @@ actor WorldParts {
     private var alias: String?
     /// The directory entries' rooms and names.
     private var entries: [DirectoryEntry] = []
-    /// Bob's seeded messages by room.
-    private var seeded: [RoomId: [SeededMessage]] = [:]
+    private(set) var earlierMessages: [EventId] = []
     /// How many fresh names were given.
     private var names = 0
     /// The corpus files written so far.
@@ -95,9 +93,9 @@ actor WorldParts {
                 body: [JSONKey(world.bob.userID.rawValue): [.string(room.rawValue)]], as: world.alice.user)
             rooms[part] = room
         case .seededHistory:
-            seeded[world.plainRoom] = try await seed(world.plainRoom)
-            if let encrypted = rooms[.encryptedRoom] {
-                seeded[encrypted] = try await seed(encrypted)
+            for number in 1...35 {
+                let sent = try await rig.post(rig.tenant.name("Earlier \(number)"), to: world.plainRoom, as: world.bob, transaction: "earlier-\(number)")
+                earlierMessages.append(sent)
             }
         case .pendingInvitation:
             rooms[part] = try await createRoom(["name": .string(rig.tenant.name("Invitation")), "invite": [.string(world.alice.user.userID.rawValue)]])
@@ -168,11 +166,6 @@ actor WorldParts {
             throw WorldPartsFailure.partHasNoRoom(.untrustedMarkers)
         }
         return markers
-    }
-
-    /// Bob's seeded messages in `room`, oldest first, empty when the history was not seeded there.
-    func seededMessages(in room: RoomId) -> [SeededMessage] {
-        seeded[room] ?? []
     }
 
     /// nio's `person`, logged in on the person's registration device straight at tuwunel, started on first use.
@@ -337,80 +330,6 @@ actor WorldParts {
     private func request(_ method: HTTPMethod, _ path: String, body: JSONObject, as account: TestAccount) async throws {
         _ = try await rig.tenant.request(RawAdminRequest(method: method, path: path, body: .object(body)), as: account).requiring(status: 200..<300, path: path)
     }
-
-    /// Bob's 30 messages in `room` through nio (encrypted where the room is): 23 plain texts, then a mention of alice,
-    /// a reply, a thread reply, an edit, a reaction, an image and a long message, the last event the long message.
-    private func seed(_ room: RoomId) async throws -> [SeededMessage] {
-        let bob = try await nio(.bob)
-        let tag = rooms.values.contains(room) ? "encrypted" : "plain"
-        var messages: [SeededMessage] = []
-        for number in 1...23 {
-            let content: JSONObject = ["msgtype": "m.text", "body": .string("Seeded message \(number)")]
-            messages.append(try await Self.send(.text, content, in: room, through: bob, transaction: "seed-\(tag)-\(messages.count)"))
-        }
-        let first = messages[0].eventID
-        let alice = world.alice.user.userID.rawValue
-        let rest: [(SeededKind, String, JSONObject)] = [
-            (
-                .mention, "m.room.message",
-                [
-                    "msgtype": "m.text", "body": .string("Hello \(alice)"), "format": "org.matrix.custom.html",
-                    "formatted_body": .string("Hello <a href=\"https://matrix.to/#/\(alice)\">alice</a>"), "m.mentions": ["user_ids": [.string(alice)]],
-                ]
-            ),
-            (.reply, "m.room.message", ["msgtype": "m.text", "body": "A reply", "m.relates_to": ["m.in_reply_to": ["event_id": .string(first)]]]),
-            (
-                .threadReply, "m.room.message",
-                [
-                    "msgtype": "m.text", "body": "In a thread",
-                    "m.relates_to": ["rel_type": "m.thread", "event_id": .string(first), "is_falling_back": true, "m.in_reply_to": ["event_id": .string(first)]],
-                ]
-            ),
-            (
-                .edit, "m.room.message",
-                [
-                    "msgtype": "m.text", "body": "* Seeded message 2, edited", "m.new_content": ["msgtype": "m.text", "body": "Seeded message 2, edited"],
-                    "m.relates_to": ["rel_type": "m.replace", "event_id": .string(messages[1].eventID)],
-                ]
-            ),
-            (.reaction, "m.reaction", ["m.relates_to": ["rel_type": "m.annotation", "event_id": .string(first), "key": "👍"]]),
-            (.image, "m.room.message", try await imageContent(room: room, through: bob)),
-            (.long, "m.room.message", ["msgtype": "m.text", "body": .string(String(repeating: "A long seeded message. ", count: 200))]),
-        ]
-        for (kind, type, content) in rest {
-            messages.append(try await Self.send(kind, type: type, content, in: room, through: bob, transaction: "seed-\(tag)-\(messages.count)"))
-        }
-        return messages
-    }
-
-    /// One seeded event bob sends through nio.
-    private static func send(
-        _ kind: SeededKind, type: String = "m.room.message", _ content: JSONObject, in room: RoomId, through bob: NioPeer, transaction: String
-    ) async throws -> SeededMessage {
-        let answer = try await bob.peer.send(
-            "send_event", ["room": .string(room.rawValue), "type": .string(type), "content": .object(content), "txn_id": .string(transaction)])
-        var body = ""
-        if case .string(let text) = content["body"] {
-            body = text
-        }
-        return SeededMessage(eventID: try answer.decode(String.self, at: "event_id"), kind: kind, body: body)
-    }
-
-    /// The content of an image event of the corpus JPEG that nio uploads (encrypted for an encrypted room).
-    private func imageContent(room: RoomId, through bob: NioPeer) async throws -> JSONObject {
-        let encrypted = rooms[.encryptedRoom] == room || rooms[.encryptedDirectChat] == room
-        let file = try corpusFile(.jpeg)
-        let size = try Data(contentsOf: file).count
-        let upload = try await bob.peer.send(
-            "ext_media_upload", ["path": .string(file.path(percentEncoded: false)), "encrypt": .bool(encrypted), "content_type": "image/jpeg"])
-        var content: JSONObject = ["msgtype": "m.image", "body": "photo.jpg", "info": ["mimetype": "image/jpeg", "size": .number(JSONNumber(Int64(size)))]]
-        if encrypted {
-            content["file"] = try upload.member("file").value()
-        } else {
-            content["url"] = .string(try upload.decode(String.self, at: "content_uri"))
-        }
-        return content
-    }
 }
 
 /// A fresh second device of alice's (agent access 17.3's pool): its login at tuwunel and nio logged in on it.
@@ -425,33 +344,6 @@ struct DirectoryEntry: Sendable, Equatable {
     let room: RoomId
     /// Its name.
     let name: String
-}
-
-/// One of bob's seeded messages.
-struct SeededMessage: Sendable, Equatable {
-    let eventID: String
-    let kind: SeededKind
-    /// Its body, empty for a reaction.
-    let body: String
-}
-
-/// The kinds of bob's seeded messages.
-enum SeededKind: Sendable, Equatable {
-    /// A plain text.
-    case text
-    /// A mention of alice (a pill and `m.mentions`).
-    case mention
-    /// A reply to the first message.
-    case reply
-    /// A thread reply under the first message.
-    case threadReply
-    /// An edit of the second message.
-    case edit
-    /// A reaction to the first message.
-    case reaction
-    /// An image of the corpus.
-    case image
-    case long
 }
 
 /// Why a world part could not be read.

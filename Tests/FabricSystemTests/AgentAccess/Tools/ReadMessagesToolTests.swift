@@ -8,10 +8,29 @@ import Testing
 /// official MCP Python SDK: bob's messages in the plain room as alice's store holds them, oldest first, paged back with
 /// the cursor the first page gave, a cursor of one conversation refused in another, and `around` opening the context of
 /// one of the conversation's messages but never reading another conversation's. Alice joined the plain room after bob
-/// made it, so her timeline holds a gap before her join; a page that reaches it would ask for a fill and wait for it on
-/// the agent's manual clock, which nothing moves during a call, so these pages all stop at a message first.
+/// made it, so the room also exposes the start of its visible history.
 @Suite(.scratchDirectory, .serialized)
 struct ReadMessagesToolTests {
+    @Test(arguments: MCPOwner.allCases)
+    func aReadOnlyClientCanReachEarlierHistory(owner: MCPOwner) async throws {
+        try await MCPScenario.with(owner: owner, world: [.seededHistory]) { kit in
+            let client = try await kit.client(.read)
+            let expected = await kit.parts.earlierMessages
+            let host = kit.runningApp ?? kit.agent
+            let mark = try await host.listener.logMark()
+            let room = kit.world.plainRoom
+            let request: JSONObject = ["conversation": .string(room.rawValue), "limit": 50]
+            let answer = try await kit.callCarryingImports("read_messages", arguments: request, through: client).member("structured")
+            let fills = try await host.listener.log(since: mark).filter { $0.path.hasSuffix("/messages") }
+            let messages = try answer.member("messages").elements().map { try $0.decode(EventId.self, at: "id") }
+            try await client.disconnect()
+            await client.stop()
+            #expect(!fills.isEmpty)
+            #expect(fills.allSatisfy { $0.method == "GET" && $0.query["dir"] == "b" && $0.status == 200 })
+            #expect(messages == expected)
+        }
+    }
+
     /// Bob writes four messages: the latest two come back oldest first with their text and sender, `older: more` and
     /// an older cursor; that cursor as `before` with a limit of one gives the second message and nothing in between is
     /// lost or repeated;

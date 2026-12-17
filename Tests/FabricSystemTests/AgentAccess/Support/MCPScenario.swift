@@ -52,20 +52,8 @@ final class MCPScenario: Sendable {
         self.app = Mutex(app)
     }
 
-    /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving the catalog,
-    /// alice signed in and the rest of the standard world built at the server as `start` says, with the parts of
-    /// `world` built too, and the hosts running that `start` names; the rig is settled before `body` runs, and the
-    /// world's nio peers are closed after it.
-    ///
-    /// The world is built at the server before the owning host's first sync reads it: alice signs in through a host
-    /// (the app for `.appSignedIn`, the agent otherwise), and the owner then starts afresh (`.appSignedIn`, `.agentOwns`)
-    /// or launches after it (`.agentSignedInThenApp`), so no room of the world is still on its way to the owner when
-    /// `body` runs (a settle cannot see news tuwunel has not answered a long poll with yet). Under `.appSignedIn` the agent
-    /// host starts only after the app owns the account, so it never owns her account, as in production while the app
-    /// runs: it reads her homeserver's clock itself (CR-W12-114). A part no scenario asked for is built when a case first
-    /// names it (`WorldParts`), and a settle then carries its news to the owner.
-    ///
-    /// The default start is `ScenarioStart.standard`.
+    /// Finish setup before the first sync, so the history boundary is independent of scheduling.
+    /// The app signs in first unless the scenario exercises takeover or background ownership.
     static func with<Result: Sendable>(
         start: ScenarioStart = .standard, world parts: Set<WorldPart> = [],
         accounts: WorldAccounts = .one, test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation,
@@ -78,30 +66,23 @@ final class MCPScenario: Sendable {
             }
             let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
             try await preferences.setAgentAccess(.on)
+            let signingInApp = start == .appSignedIn
+            let options = ["--runtime", "held"] + (signingInApp ? [] : Self.agentArguments)
+            let first = try await rig.launch(signingInApp ? .app : .agent, arguments: options)
+            let (world, built) = try await StandardWorld.build(on: rig, through: first, parts: parts, second: second)
+            try await first.command("start")
+            try await rig.settle()
             let agent: ProcessRigHost
-            let world: StandardWorld
             let running: ProcessRigHost?
-            let built: WorldParts
             switch start {
             case .appSignedIn:
-                let signingIn = try await rig.launch(.app, arguments: [])
-                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
-                try await rig.settle()
-                try await signingIn.quit()
-                running = try await rig.launch(.app, arguments: [])
-                try await rig.settle()
+                running = first
                 agent = try await rig.launch(.agent, arguments: Self.agentArguments)
             case .agentSignedInThenApp:
-                agent = try await rig.launch(.agent, arguments: Self.agentArguments)
-                (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
-                try await rig.settle()
-                running = try await rig.launch(.app, arguments: [])
+                agent = first
+                running = try await rig.launch(.app)
             case .agentOwns:
-                let signingIn = try await rig.launch(.agent, arguments: Self.agentArguments)
-                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
-                try await rig.settle()
-                try await signingIn.quit()
-                agent = try await rig.launch(.agent, arguments: Self.agentArguments)
+                agent = first
                 running = nil
             }
             let port = try await AccessServerStart.of(agent).port
@@ -643,7 +624,7 @@ enum ScenarioStart: Sendable, CaseIterable {
     /// alice signed in through the agent, which owned her account until the app launched and took it over; the app runs
     /// and owns it.
     case agentSignedInThenApp
-    /// alice signed in through an agent that quit; another agent owns her account and no app runs.
+    /// The background service signs in and keeps ownership without a running app.
     case agentOwns
 
     /// The default start: the production state, which the agent's own homeserver clock for an account it does not own

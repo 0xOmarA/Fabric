@@ -149,7 +149,7 @@ extension MCPScenario {
     }
 
     /// Whether a host's `signal` event is a `commandsSubmitted`: commands written to an account's inbox.
-    private static func isSubmission(_ data: JSONView) -> Bool {
+    static func isSubmission(_ data: JSONView) -> Bool {
         (try? data.decode(String.self, at: "signal")) == "commandsSubmitted"
     }
 
