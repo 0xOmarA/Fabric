@@ -2,7 +2,6 @@ internal import FabricAPI
 internal import FabricE2EE
 package import FabricCore
 internal import FabricJSON
-internal import FabricNotify
 package import FabricPresentation
 internal import FabricProtocol
 package import FabricRuntime
@@ -98,7 +97,7 @@ nonisolated package struct RoomActions: Sendable {
 
     /// Room › Mark as Read: one receipt at the room's newest event, private where the conversation's Send Read
     /// Receipts is off, public where it is on, and of the account's choice where it was never turned (as reading does,
-    /// `InboxReceipts.receiptKind`).
+    /// `ReceiptKindRule`).
     package func markRead(_ room: RoomId) async throws(CommandSubmitFailure) {
         try await markRead(room, through: nil, action: .markRoomRead)
     }
@@ -109,13 +108,7 @@ nonisolated package struct RoomActions: Sendable {
     }
 
     private func markRead(_ room: RoomId, through commit: CommitSeq?, action: UserReadAction) async throws(CommandSubmitFailure) {
-        let conversation: ConversationReceiptSwitch =
-            switch conversationReceipts(room) {
-            case false?: .off
-            case true?: .on
-            case nil: .untouched
-            }
-        let receipt = ReceiptKindRule.kind(conversation: conversation, account: await receiptKind())
+        let receipt = await ReceiptKindRule.kind(conversation: conversationReceipts(room)) { .readers(readers) }
         let mark = MarkRoomReadCommand(room: room, receipt: receipt, evidence: ReadEvidence(userAction: action), through: commit)
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }
@@ -123,27 +116,13 @@ nonisolated package struct RoomActions: Sendable {
     /// A reply sent from a Threads tab card (DESIGN.md C54): one threaded receipt at `event`, the newest reply the card
     /// showed in the thread of `root`, of the kind reading sends (`markRead`'s rule), as replying reads the thread.
     package func markThreadRead(_ room: RoomId, root: EventId, at event: EventId) async throws(CommandSubmitFailure) {
-        let conversation: ConversationReceiptSwitch =
-            switch conversationReceipts(room) {
-            case false?: .off
-            case true?: .on
-            case nil: .untouched
-            }
-        let receipt = ReceiptKindRule.kind(conversation: conversation, account: await receiptKind())
+        let receipt = await ReceiptKindRule.kind(conversation: conversationReceipts(room)) { .readers(readers) }
         let mark = MarkReadCommand(room: room, event: event, thread: .thread(root: root), receipt: receipt, evidence: ReadEvidence(userAction: .threadReply))
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }
 
-    /// Room › Mark as Unread: sets the room's `m.marked_unread` flag (`sync.setMarkedUnread`, DC 11.5) on an
-    /// independent lane, as the reset on opening is; no receipt and no `m.fully_read` move (`read_markers.md`).
-    package func markUnread(_ room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(SetMarkedUnreadCommand(room: room, flag: .yes), lane: .independent))
-    }
-
-    /// Mark Unread from Here: sets the room's `m.marked_unread` flag with `event` as the message it is unread from
-    /// (`sync.setMarkedUnread`), on an independent lane like the room-level flag. Only the account's own room account data
-    /// changes: no receipt and no `m.fully_read` moves, so nothing another person sees changes.
-    package func markUnread(_ room: RoomId, from event: EventId) async throws(CommandSubmitFailure) {
+    /// Only the account's own marked-unread flag and optional message boundary change. No receipt or read marker.
+    package func markUnread(_ room: RoomId, from event: EventId? = nil) async throws(CommandSubmitFailure) {
         _ = try await commands.submit(try RoomCommands.command(SetMarkedUnreadCommand(room: room, flag: .yes, from: event), lane: .independent))
     }
 
@@ -478,20 +457,6 @@ nonisolated package struct RoomActions: Sendable {
                 throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "a room tag edit has no document key")))
             }
             _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
-        }
-    }
-
-    /// The receipt type the account chose; nil when it could not be read (`ReceiptKindRule` makes that private).
-    private func receiptKind() async -> OwnReceiptKind? {
-        do {
-            let visibility = try await readers.read { snapshot throws(StoreFailure) in try LedgerPreferences.read(in: snapshot).receipts }.value
-            switch visibility {
-            case .publicReceipt: return .read
-            case .privateReceipt: return .readPrivate
-            }
-        } catch {
-            Log.ui.error("the receipt preference could not be read: \(cases: error)")
-            return nil
         }
     }
 }

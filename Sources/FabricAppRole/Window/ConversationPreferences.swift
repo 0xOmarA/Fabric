@@ -11,7 +11,7 @@ internal import Synchronization
 /// the person closed it (DESIGN 3.11.8): the line stays closed until a device joins them.
 ///
 /// The switches are read where they act, off the main actor too: the receipt sink picks the receipt type of a read
-/// (`InboxReceipts`), the account's composing commands drop the typing notifications of a conversation that sends no
+/// (`GateSubmission`), the account's composing commands drop the typing notifications of a conversation that sends no
 /// receipts, and the session builds each timeline with the activity lines its conversation leaves out.
 ///
 /// ```swift

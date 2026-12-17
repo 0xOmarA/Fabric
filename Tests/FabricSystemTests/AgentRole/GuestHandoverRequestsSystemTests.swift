@@ -28,7 +28,7 @@ struct GuestHandoverRequestsSystemTests {
     /// for the mention, one for the invite and one for Pat's message in the direct chat, which the last app found shown
     /// and did not post again. Reply put the guest's reply into the room; Mark as Read held the guest's
     /// read receipt at the mention on the Mac, private (a notification's process cannot read the conversation's Send Read
-    /// Receipts switch yet, `ReceiptKindRule`), and no public one, as a guest's read positions stay until it is a member
+    /// Receipts switch), and no public one, as a guest's read positions stay until it is a member
     /// (DC 9.10), so the guest's token sent no receipt or read marker; Accept joined the guest to the direct chat; and the last app
     /// owns the guest.
     @Test func aGuestHandedToTheAgentAndBackSendsOnlyGuestListedRequestsAndItsResponsesReachTheServer() async throws {

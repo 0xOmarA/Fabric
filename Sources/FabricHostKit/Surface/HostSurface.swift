@@ -182,12 +182,8 @@ final class HostReceiptSwitches: Sendable {
     }
 
     /// The switch as the rule reads it.
-    func value(of room: RoomId, account: AccountKey) -> ConversationReceiptSwitch {
-        switch values.withLock({ $0[Self.key(room, account)] }) {
-        case true?: .on
-        case false?: .off
-        case nil: .untouched
-        }
+    func value(of room: RoomId, account: AccountKey) -> Bool? {
+        values.withLock { $0[Self.key(room, account)] }
     }
 
     /// The table key.

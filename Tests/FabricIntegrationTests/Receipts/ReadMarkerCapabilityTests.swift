@@ -49,7 +49,7 @@ struct ReadMarkerCapabilityTests {
             let behind = try Command(SetFullyReadCommand(room: room, event: first), lane: .independent, origin: .ui)
             let later = try Command(
                 MarkReadCommand(
-                    room: room, event: third, thread: .main, receipt: Self.notificationActionReceipt,
+                    room: room, event: third, thread: .main, receipt: OwnReceiptKind.readPrivate,
                     evidence: ReadEvidence(userAction: .notificationAction)),
                 lane: .independent, origin: .ui)
 
@@ -75,14 +75,14 @@ struct ReadMarkerCapabilityTests {
     /// The app's fully-read marker, its main-timeline receipt and its thread receipt reach the server as sent: once all
     /// three are acknowledged, another device of the user reads `m.fully_read` at the target, the main receipt with
     /// `thread_id` `main` and the thread receipt with the root's ID (read_markers.yaml, receipts.yaml; PN 1.11.3 Threads
-    /// row). Both receipt types the app sends are shown: the private one every notification's Mark as Read sends (the
-    /// type `ReceiptKindRule` gives a switch the notification's process cannot read), and the public one of a
+    /// row). Both receipt types the app sends are shown: the private one every notification's Mark as Read sends,
+    /// and the public one of a
     /// conversation whose Send Read Receipts is on; before 2026-11-16 only a public receipt, which the notification
     /// action never sends, was tried on a real server. Only the receipts at the two events the app marked are compared:
     /// tuwunel also keeps an unthreaded private receipt of its own for the account, at an event the app never marked. A
     /// marker the server refuses fails its intent, which ends the wait
     /// too, so it fails the assertions instead of leaving the test waiting.
-    @Test(arguments: [Self.notificationActionReceipt, ReceiptKindRule.kind(conversation: .on, account: nil)])
+    @Test(arguments: [OwnReceiptKind.readPrivate, .read])
     func ownMarkersReachTheServerWithTheirFieldsAndThreads(_ receipt: OwnReceiptKind) async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
             let surface = scenario.surface
@@ -129,9 +129,6 @@ struct ReadMarkerCapabilityTests {
             #expect(receipts == [main: .named("main"), reply: .named(root.rawValue)])
         }
     }
-
-    /// The type of every receipt a notification's Mark as Read sends, by the app's rule (`NotificationResponseRouter`).
-    nonisolated static let notificationActionReceipt = ReceiptKindRule.kind(conversation: .unreadable, account: nil)
 
     /// The account sends a message (from another of its devices) and Bob posts an `m.read` receipt on it: the Seen by
     /// read of a timeline built over the production surface lists Bob, and listed nobody before the receipt.

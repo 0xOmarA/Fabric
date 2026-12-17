@@ -2,7 +2,7 @@ package import FabricCore
 package import FabricE2EE
 package import FabricNotify
 package import FabricStore
-package import FabricSync
+internal import FabricSync
 internal import FabricVoIP
 internal import os
 
@@ -19,9 +19,6 @@ package protocol DestinationResolving: Sendable {
     /// The message and its room, resolved within the store that posted the notification.
     func notifiedMessage(room: RoomNid, event: EventNid, thread: EventNid?, storeTag: StoreTag, of account: AccountKey)
         async -> Resolved<NotifiedMessage>
-    /// The receipt kind the user chose (`notify_prefs.receipt_visibility`), read at the moment of reading; nil when the
-    /// store did not answer (`ReceiptKindRule` counts that as private).
-    func receiptKind(of account: AccountKey) async -> OwnReceiptKind?
     /// The call a ring's invite started.
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall>
     func verificationFlow(_ digest: AlertKeyDigest, of account: AccountKey) async -> Resolved<FlowID>
@@ -146,21 +143,6 @@ package struct StoreDestinationResolver: DestinationResolving {
         }
     }
 
-    /// The receipt kind; nil when the preference cannot be read, never a guess (`ReceiptKindRule`).
-    package func receiptKind(of account: AccountKey) async -> OwnReceiptKind? {
-        let resolved: Resolved<ReceiptChoice> = await read(account) { snapshot throws(StoreFailure) in
-            switch try LedgerPreferences.read(in: snapshot).receipts {
-            case .publicReceipt: .found(.publicReceipt)
-            case .privateReceipt: .found(.privateReceipt)
-            }
-        }
-        switch resolved {
-        case .found(.privateReceipt): return .readPrivate
-        case .found(.publicReceipt): return .read
-        case .unresolvable: return nil
-        }
-    }
-
     /// The call of a ring's invite.
     package func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall> {
         await read(account) { snapshot throws(StoreFailure) in
@@ -201,14 +183,6 @@ package struct StoreDestinationResolver: DestinationResolving {
             return .unresolvable
         }
     }
-}
-
-/// The receipt visibility as resolved.
-private enum ReceiptChoice: Sendable, Equatable {
-    /// `m.read`.
-    case publicReceipt
-    /// `m.read.private`.
-    case privateReceipt
 }
 
 /// A call row's ID and level.

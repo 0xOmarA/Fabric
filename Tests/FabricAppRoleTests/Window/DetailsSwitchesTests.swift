@@ -21,28 +21,6 @@ struct DetailsSwitchesTests {
     nonisolated static let other = try! RoomId("!other:fabric.test")
     nonisolated static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
-    /// A read in a room whose Send Read Receipts is off is private even when the account sends public receipts; one whose
-    /// switch is on is public even when the account sends private ones; a room never turned follows the account, and is
-    /// private when the account's choice could not be read.
-    @Test func receiptTypeFollowsTheConversationsSwitchBeforeTheAccount() async {
-        let preferences = ConversationPreferences.memory()
-        preferences.set(.readReceipts, of: Self.room, account: Self.account, to: false)
-        preferences.set(.readReceipts, of: Self.other, account: Self.account, to: true)
-        let untouched = try! RoomId("!untouched:fabric.test")
-
-        let off = await InboxReceipts.receiptKind(in: Self.room, of: Self.account, conversations: preferences) { .read }
-        let on = await InboxReceipts.receiptKind(in: Self.other, of: Self.account, conversations: preferences) { .readPrivate }
-        let followsPublic = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { .read }
-        let followsPrivate = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { .readPrivate }
-        let unknownChoice = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { nil }
-
-        #expect(off == .readPrivate)
-        #expect(on == .read)
-        #expect(followsPublic == .read)
-        #expect(followsPrivate == .readPrivate)
-        #expect(unknownChoice == .readPrivate)
-    }
-
     /// A forgotten conversation's switches go, and the account's other conversations and another account's switches of
     /// the same room stay; an account signed out, signing out or no longer in the registry takes every switch of its
     /// conversations with it, while a signed-in or soft-logged-out account keeps its own.

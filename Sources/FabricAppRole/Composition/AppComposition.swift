@@ -271,7 +271,10 @@ package final class AppComposition {
         composeProcessParts(process, in: window)
         await window.themes.open(ThemeStore(database: process.uiState.database))
         await deferred.resolve(process.runtime.accounts)
-        let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts, conversations: parts.conversations))
+        let sink = GateSubmission(accounts: process.runtime.accounts) { [conversations = parts.conversations] room, account in
+            conversations.value(.readReceipts, of: room, account: account)
+        }
+        let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: sink)
         window.attention.connect([process.environment.attention, receipts])
         window.publisher.observe(system.systemEvents)
         await showLaunchContent(process, in: window)

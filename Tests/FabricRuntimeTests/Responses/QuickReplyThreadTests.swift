@@ -140,9 +140,6 @@ private struct FixedDestinations: DestinationResolving {
         }
     }
 
-    /// Public receipts.
-    func receiptKind(of account: AccountKey) async -> OwnReceiptKind? { .read }
-
     /// No calls.
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall> { .unresolvable }
 

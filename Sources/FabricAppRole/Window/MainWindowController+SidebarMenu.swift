@@ -547,14 +547,14 @@ extension MainWindowController {
     }
 
     /// Marks `room` read (its receipt and read marker at its newest event, every thread included) or unread.
-    func setRead(_ room: RoomId, to read: Bool, in session: AccountSession) {
+    func setRead(_ room: RoomId, to read: Bool, from event: EventId? = nil, in session: AccountSession) {
         let actions = session.actions
         session.ui.spawn { [weak self] ui in
             await PressRecording.record(read ? .markRead : .markUnread, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 if read {
                     try await actions.markRead(room)
                 } else {
-                    try await actions.markUnread(room)
+                    try await actions.markUnread(room, from: event)
                 }
             }
         }

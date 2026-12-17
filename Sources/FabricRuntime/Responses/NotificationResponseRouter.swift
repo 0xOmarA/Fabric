@@ -123,9 +123,8 @@ package final class NotificationResponseRouter {
             }
             return .submitReply(command, reply)
         case .markRead(let destination, let scope):
-            // The conversation's Send Read Receipts switch is kept where a notification's process cannot read it yet, so
-            // the rule makes this receipt private whatever the account chose (`ReceiptKindRule`).
-            let receipt = ReceiptKindRule.kind(conversation: .unreadable, account: await resolver.receiptKind(of: destination.account))
+            // The notification process cannot read the conversation override.
+            let receipt = OwnReceiptKind.readPrivate
             let evidence = ReadEvidence(userAction: .notificationAction)
             if case .event(let room, let event, let thread) = destination.target, scope == .event {
                 guard case .found(let roomID) = await resolver.room(room, of: destination.account),
@@ -361,7 +360,6 @@ package final class NotificationResponseRouter {
     private static func opening(_ destination: NotificationDestination) -> ResponseEffect {
         .activate(.url(ActivationURL(.notification(destination))))
     }
-
 }
 
 /// Where activation goes in one role.

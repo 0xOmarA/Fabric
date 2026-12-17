@@ -17,34 +17,21 @@ import Testing
 /// conversation whose switch was off; and a store that could not be read made both that receipt and the automatic one
 /// public.
 struct ReceiptKindRuleTests {
-    /// Private where the switch is off or cannot be read, public where it is on, the account's choice where it was never
-    /// turned, and private when that choice could not be read either.
-    @Test func ruleIsPublicOnlyWhereTheSettingsSaySo() {
-        let switches: [ConversationReceiptSwitch] = [.on, .off, .untouched, .unreadable]
-        let choices: [OwnReceiptKind?] = [.read, .readPrivate, nil]
-
-        let kinds = switches.map { conversation in choices.map { ReceiptKindRule.kind(conversation: conversation, account: $0) } }
-
-        #expect(kinds[0] == [.read, .read, .read])
-        #expect(kinds[1] == [.readPrivate, .readPrivate, .readPrivate])
-        #expect(kinds[2] == [.read, .readPrivate, .readPrivate])
-        #expect(kinds[3] == [.readPrivate, .readPrivate, .readPrivate])
+    @Test func unavailableAccountDefaultsToPrivateAndOnlyAnUntouchedSwitchReadsIt() async {
+        let absent = await ReceiptKindRule.kind(conversation: nil) { .unavailable }
+        #expect(absent == .readPrivate)
+        for enabled in [false, true] {
+            let receipt = await ReceiptKindRule.kind(conversation: enabled) {
+                Issue.record("An explicit conversation setting should settle the receipt kind")
+                return .unavailable
+            }
+            #expect(receipt == (enabled ? .read : .readPrivate))
+        }
     }
 
-    /// A store the process cannot read answers no receipt choice: nil, never public.
-    @Test func storeThatCannotBeReadAnswersNoReceiptChoice() async throws {
-        let resolver = StoreDestinationResolver(readers: NoReaders())
-
-        let kind = await resolver.receiptKind(of: try AccountKey("0123456789abcdef0123456789abcdef"))
-
-        #expect(kind == nil)
-    }
-
-    /// A notification's Mark as Read, of the notified message or of the whole room, submits a private receipt though
-    /// the account sends public ones, and also when the account's choice cannot be read.
-    @Test(arguments: [OwnReceiptKind?.some(.read), nil])
-    func notificationMarkAsReadSendsAPrivateReceipt(_ choice: OwnReceiptKind?) async throws {
-        let resolver = try OneRoom(choice: choice)
+    /// Neither scope of Mark as Read in a notification has access to the conversation's settings.
+    @Test func notificationMarkAsReadSendsAPrivateReceipt() async throws {
+        let resolver = try OneRoom()
         let identifier = try NotificationIdentifier("fab1.\(resolver.account.rawValue).e.7")
         let message = NotificationDestination(account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.eventNid, threadRoot: nil))
         let evidence = ReadEvidence(userAction: .notificationAction)
@@ -70,13 +57,7 @@ struct ReceiptKindRuleTests {
     }
 }
 
-/// A process with no readable store for any account (no store, or its sealing key unavailable).
-private struct NoReaders: AccountReaders {
-    /// Unavailable.
-    func readers(for account: AccountKey) async -> ReaderLookup { .unavailable }
-}
-
-/// One room with one notified message, in an account whose receipt choice is `choice`.
+/// One room with one notified message.
 private struct OneRoom: DestinationResolving {
     let account: AccountKey
     let room: RoomId
@@ -86,17 +67,12 @@ private struct OneRoom: DestinationResolving {
     let event: EventId
     /// The message's interned identifier.
     let eventNid: EventNid
-    /// The account's receipt choice, nil when the store does not answer.
-    let choice: OwnReceiptKind?
-
-    /// The room and message, with `choice`.
-    init(choice: OwnReceiptKind?) throws {
+    init() throws {
         account = try AccountKey("0123456789abcdef0123456789abcdef")
         room = try RoomId("!room:fabric.test")
         roomNid = try RoomNid(3)
         event = try EventId("$message")
         eventNid = try EventNid(12)
-        self.choice = choice
     }
 
     /// The room for its identifier.
@@ -108,9 +84,6 @@ private struct OneRoom: DestinationResolving {
     func event(_ nid: EventNid, of account: AccountKey) async -> Resolved<EventId> {
         nid == eventNid ? .found(event) : .unresolvable
     }
-
-    /// The account's choice.
-    func receiptKind(of account: AccountKey) async -> OwnReceiptKind? { choice }
 
     /// No calls.
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall> { .unresolvable }

@@ -224,17 +224,7 @@ extension MainWindowController {
         guard let room = session.shownRoom else {
             return
         }
-        let actions = session.actions
-        let read = shownReadState == .read
-        session.ui.spawn { [weak self] ui in
-            await PressRecording.record(read ? .markUnread : .markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
-                if read {
-                    try await actions.markUnread(room)
-                } else {
-                    try await actions.markRead(room)
-                }
-            }
-        }
+        setRead(room, to: shownReadState != .read, in: session)
     }
 
     /// The bar's Mark as Read and Escape in the transcript (R10): the conversation of `timeline` is marked read as
@@ -243,12 +233,7 @@ extension MainWindowController {
         guard let session, session.surface.key == timeline.account else {
             return
         }
-        let actions = session.actions
-        session.ui.spawn { [weak self] ui in
-            await PressRecording.record(.markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
-                try await actions.markRead(timeline.room)
-            }
-        }
+        setRead(timeline.room, to: true, in: session)
     }
 
     /// Mark Unread from Here on a message of `timeline`: the conversation is unread from `event` for the account that
@@ -260,12 +245,7 @@ extension MainWindowController {
         if self.timeline.model?.key == timeline {
             self.timeline.conversationMarkedUnread()
         }
-        let actions = session.actions
-        session.ui.spawn { [weak self] ui in
-            await PressRecording.record(.markUnread, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
-                try await actions.markUnread(timeline.room, from: event)
-            }
-        }
+        setRead(timeline.room, to: false, from: event, in: session)
     }
 
     /// Conversation › Copy Link to Conversation: the conversation's `matrix.to` link by its canonical alias, or by its

@@ -273,7 +273,7 @@ struct LifecycleSystemTests {
     /// PN-S57, for each place a response can be delivered (the UI role; the headless role while the UI runs; the
     /// headless role alone): reply, Mark as Read and Decline each submit exactly one command (the reply, the receipt and
     /// the call reject reach the server once each; the receipt is private, because a notification's process cannot read
-    /// the conversation's Send Read Receipts switch yet, `ReceiptKindRule`, and no public receipt names the event), and the click asks for exactly one activation (navigation in
+    /// the conversation's Send Read Receipts switch, and no public receipt names the event), and the click asks for exactly one activation (navigation in
     /// process in the UI role, one relayed launch in the headless role), the other responses for none. The router's
     /// outcome of each response is kept: the three commands must have been submitted to the inbox before the rig
     /// settles, so a reply that never arrives is told apart from one the router opened the window for instead. Every

@@ -170,7 +170,7 @@ struct WindowCommandsTests {
         #expect(furtherDown == false)
     }
 
-    /// Opening a room the user marked unread resets the flag (`read_markers.md`, DC 11.3; InboxReceipts queues the
+    /// Opening a room the user marked unread resets the flag (`read_markers.md`, DC 11.3; GateSubmission queues the
     /// reset), so its badge then reads nothing. The scene's window stays off screen, so the test reports it key and
     /// visible as AppKit would for the window in front of the user (the receipt gate resets the flag only for a room
     /// opened in front of the user, PN 1.11.3).
