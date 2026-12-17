@@ -565,7 +565,8 @@ def main(argv: List[str]) -> int:
         print(f"instance {instance.number}: {instance.folder}, ports {instance.port_base}+, agent job {instance.label}, "
               f"server {instance.homeserver}", flush=True)
         kit.build_driver()
-        kit.check_accessibility()
+        if args.driver != backends.IN_APP or args.compare:
+            kit.check_accessibility()
         bundles = kit.build_bundles(args.no_build, instance, args.configuration,
                                     notifying=any(kit.ROWS[r].notifications for r in selected))
     except kit.SetupError as error:
