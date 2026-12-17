@@ -10,7 +10,7 @@ internal import Synchronization
 /// tracked wait (backbone 3.7): the waiter is idle while it waits, and the release that grants it counts it busy before
 /// resuming it, whatever thread the release runs on. Waiters are
 /// resumed in the class's order: priority then arrival for most classes, arrival only for maintenance and
-/// authentication, and for media downloads priority then the newest interest first, with two extra slots
+/// authentication. Media favors the latest interest of each priority and has two slots
 /// that only prefetches use and only while no visible download waits. Pagination keeps its
 /// last slot for a visible page or an explicit action such as following a message link.
 /// Media keeps the last main download slot for an explicit action like opening a photo.
@@ -71,7 +71,7 @@ final class RateClassGate: Sendable {
                     resumer.resume(returning: immediate)
                 } else {
                     if key.rateClass == .mediaDownload, priority < .userInitiated {
-                        opening?.whenOpened { [weak self] in self?.promote(ticket) }
+                        opening?.whenPromoted { [weak self] in self?.promote(ticket, to: $0) }
                     }
                     queueChanges.notify()
                 }
@@ -103,8 +103,8 @@ final class RateClassGate: Sendable {
     }
 
     /// An open races with cancellation or a grant. Only a ticket still in the queue can move.
-    private func promote(_ ticket: SlotTicket) {
-        let started = pools.withLock { $0[ticket.key]?.promote(ticket.number) ?? [] }
+    private func promote(_ ticket: SlotTicket, to priority: RequestPriority) {
+        let started = pools.withLock { $0[ticket.key]?.promote(ticket.number, to: priority) ?? [] }
         resume(started)
     }
 
@@ -273,9 +273,10 @@ private struct SlotPool {
     }
 
     /// Opening a queued tile can use the last main slot immediately.
-    mutating func promote(_ ticket: Int) -> [GrantedWaiter] {
+    mutating func promote(_ ticket: Int, to priority: RequestPriority) -> [GrantedWaiter] {
         guard let index = waiters.firstIndex(where: { $0.ticket == ticket }) else { return [] }
-        waiters[index].priority = .userInitiated
+        guard priority > waiters[index].priority else { return [] }
+        waiters[index].priority = priority
         return startEligible()
     }
 
@@ -288,29 +289,25 @@ private struct SlotPool {
         return started
     }
 
-    /// The first waiter in the pool's order that fits a free slot.
+    /// Select one winner without sorting the whole queue. While a main download
+    /// waits, its prefetch lane stays closed, including to a lower-priority request.
     private func nextEligible() -> EligibleWaiter? {
-        ordered().lazy.compactMap { index in
-            freeLane(for: waiters[index].priority, requester: .queuedWaiter).map { EligibleWaiter(index: index, lane: $0) }
-        }.first
+        let media = rateClass == .mediaDownload
+        let mainWaiting = media && waiters.contains { $0.priority != .prefetch }
+        let candidates = waiters.indices.lazy.filter { !mainWaiting || waiters[$0].priority != .prefetch }
+        guard let index = candidates.min(by: { before(waiters[$0], waiters[$1]) }),
+            let lane = freeLane(for: waiters[index].priority, requester: .queuedWaiter)
+        else { return nil }
+        return EligibleWaiter(index: index, lane: lane)
     }
 
-    /// Waiter indices in the pool's order.
-    private func ordered() -> [Int] {
-        let indices = Array(waiters.indices)
+    private func before(_ lhs: SlotWaiter, _ rhs: SlotWaiter) -> Bool {
         switch rateClass {
         case .maintenance, .authentication, .mediaUpload:
-            return indices.sorted { waiters[$0].ticket < waiters[$1].ticket }
-        case .mediaDownload:
-            return indices.sorted {
-                waiters[$0].priority != waiters[$1].priority
-                    ? waiters[$0].priority > waiters[$1].priority : waiters[$0].ticket > waiters[$1].ticket
-            }
-        case .sync, .send, .pagination, .fetch, .keys:
-            return indices.sorted {
-                waiters[$0].priority != waiters[$1].priority
-                    ? waiters[$0].priority > waiters[$1].priority : waiters[$0].ticket < waiters[$1].ticket
-            }
+            return lhs.ticket < rhs.ticket
+        case .sync, .send, .pagination, .fetch, .keys, .mediaDownload:
+            if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
+            return rateClass == .mediaDownload ? lhs.ticket > rhs.ticket : lhs.ticket < rhs.ticket
         }
     }
 

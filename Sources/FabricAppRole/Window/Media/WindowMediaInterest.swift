@@ -69,6 +69,11 @@ package final class WindowMediaInterest: MediaInterestSource {
         current?.keptTile(for: media)
     }
 
+    package func becameVisible(_ token: MediaInterestToken) {
+        guard let interest = issued[token] else { return }
+        interest.source.becameVisible(interest.token)
+    }
+
     /// Passes the person's Try Again or Load to the source that issued `token`.
     package func retry(_ token: MediaInterestToken) {
         guard let interest = issued[token] else {

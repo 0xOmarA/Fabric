@@ -245,6 +245,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
             return false
         }
         subscriptions[token] = .active(subscription)
+        if followed[token]?.priority == .visible { subscription.opening?.promote(to: .visible) }
         return true
     }
 
@@ -273,6 +274,13 @@ package final class RepositoryMediaInterest: MediaInterestSource {
 
     /// The person pressed Try Again or Load on `token`'s tile: the source it follows is asked for now, past the automatic
     /// limit and any failure's pause.
+    package func becameVisible(_ token: MediaInterestToken) {
+        followed[token]?.priority = .visible
+        if case .active(let subscription) = subscriptions[token] {
+            subscription.opening?.promote(to: .visible)
+        }
+    }
+
     package func retry(_ token: MediaInterestToken) {
         guard case .active(let subscription)? = subscriptions[token] else {
             return
@@ -345,7 +353,7 @@ private struct FollowedPicture {
     /// Its tile's pixels.
     let target: TargetPixels
     /// How urgently: a row on screen, or one near it.
-    let priority: RequestPriority
+    var priority: RequestPriority
     /// Where its tile states go.
     let deliver: (MediaTileState) -> Void
     /// Raised each time the limit makes it followed again; a follow of an earlier one asks for nothing more.

@@ -174,18 +174,21 @@ package final class TimelineMediaInterest {
             if let current = held[row], current.media != wanted?.media || current.kind != wanted?.kind {
                 releaseInterest(of: row)
             }
-            // A row asked for near the screen keeps its one ask when it comes on screen: asking again would join the same
-            // fetch at the repository and change nothing, since a fetch keeps the priority it started with.
-            guard held[row] == nil, frame.rect.intersects(prefetch), let media = wanted else {
+            if let current = held[row] {
+                if current.prefetched && frame.rect.intersects(viewport) {
+                    held[row]?.prefetched = false
+                    source.becameVisible(current.token)
+                }
                 continue
             }
+            guard frame.rect.intersects(prefetch), let media = wanted else { continue }
             lastInterest &+= 1
             let serial = lastInterest
             let priority: RequestPriority = frame.rect.intersects(viewport) ? .visible : .prefetch
             let token = source.subscribe(media, priority: priority) { [weak self] tile in
                 self?.delivered(tile, for: row, from: serial)
             }
-            held[row] = HeldMedia(token: token, media: media.media, kind: media.kind, serial: serial)
+            held[row] = HeldMedia(token: token, media: media.media, kind: media.kind, serial: serial, prefetched: priority == .prefetch)
             statistics.subscriptions += 1
             // A picture already delivered once (the conversation shown again) shows in this frame, not a frame later
             // after its placeholder.
@@ -282,6 +285,7 @@ private struct HeldMedia {
     let kind: MediaKind
     /// Its number among the interests this timeline registered, so a late delivery of an earlier one is told apart.
     let serial: UInt64
+    var prefetched: Bool
     /// A one-shot delivery tied to this interest, discarded on paging, close, edit or redaction.
     var viewerPreview: (@MainActor (CGImage) -> Void)?
 }
@@ -297,6 +301,7 @@ package protocol MediaInterestSource: AnyObject {
     func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken
     /// Ends the interest of `token`.
     func release(_ token: MediaInterestToken)
+    func becameVisible(_ token: MediaInterestToken)
     /// What `media`'s tile can show before the source answers: a picture already delivered and still kept, or nil.
     func keptTile(for media: MediaItem) -> MediaTileState?
     /// The person pressed Try Again or Load on the tile of `token`.
@@ -304,6 +309,7 @@ package protocol MediaInterestSource: AnyObject {
 }
 
 extension MediaInterestSource {
+    package func becameVisible(_ token: MediaInterestToken) {}
     package var uploadPictures: KeptPictures? { nil }
 
     /// A source that keeps nothing shows every tile's placeholder until it answers.

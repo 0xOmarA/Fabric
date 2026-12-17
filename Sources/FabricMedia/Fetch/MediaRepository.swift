@@ -96,12 +96,16 @@ package actor MediaRepository {
         if record.targets[request.target] == nil {
             record.targets[request.target] = .pending
         }
-        if request.priority == .userInitiated, case .running(let running) = record.phase {
-            running.opening?.open()
-        }
         records[request.key] = record
         advance(request.key)
-        return MediaSubscription(id: id, request: request, states: states.stream)
+        let opening: DownloadOpening?
+        if case .running(let running) = records[request.key]?.phase {
+            opening = running.opening
+            opening?.promote(to: request.priority)
+        } else {
+            opening = nil
+        }
+        return MediaSubscription(id: id, request: request, states: states.stream, opening: opening)
     }
 
     /// `subscribe(_:for:)` for a view that may be replaced while the call is on its way: once `standing` has ended, the
@@ -110,7 +114,7 @@ package actor MediaRepository {
         guard standing.isCurrent else {
             let states = TrackedStream<MediaFetchState>.makeStream(bufferingPolicy: .bufferingNewest(1))
             states.continuation.finish()
-            return MediaSubscription(id: SubscriptionID(value: nextValue()), request: request, states: states.stream)
+            return MediaSubscription(id: SubscriptionID(value: nextValue()), request: request, states: states.stream, opening: nil)
         }
         return subscribe(request, for: consumer)
     }

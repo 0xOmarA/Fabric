@@ -44,7 +44,11 @@ struct SlotGateTests {
         await gate.queueChanges.wait(since: mark)
 
         gate.release(first)
-        if !early { opening.open() }
+        if !early {
+            opening.promote(to: .visible)
+            #expect(gate.queued(key) == 1, "Scrolling into view must leave the open-photo slot free")
+            opening.open()
+        }
         let running = gate.running(key)
         let queued = gate.queued(key)
         for grant in held { gate.release(grant) }
@@ -56,6 +60,27 @@ struct SlotGateTests {
         #expect(queued == 0)
         #expect(photo.lane == .main)
         #expect(gate.running(key) == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func scrollingAPrefetchIntoViewUsesAVisibleSlot(early: Bool) async throws {
+        let gate = RateClassGate()
+        let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .mediaDownload)
+        let first = try await gate.acquire(key, priority: .prefetch)
+        let second = try await gate.acquire(key, priority: .prefetch)
+        let opening = DownloadOpening()
+        if early { opening.promote(to: .visible) }
+        let mark = gate.queueChanges.generation
+        let tile = Task { try await gate.acquire(key, priority: .prefetch, opening: opening) }
+        await gate.queueChanges.wait(since: mark)
+        if !early { opening.promote(to: .visible) }
+
+        #expect(gate.running(key) == 3)
+        gate.release(first)
+        gate.release(second)
+        let grant = try await tile.value
+        #expect(grant.lane == .main)
+        gate.release(grant)
     }
 
     /// A late open cannot take a slot after a tile has been cancelled.

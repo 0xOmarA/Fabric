@@ -77,6 +77,8 @@ package struct MediaSubscription: Sendable {
     package let request: MediaRequest
     /// The states, newest kept when the view falls behind; finishes on `release`.
     package let states: TrackedStream<MediaFetchState>
+    /// A row that scrolls on screen can promote an existing transfer without opening it.
+    package let opening: DownloadOpening?
 }
 
 extension FetchRecord {
