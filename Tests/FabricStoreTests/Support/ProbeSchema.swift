@@ -169,30 +169,9 @@ struct RoomTotals: Projection {
             TestProbeSQL.recomputeTotal, room.rawValue, effect: .changes([.summary: [scope]]))
     }
 
-    /// The digest of the total a rebuild would write.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .room(let room) = scope else {
-            return ProjectionDigester().finish()
-        }
-        return Self.digest(try snapshot.query(ProbeTotals.computed, room.rawValue))
-    }
-
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        guard case .room(let room) = scope else {
-            return ProjectionDigester().finish()
-        }
-        return Self.digest(try snapshot.query(ProbeTotals.stored, room.rawValue))
-    }
-
-    private static func digest(_ rows: [ProbeTotalRow]) -> ProjectionDigest {
-        var digester = ProjectionDigester()
-        rows.forEach { row in
-            digester.add(row.room)
-            digester.add(row.total)
-        }
-        return digester.finish()
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .room(let room) = scope else { return true }
+        return try snapshot.query(ProbeTotals.computed, room.rawValue) == snapshot.query(ProbeTotals.stored, room.rawValue)
     }
 }
 
@@ -209,16 +188,7 @@ struct PerEventProbe: Projection {
     func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {}
     /// Writes nothing.
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }
 
 /// A per-room projection that wrongly marks `timeline`, an input of the per-event stage, while it runs.
@@ -238,16 +208,7 @@ struct EarlierStageMarker: Projection {
     }
     /// Writes nothing.
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }
 
 /// A module whose statements read the probe module's tables, as EI's read FabricAccount's `identity_binding`.

@@ -50,7 +50,7 @@ extension EncodedRoomDisplayName {
 }
 
 /// A display name as the summary projection computes it: the same cases as `RoomDisplayName`, holding the
-/// texts as read from state, so the projection can encode, compare and digest it without unwrapping user
+/// texts as read from state, so the projection can encode and compare it without unwrapping user
 /// text (lint L5); `displayName` wraps the texts for consumers.
 ///
 /// The stored encoding is a one-member JSON object whose key names the case, for example

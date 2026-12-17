@@ -2,7 +2,7 @@ package import FabricCore
 package import FabricStore
 
 /// What the summary, room-list and space formulas read through: the writer's transaction (incremental
-/// `apply`, `rebuild`) or a reader's snapshot (the audit's `digest`, repositories).
+/// `apply`, `rebuild`) or a reader's snapshot (the audit, repositories).
 ///
 /// One set of per-room formulas serves every path (DC 4.1), so they are generic over this protocol instead
 /// of being written twice. It adds to the relations and room-state readers the two lookups the summary needs
@@ -44,7 +44,7 @@ extension ReadTransaction: SummaryReading {
 /// A room named by another room's state, as one reader sees it.
 ///
 /// A write transaction always produces `interned`; `notInterned` exists only in snapshots, where it makes a
-/// digest differ from the stored row (which always names an integer), which is what the audit must report.
+/// recomputed row differ from the stored row (which always names an integer), which is what the audit must report.
 package enum RoomReference: Sendable, Hashable {
     /// The room's integer.
     case interned(RoomNid)

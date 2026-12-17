@@ -60,7 +60,7 @@ struct RelationRowValue: Sendable, Equatable {
 enum RelationTargetKey: Sendable, Hashable {
     /// The target's integer.
     case interned(EventNid)
-    /// A snapshot without the target's integer (digests only, see `RelationTargetReference`).
+    /// A snapshot without the target's integer (audits only, see `RelationTargetReference`).
     case notInterned(EventId)
 }
 

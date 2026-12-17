@@ -18,7 +18,7 @@ enum PreviewSealing {
         (0..<8).reversed().map { UInt8(truncatingIfNeeded: UInt64(bitPattern: room.value) >> (UInt64($0) * 8)) }
     }
 
-    /// The UTF-8 bytes of a preview, for the audit's digest and for sealing.
+    /// The UTF-8 bytes of a preview, for the audit and for sealing.
     static func plaintext(_ text: UserText) -> [UInt8] {
         Array(text.revealForDisplay().utf8)
     }

@@ -22,9 +22,8 @@ package import FabricStore
 /// | `verificationRequest` | the flow is `requested`, this device is its responder, its `expiresAt` has not passed on the homeserver clock, and the flow has no alert row yet (one flow, one notification) | the flow leaves `requested` or its `expiresAt` passed (the ledger's `notify.deadlinesDue` also withdraws it at `expiresAt`, whether or not EI has committed the timeout) |
 /// | `responseNotSent` | the intent is parked, or failed for a reason other than `cancelled`, and its alert row is absent or withdrawn (a second park after a retry is a new generation) | the intent is no longer parked or failed: it succeeded (its row is deleted or kept as succeeded), was cancelled (deleted), or went back to pending after the user's retry |
 ///
-/// A dismissed alert stays dismissed while its source lasts. Because the alerts are a function of committed rows and
-/// the journal (alert rows), `rebuild(.account)` is the same reconciliation and `digest` the key set it leaves shown,
-/// so the audit (BB-A9) compares the shown alerts with that set.
+/// A dismissed alert stays dismissed while its source lasts. The audit checks whether reconciling the
+/// committed rows and the decision journal would raise or withdraw any alert.
 ///
 /// ```swift
 /// let ledger = NotificationLedger(configuration: configuration)
@@ -80,22 +79,11 @@ package struct NotificationAlertSources: Projection {
         try reconcile(AlertPlan.sourcedKinds, in: &txn)
     }
 
-    /// The digest of the alert keys a rebuild leaves shown, from the sources and the alert rows in `snapshot`.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard scope == .account else {
-            return AlertPlan.digest(of: [])
-        }
-        let demands = try AlertDemands(device: device, homeserverNow: ledger.configuration.homeserverClock.now, profile: ledger.configuration.profile).read(AlertPlan.sourcedKinds, in: snapshot)
-        let rows = try snapshot.query(sourcedAlertsQuery, NoBindings())
-        return AlertPlan.digest(of: AlertPlan(demands: demands, rows: rows).shownAfter)
-    }
-
-    /// The digest of the alert keys shown now in `snapshot`.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard scope == .account else {
-            return AlertPlan.digest(of: [])
-        }
-        return AlertPlan.digest(of: try snapshot.query(sourcedAlertsQuery, NoBindings()).filter { $0.state == .shown }.map(\.key))
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard scope == .account else { return true }
+        let demands = try AlertDemands(device: device, homeserverNow: ledger.configuration.homeserverClock.now, profile: ledger.configuration.profile)
+            .read(AlertPlan.sourcedKinds, in: snapshot)
+        return try AlertPlan(demands: demands, rows: snapshot.query(sourcedAlertsQuery, NoBindings())).isEmpty
     }
 
     /// Reads the sources and the alert rows of `kinds`, and applies the raises and withdrawals they call for through

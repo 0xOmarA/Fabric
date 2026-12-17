@@ -203,7 +203,7 @@ struct UnreadFixture {
     func auditMatches(_ room: RoomId) async throws -> Bool {
         let counts = counts
         return try await read { txn throws(StoreFailure) in
-            try counts.digest(.room(room), from: txn) == counts.storedDigest(.room(room), in: txn)
+            try counts.matchesRebuild(.room(room), in: txn)
         }
     }
 
@@ -237,7 +237,7 @@ struct UnreadFixture {
             }
             return UnreadSnapshot(
                 counts: try UnreadRead.counts(of: room, account: Self.me, in: txn), keys: keys, rootNids: roots, mainPosition: mainPosition,
-                threadPositions: threadPositions, audited: try counts.digest(.room(room), from: txn) == counts.storedDigest(.room(room), in: txn))
+                threadPositions: threadPositions, audited: try counts.matchesRebuild(.room(room), in: txn))
         }
     }
 

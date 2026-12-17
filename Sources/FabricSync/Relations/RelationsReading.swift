@@ -2,12 +2,12 @@ package import FabricCore
 package import FabricStore
 
 /// What the relations formulas read through: the writer's transaction (incremental `apply`, `rebuild`) or a
-/// reader's snapshot (the audit's `digest`, poll folds).
+/// reader's snapshot (the audit, poll folds).
 ///
 /// One set of per-key formulas serves every path (DC 4.1), so the formulas are generic over this protocol
 /// instead of being written twice. The two conformances differ only where a write transaction may write:
 /// `target(_:from:)` interns an unknown relation target in a transaction and only looks it up in a
-/// snapshot, so a digest never writes and a target the snapshot has not interned reads as `notInterned`.
+/// snapshot, so the audit never writes and a target the snapshot has not interned reads as `notInterned`.
 ///
 /// ```swift
 /// func count<Store: RelationsReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> Int { ... }
@@ -69,7 +69,7 @@ extension ReadTransaction: RelationsReading {
 /// A relation target as one reader sees it.
 ///
 /// A write transaction always produces `interned`; `notInterned` exists only in snapshots, where it makes a
-/// digest differ from any stored row (a stored row always names an interned target), which is exactly what
+/// recomputed row differ from any stored row (a stored row always names an interned target), which is exactly what
 /// the audit must report.
 package enum RelationTargetReference: Sendable, Hashable {
     /// The target's integer and the room it was first received in.

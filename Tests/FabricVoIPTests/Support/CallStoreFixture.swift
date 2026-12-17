@@ -151,15 +151,7 @@ final class ChangeProbe: Projection {
     /// Stores nothing.
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
 
-    /// Stores nothing.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigest(bytes: [])
-    }
-
-    /// Stores nothing.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigest(bytes: [])
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }
 
 /// One event a test stores, with the exact bytes it is stored as.

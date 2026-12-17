@@ -48,21 +48,34 @@ package struct SearchIndex: Projection {
         try DirectoryMaintenance.refreshRoom(room, in: &txn)
     }
 
-    /// The digest of what the index should hold for the scope's room, from primary data.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return SearchDigest.empty
+    /// Compare each document with its current effective version and check coverage once.
+    /// Pending backfill already counts toward coverage, even before its document is written.
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .inside(let id) = scope.room, case .interned(let room) = try snapshot.lookup(id) else { return true }
+        let candidates = try snapshot.query(SearchRebuildSQL.candidatesByRoom, room)
+        let documents = try snapshot.query(SearchRebuildSQL.documentsByRoom, room)
+        var expected = CoverageCounts.zero
+        for event in Set(candidates).union(documents.map(\.event)).sorted() {
+            let classification = try classifier.classify(event, in: snapshot)
+            let stored = try StoredStanding.read(event, in: snapshot)
+            switch stored {
+            case .none:
+                guard classification.standing == .notCounted else { return false }
+            case .document(let document, _):
+                guard classification.standing == stored.standing, classification.counted?.version == document.version else { return false }
+            case .pending(let pending) where pending.reason == .awaitingPlaintext:
+                guard classification.standing == .waitingForKeys else { return false }
+            case .pending:
+                guard classification.standing == .indexed,
+                      try snapshot.query(EventSQL.contentVersion, event).first == classification.counted?.version else { return false }
+            }
+            expected.add(classification.standing, 1)
         }
-        return try SearchDigest.expected(room: room, classifier: classifier, in: snapshot)
-    }
-
-    /// The digest of the index rows stored for the scope's room.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return SearchDigest.empty
-        }
-        return try SearchDigest.stored(room: room, in: snapshot)
+        let reach = try snapshot.query(EventSQL.topItem, room).first?.reach ?? .gapsRemain
+        let row = try snapshot.query(SearchCoverageSQL.byRoom, room).first
+        var counts = row?.counts ?? .zero
+        counts.indexed &+= counts.pending
+        counts.pending = 0
+        return counts == expected && (row?.reach ?? .gapsRemain) == reach
     }
 }

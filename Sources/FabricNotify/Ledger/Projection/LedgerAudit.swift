@@ -14,18 +14,6 @@ enum LedgerAudit {
     /// row.
     static let retainedCommits: Int64 = 10_000
 
-    /// The digest of the events the journal must hold for the scope's room.
-    static func expected<Store: UnreadReading & ~Copyable>(_ scope: DirtyScope, account: UserId, in store: borrowing Store) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        digest(of: try expectedEvents(scope, account: account, in: store))
-    }
-
-    /// The digest of the candidates the journal holds for the scope's room.
-    static func stored<Store: UnreadReading & ~Copyable>(_ scope: DirtyScope, in store: borrowing Store) throws(StoreFailure) -> ProjectionDigest {
-        digest(of: try storedEvents(scope, in: store))
-    }
-
     /// The events of the scope's room that must have a candidate, in nid order.
     static func expectedEvents<Store: UnreadReading & ~Copyable>(_ scope: DirtyScope, account: UserId, in store: borrowing Store)
         throws(StoreFailure) -> [Int64]
@@ -61,15 +49,6 @@ enum LedgerAudit {
         }
         let newest = try store.query(auditCommitQuery, NoBindings()).first ?? 0
         return AuditWindow(room: room, main: main, horizon: horizon, oldestCommit: newest &- retainedCommits)
-    }
-
-    /// The digest of a sorted list of event nids.
-    private static func digest(of events: [Int64]) -> ProjectionDigest {
-        var digester = ProjectionDigester()
-        for event in events {
-            digester.add(event)
-        }
-        return digester.finish()
     }
 }
 

@@ -147,7 +147,7 @@ package struct StoreTag: Sendable, Hashable {
 
 /// The first 16 hex digits of the SHA-256 digest of an alert key, which is what identifiers carry instead of the key.
 ///
-/// The digest is FabricStore's `ProjectionDigester` over the key's bytes (SHA-256 of a length-prefixed encoding of
+/// The digest is FabricStore's `ContentDigester` over the key's bytes (SHA-256 of a length-prefixed encoding of
 /// them), the SHA-256 FabricNotify may use without importing a crypto framework (BB 1.1); it is as collision-free
 /// as SHA-256 of the bare bytes.
 package struct AlertKeyDigest: Sendable, Hashable {
@@ -156,9 +156,9 @@ package struct AlertKeyDigest: Sendable, Hashable {
 
     /// The digest of `key`'s bytes.
     package init(of key: AlertKey) {
-        var digester = ProjectionDigester()
+        var digester = ContentDigester()
         digester.add(key.bytes)
-        hex = Hexadecimal.encode(Array(digester.finish().bytes.prefix(8)))
+        hex = Hexadecimal.encode(Array(digester.finish().prefix(8)))
     }
 
     /// Validates sixteen lower-case hex digits.

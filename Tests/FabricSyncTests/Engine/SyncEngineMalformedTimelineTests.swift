@@ -223,13 +223,5 @@ private final class FirstSyncCommitFailure: Projection {
     /// Nothing is derived.
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
 
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }

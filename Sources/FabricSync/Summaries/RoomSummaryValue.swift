@@ -5,7 +5,7 @@ package import FabricStore
 
 /// One `room_summary` row as the summary projection computes and compares it (DC 3.5, 10.1).
 ///
-/// The incremental `apply`, the `rebuild` and the audit's `digest` all produce this value, and a row is
+/// The incremental `apply`, the `rebuild` and the audit all produce this value, and a row is
 /// written only when the computed value differs from the stored one, so a `summary` mark always names a real
 /// change. The preview holds plaintext; sealing happens only when the row is written.
 struct SummaryRowValue: Sendable, Equatable {

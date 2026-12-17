@@ -212,11 +212,7 @@ private struct MeteredProjection<Inner: Projection>: Projection {
         try inner.rebuild(scope, in: &txn)
     }
 
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        try inner.digest(scope, from: snapshot)
-    }
-
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        try inner.storedDigest(scope, in: snapshot)
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try inner.matchesRebuild(scope, in: snapshot)
     }
 }

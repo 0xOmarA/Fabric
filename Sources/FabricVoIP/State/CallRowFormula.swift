@@ -3,7 +3,7 @@ internal import FabricProtocol
 internal import FabricStore
 
 /// Computes one call's `call` row from primary data: its `call_event` rows, its invite event and the
-/// counterpart's membership (ES 1.6.3). Shared by `apply`, `rebuild` and the audit's digest.
+/// counterpart's membership (ES 1.6.3). Shared by `apply`, `rebuild` and the audit.
 struct CallRowFormula: Sendable {
     /// The account's user, which decides direction and invitee scope.
     let ownUser: UserId

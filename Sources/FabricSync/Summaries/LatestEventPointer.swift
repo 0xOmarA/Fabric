@@ -94,7 +94,7 @@ struct LatestEventPointer {
         return .found(QualifiedCandidate(event: pointed.event, order: pointed.order, basis: basis))
     }
 
-    /// The latest item of `room` computed from primary data alone (rebuild, digest).
+    /// The latest item of `room` computed from primary data alone (rebuild, audit).
     func select<Store: SummaryReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> LatestResolution {
         if let outgoing = try reading.newestOutgoing(in: room, in: store) {
             return LatestResolution(item: .outgoing(outgoing.transaction), preview: outgoing.preview, scan: .complete)

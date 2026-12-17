@@ -76,26 +76,13 @@ package struct CallStateProjection: Projection {
         }
     }
 
-    /// The digest of what `rebuild` would write for the scope's room.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return RoomCallState(index: [], calls: []).digest
-        }
-        return try roomState(of: room, stored: try snapshot.query(CallSQL.byRoom, room), in: snapshot).digest
-    }
-
-    /// The digest of the scope's room's stored rows.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return RoomCallState(index: [], calls: []).digest
-        }
-        return RoomCallState(
-            index: try snapshot.query(CallSQL.roomEvents, room), calls: try snapshot.query(CallSQL.byRoom, room)
-        ).digest
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .inside(let id) = scope.room, case .interned(let room) = try snapshot.lookup(id) else { return true }
+        let calls = try snapshot.query(CallSQL.byRoom, room)
+        let expected = try roomState(of: room, stored: calls, in: snapshot)
+        let index = try snapshot.query(CallSQL.roomEvents, room)
+        return expected.calls == calls.sorted { $0.slot < $1.slot }
+            && expected.index.sorted { $0.event < $1.event } == index.sorted { $0.event < $1.event }
     }
 
     /// Recomputes one call and writes its row when it changed.
@@ -181,44 +168,4 @@ private struct RoomCallState {
     let index: [CallEventRow]
     /// Call rows in call order.
     let calls: [CallRow]
-
-    /// The digest of the rows, each optional column prefixed with its presence.
-    var digest: ProjectionDigest {
-        var digester = ProjectionDigester()
-        for row in index.sorted(by: { $0.event < $1.event }) {
-            digester.add(row.event.value)
-            digester.add(row.call.rawValue)
-            digester.add(row.fact.kind.rawValue)
-            Self.add(row.fact.detail, to: &digester)
-            digester.add(row.sender.value)
-            Self.add(row.party?.rawValue, to: &digester)
-            digester.add(row.originTimestamp)
-        }
-        digester.add(-1)
-        for row in calls.sorted(by: { $0.slot < $1.slot }) {
-            digester.add(row.slot.call.rawValue)
-            digester.add(row.direction.rawValue)
-            digester.add(row.caller.value)
-            Self.add(row.callerParty?.rawValue, to: &digester)
-            digester.add(row.invite.value)
-            digester.add(row.invitee.rawValue)
-            digester.add(row.media.rawValue)
-            digester.add(row.lifetimeMilliseconds)
-            digester.add(row.originTimestamp)
-            digester.add(row.ageMilliseconds == nil ? 0 : 1)
-            digester.add(row.ageMilliseconds ?? 0)
-            digester.add(row.levelCode.rawValue)
-            digester.add(row.phase.code.rawValue)
-            Self.add(row.phase.hangupReason, to: &digester)
-            digester.add(row.answerOrigin.rawValue)
-            Self.add(row.answerParty, to: &digester)
-        }
-        return digester.finish()
-    }
-
-    /// Adds an optional text with a presence tag, so absent and empty differ.
-    private static func add(_ text: String?, to digester: inout ProjectionDigester) {
-        digester.add(text == nil ? 0 : 1)
-        digester.add(text ?? "")
-    }
 }

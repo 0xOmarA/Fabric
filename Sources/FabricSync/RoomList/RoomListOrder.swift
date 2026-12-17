@@ -63,23 +63,14 @@ package struct RoomListOrder: Projection {
         try Self.update(nid, in: &txn)
     }
 
-    /// The digest of the entry a rebuild would write.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
-            return Self.digest(nil, tags: [])
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .inside(let id) = scope.room, case .interned(let room) = try snapshot.lookup(id) else { return true }
+        let entry = try snapshot.query(RoomListSQL.storedEntry, room).first
+        let tags = try snapshot.query(RoomListSQL.userTags, room)
+        switch try Self.placement(of: room, id: id, in: snapshot) {
+        case .listed(let listed): return listed.entry == entry && listed.userTags == tags
+        case .excluded: return entry == nil && tags.isEmpty
         }
-        switch try Self.placement(of: nid, id: roomId, in: snapshot) {
-        case .listed(let listed): return Self.digest(listed.entry, tags: listed.userTags)
-        case .excluded: return Self.digest(nil, tags: [])
-        }
-    }
-
-    /// The digest of the stored entry and user-tag rows.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
-            return Self.digest(nil, tags: [])
-        }
-        return Self.digest(try snapshot.query(RoomListSQL.storedEntry, nid).first, tags: try snapshot.query(RoomListSQL.userTags, nid))
     }
 
     /// Writes `room`'s entry and user-tag rows again from its summary, membership, hold and invite: the rewrite
@@ -283,23 +274,6 @@ package struct RoomListOrder: Projection {
             }
         }
         return Set(rooms).sorted()
-    }
-
-    /// The digest of one entry, or of its absence, and of the room's user-tag rows.
-    private static func digest(_ entry: ListEntryRow?, tags: [UserTagRow]) -> ProjectionDigest {
-        var digester = ProjectionDigester()
-        if let entry {
-            digester.add(entry.section.rawValue)
-            digester.add(entry.key.bytes)
-            digester.add(entry.sidebarOrder)
-        } else {
-            digester.add(0)
-        }
-        for tag in tags {
-            digester.add(tag.name)
-            digester.add(tag.key.bytes)
-        }
-        return digester.finish()
     }
 }
 

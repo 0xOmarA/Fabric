@@ -1,14 +1,14 @@
 import FabricCore
 import FabricJSON
 import FabricStore
-import FabricSync
+@testable import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import Testing
 
 /// The incremental relations index equals a rebuild from primary data (DC 4.1, 20.4, C89).
 ///
-/// Weaker oracle: the rebuild is Fabric's own (`RelationsIndex.rebuild` and its digest). It is combined
+/// Weaker oracle: the rebuild is Fabric's own (`RelationsIndex.rebuild`). It is combined
 /// with the hand-computed expectations of the other suites in this folder and with tuwunel in
 /// `RelationsInteropTests`.
 @Suite(.scratchDirectory)
@@ -30,9 +30,9 @@ struct IncrementalRelationsTests {
             let report = try await fixture.audit(scenario.rooms)
             mismatches += report.mismatches.map { "seed \(seed) step \(step): \($0.scope)" }
         }
-        let before = try await scenario.storedDigests(fixture)
+        let before = try await scenario.storedRows(fixture)
         try await scenario.rebuildAll(fixture)
-        let after = try await scenario.storedDigests(fixture)
+        let after = try await scenario.storedRows(fixture)
 
         #expect(mismatches == [])
         #expect(before == after)
@@ -104,16 +104,17 @@ struct RelationsScenario {
         }
     }
 
-    /// The stored digest of every room.
-    func storedDigests(_ fixture: RelationsFixture) async throws -> [ProjectionDigest] {
-        let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
+    /// The persisted rows before and after an explicit rebuild.
+    func storedRows(_ fixture: RelationsFixture) async throws -> [RelationsRoomModel?] {
         let rooms = rooms
         return try await fixture.read { snapshot throws(StoreFailure) in
-            try rooms.map { room throws(StoreFailure) in try index.storedDigest(.room(room), in: snapshot) }
+            try rooms.map { room throws(StoreFailure) in
+                guard case .interned(let id) = try snapshot.lookup(room) else { return nil }
+                return try RelationsRoomModel.stored(room: id, in: snapshot)
+            }
         }
     }
 
-    /// Rebuilds every room in one commit.
     func rebuildAll(_ fixture: RelationsFixture) async throws {
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
         let rooms = rooms

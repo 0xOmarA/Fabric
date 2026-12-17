@@ -17,7 +17,7 @@ package import FabricStore
 /// Its per-event rows (relation row, thread assignment, effective content) exist only for events that entered
 /// their room's timeline (`RelationEvent.asInput`, `event.timeline_entry`, DC 8.1): a state event that only a
 /// state block carried gets none until a timeline writer stores it (back-pagination, for example), and `apply`,
-/// `rebuild`, the chunked rebuild and `digest` share that one definition, so a state snapshot never leaves the
+/// `rebuild`, the chunked rebuild and the audit share that one definition, so a state snapshot never leaves the
 /// audit a mismatch.
 ///
 /// Input contract with the writers of primary data (DC 4.3):
@@ -83,25 +83,10 @@ package struct RelationsIndex: Projection {
         }
     }
 
-    /// The digest of what `rebuild` would write for the scope's room.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return RelationsRoomModel.empty.digest
-        }
-        let own = try ownNid(in: snapshot)
-        return try RelationsRoomModel.computed(room: room, ownUser: own, plaintext: plaintext, in: snapshot).digest
-    }
-
-    /// The digest of the rows stored for the scope's room.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return RelationsRoomModel.empty.digest
-        }
-        return try RelationsRoomModel.stored(room: room, in: snapshot).digest
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .inside(let id) = scope.room, case .interned(let room) = try snapshot.lookup(id) else { return true }
+        let expected = try RelationsRoomModel.computed(room: room, ownUser: ownNid(in: snapshot), plaintext: plaintext, in: snapshot)
+        return try expected.matchesStored(in: snapshot, room: room)
     }
 
     /// Recomputes the summary of every thread of `room` under today's rules, for the counting rule's revision

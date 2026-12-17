@@ -83,24 +83,16 @@ package struct RoomSummary: Projection {
         try RoomSummaryWrite.put(value, scopes: scopes, in: &txn)
     }
 
-    /// The digest of what `rebuild` would write for the scope's room.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .inside(let roomId) = scope.room, let room = try summaryRoom(roomId, in: snapshot) else {
-            return SummaryDigest.of(nil, names: [:])
-        }
-        let names = try MemberDisplay.computed(room: room.nid, in: snapshot)
-        let stored = try Self.stored(room.nid, in: snapshot)
-        let value = try computedValue(room, names: .computed(names), activity: stored?.activity ?? .neverBumped, in: snapshot)
-        return SummaryDigest.of(value, names: names)
-    }
-
-    /// The digest of the rows stored for the scope's room.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
-            return SummaryDigest.of(nil, names: [:])
-        }
-        let value = try snapshot.query(RoomSummarySQL.byRoom, nid).first?.value(in: snapshot)
-        return SummaryDigest.of(value, names: try MemberDisplay.stored(room: nid, in: snapshot))
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .inside(let id) = scope.room, case .interned(let nid) = try snapshot.lookup(id) else { return true }
+        let stored = try snapshot.query(RoomSummarySQL.byRoom, nid).first?.value(in: snapshot)
+        let members = try MemberDisplay.stored(room: nid, in: snapshot)
+        guard let room = try summaryRoom(id, in: snapshot) else { return stored == nil && members.isEmpty }
+        let names = try MemberDisplay.computed(room: nid, in: snapshot)
+        guard names.count == members.count, names.allSatisfy({ user, name in
+            members[user]?.utf8.elementsEqual(name.utf8) == true
+        }) else { return false }
+        return try computedValue(room, names: .computed(names), activity: stored?.activity ?? .neverBumped, in: snapshot) == stored
     }
 
     /// Recomputes one room's row incrementally and writes it when it changed.

@@ -123,15 +123,7 @@ final class ChunkProbe: ChunkedRoomRebuild {
         return done < chunks ? .more(done) : .finished
     }
 
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }
 
 /// A projection without chunks that records the rooms it rebuilt.
@@ -165,13 +157,5 @@ final class WholeProbe: Projection {
         log.withLock { $0.append(room) }
     }
 
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }

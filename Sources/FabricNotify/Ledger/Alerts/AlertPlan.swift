@@ -3,10 +3,10 @@ internal import FabricE2EE
 internal import FabricStore
 
 /// What the alert rows of the sourced kinds must become for the sources as committed (PN 1.7.3): which demands raise
-/// a generation, which shown alerts are withdrawn, and the keys left shown afterwards.
+/// a generation and which shown alerts are withdrawn.
 ///
 /// It is a pure function of the demands and the alert rows (the decision journal), so an incremental run, a repair
-/// and the audit's digest agree by construction:
+/// and the audit agree by construction:
 ///
 /// | Row of a demanded key | Verification request | Reply not sent |
 /// |-----------------------|----------------------|----------------|
@@ -24,8 +24,6 @@ struct AlertPlan {
     let raise: [AlertDemand]
     /// Shown alerts whose source is gone, in key order.
     let withdraw: [AlertKey]
-    /// The keys shown once the plan is applied, in key order.
-    let shownAfter: [AlertKey]
 
     /// The plan for `demands` against `rows` (rows of the same kinds).
     init(demands: [AlertDemand], rows: [AlertRow]) {
@@ -38,21 +36,11 @@ struct AlertPlan {
             }
         }
         withdraw = Self.ordered(rows.filter { $0.state == .shown && !demanded.contains($0.key) }.map(\.key))
-        shownAfter = Self.ordered(raise.map(\.key) + rows.filter { $0.state == .shown && demanded.contains($0.key) }.map(\.key))
     }
 
     /// Whether the plan changes nothing.
     var isEmpty: Bool {
         raise.isEmpty && withdraw.isEmpty
-    }
-
-    /// The digest of a key list (already in key order), compared by the audit.
-    static func digest(of keys: [AlertKey]) -> ProjectionDigest {
-        var digester = ProjectionDigester()
-        for key in keys {
-            digester.add(key.bytes)
-        }
-        return digester.finish()
     }
 
     /// `keys` in bytewise order of their stored form.

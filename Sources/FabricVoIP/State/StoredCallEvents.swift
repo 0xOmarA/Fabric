@@ -3,7 +3,7 @@ internal import FabricJSON
 internal import FabricStore
 
 /// Reads stored events as call signals: the one path from DC's `event` rows (and EI's decrypted payloads) to
-/// `CallSignal` that the projection's `apply`, `rebuild` and digests share.
+/// `CallSignal` that the projection's `apply`, `rebuild` and audit share.
 ///
 /// A plain `m.call.*` event is decoded from its stored bytes; an `m.room.encrypted` event from its decrypted
 /// payload when the plaintext source has one whose type is a call type. A redacted event's stored bytes are

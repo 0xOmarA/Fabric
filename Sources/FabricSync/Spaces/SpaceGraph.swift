@@ -61,29 +61,17 @@ package struct SpaceGraph: Projection {
         try writeClosure(of: room, in: &txn)
     }
 
-    /// The digest of the scope's room's child edges from current state and of its closure from the stored
-    /// edges (the closure is a function of the edges, which this digest checks separately).
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return Self.digest(edges: [], closure: [:])
-        }
-        var edges: [SpaceEdgeValue] = []
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .inside(let id) = scope.room, case .interned(let room) = try snapshot.lookup(id) else { return true }
+        var expected: [SpaceEdgeValue] = []
         for pair in try SpaceEdges.pairs(around: room, in: snapshot).sorted() where pair.parent == room {
-            if let edge = try SpaceEdges.edge(pair, in: snapshot) {
-                edges.append(edge)
-            }
+            if let edge = try SpaceEdges.edge(pair, in: snapshot) { expected.append(edge) }
         }
-        return Self.digest(edges: edges, closure: try Self.closure(of: room, in: snapshot))
-    }
-
-    /// The digest of the scope's room's stored child edges and closure.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
-            return Self.digest(edges: [], closure: [:])
-        }
-        let closure = Dictionary(
-            try snapshot.query(SpaceSQL.closure, room).map { ($0.room, $0.depth) }, uniquingKeysWith: { first, _ in first })
-        return Self.digest(edges: try snapshot.query(SpaceEdgeQuery.ofParent, room), closure: closure)
+        let edges = try snapshot.query(SpaceEdgeQuery.ofParent, room).sorted { $0.child < $1.child }
+        guard expected == edges else { return false }
+        let closure = try Self.closure(of: room, in: snapshot)
+        let stored = try snapshot.query(SpaceSQL.closure, room)
+        return closure.count == stored.count && stored.allSatisfy { closure[$0.room] == $0.depth }
     }
 
     /// The descendants of `space` with their depth: a breadth-first walk over displayed edges with a visited
@@ -184,22 +172,5 @@ package struct SpaceGraph: Projection {
             }
         }
         return Set(rooms).sorted()
-    }
-
-    /// The digest of a room's child edges and closure.
-    private static func digest(edges: [SpaceEdgeValue], closure: [RoomNid: Int64]) -> ProjectionDigest {
-        var digester = ProjectionDigester()
-        for edge in edges.sorted(by: { $0.child < $1.child }) {
-            digester.add(edge.child.value)
-            digester.add(edge.origin.rawValue)
-            digester.add(edge.order?.rawValue ?? "")
-            digester.add(edge.timestamp)
-        }
-        digester.add(-1)
-        for (room, depth) in closure.sorted(by: { $0.key < $1.key }) {
-            digester.add(room.value)
-            digester.add(depth)
-        }
-        return digester.finish()
     }
 }

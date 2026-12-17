@@ -44,7 +44,7 @@ struct JoinBatchOrderCountsTests {
             }
             let rows = try await local.read { snapshot throws(StoreFailure) in try counts.auditRows(.room(room), from: snapshot) }
             let equal = try await local.read { snapshot throws(StoreFailure) in
-                try counts.digest(.room(room), from: snapshot) == counts.storedDigest(.room(room), in: snapshot)
+                try counts.matchesRebuild(.room(room), in: snapshot)
             }
             if !equal {
                 differing.append(JoinCommitAudit(step: index, rows: rows))

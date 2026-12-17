@@ -152,7 +152,7 @@ extension RoomNameFacts {
 }
 
 /// Where member names come from: the stored `member_display` rows (incremental runs, after their update) or
-/// names computed in memory (a digest, which cannot write).
+/// names computed in memory (an audit, which cannot write).
 enum MemberNameSource: Sendable {
     /// `member_display`.
     case stored

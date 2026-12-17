@@ -45,7 +45,7 @@ package enum SearchClassification: Sendable, Equatable {
 }
 
 /// Decides what one stored event contributes to the index, from primary data and the relations index's
-/// effective content pointer (DC 14.2), through the same code in `apply`, `rebuild`, the job and the digest.
+/// effective content pointer (DC 14.2), through the same code in `apply`, `rebuild`, the job and the audit.
 ///
 /// Indexed: placed or unplaced stored events of type `m.room.message` (every msgtype), `m.sticker`,
 /// `m.poll.start` (either spelling), and `m.room.encrypted` once it decrypted to one of these. The text is the

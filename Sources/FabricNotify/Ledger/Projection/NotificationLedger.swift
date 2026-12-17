@@ -82,15 +82,8 @@ package struct NotificationLedger: Projection {
         try pass.rebuild(room: room, in: &txn)
     }
 
-    /// The digest of what the journal must hold for the scope's room: every event placed in main at or above the
-    /// horizon and not sent by the user, within the retention window (PN 1.7.11).
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        try LedgerAudit.expected(scope, account: configuration.account, in: snapshot)
-    }
-
-    /// The digest of the candidates the journal holds for the scope's room, within the same window.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        try LedgerAudit.stored(scope, in: snapshot)
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try LedgerAudit.expectedEvents(scope, account: configuration.account, in: snapshot) == LedgerAudit.storedEvents(scope, in: snapshot)
     }
 
     /// The deadlines this owner's `LedgerDeadlines` keeps (PN 1.3.5): the store's waiting candidates, open rings and

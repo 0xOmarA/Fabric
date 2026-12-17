@@ -3,10 +3,10 @@ package import FabricJSON
 package import FabricStore
 
 /// What the search formulas read through: the writer's transaction (inline indexing, `rebuild`, job commits) or
-/// a reader's snapshot (queries, job planning, the audit's `digest`, verification).
+/// a reader's snapshot (queries, job planning, the audit, verification).
 ///
 /// One classification and one text extraction serve every path, so `apply`, `rebuild`, the back-fill job and the
-/// digest cannot disagree about what an event's indexed text is.
+/// audit cannot disagree about what an event's indexed text is.
 package protocol SearchReading: ~Copyable {
     /// Runs a query.
     func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]

@@ -5,8 +5,7 @@ package import FabricStore
 /// each account-data document the commit wrote, and, while the account has no grant, deletes the journal and its epoch
 /// in the first commit that sees it so.
 ///
-/// The journal is a log of arrivals, not a function of primary data: `rebuild` writes nothing and both digests are of
-/// nothing, so the projection audit never "repairs" it.
+/// The journal records arrival order. A rebuild cannot infer that order, so the audit leaves it alone.
 package struct ArrivalProjection: Projection {
     /// `ArrivalJournal`.
     package static let name = ProjectionName("ArrivalJournal")
@@ -41,14 +40,8 @@ package struct ArrivalProjection: Projection {
     /// Nothing: the journal is not recomputed from primary data.
     package func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
 
-    /// The digest of nothing.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-
-    /// The digest of nothing.
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
+    package func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        true // The arrival journal records transitions and has no derived state.
     }
 }
 

@@ -72,7 +72,7 @@ enum MarkedUnreadReading: Sendable, Equatable {
 }
 
 /// What counts and read positions read through: the writer's transaction or a reader's snapshot. Every
-/// formula is generic over it, so `apply`, `rebuild`, `digest` and PN's ledger share one implementation.
+/// formula is generic over it, so `apply`, `rebuild`, the audit and PN's ledger share one implementation.
 package protocol UnreadReading: RelationsReading, RoomStateQuerying, ~Copyable {}
 
 /// The writer's transaction reads counts' inputs, its own writes included.

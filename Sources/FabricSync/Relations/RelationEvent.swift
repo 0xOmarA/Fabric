@@ -7,7 +7,7 @@ internal import FabricStore
 /// link its stored bytes carry (DC 3.3, 8.1).
 ///
 /// The link is read from `raw`, the exact stored bytes (the redacted form once the event is redacted), so
-/// every formula that needs it derives the same answer from primary data in `apply`, `rebuild` and `digest`.
+/// every formula that needs it derives the same answer from primary data in `apply`, `rebuild` and the audit.
 struct RelationEvent: Sendable {
     /// The event's integer.
     let nid: EventNid
@@ -62,7 +62,7 @@ struct RelationEvent: Sendable {
     /// The event when it is one of the index's inputs: an event that has entered its room's timeline (DC 8.1).
     /// Only inputs have a relation row, a thread assignment and an effective content pointer; a state event
     /// that only a state block carried gets them once it enters the timeline. `apply`, `rebuild`, the chunked
-    /// rebuild and the digest all select inputs through this one definition.
+    /// rebuild and the audit all select inputs through this one definition.
     var asInput: RelationEvent? {
         switch entry {
         case .entered: self

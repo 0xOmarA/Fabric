@@ -193,7 +193,7 @@ private struct PlacedEvents {
 /// older than every event stored before: the row's newest 1,001 counted events are stored events, all newer, so a
 /// recount stops before reaching it (an own message included) and the row still counts more than 1,000; its notify,
 /// highlight and undecryptable numbers are lower bounds whose values depend on the order events arrived in
-/// (`UnreadRow.digest`), which the stored ones still are. Only its gap facts may change, so every row over the cap has
+/// (`UnreadRow.agrees(with:)`), which the stored ones still are. Only its gap facts may change, so every row over the cap has
 /// them taken again (`RoomCounter.regapped`); a page lying wholly at or before the bounds changes no gap after them. That is a room with no read position paged to its start for search,
 /// which before counted its newest 1,000 again for every page.
 ///

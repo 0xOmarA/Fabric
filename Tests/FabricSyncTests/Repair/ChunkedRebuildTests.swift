@@ -23,7 +23,7 @@ struct ChunkedRebuildTests {
             try await scenario.step(fixture)
         }
         try await scenario.rebuildAll(fixture)
-        let whole = try await scenario.storedDigests(fixture)
+        let whole = try await scenario.storedRows(fixture)
         try await ChunkedRebuilds.wipeRelations(fixture.writer)
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
@@ -31,7 +31,7 @@ struct ChunkedRebuildTests {
         for room in scenario.rooms {
             chunks.append(try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer))
         }
-        let chunked = try await scenario.storedDigests(fixture)
+        let chunked = try await scenario.storedRows(fixture)
         let audit = try await fixture.audit(scenario.rooms)
 
         #expect(chunked == whole)

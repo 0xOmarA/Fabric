@@ -4,19 +4,8 @@ package import FabricWork
 internal import os
 internal import Synchronization
 
-/// The production digest audit (DC 4.1, 5.5 `projectionAudit`; attack R1-P6): app only, when the app has
-/// been idle for 5 minutes, one room per hour, cycling through the rooms in `room_nid` order.
-///
-/// A chunk computes every projection's digest of the room from primary data and the digest of its stored
-/// rows on a reader, off the writer (`ProjectionAudit`), so a matching room writes nothing but the cursor. A
-/// mismatch is a Fabric bug: it is logged at `fault`, and the room becomes `degraded(projectionMismatch)` with
-/// its repair queued, whose `rebuild` step recomputes the room in chunks with the `room_epoch` check
-/// (`RoomAnomalies`, `RepairRoomKind`). The agent never runs it.
-///
-/// ```swift
-/// let pacing = IdleAuditPacing(idle: inputIdle, time: time)
-/// try jobs.register(ProjectionAuditJob(audit: ProjectionAudit(registry: registry, readers: readers), anomalies: anomalies, pacing: pacing))
-/// ```
+/// Check one room after five idle minutes, at most once an hour. A mismatch goes
+/// through the normal chunked room repair, with its room epoch check.
 package struct ProjectionAuditJob: DeferredJob {
     /// `projectionAudit`.
     package static let name = JobName.projectionAudit
@@ -25,7 +14,6 @@ package struct ProjectionAuditJob: DeferredJob {
     /// Level 6.
     package static let priority = JobPriority.idle
 
-    /// The digest comparison.
     private let audit: ProjectionAudit
     /// Records a mismatch and queues the repair.
     private let anomalies: RoomAnomalies
@@ -62,7 +50,7 @@ package struct ProjectionAuditJob: DeferredJob {
         return .chunk(AuditPlan(room: room, nid: nid))
     }
 
-    /// Compares the room's digests on a reader.
+    /// Compare the room's stored rows with their expected values in the same snapshot.
     package func compute(_ plan: AuditPlan) async throws(JobFailure) -> AuditResult {
         do {
             let report = try await audit.audit([.room(plan.room)])

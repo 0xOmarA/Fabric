@@ -50,12 +50,14 @@ struct ProjectionAuditTests {
         let audit = ProjectionAudit(registry: registry, readers: readers)
 
         let report = try await audit.audit([.room(damaged), .room(healthy)])
-        let repairs = try await audit.repair(report, writer: writer, context: StoreFixture.context, trace: StoreFixture.trace)
+        let repair = try await writer.write(.job(.projectionAudit, StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
+            try RoomTotals().rebuild(.room(damaged), in: &txn)
+        }
         let after = try await audit.audit([.room(damaged), .room(healthy)])
 
         #expect(report.mismatches.map(\.scope) == [.room(damaged)])
         #expect(report.mismatches.map(\.projection) == [RoomTotals.name])
-        #expect(repairs.map(\.changes) == [DirtySet([.summary: [.room(damaged)]])])
+        #expect(repair.record.changes == DirtySet([.summary: [.room(damaged)]]))
         #expect(after.mismatches == [])
         #expect(try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeTotals.stored, damaged.rawValue) }.value
             == [ProbeTotalRow(room: damaged.rawValue, total: 4)])

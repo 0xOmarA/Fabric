@@ -252,14 +252,7 @@ private struct SameStageSummaryConsumer: Projection {
     func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {}
     /// Writes nothing.
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }
 
 /// A per-room projection that records the dirty sets it is applied to.
@@ -283,14 +276,7 @@ private final class ApplyCounter: Projection {
     }
     /// Writes nothing.
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }
 
 /// A per-room projection whose first apply throws and whose later applies record the dirty sets they receive.
@@ -326,14 +312,7 @@ private final class FailingOnceCounter: Projection {
     }
     /// Writes nothing.
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) -> Bool { true }
 }
 
 /// What `FailingOnceCounter` has seen.

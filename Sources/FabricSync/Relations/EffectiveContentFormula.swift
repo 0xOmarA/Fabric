@@ -27,7 +27,7 @@ extension RelationFormulas {
             }
             return edit
         }.max { $0.laneSequence < $1.laneSequence }
-        var digester = ProjectionDigester()
+        var digester = ContentDigester()
         try absorb(event, into: &digester, in: store)
         if let winner, let edit = try self.event(winner.relating, in: store) {
             digester.add(1)
@@ -37,12 +37,12 @@ extension RelationFormulas {
         }
         return EffectiveContentValue(
             event: event.nid, edit: winner?.relating, pendingEdit: live ? pending?.transaction : nil,
-            editCount: live ? Int64(replacements.count) : 0, contentVersion: digester.finish().bytes)
+            editCount: live ? Int64(replacements.count) : 0, contentVersion: digester.finish())
     }
 
     /// Adds an event's stored bytes and decryption version to a content version.
     private mutating func absorb<Store: RelationsReading & ~Copyable>(
-        _ event: RelationEvent, into digester: inout ProjectionDigester, in store: borrowing Store
+        _ event: RelationEvent, into digester: inout ContentDigester, in store: borrowing Store
     ) throws(StoreFailure) {
         digester.add(event.raw)
         guard event.isEncrypted else {

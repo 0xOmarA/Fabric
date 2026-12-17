@@ -81,7 +81,7 @@ package struct UnreadRow: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// Every column the row stores, for an audit finding that names how stored rows differ from their rebuild
-    /// (`UnreadAuditRows`): a digest says only that they differ.
+    /// (`UnreadAuditRows`).
     package var description: String {
         let names = CertaintyFlag.allCases.filter { flags.contains($0) }.map { String(describing: $0) }.joined(separator: ",")
         let gap = firstGap.map { String($0.value) } ?? "none"
@@ -89,23 +89,13 @@ package struct UnreadRow: Sendable, Hashable, CustomStringConvertible {
             + "undecryptable \(tally.undecryptable), flags [\(names)], firstGap \(gap), marked \(markedUnread)"
     }
 
-    /// What the projection audit compares. Over the cap, notify, highlight and the undecryptable count are
-    /// lower bounds whose values depend on the order the events arrived in (the incremental path keeps adding
-    /// to them, a rescan counts only the newest 1,000), so only the facts every path agrees on are digested; the
-    /// oldest gap of a row over the cap is left out too, since the rescan finds it after the receipt and join terms
-    /// while a row that reached the cap by adding keeps the one after its whole position.
-    func digest(into digester: inout ProjectionDigester) {
-        digester.add(scope.code.rawValue)
-        digester.add(scope.rootValue)
-        digester.add(Int64(tally.unread))
-        digester.add(markedUnread.rawValue)
-        if flags.contains(.capped) {
-            digester.add(StoredCertainty(flags: flags.subtracting([.undecryptable]), undecryptable: 0, firstGap: nil).value)
-        } else {
-            digester.add(Int64(tally.notify))
-            digester.add(Int64(tally.highlight))
-            digester.add(StoredCertainty(flags: flags, undecryptable: tally.undecryptable, firstGap: firstGap).value)
-        }
+    /// Capped counts are lower bounds. A recount sees the newest thousand events,
+    /// while a live row can carry older contributions and an older gap.
+    func agrees(with recount: UnreadRow) -> Bool {
+        guard flags.contains(.capped) else { return self == recount }
+        return scope == recount.scope && tally.unread == recount.tally.unread
+            && markedUnread == recount.markedUnread
+            && flags.subtracting([.undecryptable]) == recount.flags.subtracting([.undecryptable])
     }
 }
 

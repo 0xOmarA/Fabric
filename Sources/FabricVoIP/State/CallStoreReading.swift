@@ -3,9 +3,9 @@ package import FabricJSON
 package import FabricStore
 
 /// What the call-state formulas read through: the writer's transaction (`apply`, `rebuild`, the reader inside
-/// PN's ledger transaction) or a reader's snapshot (the audit's digests, the call UI).
+/// PN's ledger transaction) or a reader's snapshot (the audits, the call UI).
 ///
-/// One set of formulas serves every path (backbone 2.3: `rebuild` and `digest` must compute the same rows), so
+/// One set of formulas serves every path (backbone 2.3: `rebuild` and the audit must compute the same rows), so
 /// they are generic over this protocol rather than written twice.
 ///
 /// ```swift
@@ -56,7 +56,7 @@ extension ReadTransaction: CallStoreReading {
 /// (W5.1) provides them through an adapter, and EI marks `decryption` at `.event(room, event)` whenever an
 /// answer changes, so a late key turns a waiting invite into a record in the key's transaction (C87, C106).
 /// Until that adapter exists the runtime passes `NoDecryptedCallPayloads`. A source answers from the store
-/// alone, so `apply`, `rebuild` and the digests see one value.
+/// alone, so `apply`, `rebuild` and the audit see one value.
 package protocol CallPlaintextSource: Sendable {
     /// The decrypted payload of `event` as the transaction sees it.
     func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> CallPlaintext

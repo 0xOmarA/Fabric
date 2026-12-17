@@ -1,17 +1,9 @@
 internal import FabricCore
 internal import FabricStore
 
-/// Every output row of the relations index for one room: either computed from primary data (`computed`,
-/// what `rebuild` writes and `digest` hashes) or read from the stored tables (`stored`, what
-/// `storedDigest` hashes) (DC 4.1, BB-A9).
-///
-/// A room's rows are: relation rows, thread assignments and effective content pointers of its events that are
-/// inputs (`RelationEvent.asInput`: they entered the timeline, DC 8.1), aggregates of the targets whose home is
-/// the room (the room a target is stored in, or for a target not stored, the room it was first named from;
-/// stored rows record it in `reaction_aggregate.room_nid`), and summaries of its threads. A valid annotation
-/// always lies in its target's home, so every aggregate belongs to exactly one room. Outgoing items are read
-/// for the whole account (the table holds only unreconciled items), so an item never depends on which room
-/// it was queued in. Both sides list rows in key order, so equal rows give equal digests.
+/// Relation, thread and effective-content rows of one room, in table key order.
+/// A reaction aggregate belongs to its target's home room. Rebuilding it also
+/// includes unreconciled reactions even when queued from a different room.
 struct RelationsRoomModel: Sendable, Equatable {
     /// Relation rows, by relating event.
     let relations: [RelationRowValue]
@@ -85,18 +77,13 @@ struct RelationsRoomModel: Sendable, Equatable {
             summaries: try store.query(RoomRelationsSQL.summariesByRoom, room))
     }
 
-    /// A model with no rows: the digest of a scope outside every room.
-    static let empty = RelationsRoomModel(relations: [], assignments: [], effective: [], aggregates: [], summaries: [])
-
-    /// The digest of every row, section by section.
-    var digest: ProjectionDigest {
-        var digester = ProjectionDigester()
-        RelationsDigest.add(relations, into: &digester)
-        RelationsDigest.add(assignments, into: &digester)
-        RelationsDigest.add(effective, into: &digester)
-        RelationsDigest.add(aggregates, into: &digester)
-        RelationsDigest.add(summaries, into: &digester)
-        return digester.finish()
+    /// Compare one table at a time so the audit does not keep two whole room models alive.
+    func matchesStored(in snapshot: borrowing ReadTransaction, room: RoomNid) throws(StoreFailure) -> Bool {
+        guard try snapshot.query(roomStoredRelationsQuery, room) == relations,
+              try snapshot.query(roomStoredAssignmentsQuery, room) == assignments,
+              try snapshot.query(roomStoredEffectiveQuery, room) == effective,
+              try snapshot.query(roomStoredAggregatesQuery, room) == aggregates else { return false }
+        return try snapshot.query(RoomRelationsSQL.summariesByRoom, room) == summaries
     }
 }
 

@@ -8,7 +8,7 @@ internal import FabricStore
 /// decrypted payload and effective content, and the newest displayable outgoing item (DC 10.3).
 ///
 /// Every answer comes from primary data and the relations index's outputs (an earlier stage), so the
-/// incremental pointer, the rebuild and the audit's digest read the same inputs (DC 4.1).
+/// incremental pointer, the rebuild and the audit read the same inputs (DC 4.1).
 struct LatestEventReading {
     let ownUser: UserId
     /// Decrypted payloads of encrypted events.

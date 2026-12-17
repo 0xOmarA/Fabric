@@ -8,7 +8,7 @@ internal import FabricWork
 /// responder of, and the notification responses that did not go out.
 ///
 /// The same reads serve the writer's transaction (the incremental run and the repair) and a reader snapshot (the
-/// audit's digest), through `AlertSourceReading`, so the audit compares the stored alerts with exactly what a run
+/// audit), through `AlertSourceReading`, so the audit compares the stored alerts with exactly what a run
 /// would decide.
 struct AlertDemands {
     let device: OwnDevice

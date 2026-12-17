@@ -7,7 +7,7 @@ internal import FabricStore
 /// outgoing rows: everything except the latest item and the activity key, which carry history (DC 10.1).
 ///
 /// Each part is a handful of point reads, so the summary recomputes all of them whenever any input of the room
-/// changes; that keeps one formula for `apply`, `rebuild` and `digest` (DC 4.1).
+/// changes; that keeps one formula for `apply`, `rebuild` and the audit (DC 4.1).
 struct RoomDescription: Sendable, Equatable {
     /// The display name.
     let name: ResolvedRoomName

@@ -2,7 +2,7 @@ internal import FabricProtocol
 internal import FabricStore
 
 /// The reduction of one call's stored events to its record (ES 1.6.3): pure, so `apply`, `rebuild` and the
-/// audit's digest compute the same row from the same rows.
+/// audit compute the same row from the same rows.
 ///
 /// Events are read in `origin_server_ts` order with the event integer as tie-break (`CallEventRow.precedes`),
 /// whatever order they reached the store in, so a batch that carries an invite and its hangup together and a

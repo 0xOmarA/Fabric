@@ -5,7 +5,7 @@ internal import FabricStore
 
 /// The per-key formulas of the relations index with the reads they share during one run (DC 4.1, 8).
 ///
-/// `apply` and `rebuild` (and the audit's `digest`) call exactly these functions, so the incremental result
+/// `apply` and `rebuild` (and the audit) call exactly these functions, so the incremental result
 /// and the rebuild from primary data cannot drift apart by construction; `incrementalRelationsEqualRebuild`
 /// checks it. The formulas are split by output across files: the relation row (this file), the thread
 /// assignment, the effective content, the reaction aggregates and the thread summary.

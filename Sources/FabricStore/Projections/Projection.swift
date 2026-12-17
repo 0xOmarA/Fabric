@@ -19,8 +19,7 @@ package enum ProjectionStage: Int, Sendable, Comparable, CaseIterable {
 /// A derived value maintained in the same transaction as its inputs (Law 4, backbone 2.3).
 ///
 /// `apply` is incremental and bounded by its dirty scopes; `rebuild` recomputes a scope from primary data
-/// for repair and the audit; `digest` and `storedDigest` let the audit (BB-A9) compare a recomputation made
-/// off the writer with the stored rows without writing anything unless they differ.
+/// for repair. The audit compares derived rows against primary data inside a single snapshot.
 package protocol Projection: Sendable {
     /// Stable name, used in logs and audits.
     static var name: ProjectionName { get }
@@ -34,33 +33,12 @@ package protocol Projection: Sendable {
     func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure)
     /// Recomputes a scope from primary data only (repair and the projection audit).
     func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure)
-    /// The digest of what `rebuild` would write for `scope`, computed from primary data in a snapshot.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest
-    /// The digest of the rows stored for `scope` in a snapshot.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
+    /// Compare only the fields determined by this snapshot, without writing or retaining a copy.
+    func matchesRebuild(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool
 }
 
-/// A SHA-256 digest of one projection scope's rows, compared by the projection audit.
-package struct ProjectionDigest: Sendable, Hashable {
-    /// The 32 digest bytes.
-    package let bytes: [UInt8]
-
-    /// Wraps digest bytes.
-    package init(bytes: [UInt8]) {
-        self.bytes = bytes
-    }
-}
-
-/// Builds a `ProjectionDigest` from a sequence of values, each length-prefixed so that no two different
-/// sequences of values can produce the same input to the hash.
-///
-/// ```swift
-/// var digester = ProjectionDigester()
-/// rows.forEach { digester.add($0.room); digester.add($0.total) }
-/// return digester.finish()
-/// ```
-package struct ProjectionDigester: Sendable {
+/// Stable length-prefixed SHA-256 encoding used for stored content versions and notification IDs.
+package struct ContentDigester: Sendable {
     /// The running hash.
     private var hasher = SHA256()
 
@@ -72,19 +50,14 @@ package struct ProjectionDigester: Sendable {
         absorb(tag: 1, Self.bigEndian(UInt64(bitPattern: value)))
     }
 
-    /// Adds text by its UTF-8 bytes.
-    package mutating func add(_ value: String) {
-        absorb(tag: 2, Array(value.utf8))
-    }
-
     /// Adds bytes.
     package mutating func add(_ value: [UInt8]) {
         absorb(tag: 3, value)
     }
 
     /// The digest of everything added.
-    package func finish() -> ProjectionDigest {
-        ProjectionDigest(bytes: Array(hasher.finalize()))
+    package func finish() -> [UInt8] {
+        Array(hasher.finalize())
     }
 
     /// Feeds a type tag, the length and the bytes of one value.
