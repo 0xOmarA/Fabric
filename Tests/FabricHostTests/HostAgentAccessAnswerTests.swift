@@ -13,12 +13,7 @@ import FabricTestServer
 import FabricWork
 import Testing
 
-/// The control lines and probes of agent access 17.3 that answer what waits for the user, change files as another
-/// process would, and count work (W12.7e's part, CR-W12-109), each driven through the host's controller over a composed
-/// app host that owns Alice's account: Review through `AccessGrantWriter`, the authentication and parked-intent sheets'
-/// writers over an account operation the homeserver answers with a UIA challenge, a registered `NeedsUserAnswer` of
-/// either form, account data through the engine's writer, swapped step bodies, and the `accessWork` and
-/// `bridgeTransfers` probes over the composed server.
+/// Exercise authorization and recovery operations over a composed account host.
 @Suite(.scratchDirectory)
 struct HostAgentAccessAnswerTests {
     /// `POST /delete_devices`.
@@ -193,50 +188,6 @@ struct HostAgentAccessAnswerTests {
         #expect(secondAfter?.state == second.state)
     }
 
-    /// The `accessWork` probe (the acceptance test of W12.7e's row): a call of a tool reading one row of Alice's store
-    /// reports one statement, that statement's steps (what `SELECT 1` takes on her store) and one row there and nothing
-    /// in Bob's, and a `tools/list` reports one catalog read and one grant-set read and nothing from any store; each
-    /// reading counts since the probe's last read. The catalog leaves out the account-gated tools, whose listing reads
-    /// the account's server facts from its store.
-    @Test func accessWorkCountsStatementsRowsAndCatalogReads() async throws {
-        let world = try await CompositionWorld.start(named: "answers-access-work")
-        let bob = try await world.provision("@bob:fabric.test", device: "BOBDEV")
-        try await world.settle()
-        let serving = try await world.serve { $0.replacing(catalog: HostTestTools.entriesListedWithoutFacts) }
-        let connection = try await world.approvedConnection(on: serving, scope: "read").client
-        guard case .readers(let readers) = await world.access.readers(for: world.account) else {
-            Issue.record("Alice's store has no readers")
-            return
-        }
-        let selectOneSteps = try await readers.read { snapshot throws(StoreFailure) -> Int64 in
-            _ = try snapshot.query(oneRowQuery, NoBindings())
-            return snapshot.statementSteps
-        }.value
-        _ = await world.send("probe", ["probe": "accessWork"])
-
-        let read = await connection.call(8, "test_read_one_row", #"{"account":"@alice:fabric.test"}"#)
-        try await world.settle()
-        let afterCall = await world.send("probe", ["probe": "accessWork"])
-        _ = await connection.request(9, #"{"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}"#)
-        try await world.settle()
-        let afterList = await world.send("probe", ["probe": "accessWork"])
-        await world.stop(serving)
-
-        #expect(read[member: "result"][member: "structuredContent"][member: "value"] == 1)
-        #expect(selectOneSteps > 0)
-        let expected: [String: JSONValue] = [
-            world.account.rawValue: ["account": .string(world.account.rawValue), "statements": 1, "statementSteps": .number(JSONNumber(selectOneSteps)), "rows": 1],
-            bob.rawValue: ["account": .string(bob.rawValue), "statements": 0, "statementSteps": 0, "rows": 0],
-        ]
-        #expect(afterCall[member: "result"][member: "stores"] == .array(expected.keys.sorted().compactMap { expected[$0] }))
-        #expect(afterList[member: "result"][member: "catalogReads"] == 1)
-        #expect(afterList[member: "result"][member: "grantSetReads"] == 1)
-        #expect(
-            Self.elements(afterList[member: "result"][member: "stores"]).allSatisfy {
-                $0[member: "statements"] == 0 && $0[member: "statementSteps"] == 0 && $0[member: "rows"] == 0
-            })
-    }
-
     // MARK: - Support
 
     /// Submits Alice's deletion of a device, answers its request with the server's UIA challenge and waits until the
@@ -273,15 +224,8 @@ struct HostAgentAccessAnswerTests {
 
     /// The kinds of an `intents` probe's answer.
     private static func kinds(_ answer: JSONValue) -> [JSONValue] {
-        elements(answer[member: "result"][member: "intents"]).map { $0[member: "kind"] }
-    }
-
-    /// The elements of an array value, none for anything else.
-    private static func elements(_ value: JSONValue) -> [JSONValue] {
-        guard case .array(let elements) = value else {
-            return []
-        }
-        return elements
+        guard case .array(let rows) = answer[member: "result"][member: "intents"] else { return [] }
+        return rows.map { $0[member: "kind"] }
     }
 
     /// A pending step row of `account` whose id and command start with `id` and whose sealed body is `body` repeated.

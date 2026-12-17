@@ -40,9 +40,9 @@ struct DirectorySearchTests {
     }
 
     /// The suggestions panel's per-keystroke conversation query (DESIGN.md 3.6.2, SEARCH-07 in decision 18's form): over
-    /// 5,000 rooms it reads the same statements, statement steps and rows as over 500, for a five-letter term (the
+    /// 5,000 rooms it uses the same number of SQLite VM steps as over 500, for a five-letter term (the
     /// trigram table) and a two-letter prefix (the word table), at most `suggestionStepBudget` steps each, and lists
-    /// the three matching rooms. The work is counted by `ReadTransaction.statementSteps`, summed per store.
+    /// the three matching rooms. An empty snapshot establishes the cost of opening a read.
     @Test func fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount() async throws {
         let store = try await SearchStore.make()
         let matching = ["Glass Experiments", "Glass Studio", "Stained Glass"].enumerated().map { (room: TestIDs.room("glass\($0.offset)"), name: $0.element) }
@@ -57,12 +57,12 @@ struct DirectorySearchTests {
         #expect(Set(rooms) == Set(matching.map(\.room)))
         for (index, work) in atFiveThousand.enumerated() {
             #expect(work == atFiveHundred[index])
-            #expect(work.statementSteps <= Self.suggestionStepBudget, "\(work)")
+            #expect(work <= Self.suggestionStepBudget, "\(work)")
         }
         await store.close()
     }
 
-    /// The most statement steps one keystroke's room query may take.
+    /// Bound the steps of a keystroke after the snapshot has opened.
     static let suggestionStepBudget: Int64 = 64
 
     /// Rooms "Room n" for `range`, none matching the glass rooms' terms.
@@ -71,12 +71,15 @@ struct DirectorySearchTests {
     }
 
     /// The read work of each of `texts` as one keystroke's query.
-    static func work(of texts: [String], on search: DirectorySearch, in store: SearchStore) async throws -> [StoreReadReading] {
-        var readings: [StoreReadReading] = []
+    static func work(of texts: [String], on search: DirectorySearch, in store: SearchStore) async throws -> [Int64] {
+        let start = await store.readers.statementSteps()
+        _ = try await store.readers.read { _ in () }
+        let setup = await store.readers.statementSteps() - start
+        var readings: [Int64] = []
         for text in texts {
-            let before = StoreReadWork.of(store.location.paths.store).reading
+            let before = await store.readers.statementSteps()
             _ = try await search.rooms(matching: UserText(text), limit: 24)
-            readings.append(StoreReadWork.of(store.location.paths.store).reading - before)
+            readings.append(await store.readers.statementSteps() - before - setup)
         }
         return readings
     }

@@ -451,18 +451,18 @@ struct SideListsTests {
                     ? ListsMessage("$r\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000)
                     : ListsMessage("$r\(index)", in: room, body: "plain")
             })
-        let work = StoreReadWork.of(store.store.paths.store)
         let definition = SpacesRailDefinition(account: ListsStore.me)
         let parameters = SpacesRailParameters(locale: Locale(identifier: "en_US_POSIX"))
 
-        let before = work.reading
-        let entries = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
-        let read = work.reading - before
+        let (entries, statements) = try await store.readers.read { snapshot throws(StoreFailure) in
+            let before = snapshot.connectionExecutedStatements
+            return (try definition.read(parameters, in: snapshot), snapshot.connectionExecutedStatements - before)
+        }.value
         let marks = spaces.map { space in entries.first { $0.space == space }?.mark }
         await store.release()
 
         #expect(marks == [.dot, .mentions(1), .dot, SpaceTileMark.none])
-        #expect(read.statements == 3)
+        #expect(statements == 3)
     }
 
     /// The space region rests on whole tiles after every kind of scroll, so no tile is ever cut at rest: a trackpad's

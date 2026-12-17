@@ -66,9 +66,6 @@ enum HostProbe: Sendable {
     /// The accounts agent work demands now, as `AccessDemand` published them to the host's standing (agent access 17.3,
     /// 2.4); answered by the controller, needing no account.
     case accessDemand
-    /// Each account store's statements run and rows read, and the server's catalog and grant-set reads, since the
-    /// probe's last read (agent access 17.3); answered by the controller, needing no account.
-    case accessWork
     /// The account's open Fabric-side steps as each one's sheet draws it: the step, its rows and the prepared command's
     /// preview with its Fabric line (agent access 17.3, 4.7, W12.7f's part); answered by the controller with the
     /// account's step key.
@@ -111,7 +108,6 @@ enum HostProbe: Sendable {
         case "agentRequests": self = .agentRequests
         case "agentActivity": self = .agentActivity
         case "accessDemand": self = .accessDemand
-        case "accessWork": self = .accessWork
         case "accessSteps": self = .accessSteps
         case "events":
             do {

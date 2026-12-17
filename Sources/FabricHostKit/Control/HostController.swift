@@ -50,7 +50,7 @@ struct HostController: Sendable {
     let demand: HostDemand
     /// The agent host's standing, whose last plan the `servingPlan` probe reads; absent in an app host.
     let standing: HostStanding?
-    /// The host's agent-access server once composed, which `accessWork` and `answerNeedsUser` read.
+    /// The host's agent-access server once composed, which `answerNeedsUser` reads.
     let serving: HostAccessServing
 
     /// Handles one line: parses it, carries it out, writes its answer.

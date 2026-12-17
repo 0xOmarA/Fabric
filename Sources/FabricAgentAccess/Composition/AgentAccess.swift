@@ -90,9 +90,8 @@ package enum AgentAccess {
         let clocks = ProcessServerClocks(access: access)
         let grants = AgentAccessGrants(
             registry: parts.accessRegistry, anchor: parts.grantAnchor, sealing: keys, rooms: ProcessGrantRoomVisibility(access: access))
-        let work = AccessWork()
         let directory = RegistryGrantDirectory(
-            grants: grants, users: RegistryGrantedUsers(registry: access.registry), work: work)
+            grants: grants, users: RegistryGrantedUsers(registry: access.registry))
         let relays = AccountChangeRelays()
         let operations = ProcessOperationsSource(access: access, kinds: parts.kinds, relays: relays)
         let limiter = AccessRateLimiter(time: time, lifted: parts.rates == .lifted)
@@ -125,7 +124,7 @@ package enum AgentAccess {
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
             commands: gateway, activity: parts.activity, demand: demand,
-            records: records, events: events, work: work,
+            records: records, events: events,
             listPageSize: parts.listPageSize)
         let approvals = ApprovalEventRecorder(
             store: parts.agentStore,
@@ -138,7 +137,7 @@ package enum AgentAccess {
         return AgentAccessService(
             parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), relays: relays,
             operations: operations, demand: demand, attention: attention, sent: sent, requests: requests, unapproved: unapproved, approvals: approvals, signal: signal, keys: keys,
-            clocks: clocks, work: work, settler: settler)
+            clocks: clocks, settler: settler)
     }
 
     /// The version `initialize` reports.
@@ -187,8 +186,6 @@ package actor AgentAccessService {
     package nonisolated let catalog: AccessCatalog
     /// The handler.
     package nonisolated let server: AccessServer
-    /// The reads of the catalog and of the grant set the server made (17.3's `accessWork`).
-    package nonisolated let work: AccessWork
     /// The verified grants.
     private let grants: AgentAccessGrants
     /// The per-client and unapproved connection bounds (12.2).
@@ -221,13 +218,12 @@ package actor AgentAccessService {
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
         relays: AccountChangeRelays, operations: ProcessOperationsSource, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
         requests: AgentStoreRequests, unapproved: UnapprovedCalls,
-        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, clocks: ProcessServerClocks, work: AccessWork,
+        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, clocks: ProcessServerClocks,
         settler: ActivitySettler
     ) {
         self.settler = settler
         self.unapproved = unapproved
         self.clocks = clocks
-        self.work = work
         self.parts = parts
         self.catalog = catalog
         self.approvals = approvals

@@ -35,8 +35,6 @@ package actor AccessServer: MCPHandler {
     private let records: AccessRecords
     /// The event hub: every route's one reader of the arrival journal (8.4).
     private let events: EventHub
-    /// Where each read of the catalog is counted (`accessWork`, 17.3).
-    private let work: AccessWork
     /// How many entries a page of `tools/list` and `resources/list` holds (7.1).
     private let listPageSize: ListPageSize
     /// Calls in flight per connection.
@@ -49,13 +47,12 @@ package actor AccessServer: MCPHandler {
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand,
-        records: AccessRecords, events: EventHub, work: AccessWork = AccessWork(), listPageSize: ListPageSize
+        records: AccessRecords, events: EventHub, listPageSize: ListPageSize
     ) {
         self.listPageSize = listPageSize
         feeds = AccessChangeFeeds(time: commands.time)
         self.records = records
         self.events = events
-        self.work = work
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
@@ -77,7 +74,6 @@ package actor AccessServer: MCPHandler {
     /// pages at `listPageSize` (7.1); a cursor of another client, another list, or a listing that changed since is
     /// `-32602`.
     package func listTools(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ToolListing {
-        work.catalogRead()
         let standing = await grants.standing(of: peer.principal)
         let tools: [ToolDescriptor]
         if case .approved(let client) = standing {
@@ -122,7 +118,6 @@ package actor AccessServer: MCPHandler {
     /// Steps 1 to 16 of one call (5.9), the error it answered kept in `audit` for a resource read's mapping (10.1).
     private func dispatch(_ call: ToolCall, for peer: PeerContext, audit: CallAudit) async -> CallOutcome {
         // Step 1: the name.
-        work.catalogRead()
         guard let tool = catalog.tool(named: ToolName(wire: call.name)) else {
             return .fault(MCPFault(code: .invalidParams, message: "Unknown tool."))
         }
@@ -338,7 +333,6 @@ package actor AccessServer: MCPHandler {
     /// The resource listing (9): only account-level resources, once or per granted account, each named only by the
     /// user's own account; nothing before approval, since the listing would name the accounts.
     package func listResources(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceListing {
-        work.catalogRead()
         let standing = await grants.standing(of: peer.principal)
         guard case .approved(let client) = standing else {
             let slice = try ListPaging.page(
@@ -371,7 +365,6 @@ package actor AccessServer: MCPHandler {
     /// pages at `listPageSize` like the other lists, its cursors bound to no client since every client reads the same
     /// templates.
     package func listResourceTemplates(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceTemplateListing {
-        work.catalogRead()
         let templates = catalog.resources.map(\.templateObject)
         let slice = try ListPaging.page(
             templates, identities: templates.map(Self.identity(of:)), list: .resourceTemplates, viewer: "every client", size: listPageSize,
@@ -386,7 +379,6 @@ package actor AccessServer: MCPHandler {
     /// the activity log as a failed read (11: asking for something that is not there is an action the person may want
     /// to see), with the account it names.
     package func readResource(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
-        work.catalogRead()
         guard let matched = Self.match(read.uri, in: catalog.resources) else {
             guard case .approved(let client) = await grants.standing(of: peer.principal) else {
                 return await refusedRead(read, for: peer)

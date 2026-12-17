@@ -15,9 +15,6 @@ package struct ReadTransaction: ~Copyable {
     private let stepsAtBegin: Int64
     /// The connection's page requests when the snapshot began, from which `pageRequests` counts.
     private let pagesAtBegin: Int64
-    /// The store's read tally (`StoreReadWork`), which each statement of the snapshot adds itself, its steps and its
-    /// rows to (`counted(rows:_:)`).
-    private let work: StoreReadWork
     /// The SQLite virtual-machine steps every statement of this snapshot ran so far: the work of a read, which
     /// Law 11 bounds by what the read returns rather than by the room or the store. Tests compare it across store
     /// sizes (docs/TESTING.md rule 4), as `WriteTransaction.statementSteps` does for writes; it decides nothing.
@@ -33,30 +30,21 @@ package struct ReadTransaction: ~Copyable {
         connection.pageRequests &- pagesAtBegin
     }
 
-    /// A snapshot on `connection`, which the reader has just begun at `version`, counting its queries in `work`.
-    init(version: StoreVersion, connection: SQLiteConnection, sealing: any SealingKeyProvider, work: StoreReadWork) {
+    init(version: StoreVersion, connection: SQLiteConnection, sealing: any SealingKeyProvider) {
         self.version = version
         self.connection = connection
         self.sealing = sealing
-        self.work = work
         stepsAtBegin = connection.virtualMachineSteps
         pagesAtBegin = connection.pageRequests
     }
 
     /// Runs a query against the snapshot.
     package func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row] {
-        try counted(rows: \.count) { connection throws(StoreFailure) in try StatementRunner.rows(statement, bindings, on: connection) }
+        try StatementRunner.rows(statement, bindings, on: connection)
     }
 
-    /// Runs `statement`, one statement on the snapshot's connection, and adds it to the store's read tally with the
-    /// steps it took and the `rows` its value holds. Every statement a snapshot runs goes through here (the queries,
-    /// the interning lookups, the migration-job reads), so the tally of `StoreReadWork` counts all of a read's work.
-    func counted<Value>(rows: (Value) -> Int, _ statement: (SQLiteConnection) throws(StoreFailure) -> Value) throws(StoreFailure) -> Value {
-        let stepsBefore = connection.virtualMachineSteps
-        let value = try statement(connection)
-        work.record(steps: connection.virtualMachineSteps &- stepsBefore, rows: rows(value))
-        return value
-    }
+    /// For measuring a section of a read without counting statements a second time.
+    package var connectionExecutedStatements: Int64 { connection.executedStatements }
 
     /// Opens a value sealed for this row of this column; a value moved from another row is `corruptRow`.
     package func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> [UInt8] {

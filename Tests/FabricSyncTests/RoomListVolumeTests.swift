@@ -98,13 +98,14 @@ struct RoomListVolumeTests {
         let readers = try OpenedStore.readers(
             try StoreOpening.openReaders(
                 fixture.store, modules: fixture.modules, connections: .forRole(.app), profile: .app, sealing: fixture.keys))
-        let work = StoreReadWork.of(fixture.store.paths.store)
-        let before = work.reading
         let limit = try PageLimit(60)
-        let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.roomListPage(limit: limit) }
-        let pageWork = work.reading - before
-        #expect(pageWork.statements == 1)
-        return ColdStart(rooms: read.value.items.map(\.room.rawValue), hasMore: read.value.next != nil, steps: pageWork.statementSteps)
+        let page = try await readers.read { snapshot throws(StoreFailure) in
+            let before = snapshot.connectionExecutedStatements
+            let result = try snapshot.roomListPage(limit: limit)
+            return (result, snapshot.connectionExecutedStatements - before, snapshot.statementSteps)
+        }.value
+        #expect(page.1 == 1)
+        return ColdStart(rooms: page.0.items.map(\.room.rawValue), hasMore: page.0.next != nil, steps: page.2)
     }
 
     /// The WAL pages one batch with a new message in each of `rooms` appends, measured from an empty WAL.

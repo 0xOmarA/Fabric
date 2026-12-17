@@ -16,6 +16,14 @@ internal import Synchronization
 package struct ReaderPool: Sendable {
     /// The readers, each on its own queue.
     private let readers: [StoreReader]
+
+    /// Sample the existing SQLite counters on demand. Includes transaction setup.
+    package func statementSteps() async -> Int64 {
+        var total: Int64 = 0
+        for reader in readers { total &+= await reader.statementSteps }
+        return total
+    }
+
     /// Tracks reads already assigned to each connection.
     private let load: ReaderLoad
 
@@ -27,11 +35,10 @@ package struct ReaderPool: Sendable {
         searchFile: SearchFileAttachment? = nil
     ) throws(StoreFailure) {
         let opener = ConnectionOpener(kind: .accountStore, profile: profile, searchFile: searchFile)
-        let work = StoreReadWork.of(store.paths.store)
         var readers: [StoreReader] = []
         for _ in 0..<connections.value {
             let connection = try opener.open(store.paths.store, as: .reader)
-            readers.append(StoreReader(connection: connection, sealing: sealing, work: work))
+            readers.append(StoreReader(connection: connection, sealing: sealing))
         }
         self.readers = readers
         load = ReaderLoad(count: readers.count)
@@ -121,14 +128,11 @@ actor StoreReader {
     private let connection: SQLiteConnection
     /// The sealing key source.
     private let sealing: any SealingKeyProvider
-    /// The store's read tally, which every snapshot's queries add to.
-    private let work: StoreReadWork
+    var statementSteps: Int64 { connection.virtualMachineSteps }
 
-    /// A reader over an open connection, counting its snapshots' queries in `work`.
-    init(connection: SQLiteConnection, sealing: any SealingKeyProvider, work: StoreReadWork) {
+    init(connection: SQLiteConnection, sealing: any SealingKeyProvider) {
         self.connection = connection
         self.sealing = sealing
-        self.work = work
     }
 
     /// Runs `body` in one read transaction and returns its value with the snapshot's version.
@@ -138,7 +142,7 @@ actor StoreReader {
         try StatementRunner.script("BEGIN", on: connection)
         do {
             let version = try snapshotVersion()
-            let transaction = ReadTransaction(version: version, connection: connection, sealing: sealing, work: work)
+            let transaction = ReadTransaction(version: version, connection: connection, sealing: sealing)
             let value = try body(transaction)
             try StatementRunner.script("COMMIT", on: connection)
             return Versioned(value: value, version: version)

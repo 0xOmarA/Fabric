@@ -407,7 +407,7 @@ struct CompositionWorld {
             demand: demand)
         let adjusted = adjust(parts)
         let service = try AgentAccess.compose(adjusted)
-        serving.attach(service, kinds: adjusted.kinds)
+        serving.attach(kinds: adjusted.kinds)
         let task = manual.activity.root("test.access") { await service.run() }
         try await settle()
         return AccessServing(listener: listener, service: service, task: task)

@@ -251,23 +251,6 @@ extension HostProbes {
         ]
     }
 
-    /// `accessWork`: `{"stores": [{"account", "statements", "statementSteps", "rows"}], "catalogReads", "grantSetReads"}`,
-    /// the stores in account order, each count since the probe's last read: the statements run, the SQLite
-    /// virtual-machine steps they took and the rows they returned.
-    static func accessWork(_ work: HostAccessWork) -> JSONValue {
-        let stores: [JSONValue] = work.stores.keys.sorted { $0.rawValue < $1.rawValue }.map { account in
-            let read = work.stores[account] ?? .zero
-            return [
-                "account": .string(account.rawValue), "statements": .number(JSONNumber(read.statements)),
-                "statementSteps": .number(JSONNumber(read.statementSteps)), "rows": .number(JSONNumber(read.rows)),
-            ]
-        }
-        return [
-            "stores": .array(stores), "catalogReads": .number(JSONNumber(work.access.catalogReads)),
-            "grantSetReads": .number(JSONNumber(work.access.grantSetReads)),
-        ]
-    }
-
     /// `agentActivity`: every activity row, oldest first, with its time on the homeserver's clock (`null` when the
     /// agent had no reading of it) and without its sealed detail.
     static func agentActivity(_ rows: [StoredActivity]) -> JSONValue {

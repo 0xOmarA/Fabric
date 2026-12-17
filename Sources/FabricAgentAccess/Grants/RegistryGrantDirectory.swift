@@ -38,14 +38,10 @@ package struct RegistryGrantDirectory: GrantDirectory {
     private let grants: AgentAccessGrants
     /// The accounts' user IDs.
     private let users: any GrantedAccountUsers
-    /// Where each read of the grant set is counted (`accessWork`, 17.3).
-    private let work: AccessWork
 
-    /// A directory over `grants` and `users`, counting its grant-set reads in `work`.
-    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers, work: AccessWork = AccessWork()) {
+    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers) {
         self.grants = grants
         self.users = users
-        self.work = work
     }
 
     /// The standing of the client `principal` measures.
@@ -54,7 +50,6 @@ package struct RegistryGrantDirectory: GrantDirectory {
             return .unidentifiable
         }
         let key = client.key
-        work.grantSetRead()
         guard case .verified(let set) = await grants.current(), let record = set.clients[key] else {
             return .notApproved(key)
         }

@@ -278,7 +278,7 @@ extension HostController {
         }
     }
 
-    /// The agent-access probes that need no account (17.3): `agentRequests`, `agentActivity`, `accessDemand`, `accessWork`
+    /// The agent-access probes that need no account (17.3): `agentRequests`, `agentActivity`, `accessDemand`
     ///; `nil` for any other probe.
     func agentAccessProbe(_ probe: HostProbe) async throws(ControlFailure) -> JSONValue? {
         switch probe {
@@ -292,8 +292,6 @@ extension HostController {
             }
         case .accessDemand:
             return ["accounts": .array(demand.current.map(\.rawValue).sorted().map { .string($0) })]
-        case .accessWork:
-            return try await accessWork()
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
             .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .agentOperations,
             .agentCommands,
@@ -324,7 +322,7 @@ extension HostController {
             commands = named
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
             .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .arrivalJournal,
-            .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .accessSteps:
+            .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessSteps:
             return nil
         }
         let kinds = try accessKinds()
@@ -338,25 +336,6 @@ extension HostController {
         } catch {
             throw .hostFailure("the probe failed: \(error)")
         }
-    }
-
-    /// `accessWork`: each registered account store's statements and rows, and the server's catalog and grant-set reads,
-    /// since the probe's last read.
-    private func accessWork() async throws(ControlFailure) -> JSONValue {
-        let rows: [RegisteredAccount]
-        do throws(RegistryFailure) {
-            rows = try await environment.registry.accounts()
-        } catch {
-            throw .hostFailure("the registry could not be read: \(error)")
-        }
-        var stores: [AccountKey: URL] = [:]
-        for row in rows {
-            stores[row.key] = StoreLocation(root: environment.paths, account: row.key).paths.store
-        }
-        guard let work = serving.accessWork(stores: stores) else {
-            throw .hostFailure("agent access is not serving in this host")
-        }
-        return HostProbes.accessWork(work)
     }
 
     /// `agentRequests`: every request row as the app lists it under the registered accounts' keys.

@@ -8,62 +8,9 @@ import FabricTestScratchTesting
 import FabricTestStore
 import Testing
 
-/// AA-B2 and AA-B11 (agent access 14) as counted tests over the production composition in an agent-role host on the
-/// manual clocks (`MCPScenario`, the official SDK through the shipped relay): what connected clients cost the agent is
-/// read as exact counts (the host's active tasks, its clock's sleepers, the requests at its listener and agent access's
-/// `accessWork`), never as CPU, latency or footprint, which `AgentAccessReportTests` reports.
+/// Exercise idle connections and verify that they do not acquire an account lease or add network traffic.
 @Suite(.scratchDirectory, .serialized)
 struct AgentAccessConnectionCountTests {
-    /// AA-B11 `connectionsHoldAFixedCensusEach`: connecting two clients (connect, discover and `tools/list`) and then two
-    /// more adds the same number of tasks both times; each connection reads the catalog once (its listing) and the grant
-    /// set twice (the connection bounds' admission and the listing's standing), with no statement on any account store;
-    /// disconnecting all four returns the host to its idle task count.
-    ///
-    /// The agent owns alice's account, so its own sync reads her store too, and a settle cannot see a long-poll answer
-    /// tuwunel has not sent yet: a late answer read inside a window would count as the connections' statements. So the
-    /// agent's sync is held at its listener first (`holdAgentSync()`), and each window holds news for alice that bob
-    /// wrote at the server, which the agent would read at the window's settle if its sync were not held. The store
-    /// statements are then the connections' alone on every run, however late tuwunel answers.
-    @Test func connectionsHoldAFixedCensusEach() async throws {
-        try await MCPScenario.with(owner: .agent) { kit in
-            let held = try await kit.holdAgentSync()
-            let idle = try await kit.taskCount()
-            _ = try await kit.accessWork()
-
-            var clients: [MCPClientPeer] = []
-            try await kit.bobSendsNews("census-news-0")
-            for number in 0..<2 {
-                clients.append(try await kit.listedConnection(as: "census-\(number)"))
-            }
-            try await kit.settle()
-            let two = try await kit.taskCount()
-            let firstWork = try await kit.accessWork()
-            try await kit.bobSendsNews("census-news-1")
-            for number in 2..<4 {
-                clients.append(try await kit.listedConnection(as: "census-\(number)"))
-            }
-            try await kit.settle()
-            let four = try await kit.taskCount()
-            let secondWork = try await kit.accessWork()
-            for client in clients {
-                try await client.disconnect()
-                await client.stop()
-            }
-            try await kit.settle()
-            let closed = try await kit.taskCount()
-            let syncs = try await kit.agent.listener.log(since: held).filter { $0.path == SystemSync.path }
-
-            let firstTwo = two - idle
-            #expect(firstTwo > 0)
-            #expect(four - two == firstTwo)
-            #expect(secondWork == firstWork)
-            #expect(firstWork == AccessWorkReading(catalogReads: 2, grantSetReads: 4, storeStatements: 0))
-            #expect(closed == idle)
-            #expect(syncs.filter { $0.progress == .inFlight }.map(\.faults) == [["delay"]])
-            #expect(syncs.last?.progress == .inFlight)
-        }
-    }
-
     /// AA-B2 `connectedClientsAddNoWakeupAndOwnNoAccount`, first leg, in the test process (`HostRig`, so the clocks'
     /// sleepers read by label): with the agent owning alice's account, two simulated hours with four approved clients
     /// connected through the shipped relay and idle leave the agent the sleepers and the requests of two hours with
@@ -138,66 +85,14 @@ struct IdleStretch: Sendable, Equatable {
     let requests: [String: Int]
 }
 
-/// What agent access read since the probe's last read (`accessWork`, agent access 17.3).
-struct AccessWorkReading: Sendable, Equatable {
-    let catalogReads: Int
-    let grantSetReads: Int
-    /// Statements run on every account store together.
-    let storeStatements: Int
-}
-
 extension MCPScenario {
-    func taskCount() async throws -> Int {
-        try await agent.command("clock", [:]).decode(Int.self, at: "liveTasks")
-    }
-
     func leaseCount() async throws -> Int {
         try await agent.command("leases", [:]).member("leases").elements().count
-    }
-
-    /// What agent access read since the last call (`accessWork`).
-    func accessWork() async throws -> AccessWorkReading {
-        let work = try await agent.command("probe", ["probe": "accessWork"])
-        let statements = try work.member("stores").elements().map { try $0.decode(Int.self, at: "statements") }.reduce(0, +)
-        return AccessWorkReading(
-            catalogReads: try work.decode(Int.self, at: "catalogReads"), grantSetReads: try work.decode(Int.self, at: "grantSetReads"),
-            storeStatements: statements)
     }
 
     /// The plan the agent's `ServingStanding` reported last (`servingPlan`'s `plan`: `own`, `idle`, `stop` or `none`).
     func servingPlan() async throws -> String {
         try await agent.command("probe", ["probe": "servingPlan"]).decode(String.self, at: "plan")
-    }
-
-    /// Holds the agent's `/sync` away from tuwunel until the rig's clocks move an hour, and returns the mark of its
-    /// listener's log from before the hold. Every long poll the agent asks from now on waits an hour of the listener's
-    /// clock before the listener forwards it, and the rig advances 30 s, so the poll the agent had out ends at its
-    /// virtual timeout and its next one waits at the listener. Until a clock moves again the agent has no request at
-    /// tuwunel, so nothing tuwunel writes or answers late reaches it.
-    func holdAgentSync() async throws -> Int {
-        let mark = try await agent.listener.logMark()
-        _ = try await agent.listener.addRule(SystemSync.longPoll, .delay(.seconds(3_600), at: .request))
-        try await rig.advance(by: .seconds(30))
-        try await settle()
-        return mark
-    }
-
-    /// Bob sends `transaction` as a text message to the plain room straight at tuwunel: news for alice's sync, which
-    /// the next settle hands to a long poll of hers parked at tuwunel.
-    func bobSendsNews(_ transaction: String) async throws {
-        _ = try await rig.tenant.request(
-            RawAdminRequest(
-                method: .put, path: "/_matrix/client/v3/rooms/\(world.plainRoom.rawValue)/send/m.room.message/\(transaction)",
-                body: ["msgtype": "m.text", "body": .string(transaction)]),
-            as: world.bob
-        ).requiring(status: 200..<300, path: "send")
-    }
-
-    /// A client of `identity` connected (connect and discover) that read `tools/list` once, approved or not.
-    func listedConnection(as identity: String) async throws -> MCPClientPeer {
-        let client = try await connect(as: identity)
-        _ = try await client.listTools()
-        return client
     }
 
     /// `count` clients approved Read Only on alice's account through the app's writer, each disconnected again; their

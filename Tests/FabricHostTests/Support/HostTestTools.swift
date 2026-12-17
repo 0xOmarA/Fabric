@@ -8,12 +8,12 @@ import FabricSync
 import FabricWork
 
 /// The test-only catalog entries the composition tests add to production's: a wait on the event hub for production's
-/// `message` kind that answers with a count, a tool that reads exactly one store row, and one that charges a daily
+/// `message` kind that answers with a count and one that charges a daily
 /// quota, which no production tool does exactly.
 enum HostTestTools {
     /// Production's entries plus the test-only ones.
     static var entries: [AccessCatalogEntry] {
-        AccessCatalog.productionEntries + [.tool(EventWaitProbe.self), .tool(ReadOneRow.self), .tool(QuotaProbe.self)]
+        AccessCatalog.productionEntries + [.tool(EventWaitProbe.self), .tool(QuotaProbe.self)]
     }
 
     /// `entries` without the tools whose listing reads an account's facts (an account gate, 5.6), for a test that
@@ -55,57 +55,6 @@ enum EventWaitProbe: QueryTool {
         return Output(events: Int64(result.events.count))
     }
 }
-
-/// `test_read_one_row`: one statement reading one row of the resolved account's store.
-enum ReadOneRow: QueryTool {
-    /// The account.
-    struct Input: ToolInput {
-        /// The account, when the client has several.
-        let account: AccountRef?
-
-        static let shape = ObjectShape(Input.init(account:), .account(\.account))
-    }
-
-    /// The row's value.
-    struct Output: ToolOutput {
-        /// The value.
-        let value: Int64
-
-        static let shape = ObjectShape(Output.init(value:), Field("value", \.value, doc: "The value read."))
-    }
-
-    static let name: ToolName = "test_read_one_row"
-    static let title: StaticString = "Test Read One Row"
-    static let description: ToolDescription = "Reads one row of the account's store, for the composition tests."
-    static let effect = ToolEffect.readsLocalState
-
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        let model = try await context.account().read(OneRowModel.self)
-        do {
-            return Output(value: try await model.value())
-        } catch {
-            throw ToolError(store: error)
-        }
-    }
-}
-
-/// An account-wide read model of one statement returning one row.
-struct OneRowModel: AgentReadable {
-    /// The account's readers.
-    let scope: AccountReadScope
-
-    init(scope: AccountReadScope) {
-        self.scope = scope
-    }
-
-    func value() async throws(StoreFailure) -> Int64 {
-        try await scope.readers.read { snapshot throws(StoreFailure) -> Int64 in try snapshot.query(oneRowQuery, NoBindings()).first ?? 0 }.value
-    }
-}
-
-/// `SELECT 1`: one statement, one row.
-/// The query.
-let oneRowQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT 1")
 
 /// `test_quota_probe`: a command in the `send` rate class, whose daily quota the gateway charges on the account's
 /// homeserver day; it plans a display-name edit and is answered without waiting (`wait_seconds: 0`).

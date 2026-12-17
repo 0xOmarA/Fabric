@@ -31,7 +31,7 @@ enum HostAgentAccessServer {
             else {
                 return
             }
-            serving.attach(composed.service, kinds: composed.kinds)
+            serving.attach(kinds: composed.kinds)
             output.event("accessListening")
             await composed.service.run()
             return
@@ -43,7 +43,7 @@ enum HostAgentAccessServer {
         else {
             return
         }
-        serving.attach(service, kinds: kinds)
+        serving.attach(kinds: kinds)
         let bound: UInt16
         do {
             bound = try await listener.start()

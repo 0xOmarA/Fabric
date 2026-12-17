@@ -58,7 +58,7 @@ struct NameTyposTests {
     }
 
     /// The second pass costs one statement on the typed words' first three letters, at most 200 rows: the conversations
-    /// after "glaas" read the same statements, steps and rows over 5,000 rooms as over 500, and list the three glass
+    /// after "glaas" cost the same number of SQLite VM steps over 5,000 rooms as over 500, and list the three glass
     /// rooms. Mistake caught: a pass that reads every room's name to compare (its work grows with the rooms).
     @Test func theSecondPassCostsTheSameAtFiveHundredAndFiveThousandRooms() async throws {
         let store = try await SearchStore.make()
@@ -82,9 +82,9 @@ struct NameTyposTests {
     }
 
     /// The read work of one conversation list for `text`.
-    static func work(of text: String, on resolver: DirectoryValueResolver, in store: SearchStore) async throws -> StoreReadReading {
-        let before = StoreReadWork.of(store.location.paths.store).reading
+    static func work(of text: String, on resolver: DirectoryValueResolver, in store: SearchStore) async throws -> Int64 {
+        let before = await store.readers.statementSteps()
         _ = try await resolver.conversations(beginning: text, limit: 24)
-        return StoreReadWork.of(store.location.paths.store).reading - before
+        return await store.readers.statementSteps() - before
     }
 }

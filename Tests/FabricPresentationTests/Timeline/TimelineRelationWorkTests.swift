@@ -21,13 +21,11 @@ struct TimelineRelationWorkTests {
         let formatter = TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US_POSIX"))
         let query = TimelineParameters(room: room, thread: .main, anchor: .liveEnd, rows: .page, formatter: formatter)
         let definition = TimelineDefinition(own: PresentationStore.own)
-        let work = StoreReadWork.of(store.store.paths.store)
 
-        let before = work.reading
-        let first = try await store.readers.read { snapshot throws(StoreFailure) in
-            try definition.read(query, in: snapshot)
-        }
-        let spent = work.reading - before
+        let (first, statements) = try await store.readers.read { snapshot throws(StoreFailure) in
+            let before = snapshot.connectionExecutedStatements
+            return (try definition.read(query, in: snapshot), snapshot.connectionExecutedStatements - before)
+        }.value
         try await store.sync([
             .edit("$edit", of: "$post91", in: room, body: "Final proof", at: 1_700_000_200_000),
             .reaction("$like", to: "$post92", key: "🌱", in: room, from: PresentationStore.bob, at: 1_700_000_200_001),
@@ -41,8 +39,8 @@ struct TimelineRelationWorkTests {
         }
         await store.release()
 
-        #expect(first.value.rows.count == 100)
-        #expect(spent.statements < 300, "A page of 100 messages ran \(spent.statements) statements")
+        #expect(first.rows.count == 100)
+        #expect(statements < 300, "A page of 100 messages ran \(statements) statements")
         var events: [String: SourceEvent] = [:]
         for row in next.value.rows {
             if case .event(let event) = row.content { events[event.id.rawValue] = event }
