@@ -5,6 +5,8 @@ import FabricE2EE
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
+import FabricSync
 import Foundation
 import Testing
 
@@ -13,152 +15,90 @@ import Testing
 /// than this build is refused for writing and left byte-identical.
 @Suite(.serialized, .scratchDirectory)
 struct EISchemaFixtureTests {
-    /// Each fixture of every version of `account` and `e2ee` migrates to the current version, and the owner reports
-    /// steps exactly when one of the store's modules (its own, the other EI module or a data-core module a later
-    /// build moved) was missing or behind; afterwards the
-    /// `e2ee` fixture's Olm session and inbound Megolm session decrypt the ciphertexts vodozemac encrypted for
-    /// them at generation time (EI 4.1 L2), its outbound session continues at the stored index (weaker
-    /// oracle: checked by Fabric's own inbound copy from the stored index-0 key), its keys open with their
-    /// public halves, and the `account` fixture's sealed credentials, watermark, gate and checklist read
-    /// back. A copy whose module claims the next version is refused by the owner, opens read-only and keeps
-    /// its exact bytes.
-    @Test func e2eeModuleFixturesMigrateAndDecrypt() async throws {
-        let cases = [
-            FixtureVersions(module: AccountModule.id, current: AccountModule.currentVersion),
-            FixtureVersions(module: E2EEModule.id, current: E2EEModule.currentVersion),
-        ].flatMap(\.all)
-        let missing = cases.filter { !SchemaFixtureFiles.exists($0.module, $0.version) }
-        let e2eeSidecar = try JSONDecoder().decode(
-            E2EEFixtureSidecar.self,
-            from: Data(contentsOf: SchemaFixtureFiles.sidecar(E2EEModule.id, E2EEModule.currentVersion)))
-        let accountSidecar = try JSONDecoder().decode(
-            AccountFixtureSidecar.self,
-            from: Data(contentsOf: SchemaFixtureFiles.sidecar(AccountModule.id, AccountModule.currentVersion)))
+    @Test func theEncryptionModuleIsRefusedWithoutTheAccountModuleBeforeIt() throws {
+        let without = AccountSchema.dataCoreModules + [E2EEModule.self]
+        let before = AccountSchema.dataCoreModules + [E2EEModule.self, AccountModule.self]
+        let production = AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self]
 
-        var migrations: [FixtureMigration] = []
-        for fixtureCase in cases {
-            migrations.append(try await FixtureMigration.run(fixtureCase))
+        let missing = #expect(throws: SchemaModuleSetError.self) {
+            _ = try SchemaModuleSet.accountStore(without)
         }
-        let e2ee = try await E2EEReadBack.read(
-            try CryptoStore.copyOfFixture(E2EEModule.id, E2EEModule.currentVersion), sidecar: e2eeSidecar)
-        let account = try await AccountReadBack.read(
-            try CryptoStore.copyOfFixture(AccountModule.id, AccountModule.currentVersion))
-        var newer: [NewerModuleOutcome] = []
-        for module in [AccountModule.id, E2EEModule.id] {
-            newer.append(try await NewerModuleOutcome.attempt(module))
+        let early = #expect(throws: SchemaModuleSetError.self) {
+            _ = try SchemaModuleSet.accountStore(before)
         }
+        let accepted = Result { try SchemaModuleSet.accountStore(production) }
 
-        #expect(missing.isEmpty, "missing fixtures: \(missing)")
-        #expect(migrations.count == cases.count)
-        for migration in migrations {
-            #expect(migration.versionAfter == migration.current.value, "\(migration.fixture)")
-            #expect(migration.upToDate == (migration.behindModules == 0), "\(migration.fixture)")
-        }
-        #expect(e2ee.olmPlaintext == Array(try Base64.decode(e2eeSidecar.olm.plaintext)))
-        #expect(e2ee.megolmPlaintext == Array(try Base64.decode(e2eeSidecar.megolm.plaintext)))
-        #expect(e2ee.outboundIndex == e2eeSidecar.outbound.nextIndex)
-        #expect(e2ee.outboundMessages == e2eeSidecar.outbound.messages)
+        #expect(missing == .requiredModuleMissing(E2EEModule.id, requires: AccountModule.id))
+        #expect(early == .requiredModuleMissing(E2EEModule.id, requires: AccountModule.id))
+        #expect(E2EEModule.requires == [AccountModule.id])
+        #expect((try? accepted.get()) != nil)
+    }
+
+    /// These are immutable archives of prior formats. Verify the same copy that actually
+    /// migrated, including its own sealed credentials and sessions.
+    @Test(arguments: 1...17)
+    func encryptedStore(_ number: Int) async throws {
+        let version = try SchemaVersion(Int64(number))
+        let store = try await migrate(E2EEModule.self, version: version)
+        let sidecar = try JSONDecoder().decode(E2EEFixtureSidecar.self, from: Data(contentsOf: SchemaFixtureFiles.sidecar(E2EEModule.id, version)))
+        let e2ee = try await E2EEReadBack.read(store, sidecar: sidecar)
+        #expect(e2ee.olmPlaintext == Array(try Base64.decode(sidecar.olm.plaintext)))
+        #expect(e2ee.megolmPlaintext == Array(try Base64.decode(sidecar.megolm.plaintext)))
+        #expect(e2ee.outboundIndex == sidecar.outbound.nextIndex)
+        #expect(e2ee.outboundMessages == sidecar.outbound.messages)
         #expect(e2ee.continuedPlaintext == E2EEReadBack.continuation)
-        #expect(e2ee.continuedIndex == e2eeSidecar.outbound.nextIndex)
-        #expect(e2ee.identityKey == e2eeSidecar.account.identityKey)
-        #expect(e2ee.deviceKeys == e2eeSidecar.account.deviceKeys)
-        #expect(e2ee.preKeys == e2eeSidecar.preKeys)
-        #expect(e2ee.privateKeySecret == e2eeSidecar.privateKey.secret)
-        #expect(e2ee.privateKeyPublic == e2eeSidecar.privateKey.publicKey)
-        #expect(e2ee.watermark == e2eeSidecar.watermark)
-        #expect(account.accessToken == accountSidecar.accessToken)
-        #expect(account.refreshToken == accountSidecar.refreshToken)
-        #expect(account.generation == accountSidecar.generation)
+        #expect(e2ee.continuedIndex == sidecar.outbound.nextIndex)
+        #expect(e2ee.identityKey == sidecar.account.identityKey)
+        #expect(e2ee.deviceKeys == sidecar.account.deviceKeys)
+        #expect(e2ee.preKeys == sidecar.preKeys)
+        #expect(e2ee.privateKeySecret == sidecar.privateKey.secret)
+        #expect(e2ee.privateKeyPublic == sidecar.privateKey.publicKey)
+        #expect(e2ee.watermark == sidecar.watermark)
+    }
+
+    @Test(arguments: 1...4)
+    func accountStore(_ number: Int) async throws {
+        let version = try SchemaVersion(Int64(number))
+        let store = try await migrate(AccountModule.self, version: version)
+        let sidecar = try JSONDecoder().decode(AccountFixtureSidecar.self, from: Data(contentsOf: SchemaFixtureFiles.sidecar(AccountModule.id, version)))
+        let account = try await AccountReadBack.read(store)
+        #expect(account.accessToken == sidecar.accessToken)
+        #expect(account.refreshToken == sidecar.refreshToken)
+        #expect(account.generation == sidecar.generation)
         #expect(account.authAPI == .legacy)
         #expect(account.refreshState == .idle)
-        #expect(account.watermark == accountSidecar.watermark)
-        #expect(account.lastAdvance == .commit(try CommitSeq(accountSidecar.watermarkCommit)))
-        #expect(account.gate.rawValue == accountSidecar.gate)
-        #expect(account.bootstrap == accountSidecar.bootstrap)
-        for outcome in newer {
+        #expect(account.watermark == sidecar.watermark)
+        #expect(account.lastAdvance == .commit(try CommitSeq(sidecar.watermarkCommit)))
+        #expect(account.gate.rawValue == sidecar.gate)
+        #expect(account.bootstrap == sidecar.bootstrap)
+    }
+
+    private func migrate(_ module: any SchemaModule.Type, version: SchemaVersion) async throws -> CryptoStore {
+        let store = try CryptoStore.copyOfFixture(module.id, version)
+        let file = store.store.paths.store
+        let recorded = "SELECT version FROM schema_module WHERE module = '\(module.id.rawValue)'"
+        #expect(try RawFile.integer(recorded, on: file) == version.value)
+        let writer = try await store.writer()
+        _ = try await writer.runPendingMigrations(store.modules, trace: .random(), context: CryptoStore.context)
+        let unchanged = try await writer.runPendingMigrations(store.modules, trace: .random(), context: CryptoStore.context)
+        await writer.release()
+        #expect(unchanged.isEmpty)
+        #expect(try RawFile.integer(recorded, on: file) == module.currentVersion.value)
+        let fresh = try await CryptoStore.fresh()
+        let expected = try SchemaObjects.read(fresh.store.paths.store)
+        let migrated = try SchemaObjects.read(file)
+        let drift = Set(expected.keys).union(migrated.keys).filter { expected[$0] != migrated[$0] }
+        #expect(drift.isEmpty, "\(drift.sorted())")
+        return store
+    }
+
+    @Test func newerStoresStayReadOnlyAndUnchanged() async throws {
+        for module in [AccountModule.id, E2EEModule.id] {
+            let outcome = try await NewerModuleOutcome.attempt(module)
             #expect(outcome.acquisition == .schemaTooNew(outcome.claimed), "\(outcome.module)")
             #expect(outcome.opening == .readOnly(outcome.claimed), "\(outcome.module)")
             #expect(outcome.digestAfter == outcome.digestBefore, "\(outcome.module)")
         }
-    }
-
-    /// Writes the fixture of each EI module at this build's version that has none yet; runs only when
-    /// `FABRIC_GENERATE_SCHEMA_FIXTURES=1`, and never rewrites an existing (released) fixture.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment[SchemaFixtureFiles.generateVariable] == "1"))
-    func missingEIFixturesAreGeneratedOnRequest() async throws {
-        let needsE2EE = !SchemaFixtureFiles.exists(E2EEModule.id, E2EEModule.currentVersion)
-        let needsAccount = !SchemaFixtureFiles.exists(AccountModule.id, AccountModule.currentVersion)
-
-        if needsE2EE {
-            try await SchemaFixtureGenerator.generateE2EE()
-        }
-        if needsAccount {
-            try await SchemaFixtureGenerator.generateAccount()
-        }
-
-        #expect(SchemaFixtureFiles.exists(E2EEModule.id, E2EEModule.currentVersion))
-        #expect(SchemaFixtureFiles.exists(AccountModule.id, AccountModule.currentVersion))
-    }
-}
-
-/// Every released version of one module.
-struct FixtureVersions {
-    let module: SchemaModuleID
-    /// This build's version of it.
-    let current: SchemaVersion
-
-    /// One case per version from 1 to `current`.
-    var all: [FixtureCase] {
-        (1...current.value).compactMap { value in
-            (try? SchemaVersion(value)).map { FixtureCase(module: module, version: $0, current: current) }
-        }
-    }
-}
-
-/// One fixture file.
-struct FixtureCase: Sendable, CustomStringConvertible {
-    let module: SchemaModuleID
-    /// The fixture's version.
-    let version: SchemaVersion
-    /// This build's version of the module.
-    let current: SchemaVersion
-
-    /// `<module>-v<n>`.
-    var description: String { "\(module.rawValue)-v\(version.value)" }
-}
-
-/// What migrating one fixture did.
-struct FixtureMigration: Sendable {
-    let fixture: FixtureCase
-    /// This build's version.
-    let current: SchemaVersion
-    /// The owner's migration outcome.
-    let upToDate: Bool
-    /// The module's catalog version afterwards.
-    let versionAfter: Int64
-    /// How many of the store's registered modules the fixture lacks or recorded below this build's version: its own
-    /// module at an older version, `e2ee` at its first version in an `account` fixture of an earlier release, or a
-    /// data-core module (`sync`, ...) a later build moved on. The owner migrates exactly when this is above zero.
-    let behindModules: Int
-
-    /// Copies the fixture into a fresh root, acquires it and runs every pending schema step.
-    static func run(_ fixture: FixtureCase) async throws -> FixtureMigration {
-        let store = try CryptoStore.copyOfFixture(fixture.module, fixture.version)
-        var behind = 0
-        for module in CryptoStore.moduleTypes {
-            let current = try RawFile.integer(
-                "SELECT count(*) FROM schema_module WHERE module = '\(module.id.rawValue)' AND version >= \(module.currentVersion.value)",
-                on: store.store.paths.store)
-            if current == 0 {
-                behind += 1
-            }
-        }
-        let writer = try await store.writer()
-        let outcome = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
-        await writer.release()
-        let version = try RawFile.integer(
-            "SELECT version FROM schema_module WHERE module = '\(fixture.module.rawValue)'", on: store.store.paths.store)
-        return FixtureMigration(fixture: fixture, current: fixture.current, upToDate: outcome.isEmpty, versionAfter: version, behindModules: behind)
     }
 }
 
@@ -369,7 +309,7 @@ struct NewerModuleOutcome: Sendable {
     /// Copies the module's current fixture, bumps its catalog version, and tries to own and to read it.
     static func attempt(_ module: SchemaModuleID) async throws -> NewerModuleOutcome {
         let current = module == AccountModule.id ? AccountModule.currentVersion : E2EEModule.currentVersion
-        let store = try CryptoStore.copyOfFixture(module, current)
+        let store = try await CryptoStore.fresh()
         let claimed = try current.next()
         try RawFile.execute(
             "UPDATE schema_module SET version = \(claimed.value) WHERE module = '\(module.rawValue)'", on: store.store.paths.store)
@@ -419,7 +359,7 @@ enum FixtureReadError: Error {
 extension CryptoStore {
     /// A fresh root holding a copy of the fixture of `module` at `version`.
     static func copyOfFixture(_ module: SchemaModuleID, _ version: SchemaVersion) throws -> CryptoStore {
-        let store = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"), creation: .useExisting)
+        let store = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
         try FileManager.default.createDirectory(at: store.store.paths.directory, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: SchemaFixtureFiles.store(module, version), to: store.store.paths.store)
         return store

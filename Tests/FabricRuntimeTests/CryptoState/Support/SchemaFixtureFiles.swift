@@ -5,8 +5,6 @@ import Foundation
 /// with a `<module>-v<n>.json` sidecar, C7): complete account stores whose named module's tables hold sample
 /// rows, sealed under `FixtureSealingKey`, and the values the current build must read back from them.
 ///
-/// They sit beside DC's fixtures in the folder SwiftPM already excludes from `FabricStoreTests`. A fixture is
-/// generated only for a version that has none; released fixtures are never rewritten.
 enum SchemaFixtureFiles {
     /// The repository root, derived from this file's location.
     static let repositoryRoot = URL(filePath: #filePath)
@@ -18,9 +16,6 @@ enum SchemaFixtureFiles {
 
     static let folder = repositoryRoot.appending(path: "Tests/FabricStoreTests/Fixtures", directoryHint: .isDirectory)
 
-    /// The environment value that makes the generator write missing fixtures (shared with DC's generator).
-    static let generateVariable = "FABRIC_GENERATE_SCHEMA_FIXTURES"
-
     /// The store file of `module` at `version`.
     static func store(_ module: SchemaModuleID, _ version: SchemaVersion) -> URL {
         folder.appending(path: "\(module.rawValue)-v\(version.value).sqlite")
@@ -30,18 +25,12 @@ enum SchemaFixtureFiles {
     static func sidecar(_ module: SchemaModuleID, _ version: SchemaVersion) -> URL {
         folder.appending(path: "\(module.rawValue)-v\(version.value).json")
     }
-
-    /// Whether both files of `module` at `version` exist.
-    static func exists(_ module: SchemaModuleID, _ version: SchemaVersion) -> Bool {
-        FileManager.default.fileExists(atPath: store(module, version).path(percentEncoded: false))
-            && FileManager.default.fileExists(atPath: sidecar(module, version).path(percentEncoded: false))
-    }
 }
 
 /// What the `e2ee` fixture holds and what decrypting it must yield. Ciphertexts were produced by vodozemac
 /// 0.10 at generation time (EI 4.1 level L2), so a pass means the migrated store's sealed sessions decrypt
 /// what an independent implementation encrypted for them.
-struct E2EEFixtureSidecar: Codable, Equatable {
+struct E2EEFixtureSidecar: Decodable, Equatable {
     /// The label the sealing key derives from.
     let sealingKeyLabel: String
     /// The Olm account.
@@ -60,14 +49,14 @@ struct E2EEFixtureSidecar: Codable, Equatable {
     let watermark: UInt64
 
     /// The Olm account sample.
-    struct AccountSample: Codable, Equatable {
+    struct AccountSample: Decodable, Equatable {
         /// The identity public key, Base64.
         let identityKey: String
         /// The signed device keys bytes, as text.
         let deviceKeys: String
     }
 
-    struct OlmSample: Codable, Equatable {
+    struct OlmSample: Decodable, Equatable {
         let sessionId: String
         /// The vodozemac peer's identity key, Base64.
         let peerIdentity: String
@@ -80,7 +69,7 @@ struct E2EEFixtureSidecar: Codable, Equatable {
     }
 
     /// The inbound Megolm sample.
-    struct MegolmSample: Codable, Equatable {
+    struct MegolmSample: Decodable, Equatable {
         let sessionId: String
         /// The message's Base64 bytes.
         let body: String
@@ -89,7 +78,7 @@ struct E2EEFixtureSidecar: Codable, Equatable {
     }
 
     /// The outbound Megolm sample.
-    struct OutboundSample: Codable, Equatable {
+    struct OutboundSample: Decodable, Equatable {
         let roomId: String
         let sessionId: String
         let nextIndex: UInt32
@@ -98,14 +87,14 @@ struct E2EEFixtureSidecar: Codable, Equatable {
     }
 
     /// One pre-key sample.
-    struct PreKeySample: Codable, Equatable {
+    struct PreKeySample: Decodable, Equatable {
         let keyId: String
         let kind: Int64
         /// The public key, Base64.
         let publicKey: String
     }
 
-    struct PrivateKeySample: Codable, Equatable {
+    struct PrivateKeySample: Decodable, Equatable {
         let usage: Int64
         /// The 32 secret bytes, Base64 (a test key).
         let secret: String
@@ -114,7 +103,7 @@ struct E2EEFixtureSidecar: Codable, Equatable {
     }
 }
 
-struct AccountFixtureSidecar: Codable, Equatable {
+struct AccountFixtureSidecar: Decodable, Equatable {
     /// The label the sealing key derives from.
     let sealingKeyLabel: String
     /// The sealed access token's text.

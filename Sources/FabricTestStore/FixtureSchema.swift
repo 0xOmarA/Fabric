@@ -1,25 +1,25 @@
-import FabricSQLite
-import Foundation
+internal import FabricSQLite
+package import Foundation
 
 /// One row of `sqlite_schema`, without its root page.
-struct SchemaObject: Sendable, Hashable, CustomStringConvertible {
+package struct SchemaObject: Sendable, Hashable, CustomStringConvertible {
     /// `table`, `index`, `trigger` or `view`.
-    let type: String
+    package let type: String
     /// The object's name.
     let name: String
     /// The table it belongs to.
     let table: String
     /// Its normalised DDL; absent for the indexes SQLite creates for `UNIQUE` and `PRIMARY KEY` constraints.
-    let ddl: String?
+    package let ddl: String?
 
     /// `<type> <name>`.
-    var description: String { "\(type) \(name)" }
+    package var description: String { "\(type) \(name)" }
 }
 
 /// Plain reads of a database file's schema and catalog.
-enum SchemaObjects {
+package enum SchemaObjects {
     /// Every object of the file at `url`, by name.
-    static func read(_ url: URL) throws -> [String: SchemaObject] {
+    package static func read(_ url: URL) throws -> [String: SchemaObject] {
         let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
         let statement = try connection.prepareUncached("SELECT type, name, tbl_name, sql FROM sqlite_schema")
@@ -40,7 +40,6 @@ enum SchemaObjects {
         }
         return objects
     }
-
 }
 
 /// Why a schema could not be read.
@@ -50,10 +49,10 @@ enum SchemaObjectsError: Error {
 }
 
 /// DDL text compared by meaning rather than layout.
-enum DDLText {
+package enum DDLText {
     /// `sql` without `--` comments and with whitespace collapsed, so reflowing a module's DDL or rewording
     /// its comments is not drift; a `--` inside a quoted literal or identifier is kept.
-    static func normalised(_ sql: String) -> String {
+    package static func normalised(_ sql: String) -> String {
         sql.split(separator: "\n", omittingEmptySubsequences: false).map(withoutComment).joined(separator: " ")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .replacing("( ", with: "(").replacing(" )", with: ")").replacing(" ,", with: ",")

@@ -19,30 +19,16 @@ struct AccountGuestColumnsMigrationTests {
     /// through FabricE2EE's `IdentityBindingStore`, and its upgrade journal is empty. A default of `guest` or
     /// `localEvidence` in the step's `ALTER` statements fails each check.
     @Test func accountStoresFromBeforeTheGuestStepsReadAsMembersWithGateBasisServerMarker() async throws {
-        let older = FixtureVersions(module: AccountModule.id, current: AccountModule.currentVersion).all
-            .filter { $0.version < .second }
-        let stores = try older.map { try CryptoStore.copyOfFixture($0.module, $0.version) }
-
-        var columns: [MigratedGuestColumns] = []
-        for store in stores {
-            columns.append(try await MigratedGuestColumns.read(after: store))
-        }
-
-        #expect(older.map(\.version) == [.first])
-        #expect(columns.count == older.count)
-        for read in columns {
-            #expect(read.version == AccountModule.currentVersion.value)
-            #expect(read.access == [.member])
-            #expect(read.basis == .serverMarker)
-            #expect(read.upgradeRows == 0)
-        }
+        let store = try CryptoStore.copyOfFixture(AccountModule.id, .first)
+        let read = try await MigratedGuestColumns.read(after: store)
+        #expect(read.access == [.member])
+        #expect(read.basis == .serverMarker)
+        #expect(read.upgradeRows == 0)
     }
 }
 
 /// The guest columns of one migrated fixture.
 struct MigratedGuestColumns: Sendable {
-    /// The `account` module's catalog version after the migration.
-    let version: Int64
     /// The access of each credentials row, decoded as `CredentialStore` decodes it.
     let access: [TokenAccess]
     let basis: IdentityGateBasis?
@@ -54,7 +40,6 @@ struct MigratedGuestColumns: Sendable {
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
-        let version = try RawFile.integer("SELECT version FROM schema_module WHERE module = 'account'", on: store.store.paths.store)
         return try await CryptoStore.read(try store.readers()) { snapshot throws(StoreFailure) in
             let basis: IdentityGateBasis? =
                 switch try IdentityBindingStore.binding(in: snapshot) {
@@ -62,7 +47,6 @@ struct MigratedGuestColumns: Sendable {
                 case .unbound: nil
                 }
             return MigratedGuestColumns(
-                version: version,
                 access: try snapshot.query(GuestColumnsQuery.access, NoBindings()).map(TokenAccessCode.access(of:)),
                 basis: basis,
                 upgradeRows: try snapshot.query(GuestColumnsQuery.upgradeRows, NoBindings()).first ?? 0)

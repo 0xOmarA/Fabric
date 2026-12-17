@@ -30,30 +30,19 @@ struct CryptoStore: Sendable {
     /// The fixture's one reader pool, opened by the first read.
     private let pool: ReaderSlot
 
-    /// The fixture of a store under `rootURL`, made by the real creation path when `creation` says so and otherwise
-    /// left to the caller, who clones a template or copies a fixture file there.
-    init(rootURL: URL, creation: StoreCreation) throws {
+    init(rootURL: URL) throws {
         self.rootURL = rootURL
         store = StoreLocation(root: FabricPaths(root: rootURL), account: try AccountKey("fedcba9876543210fedcba9876543210"))
         modules = try Self.moduleSet()
         keys = FixtureSealingKey()
         pool = ReaderSlot()
-        if case .create = creation {
-            _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
-        }
     }
 
     /// A fresh store, cloned from the process's template of `moduleSet()`.
     static func fresh() async throws -> CryptoStore {
-        let fixture = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"), creation: .useExisting)
+        let fixture = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
         _ = try await StoreTemplates.createAccountStore(fixture.store, modules: fixture.modules, creator: .app)
         return fixture
-    }
-
-    /// A fresh store made by the real creation path (`AccountStoreFile.create`), for the fixture generator: the files
-    /// it publishes are what a created store holds, whatever the templates do.
-    static func created() throws -> CryptoStore {
-        try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"), creation: .create)
     }
 
     /// A fresh store with its identity binding written at watermark 0, as login leaves it; its writer publishes to
@@ -67,16 +56,9 @@ struct CryptoStore: Sendable {
 
     /// DC's modules, then `account` and `e2ee`, behind FabricStore's `core`.
     static func moduleSet() throws -> SchemaModuleSet {
-        try SchemaModuleSet.accountStore(moduleTypes)
+        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
     }
 
-    /// The modules `moduleSet()` registers, `core` first, so a test can compare each one's catalog row with the
-    /// version this build writes.
-    static var moduleTypes: [any SchemaModule.Type] {
-        [CoreModule.self] + AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self]
-    }
-
-    /// Acquires the store as the app and builds its writer, publishing to `feed`.
     func writer(feed: ChangeFeed = ChangeFeed()) async throws -> FencedWriter {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: feed)
@@ -144,16 +126,7 @@ struct BoundStore {
     let writer: FencedWriter
 }
 
-/// Whether a `CryptoStore` makes its store file or leaves it to the caller.
-enum StoreCreation {
-    /// Create the account store by the real creation path (`AccountStoreFile.create`).
-    case create
-    /// Use the file the caller puts in place: a template clone or a copy of a fixture.
-    case useExisting
-}
-
-/// A sealing key source holding one fixed key, derived from a label so a fixture generator and its readers
-/// agree on it.
+/// Fixture keys are deterministic so each archived sample can be decrypted.
 final class FixtureSealingKey: SealingKeyProvider {
     /// The label every crypto-state test and fixture uses.
     static let label = "fabric e2ee crypto-state fixtures"
