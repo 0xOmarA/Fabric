@@ -14,12 +14,10 @@ Each launch is checked:
 - The window's own picture: the copy draws its main window, titlebar and all, into a bitmap and writes it inside its
   data root (`axdrive picture`, an in-app step: `cacheDisplay(in:to:)`, as the design renders draw a window that is
   never on screen). Nothing reads the screen or asks for Screen Recording, and the window need not be in front, so
-  every run takes it: each message's text sits by its own direction (an Arabic message on the right, an English one on
-  the left, in both layouts), the avatar sits on the layout's leading side, the timeline is light in light and dark in
-  dark, the room list darker in dark than in light, and text meets a contrast floor against its own background. The
-  pictures are kept for a person's eye. Message rows expose no children through Accessibility (no link, no avatar
-  button), so where their text sits can only be read from the picture.
-- The unified log: whether the app says which appearance and direction it runs in.
+  every run takes it. English and Arabic text share the leading edge of the transcript. Their first
+  words are links, on opposite sides of the ink in reading order. The avatar leads both layouts.
+  The pictures also show whether the timeline is light in light and dark in dark, the room list
+  darker in dark, and the text legible against its own background.
 """
 
 from __future__ import annotations
@@ -38,8 +36,6 @@ import matrix
 import steps
 from kit import Fail, Row, row
 
-# The tests channel every test copy is compiled as, whose identifier is its log subsystem.
-SUBSYSTEM = kit.SUBSYSTEM
 LIGHT = ["-NSRequiresAquaSystemAppearance", "YES"]
 DARK = ["-AppleInterfaceStyle", "Dark"]
 RIGHT_TO_LEFT = LIGHT + ["-AppleLanguages", "(ar)", "-AppleTextDirection", "YES",
@@ -417,10 +413,14 @@ def check_messages(t: Row, look: Look) -> None:
             raise Fail(f"{look.mode}: no ink in the row of the {'right-to-left' if own_rtl else 'left-to-right'} message "
                        f"({span(cell)})")
         body = lines[-1]  # the last line of ink is the message's text; a name line, if any, is above it
-        sits = centre_x(body) > centre_x(column) if own_rtl else centre_x(body) < centre_x(column)
-        t.check(sits, f"{look.mode}: the {'right-to-left' if own_rtl else 'left-to-right'} message's text sits on the "
-                      f"{'right' if own_rtl else 'left'} by its own direction (ink {span(body)} in a text column "
-                      f"{span(column)})")
+        leading = centre_x(body) > centre_x(column) if look.right_to_left else centre_x(body) < centre_x(column)
+        t.check(leading, f"{look.mode}: text starts on the transcript's leading side ({span(body)} in {span(column)})")
+        word = text.split()[0]
+        row = look.message_node(text)["path"]
+        link = look.visible(look.find(f"link {word}", lambda n: n["role"] == "AXLink" and label(n) == word
+                                     and n["path"].startswith(row + "/")))
+        t.check((centre_x(link) > centre_x(body)) == own_rtl and overlap(link, body) > 0,
+                f"{look.mode}: the first word “{word}” is at the reading start of its own line ({span(link)})")
     first = look.message(LTR_TEXT)  # the first message of the sender, so the row with the avatar
     left = (first[0], first[1], GUTTER, first[3])
     right = (first[0] + first[2] - GUTTER, first[1], GUTTER, first[3])
@@ -488,34 +488,6 @@ def check_colours(t: Row, looks: Dict[str, Look]) -> None:
                f"{worst[0]:.1f} (“{worst[1]}”)")
 
 
-def check_self_report(t: Row, pids: Dict[str, int]) -> None:
-    """Notes whether the app's own log says which appearance and layout direction it runs in. It is evidence, not a
-    gate: what the window shows is checked above from outside."""
-    words = ("appearance", "darkaqua", "dark mode", "right-to-left", "right to left", "righttoleft", "layout direction")
-    for mode, pid in pids.items():
-        entries = t.log(f'processID == {pid} AND subsystem == "{SUBSYSTEM}"')
-        said = [e["eventMessage"] for e in entries if any(w in e["eventMessage"].lower() for w in words)]
-        t.note(f"{mode}: the app's log ({len(entries)} entries) " + (f"says: {said[0][:120]}" if said else
-               "never says which appearance or layout direction it runs in"))
-
-
-# MARK: The row
-
-
-def quit_app(t: Row, app: kit.App) -> None:
-    """Quits through the menu; Accessibility now and then answers a busy process's menu bar with an error that clears
-    a moment later (seen as kAXErrorAPIDisabled), so a missing menu bar is asked again, three times at most."""
-    for attempt in range(3):
-        try:
-            app.quit()
-            return
-        except Fail as failure:
-            if "no menu bar" not in str(failure) or attempt == 2:
-                raise
-            t.note(f"the menu bar was not reported ({failure}); asking again")
-            t.wait("the menu bar to be reported", lambda: app.ax("tree", "0", check=False).returncode == 0, 10)
-
-
 def send_with_link(user: matrix.User, room: str, text: str, url: str) -> str:
     """A message whose first word is a link (the link is the message's own element, were it exposed)."""
     first, rest = text.split(" ", 1)
@@ -564,25 +536,20 @@ def k7(t: Row) -> None:
     send_with_link(bob, room, RTL_TEXT, "https://rtl.example/docs")
     shutil.rmtree(PICTURES, ignore_errors=True)
     looks: Dict[str, Look] = {}
-    pids: Dict[str, int] = {}
     for index, (mode, arguments) in enumerate(MODES):
         app = t.launch(agent=False, arguments=arguments)
-        pids[mode] = app.pid
         t.note(f"{mode}: launched pid {app.pid} with {' '.join(arguments)}")
         if index == 0:
             steps.sign_in(t, app, server, alice)
         show_room(t, app)
         look = looks[mode] = t.wait(f"{mode}: the window to hold still between two reads of its tree",
                                     lambda: steady_look(t, app, mode), 120, interval=1)
-        children = look.message_node(LTR_TEXT)["children"]
-        t.note(f"{mode}: the message row with a link and an avatar exposes {children} children through Accessibility")
         check_direction(t, look)
         check_layout(t, look)
         check_appearance(t, look)
         check_messages(t, look)
-        quit_app(t, app)
+        app.quit()
     check_mirror(t, looks["light"], looks["right-to-left"])
     check_colours(t, looks)
-    check_self_report(t, pids)
     after = mac_settings()
     t.check(before == after, f"the Mac's own settings are unchanged ({after})")

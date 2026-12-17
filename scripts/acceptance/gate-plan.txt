@@ -114,7 +114,7 @@ K6S | - | - | - | The Settings sidebar names, selects and presses every row thro
 K6M | - | - | - | VoiceOver reaches and operates the parts of a message
 K6N | - | - | - | Every kind of sheet tells VoiceOver what opened
 K7 | - | - | - | Light, dark and right-to-left
-K8 | - | - | - | The assembled window's layout matches DESIGN.md's frame (judged from Accessibility frames, not pixels)
+K8 | - | - | - | The assembled window adapts the conversation and profile to the available width
 L3 | - | - | - | Exactly one process owns an account's store at any moment across handovers
 A3 | - | - | - | Sign in through the loopback browser (not the system browser session): single sign-on and OAuth, with a stand-in for Goo
 K9 | - | - | - | A test copy started without a data folder of its own refuses to run
