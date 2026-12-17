@@ -1,5 +1,5 @@
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -56,15 +56,17 @@ struct ProfileCapabilityTests {
             try await app.open(room)
 
             let page = try await app.openProfile(of: bob.user)
-            try await app.settle("the person page's photo asked for") { (try? app.window.statistics.profilePhotos.isEmpty) == false }
-            let asked = try app.window.statistics.profilePhotos.map(\.rawValue)
+            let window = try app.window
+            try await app.settle("Bob's photo appears on the person page") {
+                guard case .photo? = window.details.panel?.content.photo else { return false }
+                return window.details.panelPerson?.photo?.rawValue == photo
+            }
 
             let served = try await scenario.server.profile(of: bob.user, as: alice)
             #expect(page.name == served.displayName)
             #expect(page.name == "Robert Ross")
             #expect(page.userID == bob.user.rawValue)
-            #expect(asked == [served.avatar].compactMap(\.self))
-            #expect(asked == [photo])
+            #expect(served.avatar == photo)
         }
     }
 }

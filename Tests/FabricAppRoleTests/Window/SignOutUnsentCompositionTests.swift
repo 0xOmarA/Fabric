@@ -47,7 +47,6 @@ struct SignOutUnsentCompositionTests {
 
         prompts.held.last?.answer(.confirmed)
         await open.commandsSettled()
-        let discarded = open.window.statistics.signOutDiscards
         let questions = prompts.confirmations.count
         await open.close()
 
@@ -56,7 +55,7 @@ struct SignOutUnsentCompositionTests {
         #expect(firstSent != nil)
         #expect(beforeThePress < 2)
         #expect(questions == 1)
-        #expect(discarded == [.counted(beforeThePress)])
+        #expect(open.window.statistics.departuresConfirmed == 1)
     }
 
     /// One refused message: the question says "1 message hasn't been sent yet. Signing out discards it." Another is
@@ -82,14 +81,12 @@ struct SignOutUnsentCompositionTests {
         let details = prompts.confirmations.map(\.detail)
         prompts.held.last?.answer(.cancelled)
         await open.commandsSettled()
-        let discarded = open.window.statistics.signOutDiscards
         let confirmed = open.window.statistics.departuresConfirmed
         await open.close()
 
         #expect(details.count == 2)
         #expect(details.first?.hasPrefix("1 message hasn't been sent yet. Signing out discards it. ") == true)
         #expect(details.last?.hasPrefix("2 messages haven't been sent yet. Signing out discards them. ") == true)
-        #expect(discarded == [])
         #expect(confirmed == 0)
     }
 

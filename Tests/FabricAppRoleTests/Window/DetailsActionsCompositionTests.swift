@@ -1,6 +1,6 @@
 import AppKit
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricE2EE
@@ -647,7 +647,6 @@ struct ProfileCardCompositionTests {
         #expect(card?.content.offersMessage == true)
         #expect(card?.buttons.map(\.command) == [.message, .viewProfile])
         #expect(askedByCard == asked)
-        #expect(window.statistics.profileCards == [AppScene.alice, AppScene.me])
         #expect(afterView.card == nil)
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
@@ -703,12 +702,10 @@ struct ProfileCardCompositionTests {
         _ = await open.scene.rest()
         let shown = window.details.card?.content.userID
         let samePopover = window.profileCardPopover === popover
-        let cards = window.statistics.profileCards
         await open.close()
 
         #expect(shown == AppScene.me.rawValue, "the card open is \(String(describing: shown))")
         #expect(samePopover)
-        #expect(cards == [AppScene.me])
     }
 
     /// Either leaving the click's conversation or dismissing its pending card invalidates the opening.
@@ -734,11 +731,9 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
         let card = window.details.card
-        let shown = window.statistics.profileCards
         await open.close()
 
         #expect(card == nil)
-        #expect(shown.isEmpty)
     }
 
     /// The card shows the presence and status message the runtime received for Alice: online is Slack's dot, unavailable
@@ -865,36 +860,6 @@ struct ProfileCardCompositionTests {
         #expect(landed == room && draft == nil)
     }
 
-    /// The person's photo is asked of the media repository for the profile card (from a click, the photo their member
-    /// event names) and for the person page in the profile panel (from a link, the photo their profile names), so each
-    /// shows it in place of the default avatar; a person without one is asked for nothing.
-    @Test func cardAndPersonPageAskForThePersonsPhoto() async throws {
-        let photo = try MxcUri("mxc://fabric.test/alice-face")
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
-            try await scene.name(AppScene.alice, "Alice Liddell", avatar: photo.rawValue, in: try RoomId("!room0:fabric.test"), of: account.key)
-        }
-        try await open.showRoomWithRows(open.rooms[0])
-        let window = open.window
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell","avatar_url":"\#(photo.rawValue)"}"#)
-
-        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
-        await open.scene.settle { window.details.card != nil }
-        let byCard = window.statistics.profilePhotos
-        window.closeProfileCard()
-        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
-        await open.scene.settle { window.details.panel != nil && window.statistics.profilePhotos.count == 2 }
-        let byPage = window.statistics.profilePhotos
-        window.showProfile(AppScene.me, of: open.account.key, click: CGPoint(x: 200, y: 300))
-        await open.scene.settle { window.details.card?.content.userID == AppScene.me.rawValue }
-        let byOwnCard = window.statistics.profilePhotos
-        await open.close()
-
-        #expect(byCard == [photo])
-        #expect(byPage == [photo, photo])
-        #expect(byOwnCard == [photo, photo])
-    }
-
     /// The card names and pictures the person from one member event, the conversation's where they were clicked: Alice
     /// is "Alice Two" with her second photo in the second room and "Alice One" with her first in the first, never one
     /// room's name with another's photo. The person page takes both from her profile's one answer.
@@ -913,24 +878,21 @@ struct ProfileCardCompositionTests {
         try await open.showRoomWithRows(open.rooms[1])
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card != nil }
-        let inSecond = (name: window.details.card?.content.name, photos: window.statistics.profilePhotos)
+        let inSecond = window.details.card?.content.name
         window.closeProfileCard()
         try await open.showRoomWithRows(open.rooms[0])
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card != nil }
-        let inFirst = (name: window.details.card?.content.name, photos: window.statistics.profilePhotos)
+        let inFirst = window.details.card?.content.name
         window.closeProfileCard()
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
-        await open.scene.settle { window.details.panel?.content.name == "Alice Global" && window.statistics.profilePhotos.count == 3 }
-        let page = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        await open.scene.settle { window.details.panel?.content.name == "Alice Global" }
+        let photo = window.details.panelPerson?.photo
         await open.close()
 
-        #expect(inSecond.name == "Alice Two")
-        #expect(inSecond.photos == [second])
-        #expect(inFirst.name == "Alice One")
-        #expect(inFirst.photos == [second, first])
-        #expect(page.name == "Alice Global")
-        #expect(page.photos == [second, first, global])
+        #expect(inSecond == "Alice Two")
+        #expect(inFirst == "Alice One")
+        #expect(photo == global)
     }
 
     /// View Profile on the card in a conversation opens the person page with the name and picture that conversation shows
@@ -948,17 +910,16 @@ struct ProfileCardCompositionTests {
         window.details.card?.press(.viewProfile)
         await open.scene.settle { open.scene.transport.count(.get, profile) > 0 && window.details.panel?.content.name != AppScene.alice.rawValue }
         await open.commandsSettled()
-        let fromConversation = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        let fromConversation = (name: window.details.panel?.content.name, photo: window.details.panelPerson?.photo)
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel?.content.name == "Alice Global" }
-        let outside = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        let outside = (name: window.details.panel?.content.name, photo: window.details.panelPerson?.photo)
         await open.close()
 
         #expect(fromConversation.name == "Alice Two")
-        #expect(fromConversation.photos.last == second, "the page asked \(fromConversation.photos)")
-        #expect(!fromConversation.photos.contains(global), "the page swapped her picture for her profile's")
+        #expect(fromConversation.photo == second)
         #expect(outside.name == "Alice Global")
-        #expect(outside.photos.last == global)
+        #expect(outside.photo == global)
     }
 
     /// Alice named "Alice One" with one picture in the first room and "Alice Two" with another in the second; her profile

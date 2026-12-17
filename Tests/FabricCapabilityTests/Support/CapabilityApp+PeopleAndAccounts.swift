@@ -1,6 +1,6 @@
 import AppKit
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRuntime
@@ -122,7 +122,7 @@ extension CapabilityApp {
             guard let content = window.details.panel?.content else {
                 return false
             }
-            return content.name != user.rawValue || !window.statistics.profilePhotos.isEmpty
+            return content.name != user.rawValue || window.details.panelPerson?.photo != nil
         }
         guard let content = window.details.panel?.content else {
             throw CapabilityFailure.rested("the person page", report: "no panel")

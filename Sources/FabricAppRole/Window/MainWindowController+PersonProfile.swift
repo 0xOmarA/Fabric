@@ -204,7 +204,6 @@ extension MainWindowController {
             panel.show(self.personPanelContent(of: user, name: name, in: session))
             self.followLocalTime(in: session)
             if let photo {
-                self.statistics.profilePhotos.append(photo)
                 self.requestProfilePhoto(photo, in: session)
             }
             self.watchPerson(user, in: conversation, session: session) { [weak self, weak session] stored, profile in
@@ -240,7 +239,6 @@ extension MainWindowController {
             user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup, keeping: shown.serverUnavailable))
         details.timeZones[user] = profile.timeZone
         if let photo, photo != shown.photo {
-            statistics.profilePhotos.append(photo)
             requestProfilePhoto(photo, in: session)
         }
         redrawDetails(in: session)
@@ -444,7 +442,6 @@ extension MainWindowController {
                 // The photo is asked for before the card shows, which waits for it a moment (the loading wait), so a
                 // person whose photo is at hand shows it in the card's first frame, never the default avatar a frame
                 // before it (the owner's report of 2026-11-18, "the app seems to be full of these flickers").
-                self.statistics.profilePhotos.append(photo)
                 if let picture = self.showCardPhoto(photo, on: card, in: session) {
                     self.details.cardPhoto = picture
                 }
@@ -473,7 +470,6 @@ extension MainWindowController {
             self.details.card = card
             self.details.cardPopover = popover
             self.details.cardPresentation = presentation
-            self.statistics.profileCards.append(user)
         }
     }
 

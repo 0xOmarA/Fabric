@@ -780,8 +780,7 @@ extension MainWindowController {
 
     /// Asks whether to join `room` of `session`'s account, which it is not in; once agreed, joins it through `via` and
     /// shows it (around `event` when the link named one); a refused join is said, worded for the account's access, and
-    /// a join the store could not record is said as the `/join` command says it. Each answer is counted
-    /// (`MainWindowStatistics.linkJoinAnswers`) once the join it started ended.
+    /// If a join cannot be recorded, report the same error as the room command.
     private func askToJoin(
         _ room: RoomId, named target: FabricAPI.RoomOrAlias, of session: AccountSession, via: [ServerName], event: EventId?, listedName: UserText? = nil,
         origin: LinkOrigin = .window
@@ -805,7 +804,6 @@ extension MainWindowController {
         let server = session.surface.account.userId.server.rawValue
         ui.confirm(question, on: window) { [weak self, weak ui] answer in
             guard case .confirmed = answer else {
-                self?.statistics.linkJoinAnswers.append(.declined)
                 return
             }
             ui?.spawn { [weak self] ui in
@@ -824,7 +822,6 @@ extension MainWindowController {
                 case .stoppedWaiting:
                     break
                 }
-                self?.statistics.linkJoinAnswers.append(.agreed(end))
             }
         }
     }

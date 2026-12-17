@@ -40,7 +40,7 @@ struct ProfileCardFramesCompositionTests {
         }
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.statistics.profilePhotos.isEmpty && Self.rowShowsPhoto(window) }
+        await open.scene.settle { Self.rowShowsPhoto(window) }
         return open
     }
 
@@ -55,7 +55,7 @@ struct ProfileCardFramesCompositionTests {
         await open.scene.settle { window.details.panel != nil }
         let first = window.details.panel?.content
         open.scene.transport.answerOnce(.get, path, status: 200, body: #"{"displayname":"Alice Global"}"#)
-        await open.scene.settle { window.statistics.profilePhotos.count == 1 }
+        await open.scene.settle { window.details.personWatch != nil }
         let final = window.details.panel?.content
         await open.close()
 

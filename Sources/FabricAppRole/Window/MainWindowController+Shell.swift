@@ -1389,9 +1389,6 @@ extension MainWindowController: MenuBarFacts {
     /// from the restriction board's fact, the one source of the lock: the session's presentation can show another state
     /// over the lock (credentials that need the user), and the lock still holds then.
     func applyLock(_ locked: LockedAccountState) {
-        if statistics.lockStatesShown.last != locked {
-            statistics.lockStatesShown.append(locked)
-        }
         lockedSlots.apply(locked)
         let isLocked = locked == .locked
         toolbar.isLocked = isLocked

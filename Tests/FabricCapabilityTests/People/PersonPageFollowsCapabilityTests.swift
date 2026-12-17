@@ -1,4 +1,4 @@
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -31,7 +31,7 @@ struct PersonPageFollowsCapabilityTests {
             try await bob.setDisplayName("Robert Ross")
             try await bob.setAvatar(photo)
             try await app.settle("the open page names Bob anew and asks for his new photo") {
-                window.details.panel?.content.name == "Robert Ross" && window.statistics.profilePhotos.map(\.rawValue).contains(photo)
+                window.details.panel?.content.name == "Robert Ross" && window.details.panelPerson?.photo?.rawValue == photo
             }
             let reads = window.details.personWatch?.reads
 

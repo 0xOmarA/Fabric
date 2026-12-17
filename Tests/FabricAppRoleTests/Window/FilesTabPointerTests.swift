@@ -1,6 +1,6 @@
 import AppKit
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
@@ -218,8 +218,8 @@ struct FilesTabPointerTests {
         let documentItems = documentMenu.items.map(\.title)
         let quickLook = try #require(documentMenu.items.first)
         tab.mediaMenuChosen(quickLook)
-        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
-        let series = window.statistics.quickLookSeries.first
+        await open.scene.settle { !window.quickLooks.isEmpty }
+        let series = window.quickLooks.first?.series
         await open.close()
 
         let every = [

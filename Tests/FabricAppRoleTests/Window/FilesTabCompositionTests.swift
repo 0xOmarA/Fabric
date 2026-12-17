@@ -1,6 +1,6 @@
 import AppKit
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
@@ -172,14 +172,14 @@ struct FilesTabCompositionTests {
         tab.openItem(at: 1)
         let viewer = MediaViewer.showing(in: window.window)
         await open.scene.settle { viewer?.sequence.items.count == 3 }
-        let pictures = (viewer?.sequence.current.id.rawValue, viewer?.sequence.items.map(\.id.rawValue), window.statistics.quickLookSeries.isEmpty)
+        let pictures = (viewer?.sequence.current.id.rawValue, viewer?.sequence.items.map(\.id.rawValue), window.quickLooks.isEmpty)
         viewer?.close()
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
         let documents = tab.shownEntries.map(\.id.rawValue)
         tab.openItem(at: 0)
-        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
-        let series = window.statistics.quickLookSeries.first
+        await open.scene.settle { !window.quickLooks.isEmpty }
+        let series = window.quickLooks.first?.series
         await open.close()
 
         #expect(all == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test", "$report:fabric.test"])

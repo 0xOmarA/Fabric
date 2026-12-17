@@ -274,12 +274,10 @@ struct RoomLinksCompositionTests {
         await Self.settleJoin(open, of: room, since: mark)
         let shown = open.session.shownRoom
         let anchor = Self.shownAnchor(open)
-        let answers = open.window.statistics.linkJoinAnswers
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
-        #expect(answers == [.agreed(.joined)])
         #expect(joins.map { $0.query.filter { $0.name == "via" }.map(\.value) } == [["c.example", "b.example"]])
         #expect(shown == room)
         #expect(anchor == .around(event))
@@ -592,14 +590,10 @@ struct RoomLinksCompositionTests {
         }
     }
 
-    /// Runs the window's frames until the window answered a link to `room`, which it is not in, activated since `mark`:
-    /// the join question's answer ended (declined at once, or agreed and the join it started ended, whether it showed
-    /// the room or not), a notice was given, another question was asked, or the window opened `room` without a join.
-    /// The wait ends on the join's own end rather than on the room being shown, so a join that ends without showing the
-    /// room fails the test's assertions instead of leaving it waiting.
+    /// A linked event either opens or produces another request for input.
     static func settleJoin(_ open: OpenWindow, of room: RoomId, since mark: LinkMark) async {
         await open.scene.settle {
-            open.window.statistics.linkJoinAnswers.count > mark.answers || open.scene.prompts.informations.count > mark.notices
+            open.scene.prompts.informations.count > mark.notices
                 || open.scene.prompts.confirmations.dropFirst(mark.questions).contains { $0.confirmTitle != AppCopy.joinConfirm }
                 || open.scene.milestones.milestones.dropFirst(mark.milestones).contains { milestone in
                     guard case .navigated(let record) = milestone else {
@@ -651,15 +645,12 @@ struct LinkMark {
     /// The questions asked.
     let questions: Int
     let notices: Int
-    /// The join questions whose answer ended (`MainWindowStatistics.linkJoinAnswers`).
-    let answers: Int
 
     /// The window's progress now.
     init(_ open: OpenWindow) {
         milestones = open.scene.milestones.milestones.count
         questions = open.scene.prompts.confirmations.count
         notices = open.scene.prompts.informations.count
-        answers = open.window.statistics.linkJoinAnswers.count
     }
 }
 

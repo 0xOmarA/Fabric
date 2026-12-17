@@ -139,7 +139,6 @@ extension MainWindowController {
                     askToSignOut(account, user: user, risk: risk, unsent: atPress, outgoing: outgoing, process: process, in: ui)
                     return
                 }
-                statistics.signOutDiscards.append(atPress)
                 if case .counted(let count) = atPress, count > 0 {
                     Log.ui.notice("the sign-out discards \(count, privacy: .public) unsent sends")
                 }

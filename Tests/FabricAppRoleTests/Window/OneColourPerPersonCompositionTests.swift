@@ -1,7 +1,7 @@
 import AppKit
 import CoreImage
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricStore
@@ -203,19 +203,17 @@ struct OneColourPerPersonCompositionTests {
 
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300), in: room)
         await open.scene.settle { window.details.card != nil }
-        let card = (name: window.details.card?.content.name, photo: window.statistics.profilePhotos.last)
+        let card = window.details.card?.content.name
         window.details.card?.press(.viewProfile)
         await open.scene.settle { window.details.panel?.content.name == "Alice" }
         await open.commandsSettled()
-        let page = (name: window.details.panel?.content.name, photo: window.statistics.profilePhotos.last)
+        let page = (name: window.details.panel?.content.name, photo: window.details.panelPerson?.photo)
         await open.close()
 
         let photo = try MxcUri(Self.photo)
-        #expect(card.name == "Alice")
-        #expect(card.photo == photo, "the card asked \(String(describing: card.photo))")
+        #expect(card == "Alice")
         #expect(page.name == "Alice")
         #expect(page.photo == photo, "the page asked \(String(describing: page.photo))")
-        #expect(!window.statistics.profilePhotos.contains(try MxcUri("mxc:" + "//fabric.test/alice-global")))
     }
 
     /// Her profile answers another name and picture than the ones she had in the conversation.

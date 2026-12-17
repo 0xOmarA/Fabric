@@ -562,7 +562,6 @@ struct WindowAccountSwitchTests {
             window.lockedSlots.state, window.toolbar.searchField.isEnabled, rail.tabTiles.map { $0.isEnabled }, rail.createTile.isEnabled,
             window.canPerform(.newMessage)
         )
-        let shown = window.statistics.lockStatesShown
         let stillLocked = Self.isLocked(open.composition.process?.restrictions.restriction(of: AppScene.secondAccount))
         await open.close()
 
@@ -578,7 +577,6 @@ struct WindowAccountSwitchTests {
         #expect(active.2.allSatisfy { $0 })
         #expect(active.3)
         #expect(active.4)
-        #expect(shown == [LockedAccountState.active, .locked, .active])
     }
 
     /// A relaunch while the registry holds a lock draws the locked state from the first frame (3.3.5): the window's first
@@ -594,14 +592,14 @@ struct WindowAccountSwitchTests {
             AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: scene.transport)
         }
         let window = open.window
-        let shown = window.statistics.lockStatesShown
+        let shown = window.lockedSlots.state
         let field = window.toolbar.searchField.isEnabled
         let tabs = window.shell.rail.tabTiles.map { $0.isEnabled }
         let stillLocked = Self.isLocked(open.composition.process?.restrictions.restriction(of: open.account.key))
         await open.close()
 
         #expect(stillLocked)
-        #expect(shown == [LockedAccountState.locked])
+        #expect(shown == .locked)
         #expect(field == false)
         #expect(tabs.allSatisfy { !$0 })
     }

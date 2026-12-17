@@ -2078,8 +2078,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var addAccountRequests = 0
     /// Sign Out… or Remove Guest Account… confirmed in Settings.
     package var departuresConfirmed = 0
-    /// What each confirmed sign-out discarded, as the send queue counted it at the press (H-2).
-    package var signOutDiscards: [UnsentSends] = []
     /// Sign Out… or Remove Guest Account… of an account the window did not list as signed in, which read the registry
     /// before asking or saying why not.
     package var departureListingReads = 0
@@ -2112,13 +2110,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaDraggedOut = 0
     /// Questions asked before opening a received file macOS would run or whose type differs from its name's.
     package var openQuestions = 0
-    /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
-    package var quickLookSeries: [QuickLookSeries] = []
-    /// The people whose profile card a click opened, in order.
-    package var profileCards: [UserId] = []
-    /// The people's photos the profile card and the person page in the profile panel asked the media repository for,
-    /// in order.
-    package var profilePhotos: [MxcUri] = []
     /// Originals fetched into a local file for a viewer.
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.
@@ -2177,11 +2168,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var heldSendsReleased = 0
     /// Send Anyway that the user cancelled at the warning for a verified person's changed identity (DESIGN 3.12.2).
     package var heldSendsKept = 0
-    /// The locked or active window states the shell showed, in order, each change once (CR-W14-25, [S20]).
-    package var lockStatesShown: [LockedAccountState] = []
-    /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
-    /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
-    package var linkJoinAnswers: [LinkJoinAnswer] = []
 }
 
 /// What opening another account's session for the window found (3.19).
@@ -2198,14 +2184,6 @@ package enum AccountOpening {
     case busy
     /// The registry cannot be read now, so whether the account is signed in is not known: nothing is dropped or shown.
     case accountsUnreadable
-}
-
-/// How one question to join a room a link named ended (ES 1.8.2).
-nonisolated package enum LinkJoinAnswer: Sendable, Equatable {
-    /// The user declined: nothing was queued.
-    case declined
-    /// The user agreed, and the join ended so: shown, refused and said, not recorded and said, or no longer waited for.
-    case agreed(LinkJoin)
 }
 
 /// The window offers its account's recent reactions to its composers' emoji pickers.

@@ -138,7 +138,6 @@ extension MainWindowController {
         guard let session, session.surface.key == account, let series = QuickLookSeries(entries: entries, index: index) else {
             return
         }
-        statistics.quickLookSeries.append(series)
         let opener = session.mediaOpener
         let ui = session.ui
         let shown = PresentationSlot()
