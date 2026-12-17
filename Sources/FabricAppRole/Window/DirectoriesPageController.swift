@@ -441,7 +441,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
                 default: actions.previewRoom == nil ? nil : .view
                 }
             return DirectoriesRoomRow(
-                id: room.id.rawValue, kind: kind, name: room.displayName, locked: JoinRuleGlyph.of(room.joinRule) != .number,
+                id: room.id.rawValue, kind: kind, name: room.listingName, locked: JoinRuleGlyph.of(room.joinRule) != .number,
                 joined: joined, detail: refusal ?? DirectoriesRoomText.detail(of: room, caption: offer.caption), action: action,
                 place: place)
         }
@@ -827,7 +827,7 @@ nonisolated package enum DirectoriesRoomText {
         let joinedIDs = Set(joined.map(\.id))
         // The page fetched before a join still counts the room without us.
         let first = joined.map { recentlyJoined.contains($0.id) ? $0 : listed[$0.id] ?? $0 }
-            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+            .sorted { $0.listingName.localizedStandardCompare($1.listingName) == .orderedAscending }
         return first + directory.filter { !joinedIDs.contains($0.id) }
     }
 
@@ -921,30 +921,19 @@ nonisolated package struct DirectoriesRoomFilter: Equatable, Sendable {
                 }
             return member && type
         }
-        guard order != .recommended else { return kept }
-        let ranked = Array(kept.enumerated())
-        let before: (RoomPreviewSummary, RoomPreviewSummary) -> Bool? =
-            switch order {
-            case .recommended: { _, _ in nil }
-            case .aToZ: { $0.displayName.localizedStandardCompare($1.displayName).ordered(ascending: true) }
-            case .zToA: { $0.displayName.localizedStandardCompare($1.displayName).ordered(ascending: false) }
-            case .mostMembers: { $0.joinedMembers == $1.joinedMembers ? nil : $0.joinedMembers > $1.joinedMembers }
-            case .fewestMembers: { $0.joinedMembers == $1.joinedMembers ? nil : $0.joinedMembers < $1.joinedMembers }
-            }
-        return ranked.sorted { before($0.element, $1.element) ?? ($0.offset < $1.offset) }.map(\.element)
+        // Swift's stable sort keeps the recommended order within each tie.
+        return switch order {
+        case .recommended: kept
+        case .aToZ: kept.sorted { $0.listingName.localizedStandardCompare($1.listingName) == .orderedAscending }
+        case .zToA: kept.sorted { $0.listingName.localizedStandardCompare($1.listingName) == .orderedDescending }
+        case .mostMembers: kept.sorted { $0.joinedMembers > $1.joinedMembers }
+        case .fewestMembers: kept.sorted { $0.joinedMembers < $1.joinedMembers }
+        }
     }
 }
 
-/// A comparison as an order between two items.
-nonisolated extension ComparisonResult {
-    /// Whether the first item goes first, nil when the two are equal.
-    fileprivate func ordered(ascending: Bool) -> Bool? {
-        switch self {
-        case .orderedSame: nil
-        case .orderedAscending: ascending
-        case .orderedDescending: !ascending
-        }
-    }
+nonisolated extension RoomPreviewSummary {
+    fileprivate var listingName: String { displayName.revealForDisplay() }
 }
 
 /// The people People lists.

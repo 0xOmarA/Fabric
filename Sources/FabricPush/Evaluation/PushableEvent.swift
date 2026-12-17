@@ -63,7 +63,7 @@ package struct PushableEvent: Sendable {
     /// always comes from the envelope's cleartext copy: the spec says to ignore a relation inside the payload
     /// (core spec "Forming relationships between events"), so `.m.rule.suppress_edits` sees what the server
     /// sees.
-    package func property(at path: DottedPath) -> EventProperty {
+    func property(at path: DottedPath) -> EventProperty {
         guard !path.isExactly(["room_id"]) else {
             return .string(room.rawValue)
         }
@@ -109,7 +109,7 @@ package enum PushableForm: Sendable, Equatable {
 }
 
 /// The value a dotted path names in an event.
-package enum EventProperty: Sendable {
+enum EventProperty {
     /// No such property.
     case absent
     case value(JSONView)

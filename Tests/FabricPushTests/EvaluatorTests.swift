@@ -103,18 +103,21 @@ struct EvaluatorTests {
 
         let type = try payload.member("type").string()
         let content = try payload.member("content")
-        let decrypted = PushFixtures.decide(try PushableEvent(decryptedType: type, content: content, envelope: envelope, room: room), rules, try PushFixtures.context())
+        let event = try PushableEvent(decryptedType: type, content: content, envelope: envelope, room: room)
+        let decrypted = PushFixtures.decide(event, rules, try PushFixtures.context())
         let edited = PushFixtures.decide(try PushableEvent(decryptedType: type, content: content, envelope: editEnvelope, room: room), rules, try PushFixtures.context())
         let groupUndecryptable = PushFixtures.decide(try PushableEvent(undecryptable: envelope, room: room), rules, try PushFixtures.context())
         let directUndecryptable = PushFixtures.decide(
             try PushableEvent(undecryptable: envelope, room: room), rules, try PushFixtures.context(members: .known(2)))
-        let roomProperty = try PushableEvent(decryptedType: type, content: content, envelope: envelope, room: room).property(at: DottedPath("room_id"))
+        let mute = try PushFixtures.ruleset(
+            #"{"room": [{"rule_id": "!room:example.org", "default": false, "enabled": true, "actions": []}]}"#)
+        let inMutedRoom = PushFixtures.decide(event, mute, try PushFixtures.context())
 
         #expect(PushFixtures.decidingRule(decrypted) == ".m.rule.message")
         #expect(edited == .silent(.rule(try PushRuleId(".m.rule.suppress_edits"))))
         #expect(PushFixtures.decidingRule(groupUndecryptable) == ".m.rule.encrypted")
         #expect(directUndecryptable == .notify(NotifyPresentation(rule: try PushRuleId(".m.rule.encrypted_room_one_to_one"), sound: .standard, highlight: .plain)))
-        #expect({ if case .string(PushFixtures.roomId) = roomProperty { true } else { false } }())
+        #expect(inMutedRoom == .silent(.rule(try PushRuleId(PushFixtures.roomId))))
     }
 
     /// `sender_notification_permission` follows the listed level, the `room` default of 50 and a version 12

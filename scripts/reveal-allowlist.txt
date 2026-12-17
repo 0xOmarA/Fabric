@@ -39,7 +39,8 @@ Sources/FabricAppRole/Window/MessagePasteboard.swift
 Sources/FabricAppRole/Window/RoomSlashCommands.swift
 # FabricAPI: the one file that puts secrets on the wire (login and UIA bodies, OAuth token requests, spec-example JSON).
 Sources/FabricAPI/Auth/AuthenticationSecrets.swift
-# FabricPush: the one file where the push evaluator reads the user display name (contains_display_name), BB 7.3.
+# FabricPush compares the display name and authored body with push rules inside the evaluator.
+Sources/FabricPush/Evaluation/PushableEvent.swift
 Sources/FabricPush/Evaluation/DisplayNameCondition.swift
 # FabricNet: the one file that puts the access token on the wire (ES 1.3.3).
 Sources/FabricNet/Transport/AuthorizationHeader.swift

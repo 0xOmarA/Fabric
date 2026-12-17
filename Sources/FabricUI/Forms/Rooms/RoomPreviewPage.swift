@@ -215,7 +215,7 @@ package final class RoomPreviewPageController: ProgrammaticViewController {
             showFooter(nil)
         case .showing(let preview):
             let summary = preview.summary
-            let name = summary.displayName
+            let name = summary.displayName.revealForDisplay()
             titleLabel.stringValue = name
             subtitle.stringValue = summary.topic?.revealForDisplay() ?? ""
             let detail = RoomPreviewText.detail(of: summary)

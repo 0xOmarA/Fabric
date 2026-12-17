@@ -79,8 +79,8 @@ package struct RoomPreviewSummary: Sendable, Equatable {
     package var membership: RoomPreviewMembership?
 
     /// The name shown in the directory and the preview.
-    package var displayName: String {
-        name?.revealForDisplay() ?? alias?.rawValue ?? id.rawValue
+    package var displayName: UserText {
+        name ?? UserText(alias?.rawValue ?? id.rawValue)
     }
 
     /// A directory listing lacks the preview's membership, version and restricted-room details.
