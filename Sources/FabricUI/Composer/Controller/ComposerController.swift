@@ -416,9 +416,12 @@ package final class ComposerController: NSObject {
         autocomplete.popup.room = model.room
     }
 
-    /// Hides the autocomplete popup and forgets its query, and closes the emoji picker, and so does every edit in place
-    /// made from this composer (the composer's account left, 3.19; an edit taken away).
+    /// A recording belongs to the same account and draft as the picker.
+    var clip: ComposerClip?
+
+    /// Account departure also closes child editors and cancels pending capture.
     package func dismissSuggestions() {
+        clip?.cancelClip()
         autocomplete.dismiss()
         emojiPicker?.close()
         for editor in editors.allObjects {

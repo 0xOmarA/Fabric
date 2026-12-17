@@ -400,6 +400,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Revisions belong to one editor. Two fresh drafts can both be at zero
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
+            self.composer?.clip?.cancelClip()
             lastRemoval = nil
             shownAttachments = nil
             if !chips.isEmpty { rebuildChips([]) }
@@ -1360,13 +1361,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return shareLocation != nil && composer.model.capabilities.offers(.location) && !composer.model.roomRefuses(.message)
     }
 
-    private var clip: ComposerClip?
-
     @objc private func recordClip(_ sender: NSMenuItem) {
-        guard let composer, clip == nil, let parent = FormKit.window(of: self) else { return }
+        guard let composer, composer.clip == nil, let parent = FormKit.window(of: self) else { return }
         guard canChooseAttachments else { composer.refuseAttachment(); return }
         let recorder = ComposerClip(video: sender.tag == 1) { [weak self, weak composer] url in
-            self?.clip = nil
+            composer?.clip = nil
             guard let url else { return }
             guard let self, let composer, self.composer === composer, self.canChooseAttachments else {
                 try? FileManager.default.removeItem(at: url)
@@ -1374,7 +1373,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             composer.attach([.file(url)])
         }
-        clip = recorder
+        composer.clip = recorder
         Task { await recorder.show(in: parent) }
     }
 

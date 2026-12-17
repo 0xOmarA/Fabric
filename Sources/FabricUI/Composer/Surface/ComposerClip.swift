@@ -18,13 +18,16 @@ final class ComposerClip: NSObject, AVCaptureViewDelegate, AVCaptureFileOutputRe
     }
 
     func show(in window: NSWindow) async {
+        guard !cancelled else { return }
         guard SystemDeviceGate.standing(of: .main) == .allowed else {
             fail("Recording is unavailable in this sandbox.", in: window)
             return
         }
         let types: [AVMediaType] = video ? [.video, .audio] : [.audio]
         for type in types {
-            guard await AVCaptureDevice.requestAccess(for: type),
+            let allowed = await AVCaptureDevice.requestAccess(for: type)
+            guard !cancelled else { return }
+            guard allowed,
                   let device = AVCaptureDevice.default(for: type), let input = try? AVCaptureDeviceInput(device: device),
                   session.canAddInput(input) else {
                 fail("Check camera and microphone access in System Settings.", in: window)
@@ -61,7 +64,8 @@ final class ComposerClip: NSObject, AVCaptureViewDelegate, AVCaptureFileOutputRe
         finished(nil)
     }
 
-    @objc private func cancelClip() {
+    @objc func cancelClip() {
+        guard !cancelled else { return }
         cancelled = true
         output?.stopRecording()
         end(nil)

@@ -6,7 +6,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Testing
 @testable import FabricPresentation
 
@@ -21,6 +21,25 @@ struct ComposerSurfaceBehaviourTests {
             contentRect: CGRect(x: 100, y: 100, width: width, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         return window
+    }
+
+    @Test(arguments: [true, false])
+    func departingOrSwitchingComposerCancelsPendingRecording(departure: Bool) async {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, width: 460, formatting: false)
+        var answers: [URL?] = []
+        let clip = ComposerClip(video: false) { answers.append($0) }
+        fixture.controller.clip = clip
+
+        if departure {
+            fixture.controller.dismissSuggestions()
+        } else {
+            surface.bind(nil)
+        }
+        #expect(answers == [nil])
+        // The task scheduled by the menu could start after the composer went away.
+        await clip.show(in: Self.window())
+        #expect(answers == [nil])
     }
 
     /// The conversation surface sizes its scrolling field to the wrapped chips that TextKit actually lays out: the
