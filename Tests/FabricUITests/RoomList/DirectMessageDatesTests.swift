@@ -19,7 +19,7 @@ import Testing
 struct DirectMessageDatesTests {
     /// Every date belongs to the visible preview, including when late decryption, an edit or a hidden join changes it.
     @Test func rowsUseTheDateOfTheShownPreviewAcrossPages() async throws {
-        let store = try await ListsStore.make(plaintext: DecryptedRelationPlaintext())
+        let store = try await ListsStore.make(plaintext: DecryptedPayloadReader())
         let late = try RoomId("!late:example.org")
         let joined = try RoomId("!joined:example.org")
         let edited = try RoomId("!edited:example.org")

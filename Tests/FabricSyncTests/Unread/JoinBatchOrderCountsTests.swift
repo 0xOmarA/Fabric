@@ -22,7 +22,7 @@ struct JoinBatchOrderCountsTests {
     func everyCommitOfTheJoinLeavesTheCountsEqualToTheirRebuild(order: JoinOrder) async throws {
         let local = try await LocalEngine.make()
         let room = try RoomId(JoinScript.room)
-        let counts = UnreadCounts(account: LocalEngine.me, plaintext: DecryptedRelationPlaintext())
+        let counts = UnreadCounts(account: LocalEngine.me, plaintext: DecryptedPayloadReader())
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: order.skeleton)))
         try await local.apply(through: "s1")
         var position = 1

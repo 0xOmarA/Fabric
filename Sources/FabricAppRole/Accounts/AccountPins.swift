@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 internal import FabricPresentation
 package import FabricStore
 package import FabricSync
@@ -40,7 +41,7 @@ nonisolated package struct AccountPins: Sendable {
         self.readers = readers
         self.commands = commands
         self.events = events
-        reading = PinnedEventsReading(plaintext: DecryptedRelationPlaintext())
+        reading = PinnedEventsReading(plaintext: DecryptedPayloadReader())
     }
 
     /// `room`'s pinned list as the store holds it now.

@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricStore
 
 /// The effective content formula (DC 8.3, D20, relations modes 1 and 4).
@@ -49,11 +50,11 @@ extension RelationFormulas {
             digester.add(0)
             return
         }
-        switch try plaintext(of: event, in: store) {
-        case .decrypted(let payload):
+        if let payload = try plaintext(of: event, in: store) {
             digester.add(1)
-            digester.add(payload.version)
-        case .notDecrypted:
+            // Stored content versions use the eight big-endian bytes, with the digest's byte-string tag.
+            digester.add((0..<8).reversed().map { UInt8(truncatingIfNeeded: payload.version >> (8 * $0)) })
+        } else {
             digester.add(2)
         }
     }

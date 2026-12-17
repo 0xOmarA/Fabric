@@ -13,6 +13,7 @@ import FabricTestTime
 import FabricVoIP
 import Foundation
 import Synchronization
+import struct FabricE2EE.NoDecryptedPayloads
 
 /// One owner of an account store with DC's projections, ES's call state and PN's ledger, and its poster: a
 /// `PresentationReconciler` over a `RecordingPresenter` of a shared notification center, on a test clock.
@@ -45,7 +46,7 @@ struct PosterFixture: Sendable {
     /// The ledger as registered.
     let ledger: NotificationLedger
     /// Decrypted payloads (none: every event here is clear).
-    let plaintext: PosterPlaintext
+    let plaintext: NoDecryptedPayloads
     let homeserver: PosterHomeserverClock
     let center: SharedNotificationCenter
     /// This owner's presenter.
@@ -76,7 +77,7 @@ struct PosterFixture: Sendable {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await open(
-            store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
+            store, center: center, build: build, list: list, role: role, health: health, plaintext: NoDecryptedPayloads(), homeserver: PosterHomeserverClock(),
             time: TestTimeSource(), activity: activity, recordGate: recordGate, world: world)
     }
 
@@ -92,7 +93,7 @@ struct PosterFixture: Sendable {
     static func adopt(_ root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
         try await open(
             StoreLocation(root: FabricPaths(root: root), account: account), center: center, build: BuildStamp(bytes: [1]), list: .shared, role: .headless,
-            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource())
+            health: nil, plaintext: NoDecryptedPayloads(), homeserver: PosterHomeserverClock(), time: TestTimeSource())
     }
 
     /// A new owner of the same store and center after this one released it.
@@ -111,7 +112,7 @@ struct PosterFixture: Sendable {
     /// Acquires `store` and builds the owner and its poster.
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
-        health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
+        health: (any PosterHealthSink)?, plaintext: NoDecryptedPayloads, homeserver: PosterHomeserverClock, time: TestTimeSource,
         activity: any ActivityAssertions = NoActivityAssertions(), recordGate: ClockFreeLatch? = nil,
         world: SQLiteTestWorld? = nil
     ) async throws -> PosterFixture {
@@ -171,32 +172,6 @@ struct PosterFixture: Sendable {
     /// Releases ownership.
     func release() async {
         await writer.release()
-    }
-}
-
-/// Decrypted payloads: none, every event of these tests is clear.
-final class PosterPlaintext: RelationPlaintextSource, CallPlaintextSource {
-    /// No payloads.
-    init() {}
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> CallPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CallPlaintext {
-        .notDecrypted
     }
 }
 

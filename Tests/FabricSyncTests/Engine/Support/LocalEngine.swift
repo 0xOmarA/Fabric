@@ -62,9 +62,9 @@ struct LocalEngine: Sendable {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(fixture.store, as: .app, wait: .immediate)
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let projections: [any Projection] = [
-            RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
-            RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
-            UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()), RoomListOrder(), SpaceGraph(),
+            RelationsIndex(ownUser: me, plaintext: DecryptedPayloadReader()),
+            RoomSummary(ownUser: me, plaintext: DecryptedPayloadReader(), previewWords: words),
+            UnreadCounts(account: me, plaintext: DecryptedPayloadReader()), RoomListOrder(), SpaceGraph(),
         ] + probes
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: fixture.keys, feed: feed)

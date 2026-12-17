@@ -1,3 +1,4 @@
+package import FabricE2EE
 package import FabricJSON
 internal import FabricRichText
 package import FabricStore
@@ -58,15 +59,15 @@ package struct SearchClassifier: Sendable {
     package static let encryptedType = "m.room.encrypted"
 
     /// The decrypted payloads.
-    package let plaintext: any SearchPlaintextSource
+    package let plaintext: any EventPlaintextSource
 
     /// A classifier over `plaintext`'s decrypted payloads.
-    package init(plaintext: any SearchPlaintextSource) {
+    package init(plaintext: any EventPlaintextSource) {
         self.plaintext = plaintext
     }
 
     /// The classification of `event` as `store` sees it.
-    package func classify<Store: SearchReading & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
+    package func classify<Store: ReadableTransaction & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> SearchClassification
     {
         guard let stored = try store.query(StoredSearchEventQuery.byNid, event).first else {
@@ -77,7 +78,7 @@ package struct SearchClassifier: Sendable {
 
     /// Classify a row already read in this snapshot. The writer also needs the original readable content
     /// for message kinds. Reuse it so indexing a message never decrypts it a second time for its type.
-    package func classify<Store: SearchReading & ~Copyable>(
+    package func classify<Store: ReadableTransaction & ~Copyable>(
         _ event: EventNid, stored: StoredSearchEvent, content: @autoclosure () -> JSONView?, in store: borrowing Store
     ) throws(StoreFailure) -> (classification: SearchClassification, original: JSONView?) {
         guard !stored.isState,
@@ -115,19 +116,21 @@ package struct SearchClassifier: Sendable {
 
     /// The readable type and content of an event: its own for a cleartext event, the decrypted payload's for an
     /// encrypted one.
-    private func readable<Store: SearchReading & ~Copyable>(
+    private func readable<Store: ReadableTransaction & ~Copyable>(
         _ event: EventNid, type: String, cleartext: JSONView, in store: borrowing Store
     ) throws(StoreFailure) -> ReadableContent {
         guard type == Self.encryptedType else {
             return .readable(type: type, content: cleartext)
         }
-        switch try store.searchPlaintext(of: event, from: plaintext) {
-        case .decrypted(let inner, let content):
+        switch try plaintext.plaintext(of: event, in: store) {
+        case .decrypted(let payload):
+            let inner = payload.type
+            let content = payload.content
             guard let view = try? content.document().root, view.kind == .object else {
                 return .readable(type: inner, content: nil)
             }
             return .readable(type: inner, content: view)
-        case .waiting:
+        case .waiting, .malformedPayload:
             return .waiting
         case .neverReadable:
             return .neverReadable
@@ -135,7 +138,7 @@ package struct SearchClassifier: Sendable {
     }
 
     /// The `m.new_content` of the winning edit, when the event is edited and the edit is readable.
-    private func editedContent<Store: SearchReading & ~Copyable>(_ edit: EventNid?, in store: borrowing Store) throws(StoreFailure)
+    private func editedContent<Store: ReadableTransaction & ~Copyable>(_ edit: EventNid?, in store: borrowing Store) throws(StoreFailure)
         -> JSONView?
     {
         guard let edit, let stored = try store.query(EventSQL.editByNid, edit).first,

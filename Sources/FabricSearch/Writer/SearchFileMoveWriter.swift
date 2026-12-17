@@ -1,11 +1,12 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 
 extension SearchFileProgress {
     /// The live index over `file`, sharing the stage's progress: plans from `readers` (the account store's), analyses
     /// with `analyzer`, writes the bridge's token columns (`FabricTextEncoding`).
     package func liveIndex(
-        readers: ReaderPool, file: SearchFileConnection, ownUser: UserId, plaintext: any SearchPlaintextSource,
+        readers: ReaderPool, file: SearchFileConnection, ownUser: UserId, plaintext: any EventPlaintextSource,
         analyzer: any SearchAnalyzing, clock: any SearchReceiveClock, activity: Activity = .untracked
     ) -> SearchFileLiveIndex {
         SearchFileLiveIndex(

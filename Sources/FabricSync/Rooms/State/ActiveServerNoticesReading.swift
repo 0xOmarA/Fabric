@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
@@ -19,7 +20,7 @@ package import FabricStore
 ///
 /// ```swift
 /// let subscription = feed.subscribe(ActiveServerNoticesReading.interest)
-/// let notices = try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
+/// let notices = try ActiveServerNoticesReading(plaintext: DecryptedPayloadReader()).read(in: snapshot)
 /// banner.show(notices.notices); fetch(notices.missing)
 /// ```
 package struct ActiveServerNoticesReading: Sendable {
@@ -30,7 +31,7 @@ package struct ActiveServerNoticesReading: Sendable {
     private let pins: PinnedEventsReading
 
     /// A read whose encrypted notices are read through `plaintext`.
-    package init(plaintext: any RelationPlaintextSource) {
+    package init(plaintext: any EventPlaintextSource) {
         pins = PinnedEventsReading(plaintext: plaintext)
     }
 

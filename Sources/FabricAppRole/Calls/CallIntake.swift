@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 package import FabricNotify
 internal import FabricRuntime
@@ -131,7 +132,7 @@ nonisolated package struct CallIntake: Sendable {
                 else {
                     return .none
                 }
-                switch try Self.item(of: row, in: snapshot, plaintext: DecryptedCallPlaintext()) {
+                switch try Self.item(of: row, in: snapshot) {
                 case .item(.signal(let signal, _, let age, _, let joinRule)) where signal.call == call.call:
                     return .signal(signal, age: age, joinRule: joinRule)
                 case .item, .waitForKey, .nothing:
@@ -179,11 +180,10 @@ nonisolated package struct CallIntake: Sendable {
         let now = time.continuousNow
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> IntakeRead in
-                let plaintext = DecryptedCallPlaintext()
                 var items: [IntakeItem] = []
                 var stillWaiting: [WaitingEvent] = []
                 for entry in waiting {
-                    switch try Self.decrypted(entry.event, in: snapshot, plaintext: plaintext) {
+                    switch try Self.decrypted(entry.event, in: snapshot) {
                     case .signal(let signal, _, _) where try Self.silentInvite(signal, entry.event, catchUp: entry.catchUp, in: snapshot):
                         break
                     case .signal(let signal, let room, let joinRule):
@@ -199,7 +199,7 @@ nonisolated package struct CallIntake: Sendable {
                 }
                 let rows = try snapshot.query(liveCallCandidatesQuery, Parameters(cursor.value, Int64(Self.batch)))
                 for row in rows {
-                    switch try Self.item(of: row, in: snapshot, plaintext: plaintext) {
+                    switch try Self.item(of: row, in: snapshot) {
                     case .item(let item): items.append(item)
                     case .waitForKey(let reported):
                         stillWaiting.append(WaitingEvent(event: row.event, reported: reported, catchUp: row.catchUp, seen: now))
@@ -216,7 +216,7 @@ nonisolated package struct CallIntake: Sendable {
     }
 
     /// What one new event contributes.
-    private static func item(of row: CallCandidateRow, in snapshot: borrowing ReadTransaction, plaintext: DecryptedCallPlaintext)
+    private static func item(of row: CallCandidateRow, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> RowOutcome
     {
         guard case .interned(let room) = try snapshot.identifier(of: row.room), case .interned(let sender) = try snapshot.identifier(of: row.sender),
@@ -235,7 +235,7 @@ nonisolated package struct CallIntake: Sendable {
             }
             return .item(.departure(target, room: room))
         case "m.room.encrypted":
-            switch try decrypted(row.event, in: snapshot, plaintext: plaintext) {
+            switch try decrypted(row.event, in: snapshot) {
             case .signal(let signal, _, _) where try silentInvite(signal, row.event, catchUp: row.catchUp, in: snapshot):
                 return .nothing
             case .signal(let signal, _, let joinRule):
@@ -292,10 +292,10 @@ nonisolated package struct CallIntake: Sendable {
     }
 
     /// The call signal of an encrypted event, once decrypted.
-    private static func decrypted(_ event: EventNid, in snapshot: borrowing ReadTransaction, plaintext: DecryptedCallPlaintext)
+    private static func decrypted(_ event: EventNid, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> DecryptedOutcome
     {
-        guard case .decrypted(let payload) = try plaintext.plaintext(of: event, in: snapshot) else {
+        guard let payload = try DecryptedPayloadReader().plaintext(of: event, in: snapshot).payload else {
             return .notYet
         }
         guard CallSignal.isCallType(payload.type), let row = try snapshot.query(callEventEnvelopeQuery, event).first,

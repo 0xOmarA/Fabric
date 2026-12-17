@@ -9,7 +9,7 @@ import Testing
 
 /// Search over encrypted history with real Megolm (C95, C96; EI L2): every ciphertext and session key is
 /// vodozemac 0.10's, the decryption service is EI's, and the index reads its results through
-/// `DecryptedPayloadSearchSource`. DC's sync engine arrives in a later package, so a batch's timeline and its
+/// `DecryptedPayloadReader`. DC's sync engine arrives in a later package, so a batch's timeline and its
 /// step 5 run as one transaction here, the way the batch applier runs them.
 @Suite(.serialized, .scratchDirectory)
 struct SearchDecryptionInteropTests {

@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
@@ -33,10 +34,10 @@ package struct PollFold: Sendable {
     /// The account's user, whose own vote is reported.
     private let ownUser: UserId
     /// The decrypted payloads of encrypted polls and responses.
-    private let plaintext: any RelationPlaintextSource
+    private let plaintext: any EventPlaintextSource
 
     /// A fold for `ownUser` reading payloads from `plaintext`.
-    package init(ownUser: UserId, plaintext: any RelationPlaintextSource) {
+    package init(ownUser: UserId, plaintext: any EventPlaintextSource) {
         self.ownUser = ownUser
         self.plaintext = plaintext
     }
@@ -135,7 +136,7 @@ package struct PollFold: Sendable {
         guard event.isEncrypted else {
             return event.content.view.map { PollContentView(type: event.type, view: $0) }
         }
-        guard case .decrypted(let payload) = try formulas.plaintext(of: event, in: snapshot),
+        guard let payload = try formulas.plaintext(of: event, in: snapshot),
             let document = try? payload.content.document()
         else {
             return nil

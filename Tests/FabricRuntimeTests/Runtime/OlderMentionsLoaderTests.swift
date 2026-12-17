@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricE2EE
 import FabricJSON
 @testable import FabricNotify
 import FabricProtocol
@@ -156,7 +157,7 @@ private struct LoaderUnit {
 
     /// Projects the same archived records into Activity's Mentions tab.
     func activity() async throws -> ActivityPage {
-        let inbox = ActivityInbox(account: owner.account, user: Self.alice, plaintext: DecryptedRelationPlaintext(), vocabulary: unit.environment.vocabulary)
+        let inbox = ActivityInbox(account: owner.account, user: Self.alice, plaintext: DecryptedPayloadReader(), vocabulary: unit.environment.vocabulary)
         var mentions = ActivityQuery()
         mentions.types = .mentions
         let query = mentions

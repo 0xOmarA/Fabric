@@ -1,10 +1,11 @@
-package import FabricCore
-internal import FabricStrings
 package import FabricComponents
+package import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricPresentation
 internal import FabricRichText
 package import FabricStore
+internal import FabricStrings
 package import FabricSync
 package import FabricUI
 package import FabricWork
@@ -200,7 +201,7 @@ nonisolated package struct MessageForwarding: Sendable {
         guard type == "m.room.encrypted" else {
             return ReadableEvent(type: type, content: clear, relation: clear["m.relates_to"])
         }
-        guard case .decrypted(let payload) = try DecryptedRelationPlaintext().plaintext(of: nid, in: snapshot),
+        guard let payload = try DecryptedPayloadReader().plaintext(of: nid, in: snapshot).payload,
             case .object(let content)? = try? payload.content.document().root.value()
         else {
             return nil

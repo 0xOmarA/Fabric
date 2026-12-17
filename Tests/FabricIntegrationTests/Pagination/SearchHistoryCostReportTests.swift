@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricSearch
 import FabricStore
@@ -30,7 +31,7 @@ struct SearchHistoryCostReportTests {
 
         try await NetFixture.with(owned: instance, as: account.manifest.main) { net in
             let parts = try await HistoryParts.make(net: net) { me in
-                (HistoryFixture.projections(for: me) + [SearchIndex(ownUser: me, plaintext: NoSearchPlaintext(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 4_000_000_000_000)))])
+                (HistoryFixture.projections(for: me) + [SearchIndex(ownUser: me, plaintext: NoDecryptedPayloads(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 4_000_000_000_000)))])
                     .map { meter.wrap($0) }
             }
             let clock = ContinuousClock()
@@ -59,7 +60,7 @@ struct SearchHistoryCostReportTests {
             let pagingTook = pagingStart.duration(to: clock.now)
             let afterPaging = meter.reading()
 
-            let job = SearchIndexJob(plaintext: NoSearchPlaintext(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 4_000_000_000_000)))
+            let job = SearchIndexJob(plaintext: NoDecryptedPayloads(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 4_000_000_000_000)))
             var chunks = 0
             var jobSteps: Int64 = 0
             let drainStart = clock.now
@@ -114,12 +115,6 @@ struct SearchHistoryCostReportTests {
     static func line(_ text: String) {
         FileHandle.standardOutput.write(Data("SEARCH-COST \(text)\n".utf8))
     }
-}
-
-/// No decrypted payloads: the measured history is unencrypted.
-private struct NoSearchPlaintext: SearchPlaintextSource {
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SearchPlaintext { .waiting }
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchPlaintext { .waiting }
 }
 
 /// The documents of one room with text, counted from `search_coverage`.

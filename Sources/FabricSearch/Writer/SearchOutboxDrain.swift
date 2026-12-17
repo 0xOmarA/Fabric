@@ -1,9 +1,10 @@
 package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricRichText
 package import FabricStore
-internal import os
 internal import Synchronization
+internal import os
 
 /// The live path's second half (search engine options 4.4): the outbox rows above the search file's `appliedCommit`,
 /// read from one store snapshot, each turned into the search-file change the message's state now calls for.
@@ -23,7 +24,7 @@ package struct SearchOutboxDrain: Sendable {
 
     /// A drain for `ownUser`'s store.
     package init(
-        ownUser: UserId, plaintext: any SearchPlaintextSource, analyzer: any SearchAnalyzing, clock: any SearchReceiveClock
+        ownUser: UserId, plaintext: any EventPlaintextSource, analyzer: any SearchAnalyzing, clock: any SearchReceiveClock
     ) {
         self.ownUser = ownUser
         classifier = SearchClassifier(plaintext: plaintext)

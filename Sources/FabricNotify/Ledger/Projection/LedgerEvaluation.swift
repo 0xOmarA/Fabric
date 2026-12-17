@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricPush
@@ -24,7 +25,7 @@ struct LedgerEvaluation {
     /// Evaluates `event` of `room` (`roomId`), or `nil` when its stored bytes do not parse.
     static func evaluate(
         _ event: StoredEvent, roomId: RoomId, sender: UserId, account: AccountPushFacts, roomFacts: RoomPushFacts,
-        plaintext: any RelationPlaintextSource, ownUser: UserId, forActivity: Bool = false, in txn: borrowing WriteTransaction
+        plaintext: any EventPlaintextSource, ownUser: UserId, forActivity: Bool = false, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> LedgerEvaluation? {
         guard let envelope = event.envelope else {
             return nil
@@ -76,21 +77,20 @@ struct LedgerEvaluation {
 
     /// The event as the evaluator reads it.
     private static func readable(
-        _ event: StoredEvent, envelope: JSONView, roomId: RoomId, plaintext: any RelationPlaintextSource, in txn: borrowing WriteTransaction
+        _ event: StoredEvent, envelope: JSONView, roomId: RoomId, plaintext: any EventPlaintextSource, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> ReadableEvent? {
         guard event.type == "m.room.encrypted" else {
             let content = envelope["content"].flatMap { try? JSONDocument.parse($0.raw.bytes) }
             return (try? PushableEvent(clear: envelope, room: roomId)).map { ReadableEvent(pushable: $0, form: .clear, type: event.type, content: content) }
         }
-        switch try plaintext.plaintext(of: event.nid, in: txn) {
-        case .decrypted(let payload):
+        if let payload = try plaintext.plaintext(of: event.nid, in: txn).payload {
             let bytes = Array("{\"type\":".utf8) + JSONValue.string(payload.type).encoded() + Array(",\"content\":".utf8)
                 + payload.content.bytes + Array("}".utf8)
             guard let view = try? JSONDocument.parse(bytes).root, let decrypted = try? PushableEvent(decrypted: view, envelope: envelope, room: roomId) else {
                 return nil
             }
             return ReadableEvent(pushable: decrypted, form: .decrypted, type: payload.type, content: try? payload.content.document())
-        case .notDecrypted:
+        } else {
             return (try? PushableEvent(undecryptable: envelope, room: roomId)).map {
                 ReadableEvent(pushable: $0, form: .undecryptable, type: event.type, content: nil)
             }

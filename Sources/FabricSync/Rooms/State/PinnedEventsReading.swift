@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 package import FabricProtocol
 package import FabricStore
@@ -13,7 +14,7 @@ package import FabricStore
 /// outcome the event loader remembers for good (404, 403: the user may not see it) makes it `notDisplayable(.notVisible)`.
 ///
 /// ```swift
-/// let pins = try PinnedEventsReading(plaintext: DecryptedRelationPlaintext()).pins(of: room, in: snapshot)
+/// let pins = try PinnedEventsReading(plaintext: DecryptedPayloadReader()).pins(of: room, in: snapshot)
 /// list.show(pins.ordinary)          // never the notices room's active notices
 /// fetch(pins.unknown)
 /// ```
@@ -22,7 +23,7 @@ package struct PinnedEventsReading: Sendable {
     private let classifier: PinClassifier
 
     /// A read whose encrypted pins are read through `plaintext`.
-    package init(plaintext: any RelationPlaintextSource) {
+    package init(plaintext: any EventPlaintextSource) {
         classifier = PinClassifier(plaintext: plaintext)
     }
 
@@ -197,7 +198,7 @@ package struct ActiveServerNotice: Sendable, Equatable {
 /// (`ServerNoticeRoom`, DC 9.9).
 struct PinClassifier: Sendable {
     /// The decrypted content of encrypted events.
-    let plaintext: any RelationPlaintextSource
+    let plaintext: any EventPlaintextSource
 
     /// The standing of `event`, pinned in `room` (`roomNid`) whose status is `noticesRoom`.
     func standing(
@@ -257,10 +258,10 @@ struct PinClassifier: Sendable {
         guard event.isEncrypted else {
             return PinPayload(type: event.type, content: event.content.view)
         }
-        switch try snapshot.plaintext(of: event.nid, from: plaintext) {
-        case .decrypted(let decrypted): return PinPayload(type: decrypted.type, content: try? decrypted.content.document().root)
-        case .notDecrypted: return PinPayload(type: event.type, content: nil)
+        guard let decrypted = try plaintext.plaintext(of: event.nid, in: snapshot).payload else {
+            return PinPayload(type: event.type, content: nil)
         }
+        return PinPayload(type: decrypted.type, content: try? decrypted.content.document().root)
     }
 
     /// The row facts of an ordinary stored pin.

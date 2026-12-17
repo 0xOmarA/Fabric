@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 package import FabricSearch
 internal import FabricStore
 internal import Foundation
@@ -36,7 +37,7 @@ struct SearchFileOwnerLoop: SupervisedLoop {
         liveness.progressed()
         await parts.owner.run(
             SearchFileOwnerWork(
-                handle: parts.handle, readers: parts.readers, storeState: parts.storeState, plaintext: DecryptedPayloadSearchSource(), clock: parts.clock,
+                handle: parts.handle, readers: parts.readers, storeState: parts.storeState, plaintext: DecryptedPayloadReader(), clock: parts.clock,
                 commits: parts.feed.subscribeToEveryCommit(), world: parts.world, activity: parts.activity))
     }
 }

@@ -1237,7 +1237,7 @@ nonisolated struct SourceEventReader {
         }
         if depth.isRow, columns.redaction == .none, type == "m.poll.start" || type == "org.matrix.msc3381.poll.start" {
             let power = try RoomFacts(account: own.user).capabilities(of: room, in: snapshot).powerReading
-            event.poll = try PollFold(ownUser: own.user, plaintext: DecryptedRelationPlaintext()).tally(of: columns.id, in: snapshot, power: power)
+            event.poll = try PollFold(ownUser: own.user, plaintext: DecryptedPayloadReader()).tally(of: columns.id, in: snapshot, power: power)
             if case .tally(let tally)? = event.poll {
                 event.pollFaces = try names.voterFaces(of: tally, snapshot: snapshot)
             }

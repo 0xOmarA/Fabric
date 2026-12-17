@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricJSON
 package import FabricRichText
 package import FabricStore
@@ -55,7 +56,7 @@ package struct RoomSummary: Projection {
     /// `previewWords` (localised by the caller from FabricStrings) into previews, scanning for the latest item within
     /// `limits` (`standard` in production; `LatestEventScanJob` must be given the same).
     package init(
-        ownUser: UserId, plaintext: any RelationPlaintextSource, previewWords: ProjectionVocabulary, limits: LatestEventLimits = .standard
+        ownUser: UserId, plaintext: any EventPlaintextSource, previewWords: ProjectionVocabulary, limits: LatestEventLimits = .standard
     ) {
         self.ownUser = ownUser
         pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: previewWords), limits: limits)

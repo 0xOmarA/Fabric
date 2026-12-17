@@ -102,8 +102,8 @@ struct SendHarness {
                 ])
             case .relationsAndSummariesOfStoredDecryptions:
                 try ProjectionRegistry([
-                    RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
-                    RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: SummaryFixture.words),
+                    RelationsIndex(ownUser: me, plaintext: DecryptedPayloadReader()),
+                    RoomSummary(ownUser: me, plaintext: DecryptedPayloadReader(), previewWords: SummaryFixture.words),
                 ])
             }
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
@@ -426,7 +426,7 @@ enum SendProjections {
     /// The relations index and the room summaries (direct chats are found through them).
     case relationsAndSummaries
     /// Both, reading encrypted events' content from EI's stored decryptions as the engine composes them
-    /// (`DecryptedRelationPlaintext`), for a test that decrypts real Megolm messages.
+    /// (`DecryptedPayloadReader`), for a test that decrypts real Megolm messages.
     case relationsAndSummariesOfStoredDecryptions
 }
 

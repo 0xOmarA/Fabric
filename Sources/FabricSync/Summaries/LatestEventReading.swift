@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricRichText
@@ -12,7 +13,7 @@ internal import FabricStore
 struct LatestEventReading {
     let ownUser: UserId
     /// Decrypted payloads of encrypted events.
-    let plaintext: any RelationPlaintextSource
+    let plaintext: any EventPlaintextSource
     /// The words the preview projection inserts.
     let words: ProjectionVocabulary
 
@@ -120,12 +121,10 @@ struct LatestEventReading {
         guard event.isEncrypted else {
             return .readable(type: event.type, content: event.content.view)
         }
-        switch try store.plaintext(of: event.nid, from: plaintext) {
-        case .decrypted(let decrypted):
+        if let decrypted = try plaintext.plaintext(of: event.nid, in: store).payload {
             return .readable(type: decrypted.type, content: try? decrypted.content.document().root)
-        case .notDecrypted:
-            return .undecryptable
         }
+        return .undecryptable
     }
 
     /// The `m.new_content` of the user's queued edit of `event`, else of its winning confirmed edit.

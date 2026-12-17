@@ -17,7 +17,7 @@ enum StoredStanding: Sendable {
         }
     }
 
-    static func read<Store: SearchReading & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
+    static func read<Store: ReadableTransaction & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> StoredStanding
     {
         if let document = try store.query(SearchTableSQL.documentByEvent, event).first {

@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricPush
 internal import FabricStore
@@ -30,7 +31,7 @@ struct UnreadRules: Sendable {
     /// Whether the room is the server-notices room, which decides whether its server notices count.
     let serverNotices: ServerNoticeRoom
     /// Decrypted payloads of encrypted events.
-    let plaintext: any RelationPlaintextSource
+    let plaintext: any EventPlaintextSource
 
     /// Types that never count whatever the rules say (PN 1.6.3), checked before any parsing.
     private static let neverCounting: Set<String> = [
@@ -44,7 +45,7 @@ struct UnreadRules: Sendable {
     /// context; `presence` is the room's metadata as the caller read it.
     static func prepare<Store: RelationsReading & ~Copyable>(
         room: RoomNid, roomId: RoomId, account: UserId, own: UserNid?, presence: RoomPresence, facts: AccountCountingFacts,
-        plaintext: any RelationPlaintextSource, in store: borrowing Store
+        plaintext: any EventPlaintextSource, in store: borrowing Store
     ) throws(StoreFailure) -> UnreadRules {
         let push = try UnreadPushContext.read(room: room, account: account, own: own, presence: presence, in: store)
         return UnreadRules(
@@ -100,8 +101,7 @@ struct UnreadRules: Sendable {
             }
             return (try? PushableEvent(clear: envelope, room: room)).map { PushableRead(event: $0, decryption: .readable) }
         }
-        switch try store.plaintext(of: event.nid, from: plaintext) {
-        case .decrypted(let payload):
+        if let payload = try plaintext.plaintext(of: event.nid, in: store).payload {
             let bytes = Array("{\"type\":".utf8) + JSONValue.string(payload.type).encoded() + Array(",\"content\":".utf8)
                 + payload.content.bytes + Array("}".utf8)
             guard let view = try? JSONDocument.parse(bytes).root, !serverNotices.ignores(type: payload.type, content: view["content"]),
@@ -110,7 +110,7 @@ struct UnreadRules: Sendable {
                 return nil
             }
             return PushableRead(event: decrypted, decryption: .readable)
-        case .notDecrypted:
+        } else {
             return (try? PushableEvent(undecryptable: envelope, room: room)).map { PushableRead(event: $0, decryption: .undecryptable) }
         }
     }

@@ -50,7 +50,7 @@ struct ListsStore: Sendable {
     /// stamped by `time`.
     @concurrent
     static func make(
-        named name: String = "lists", time: ManualTimeSource = ManualTimeSource(), plaintext: any RelationPlaintextSource = ListsNoPlaintext()
+        named name: String = "lists", time: ManualTimeSource = ManualTimeSource(), plaintext: any EventPlaintextSource = NoDecryptedPayloads()
     ) async throws -> ListsStore {
         let root = try TestScratch.newFolder(named: name)
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
@@ -61,7 +61,7 @@ struct ListsStore: Sendable {
         let registry = try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
-            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+            SearchIndex(ownUser: me, plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
@@ -424,22 +424,6 @@ struct ListsMessage: Sendable {
 enum ListsStoreError: Error {
     /// A test event's envelope did not decode.
     case undecodable(String)
-}
-
-/// Decrypted payloads: none, every test event is clear.
-final class ListsNoPlaintext: RelationPlaintextSource {
-    /// No payloads.
-    init() {}
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
 }
 
 /// A sealing key source holding one fixed key.

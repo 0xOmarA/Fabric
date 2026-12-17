@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricRichText
@@ -367,8 +368,8 @@ struct TestDecryption: Sendable {
     let content: JSONValue
 
     /// The payload the plaintext source serves for the event.
-    var payload: DecryptedRelationContent {
-        DecryptedRelationContent(type: type, content: RawJSON(bytes: content.encoded()), version: [1])
+    var payload: StoredPlaintext {
+        StoredPlaintext(type: type, content: RawJSON(bytes: content.encoded()), version: 1)
     }
 }
 

@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 package import FabricRichText
@@ -139,10 +140,10 @@ package typealias ActivitySearchPredicate = @Sendable (ActivityPreview) -> Bool
 package struct ActivityInbox: Sendable {
     private let account: AccountKey
     private let user: UserId
-    private let plaintext: any RelationPlaintextSource
+    private let plaintext: any EventPlaintextSource
     private let vocabulary: ProjectionVocabulary
 
-    package init(account: AccountKey, user: UserId, plaintext: any RelationPlaintextSource, vocabulary: ProjectionVocabulary) {
+    package init(account: AccountKey, user: UserId, plaintext: any EventPlaintextSource, vocabulary: ProjectionVocabulary) {
         self.account = account
         self.user = user
         self.plaintext = plaintext
@@ -538,13 +539,13 @@ package struct ActivityInbox: Sendable {
         guard let raw, raw.redaction != .redacted else { return (.hidden, []) }
         // An edit can change the preview only while the original message is also readable.
         if edited, original.type == "m.room.encrypted" {
-            guard case .decrypted = try plaintext.plaintext(of: event, in: snapshot) else { return (.hidden, []) }
+            guard try plaintext.plaintext(of: event, in: snapshot).payload != nil else { return (.hidden, []) }
         }
         let content: JSONView?
         let type: String
         if raw.type == "m.room.encrypted" {
             // The decryption reader applies the current sender checks, as it does for the conversation.
-            guard case .decrypted(let decoded) = try plaintext.plaintext(of: used, in: snapshot) else { return (.hidden, []) }
+            guard let decoded = try plaintext.plaintext(of: used, in: snapshot).payload else { return (.hidden, []) }
             type = decoded.type
             content = try? decoded.content.document().root
         } else {

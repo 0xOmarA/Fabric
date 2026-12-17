@@ -115,7 +115,7 @@ extension HostController {
             throw .hostFailure("the account's store cannot be read")
         }
         _ = try await ownDevice(of: account)
-        let search = SearchSession(readers: readers, plaintext: DecryptedPayloadSearchSource())
+        let search = SearchSession(readers: readers, plaintext: DecryptedPayloadReader())
         let outcome: SearchOutcome
         do throws(SearchFailure) {
             outcome = try await search.firstPage(SearchQuery(text: UserText(text), scope: .account, sequence: 1))

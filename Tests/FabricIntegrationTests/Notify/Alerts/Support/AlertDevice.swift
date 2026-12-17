@@ -95,13 +95,13 @@ final class AlertDevice: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: own.user, accountKey: own.account, plaintext: DecryptedRelationPlaintext(), authenticity: StoredMessageAuthenticity(device: own),
+                account: own.user, accountKey: own.account, plaintext: DecryptedPayloadReader(), authenticity: StoredMessageAuthenticity(device: own),
                 homeserverClock: LedgerHomeserverClock(clock: clock),
                 vocabulary: words))
         let projections: [any Projection] = [
-            RelationsIndex(ownUser: own.user, plaintext: DecryptedRelationPlaintext()),
-            RoomSummary(ownUser: own.user, plaintext: DecryptedRelationPlaintext(), previewWords: words),
-            UnreadCounts(account: own.user, plaintext: DecryptedRelationPlaintext()), CallStateProjection(ownUser: own.user, plaintext: NoDecryptedCallPayloads()),
+            RelationsIndex(ownUser: own.user, plaintext: DecryptedPayloadReader()),
+            RoomSummary(ownUser: own.user, plaintext: DecryptedPayloadReader(), previewWords: words),
+            UnreadCounts(account: own.user, plaintext: DecryptedPayloadReader()), CallStateProjection(ownUser: own.user, plaintext: NoDecryptedPayloads()),
             ledger, NotificationAlertSources(ledger: ledger, device: own),
         ]
         let keys = TestSealingKey()

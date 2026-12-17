@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricPush
 internal import FabricStore
@@ -374,10 +375,8 @@ extension LedgerPass {
         }
         let content: JSONView?
         if stored.type == "m.room.encrypted" {
-            switch try configuration.plaintext.plaintext(of: edit, in: txn) {
-            case .decrypted(let payload): content = try? payload.content.document().root
-            case .notDecrypted: content = nil
-            }
+            let payload = try configuration.plaintext.plaintext(of: edit, in: txn).payload
+            content = try? payload?.content.document().root
         } else {
             content = stored.envelope?.root["content"]
         }

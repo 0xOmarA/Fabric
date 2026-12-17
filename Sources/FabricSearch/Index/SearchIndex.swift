@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 
 /// Maintains coverage and the room and people directories in the transaction that changed them.
@@ -24,7 +25,7 @@ package struct SearchIndex: Projection {
     let progress: SearchFileProgress?
 
     /// The projection for `ownUser`'s store.
-    package init(ownUser: UserId, plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock, progress: SearchFileProgress? = nil) {
+    package init(ownUser: UserId, plaintext: any EventPlaintextSource, clock: any SearchReceiveClock, progress: SearchFileProgress? = nil) {
         self.progress = progress
         self.ownUser = ownUser
         classifier = SearchClassifier(plaintext: plaintext)

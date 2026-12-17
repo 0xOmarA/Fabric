@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 package import FabricStore
 package import FabricSync
 internal import Observation
@@ -45,7 +46,7 @@ package final class AccountServerNotices: Observable {
         self.readers = readers
         self.feed = feed
         fetches = MissingEventFetches(events: events, clock: clock, taskActivity: feed.taskActivity)
-        reading = ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext())
+        reading = ActiveServerNoticesReading(plaintext: DecryptedPayloadReader())
     }
 
     /// The active notices as last read.

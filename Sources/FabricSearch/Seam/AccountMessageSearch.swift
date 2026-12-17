@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 
 /// The account store remains searchable while its separate index is being built or repaired. Each view gets
@@ -44,11 +45,11 @@ package struct AccountMessageSearch: Sendable {
 package struct AccountSearchParts: Sendable {
     package let user: UserId
     package let readers: ReaderPool
-    package let plaintext: any SearchPlaintextSource
+    package let plaintext: any EventPlaintextSource
     package let searchFile: @Sendable () async -> SearchFileHandle?
 
     package init(
-        user: UserId, readers: ReaderPool, plaintext: any SearchPlaintextSource,
+        user: UserId, readers: ReaderPool, plaintext: any EventPlaintextSource,
         searchFile: @escaping @Sendable () async -> SearchFileHandle? = { nil }
     ) {
         self.user = user

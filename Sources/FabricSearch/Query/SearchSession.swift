@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricE2EE
 package import FabricStore
 internal import Synchronization
 
@@ -19,7 +20,7 @@ package final class SearchSession: Sendable {
     /// The newest sequence started in this view.
     private let newest = Mutex<UInt64?>(nil)
 
-    package init(readers: ReaderPool, plaintext: any SearchPlaintextSource, file: @escaping @Sendable () async -> SearchFileHandle? = { nil }) {
+    package init(readers: ReaderPool, plaintext: any EventPlaintextSource, file: @escaping @Sendable () async -> SearchFileHandle? = { nil }) {
         self.file = file
         self.readers = readers
         classifier = SearchClassifier(plaintext: plaintext)

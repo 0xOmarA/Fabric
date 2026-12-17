@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -69,7 +70,7 @@ struct RelationsFixture {
 
     /// Records `content` as the decrypted payload of `event` and marks `decryption` at it.
     func decrypt(_ event: EventId, in room: RoomId, type: String, content: JSONValue, version: UInt8 = 1) async throws {
-        plaintexts.set(event, DecryptedRelationContent(type: type, content: RawJSON(bytes: content.encoded()), version: [version]))
+        plaintexts.set(event, StoredPlaintext(type: type, content: RawJSON(bytes: content.encoded()), version: Int64(version)))
         try await mark(.decryption, event: event, in: room)
     }
 
@@ -187,33 +188,17 @@ private final class CommitCounter: Sendable {
 }
 
 /// The decrypted payloads a test has recorded, served from memory and keyed by event ID.
-final class TestPlaintexts: RelationPlaintextSource {
-    private let payloads = Mutex<[EventId: DecryptedRelationContent]>([:])
+final class TestPlaintexts: EventPlaintextSource {
+    private let payloads = Mutex<[EventId: StoredPlaintext]>([:])
 
     /// Records a payload.
-    func set(_ event: EventId, _ payload: DecryptedRelationContent) {
+    func set(_ event: EventId, _ payload: StoredPlaintext) {
         payloads.withLock { $0[event] = payload }
     }
 
-    /// The payload of `event` as the transaction resolves its ID.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        guard case .interned(let id) = try txn.identifier(of: event) else {
-            return .notDecrypted
-        }
-        return payload(of: id)
-    }
-
-    /// The payload of `event` as the snapshot resolves its ID.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        guard case .interned(let id) = try snapshot.identifier(of: event) else {
-            return .notDecrypted
-        }
-        return payload(of: id)
-    }
-
-    /// The recorded payload of `id`.
-    private func payload(of id: EventId) -> RelationPlaintext {
-        payloads.withLock { $0[id] }.map(RelationPlaintext.decrypted) ?? .notDecrypted
+    func plaintext<Store: ReadableTransaction & ~Copyable>(of event: EventNid, in store: borrowing Store) throws(StoreFailure) -> EventPlaintext {
+        guard case .interned(let id) = try store.identifier(of: event) else { return .waiting }
+        return payloads.withLock { $0[id] }.map(EventPlaintext.decrypted) ?? .waiting
     }
 }
 

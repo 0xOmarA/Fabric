@@ -91,12 +91,12 @@ let headless: [Target] = [
     library("FabricNet", ["FabricAPI", "FabricCore", "FabricJSON"]),
     library("FabricE2EE", ["FabricCrypto", "FabricProtocol", "FabricStore", "FabricWork", "FabricAPI", "FabricCore", "FabricJSON"]),
     library("FabricAccount", ["FabricAPI", "FabricStore", "FabricWork", "FabricCrypto", "FabricProtocol", "FabricCore", "FabricJSON"]),
-    library("FabricVoIP", ["FabricProtocol", "FabricStore", "FabricWork", "FabricAPI", "FabricCore", "FabricJSON"]),
+    library("FabricVoIP", ["FabricE2EE", "FabricProtocol", "FabricStore", "FabricWork", "FabricAPI", "FabricCore", "FabricJSON"]),
     library("FabricSync", [
         "FabricE2EE", "FabricCrypto", "FabricWork", "FabricStore", "FabricAPI", "FabricProtocol", "FabricPush",
         "FabricRichText", "FabricCore", "FabricJSON",
     ]),
-    library("FabricSearch", ["FabricStore", "FabricWork", "FabricRichText", "FabricProtocol", "FabricSQLite", "FabricCore", "FabricJSON"]),
+    library("FabricSearch", ["FabricE2EE", "FabricStore", "FabricWork", "FabricRichText", "FabricProtocol", "FabricSQLite", "FabricCore", "FabricJSON"]),
     library("FabricNotify", [
         "FabricSearch", "FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStringsBase",
         "FabricWork", "FabricStore", "FabricProtocol", "FabricCore", "FabricJSON",

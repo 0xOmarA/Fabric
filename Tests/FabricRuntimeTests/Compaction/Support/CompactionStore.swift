@@ -63,7 +63,7 @@ struct CompactionStore: Sendable {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
         let keys = FixtureSealingKey()
-        let plaintext = DecryptedRelationPlaintext()
+        let plaintext = DecryptedPayloadReader()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         let registry = try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
@@ -73,7 +73,7 @@ struct CompactionStore: Sendable {
                     account: me, accountKey: account, plaintext: plaintext,
                     authenticity: StoredMessageAuthenticity(device: OwnDevice(user: me, device: try DeviceId("COMPACT"), account: account)),
                     homeserverClock: UnknownHomeserverClock(), vocabulary: words)),
-            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+            SearchIndex(ownUser: me, plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)

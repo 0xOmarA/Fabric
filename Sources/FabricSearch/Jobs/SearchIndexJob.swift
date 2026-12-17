@@ -1,8 +1,9 @@
 internal import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricWork
-internal import os
 internal import Synchronization
+internal import os
 
 /// The `searchIndex` back-fill job (DC 14.4, 5.5: `appOnly`, priority 3): drains `search_pending` in chunks of
 /// 200 events (`SearchIndexChunk.standard`; a test composes a smaller one), then the job's work marks (room
@@ -38,7 +39,7 @@ package struct SearchIndexJob: DeferredJob {
 
     /// The job for one account's store; `chunk` is production's 200 documents unless a test needs more chunks from a
     /// small corpus.
-    package init(plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock, chunk: SearchIndexChunk = .standard) {
+    package init(plaintext: any EventPlaintextSource, clock: any SearchReceiveClock, chunk: SearchIndexChunk = .standard) {
         classifier = SearchClassifier(plaintext: plaintext)
         self.clock = clock
         self.chunk = chunk

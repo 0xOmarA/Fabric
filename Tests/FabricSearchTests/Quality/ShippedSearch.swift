@@ -1,5 +1,6 @@
-import FabricNotify
 import FabricCore
+import FabricE2EE
+import FabricNotify
 import FabricSearch
 import FabricStore
 import Foundation
@@ -27,7 +28,7 @@ struct ShippedSearch {
             let handle = try await open(store)
             let me = try UserId(corpus.viewer.userID)
             try await move(store, into: handle, me: me, now: corpus.now)
-            let parts = AccountSearchParts(user: me, readers: store.readers, plaintext: ShippedSearchPlaintext(), searchFile: { handle })
+            let parts = AccountSearchParts(user: me, readers: store.readers, plaintext: NoDecryptedPayloads(), searchFile: { handle })
             let search = AccountMessageSearch(parts, configuration: configuration)
             guard await search.answering(.account, visible: .everything) == .searchFile else {
                 throw ShippedSearchFailure.fellBack
@@ -120,7 +121,7 @@ struct ShippedSearch {
         let connection = try handle.writerConnection()
         do {
             let live = SearchFileProgress().liveIndex(
-                readers: store.readers, file: connection, ownUser: me, plaintext: ShippedSearchPlaintext(), analyzer: SearchAnalyzer(forms: SystemWordForms()),
+                readers: store.readers, file: connection, ownUser: me, plaintext: NoDecryptedPayloads(), analyzer: SearchAnalyzer(forms: SystemWordForms()),
                 clock: ShippedSearchClock(now: now))
             _ = try await live.recover()
             let writer = SearchFileMoveWriter(live: live, readers: handle.file.readers, salt: handle.file.identity.salt, store: store)
@@ -148,11 +149,6 @@ private enum ShippedSearchFailure: Error {
     case unexpectedEvent(EventId)
     case unexpectedMarks
     case moveDidNotFinish
-}
-
-private struct ShippedSearchPlaintext: SearchPlaintextSource {
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SearchPlaintext { .waiting }
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchPlaintext { .waiting }
 }
 
 private struct ShippedSearchClock: SearchReceiveClock {

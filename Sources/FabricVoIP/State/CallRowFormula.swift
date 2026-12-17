@@ -12,7 +12,7 @@ struct CallRowFormula: Sendable {
 
     /// The row of `slot` from its `call_event` rows in reduction order, or `nil` when no decodable invite is
     /// stored (a call known only from settlements, or whose invite was redacted).
-    func row<Store: CallStoreReading & ~Copyable>(
+    func row<Store: ReadableTransaction & ~Copyable>(
         for slot: CallSlot, index: [CallEventRow], ages: AgeEvidence, in store: borrowing Store
     ) throws(StoreFailure) -> CallRow? {
         guard let inviteRow = index.first(where: { $0.fact == .invite }),
@@ -44,7 +44,7 @@ struct CallRowFormula: Sendable {
     }
 
     /// The invitee resolved against the own user and the store's interned users.
-    private func target<Store: CallStoreReading & ~Copyable>(of target: InviteTarget, in store: borrowing Store)
+    private func target<Store: ReadableTransaction & ~Copyable>(of target: InviteTarget, in store: borrowing Store)
         throws(StoreFailure) -> InviteeFacts
     {
         switch target {

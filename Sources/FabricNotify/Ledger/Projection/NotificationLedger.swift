@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricRichText
 package import FabricStore
 package import FabricSync
@@ -102,7 +103,7 @@ package struct NotificationLedger: Projection {
     /// settled list releases them as it does this owner's own.
     package func adoptHeldUpdates(in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
         for row in try snapshot.query(LedgerInspectionSQL.shownPlaceholders, NoBindings()) {
-            guard let event = row.event, case .decrypted = try configuration.plaintext.plaintext(of: event, in: snapshot) else {
+            guard let event = row.event, try configuration.plaintext.plaintext(of: event, in: snapshot).payload != nil else {
                 continue
             }
             memory.holdUpdate(row.key)
@@ -118,7 +119,7 @@ package struct LedgerConfiguration: Sendable {
     /// The account's key (in every identifier).
     package let accountKey: AccountKey
     /// Decrypted payloads of encrypted events (EI's reader through DC's adapter).
-    package let plaintext: any RelationPlaintextSource
+    package let plaintext: any EventPlaintextSource
     /// The authenticity of decrypted messages (EI's stored results evaluated by `TrustGraph`), for the exceptions of a
     /// message notification's text (PN 1.7.10, CR-W7-22).
     package let authenticity: any MessageAuthenticitySource
@@ -142,7 +143,7 @@ package struct LedgerConfiguration: Sendable {
     /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise, recording no
     /// arrival unless `arrivals` does.
     package init(
-        account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
+        account: UserId, accountKey: AccountKey, plaintext: any EventPlaintextSource, authenticity: any MessageAuthenticitySource,
         homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: AccessProfile = .member,
         incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording()
     ) {

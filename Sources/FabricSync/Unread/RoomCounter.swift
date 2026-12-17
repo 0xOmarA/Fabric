@@ -30,7 +30,7 @@ struct RoomCounter: Sendable {
 
     /// Reads everything counting `room` needs.
     static func prepare<Store: RelationsReading & ~Copyable>(
-        room: RoomNid, roomId: RoomId, account: UserId, facts: AccountCountingFacts, plaintext: any RelationPlaintextSource,
+        room: RoomNid, roomId: RoomId, account: UserId, facts: AccountCountingFacts, plaintext: any EventPlaintextSource,
         bootstrap: RoomBootstrap, in store: borrowing Store
     ) throws(StoreFailure) -> RoomCounter {
         let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: store)

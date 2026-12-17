@@ -48,13 +48,13 @@ struct PresentationStore: Sendable {
 
     /// A new store under a scratch folder, made off the main actor.
     @concurrent static func make() async throws -> PresentationStore {
-        let plaintext = DecryptedRelationPlaintext()
+        let plaintext = DecryptedPayloadReader()
         return try await make(
             projections: [
                 RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
                 UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
                 SearchIndex(
-                    ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+                    ownUser: me, plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
             ])
     }
 
@@ -71,7 +71,7 @@ struct PresentationStore: Sendable {
     /// seed hundreds of events and read no other projection, so the seeding commit does not also index summaries,
     /// counts, list order, the space graph and search for every event.
     @concurrent static func relationsOnly() async throws -> PresentationStore {
-        try await make(projections: [RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext())])
+        try await make(projections: [RelationsIndex(ownUser: me, plaintext: DecryptedPayloadReader())])
     }
 
     /// The words previews insert.

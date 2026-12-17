@@ -188,7 +188,7 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room) else {
             return PinnedListPage(entries: [], mayEditPins: false, serverNotices: .untagged)
         }
-        let pins = try PinnedEventsReading(plaintext: DecryptedRelationPlaintext()).pins(of: parameters.room, in: snapshot)
+        let pins = try PinnedEventsReading(plaintext: DecryptedPayloadReader()).pins(of: parameters.room, in: snapshot)
         let ordinary = pins.entries.compactMap { entry -> EventId? in
             switch entry.standing {
             case .notDisplayable, .activeNotice: nil

@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -173,7 +174,7 @@ struct UnreadFixture {
 
     /// Records the decrypted payload of `event` and marks `decryption` at it, as EI does when a key arrives.
     func decrypt(_ event: EventId, in room: RoomId, type: String, content: String) async throws {
-        plaintexts.set(event, DecryptedRelationContent(type: type, content: RawJSON(bytes: Array(content.utf8)), version: [1]))
+        plaintexts.set(event, StoredPlaintext(type: type, content: RawJSON(bytes: Array(content.utf8)), version: 1))
         try await write { txn throws(StoreFailure) in
             guard case .interned(let reference) = try txn.lookup(event) else {
                 return
@@ -303,7 +304,7 @@ struct UnreadFixture {
     }
 
     /// The report of an applied merge.
-    private static func report(_ outcome: MergeOutcome) throws(StoreFailure) -> MergeReport {
+    private static func report(_ outcome: FabricSync.MergeOutcome) throws(StoreFailure) -> MergeReport {
         switch outcome {
         case .applied(let report): report
         case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))

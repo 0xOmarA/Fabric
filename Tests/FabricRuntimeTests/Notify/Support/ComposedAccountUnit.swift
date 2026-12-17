@@ -13,7 +13,7 @@ import FabricTestTime
 import FabricWork
 
 /// One account store whose writer runs every projection a running account registers (`AccountComposition`, so the
-/// notification ledger reads EI's stored decryptions through `StoredMessageAuthenticity` and `DecryptedRelationPlaintext`),
+/// notification ledger reads EI's stored decryptions through `StoredMessageAuthenticity` and `DecryptedPayloadReader`),
 /// with an Olm account and EI's decryption over the production sources (`StoredEncryptedEvents`,
 /// `HistoryVisibilityMembership`, `LedgerRelevance`). Rooms are joined through `RoomStateIngest`, and encrypted events
 /// are placed by `TimelineMerge` and decrypted in the same live sync commit, as the batch's step 5 does, so the ledger's

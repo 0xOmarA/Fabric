@@ -53,12 +53,12 @@ struct GalleryStore: Sendable {
         let modules = try AccountComposition.accountModules()
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = GalleryKeys()
-        let plaintext = GalleryNoPlaintext()
+        let plaintext = NoDecryptedPayloads()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         let registry = try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
-            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+            SearchIndex(ownUser: me, plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
@@ -321,22 +321,6 @@ enum GalleryIDs {
         } catch {
             preconditionFailure("s0 is a valid sync token")
         }
-    }
-}
-
-/// Decrypted payloads: none, every test event is clear.
-final class GalleryNoPlaintext: RelationPlaintextSource {
-    /// No payloads.
-    init() {}
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
     }
 }
 

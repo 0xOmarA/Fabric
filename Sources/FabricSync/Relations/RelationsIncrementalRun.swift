@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricProtocol
 internal import FabricStore
 
@@ -20,7 +21,7 @@ struct RelationsIncrementalRun {
     private var touched = TouchedKeys()
 
     /// A run for `ownUser` reading payloads from `plaintext`.
-    init(ownUser: UserNid?, plaintext: any RelationPlaintextSource) {
+    init(ownUser: UserNid?, plaintext: any EventPlaintextSource) {
         self.ownUser = ownUser
         formulas = RelationFormulas(plaintextSource: plaintext)
     }

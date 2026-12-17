@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricRichText
 package import FabricStore
 package import FabricWork
@@ -37,7 +38,7 @@ package struct LatestEventScanJob: DeferredJob {
     /// The job for `ownUser`'s store, with the summary projection's payload source, preview words and scan limits
     /// (the summary's own, `standard` in production).
     package init(
-        ownUser: UserId, plaintext: any RelationPlaintextSource, previewWords: ProjectionVocabulary, limits: LatestEventLimits = .standard
+        ownUser: UserId, plaintext: any EventPlaintextSource, previewWords: ProjectionVocabulary, limits: LatestEventLimits = .standard
     ) {
         pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: previewWords), limits: limits)
     }

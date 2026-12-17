@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricNotify
 import FabricRichText
@@ -75,7 +76,7 @@ struct LedgerHistoryFixture: Sendable {
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: NoDecryptedPayloads()), RoomSummary(ownUser: me, plaintext: NoDecryptedPayloads(), previewWords: words),
             UnreadCounts(account: me, plaintext: NoDecryptedPayloads()), RoomListOrder(), SpaceGraph(),
-            CallStateProjection(ownUser: me, plaintext: NoDecryptedCallPayloads()), ledger,
+            CallStateProjection(ownUser: me, plaintext: NoDecryptedPayloads()), ledger,
         ]
         let feed = ChangeFeed()
         ScenarioAudit.register(store: store, sealing: keys, projections: projections)

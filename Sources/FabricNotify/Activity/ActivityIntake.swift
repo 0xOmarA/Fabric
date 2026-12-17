@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricPush
@@ -242,7 +243,7 @@ struct ActivityIntake {
 
     private func readableContent(_ event: StoredEvent, in txn: borrowing WriteTransaction) throws(StoreFailure) -> (type: String, content: JSONView)? {
         if event.type == "m.room.encrypted" {
-            guard case .decrypted(let decoded) = try configuration.plaintext.plaintext(of: event.nid, in: txn),
+            guard let decoded = try configuration.plaintext.plaintext(of: event.nid, in: txn).payload,
                 let document = try? decoded.content.document()
             else { return nil }
             return (decoded.type, document.root)

@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricStore
 
 /// Relation, thread and effective-content rows of one room, in table key order.
@@ -18,7 +19,7 @@ struct RelationsRoomModel: Sendable, Equatable {
 
     /// The rows a rebuild of `room` writes, from primary data only.
     static func computed<Store: RelationsReading & ~Copyable>(
-        room: RoomNid, ownUser: UserNid?, plaintext: any RelationPlaintextSource, in store: borrowing Store
+        room: RoomNid, ownUser: UserNid?, plaintext: any EventPlaintextSource, in store: borrowing Store
     ) throws(StoreFailure) -> RelationsRoomModel {
         let stored = try store.query(roomEventsQuery, room)
         var formulas = RelationFormulas(plaintextSource: plaintext, preloaded: stored)

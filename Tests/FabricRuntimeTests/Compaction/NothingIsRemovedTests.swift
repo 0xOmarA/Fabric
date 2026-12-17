@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricRuntime
 import FabricSearch
 import FabricStore
@@ -41,7 +42,7 @@ struct NothingIsRemovedTests {
         let after = (
             events: try await store.count(.events), search: try await store.count(.searchRows), boundaries: try await store.count(.boundaries),
             plain: try await store.main(of: plain), secret: try await store.main(of: secret))
-        let session = SearchSession(readers: store.readers, plaintext: DecryptedPayloadSearchSource())
+        let session = SearchSession(readers: store.readers, plaintext: DecryptedPayloadReader())
         let found = try await session.firstPage(SearchQuery(text: UserText("zanzibar"), scope: .account, sequence: 1))
 
         #expect(!outcomes.isEmpty)

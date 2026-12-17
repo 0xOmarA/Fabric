@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricProtocol
@@ -144,14 +145,14 @@ struct PinsCompositionTests {
         open.session.show(Self.noticesRoom, anchor: .liveEnd, thread: .main)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
         let whileInvited = try await readers.read { snapshot throws(StoreFailure) in
-            try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
+            try ActiveServerNoticesReading(plaintext: DecryptedPayloadReader()).read(in: snapshot)
         }.value
         let shownWhileInvited = notices.current
 
         open.window.pane.standingBar?.accept(nil)
         _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             let read = try? await readers.read { snapshot throws(StoreFailure) in
-                try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
+                try ActiveServerNoticesReading(plaintext: DecryptedPayloadReader()).read(in: snapshot)
             }
             return read.flatMap { $0.value.notices.isEmpty ? nil : true }
         }

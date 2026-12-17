@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricComponents
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricNotify
 internal import FabricPlatform
 internal import FabricPresentation
@@ -92,7 +93,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         timeSource = session.surface.time
         tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         inbox = ActivityInbox(account: session.surface.key, user: session.surface.account.userId,
-                              plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
+                              plaintext: DecryptedPayloadReader(), vocabulary: AppProcess.vocabulary)
         super.init()
         feed.onAction = { [weak self] action in self?.perform(action) }
         feed.onDismissActions = { bar in

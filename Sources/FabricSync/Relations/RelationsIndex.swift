@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 
 /// The relations projection (DC 8, backbone 2.3): relation rows, thread assignments, effective content,
@@ -41,10 +42,10 @@ package struct RelationsIndex: Projection {
     /// The account's user, whose reactions and thread participation are the user's own.
     private let ownUser: UserId
     /// The decrypted payloads of encrypted events.
-    private let plaintext: any RelationPlaintextSource
+    private let plaintext: any EventPlaintextSource
 
     /// The projection for `ownUser`'s store, reading decrypted payloads from `plaintext`.
-    package init(ownUser: UserId, plaintext: any RelationPlaintextSource) {
+    package init(ownUser: UserId, plaintext: any EventPlaintextSource) {
         self.ownUser = ownUser
         self.plaintext = plaintext
     }

@@ -4,17 +4,12 @@ internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
 
-/// DC's side of EI's decryption contracts (backbone 10.2, G2; EI 1.20; DC 21.2): the stored ciphertext of waiting
-/// events, the decrypted content the projections read, the decryption of events stored outside the stream and
-/// the erasure of a redacted event's payload.
-///
-/// The protocols are declared at the lowest consuming level (`EncryptedEventSource` in FabricE2EE,
-/// `RelationPlaintextSource`, `RedactedPayloadEraser` and `FetchedEventPayloads` in FabricSync); the account
-/// runtime wires these implementations, and the sync engine's tests wire them the same way.
+/// Store access for undecrypted events and for the decryption and erasure of fetched history.
+/// Projections read stored results directly through DecryptedPayloadReader.
 ///
 /// ```swift
 /// let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: ..., relevance: ..., backup: ...)
-/// let summary = RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words)
+/// let summary = RoomSummary(ownUser: me, plaintext: DecryptedPayloadReader(), previewWords: words)
 /// let settlement = FetchedEventSettlement(account: me, payloads: DecryptionPayloads(decryption: ingest.decryption))
 /// ```
 package struct StoredEncryptedEvents: EncryptedEventSource {
@@ -34,40 +29,6 @@ package struct StoredEncryptedEvents: EncryptedEventSource {
             stored.append(StoredEncryptedEvent(room: room, event: event))
         }
         return stored
-    }
-}
-
-/// The decrypted content of encrypted events for the relations index, the summary and the counts (DC 8.2, 21.2),
-/// read from EI's stored results with `DecryptedPayloadReader`; it never decrypts.
-package struct DecryptedRelationPlaintext: RelationPlaintextSource {
-    private let reader = DecryptedPayloadReader()
-
-    /// The source.
-    package init() {}
-
-    /// The decrypted content of `event` as the transaction sees it.
-    package func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        try Self.plaintext(of: try reader.read(event, in: txn))
-    }
-
-    /// The decrypted content of `event` in a snapshot.
-    package func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        try Self.plaintext(of: try reader.read(event, in: snapshot))
-    }
-
-    /// The relations view of one decryption state; a stored payload that does not read back is a corrupt row.
-    private static func plaintext(of read: DecryptedRead) throws(StoreFailure) -> RelationPlaintext {
-        guard case .decrypted(let decrypted) = read else {
-            return .notDecrypted
-        }
-        let contents: DecryptedContents
-        do {
-            contents = try decrypted.payload.contents()
-        } catch {
-            throw .corruptRow(RowLocation(module: .e2ee, column: "decrypted_event.payload", defect: .undecodableJSON))
-        }
-        let version = (0..<8).reversed().map { UInt8(truncatingIfNeeded: decrypted.version.value >> (8 * $0)) }
-        return .decrypted(DecryptedRelationContent(type: contents.type.rawValue, content: contents.content, version: version))
     }
 }
 
@@ -105,7 +66,7 @@ package struct DecryptionPayloads: FetchedEventPayloads {
 
     /// The decrypted payload of `event` as EI stored it, read before the redaction erases it (`RedactedMedia`).
     package func decryptedContent(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RedactedPlaintext? {
-        guard case .decrypted(let content) = try DecryptedRelationPlaintext().plaintext(of: event, in: txn) else {
+        guard let content = try DecryptedPayloadReader().plaintext(of: event, in: txn).payload else {
             return nil
         }
         return RedactedPlaintext(type: content.type, content: content.content.bytes)

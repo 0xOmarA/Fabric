@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
@@ -18,14 +19,14 @@ struct RelationFormulas {
     static let inheritanceDepth = 8
 
     /// The decrypted payloads of encrypted events.
-    let plaintextSource: any RelationPlaintextSource
+    let plaintextSource: any EventPlaintextSource
     /// Stored events read so far, present or absent.
     private var events: [EventNid: CachedEvent] = [:]
     /// Decrypted payloads read so far.
-    private var plaintexts: [EventNid: RelationPlaintext] = [:]
+    private var plaintexts: [EventNid: EventPlaintext] = [:]
 
     /// Formulas reading decrypted payloads from `plaintextSource`, with `preloaded` events already known.
-    init(plaintextSource: any RelationPlaintextSource, preloaded: [RelationEvent] = []) {
+    init(plaintextSource: any EventPlaintextSource, preloaded: [RelationEvent] = []) {
         self.plaintextSource = plaintextSource
         events = Dictionary(preloaded.map { ($0.nid, CachedEvent.stored($0)) }, uniquingKeysWith: { first, _ in first })
     }
@@ -48,14 +49,14 @@ struct RelationFormulas {
 
     /// The decrypted payload of `event`; an event that is not encrypted has none to read.
     mutating func plaintext<Store: RelationsReading & ~Copyable>(of event: RelationEvent, in store: borrowing Store)
-        throws(StoreFailure) -> RelationPlaintext
+        throws(StoreFailure) -> StoredPlaintext?
     {
         if let known = plaintexts[event.nid] {
-            return known
+            return try known.payload
         }
-        let read = try store.plaintext(of: event.nid, from: plaintextSource)
+        let read = try plaintextSource.plaintext(of: event.nid, in: store)
         plaintexts[event.nid] = read
-        return read
+        return try read.payload
     }
 
     /// Whether `event` mentions the user `own` by its intentional mentions (`m.mentions.user_ids`), read from its content
@@ -66,7 +67,7 @@ struct RelationFormulas {
     {
         let bytes: [UInt8]
         if event.type == "m.room.encrypted" {
-            guard case .decrypted(let payload) = try plaintext(of: event, in: store) else {
+            guard let payload = try plaintext(of: event, in: store) else {
                 return false
             }
             bytes = payload.content.bytes
@@ -178,10 +179,10 @@ struct RelationFormulas {
         guard event.isEncrypted else {
             return event.content.view?["m.new_content"]?.kind == .object ? .valid : .invalid(.missingNewContent)
         }
-        guard case .decrypted(let payload) = try plaintext(of: event, in: store) else {
+        guard let payload = try plaintext(of: event, in: store) else {
             return .pendingDecryption
         }
-        if original.isEncrypted, case .decrypted(let originalPayload) = try plaintext(of: original, in: store),
+        if original.isEncrypted, let originalPayload = try plaintext(of: original, in: store),
             !originalPayload.type.utf8.elementsEqual(payload.type.utf8)
         {
             return .invalid(.typeMismatch)

@@ -1,5 +1,6 @@
 import CryptoKit
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricSearch
 import FabricStore
@@ -475,15 +476,15 @@ enum SearchStoreError: Error {
 }
 
 /// Decrypted payloads a test sets, keyed by event.
-final class TestPlaintext: SearchPlaintextSource {
-    private let payloads = Mutex<[EventNid: SearchPlaintext]>([:])
+final class TestPlaintext: EventPlaintextSource {
+    private let payloads = Mutex<[EventNid: EventPlaintext]>([:])
 
     /// No payloads.
     init() {}
 
     /// Sets the payload of `event`.
     func set(_ event: EventNid, type: String, content: JSONValue) {
-        payloads.withLock { $0[event] = .decrypted(type: type, content: RawJSON(bytes: content.encoded())) }
+        payloads.withLock { $0[event] = .decrypted(StoredPlaintext(type: type, content: RawJSON(bytes: content.encoded()), version: 1)) }
     }
 
     /// Says that no key will ever decrypt `event` (EI's damaged or reused-index message).
@@ -491,13 +492,7 @@ final class TestPlaintext: SearchPlaintextSource {
         payloads.withLock { $0[event] = .neverReadable }
     }
 
-    /// The payload, or waiting.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SearchPlaintext {
-        payloads.withLock { $0[event] ?? .waiting }
-    }
-
-    /// The payload, or waiting.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchPlaintext {
+    func plaintext<Store: ReadableTransaction & ~Copyable>(of event: EventNid, in store: borrowing Store) -> EventPlaintext {
         payloads.withLock { $0[event] ?? .waiting }
     }
 }

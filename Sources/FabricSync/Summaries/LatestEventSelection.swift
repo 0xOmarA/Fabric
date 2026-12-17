@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricRichText
 package import FabricStore
 
@@ -9,7 +10,7 @@ package import FabricStore
 extension LatestEvent {
     /// The latest item of `room` and its preview, computed in `snapshot` for `ownUser`.
     package static func select(
-        room: RoomId, ownUser: UserId, plaintext: any RelationPlaintextSource, words: ProjectionVocabulary,
+        room: RoomId, ownUser: UserId, plaintext: any EventPlaintextSource, words: ProjectionVocabulary,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> LatestSelection {
         guard case .interned(let nid) = try snapshot.lookup(room) else {

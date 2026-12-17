@@ -22,7 +22,7 @@ struct NoticeVisibility {
     init() {}
 
     /// Whether a document of `kind` in `room` is hidden: a server notice in a room that ignores them.
-    mutating func hides<Store: SearchReading & ~Copyable>(_ kind: SearchDocumentKind, in room: RoomNid, store: borrowing Store)
+    mutating func hides<Store: ReadableTransaction & ~Copyable>(_ kind: SearchDocumentKind, in room: RoomNid, store: borrowing Store)
         throws(StoreFailure) -> Bool
     {
         switch kind {

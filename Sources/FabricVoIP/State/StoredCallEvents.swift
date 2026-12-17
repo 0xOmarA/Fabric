@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricStore
 
@@ -10,11 +11,11 @@ internal import FabricStore
 /// the redacted form, whose content no longer decodes, so it reads as no signal.
 struct StoredCallEvents: Sendable {
     /// Where decrypted payloads come from.
-    let plaintext: any CallPlaintextSource
+    let plaintext: any EventPlaintextSource
 
     /// The signal of `event`, or `nil` when the event is unknown, not a call event, undecryptable so far,
     /// redacted or malformed.
-    func signal<Store: CallStoreReading & ~Copyable>(of event: EventNid, in store: borrowing Store) throws(StoreFailure)
+    func signal<Store: ReadableTransaction & ~Copyable>(of event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> StoredCallEvent?
     {
         guard let row = try store.query(CallSQL.storedEvent, event).first,
@@ -31,7 +32,7 @@ struct StoredCallEvents: Sendable {
             }
             content = TypedContent(type: row.type, view: view)
         case (false, true):
-            guard case .decrypted(let payload) = try store.callPlaintext(of: event, from: plaintext),
+            guard let payload = try plaintext.plaintext(of: event, in: store).payload,
                 CallSignal.isCallType(payload.type), let decrypted = try? payload.content.document()
             else {
                 return nil

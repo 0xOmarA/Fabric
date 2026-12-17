@@ -23,9 +23,9 @@ import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
+import Foundation
 import Synchronization
 import Testing
-import Foundation
 
 /// The app role composed in process over a scratch data root (ES E8: AppKit lays out windows and builds their
 /// accessibility trees without showing anything): the production `AppComposition`, `AppProcess`, runtime, stores,
@@ -1063,13 +1063,13 @@ final class AppScene {
 
     /// The room-list projections of DC, as the account composition registers them.
     nonisolated private static func projections() throws -> ProjectionRegistry {
-        let plaintext = NoPlaintext()
+        let plaintext = NoDecryptedPayloads()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         return try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
-            CallStateProjection(ownUser: me, plaintext: DecryptedCallPlaintext()),
-            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+            CallStateProjection(ownUser: me, plaintext: DecryptedPayloadReader()),
+            SearchIndex(ownUser: me, plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
     }
 
@@ -1399,22 +1399,6 @@ enum AppSceneError: Error {
     /// The launched window shows no account session: the launch failed (its settle recorded why), and a test that went
     /// on would read a session that does not exist.
     case noSession
-}
-
-/// Decrypted payloads: none; every seeded message is clear or never decrypted.
-final class NoPlaintext: RelationPlaintextSource {
-    /// No payloads.
-    init() {}
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
 }
 
 /// A homeserver that refuses every request; the Olm account's first key upload is only queued.

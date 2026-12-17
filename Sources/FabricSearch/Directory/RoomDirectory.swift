@@ -38,7 +38,7 @@ enum RoomDirectory {
 
     /// The row `room` should have; nil for a room the account left, was banned from, only reads without joining, or never
     /// knew.
-    static func computed<Store: SearchReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    static func computed<Store: ReadableTransaction & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> RoomDirectoryRow?
     {
         guard let code = try store.query(DirectorySQL.ownMembership, room).first, let membership = OwnMembership(rawValue: code) else {
@@ -55,7 +55,7 @@ enum RoomDirectory {
     }
 
     /// A joined room's row from its current state and members.
-    private static func joinedRow<Store: SearchReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    private static func joinedRow<Store: ReadableTransaction & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> RoomDirectoryRow
     {
         let description = RoomDescriptionText(
@@ -74,7 +74,7 @@ enum RoomDirectory {
     }
 
     /// The content of `room`'s valid state event of `type` with an empty state key.
-    private static func stateContent<Store: SearchReading & ~Copyable>(
+    private static func stateContent<Store: ReadableTransaction & ~Copyable>(
         _ room: RoomNid, _ type: String, in store: borrowing Store
     ) throws(StoreFailure) -> JSONView? {
         guard let raw = try store.query(DirectorySQL.rawStateByType, Parameters(room, type)).first else {
@@ -84,7 +84,7 @@ enum RoomDirectory {
     }
 
     /// An invited or knocked room's row from its stripped state.
-    private static func strippedRow<Store: SearchReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    private static func strippedRow<Store: ReadableTransaction & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> RoomDirectoryRow
     {
         guard let raw = try store.query(DirectorySQL.strippedInvite, room).first, let events = try? JSONDocument.parse(raw).root.elements()

@@ -1,5 +1,6 @@
 import CryptoKit
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestScratch
@@ -39,7 +40,7 @@ struct CallStoreFixture {
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
         let keys = FixedKeys()
         let probe = ChangeProbe(ownUser: alice)
-        let registry = try ProjectionRegistry([CallStateProjection(ownUser: alice, plaintext: NoDecryptedCallPayloads()), probe])
+        let registry = try ProjectionRegistry([CallStateProjection(ownUser: alice, plaintext: NoDecryptedPayloads()), probe])
         let lease = try await FileLeaseAcquirer(modules: modules, build: BuildIdentity.buildNumber)
             .acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())

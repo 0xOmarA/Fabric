@@ -126,13 +126,13 @@ struct PipelineOwner: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: me, accountKey: account, plaintext: DecryptedRelationPlaintext(), authenticity: NoMessageAuthenticity(),
+                account: me, accountKey: account, plaintext: DecryptedPayloadReader(), authenticity: NoMessageAuthenticity(),
                 homeserverClock: PosterHomeserverClock(), vocabulary: words))
         let projections: [any Projection] = [
-            RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
-            RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
-            UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()),
-            CallStateProjection(ownUser: me, plaintext: NoDecryptedCallPayloads()), ledger,
+            RelationsIndex(ownUser: me, plaintext: DecryptedPayloadReader()),
+            RoomSummary(ownUser: me, plaintext: DecryptedPayloadReader(), previewWords: words),
+            UnreadCounts(account: me, plaintext: DecryptedPayloadReader()),
+            CallStateProjection(ownUser: me, plaintext: NoDecryptedPayloads()), ledger,
         ]
         let keys = PosterKeys()
         let feed = ChangeFeed()

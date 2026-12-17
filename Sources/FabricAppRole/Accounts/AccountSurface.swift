@@ -1,8 +1,8 @@
-package import FabricAccount
 internal import FabricAPI
-internal import FabricMedia
+package import FabricAccount
 package import FabricCore
 internal import FabricE2EE
+internal import FabricMedia
 internal import FabricNet
 package import FabricPresentation
 package import FabricRuntime
@@ -178,7 +178,7 @@ nonisolated package struct AccountSurface: Sendable {
         let key = account.key
         let messageSearch = AccountMessageSearch(
             AccountSearchParts(
-                user: account.userId, readers: readers, plaintext: DecryptedPayloadSearchSource(),
+                user: account.userId, readers: readers, plaintext: DecryptedPayloadReader(),
                 searchFile: { await coordinator.runtime(of: key)?.searchFile }),
             configuration: environment.search)
         let admin = RoomAdminBackends(

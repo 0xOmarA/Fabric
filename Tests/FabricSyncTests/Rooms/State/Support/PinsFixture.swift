@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -157,7 +158,7 @@ final class PinsFixture: Sendable {
     /// Records the decrypted payload of `event` and marks `decryption` at it, as EI does when a key arrives.
     @discardableResult
     func decrypt(_ event: EventId, in room: RoomId, type: String, content: String) async throws -> CommitRecord {
-        plaintexts.set(event, DecryptedRelationContent(type: type, content: RawJSON(bytes: Array(content.utf8)), version: [1]))
+        plaintexts.set(event, StoredPlaintext(type: type, content: RawJSON(bytes: Array(content.utf8)), version: 1))
         return try await commit { txn throws(StoreFailure) in
             guard case .interned(let reference) = try txn.lookup(event) else {
                 return

@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 package import FabricStore
 
 /// Where a conversation's unread messages start (R10): the one answer the New line, the landing of a conversation
@@ -78,7 +79,7 @@ package enum UnreadStart {
             let facts = try AccountCountingFacts.read(account: account, in: snapshot)
             rules = try UnreadRules.prepare(
                 room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
-                facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
+                facts: facts, plaintext: DecryptedPayloadReader(), in: snapshot)
         }
         // Usually the first event counts. Avoid copying a full page of message bodies just to locate the line.
         var pageSize = MainItemsAfterQuery.firstPageSize
@@ -126,7 +127,7 @@ package enum UnreadStart {
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
         let rules = try UnreadRules.prepare(
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
-            facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
+            facts: facts, plaintext: DecryptedPayloadReader(), in: snapshot)
         var found: [EventId] = []
         var pageSize = min(MainItemsAfterQuery.pageSize, max(MainItemsAfterQuery.firstPageSize, limit))
         var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after, Int64(pageSize)))

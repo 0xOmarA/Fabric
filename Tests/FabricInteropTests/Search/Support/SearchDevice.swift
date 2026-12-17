@@ -44,8 +44,8 @@ struct SearchDevice: Sendable {
         _ = try AccountStoreFile.create(location, modules: modules, creator: .app)
         let keys = CoreSealingKey()
         let registry = try ProjectionRegistry([
-            RelationsIndex(ownUser: alice, plaintext: DecryptedRelationPlaintext()),
-            SearchIndex(ownUser: alice, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(receiveLimit)),
+            RelationsIndex(ownUser: alice, plaintext: DecryptedPayloadReader()),
+            SearchIndex(ownUser: alice, plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(receiveLimit)),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(location, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())
@@ -117,7 +117,7 @@ struct SearchDevice: Sendable {
 
     /// Every hit of `text`, page after page.
     func search(_ text: String, scope: SearchScope = .account) async throws -> [MessagePageHit] {
-        let session = SearchSession(readers: readers, plaintext: DecryptedPayloadSearchSource())
+        let session = SearchSession(readers: readers, plaintext: DecryptedPayloadReader())
         let query = SearchQuery(text: UserText(text), scope: scope, sequence: 1)
         guard case .page(var page) = try await session.firstPage(query) else {
             return []
@@ -134,7 +134,7 @@ struct SearchDevice: Sendable {
     }
 
     func coverage(of room: RoomId) async throws -> SearchCoverage? {
-        let session = SearchSession(readers: readers, plaintext: DecryptedPayloadSearchSource())
+        let session = SearchSession(readers: readers, plaintext: DecryptedPayloadReader())
         guard case .page(let page) = try await session.firstPage(
             SearchQuery(text: UserText("no-such-term-anywhere"), scope: .rooms(SearchRooms(single: room)), sequence: 1))
         else {
@@ -146,15 +146,15 @@ struct SearchDevice: Sendable {
     /// Drains the search jobs until a pass commits nothing.
     func drain() async throws {
         var jobs = DeferredJobRegistry()
-        try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(Self.receiveLimit)))
+        try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(Self.receiveLimit)))
         let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app, time: time.timeSource)
         while try await !drain.drainAvailable().chunks.isEmpty {}
     }
 
     func audit(_ rooms: [RoomId]) async throws -> ProjectionAuditReport {
         let registry = try ProjectionRegistry([
-            RelationsIndex(ownUser: Self.alice, plaintext: DecryptedRelationPlaintext()),
-            SearchIndex(ownUser: Self.alice, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(Self.receiveLimit)),
+            RelationsIndex(ownUser: Self.alice, plaintext: DecryptedPayloadReader()),
+            SearchIndex(ownUser: Self.alice, plaintext: DecryptedPayloadReader(), clock: FixedSearchReceiveClock(Self.receiveLimit)),
         ])
         return try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room))
     }
@@ -207,29 +207,6 @@ enum RoomItemBody: Sendable {
     case text(String)
     /// A Megolm-encrypted event.
     case encrypted(EncryptedEventContent)
-}
-
-/// The relations index's view of EI's decrypted payloads (the adapter FabricRuntime will provide, W9.1): a
-/// decrypted event reads as its payload, versioned by the commit that stored the result.
-struct DecryptedRelationPlaintext: RelationPlaintextSource {
-    /// The transaction overload.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        Self.map(try DecryptedPayloadReader().read(event, in: txn))
-    }
-
-    /// The snapshot overload.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        Self.map(try DecryptedPayloadReader().read(event, in: snapshot))
-    }
-
-    /// The relations view of one read.
-    private static func map(_ read: DecryptedRead) -> RelationPlaintext {
-        guard case .decrypted(let decrypted) = read, let contents = try? decrypted.payload.contents() else {
-            return .notDecrypted
-        }
-        let version = (0..<8).reversed().map { UInt8(truncatingIfNeeded: decrypted.version.value >> (Int64($0) * 8)) }
-        return .decrypted(DecryptedRelationContent(type: contents.type.rawValue, content: contents.content, version: version))
-    }
 }
 
 /// Inserts one event the way DC's timeline writers store it.

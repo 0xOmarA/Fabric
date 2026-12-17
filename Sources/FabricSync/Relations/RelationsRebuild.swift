@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricE2EE
 package import FabricJSON
 package import FabricStore
 
@@ -37,9 +38,9 @@ struct RelationsRebuildRun {
     /// The user's integer, when interned.
     private let ownUser: UserNid?
     /// The decrypted payloads of encrypted events.
-    private let plaintext: any RelationPlaintextSource
+    private let plaintext: any EventPlaintextSource
 
-    init(room: RoomNid, roomId: RoomId, ownUser: UserNid?, plaintext: any RelationPlaintextSource) {
+    init(room: RoomNid, roomId: RoomId, ownUser: UserNid?, plaintext: any EventPlaintextSource) {
         self.room = room
         self.roomId = roomId
         self.ownUser = ownUser

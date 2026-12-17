@@ -76,9 +76,9 @@ struct SendOwner: Sendable {
         let own = OwnDevice(user: me, device: net.alice.deviceID, account: net.account)
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let projections: [any Projection] = [
-            RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
-            RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
-            UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()), RoomListOrder(), SpaceGraph(),
+            RelationsIndex(ownUser: me, plaintext: DecryptedPayloadReader()),
+            RoomSummary(ownUser: me, plaintext: DecryptedPayloadReader(), previewWords: words),
+            UnreadCounts(account: me, plaintext: DecryptedPayloadReader()), RoomListOrder(), SpaceGraph(),
         ]
         let feed = ChangeFeed()
         ScenarioAudit.register(store: fixture.store, sealing: fixture.keys, projections: projections)

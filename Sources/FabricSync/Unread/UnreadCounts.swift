@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 internal import FabricWork
 
@@ -43,12 +44,12 @@ package struct UnreadCounts: Projection {
     /// The account whose counts these are.
     let account: UserId
     /// Decrypted payloads of encrypted events.
-    let plaintext: any RelationPlaintextSource
+    let plaintext: any EventPlaintextSource
     /// The account-wide facts of the transaction being built.
     private let cache = CountingFactsCache()
 
     /// The projection for `account`, reading decrypted payloads from `plaintext`.
-    package init(account: UserId, plaintext: any RelationPlaintextSource) {
+    package init(account: UserId, plaintext: any EventPlaintextSource) {
         self.account = account
         self.plaintext = plaintext
     }

@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 internal import Synchronization
 
@@ -219,7 +220,7 @@ package struct SearchFileOwnerWork: Sendable {
     /// The account store's writer for the move's completion stamp.
     package let storeState: any SearchFileStateWriting
     /// Decrypted payloads of encrypted messages.
-    package let plaintext: any SearchPlaintextSource
+    package let plaintext: any EventPlaintextSource
     /// The homeserver's receive clock, which bounds document keys.
     package let clock: any SearchReceiveClock
     /// The store's commits, every one (`ChangeFeed.subscribeToEveryCommit`): a tracked wakeup after each, coalesced.
@@ -231,7 +232,7 @@ package struct SearchFileOwnerWork: Sendable {
 
     /// Work from its parts.
     package init(
-        handle: SearchFileHandle, readers: ReaderPool, storeState: any SearchFileStateWriting, plaintext: any SearchPlaintextSource,
+        handle: SearchFileHandle, readers: ReaderPool, storeState: any SearchFileStateWriting, plaintext: any EventPlaintextSource,
         clock: any SearchReceiveClock, commits: ChangeSubscription, world: any SearchMoveWorld, activity: Activity
     ) {
         self.handle = handle

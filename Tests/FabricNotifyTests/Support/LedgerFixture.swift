@@ -1,6 +1,7 @@
 import CryptoKit
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricNotify
 import FabricRichText
@@ -188,63 +189,19 @@ struct OwnerParts: Sendable {
 }
 
 /// Decrypted payloads a test sets per event, read identically by the ledger, the counts and the call state.
-final class ControlledPlaintext: RelationPlaintextSource, CallPlaintextSource {
-    /// The payloads by event integer.
-    private let payloads = Mutex<[Int64: DecryptedPayload]>([:])
+final class ControlledPlaintext: EventPlaintextSource {
+    private let payloads = Mutex<[EventNid: EventPlaintext]>([:])
 
-    /// No payloads.
-    init() {}
-
-    /// Makes `event` decrypt to `type` and `content`.
     func decrypt(_ event: EventNid, type: String, content: JSONValue) {
-        payloads.withLock { $0[event.value] = DecryptedPayload(type: type, content: RawJSON(bytes: content.encoded())) }
+        payloads.withLock { $0[event] = .decrypted(StoredPlaintext(type: type, content: RawJSON(bytes: content.encoded()), version: 1)) }
     }
 
-    /// The relations view in a transaction.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        relation(event)
-    }
-
-    /// The relations view in a snapshot.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        relation(event)
-    }
-
-    /// The call view in a transaction.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> CallPlaintext {
-        call(event)
-    }
-
-    /// The call view in a snapshot.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CallPlaintext {
-        call(event)
-    }
-
-    /// The relations view of a payload.
-    private func relation(_ event: EventNid) -> RelationPlaintext {
-        guard let payload = payloads.withLock({ $0[event.value] }) else {
-            return .notDecrypted
-        }
-        return .decrypted(DecryptedRelationContent(type: payload.type, content: payload.content, version: [1]))
-    }
-
-    /// The call view of a payload.
-    private func call(_ event: EventNid) -> CallPlaintext {
-        guard let payload = payloads.withLock({ $0[event.value] }) else {
-            return .notDecrypted
-        }
-        return .decrypted(DecryptedCallContent(type: payload.type, content: payload.content))
+    func plaintext<Store: ReadableTransaction & ~Copyable>(of event: EventNid, in store: borrowing Store) -> EventPlaintext {
+        payloads.withLock { $0[event] ?? .waiting }
     }
 }
 
-/// One decrypted payload.
-private struct DecryptedPayload: Sendable {
-    let type: String
-    /// Its content bytes.
-    let content: RawJSON
-}
-
-final class ControlledHomeserverClock: HomeserverClock {
+final class ControlledHomeserverClock: FabricNotify.HomeserverClock {
     /// The current time, unknown until set.
     private let current = Mutex<Knowledge<ServerInstant>>(.unknown(.notYetLoaded))
 

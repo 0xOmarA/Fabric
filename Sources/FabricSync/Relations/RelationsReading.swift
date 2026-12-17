@@ -16,9 +16,6 @@ package protocol RelationsReading: ReadableTransaction, ~Copyable {
     /// The relation target `target` named by an event of `room`: interned with `room` as its container when
     /// the store may write, looked up otherwise.
     func target(_ target: EventId, from room: RoomNid) throws(StoreFailure) -> RelationTargetReference
-    /// The plaintext of an encrypted event from `source`, through the overload that matches this reader.
-    func plaintext(of event: EventNid, from source: any RelationPlaintextSource) throws(StoreFailure)
-        -> RelationPlaintext
 }
 
 /// The writer's transaction interns unknown targets, so every relation row it writes names an integer.
@@ -26,13 +23,6 @@ extension WriteTransaction: RelationsReading {
     /// Interns `target` with `room` as its container if needed (bookkeeping, no dirty mark).
     package func target(_ target: EventId, from room: RoomNid) throws(StoreFailure) -> RelationTargetReference {
         .interned(try intern(target, receivedIn: room))
-    }
-
-    /// The transaction overload of `source`.
-    package func plaintext(of event: EventNid, from source: any RelationPlaintextSource) throws(StoreFailure)
-        -> RelationPlaintext
-    {
-        try source.plaintext(of: event, in: self)
     }
 }
 
@@ -44,13 +34,6 @@ extension ReadTransaction: RelationsReading {
         case .interned(let reference): .interned(reference)
         case .notInterned: .notInterned(target)
         }
-    }
-
-    /// The snapshot overload of `source`.
-    package func plaintext(of event: EventNid, from source: any RelationPlaintextSource) throws(StoreFailure)
-        -> RelationPlaintext
-    {
-        try source.plaintext(of: event, in: self)
     }
 }
 

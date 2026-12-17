@@ -284,7 +284,7 @@ package struct OwnerAssembly: Sendable {
         backfills: [any DataMigration]
     ) throws(CompositionFailure) -> DeferredJobRegistry {
         var jobs = DeferredJobRegistry()
-        let plaintext = DecryptedRelationPlaintext()
+        let plaintext = DecryptedPayloadReader()
         do throws(JobRegistrationError) {
             try jobs.register(NotifyWorkJob(kinds: kinds))
             try jobs.register(NotifyPruneJob())
@@ -300,7 +300,7 @@ package struct OwnerAssembly: Sendable {
                 ProjectionAuditJob(
                     audit: ProjectionAudit(registry: lease.registryOfProjections, readers: lease.readers), anomalies: RoomAnomalies(kinds: kinds),
                     pacing: IdleAuditPacing(idle: lease.inputIdle, time: lease.time)))
-            try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)))
+            try jobs.register(SearchIndexJob(plaintext: plaintext, clock: HomeserverReceiveClock(clock: context.homeserverClock)))
             try jobs.register(RedecryptJob(decryption: services.decryption))
             try jobs.register(
                 ImportBundleJob(

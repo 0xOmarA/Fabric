@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricPush
@@ -54,7 +55,7 @@ package struct EventHighlights: Sendable {
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
         return try UnreadRules.prepare(
             room: nid, roomId: room, account: account, own: own, presence: try RoomMetaStore.presence(of: nid, in: snapshot), facts: facts,
-            plaintext: DecryptedRelationPlaintext(), in: snapshot)
+            plaintext: DecryptedPayloadReader(), in: snapshot)
     }
 
     /// Whether the push rules highlight `event`: its decision under the rules notifies with the `highlight` tweak.
@@ -85,7 +86,7 @@ package struct EventHighlights: Sendable {
             return false
         }
         if event.type.rawValue == EventTypeNames.encrypted {
-            guard case .decrypted(let clear) = try DecryptedRelationPlaintext().plaintext(of: event.nid, in: snapshot),
+            guard let clear = try DecryptedPayloadReader().plaintext(of: event.nid, in: snapshot).payload,
                 let payload = try? clear.content.document()
             else {
                 return false

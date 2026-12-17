@@ -48,13 +48,13 @@ enum LedgerEngine {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: me, accountKey: net.account, plaintext: DecryptedRelationPlaintext(), authenticity: StoredMessageAuthenticity(device: own),
+                account: me, accountKey: net.account, plaintext: DecryptedPayloadReader(), authenticity: StoredMessageAuthenticity(device: own),
                 homeserverClock: UnknownHomeserverClock(), vocabulary: words))
         let projections: [any Projection] = [
-            RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
-            RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
-            UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()), RoomListOrder(), SpaceGraph(),
-            CallStateProjection(ownUser: me, plaintext: NoDecryptedCallPayloads()), ledger,
+            RelationsIndex(ownUser: me, plaintext: DecryptedPayloadReader()),
+            RoomSummary(ownUser: me, plaintext: DecryptedPayloadReader(), previewWords: words),
+            UnreadCounts(account: me, plaintext: DecryptedPayloadReader()), RoomListOrder(), SpaceGraph(),
+            CallStateProjection(ownUser: me, plaintext: NoDecryptedPayloads()), ledger,
         ]
         let feed = ChangeFeed()
         ScenarioAudit.register(store: fixture.store, sealing: fixture.keys, projections: projections)

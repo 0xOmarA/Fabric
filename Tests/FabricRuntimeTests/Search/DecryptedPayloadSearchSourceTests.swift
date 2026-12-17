@@ -1,6 +1,4 @@
 import FabricE2EE
-@testable import FabricRuntime
-import FabricSearch
 import Testing
 
 /// N28F-14: search's view of a message this Mac cannot decrypt follows the transcript's. A damaged message (EI's
@@ -12,7 +10,7 @@ struct DecryptedPayloadSearchSourceTests {
     func aDamagedMessageIsNeverReadable(reason: UndecryptableReason) {
         let read = DecryptedRead.undecryptable(reason)
 
-        let plaintext = DecryptedPayloadSearchSource.plaintext(of: read)
+        let plaintext = read.plaintext
 
         #expect(plaintext == .neverReadable)
     }
@@ -22,7 +20,7 @@ struct DecryptedPayloadSearchSourceTests {
     func aMessageWhoseKeyMayComeWaits(read: DecryptedRead) {
         let given = read
 
-        let plaintext = DecryptedPayloadSearchSource.plaintext(of: given)
+        let plaintext = given.plaintext
 
         #expect(plaintext == .waiting)
     }

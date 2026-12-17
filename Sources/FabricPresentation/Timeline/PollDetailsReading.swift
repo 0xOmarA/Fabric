@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 package import FabricStore
 package import FabricSync
 internal import os
@@ -39,7 +40,7 @@ nonisolated package struct PollDetailsReading: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> PollDetails in
                 let power = try RoomFacts(account: account).capabilities(of: room, in: snapshot).powerReading
-                let fold = PollFold(ownUser: account, plaintext: DecryptedRelationPlaintext())
+                let fold = PollFold(ownUser: account, plaintext: DecryptedPayloadReader())
                 guard case .tally(let tally) = try fold.tally(of: poll, in: snapshot, power: power) else {
                     return .unknown
                 }

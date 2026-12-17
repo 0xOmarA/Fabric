@@ -48,7 +48,7 @@ package struct CallStateReader: Sendable {
     }
 
     /// The record of `call`, `.confirmedAbsent` when the store holds no invite for it.
-    package func record<Store: CallStoreReading & ~Copyable>(_ call: CallKey, in store: borrowing Store)
+    package func record<Store: ReadableTransaction & ~Copyable>(_ call: CallKey, in store: borrowing Store)
         throws(StoreFailure) -> Knowledge<CallRecord>
     {
         guard case .interned(let room) = try store.lookup(call.room),
@@ -60,7 +60,7 @@ package struct CallStateReader: Sendable {
     }
 
     /// Whether the account has an answered call in progress as of `now` on the homeserver's clock.
-    package func activeCall<Store: CallStoreReading & ~Copyable>(at now: ServerInstant, in store: borrowing Store)
+    package func activeCall<Store: ReadableTransaction & ~Copyable>(at now: ServerInstant, in store: borrowing Store)
         throws(StoreFailure) -> ActiveCallState
     {
         let since = now.advanced(by: .zero - Self.activeCallHorizon).milliseconds
@@ -77,7 +77,7 @@ package struct CallStateReader: Sendable {
     }
 
     /// The record of a stored row, resolving its integers.
-    private func record<Store: CallStoreReading & ~Copyable>(of row: CallRow, in store: borrowing Store)
+    private func record<Store: ReadableTransaction & ~Copyable>(of row: CallRow, in store: borrowing Store)
         throws(StoreFailure) -> CallRecord
     {
         guard case .interned(let room) = try store.identifier(of: row.slot.room),

@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 
 /// The call-state projection (ES 1.6.3, backbone 2.3: stage `perRoom`, output `callState`), registered in both
@@ -23,7 +24,7 @@ package struct CallStateProjection: Projection {
     private let formula: CallRowFormula
 
     /// The projection for `ownUser`'s account, reading encrypted call events through `plaintext`.
-    package init(ownUser: UserId, plaintext: any CallPlaintextSource) {
+    package init(ownUser: UserId, plaintext: any EventPlaintextSource) {
         formula = CallRowFormula(ownUser: ownUser, events: StoredCallEvents(plaintext: plaintext))
     }
 
@@ -104,7 +105,7 @@ package struct CallStateProjection: Projection {
     }
 
     /// Every index row and call row of `room` computed from primary data.
-    private func roomState<Store: CallStoreReading & ~Copyable>(
+    private func roomState<Store: ReadableTransaction & ~Copyable>(
         of room: RoomNid, stored: [CallRow], in store: borrowing Store
     ) throws(StoreFailure) -> RoomCallState {
         var index: [CallEventRow] = []
