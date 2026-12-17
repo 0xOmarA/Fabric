@@ -1,9 +1,10 @@
+internal import FabricCore
 internal import FabricStore
 internal import Synchronization
 
 /// During a rebuild, group successive coverage rows into 64 KiB bitmaps. An unset bit
 /// rules out a whole group without touching its events. A set bit proves nothing.
-/// Never use a negative answer on another snapshot. Nothing survives the move or
+/// Reuse a negative answer only while coverage is unchanged. Nothing survives the move or
 /// writes to disk. The oldest rows beyond 32 MiB are always scanned.
 struct RecoveryRanges: Sendable {
     private struct Block: Sendable {
@@ -53,8 +54,15 @@ struct RecoveryRanges: Sendable {
         }
     }
 
-    func candidates(for probes: [[UInt8]], below: Int64, at current: StoreVersion) -> [Range<Int64>] {
-        guard current == version else { return [Int64.min..<below] }
+    /// The owning process and every hint must still match. Receipts and other unrelated
+    /// commits during a long rebuild do not invalidate the map.
+    func current(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        if snapshot.version == version { return true }
+        guard snapshot.version.generation == version.generation, snapshot.version > version else { return false }
+        return try snapshot.query(changedCoverage, version.commitSeq.value).isEmpty
+    }
+
+    func candidates(for probes: [[UInt8]], below: Int64) -> [Range<Int64>] {
         var result: [Range<Int64>] = []
         var top = below
         for block in blocks where block.first < top {
@@ -83,6 +91,10 @@ private struct CoverageHintRow: SQLRowDecodable {
         legacy = try row.int64(2) != 0
     }
 }
+
+private let changedCoverage: some StoreQuery<Int64, Int64> = SearchModule.query(
+    "SELECT 1 FROM search_coverage WHERE updated_commit > ? LIMIT 1"
+)
 
 private let hintsBelow: some StoreQuery<Int64, CoverageHintRow> = SearchModule.query(
     "SELECT doc_id, hint, legacy_kind FROM search_doc WHERE doc_id < ?1 ORDER BY doc_id DESC LIMIT 4096"

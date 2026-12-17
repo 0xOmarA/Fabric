@@ -32,13 +32,14 @@ struct SearchRepository {
                 work: SearchPageWork(candidatesExamined: examined, statementSteps: steps))
         }
         guard rooms?.isEmpty != true else { return finished(.end, steps: snapshot.statementSteps) }
+        let usable = try ranges?.current(in: snapshot) == true ? ranges : nil
         var groups: [ResultGroup] = cursor?.group == .wordBeginnings ? [] : [.wholeWords]
         if terms.contains(where: { $0.matching == .wordBeginning }) { groups.append(.wordBeginnings) }
         for group in groups {
             let probes = RecoveryHint.probes(terms, group: group, key: key)
             guard !probes.isEmpty else { continue }
             let startAt = cursor?.group == group ? (cursor?.below.rawValue ?? Int64.max) : Int64.max
-            let spans = ranges?.candidates(for: probes, below: startAt, at: snapshot.version) ?? [Int64.min..<startAt]
+            let spans = usable?.candidates(for: probes, below: startAt) ?? [Int64.min..<startAt]
             for span in spans {
                 var below = span.upperBound
                 while true {

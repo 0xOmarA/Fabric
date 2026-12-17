@@ -122,7 +122,7 @@ struct RoomReconcile {
             try IndexTransition(event: event, container: room, old: old).apply(
                 classification, decision: .deferred(.retry), receiveLimit: receiveLimit, deltas: &deltas, in: &txn)
         }
-        try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: [], in: &txn)
+        try CoverageUpdate.apply(deltas, reachRooms: [], in: &txn)
         if events.count == Self.eventsPerChunk, let last = events.last {
             return ReconcileStep(typeIndex: step.typeIndex, after: last.value)
         }

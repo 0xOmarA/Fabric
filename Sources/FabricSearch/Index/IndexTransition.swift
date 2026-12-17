@@ -63,6 +63,9 @@ struct IndexTransition {
             case .document(let document, _): document.room
             case .pending, .none: classification.counted?.room ?? container
             }
+        // Even a zero net change can replace a hint, for example an edit of an indexed
+        // message. Keep the affected room in the update unless neither version counts.
+        if old.standing == .notCounted && newStanding == .notCounted { return newStanding }
         deltas[oldRoom, default: .zero].add(old.standing, -1)
         deltas[classification.counted?.room ?? container, default: .zero].add(newStanding, 1)
         return newStanding
@@ -109,8 +112,7 @@ struct IndexTransition {
         return .pending
     }
 
-    /// Writes the event's document of `kind` (reusing its key, else allocating one) and its FTS5 row when `tokens` is
-    /// given; false when no key is free near the event's millisecond.
+    /// Store the rejection hint under the event's stable key, allocating a key only on first insertion.
     private func putDocument(
         _ counted: CountedEvent, hint: [UInt8], receiveLimit: ServerInstant,
         in txn: inout WriteTransaction

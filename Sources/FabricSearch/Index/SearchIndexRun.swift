@@ -49,7 +49,7 @@ struct SearchIndexRun {
                 try transition.apply(examined.classification, decision: decision, receiveLimit: receiveLimit, deltas: &deltas, in: &txn)
             }
         }
-        try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: try reachRooms(dirty, in: txn), in: &txn)
+        try CoverageUpdate.apply(deltas, reachRooms: try reachRooms(dirty, in: txn), in: &txn)
         try leaveReconcileMarks(dirty, in: &txn)
     }
 
@@ -150,9 +150,4 @@ final class InlineIndexBudget: Sendable {
 private struct BudgetState: Sendable {
     var commit: Int64
     var taken: Int
-}
-
-extension CoverageCounts {
-    /// Whether every counter is zero.
-    var isZero: Bool { self == .zero }
 }

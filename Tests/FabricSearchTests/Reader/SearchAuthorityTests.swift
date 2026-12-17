@@ -4,6 +4,7 @@ import FabricStore
 import FabricTestScratchTesting
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 @testable import FabricSearch
@@ -31,7 +32,11 @@ struct SearchAuthorityTests {
         }
         #expect((first.hits + second.hits).map(\.event) == events.prefix(34).reversed().map(\.id))
 
-        try await file.store.redact(events[0], in: room)
+        let ranges = try #require(file.handle.recovery.withLock { $0 })
+        try await file.store.write { _ throws(StoreFailure) in }
+        #expect(try await file.store.read { snapshot throws(StoreFailure) in try ranges.current(in: snapshot) })
+
+        // An edit alone keeps the totals unchanged. Its new word must still be found.
         let changed = events[4_110]
         try await file.store.edit(changed, with: .edit("edit", of: changed, body: "lavender", at: 9_999), in: room)
         let updated = SearchQuery(text: UserText("lavender"), scope: .account, sequence: 2)
@@ -41,6 +46,8 @@ struct SearchAuthorityTests {
             return
         }
         #expect(after.hits.map(\.event) == [changed.id])
+        #expect(try await file.store.read { snapshot throws(StoreFailure) in try !ranges.current(in: snapshot) })
+        try await file.store.redact(events[0], in: room)
         #expect(try await file.store.searchAll("violet").count == 33)
         await file.close()
     }

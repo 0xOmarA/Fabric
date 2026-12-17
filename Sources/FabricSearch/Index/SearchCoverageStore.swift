@@ -5,13 +5,13 @@ internal import os
 /// Where one counted event stands in the index; every counted event has exactly one row in `search_doc` or
 /// `search_pending` (DC 14.4).
 ///
-/// An unindexable event (malformed, no text) is a document with empty sealed text and no FTS5 row, so its
+/// An unindexable event (malformed, no text) is a document with an empty hint, so its
 /// standing is stored like every other and the coverage counters can be maintained by exact deltas: the old
 /// standing is always readable from the rows, even after the event row is gone.
 enum SearchStanding: Sendable, Equatable {
     /// Not a message the index covers (state, edit, redacted, another type, evicted).
     case notCounted
-    /// A document with text and blind tokens.
+    /// A document with a recovery hint.
     case indexed
     /// A document with empty text: malformed or without text.
     case unindexable
@@ -123,6 +123,11 @@ enum SearchCoverageSQL {
         """
     )
 
+    /// Even when the number of documents stays the same, an edit invalidates older recovery ranges.
+    static let touch: some StoreStatement<Parameters<RoomNid, Int64>> = SearchModule.statement(
+        "UPDATE search_coverage SET updated_commit = ?2 WHERE room_nid = ?1 AND updated_commit < ?2"
+    )
+
     /// Deletes one room's coverage row (rebuild of a room with nothing left).
     static let delete: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_coverage WHERE room_nid = ?")
 }
@@ -159,10 +164,11 @@ enum CoverageUpdate {
             let counts = (stored?.counts ?? .zero).applying(deltas[room] ?? .zero)
             let reach = try txn.query(EventSQL.topItem, room).first?.reach ?? .gapsRemain
             let updated = StoredCoverage(room: room, counts: counts, reach: reach)
-            guard updated != stored else {
-                continue
+            if updated != stored {
+                try write(updated, commit: commit, in: &txn)
+            } else if deltas[room] != nil {
+                try txn.execute(SearchCoverageSQL.touch, Parameters(room, commit), effect: .bookkeeping)
             }
-            try write(updated, commit: commit, in: &txn)
         }
     }
 

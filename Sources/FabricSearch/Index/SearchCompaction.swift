@@ -11,6 +11,6 @@ package enum SearchCompaction {
             try IndexTransition(event: event, container: roomNid, old: old).apply(
                 .notCounted, decision: .deferred(.retry), receiveLimit: ServerInstant(milliseconds: 0), deltas: &deltas, in: &txn)
         }
-        try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: [roomNid], in: &txn)
+        try CoverageUpdate.apply(deltas, reachRooms: [roomNid], in: &txn)
     }
 }

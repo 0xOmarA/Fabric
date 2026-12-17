@@ -198,7 +198,7 @@ package struct SearchIndexJob: DeferredJob {
             }
             applied += 1
         }
-        try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: [], in: &txn)
+        try CoverageUpdate.apply(deltas, reachRooms: [], in: &txn)
         return applied == 0 ? .discardedStale : .progressed(processed: applied)
     }
 
