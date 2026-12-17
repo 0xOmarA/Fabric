@@ -49,7 +49,9 @@ struct AgentDeliveryCapabilityTests {
             }
             #expect(destination.account == account)
             #expect(notification.threadIdentifier.hasPrefix("fab1.\(account.rawValue).g."), "\(notification.threadIdentifier)")
-            #expect(outcome == .activated(.url(notification.activation)))
+            let tag = try notification.identifier.parts.storeTag
+            let expected = NotificationDestination(account: account, target: destination.target, storeTag: tag)
+            #expect(outcome == .activated(.url(ActivationURL(.notification(expected)))))
             #expect(launched.count == 1)
             guard case .request = launched.first else {
                 Issue.record("the fresh app was launched on its last state, not on the notification: \(launched)")

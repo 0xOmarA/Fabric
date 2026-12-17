@@ -70,7 +70,7 @@ struct RoomPostingCapabilityTests {
                 return listed.contains(successor) && !listed.contains(room.rawValue)
             }
 
-            #expect(line == "This conversation was replaced by a new one. The conversation continues there.")
+            #expect(line == "This conversation was replaced by \(successor).")
             #expect(app.prompts.informations.isEmpty, "\(app.prompts.informations)")
             let joined = try await scenario.server.joinedRooms(of: alice).map(\.rawValue)
             #expect(joined.contains(successor))

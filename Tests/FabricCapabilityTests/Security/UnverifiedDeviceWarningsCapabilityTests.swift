@@ -85,10 +85,11 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             }
             let first = try #require(try app.shownMessages().first { $0.text == "Only the laptop reads this" }?.event)
             let menu = try #require(try app.window.timeline.messageMenu(of: .item(.event(first))))
-            try await app.settle("the first message's menu names Bob") {
-                menu.items.contains { $0.title.contains("can't read this") }
+            try await app.settle("the first message has delivery details") {
+                menu.item(withTitle: "Delivery Details")?.submenu?.items.isEmpty == false
             }
-            let menuRows = menu.items.filter { $0.title.contains("can't read this") }.map { ($0.title, $0.subtitle) }
+            let details = try #require(menu.item(withTitle: "Delivery Details")?.submenu)
+            let menuRows = details.items.filter { $0.title.contains("can't read this") }.map { ($0.title, $0.subtitle) }
             let cannotReadFirst = try await Self.unreadable(first, in: app)
             try await phone.sync()
             let fromPhone = try await phone.sendText("From the unsigned phone", to: room)

@@ -30,7 +30,7 @@ struct RoomSettingsPowerCapabilityTests {
 
     /// Every setting the tab offers a control for.
     nonisolated static let settings = [
-        Setting(card: "Name", type: "m.room.name"), Setting(card: "Topic", type: "m.room.topic"),
+        Setting(card: "Room name", type: "m.room.name"), Setting(card: "Topic", type: "m.room.topic"),
         Setting(card: "Who can join", type: "m.room.join_rules"), Setting(card: "Allow guests", type: "m.room.guest_access"),
         Setting(card: "New members can read", type: "m.room.history_visibility"), Setting(card: "Encryption", type: "m.room.encryption"),
     ]
@@ -81,10 +81,10 @@ struct RoomSettingsPowerCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             let tab = try await app.openSettings()
-            try await app.settle("Name's control offered") { Self.offering(tab).contains("Name") }
+            try await app.settle("Name's control offered") { Self.offering(tab).contains("Room name") }
 
             try await Self.setLevel(of: "m.room.name", to: 50, in: room, by: bob)
-            try await app.settle("Name's control gone") { !Self.offering(tab).contains("Name") }
+            try await app.settle("Name's control gone") { !Self.offering(tab).contains("Room name") }
             try await app.listener.removeRule(record)
             try await app.listener.removeRule(tear)
             let answers = try await app.listener.recordedResponses().filter { $0.path.hasSuffix("/sync") }.map(\.body)

@@ -87,7 +87,7 @@ struct PresenceCapabilityTests {
             #expect(atTuwunel.statusMessage == "In a meeting")
             #expect(Self.member(bob.user, in: window)?.presence == .online)
             #expect(row.toolTip == "In a meeting")
-            #expect(Self.spoken(in: row)?.contains(", Online, In a meeting") == true, "the row reads \(Self.spoken(in: row) ?? "nothing")")
+            #expect(Self.spoken(in: row)?.contains(", Active, In a meeting") == true, "the row reads \(Self.spoken(in: row) ?? "nothing")")
         }
     }
 

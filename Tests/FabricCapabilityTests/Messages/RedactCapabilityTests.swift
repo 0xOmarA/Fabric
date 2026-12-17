@@ -32,10 +32,7 @@ struct RedactCapabilityTests {
 
             try await app.perform(.delete, on: sent)
             try await app.settle("the message removed in Alice's timeline") {
-                guard case .redacted = try? app.shownItem(sent)?.content else {
-                    return false
-                }
-                return true
+                (try? app.shownItem(sent) == nil) == true
             }
 
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID }
@@ -63,17 +60,11 @@ struct RedactCapabilityTests {
 
             _ = try await bob.redact(sent, in: room)
             try await app.settle("Bob's message removed in Alice's timeline") {
-                guard case .redacted = try? app.shownItem(sent)?.content else {
-                    return false
-                }
-                return true
+                (try? app.shownItem(sent) == nil) == true
             }
 
-            guard case .redacted(let header) = try app.shownItem(sent)?.content else {
-                Issue.record("Bob's message shows as \(String(describing: try app.shownItem(sent)?.content))")
-                return
-            }
-            #expect(header.sender == bob.user)
+            let removed = try await scenario.server.messageEvents(of: room, as: bob.account).first { $0.event == sent }
+            #expect(removed?.redacted == true && removed?.body == nil)
             #expect(try app.shownMessages().filter { $0.sender == bob.user }.isEmpty)
         }
     }

@@ -80,21 +80,17 @@ struct DeviceListReadRowPlacementCapabilityTests {
             let row = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(deleted)) })
             let clip = timeline.scrollView.contentView.bounds
             let farAbove = timeline.table.rect(ofRow: row).maxY < clip.minY - clip.height
-            let before = timeline.table.rect(ofRow: row).height
+            let before = timeline.table.numberOfRows
 
             _ = try await bob.nio.peer.send("redact", ["room": .string(room.rawValue), "event_id": .string(deleted.rawValue)])
-            try await app.settle("the deleted message's removal line") {
-                guard let item = timeline.displayed.first(where: { $0.id == .item(.event(deleted)) }), case .redacted = item.content else {
-                    return false
-                }
-                return true
+            try await app.settle("the deleted message leaves the transcript") {
+                !timeline.displayed.contains { $0.id == .item(.event(deleted)) }
             }
-            try await app.settle("a quiet moment") { true }
-            let after = timeline.table.rect(ofRow: row).height
+            let after = timeline.table.numberOfRows
             let misplaced = Self.misplaced(in: timeline)
 
             #expect(farAbove, "the deleted message lies more than a screen above what shows")
-            #expect(after != before, "the deleted message's row changed height: \(before) to \(after)")
+            #expect(after < before)
             #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
         }
     }
