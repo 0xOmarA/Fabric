@@ -112,7 +112,7 @@ struct SendHarness {
         let readers = try schema.readers()
         let server = ScriptedSendServer()
         let own = OwnDevice(user: me, device: try DeviceId("SENDDEVICE"), account: schema.store.account)
-        let facts = DataCoreRoomFacts(account: me)
+        let facts = RoomFacts(account: me)
         let staging = schema.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         var kinds = IntentKindRegistry()

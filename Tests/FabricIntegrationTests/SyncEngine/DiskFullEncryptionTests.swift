@@ -1,6 +1,7 @@
 import FabricE2EE
 import FabricProtocol
 import FabricSQLite
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import Foundation
@@ -26,10 +27,13 @@ struct DiskFullEncryptionTests {
 
         let cases = try await DiskFullMatrix.run(fullAt: plan.writes)
 
-        let encrypted = RoomEncryptionFact.encrypted(
-            RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)
+        let encrypted = plan.final
+        guard case .encrypted(let settings, downgrade: .none) = encrypted else {
+            Issue.record("The fault-free sync did not establish encryption")
+            return
+        }
+        #expect(settings.algorithm == .megolmV1 && settings.rotation == .specDefaults)
         #expect(plan.commits >= 4, "the response committed in \(plan.commits) units")
-        #expect(plan.final == encrypted)
         #expect(cases.map(\.position) == plan.writes)
         #expect(cases.allSatisfy { $0.refused == .failed(code: SQLITE_FULL) }, "\(cases.filter { $0.refused != .failed(code: SQLITE_FULL) }.map(\.position))")
         #expect(cases.allSatisfy { $0.first == .sleeping && $0.blocked }, "\(cases.filter { $0.first != .sleeping || !$0.blocked }.map(\.position))")
@@ -123,7 +127,7 @@ private struct DiskFullPlan {
     let writes: [Int]
     let commits: Int
     /// The room's encryption once the response was applied.
-    let final: RoomEncryptionFact
+    let final: RoomEncryption
 }
 
 /// One case of the matrix.
@@ -137,13 +141,13 @@ private struct DiskFullCase {
     /// Whether it reported `blocked(.storage(.full))`.
     let blocked: Bool
     /// The room's encryption while the disk was full.
-    let whileFull: RoomEncryptionFact
+    let whileFull: RoomEncryption
     /// Whether the store held the room while the disk was full.
     let roomWhileFull: DiskFullRoom
     /// What the engine did once space was back and its backoff passed.
     let afterRelease: DiskFullStep
     /// The room's encryption at the end.
-    let final: RoomEncryptionFact
+    let final: RoomEncryption
     /// How the engine ended.
     let end: Result<SyncStopReason, SyncEngineFailure>
 }

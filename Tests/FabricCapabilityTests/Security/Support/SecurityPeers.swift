@@ -129,7 +129,7 @@ struct SecurityPeer: Sendable {
     }
 
     /// Creates a room (`encryption` as asked) with `members` invited and joined straight at tuwunel.
-    func createRoom(named name: String, encryption: RoomEncryption, members: [TestAccount]) async throws -> RoomId {
+    func createRoom(named name: String, encryption: TestRoomEncryption, members: [TestAccount]) async throws -> RoomId {
         let room = try await nio.createRoom(name: name, encryption: encryption, invite: members.map(\.userID))
         for member in members {
             try await server.join(member, to: room)

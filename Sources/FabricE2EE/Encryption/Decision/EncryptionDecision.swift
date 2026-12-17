@@ -1,11 +1,12 @@
 package import FabricCore
 package import FabricJSON
 internal import FabricProtocol
+package import FabricStore
 
 /// What may happen to one outgoing room event (EI 1.17): the single decision every content type and sender
 /// path goes through (text, media, reactions, edits, replies, call signalling, verification; Law 18, C94).
 ///
-/// | `RoomEncryptionFact` | Decision |
+/// | `RoomEncryption` | Decision |
 /// |----------------------|----------|
 /// | `encrypted`, `m.megolm.v1.aes-sha2` | `encrypt` |
 /// | `encrypted`, any other algorithm | `refuse(.unsupportedAlgorithm(raw))` |
@@ -24,7 +25,7 @@ internal import FabricProtocol
 /// content takes a message's path. An encrypted reaction someone sent is still read. State events never reach the
 /// decision (DC sends them through the state endpoints, which carry no `m.room.encrypted`).
 ///
-/// | Event | `RoomEncryptionFact` | Decision |
+/// | Event | `RoomEncryption` | Decision |
 /// |-------|----------------------|----------|
 /// | `m.room.redaction` | any | `serverReadable` |
 /// | `m.reaction`, bare | `encrypted`, `m.megolm.v1.aes-sha2` | `serverReadable` |
@@ -41,7 +42,7 @@ internal import FabricProtocol
 /// ```
 package enum EncryptionDecision: Sendable, Equatable {
     /// The room is confirmed unencrypted by a complete state snapshot.
-    case plaintext(confirmedBy: PlaintextConfirmation)
+    case plaintext(confirmedBy: SnapshotRef)
     /// The event is one servers must read (`m.room.redaction`) or a bare reaction where a message would be encrypted; it
     /// is sent in clear.
     case serverReadable(EventType)
@@ -54,7 +55,7 @@ package enum EncryptionDecision: Sendable, Equatable {
 
     /// The decision for an event of `eventType` with `content` (nil where the caller does not have it, which a reaction
     /// reads as a message) in a room whose encryption is `fact`: the room's fact first, then the reaction's form.
-    package static func of(_ fact: RoomEncryptionFact, eventType: EventType, content: JSONObject? = nil) -> EncryptionDecision {
+    package static func of(_ fact: RoomEncryption, eventType: EventType, content: JSONObject? = nil) -> EncryptionDecision {
         guard eventType.rawValue != redactionType else {
             return .serverReadable(eventType)
         }
@@ -88,7 +89,7 @@ package enum EncryptionDecision: Sendable, Equatable {
 
     /// The decision for a message event of any type that servers need not read, in a room whose encryption is
     /// `fact`; `prepareShares` re-checks it, since it is called for such events only.
-    package static func forMessages(_ fact: RoomEncryptionFact) -> EncryptionDecision {
+    package static func forMessages(_ fact: RoomEncryption) -> EncryptionDecision {
         switch fact {
         case .unknown:
             return .awaitState(.encryptionState)
@@ -99,7 +100,7 @@ package enum EncryptionDecision: Sendable, Equatable {
             case .megolmV1:
                 return .encrypt(
                     MegolmSettings(
-                        limits: RotationLimits(period: parameters.period, messages: parameters.messages), downgrade: downgrade))
+                        limits: RotationLimits(period: parameters.rotation.period, messages: parameters.rotation.messages), downgrade: downgrade))
             case .olmV1, .unknown:
                 return .refuse(.unsupportedAlgorithm(parameters.algorithm.wireValue))
             }
@@ -117,10 +118,10 @@ package struct MegolmSettings: Sendable, Hashable {
     /// When a session must be replaced.
     package let limits: RotationLimits
     /// Whether the room's encryption state went missing after it was seen (a warning; sends stay encrypted).
-    package let downgrade: EncryptionDowngrade
+    package let downgrade: DowngradeObservation
 
     /// Settings from their parts.
-    package init(limits: RotationLimits, downgrade: EncryptionDowngrade) {
+    package init(limits: RotationLimits, downgrade: DowngradeObservation) {
         self.limits = limits
         self.downgrade = downgrade
     }
@@ -140,7 +141,7 @@ package struct RotationLimits: Sendable, Hashable {
     package let messageLimit: Int64
 
     /// The limits for what a room stated.
-    package init(period: DeclaredRotation, messages: DeclaredRotation) {
+    package init(period: RotationSetting, messages: RotationSetting) {
         periodMilliseconds = Self.clamp(period, default: Self.defaultPeriod, floor: Self.minimumPeriod)
         messageLimit = Self.clamp(messages, default: Self.defaultMessages, floor: 1)
     }
@@ -153,7 +154,7 @@ package struct RotationLimits: Sendable, Hashable {
     package static let minimumPeriod: Int64 = 3_600_000
 
     /// A stated value held between `floor` and `default`; an unstated or non-positive value is the default.
-    private static func clamp(_ value: DeclaredRotation, default fallback: Int64, floor: Int64) -> Int64 {
+    private static func clamp(_ value: RotationSetting, default fallback: Int64, floor: Int64) -> Int64 {
         switch value {
         case .specDefault:
             fallback

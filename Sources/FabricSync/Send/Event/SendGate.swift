@@ -31,21 +31,22 @@ struct SendGate {
     /// The facts and the custody mirror.
     let context: SendContext
 
-    /// The verdict inside the writer's transaction.
-    func evaluate(_ payload: SendRoomEventPayload, in txn: borrowing WriteTransaction) throws(StoreFailure) -> GateVerdict {
-        if case .unencryptedRooms = payload.confinement, case .encrypted = try context.facts.encryption(of: payload.room, in: txn) {
+    /// The wake-up check and the final send step use the same membership, encryption and custody rules.
+    func evaluate<T: RelationsReading & ~Copyable>(_ payload: SendRoomEventPayload, in txn: borrowing T) throws(StoreFailure) -> GateVerdict {
+        let encryption = try context.facts.encryption(of: payload.room, in: txn)
+        if case .unencryptedRooms = payload.confinement, case .encrypted = encryption {
             return .withhold
         }
         switch try context.facts.ownMembership(of: payload.room, in: txn) {
         case .known(.joined): break
-        case .known(.left), .known(.banned): return .notJoined
+        case .known(.left), .known(.banned), .known(.outsider): return .notJoined
         case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
         }
         if let pending = try ExpectedEncryption.pending(payload.room, in: txn) {
-            return Self.verdict(pending, unknown: try RoomFacts(account: context.account).encryption(of: payload.room, in: txn) == .unknown, payload)
+            return Self.verdict(pending, unknown: encryption == .unknown, payload)
         }
         let content = try Self.reactionContent(of: payload, in: txn)
-        switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType, content: content) {
+        switch EncryptionDecision.of(encryption, eventType: payload.eventType, content: content) {
         case .awaitState: return .fetchEncryption
         case .refuse(.unsupportedAlgorithm(let algorithm)): return .refuse(algorithm)
         case .plaintext, .serverReadable: return .ready(.plaintext)
@@ -63,44 +64,11 @@ struct SendGate {
 
     /// A reaction's content as it will be frozen, its relation pointed at its target, for the decision's reading of its
     /// form (a bare reaction goes in clear where a message would be encrypted); nil for any other event.
-    private static func reactionContent(of payload: SendRoomEventPayload, in txn: borrowing WriteTransaction) throws(StoreFailure) -> JSONObject? {
+    private static func reactionContent<T: RelationsReading & ~Copyable>(of payload: SendRoomEventPayload, in txn: borrowing T) throws(StoreFailure) -> JSONObject? {
         guard payload.eventType.rawValue == "m.reaction", case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
             return nil
         }
         return RelationFill.apply(try OutgoingRows.content(of: record, in: txn), target: payload.target)
-    }
-
-    /// The verdict on a reader snapshot, read through DC's own facts.
-    func evaluate(_ payload: SendRoomEventPayload, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GateVerdict {
-        let facts = RoomFacts(account: context.account)
-        if case .unencryptedRooms = payload.confinement, case .encrypted = try facts.encryption(of: payload.room, in: snapshot) {
-            return .withhold
-        }
-        switch try facts.ownMembership(of: payload.room, in: snapshot) {
-        case .known(.joined): break
-        case .known(.left), .known(.banned), .known(.outsider): return .notJoined
-        case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
-        }
-        if let pending = try ExpectedEncryption.pending(payload.room, in: snapshot) {
-            return Self.verdict(pending, unknown: try facts.encryption(of: payload.room, in: snapshot) == .unknown, payload)
-        }
-        switch try facts.encryption(of: payload.room, in: snapshot) {
-        case .unknown:
-            return .fetchEncryption
-        case .unencrypted:
-            return .ready(.plaintext)
-        case .encrypted(let settings, _):
-            guard case .megolmV1 = settings.algorithm else {
-                return .refuse(settings.algorithm.wireValue)
-            }
-            guard case .known = try facts.recipients(of: payload.room, in: snapshot) else {
-                return try Self.membersComeFromTheStream(payload.room, facts: facts, in: snapshot) ? .wait(.completeMembership) : .fetchMembers
-            }
-            guard case .writable = context.custody.availability() else {
-                return .wait(.custodyMirrorWritable)
-            }
-            return .ready(.encrypted)
-        }
     }
 
     /// The verdict for a room expected encrypted that still lacks `pending`: a send that has not asked yet reads the

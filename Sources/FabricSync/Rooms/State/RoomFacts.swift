@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricJSON
 package import FabricProtocol
 package import FabricStore
@@ -19,7 +20,7 @@ package import FabricStore
 /// case .unknown, .unavailable, .confirmedAbsent: ...   // fetch members first (C17)
 /// }
 /// ```
-package struct RoomFacts: Sendable {
+package struct RoomFacts: RoomFactsSource {
     /// The account's own user.
     package let account: UserId
 
@@ -53,7 +54,7 @@ package struct RoomFacts: Sendable {
     /// While the visibility is not known the invited members are left out, which can only withhold keys from
     /// someone the room may not want to read history, never share with them.
     package func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
-        -> Knowledge<RecipientSet>
+        -> Knowledge<ShareRecipients>
     {
         if try awaitsStateRefresh(of: room, in: txn) {
             return .unknown(.partialData)
@@ -62,14 +63,15 @@ package struct RoomFacts: Sendable {
         if case .partial(let reason) = set.completeness {
             return .unknown(reason)
         }
-        let invitedPolicy = InvitedRecipients(try historyVisibility(of: room, in: txn))
         let joined = set.members.filter { $0.membership == .join }.map(\.user)
-        let invited: [UserId] =
-            switch invitedPolicy {
-            case .included: set.members.filter { $0.membership == .invite }.map(\.user)
-            case .excludedByJoinedVisibility, .excludedVisibilityUnknown: []
-            }
-        return .known(RecipientSet(joined: joined, invited: invited, invitedPolicy: invitedPolicy))
+        let invited: [UserId]
+        switch try historyVisibility(of: room, in: txn) {
+        case .known(.joined), .unknown, .unavailable:
+            invited = []
+        case .known, .confirmedAbsent:
+            invited = set.members.filter { $0.membership == .invite }.map(\.user)
+        }
+        return .known(ShareRecipients(joined: joined, invited: invited))
     }
 
     /// The room's `m.room.history_visibility` as stated; `confirmedAbsent` means the spec default `shared`
@@ -286,64 +288,6 @@ package struct MemberSet: Sendable, Equatable {
         self.members = members
         self.completeness = completeness
     }
-}
-
-/// The users an encrypted event's room key goes to.
-package struct RecipientSet: Sendable, Equatable {
-    /// Joined members.
-    package let joined: [UserId]
-    /// Invited members, when the history visibility lets them read the event.
-    package let invited: [UserId]
-    /// Why the invited members are, or are not, included.
-    package let invitedPolicy: InvitedRecipients
-
-    package init(joined: [UserId], invited: [UserId], invitedPolicy: InvitedRecipients) {
-        self.joined = joined
-        self.invited = invited
-        self.invitedPolicy = invitedPolicy
-    }
-}
-
-/// Whether invited members receive room keys (EI 1.17; spec "History visibility").
-package enum InvitedRecipients: Sendable, Equatable {
-    /// Included: the visibility, or the `shared` default, lets invitees read the event.
-    case included(HistoryVisibility)
-    /// Excluded: the visibility is `joined`.
-    case excludedByJoinedVisibility
-    /// Excluded: the visibility is not known yet.
-    case excludedVisibilityUnknown(UnknownReason)
-
-    /// The policy for a room's history visibility.
-    init(_ visibility: Knowledge<HistoryVisibility>) {
-        switch visibility {
-        case .known(.joined): self = .excludedByJoinedVisibility
-        case .known(let value): self = .included(value)
-        case .confirmedAbsent: self = .included(.shared)
-        case .unknown(let reason): self = .excludedVisibilityUnknown(reason)
-        case .unavailable: self = .excludedVisibilityUnknown(.notYetLoaded)
-        }
-    }
-}
-
-/// The user's own membership as EI reads it (EI D1 "own membership with the inviter").
-package enum OwnMembershipFact: Sendable, Equatable {
-    case joined
-    /// Invited, by the inviter the stripped state named.
-    case invited(inviter: InviterFact)
-    case knocked
-    /// Left, kicked or rejected.
-    case left
-    case banned
-    /// Never joined: a public room read without joining because anyone may read its history.
-    case outsider
-}
-
-/// Who sent an invite.
-package enum InviterFact: Sendable, Equatable {
-    /// The sender of the own invite member event in the stripped state.
-    case named(UserId)
-    /// The stripped state did not name one.
-    case notNamed
 }
 
 /// A state key's content, or what its absence means under the room's coverage.

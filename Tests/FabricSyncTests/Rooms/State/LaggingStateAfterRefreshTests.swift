@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -239,7 +240,7 @@ enum RecipientReading: Sendable, Equatable {
     /// Anything else.
     case other(String)
 
-    init(_ knowledge: Knowledge<RecipientSet>) {
+    init(_ knowledge: Knowledge<ShareRecipients>) {
         switch knowledge {
         case .unknown(.partialData):
             self = .unknown

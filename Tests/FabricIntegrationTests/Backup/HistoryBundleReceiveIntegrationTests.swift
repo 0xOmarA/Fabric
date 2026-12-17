@@ -105,8 +105,8 @@ struct BundleParties: Sendable {
         let bob = try await scenario.register("bob")
         let bobFabric = try await scenario.server.anotherDevice(of: bob)
         let sender = try await scenario.device(for: alice, key: "0123456789abcdef0123456789abcdef")
-        let encrypted = RoomEncryptionFact.encrypted(
-            RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)
+        let encrypted = RoomEncryption.encrypted(
+            EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try! EventNid(1)), downgrade: .none)
         let receiver = try await scenario.device(
             for: bobFabric, key: "fedcba9876543210fedcba9876543210", facts: SharedHistoryFacts(roomEncryption: encrypted))
         let nio = try await scenario.nio(bob)

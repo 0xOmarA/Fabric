@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricStore
 
 /// Counts the scopes of one room from primary data (DC 11.3, 11.4): the formula both `rebuild` and the

@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricProtocol
 import FabricStore
 import FabricSync

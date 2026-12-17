@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricNotify
 import FabricProtocol

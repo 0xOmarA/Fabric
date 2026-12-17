@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
@@ -152,7 +153,7 @@ enum QuarantinedSendWaitFailure: Error {
 /// What the DM showed while it was quarantined.
 struct QuarantinedSendObservation: Sendable {
     /// Its encryption right after the quarantine.
-    let quarantinedEncryption: FabricSync.RoomEncryption
+    let quarantinedEncryption: RoomEncryption
     /// Whether the repair's state read was still held when the send was recorded.
     let repairHeldAtSend: Bool
     /// Whether the room was still quarantined when the send was recorded.
@@ -179,7 +180,7 @@ extension SendOwner {
     }
 
     /// DC's encryption state of the room, as a send reads it.
-    func encryption(of room: RoomId) async throws -> FabricSync.RoomEncryption {
+    func encryption(of room: RoomId) async throws -> RoomEncryption {
         let me = fixture.alice
         return try await read { snapshot throws(StoreFailure) in try RoomFacts(account: me).encryption(of: room, in: snapshot) }
     }

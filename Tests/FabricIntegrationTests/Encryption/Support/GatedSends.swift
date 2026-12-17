@@ -125,17 +125,12 @@ final class RoomRecipientsBoard: RoomFactsSource {
     }
 
     /// Never seen.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact {
-        .unknown
-    }
-
-    /// Never seen.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact {
+    func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomEncryption {
         .unknown
     }
 
     /// The members set for `room`, or an incomplete list.
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
+    func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         guard let joined = members.withLock({ $0[room] }) else {
             return .unknown(.notYetLoaded)
         }
@@ -143,12 +138,12 @@ final class RoomRecipientsBoard: RoomFactsSource {
     }
 
     /// Never seen.
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
+    func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         .unknown(.notYetLoaded)
     }
 
     /// Never seen.
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
+    func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<OwnMembershipFact> {
         .unknown(.notYetLoaded)
     }
 

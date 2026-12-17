@@ -103,28 +103,24 @@ private struct FixtureHomeserverTime: FabricE2EE.HomeserverClock {
 /// Room facts no room has yet: the requests of these tests travel by to-device messages, and no verification releases
 /// a blocked send.
 private struct UnknownRoomFacts: RoomFactsSource {
+
     /// Unknown.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact {
+    func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomEncryption {
         .unknown
     }
 
     /// Unknown.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact {
-        .unknown
-    }
-
-    /// Unknown.
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
+    func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         .unknown(.notYetLoaded)
     }
 
     /// Unknown.
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
+    func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         .unknown(.notYetLoaded)
     }
 
     /// Unknown.
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
+    func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<OwnMembershipFact> {
         .unknown(.notYetLoaded)
     }
 

@@ -28,30 +28,17 @@ struct BundleAttributionCheck: Sendable {
     /// DC's room facts, for the room's encryption.
     let facts: any RoomFactsSource
 
-    /// Whether `bundle`'s unattributed sessions may still get owners, as `snapshot` sees it at `now`.
-    func readiness(of bundle: PendingBundle, now: Knowledge<ServerInstant>, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    /// Whether `bundle`'s unattributed sessions may still get owners, as the store sees it at `now`.
+    func readiness<Store: ReadableTransaction & ~Copyable>(of bundle: PendingBundle, now: Knowledge<ServerInstant>, in store: borrowing Store) throws(StoreFailure)
         -> BundleAttributionReadiness
     {
         if Self.waitedLongest(bundle, now: now) {
             return .settled
         }
-        guard try facts.encryption(of: bundle.roomId, in: snapshot) != .unknown else {
+        guard try facts.encryption(of: bundle.roomId, in: store) != .unknown else {
             return .waiting(.roomState)
         }
-        return try Self.lists(inviter: bundle.inviter, in: snapshot)
-    }
-
-    /// Whether `bundle`'s unattributed sessions may still get owners, as the write transaction `txn` sees it at `now`.
-    func readiness(of bundle: PendingBundle, now: Knowledge<ServerInstant>, in txn: borrowing WriteTransaction) throws(StoreFailure)
-        -> BundleAttributionReadiness
-    {
-        if Self.waitedLongest(bundle, now: now) {
-            return .settled
-        }
-        guard try facts.encryption(of: bundle.roomId, in: txn) != .unknown else {
-            return .waiting(.roomState)
-        }
-        return try Self.lists(inviter: bundle.inviter, in: txn)
+        return try Self.lists(inviter: bundle.inviter, in: store)
     }
 
     /// Whether `bundle` arrived more than `longestWait` before `now`; an unknown clock never ends the wait.

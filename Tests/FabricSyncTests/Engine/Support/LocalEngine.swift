@@ -96,7 +96,7 @@ struct LocalEngine: Sendable {
                 device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: room,
                 release: BlockedSendRelease(
                     context: EncryptionContext(
-                        device: own, facts: DataCoreRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
+                        device: own, facts: RoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
                         homeserverClock: FixedHomeserverClock(), time: time.timeSource),
                     kinds: kinds)),
             server: server, time: time)

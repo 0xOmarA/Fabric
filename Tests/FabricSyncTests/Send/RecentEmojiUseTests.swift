@@ -115,10 +115,10 @@ struct RecentEmojiUseTests {
     /// Which uses stay on this Mac: the text of a message into a room not known unencrypted (encrypted, or not known
     /// yet), never a reaction, wherever it is sent.
     @Test func onlyTextIntoARoomNotKnownUnencryptedStaysOnThisMac() throws {
-        let encrypted = RoomEncryptionFact.encrypted(
-            RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)
-        let plaintext = RoomEncryptionFact.unencrypted(confirmedBy: PlaintextConfirmation(evidence: .completeSnapshot, commit: try CommitSeq(1)))
-        let facts: [RoomEncryptionFact] = [encrypted, .unknown, plaintext]
+        let encrypted = RoomEncryption.encrypted(
+            EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try! EventNid(1)), downgrade: .none)
+        let plaintext = RoomEncryption.unencrypted(confirmedBy: SnapshotRef(evidence: .fullStateSnapshot, commit: try CommitSeq(1)))
+        let facts: [RoomEncryption] = [encrypted, .unknown, plaintext]
 
         let messages = facts.map { RecentEmojiUse.staysOnThisMac(kind: .message, encryption: $0) }
         let reactions = facts.map { RecentEmojiUse.staysOnThisMac(kind: .reaction, encryption: $0) }

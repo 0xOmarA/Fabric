@@ -20,10 +20,10 @@ struct SendRefusalBoundTests {
     /// same way (a decision that now says encrypt would plan it again, encrypted). Nothing leaves. The facts stop disagreeing after `StaleEncryptionFacts.limit` readings, so a send that loops ends the test
     /// instead of hanging it, and the count shows the loop.
     @Test func aDecisionTheLastCheckRefusesEndsTheAttemptNotSent() async throws {
-        let facts = StaleEncryptionFacts(DataCoreRoomFacts(account: SendHarness.me))
+        let facts = StaleEncryptionFacts(RoomFacts(account: SendHarness.me))
         let harness = try await SendHarness.make(binding: .bound, sendFacts: facts)
         let message = try SendHarness.text("decided clear, refused clear")
-        facts.pin(try await harness.read { snapshot throws(StoreFailure) in try DataCoreRoomFacts(account: SendHarness.me).encryption(of: SendHarness.room, in: snapshot) })
+        facts.pin(try await harness.read { snapshot throws(StoreFailure) in try RoomFacts(account: SendHarness.me).encryption(of: SendHarness.room, in: snapshot) })
         try await Refusal.encryptionSeen.apply(to: harness)
 
         try await harness.submit(message)
@@ -55,16 +55,16 @@ final class StaleEncryptionFacts: RoomFactsSource {
     static let limit = 64
 
     /// DC's facts.
-    private let base: DataCoreRoomFacts
+    private let base: RoomFacts
     /// The pinned reading and the count.
-    private let state = Mutex<(pinned: RoomEncryptionFact?, readings: Int)>((nil, 0))
+    private let state = Mutex<(pinned: RoomEncryption?, readings: Int)>((nil, 0))
 
-    init(_ base: DataCoreRoomFacts) {
+    init(_ base: RoomFacts) {
         self.base = base
     }
 
     /// From now on the decision reads `fact`.
-    func pin(_ fact: RoomEncryptionFact) {
+    func pin(_ fact: RoomEncryption) {
         state.withLock { $0.pinned = fact }
     }
 
@@ -73,17 +73,9 @@ final class StaleEncryptionFacts: RoomFactsSource {
         state.withLock { $0.readings }
     }
 
-    /// The pinned reading, or the store's.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact {
-        if let pinned = state.withLock({ $0.readings < Self.limit ? $0.pinned : nil }) {
-            return pinned
-        }
-        return try base.encryption(of: room, in: snapshot)
-    }
-
     /// The pinned reading, counted, or the store's.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact {
-        let pinned = state.withLock { current -> RoomEncryptionFact? in
+    func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomEncryption {
+        let pinned = state.withLock { current -> RoomEncryption? in
             guard let pinned = current.pinned, current.readings < Self.limit else {
                 return nil
             }
@@ -97,17 +89,17 @@ final class StaleEncryptionFacts: RoomFactsSource {
     }
 
     /// DC's.
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
+    func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         try base.recipients(of: room, in: txn)
     }
 
     /// DC's.
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
+    func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         try base.historyVisibility(of: room, in: txn)
     }
 
     /// DC's.
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
+    func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<OwnMembershipFact> {
         try base.ownMembership(of: room, in: txn)
     }
 

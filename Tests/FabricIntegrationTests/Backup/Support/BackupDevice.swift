@@ -231,27 +231,25 @@ private struct BackupDeviceParts {
 /// path asks for.
 struct SharedHistoryFacts: RoomFactsSource {
     /// The encryption every room reads as.
-    let roomEncryption: RoomEncryptionFact
+    let roomEncryption: RoomEncryption
 
     /// Facts whose rooms read as `roomEncryption`.
-    init(roomEncryption: RoomEncryptionFact = .unknown) {
+    init(roomEncryption: RoomEncryption = .unknown) {
         self.roomEncryption = roomEncryption
     }
 
     /// `roomEncryption`.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact { roomEncryption }
-    /// `roomEncryption`.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact { roomEncryption }
+    func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomEncryption { roomEncryption }
     /// Not known.
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
+    func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         .unknown(.notYetLoaded)
     }
     /// `shared`.
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
+    func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         .known(.shared)
     }
     /// Not known.
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
+    func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<OwnMembershipFact> {
         .unknown(.notYetLoaded)
     }
 

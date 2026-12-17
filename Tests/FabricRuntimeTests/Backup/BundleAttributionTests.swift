@@ -147,8 +147,8 @@ struct AttributionReadings: Sendable, Equatable {
 /// check over room facts whose encryption the test chooses.
 struct AttributionUnit: Sendable {
     /// An encrypted room's fact.
-    static let encrypted = RoomEncryptionFact.encrypted(
-        RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)
+    static let encrypted = RoomEncryption.encrypted(
+        EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try! EventNid(1)), downgrade: .none)
     /// When the bundle arrived.
     static let arrived = ServerInstant(milliseconds: 1_800_000_000_000)
 
@@ -161,7 +161,7 @@ struct AttributionUnit: Sendable {
     let check: BundleAttributionCheck
 
     /// A unit whose room reads as `encryption`.
-    static func make(encryption: RoomEncryptionFact) async throws -> AttributionUnit {
+    static func make(encryption: RoomEncryption) async throws -> AttributionUnit {
         let store = try await CoreUnitStore.make()
         let room = try RoomId("!history:fabric.test")
         let inviter = try UserId("@alice:fabric.test")
@@ -234,22 +234,20 @@ struct AttributionUnit: Sendable {
 /// Room facts whose every room reads as one encryption fact; nothing else is asked by the check.
 struct FixedEncryption: RoomFactsSource {
     /// The fact.
-    let fact: RoomEncryptionFact
+    let fact: RoomEncryption
 
     /// `fact`.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact { fact }
-    /// `fact`.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact { fact }
+    func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomEncryption { fact }
     /// Not known.
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
+    func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         .unknown(.notYetLoaded)
     }
     /// Not known.
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
+    func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         .unknown(.notYetLoaded)
     }
     /// Not known.
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
+    func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<OwnMembershipFact> {
         .unknown(.notYetLoaded)
     }
 

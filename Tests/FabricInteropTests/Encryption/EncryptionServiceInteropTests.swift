@@ -21,7 +21,7 @@ struct EncryptionServiceInteropTests {
             let room = try RoomId("!limit:fabric.test")
             let empty = try RoomId("!empty:fabric.test")
             let unit = try await EncryptionUnit.create(
-                room: room, parameters: RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .declared(2)))
+                room: room, parameters: EncryptionSettings(algorithm: .megolmV1, rotation: MegolmRotation(period: .specDefault, messages: .declared(2)), event: try! EventNid(1)))
             unit.facts.set(room: empty, encryption: .encrypted(.megolm, downgrade: .none), joined: [unit.user])
             let prepared = try await unit.preparedSession(room, send: IntentID.random())
             let contents = try ["first", "second", "third"].map { try OutgoingContent.text($0) }

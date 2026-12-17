@@ -288,7 +288,7 @@ struct BlockedConversation {
     let lunch: RoomId
 
     /// The rooms on `scenario`'s server, Plans encrypted as `encryption` says.
-    static func make(on scenario: CapabilityScenario, encryption: FabricTestHarness.RoomEncryption) async throws -> BlockedConversation {
+    static func make(on scenario: CapabilityScenario, encryption: TestRoomEncryption) async throws -> BlockedConversation {
         let bob = try await scenario.server.counterpart(prefix: "bob")
         let carol = try await scenario.server.counterpart(prefix: "carol")
         let alice = try await scenario.server.registerUser(prefix: "alice")

@@ -40,7 +40,7 @@ package enum RecentEmojiUse {
 
     /// Whether a use of `kind` stays on this Mac: text into a room `encryption` does not know unencrypted, whose emoji
     /// never reach the synced `m.recent_emoji`. A reaction's key goes to the synced list wherever it was sent.
-    package static func staysOnThisMac(kind: OutgoingKind, encryption: RoomEncryptionFact) -> Bool {
+    package static func staysOnThisMac(kind: OutgoingKind, encryption: RoomEncryption) -> Bool {
         switch (kind, encryption) {
         case (.reaction, _), (_, .unencrypted): false
         default: true

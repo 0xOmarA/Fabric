@@ -42,7 +42,7 @@ struct DeadlineUnit: Sendable {
         let clock = ObservedHomeserverClock(continuous: time.continuous)
         let release = BlockedSendRelease(
             context: EncryptionContext(
-                device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock,
+                device: own, facts: RoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock,
                 time: time.timeSource),
             kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: release)

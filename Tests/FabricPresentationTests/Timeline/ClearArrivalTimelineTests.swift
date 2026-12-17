@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricE2EE
 import FabricPresentation
 import FabricProtocol
 import FabricRichText

@@ -26,8 +26,8 @@ struct RoomFactsTests {
         let joinedOnly = try await harness.read { txn throws(StoreFailure) in try facts.recipients(of: room, in: txn) }
 
         let joined = [try UserId("@alice:example.org"), try UserId("@me:example.org")]
-        #expect(shared == .known(RecipientSet(joined: joined, invited: [try UserId("@carol:example.org")], invitedPolicy: .included(.shared))))
-        #expect(joinedOnly == .known(RecipientSet(joined: joined, invited: [], invitedPolicy: .excludedByJoinedVisibility)))
+        #expect(shared == .known(ShareRecipients(joined: joined, invited: [try UserId("@carol:example.org")])))
+        #expect(joinedOnly == .known(ShareRecipients(joined: joined, invited: [])))
     }
 
     /// While the member list is partial (a lazy skeleton), recipients are unknown, so no encrypted send can

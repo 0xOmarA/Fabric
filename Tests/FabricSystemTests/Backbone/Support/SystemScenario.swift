@@ -200,7 +200,7 @@ final class SystemScenario: Sendable {
 
     /// A room `peer` created (encrypted when asked) with `account` invited and joined, once `account`'s device keys
     /// are published, and synced by the peer so it knows the device.
-    func sharedRoom(_ account: SystemAccount, with peer: NioPeer, encryption: RoomEncryption) async throws -> RoomId {
+    func sharedRoom(_ account: SystemAccount, with peer: NioPeer, encryption: TestRoomEncryption) async throws -> RoomId {
         try await waitForDeviceKeys(of: account)
         let room = try await peer.createRoom(name: "Shared", encryption: encryption, invite: [account.user.userID])
         try await join(room, as: account)

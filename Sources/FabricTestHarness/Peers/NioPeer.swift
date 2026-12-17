@@ -71,7 +71,7 @@ package struct NioPeer: Sendable {
 
     /// Creates a room and returns its ID.
     package func createRoom(
-        name: String? = nil, encryption: RoomEncryption = .plain, invite: [UserId] = []
+        name: String? = nil, encryption: TestRoomEncryption = .plain, invite: [UserId] = []
     ) async throws(HarnessFailure) -> RoomId {
         let members =
             [
@@ -157,7 +157,7 @@ package struct NioPeer: Sendable {
 }
 
 /// Whether a room is created with end-to-end encryption enabled.
-package enum RoomEncryption: Sendable, Equatable {
+package enum TestRoomEncryption: Sendable, Equatable {
     /// No `m.room.encryption` state.
     case plain
     /// Megolm encryption from the first event on.

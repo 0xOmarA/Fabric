@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 package import FabricProtocol
 package import FabricStore

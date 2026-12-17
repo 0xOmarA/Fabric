@@ -42,7 +42,7 @@ struct SelfVerifyingDevice {
         clock.observe(start)
         let release = BlockedSendRelease(
             context: EncryptionContext(
-                device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock,
+                device: own, facts: RoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock,
                 time: time.timeSource),
             kinds: core.kinds)
         let service = VerificationService(device: own, creator: core.creator, clock: clock, room: UnavailableRoomTransport(), release: release)

@@ -2,6 +2,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricStore
 import Testing
 
 /// The pure values of the encryption service (EI 1.17 to 1.19): the decision table, the sharing policy table,
@@ -9,12 +10,12 @@ import Testing
 struct EncryptionValuesTests {
     /// Every row of EI 1.17's decision table, and a redaction is server-readable in each room.
     @Test func decisionTableHolds() throws {
-        let confirmation = PlaintextConfirmation(evidence: .stateEndpoint, commit: try CommitSeq(7))
-        let facts: [RoomEncryptionFact] = [
+        let confirmation = SnapshotRef(evidence: .stateEndpoint404, commit: try CommitSeq(7))
+        let facts: [RoomEncryption] = [
             .unknown, .unencrypted(confirmedBy: confirmation),
-            .encrypted(RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .declared(10)), downgrade: .stateMissingOrInvalid),
-            .encrypted(RoomEncryptionParameters(algorithm: .unknown("org.example"), period: .specDefault, messages: .specDefault), downgrade: .none),
-            .encrypted(RoomEncryptionParameters(algorithm: .olmV1, period: .specDefault, messages: .specDefault), downgrade: .none),
+            .encrypted(EncryptionSettings(algorithm: .megolmV1, rotation: MegolmRotation(period: .specDefault, messages: .declared(10)), event: try! EventNid(1)), downgrade: .encryptionStateMissingOrInvalid),
+            .encrypted(EncryptionSettings(algorithm: .unknown("org.example"), rotation: .specDefaults, event: try! EventNid(1)), downgrade: .none),
+            .encrypted(EncryptionSettings(algorithm: .olmV1, rotation: .specDefaults, event: try! EventNid(1)), downgrade: .none),
         ]
         let message = try EventType("m.room.message")
         let redaction = try EventType("m.room.redaction")
@@ -25,7 +26,7 @@ struct EncryptionValuesTests {
         #expect(
             decisions == [
                 .awaitState(.encryptionState), .plaintext(confirmedBy: confirmation),
-                .encrypt(MegolmSettings(limits: RotationLimits(period: .specDefault, messages: .declared(10)), downgrade: .stateMissingOrInvalid)),
+                .encrypt(MegolmSettings(limits: RotationLimits(period: .specDefault, messages: .declared(10)), downgrade: .encryptionStateMissingOrInvalid)),
                 .refuse(.unsupportedAlgorithm("org.example")), .refuse(.unsupportedAlgorithm("m.olm.v1.curve25519-aes-sha2")),
             ])
         #expect(redactions == Array(repeating: .serverReadable(redaction), count: facts.count))
@@ -37,11 +38,11 @@ struct EncryptionValuesTests {
     /// content, at any level, or with its content not given, it is decided as a message; and only a bare reaction or a
     /// redaction may leave in clear (`goesInClear`).
     @Test func aReactionIsInClearOnlyBareAndOnlyWhereAMessageWouldBeEncrypted() throws {
-        let confirmation = PlaintextConfirmation(evidence: .stateEndpoint, commit: try CommitSeq(7))
-        let facts: [RoomEncryptionFact] = [
+        let confirmation = SnapshotRef(evidence: .stateEndpoint404, commit: try CommitSeq(7))
+        let facts: [RoomEncryption] = [
             .unknown, .unencrypted(confirmedBy: confirmation),
-            .encrypted(RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none),
-            .encrypted(RoomEncryptionParameters(algorithm: .unknown("org.example"), period: .specDefault, messages: .specDefault), downgrade: .none),
+            .encrypted(EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try! EventNid(1)), downgrade: .none),
+            .encrypted(EncryptionSettings(algorithm: .unknown("org.example"), rotation: .specDefaults, event: try! EventNid(1)), downgrade: .none),
         ]
         let reaction = try EventType("m.reaction")
         let message = try EventType("m.room.message")
@@ -95,8 +96,8 @@ struct EncryptionValuesTests {
     /// Unstated or non-positive limits are the spec defaults, stated ones are held between one hour (or one
     /// message) and the defaults.
     @Test func rotationLimitsClampDeclaredValues() {
-        let periods: [DeclaredRotation] = [.specDefault, .declared(-5), .declared(1_000), .declared(86_400_000), .declared(10_000_000_000)]
-        let counts: [DeclaredRotation] = [.specDefault, .declared(0), .declared(1), .declared(50), .declared(1_000)]
+        let periods: [RotationSetting] = [.specDefault, .declared(-5), .declared(1_000), .declared(86_400_000), .declared(10_000_000_000)]
+        let counts: [RotationSetting] = [.specDefault, .declared(0), .declared(1), .declared(50), .declared(1_000)]
 
         let limits = zip(periods, counts).map { RotationLimits(period: $0, messages: $1) }
 

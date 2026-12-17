@@ -51,7 +51,7 @@ struct LaggingStateAfterShareRuntimeTests {
     /// argument's first value and the next share is ready; the stream delivers an `m.room.history_visibility` of the
     /// second value in the room's timeline with a `state_after` that lacks it. The next share waits for the room's state
     /// refresh instead of deciding with the old visibility whether invited members get the key, the visibility the
-    /// runtime's room facts give the encryption service (`DataCoreRoomFacts`) is unknown until then, and those facts name
+    /// runtime's room facts give the encryption service (`RoomFacts`) is unknown until then, and those facts name
     /// the refresh the sync engine queues for the delta, which a history share waits for (EI 1.30).
     @Test(arguments: [("shared", "joined"), ("joined", "shared")])
     func aHistoryVisibilityOnlyTheTimelineCarriesHoldsTheNextShare(_ stored: String, _ changed: String) async throws {
@@ -60,7 +60,7 @@ struct LaggingStateAfterShareRuntimeTests {
         let launch = try await PolicyLaunch.start(unit, account: account)
         try await launch.seed(rooms: [Self.room], peer: Self.bob, device: Self.phone, visibility: stored)
         let before = try await Self.preparation(in: launch)
-        let facts = DataCoreRoomFacts(account: await launch.owner.context.user)
+        let facts = RoomFacts(account: await launch.owner.context.user)
 
         try await Self.stream(
             #"{"event_id":"$visibility-changed","type":"m.room.history_visibility","state_key":"","sender":"\#(Self.bob.rawValue)","origin_server_ts":1700000000002,"content":{"history_visibility":"\#(changed)"}}"#,

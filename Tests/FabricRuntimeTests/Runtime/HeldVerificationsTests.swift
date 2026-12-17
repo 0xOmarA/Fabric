@@ -292,7 +292,7 @@ private struct HeldUnit {
             device: own, creator: creator, clock: homeserverClock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(
                 context: EncryptionContext(
-                    device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserverClock, time: time.timeSource),
+                    device: own, facts: RoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserverClock, time: time.timeSource),
                 kinds: kinds))
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return HeldUnit(
@@ -300,7 +300,6 @@ private struct HeldUnit {
             userSigning: try Ed25519PrivateKey.generate(), peer: try peer ?? PeerIdentity(user: try UserId("@bob:fabric.test"), master: try Ed25519PrivateKey.generate()),
             other: PeerIdentity(user: try UserId("@carol:fabric.test"), master: try Ed25519PrivateKey.generate()))
     }
-
 
     /// A unit whose kinds send to a `SigningServer` that publishes the unit's peer's master key unsigned by us.
     static func signing() async throws -> HeldSigningParts {

@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 package import FabricStore
 
 /// Whether a message that arrived in clear came into a conversation this Mac knows to be encrypted (A1 of the hostile

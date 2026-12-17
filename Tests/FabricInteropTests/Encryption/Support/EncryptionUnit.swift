@@ -31,7 +31,7 @@ struct EncryptionUnit: Sendable {
     /// joined, at homeserver time `now`, sharing under `policy` (owner decision 15: a unit names its policy; the
     /// default here shares with users who publish no identity, as most cases' peers do).
     static func create(
-        room: RoomId, members: [UserId] = [], parameters: RoomEncryptionParameters = .megolm, now: ServerInstant = .start,
+        room: RoomId, members: [UserId] = [], parameters: EncryptionSettings = .megolm, now: ServerInstant = .start,
         policy: any SharingPolicySource = FixedSharingPolicy(.crossSignedOrIdentityless)
     ) async throws -> EncryptionUnit {
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 5)
@@ -216,9 +216,9 @@ extension ServerInstant {
 }
 
 /// Default Megolm parameters.
-extension RoomEncryptionParameters {
+extension EncryptionSettings {
     /// `m.megolm.v1.aes-sha2` with the spec's default limits.
-    static let megolm = RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault)
+    static let megolm = EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try! EventNid(1))
 }
 
 /// Room facts the test sets per room.
@@ -233,7 +233,7 @@ final class ScriptedRoomFacts: RoomFactsSource {
     }
 
     /// Sets a room's encryption and joined members, with alice joined and shared history.
-    func set(room: RoomId, encryption: RoomEncryptionFact, joined: [UserId]) {
+    func set(room: RoomId, encryption: RoomEncryption, joined: [UserId]) {
         rooms.withLock {
             $0[room] = ScriptedRoom(
                 encryption: encryption, recipients: .known(ShareRecipients(joined: joined, invited: [])), visibility: .known(.shared),
@@ -252,24 +252,19 @@ final class ScriptedRoomFacts: RoomFactsSource {
     }
 
     /// The scripted encryption.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact {
+    func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomEncryption {
         rooms.withLock { $0[room]?.encryption ?? .unknown }
     }
 
-    /// The scripted encryption.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact {
-        rooms.withLock { $0[room]?.encryption ?? .unknown }
-    }
-
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
+    func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         rooms.withLock { $0[room]?.recipients ?? .unknown(.notYetLoaded) }
     }
 
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
+    func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
         rooms.withLock { $0[room]?.visibility ?? .unknown(.notYetLoaded) }
     }
 
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
+    func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<OwnMembershipFact> {
         rooms.withLock { $0[room]?.membership ?? .unknown(.notYetLoaded) }
     }
 
@@ -282,11 +277,11 @@ final class ScriptedRoomFacts: RoomFactsSource {
 /// One room's scripted facts.
 struct ScriptedRoom: Sendable {
     /// The encryption state.
-    var encryption: RoomEncryptionFact
+    var encryption: RoomEncryption
     var recipients: Knowledge<ShareRecipients>
     var visibility: Knowledge<HistoryVisibility>
     /// Alice's membership.
-    var membership: Knowledge<OwnRoomMembership>
+    var membership: Knowledge<OwnMembershipFact>
 }
 
 /// A homeserver clock the test sets, which can also lose the time as a relaunch does.

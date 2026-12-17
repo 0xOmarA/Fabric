@@ -299,7 +299,7 @@ package struct CapabilityCounterpart: Sendable {
 
     /// Creates a room (unencrypted unless `encryption` says otherwise) with `members` invited, and joins each of them
     /// straight at tuwunel: the room a test starts in.
-    package func createRoom(named name: String, encryption: RoomEncryption = .plain, members: [TestAccount]) async throws(HarnessFailure) -> RoomId {
+    package func createRoom(named name: String, encryption: TestRoomEncryption = .plain, members: [TestAccount]) async throws(HarnessFailure) -> RoomId {
         let room = try await nio.createRoom(name: name, encryption: encryption, invite: members.map(\.userID))
         for member in members {
             try await server.join(member, to: room)

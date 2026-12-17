@@ -25,10 +25,10 @@ enum RotationTriggerCase: String, CaseIterable, Sendable, RawValueTestArgument {
     case historyVisibilityChanged
 
     /// The room's encryption parameters for the case.
-    var parameters: RoomEncryptionParameters {
+    var parameters: EncryptionSettings {
         switch self {
         case .messageLimit:
-            RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .declared(1))
+            EncryptionSettings(algorithm: .megolmV1, rotation: MegolmRotation(period: .specDefault, messages: .declared(1)), event: try! EventNid(1))
         case .periodElapsed, .bootSessionChange, .memberLeft, .limitedNonJoin, .deviceDeleted, .newlyExcludedByPolicy,
             .historyVisibilityChanged:
             .megolm
@@ -90,14 +90,14 @@ enum RoomStateCase: String, CaseIterable, Sendable {
     /// An algorithm Fabric does not implement.
     case unsupported
 
-    var fact: RoomEncryptionFact {
+    var fact: RoomEncryption {
         switch self {
         case .unknown: .unknown
         case .unencrypted: .unencrypted(confirmedBy: Self.confirmation)
         case .megolm: .encrypted(.megolm, downgrade: .none)
         case .unsupported:
             .encrypted(
-                RoomEncryptionParameters(algorithm: .unknown("org.example.cipher"), period: .specDefault, messages: .specDefault),
+                EncryptionSettings(algorithm: .unknown("org.example.cipher"), rotation: .specDefaults, event: try! EventNid(1)),
                 downgrade: .none)
         }
     }
@@ -114,8 +114,8 @@ enum RoomStateCase: String, CaseIterable, Sendable {
     }
 
     /// The confirmation of the unencrypted room.
-    private static let confirmation = PlaintextConfirmation(
-        evidence: .completeSnapshot, commit: (try? CommitSeq(3)) ?? CommitSeq.zeroForTests)
+    private static let confirmation = SnapshotRef(
+        evidence: .fullStateSnapshot, commit: (try? CommitSeq(3)) ?? CommitSeq.zeroForTests)
 }
 
 /// A room in one of the four encryption states.

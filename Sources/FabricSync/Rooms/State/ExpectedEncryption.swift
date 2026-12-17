@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 package import FabricStore
 
 /// The rooms the account expects encrypted before their `m.room.encryption` is seen (DC 9.4; sync version 11): a room

@@ -20,93 +20,21 @@ package import FabricStore
 /// }
 /// ```
 package protocol RoomFactsSource: Sendable {
-    /// The room's encryption state as a reader snapshot sees it.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact
-    /// The room's encryption state inside the owner's write transaction, its own writes included.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact
+    /// The room's sticky encryption state, including how the absence of encryption was confirmed.
+    func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomEncryption
     /// The users an encrypted event's key goes to: the joined members, plus the invited ones when the history
     /// visibility lets them read the event, from a complete member list only.
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients>
+    func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Knowledge<ShareRecipients>
     /// The room's `m.room.history_visibility`; `confirmedAbsent` means the spec default `shared` applies.
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure)
+    func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<HistoryVisibility>
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure)
-        -> Knowledge<OwnRoomMembership>
+    func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+        -> Knowledge<OwnMembershipFact>
     /// The live state refresh the room's key decisions wait for: a stream delta's `state_after` lagged its own timeline
     /// for a member or the history visibility (DC 6.10), so `recipients` and `historyVisibility` read unknown until the
     /// refresh's snapshot lands; `nil` when they wait for none. A history share waits for it (EI 1.30). No default: a
     /// conformance that forgot it would silently answer none (2026-11-15 audit, B2).
     func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID?
-}
-
-/// What the store knows about a room's encryption: DC's sticky tri-state (DC 9.4, backbone 5.5) in EI's terms.
-///
-/// There is no boolean on the way to a send: only `unencrypted`, confirmed by a complete source, lets
-/// plaintext out (C62, C86, C94); `encrypted` is never left, a later absence of the state event only records a
-/// downgrade the room shows as a warning.
-package enum RoomEncryptionFact: Sendable, Hashable {
-    /// No authoritative source has been seen.
-    case unknown
-    /// A complete snapshot or the state endpoint showed no valid `m.room.encryption`.
-    case unencrypted(confirmedBy: PlaintextConfirmation)
-    /// A valid `m.room.encryption` was seen; the parameters are the first event's.
-    case encrypted(RoomEncryptionParameters, downgrade: EncryptionDowngrade)
-}
-
-/// The parameters of a room's first valid `m.room.encryption` (DC 9.4).
-package struct RoomEncryptionParameters: Sendable, Hashable {
-    /// The algorithm; one Fabric does not implement stays `unknown(raw)`, so the send is refused, never plain.
-    package let algorithm: EncryptionAlgorithm
-    /// `rotation_period_ms` as the event stated it.
-    package let period: DeclaredRotation
-    /// `rotation_period_msgs` as the event stated it.
-    package let messages: DeclaredRotation
-
-    /// Parameters from their parts.
-    package init(algorithm: EncryptionAlgorithm, period: DeclaredRotation, messages: DeclaredRotation) {
-        self.algorithm = algorithm
-        self.period = period
-        self.messages = messages
-    }
-}
-
-/// One rotation limit as the room's encryption event stated it; EI clamps it when it creates a session.
-package enum DeclaredRotation: Sendable, Hashable {
-    /// The event did not state the limit, or stated it in a form that does not decode.
-    case specDefault
-    /// The integer the event stated.
-    case declared(Int64)
-}
-
-/// Whether an encrypted room's state event has since gone missing or become invalid (DC 9.4): the room stays
-/// encrypted and shows a warning.
-package enum EncryptionDowngrade: Sendable, Hashable {
-    /// The state event is as it was.
-    case none
-    /// A complete snapshot lacked it, the state endpoint answered 404, or it became invalid or redacted.
-    case stateMissingOrInvalid
-}
-
-/// The authoritative evidence behind `unencrypted` (backbone 5.5 `SnapshotRef`): which source confirmed the
-/// absence of `m.room.encryption`, and in which commit.
-package struct PlaintextConfirmation: Sendable, Hashable {
-    /// The source.
-    package let evidence: PlaintextEvidence
-    /// The commit that recorded it.
-    package let commit: CommitSeq
-
-    package init(evidence: PlaintextEvidence, commit: CommitSeq) {
-        self.evidence = evidence
-        self.commit = commit
-    }
-}
-
-/// Which complete source showed a room without encryption.
-package enum PlaintextEvidence: Sendable, Hashable {
-    /// A complete state snapshot without the key.
-    case completeSnapshot
-    /// `GET /rooms/{roomId}/state/m.room.encryption/` answered 404.
-    case stateEndpoint
 }
 
 /// The users who receive a room's keys (EI 1.17).
@@ -127,16 +55,4 @@ package struct ShareRecipients: Sendable, Equatable {
         var seen = Set<UserId>()
         return (joined + invited).filter { seen.insert($0).inserted }
     }
-}
-
-/// This account's membership in a room, as the encryption service needs it.
-package enum OwnRoomMembership: Sendable, Hashable {
-    /// Joined: sends may be shared (C35).
-    case joined
-    /// Invited, not joined yet.
-    case invited
-    case knocked
-    /// Left, kicked or rejected.
-    case left
-    case banned
 }

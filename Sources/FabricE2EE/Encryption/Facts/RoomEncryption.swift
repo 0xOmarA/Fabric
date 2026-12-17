@@ -106,12 +106,12 @@ package enum RotationSetting: Sendable, Hashable {
     case declared(Int64)
 
     /// The setting of an optional content member or `room_encryption` rotation column.
-    init(_ value: Int64?) {
+    package init(_ value: Int64?) {
         self = value.map(RotationSetting.declared) ?? .specDefault
     }
 
     /// The value of the `room_encryption` rotation column: the declared integer, NULL for the spec default.
-    var stored: Int64? {
+    package var stored: Int64? {
         switch self {
         case .specDefault: nil
         case .declared(let value): value

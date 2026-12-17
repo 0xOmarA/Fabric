@@ -66,7 +66,7 @@ package struct OwnerAssembly: Sendable {
     /// DC's send pipeline (`VerificationRoomSends`, EI 1.24).
     private static func services(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry) throws(CompositionFailure) -> CryptoServices {
         let creator = IntentCreator(kinds: kinds)
-        let facts = DataCoreRoomFacts(account: context.user)
+        let facts = RoomFacts(account: context.user)
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
             backup: context.access.backupStatus)
@@ -409,7 +409,7 @@ package struct LeaseParts: Sendable {
 /// EI's services of one lease, over the complete registry.
 package struct CryptoServices: Sendable {
     /// DC's room facts as EI reads them.
-    package let facts: DataCoreRoomFacts
+    package let facts: RoomFacts
     /// Decryption and the undecryptable index.
     package let decryption: DecryptionService
     /// Verification flows.

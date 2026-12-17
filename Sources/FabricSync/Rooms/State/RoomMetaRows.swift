@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricE2EE
 internal import FabricStore
 
 // The decoded rows of the metadata, encryption and invite statements (`RoomMetaStatements.swift`).
