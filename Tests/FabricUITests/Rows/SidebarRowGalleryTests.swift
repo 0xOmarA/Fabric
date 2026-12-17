@@ -77,46 +77,31 @@ struct SidebarRowGalleryTests {
         #expect(firstInk.deltaE(to: lastInk) > 5)
     }
 
-    /// Relaying a late picture to the wrong event, truncating the portrait or skipping the accessible open action fails.
+    /// Reuse clears the old accessibility action and updates the spoken text.
     @Test(arguments: [125.0, 260.0], DesignAppearance.allCases)
     func mentionKeepsItsPortraitSnippetAndAction(_ width: Double, _ appearance: DesignAppearance) throws {
-        let event = try EventId("$current:example.org")
-        let before = try EventId("$previous:example.org")
-        let uri = try MxcUri("mxc://example.org/tern")
-        let previous = ActivityMentionCard.Content(
-            event: before, address: uri, context: "Jetty · 08:00", sender: "Gull", excerpt: "The tide has turned.", picture: .unknown)
-        let input = ActivityMentionCard.Content(
-            event: event, address: uri, context: "Landing · 09:00", sender: "Tern",
-            excerpt: "The gravel lane was closed. Follow the path below the bridge.", picture: .unknown)
         let row = SidebarActivityState.unreadRow(contrast: ContrastSetting(appearance))
         row.frame = NSRect(x: 0, y: 0, width: width, height: ActivityCardGeometry.mentionHeight)
         let port = SurfaceHost(colour: FabricColor.resolved(.tabField, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
         port.addSubview(row)
         var opened = false
-        row.show(previous) { false }
+        row.show(time: "08:00", sender: "Gull", excerpt: "The tide has turned.", picture: .unknown) { true }
 
         row.prepareForReuse()
-        row.show(input) {
+        #expect(!row.pressTarget.accessibilityPerformPress())
+        let text = "The gravel lane was closed. Follow the path below the bridge."
+        row.show(time: "09:00", sender: "Tern", excerpt: text, picture: .generated(try UserId("@tern:example.org"))) {
             opened = true
             return true
         }
         port.layoutSubtreeIfNeeded()
-        let centre = CGPoint(x: 34, y: 48)
-        let fallback = try PixelGrid(ComponentGallery.bitmap(of: port)).colour(atPoint: centre)
-        row.showPhoto(SidebarSamples.photo, for: before, address: uri)
-        let afterStale = row.portrait.state.pixels
-        row.showPhoto(SidebarSamples.photo, for: event, address: uri)
-        let photo = try PixelGrid(ComponentGallery.bitmap(of: port)).colour(atPoint: centre)
         let activated = row.pressTarget.accessibilityPerformPress()
 
         #expect(row.bounds.height == 99)
         #expect(row.portrait.frame == NSRect(x: 20, y: 34, width: 28, height: 28))
         #expect(row.pressTarget.accessibilityRole() == .button)
-        #expect(row.pressTarget.accessibilityLabel() == "Tern, Landing · 09:00, The gravel lane was closed. Follow the path below the bridge.")
-        #expect(afterStale == nil)
-        #expect(row.portrait.state.pixels === SidebarSamples.photo)
-        #expect(fallback.deltaE(to: photo) > 10)
+        #expect(row.pressTarget.accessibilityLabel() == "Tern, 09:00, The gravel lane was closed. Follow the path below the bridge.")
         #expect(activated && opened)
     }
 }

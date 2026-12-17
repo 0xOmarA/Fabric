@@ -85,8 +85,7 @@ struct MentionsListPaneGalleryTests {
             contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
             contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
         let card = ActivityMentionCard { _ in style }
-        card.show(.init(event: try EventId("$retained:example.org"), address: nil, context: "Reading circle · 09:00", sender: "Tern",
-                        excerpt: "I saved a note for you.", picture: .generated(try UserId("@tern:example.org")))) { true }
+        card.show(time: "09:00", sender: "Tern", excerpt: "I saved a note for you.", picture: .generated(try UserId("@tern:example.org"))) { true }
         let fixture = RetainedMentionFixture(card: card)
         defer { withExtendedLifetime(fixture) {} }
         table.dataSource = fixture
@@ -127,36 +126,6 @@ struct MentionsListPaneGalleryTests {
         #expect(!pane.subviews.contains { $0 === notice })
     }
 
-    /// A short room name keeps the time beside it, "Reading room · 9:35 PM", never with the separator stranded at the
-    /// card's far edge.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func aShortRoomKeepsItsTimeBesideIt(appearance: ComponentGalleryAppearance) throws {
-        let size = CGSize(width: 380, height: 120)
-        let dark = appearance == .dark || appearance == .increasedDark
-        let ink: NSColor = dark ? .white : .black
-        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
-        let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear,
-            selection: .systemIndigo.withAlphaComponent(0.22), focus: .systemIndigo, unread: .clear)
-        let style = ActivityMentionCard.Style(
-            contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
-            contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
-        let card = ActivityMentionCard { _ in style }
-        let (room, time) = ("Reading room", "· 9:35 PM")
-        let content = ActivityMentionCard.Content(
-            event: try EventId("$short:example.org"), address: nil, context: room + " " + time, sender: "Gull", excerpt: "Can you look at the second draft?",
-            picture: .generated(try UserId("@gull:example.org")), contextParts: .init(room: room, time: time, glyph: nil))
-
-        card.show(content) { true }
-        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        let labels = card.subviews.compactMap { $0 as? NSTextField }
-        let name = try #require(labels.first { $0.stringValue == room })
-        let timestamp = try #require(labels.first { $0.stringValue == time })
-
-        #expect(timestamp.frame.minX == name.frame.maxX)
-        #expect(name.frame.width <= ceil(name.attributedStringValue.size().width) + 4)
-        #expect(timestamp.frame.maxX < card.bounds.maxX - 100)
-    }
-
     /// Supplies the retained activity card to the pane's native table.
     private final class RetainedMentionFixture: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         /// The previously loaded row faces the retry notice.
@@ -172,44 +141,5 @@ struct MentionsListPaneGalleryTests {
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             card
         }
-    }
-
-    /// A narrow card preserves its conversation glyph and time above a wrapping excerpt with one named pill.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func narrowCardKeepsTheTimeAndShowsTheMarkedName(appearance: ComponentGalleryAppearance) throws {
-        let size = CGSize(width: 200, height: ActivityCardGeometry.mentionHeight)
-        let dark = appearance == .dark || appearance == .increasedDark
-        let ink: NSColor = dark ? .white : .black
-        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
-        let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear, selection: .clear, focus: .clear, unread: .clear)
-        let style = ActivityMentionCard.Style(
-            contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
-            contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette, mentionInk: .black, mentionFill: .systemYellow)
-        let card = ActivityMentionCard { _ in style }
-        let context = "Planning for the long walk beside the estuary"
-        let time = "· 09:00"
-        let symbol = try #require(NSImage(systemSymbolName: "lock", accessibilityDescription: nil))
-        let prefix = "Tern to "
-        let snippet = prefix + "Tern about the steps before we reach the river."
-        let start = prefix.utf16.count
-        let content = ActivityMentionCard.Content(
-            event: try EventId("$mention:example.org"), address: nil, context: context + " " + time, sender: "Gull", excerpt: snippet,
-            picture: .generated(try UserId("@gull:example.org")), contextParts: .init(room: context, time: time, glyph: symbol),
-            ownMentions: [start..<(start + 4)])
-
-        card.show(content) { true }
-        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        let labels = card.subviews.compactMap { $0 as? NSTextField }
-        let timestamp = try #require(labels.first { $0.stringValue == time })
-        let name = try #require(labels.first { $0.stringValue == context })
-        let excerpt = try #require(labels.first { $0.stringValue.hasPrefix(prefix) })
-        let glyph = try #require(card.subviews.compactMap { $0 as? NSImageView }.first)
-
-        #expect(glyph.frame.width == 12 && glyph.frame.maxX < name.frame.minX)
-        #expect(timestamp.frame.minX == name.frame.maxX)
-        #expect(timestamp.frame.width >= ceil(timestamp.attributedStringValue.size().width))
-        #expect(excerpt.maximumNumberOfLines == 2 && excerpt.lineBreakMode == .byWordWrapping)
-        #expect(excerpt.stringValue.filter { $0 == "\u{FFFC}" }.count == 1)
-        #expect(card.spokenLabel?.contains(snippet) == true)
     }
 }

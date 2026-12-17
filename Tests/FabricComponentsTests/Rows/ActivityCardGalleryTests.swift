@@ -78,10 +78,9 @@ struct ActivityCardGalleryTests {
         #expect(try Self.red(image, at: CGPoint(x: 0, y: 38)) == 70)
     }
 
-    /// The full Mentions view uses the kit's measured picture slot and focused card in every appearance.
+    /// An unread row uses the measured picture slot and focus edge in every appearance.
     @Test(arguments: ActivityCardGalleryTests.widths, ComponentGalleryAppearance.allCases)
     func mountedMentionPaintsItsPictureAndKeyboardEdge(width: CGFloat, appearance: ComponentGalleryAppearance) throws {
-        let event = try EventId("$mounted:example.org")
         let user = try UserId("@tern:example.org")
         let font = NSFont.systemFont(ofSize: 13)
         let style = ActivityMentionCard.Style(
@@ -92,11 +91,7 @@ struct ActivityCardGalleryTests {
             ActivityCardField(fill: Self.colour(240))
         })
         let photo = try #require(photoBitmap.cgImage)
-        let content = ActivityMentionCard.Content(
-            event: event, address: nil, context: "Landing · 09:00", sender: "Tern",
-            excerpt: "A message for the new tide.", picture: .photo(user, photo))
-
-        card.show(content) { true }
+        card.show(time: "09:00", sender: "Tern", excerpt: "A message for the new tide.", picture: .photo(user, photo)) { true }
         card.isSelected = true
         card.isEmphasized = true
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 99), appearance: appearance) { _ in card })
@@ -105,51 +100,8 @@ struct ActivityCardGalleryTests {
         #expect(card.portrait.frame == CGRect(x: 20, y: 34, width: 28, height: 28))
         #expect(try Self.red(image, at: CGPoint(x: 34, y: 51)) == 240)
         #expect(try Self.red(image, at: CGPoint(x: 9.5, y: 48)) == 220)
-        #expect(card.spokenLabel == "Tern, Landing · 09:00, A message for the new tide.")
+        #expect(card.spokenLabel == "Tern, 09:00, A message for the new tide.")
         #expect(!card.portrait.isAccessibilityElement())
-    }
-
-    /// A stale delivery for the same address cannot change the newly reused event or its accessible open action.
-    @Test func reusedMentionCardKeepsTheCurrentEventAndPortrait() throws {
-        let previous = try EventId("$old:example.org")
-        let current = try EventId("$new:example.org")
-        let address = try MxcUri("mxc://example.org/picture")
-        let user = try UserId("@tern:example.org")
-        let font = NSFont.systemFont(ofSize: 13)
-        let style = ActivityMentionCard.Style(
-            contextFont: font, senderFont: font, excerptFont: font,
-            contextInk: .black, senderInk: .black, excerptInk: .black, palette: Self.palette(.light))
-        let card = ActivityMentionCard { _ in style }
-        let old = ActivityMentionCard.Content(event: previous, address: address, context: "Jetty", sender: "Gull", excerpt: "Old", picture: .unknown)
-        let next = ActivityMentionCard.Content(
-            event: current, address: address, context: "Landing", sender: "Tern", excerpt: "New", picture: .generated(user))
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 20, height: 20), appearance: .light) { _ in
-            ActivityCardField(fill: .red)
-        })
-        let image = try #require(bitmap.cgImage)
-        var opened: EventId?
-
-        card.show(old) {
-            opened = previous
-            return true
-        }
-        card.prepareForReuse()
-        let opensWhileEmpty = card.pressTarget.accessibilityPerformPress()
-        card.show(next) {
-            opened = current
-            return true
-        }
-        card.showPhoto(image, for: previous, address: address)
-        let stale = card.portrait.state.pixels
-        card.showPhoto(image, for: current, address: address)
-        let activated = card.pressTarget.accessibilityPerformPress()
-
-        #expect(!opensWhileEmpty)
-        #expect(stale == nil)
-        #expect(card.portrait.state.pixels === image)
-        #expect(card.portrait.state.user == user)
-        #expect(card.spokenLabel == "Tern, Landing, New")
-        #expect(activated && opened == current)
     }
 
     /// A grouped card paints its span with the same entry point the real table uses.

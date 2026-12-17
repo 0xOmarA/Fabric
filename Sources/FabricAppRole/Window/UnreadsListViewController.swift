@@ -239,19 +239,6 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         scheduler.requestFrame(for: self)
     }
 
-    /// A message's card: its conversation and time, its sender and its text.
-    private func words(of row: UnreadMessageRow) -> ActivityMentionCard.Content {
-        let context = row.time
-        let parts = ActivityMentionCard.ContextParts(room: "", time: row.time, glyph: nil)
-        guard case .shown(let content) = row.event, let header = TimelineRowHeader.header(of: content) else {
-            return ActivityMentionCard.Content(event: row.id, address: nil, context: context, sender: "", excerpt: "", picture: .unknown, contextParts: parts)
-        }
-        let rowContext = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: .unknown)
-        return ActivityMentionCard.Content(
-            event: row.id, address: header.senderAvatar, context: context, sender: TimelineText.senderName(header.senderLabel),
-            excerpt: TimelineText.summary(of: content, context: rowContext), picture: .generated(header.sender), contextParts: parts)
-    }
-
     /// A header's words, symbols and actions.
     private func header(of group: UnreadGroup, collapsed: Bool) -> UnreadGroupHeaderView {
         let name = group.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? group.id.rawValue
@@ -303,12 +290,20 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
         }
         let view = tableView.makeView(withIdentifier: ActivityMentionCard.reuseIdentifier, owner: nil) as? ActivityMentionCard
             ?? SidebarActivityState.unreadRow()
-        view.show(words(of: message)) { [weak self] in
+        let activate: () -> Bool = { [weak self] in
             guard let self, entries.contains(.message(message)) else {
                 return false
             }
             open(message.destination)
             return true
+        }
+        if case .shown(let content) = message.event, let header = TimelineRowHeader.header(of: content) {
+            let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: .unknown)
+            view.show(
+                time: message.time, sender: TimelineText.senderName(header.senderLabel), excerpt: TimelineText.summary(of: content, context: context),
+                picture: .generated(header.sender), open: activate)
+        } else {
+            view.show(time: message.time, sender: "", excerpt: "", picture: .unknown, open: activate)
         }
         return view
     }

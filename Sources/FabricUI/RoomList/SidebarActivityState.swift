@@ -17,8 +17,6 @@ package enum SidebarActivityState {
                 senderInk: FabricColor.color(.fixed(.nameText), contrast: displayContrast),
                 excerptInk: FabricColor.color(.fixed(.bodyText), contrast: displayContrast),
                 palette: .fabric(contrast: displayContrast),
-                mentionInk: FabricColor.color(.fixed(.mentionSelfText), contrast: displayContrast),
-                mentionFill: FabricColor.color(.fixed(.mentionSelfFill), contrast: displayContrast),
                 unknownFill: FabricColor.resolved(.skeleton, in: appearance).color)
         }
     }
