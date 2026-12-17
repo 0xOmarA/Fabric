@@ -1,2 +1,0 @@
-L28 Tests/Peers/demo/ext_demo.py:10: real time in a Python peer (loop.time()); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) [loop-time#1]
-L28 Tests/Peers/demo/ext_demo.py:12: real time in a Python peer (loop.time()); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) [loop-time#2]

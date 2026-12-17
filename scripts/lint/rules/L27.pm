@@ -55,8 +55,7 @@ sub production {
 
 return {
     id => 'L27',
-    bases => ['Sources'],
-    lists => { allow => 1, debt => 0, folders => 0 },
+    allow => 1,
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && production($rel) },
     scan => sub {
         my ($file) = @_;
@@ -87,8 +86,6 @@ return {
     },
     finish => sub {
         my ($context) = @_;
-        my $changed = $context->{changed};
-        return [] if $changed && !$changed->{'scripts/allow/L27.txt'};
         return [Lint::Tags::check($context, 'L27', \%TAGS)];
     },
 };

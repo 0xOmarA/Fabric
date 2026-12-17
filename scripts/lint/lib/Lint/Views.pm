@@ -59,7 +59,7 @@ sub nostr_lines {
     return \@out;
 }
 
-# split_lines(\@lines): the three views of rule L16, as { code, strings, full }: code without comments and with
+# split_lines(\@lines): the three Swift views, as { code, strings, full }: code without comments and with
 # the contents of string literals blanked, only the contents of string literals, and code without comments with
 # strings kept. Unlike code_lines it follows nested block comments, multi-line (`"""`), raw (`#"..."#`) and
 # interpolated strings; an interpolation reads as one `~` in the strings view. Ported from l16_split.
@@ -189,7 +189,7 @@ sub split_lines {
     return { code => \@code, strings => \@strings, full => \@full };
 }
 
-# python_lines(\@lines): a Python file with every comment line emptied (the view of rule L16 for Python).
+# python_lines(\@lines): a Python file with every comment line emptied.
 sub python_lines {
     my ($lines) = @_;
     my @out = @$lines;

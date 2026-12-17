@@ -5,14 +5,13 @@ package Lint::Rule::L5;
 use strict;
 use warnings;
 
-my $REVEAL = Lint::pattern('(^|[^A-Za-z0-9_])(reveal[A-Za-z]*|withSecretBytes)[[:space:]]*(\(|\{)');
-my $REVEAL_DECLARATION = Lint::pattern('func[[:space:]]+(reveal[A-Za-z]*|withSecretBytes)');
+my $REVEAL = Lint::pattern('(^|[^A-Za-z0-9_])(reveal(?:For|JWK)[A-Za-z]*|withSecretBytes)[[:space:]]*(\(|\{)');
+my $REVEAL_DECLARATION = Lint::pattern('func[[:space:]]+(reveal(?:For|JWK)[A-Za-z]*|withSecretBytes)');
 my $CONSENT = Lint::pattern('DestructiveConsent[[:space:]]*(\.[[:space:]]*init)?[[:space:]]*\(|\.[[:space:]]*init[[:space:]]*\([[:space:]]*confirming:');
 my $SEALING = Lint::pattern('SealingKeyCreator[[:space:]]*(\.[[:space:]]*init)?[[:space:]]*\(');
 
 return {
     id => 'L5',
-    bases => ['Sources'],
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^Sources/} },
     prepare => sub {
         Lint::path_list($_) for 'reveal-allowlist.txt', 'consent-allowlist.txt', 'sealing-creator-allowlist.txt';

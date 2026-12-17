@@ -14,7 +14,6 @@ my $ONLY = 'Sources/FabricAgentAccess/Wire/TextValues.swift';
 
 return {
     id => 'L32',
-    bases => ['Sources/FabricAgentAccess/Tools'],
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^Sources/FabricAgentAccess/Tools/} },
     scan => sub {
         my ($file) = @_;

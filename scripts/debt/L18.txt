@@ -1,4 +1,0 @@
-# Migration debt of lint L18 (real time in Sources; BB 1.7, docs/TESTING.md sections 2 and 3). One site per line,
-# `path:<class>#<n>  # <OWNER>: what`, where <OWNER> is the clock package that takes the site onto the injected
-# TimeSource or OpenedClock. Add no entry: fix the site instead. Converting a site leaves the highest number of its
-# class in that file stale: delete that line.

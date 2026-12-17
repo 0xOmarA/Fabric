@@ -1,5 +1,0 @@
-# Migration debt of lint L23 (untracked concurrency; BB 1.7, 3.7; docs/TESTING.md section 3). One site per line,
-# `path:<kind>#<n>  # <OWNER>: what`, where <kind>#<n> is the n-th line of that kind in the file and <OWNER> is the
-# clock package that converts it to a tracked wait (TrackedStream, TrackedContinuation, a tracked group), declares
-# it external (ExternalWait), or moves it to scripts/allow/L23.txt with a reason. Add no entry: fix the site instead.
-# Converting a site leaves the highest number of its kind in that file stale: delete that line.

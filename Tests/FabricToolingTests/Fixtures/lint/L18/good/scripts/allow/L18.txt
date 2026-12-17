@@ -1,2 +1,0 @@
-# Allowlist of the fixture.
-Sources/FabricCore/Time/Time.swift  # clock adapter: TimeSource.system

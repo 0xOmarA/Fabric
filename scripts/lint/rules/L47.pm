@@ -34,7 +34,6 @@ my $WHY = 'in a .public log interpolation; log it with \\(cases: value), a Publi
 
 return {
     id => 'L47',
-    bases => ['Sources'],
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^Sources/} },
     scan => sub {
         my ($file) = @_;

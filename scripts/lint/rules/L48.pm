@@ -36,8 +36,7 @@ my %EXEMPT = map { $_ => 1 } qw(FabricBench FabricHostKit FabricAgentAccessFixtu
 
 return {
     id => 'L48',
-    bases => ['Sources'],
-    lists => { allow => 1, debt => 0, folders => 0 },
+    allow => 1,
     wants => sub {
         my ($rel, $kind) = @_;
         return 0 unless $kind eq 'swift' && $rel =~ m{^Sources/([^/]+)/};

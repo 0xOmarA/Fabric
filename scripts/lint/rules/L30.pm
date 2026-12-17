@@ -7,8 +7,7 @@
 # (FabricCore), which makes the folders inside an account directory one level at a time and never the directory itself,
 # the store's creation, the acquisition's making of the account's cache directory under the lease (CR-W13-116), and the
 # functions that create folders outside the account directories (the data root, the temporary folder). The test-code
-# targets (FabricTest*, FabricBench, FabricHost, FabricHostKit, FabricTestDriver, FabricPlatformProbe, as L19 names
-# them) make scratch folders as they like. Each finding carries as its symbol the innermost function whose body holds it
+# targets (FabricTest*, FabricBench, FabricHost, FabricHostKit, FabricTestDriver, FabricPlatformProbe) make scratch folders as they like. Each finding carries as its symbol the innermost function whose body holds it
 # (`-` for a stored property's initialiser or other code in no function), so an allowlist entry names one function and
 # lifts nothing placed after it. Patterns match the code view of Lint::SwiftText (comments removed, string contents
 # blanked).
@@ -20,7 +19,7 @@ use Lint::SwiftText;
 
 # A folder creation: Foundation's `createDirectory(at:...)` and `createDirectory(atPath:...)`, POSIX `mkdir` and `mkdirat`.
 my $CREATION = qr/(?<![A-Za-z0-9_])(?:createDirectory|mkdir|mkdirat)\s*\(/a;
-# The test-code targets of Sources/ (L19's set).
+# The test-code targets of Sources/.
 my $TEST_CODE = qr{^Sources/(?:FabricTest[A-Za-z]*|FabricBench|FabricHost|FabricHostKit|FabricTestDriver|FabricPlatformProbe)/};
 # The message after the function's name.
 my $MESSAGE = 'can bring a retired accounts/<AccountKey>/ back after the logout wipe; create folders inside an account directory '
@@ -28,8 +27,7 @@ my $MESSAGE = 'can bring a retired accounts/<AccountKey>/ back after the logout 
 
 return {
     id => 'L30',
-    bases => ['Sources'],
-    lists => { allow => 1, debt => 0, folders => 0 },
+    allow => 1,
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^Sources/} && $rel !~ $TEST_CODE },
     scan => sub {
         my ($file) = @_;

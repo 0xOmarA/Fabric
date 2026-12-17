@@ -1,13 +1,5 @@
-# The lists that lift lint findings (BB 1.7). Two generations exist:
-#
-# - Path lists of the rules before run-17 (scripts/reveal-allowlist.txt, task-roots.txt, ...): one repository-relative
-#   path per line, an entry ending in `/` allows a folder, `#` starts a comment. Their reasons stand in comment
-#   lines, and an entry that matches nothing is silently kept; the engine reads them as the old script did, so its
-#   findings stay byte-identical.
-# - Allowlists scripts/allow/<rule>.txt and migration debt scripts/debt/<rule>.txt of the rules that declare them:
-#   one entry per line, `path[:symbol]  # reason`. A missing reason and a stale entry (it lifts no finding) are
-#   findings of the rule, so allowlists stay reviewed. A rule that declares owners wants each debt reason to start
-#   with a name for the work that converts it (`path  # C-NET: why`).
+# Path lists apply to an entire file or subtree. A named exception
+# applies only to its own declaration and requires a recorded reason.
 package Lint::Lists;
 
 use strict;
@@ -41,7 +33,7 @@ sub in_path_list {
     return 0;
 }
 
-# entry_list($root, $relfile): the entries of an allowlist or debt file of the new format, in file order, each as
+# entry_list($root, $relfile): named exceptions, in file order, each as
 # { line, path, symbol (or undef), key (`path` or `path:symbol`), folder, reason (or undef), file }. A missing
 # file is an empty list.
 sub entry_list {
@@ -81,14 +73,6 @@ sub entry_matches {
     }
     return 1 unless defined $entry->{symbol};
     return defined $symbol && $symbol eq $entry->{symbol} ? 1 : 0;
-}
-
-# entry_owner($entry): the package that owns a debt entry, named first in its reason (`path  # C-NET: why`), or undef
-# when the reason does not start with a package name and a colon. A package name is upper-case words joined by `-`.
-sub entry_owner {
-    my ($entry) = @_;
-    return undef unless defined $entry->{reason};
-    return $entry->{reason} =~ /^([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*):(?:[\t ]|$)/ ? $1 : undef;
 }
 
 1;

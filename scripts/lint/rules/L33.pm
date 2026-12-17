@@ -7,6 +7,7 @@ package Lint::Rule::L33;
 
 use strict;
 use warnings;
+use Lint::SwiftText;
 
 my $LIMIT = 1200;
 # A title or description declaration: its keyword, name, type and what follows the type.
@@ -35,7 +36,6 @@ sub literal {
 
 return {
     id => 'L33',
-    bases => ['Sources/FabricAgentAccess/Tools'],
     wants => sub {
         my ($rel, $kind) = @_;
         return $kind eq 'swift' && $rel =~ m{^Sources/(?:FabricAgentAccess/Tools|FabricAgentAccessFixtures)/};

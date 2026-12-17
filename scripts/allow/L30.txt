@@ -12,3 +12,5 @@ Sources/FabricStore/Files/AccountStoreFile.swift:prepareDirectories  # the store
 Sources/FabricStore/Ownership/FileLeaseAcquirer.swift:prepareCacheDirectory  # <caches>/<AccountKey>/: the account's cache directory, made only under the ownership lease, which the logout wipe takes before it moves the account directory away (BB 3.1)
 Sources/FabricStore/Shared/SharedDatabase.swift:prepareFolder  # the folder of a createdOnOpen file (registry, agent.sqlite, ui.sqlite), the data root; an account-directory file only requires its folder
 Sources/FabricAppRole/Window/MainWindowController+ShareMedia.swift:namedCopy  # <file>.share/ beside a file of the process's temporary plaintext folder (TMPDIR/Fabric/<pid>/), outside the data root, never an account directory
+Sources/FabricPlatform/Updates/UpdateFiles.swift:makePrivateDirectory  # Private staging and downloads belong to the updater, outside account storage.
+Sources/FabricPlatform/Updates/UpdateInstallation.swift:init  # Creates .Fabric.Update beside the installed application after validating the parent.

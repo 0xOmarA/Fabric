@@ -1,8 +1,4 @@
-# Helpers of the lint rules L20, L21 and L22 (BB 1.7; docs/TESTING.md section 3) that read a Swift file as one text
-# instead of line by line: a trait, a task group or a loop spans lines, and a finding names the declaration it
-# belongs to. Every helper works on the code view of Lint::Views::split_lines (comments removed, the contents of
-# every string literal blanked, multi-line, raw and interpolated ones included, the code of an interpolation kept),
-# joined with newlines, so a brace, a keyword or a name inside a comment or a string never counts.
+# Shared views of Swift source for the safety checks.
 package Lint::SwiftText;
 
 use strict;
@@ -29,14 +25,14 @@ sub is_test_code {
 # code($file): the file's code lines with comments removed and string contents blanked (see above).
 sub code {
     my ($file) = @_;
-    return $file->l16->{code};
+    return $file->swift->{code};
 }
 
 # full($file): the file's code lines with comments removed and string literals kept, for the patterns that name an
 # environment variable or a tool, which code names in strings.
 sub full {
     my ($file) = @_;
-    return $file->l16->{full};
+    return $file->swift->{full};
 }
 
 # text($file): the file's code view as one string and the offset at which each line starts, as

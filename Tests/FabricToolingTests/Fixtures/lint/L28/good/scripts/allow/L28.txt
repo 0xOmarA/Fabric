@@ -1,2 +1,0 @@
-# Allowlist of the fixture.
-Tests/Peers/calls/call_peer.py  # S-CALLS: media pacing of the real WebRTC engine

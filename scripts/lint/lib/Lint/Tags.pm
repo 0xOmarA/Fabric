@@ -1,4 +1,4 @@
-# Tagged allowlists of the boundary rules L24 to L27 (BB 1.7; docs/TESTING.md section 3): every entry's reason starts
+# Tagged allowlists of the safety checks (BB 1.7; docs/TESTING.md section 3): every entry's reason starts
 # with a tag that says which kind of exception it is, `path[:symbol]  # tag: reason`, so a reviewer sees at a glance
 # why a spawn, a kill, a window-server call or a test-only name is allowed, and a rule can count the entries of one
 # kind (L25 allows at most one real kill per store kind). A tag is a lower-case word, optionally with one value

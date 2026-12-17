@@ -18,7 +18,6 @@ my $SUBMITTER = 'Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.
 
 return {
     id => 'L36',
-    bases => ['Sources/FabricAgentAccess'],
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ $AGENT },
     scan => sub {
         my ($file) = @_;

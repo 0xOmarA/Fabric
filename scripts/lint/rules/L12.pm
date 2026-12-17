@@ -8,7 +8,6 @@ my $EVIDENCE = Lint::pattern('(^|[^A-Za-z0-9_])ReadEvidence[[:space:]]*(\.[[:spa
 
 return {
     id => 'L12',
-    bases => ['Sources'],
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^Sources/} },
     prepare => sub { Lint::path_list('read-evidence-allowlist.txt') },
     scan => sub {

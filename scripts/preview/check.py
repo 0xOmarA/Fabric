@@ -27,7 +27,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "acceptance"))
 sys.path.insert(0, str(HERE))
-import rows_k1_k2  # noqa: E402  (K1's bundle inspection; importing it starts nothing)
+import rows_k1  # noqa: E402  (K1's bundle inspection; importing it starts nothing)
 import swift_package  # noqa: E402
 import settings  # noqa: E402  (the settings of the code, scripts/preview/settings.py)
 
@@ -278,7 +278,7 @@ def check_agent(app: Path) -> None:
     job = plist(folder / files[0])
     program = app / job.get("BundleProgram", "-")
     with open(program, "rb") as handle:
-        macho = handle.read(4) in rows_k1_k2.MACHO_MAGIC
+        macho = handle.read(4) in rows_k1.MACHO_MAGIC
     environment = job.get("EnvironmentVariables", {})
     problems = [what for what, ok in (
         (f"Label {job.get('Label')}", job.get("Label") == AGENT_LABEL),
@@ -300,7 +300,7 @@ def check_agent(app: Path) -> None:
 def compiled_modules(app: Path) -> Set[str]:
     """The Swift modules compiled into the executable, from the type descriptors it defines (row K1's reading)."""
     defined = run(["/usr/bin/nm", "-U", "-j", str(app / "Contents" / "MacOS" / "Fabric")]).stdout.splitlines()
-    return {m for m in (rows_k1_k2.swift_module(s) for s in defined if s.endswith("Mn")) if m.startswith("Fabric")}
+    return {m for m in (rows_k1.swift_module(s) for s in defined if s.endswith("Mn")) if m.startswith("Fabric")}
 
 
 def check_settings(app: Path, source: Path) -> None:
@@ -371,7 +371,7 @@ def check_settings(app: Path, source: Path) -> None:
 
 
 def check_k1(app: Path, source: Path) -> None:
-    problems, facts = rows_k1_k2.inspect_bundle(app, rows_k1_k2.binary_targets(source))
+    problems, facts = rows_k1.inspect_bundle(app, rows_k1.binary_targets(source))
     report(not problems, "row K1 inspection (no web view, nothing made by Element)",
            (f"{facts[1]}; no WebKit, JavaScriptCore or SafariServices linked, no web view symbol, no Rust, no "
             f"vodozemac, matrix-rust-sdk, libolm or Element names" if not problems else "; ".join(problems)))

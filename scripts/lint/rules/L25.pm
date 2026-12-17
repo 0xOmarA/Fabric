@@ -29,17 +29,13 @@
 #
 # - `store:<kind>:` the one real SIGKILL test of a store kind, a case of `StoreFileKind`
 #   (Sources/FabricStore/Files/StoreFileKind.swift, read by this rule). A store kind has at most one such entry, so
-#   the rule counts them: a second entry for one kind is a finding, as is a kind the enum does not have. A `--changed`
-#   run judges the entries when either the allowlist or StoreFileKind.swift changed, so a renamed or removed case is
-#   caught by the change that makes it.
+#   the rule counts them: a second entry for one kind is a finding, as is a kind the enum does not have.
 # - `harness:` the harness's own process verbs and their self-tests (the lifeline, the process controller, a peer's
 #   teardown escalation).
 # - `tooling:` the runner's and the scratch facility's stand-in tests.
 # - `opt-in:` a check of an opt-in suite (platform, gui), which drives the real system and never runs in a gating run.
 # - `real-process:` a test whose subject is a real process ending (a measured parent's exit), not a store's crash.
 #
-# L25's migration debt is paid: scripts/debt/L25.txt holds only its header, so every kill or process-wide arming in test code is either
-# allowlisted with its tag or a finding.
 package Lint::Rule::L25;
 
 use strict;
@@ -47,11 +43,6 @@ use warnings;
 use Lint::SwiftText;
 use Lint::Tags;
 
-# The packages that may own L25 debt: the unfinished ports that once had suites killing processes or arming crash
-# points process-wide. None owns an entry now; the list stays so a debt line's owner is still judged.
-our @OWNERS = qw(I-SYNC-ENGINE P-LATENCY-UI S-REAL-PROCESS);
-
-# The file that declares the store kinds whose real kills the allowlist counts.
 our $STORE_KINDS = 'Sources/FabricStore/Files/StoreFileKind.swift';
 
 # The tags of allowlist reasons (Lint::Tags): `store:<kind>:` takes a value, the others none.
@@ -206,8 +197,7 @@ sub allowlist_findings {
 
 return {
     id => 'L25',
-    bases => ['Tests'],
-    lists => { allow => 1, debt => 1, folders => 0, owners => \@OWNERS },
+    allow => 1,
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && Lint::SwiftText::is_test_code($rel) },
     scan => sub {
         my ($file) = @_;
@@ -281,9 +271,6 @@ return {
     },
     finish => sub {
         my ($context) = @_;
-        my $changed = $context->{changed};
-        # The entries' store kinds depend on StoreFileKind as much as on the list, so a change to either judges them.
-        return [] if $changed && !$changed->{'scripts/allow/L25.txt'} && !$changed->{$STORE_KINDS};
         return [allowlist_findings($context)];
     },
 };

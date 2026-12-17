@@ -62,7 +62,6 @@ package Lint::Rule::L41;
 
 use strict;
 use warnings;
-use File::Find ();
 use Lint::SwiftText;
 use Lint::Tags;
 use Lint::Views;
@@ -82,11 +81,6 @@ my $WHY = 'a test never makes a sound or opens a real device';
 
 # The production target of the test host, scanned besides the test code of Lint::SwiftText.
 my $HOST_KIT = 'Sources/FabricHostKit/';
-
-# The files the rule reads itself (the engine walks the Swift files of Sources/ and Tests/ and the Python of Tests/):
-# by top folder, the kinds read, and the folders under it left out.
-my %OWN_KINDS = (scripts => { map { $_ => 1 } qw(swift sh py m c) }, Tests => { map { $_ => 1 } qw(sh m c) });
-my @OWN_SKIP = ('scripts/lint/', 'scripts/allow/');
 
 # What makes a `preflighted:` entry's file safe: it reads the grant without a prompt first.
 my $PREFLIGHT = qr/CGPreflightScreenCaptureAccess|\bcapturable\b/a;
@@ -178,29 +172,6 @@ sub script_findings {
     return @findings;
 }
 
-# own_files($root, $changed): the files the rule reads itself, as [rel, kind], sorted.
-sub own_files {
-    my ($root, $changed) = @_;
-    my @files;
-    for my $top (sort keys %OWN_KINDS) {
-        next unless -d "$root/$top";
-        my $kinds = $OWN_KINDS{$top};
-        File::Find::find({
-            no_chdir => 1,
-            preprocess => sub { return grep { $_ ne 'Fixtures' && $_ ne '__pycache__' } @_ },
-            wanted => sub {
-                my $path = $File::Find::name;
-                return unless -f $path && $path =~ /\.([A-Za-z]+)\z/a && $kinds->{$1};
-                my ($kind, $rel) = ($1, substr($path, length($root) + 1));
-                return if grep { substr($rel, 0, length $_) eq $_ } @OWN_SKIP;
-                return if $changed && !$changed->{$rel};
-                push @files, [$rel, $kind];
-            },
-        }, "$root/$top");
-    }
-    return sort { $a->[0] cmp $b->[0] } @files;
-}
-
 # The test code the device checks apply to: Lint::SwiftText's test code and the test host's kit.
 sub is_test_side {
     my ($rel) = @_;
@@ -209,19 +180,17 @@ sub is_test_side {
 
 return {
     id => 'L41',
-    bases => ['Tests'],
-    lists => { allow => 1, debt => 0, folders => 0 },
+    allow => 1,
     wants => sub {
         my ($rel, $kind) = @_;
-        return ($kind eq 'swift' && (is_test_side($rel) || $rel =~ m{^Sources/})) || ($kind eq 'py' && $rel =~ m{^Tests/});
+        return $kind eq 'swift' if $rel =~ m{^Sources/};
+        return $kind =~ /^(swift|sh|py|m|c)$/ && $rel !~ m{^scripts/(lint|allow)/};
     },
     scan => sub {
         my ($file) = @_;
         my $rel = $file->rel;
-        if ($file->kind eq 'py') {
-            my @found = script_findings($rel, 'py', $file->lines);
-            delete $_->{line} for @found;
-            return (\@found);
+        if ($file->kind ne 'swift' || $rel =~ m{^scripts/}) {
+            return [script_findings($rel, $file->kind, $file->lines)];
         }
         my $text = Lint::SwiftText::text($file);
         my $string = $text->{text};
@@ -245,22 +214,7 @@ return {
     },
     finish => sub {
         my ($context) = @_;
-        my $changed = $context->{changed};
-        my @own;
-        for my $file (own_files($context->{root}, $changed)) {
-            my ($rel, $kind) = @$file;
-            my $content = Lint::slurp("$context->{root}/$rel");
-            if (!defined $content) {
-                $context->{error}->("L41 cannot read $rel: $!");
-                next;
-            }
-            my @lines = split /\n/, $content, -1;
-            pop @lines if @lines && $lines[-1] eq '';
-            push @own, script_findings($rel, $kind, \@lines);
-        }
-        delete $_->{line} for @own;
-        return \@own if $changed && !$changed->{'scripts/allow/L41.txt'};
-        return [@own, Lint::Tags::check($context, 'L41', \%TAGS, sub {
+        return [Lint::Tags::check($context, 'L41', \%TAGS, sub {
             my ($entry, $word, $value, $add) = @_;
             my $path = $entry->{path};
             if ($word eq 'preflighted') {

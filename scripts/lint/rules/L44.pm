@@ -84,9 +84,7 @@ my $WHY = 'a control\'s cell is the element VoiceOver reads, so what is set on t
 
 return {
     id => 'L44',
-    bases => ['Sources/FabricAppRole', 'Sources/FabricUI'],
-    whole_tree => 1,
-    lists => { allow => 1, debt => 0, folders => 0 },
+    allow => 1,
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ $SCANNED },
     scan => sub {
         my ($file) = @_;
@@ -176,7 +174,7 @@ return {
         my (%super, %returns, %own, %celled);
         my (@users, @setters, @getters);
         for my $fact (@{ $context->{facts} }) {
-            my ($key, $rel, $value) = @$fact;
+            my ($rel, $value) = @$fact;
             $super{ $_->[0] } //= $_->[1] for @{ $value->{classes} };
             for my $function (@{ $value->{functions} }) {
                 my ($owner, $name, $type) = @$function;
@@ -251,8 +249,7 @@ return {
         # By path, then line, as the control findings alone came.
         @findings = map { $_->[2] } sort { $a->[0] cmp $b->[0] || $a->[1] <=> $b->[1] }
             map { my ($line) = $_->{text} =~ /^\S+ \S+?:(\d+): /; [$_->{path}, $line // 0, $_] } @findings;
-        my $changed = $context->{changed};
-        push @findings, Lint::Tags::check($context, 'L44', \%TAGS) unless $changed && !$changed->{'scripts/allow/L44.txt'};
+        push @findings, Lint::Tags::check($context, 'L44', \%TAGS);
         return \@findings;
     },
 };

@@ -66,8 +66,7 @@ my @CHECKS = (
 
 return {
     id => 'L40',
-    bases => ['Sources/FabricAppRole', 'Sources/FabricUI'],
-    lists => { allow => 1, debt => 0, folders => 0 },
+    allow => 1,
     wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ $SCANNED },
     scan => sub {
         my ($file) = @_;
@@ -94,8 +93,6 @@ return {
     },
     finish => sub {
         my ($context) = @_;
-        my $changed = $context->{changed};
-        return [] if $changed && !$changed->{'scripts/allow/L40.txt'};
         return [Lint::Tags::check($context, 'L40', \%TAGS)];
     },
 };

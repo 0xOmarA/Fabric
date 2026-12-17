@@ -37,7 +37,6 @@ package Lint::Rule::L45;
 
 use strict;
 use warnings;
-use File::Find ();
 use Lint::SwiftText;
 use Lint::Views;
 
@@ -91,11 +90,6 @@ my $SHELL_BACKGROUND = qr/\s-[A-Za-z]*g/a;
 my $PYTHON_OPEN_LIST = qr{[\[(]\s*["'](?:/usr/bin/)?open["']\s*,([^\])]*)}a;
 my $PYTHON_OPEN_COMMAND = qr{(?:system|run|call|Popen|check_call|check_output|getoutput|getstatusoutput)\(\s*f?["']((?:/usr/bin/)?open\s[^"']*)}a;
 my $PYTHON_BACKGROUND = qr{["']-[A-Za-z]*g}a;
-
-# The kinds this rule reads itself, by folder: everything but the engine's Swift of Sources/ and Tests/ and Python of
-# Tests/.
-my %OWN_KINDS = (Sources => { map { $_ => 1 } qw(sh m c applescript scpt py) }, Tests => { map { $_ => 1 } qw(sh m c applescript scpt) },
-    scripts => { map { $_ => 1 } qw(swift sh py m c applescript scpt) });
 
 # joined(\@lines): the lines as one string and the offset each starts at.
 sub joined {
@@ -273,28 +267,6 @@ sub other {
     return @found;
 }
 
-# own_files($root, $changed): the files this rule reads itself, as [rel, kind], sorted.
-sub own_files {
-    my ($root, $changed) = @_;
-    my @files;
-    for my $top (sort keys %OWN_KINDS) {
-        next unless -d "$root/$top";
-        my $kinds = $OWN_KINDS{$top};
-        File::Find::find({
-            no_chdir => 1,
-            preprocess => sub { return grep { $_ ne 'Fixtures' && $_ ne '__pycache__' } @_ },
-            wanted => sub {
-                my $path = $File::Find::name;
-                return unless -f $path && $path =~ /\.([A-Za-z]+)\z/a && $kinds->{$1};
-                my ($kind, $rel) = ($1, substr($path, length($root) + 1));
-                return if $changed && !$changed->{$rel};
-                push @files, [$rel, $kind];
-            },
-        }, "$root/$top");
-    }
-    return sort { $a->[0] cmp $b->[0] } @files;
-}
-
 # The one exception (the lead's decision of 2026-11-24 on the owner's lift of 2026-11-21, while he travels): the
 # acceptance driver's function that moves the real pointer and clicks or scrolls with it, for a row whose copy is in
 # front. Only that function, in only that file, and only while it checks all three conditions before its first warp or
@@ -337,45 +309,12 @@ sub excepted {
 
 return {
     id => 'L45',
-    bases => ['Sources', 'Tests'],
-    wants => sub {
-        my ($rel, $kind) = @_;
-        return $kind eq 'swift' || $kind eq 'py';
-    },
+    wants => sub { 1 },
     scan => sub {
         my ($file) = @_;
         my $rel = $file->rel;
-        my @found = $file->kind eq 'swift' ? swift($rel, $file) : other($rel, 'py', $file->lines);
-        return ([], @found ? { rel => $rel, found => \@found } : undef);
-    },
-    finish => sub {
-        my ($context) = @_;
-        my %by_path;
-        for my $fact (@{ $context->{facts} }) {
-            my $value = $fact->[2];
-            $by_path{ $value->{rel} } = $value->{found};
-        }
-        for my $own (own_files($context->{root}, $context->{changed})) {
-            my ($rel, $kind) = @$own;
-            my $content = Lint::slurp("$context->{root}/$rel");
-            if (!defined $content) {
-                $context->{error}->("L45 cannot read $rel: $!");
-                next;
-            }
-            my @lines = split /\n/, $content, -1;
-            pop @lines if @lines && $lines[-1] eq '';
-            my @found = $kind eq 'swift'
-                ? swift($rel, Lint::File->new(rel => $rel, kind => 'swift', lines => \@lines))
-                : other($rel, $kind, \@lines);
-            @found = excepted($rel, \@lines, \@found);
-            $by_path{$rel} = \@found if @found;
-        }
-        my @findings;
-        for my $rel (sort keys %by_path) {
-            for my $found (sort { $a->[0] <=> $b->[0] || $a->[1] <=> $b->[1] } @{ $by_path{$rel} }) {
-                push @findings, { text => Lint::finding('L45', $rel, $found->[0], "$found->[2]; $WHY") };
-            }
-        }
-        return \@findings;
+        my @found = $file->kind eq 'swift' ? swift($rel, $file) : other($rel, $file->kind, $file->lines);
+        @found = excepted($rel, $file->lines, \@found);
+        return [map { { text => Lint::finding('L45', $rel, $_->[0], "$_->[2]; $WHY") } } @found];
     },
 };
