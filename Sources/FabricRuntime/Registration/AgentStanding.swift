@@ -1,5 +1,34 @@
 package import FabricAccount
 
+/// How a serving agent serves (agent access 2.3): the two standings in which agent access keeps the agent registered
+/// although background delivery is not wanted.
+package enum ServingMode: Sendable, Hashable {
+    /// No ownable account exists: the listener is up and nothing is owned (`list_accounts` answers `[]`).
+    case noAccounts
+    /// Background delivery is off and accounts exist: an episode owns the accounts agent work demands, silently.
+    case onDemand
+}
+
+/// Why the headless role stays dormant (PN 1.2.4 `DormantReason`, without `responderOnly`).
+package enum AgentDormancy: Sendable, Equatable {
+    /// Background delivery is off.
+    case userTurnedOff
+    /// No initialised account exists.
+    case noAccounts
+    /// The registration stamp is absent or names another bundle path; the build is never compared.
+    case notTheRegisteredCopy
+}
+
+/// Whether the agent should run, and how (PN 1.2.4, agent access 2.3).
+package enum WantedOutcome: Sendable, Equatable {
+    /// Background delivery is wanted and this is the registered copy.
+    case wanted
+    /// Delivery is not wanted (or no account exists), but agent access is on: the agent stays registered and serves.
+    case serving(ServingMode)
+    /// Dormant for this reason.
+    case dormant(AgentDormancy)
+}
+
 /// Whether the headless role should run, and how (PN 1.2.4, agent access 2.3), decided from the two preferences, the
 /// account set and the registration stamp; pure, so the agent, the registrar and `ServingStanding` share one rule.
 ///

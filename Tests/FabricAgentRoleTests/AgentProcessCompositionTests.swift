@@ -13,7 +13,6 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import Foundation
-import Synchronization
 import Testing
 
 /// The headless role's composition root over a test's `AgentSystem` (backbone 10.3; agent access 2.1, 2.6, 4.3): the
@@ -27,9 +26,9 @@ struct AgentProcessCompositionTests {
     /// clock book, so a sealing key one episode makes available and a server time one episode measures are the ones agent
     /// access signs, verifies and stamps with.
     @Test func processHoldsOneCustodianAndOneClockBookForEveryReader() async throws {
-        let starts = StartCount()
+        let starts = CountWaiters()
         let system = try TestAgentSystem.make(named: "one-custodian", starts: starts)
-        let process = try await AgentProcess.compose(system: system)
+        let process = try await AgentProcess.compose(system: system, paths: system.options.paths())
 
         let first = process.episodeParts
         let second = process.episodeParts
@@ -40,23 +39,6 @@ struct AgentProcessCompositionTests {
         #expect(episode.custodian === first.custodian)
         #expect(episode.serverClocks === first.serverClocks)
     }
-
-    /// Agent access composed over the process starts the system's listener once, as production starts the XPC
-    /// listener only once the server is composed (`AgentAccessComposition.service`), so no client connects to a server
-    /// that is not there and a composed server is never left unreachable.
-    @Test func agentAccessStartsTheListenerOnceComposed() async throws {
-        let starts = StartCount()
-        let system = try TestAgentSystem.make(named: "listener-start", starts: starts)
-        let process = try await AgentProcess.compose(system: system)
-        let runtimes = try AgentRuntimes(process: process, safetyPasses: AgentEventFeed())
-        let beforeComposition = starts.count
-
-        let service = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: AgentEventFeed())
-
-        #expect(beforeComposition == 0)
-        #expect(service != nil)
-        #expect(starts.count == 1)
-    }
 }
 
 /// An `AgentSystem` of test doubles over a fresh data root: nothing reaches the login Keychain, the wire, UserNotifications,
@@ -65,7 +47,7 @@ enum TestAgentSystem {
     /// The system of a root named `name`, whose agent-access listener start is counted in `starts`, on `clock`, with
     /// `platformSignals` as the other processes' signals and `logs` as its view of the unified log.
     static func make(
-        named name: String, starts: StartCount, clock: ManualTimeSource = ManualTimeSource(), platformSignals: any ProcessSignals = SilentSignals(),
+        named name: String, starts: CountWaiters, clock: ManualTimeSource = ManualTimeSource(), platformSignals: any ProcessSignals = SilentSignals(),
         logs: any ProcessLogSource = OSLogExporter(subsystem: "app.fabric.tests.unread")
     ) throws -> AgentSystem {
         let root = try TestScratch.newFolder(named: name)
@@ -79,27 +61,8 @@ enum TestAgentSystem {
             episodes: AgentEpisodeSystem(
                 keychain: OneItemKeychain(), transport: { systemTransport(appVersion: "test") }, inputIdle: IdleForAMinute(), host: StillHost(),
                 activity: NoActivityAssertions()),
-            registration: RecordingRegistration(), launcher: NoLaunches(), access: AgentAccessEndpoint(listener: SilentListener()) { starts.started() },
+            registration: RecordingRegistration(), launcher: NoLaunches(), access: AgentAccessEndpoint(listener: SilentListener()) { starts.increment() },
             exit: CountingExit(), logs: logs)
-    }
-}
-
-/// How many times agent access's listener was started.
-final class StartCount: Sendable {
-    /// The starts so far.
-    private let starts = Mutex(0)
-
-    /// None yet.
-    init() {}
-
-    /// The starts so far.
-    var count: Int {
-        starts.withLock { $0 }
-    }
-
-    /// Counts one start.
-    func started() {
-        starts.withLock { $0 += 1 }
     }
 }
 

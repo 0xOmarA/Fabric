@@ -11,7 +11,7 @@ internal import FabricStringsBase
 /// opened as the agent's writer, so the only transitions it can make are EI 1.8's agent rows.
 ///
 /// ```swift
-/// let process = try await AgentProcess.compose(system: try AgentSystem.production(options: options, bundle: .main))
+/// let process = try await AgentProcess.compose(system: system, paths: system.options.paths())
 /// let runtimes = try AgentRuntimes(process: process, safetyPasses: events)
 /// let exit = await AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes, lock: lock)).run(events.events)
 /// ```
@@ -56,13 +56,7 @@ package struct AgentProcess: Sendable {
     }
 
     /// Opens the process-long parts over `system`: the data root its options name, and the stores in it.
-    package static func compose(system: AgentSystem) async throws(AgentCompositionFailure) -> AgentProcess {
-        let paths: FabricPaths
-        do {
-            paths = try system.options.paths()
-        } catch {
-            throw .dataRoot(error)
-        }
+    package static func compose(system: AgentSystem, paths: FabricPaths) async throws(AgentCompositionFailure) -> AgentProcess {
         let signals = LoopbackSignals(platform: system.platformSignals)
         let stores = try await openStores(paths, signals: signals)
         let episodeParts = AgentEpisodeParts(
@@ -75,9 +69,9 @@ package struct AgentProcess: Sendable {
     }
 
     /// The lifecycle's parts over this process, its episodes built by `runtimes`.
-    package func lifecycleParts(runtimes: AgentRuntimes, lock: AgentRoleLock) -> AgentLifecycleParts {
+    package func lifecycleParts(runtimes: AgentRuntimes) -> AgentLifecycleParts {
         AgentLifecycleParts(
-            lock: lock, recorder: AgentStatusRecorder(store: agentStore, build: system.builds.running, presenter: system.presenter),
+            recorder: AgentStatusRecorder(store: agentStore, build: system.builds.running, presenter: system.presenter),
             standing: AgentStandingReader(preferences: preferences, registry: registry, own: system.own),
             registration: system.registration, runtimes: runtimes, builds: system.builds,
             updateNotice: PresenterUpdateNotice(presenter: system.presenter, renderer: NotificationTextRenderer(resolver: .main), paths: paths),

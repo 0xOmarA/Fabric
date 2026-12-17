@@ -5,15 +5,6 @@ import FabricRuntime
 import FabricTestTime
 import Synchronization
 
-/// `agent.lock` answering one outcome.
-struct FixedLock: AgentInstanceLock {
-    let outcome: InstanceLockOutcome
-
-    func take() async -> InstanceLockOutcome {
-        outcome
-    }
-}
-
 /// Records every phase and disk build the lifecycle writes, in order.
 actor RecordingRecorder: AgentPhaseRecorder {
     /// The phases, by name.
@@ -23,9 +14,29 @@ actor RecordingRecorder: AgentPhaseRecorder {
     /// The disk builds recorded.
     private(set) var diskBuilds: [BuildStamp] = []
 
+    private var delayLaunch = false
+    private let parked = Mutex<TrackedResumer<Void, Never>?>(nil)
+
+    func stallLaunchWrite() {
+        delayLaunch = true
+    }
+
+    func releaseLaunchWrite() {
+        let resume = parked.withLock { pending in
+            defer { pending = nil }
+            return pending
+        }
+        resume?.resume(returning: ())
+    }
+
     func record(_ phase: AgentPhase) async -> StatusOutcome {
         phases.append(phase.name)
         recorded.increment()
+        if case .launching = phase, delayLaunch {
+            await ExternalWait.wait(on: "test.launchWrite") { resumer in
+                self.parked.withLock { $0 = resumer }
+            }
+        }
         return .written
     }
 
@@ -253,13 +264,13 @@ struct LifecycleRig {
 
     /// A rig whose standing answers `script`, timing startup and the standing's linger on `time`.
     init(
-        _ script: [StandingRead], lock: InstanceLockOutcome = .acquired, runtimes: CountingRuntimes = CountingRuntimes(),
+        _ script: [StandingRead], runtimes: CountingRuntimes = CountingRuntimes(),
         disk: DiskBuildReading = .read(Self.running)
     ) {
         self.runtimes = runtimes
         standing = ScriptedStanding(script)
         parts = AgentLifecycleParts(
-            lock: FixedLock(outcome: lock), recorder: recorder, standing: standing, registration: registration, runtimes: runtimes,
+            recorder: recorder, standing: standing, registration: registration, runtimes: runtimes,
             builds: FixedBuilds(running: Self.running, disk: disk), updateNotice: notice, time: time.timeSource)
     }
 

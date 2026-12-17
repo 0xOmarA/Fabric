@@ -71,7 +71,7 @@ private struct HoldingState: Sendable {
 }
 
 /// The agent's standing as an account is signed in while the lifecycle first reads it (agent access 2.3): agent access
-/// on and no account (`serving(.noAccounts)`) at the startup's read and the lifecycle's first read, which runs
+/// on and no account (`serving(.noAccounts)`) at the first read, which runs
 /// `signIn` once its answer is taken, so it answers the standing from before the sign-in, as a read whose snapshot
 /// predates the commit does; every later read finds the account (`wanted`).
 actor SignInDuringFirstRead: AgentStandingSource {
@@ -90,8 +90,6 @@ actor SignInDuringFirstRead: AgentStandingSource {
         reads += 1
         switch reads {
         case 1:
-            return .read(.serving(.noAccounts))
-        case 2:
             signIn()
             return .read(.serving(.noAccounts))
         default:

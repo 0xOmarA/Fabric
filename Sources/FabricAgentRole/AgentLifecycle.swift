@@ -3,10 +3,8 @@ internal import FabricNotify
 package import FabricRuntime
 internal import os
 
-/// The headless role's phase machine (PN 1.2.4, 1.13; agent access 2.3, 2.4): `launching` (`agent.lock`; a second
-/// instance exits 0), the status row (bounded at 1 s), then the plans of `ServingStanding`, re-read on every
-/// `accountsChanged` and `agentStatusChanged` and on every change of the accounts agent work demands, until `SIGTERM`
-/// or an update on disk stops it.
+/// The role holds its instance lock before starting this lifecycle. Reevaluate ownership
+/// when the registered copy, preferences, account set or client demand changes.
 ///
 /// | Plan | Phase | Episode |
 /// |------|-------|---------|
@@ -60,15 +58,11 @@ package actor AgentLifecycle {
         serving = ServingStanding(source: parts.standing, time: parts.time)
     }
 
-    /// Runs the startup phases, then handles `events` until a stop; returns how the agent ended. The startup bounds run
+    /// Records launch, then handles `events` until a stop. The initial status deadline runs
     /// on the parts' clocks, and the episode's runtime, the linger timer and a self-unregistration run as tracked
     /// children of their activity, so a test on a manual clock sees them reach their waits.
     package func run(_ events: TrackedStream<AgentEvent>) async -> AgentExit {
-        let machine = StartupMachine(time: parts.time, progress: AgentStartupProgress())
-        let startup = AgentStartup(parts: parts)
-        if case .exitDuplicate = await machine.runAgent(startup) {
-            return .duplicateInstance
-        }
+        await recordLaunch()
         await parts.updateNotice.withdraw()
         let pair = TrackedStream<LifecycleInput>.makeStream()
         let inbox = pair.stream
@@ -83,7 +77,12 @@ package actor AgentLifecycle {
             }
             var episode = Episode.notStarted
             var timer = LingerTimer.none
-            episode = await apply(await serving.apply(.reread), to: episode, in: &group)
+            var initial = await serving.apply(.reread)
+            // An unreadable registry used to get a second chance during launch.
+            if case .unchanged = initial {
+                initial = await serving.apply(.reread)
+            }
+            episode = await apply(initial, to: episode, in: &group)
             for await input in inbox {
                 let update: PlanUpdate
                 switch input {
@@ -228,7 +227,7 @@ package actor AgentLifecycle {
 
     /// Records `dormant(reason)` and, when neither delivery nor agent access is wanted, unregisters the agent's own job
     /// in a child task, so a call that neither returns nor ends the process never holds the lifecycle.
-    private func enterDormant(_ reason: DormantReason, in group: inout TrackedTaskGroup<LifecycleChild>) async -> Episode {
+    private func enterDormant(_ reason: AgentDormancy, in group: inout TrackedTaskGroup<LifecycleChild>) async -> Episode {
         await record(.dormant(reason))
         if case .unregister = AgentStanding.unregisters(reason) {
             let registration = parts.registration
@@ -293,47 +292,35 @@ package actor AgentLifecycle {
             Log.launch.fault("agent status not written: \(cases: failure)")
         }
     }
-}
 
-/// The startup steps of the runtime's `StartupMachine`, over the lifecycle's parts.
-struct AgentStartup: AgentStartupSteps {
-    let parts: AgentLifecycleParts
-
-    /// Takes `agent.lock` without waiting.
-    func takeAgentLock() async -> InstanceLockOutcome {
-        await parts.lock.take()
-    }
-
-    /// Writes the status row in phase `launching`.
-    func writeStatus() async -> StatusOutcome {
+    /// A slow notification authorization or status write must not hold up startup.
+    private func recordLaunch() async {
         Log.launch.notice("agent phase launching")
-        return await parts.recorder.record(.launching)
-    }
-
-    /// Reads the standing; the lifecycle reads it again before acting, so an unreadable registry reads here as a
-    /// dormancy the lifecycle never acts on.
-    func readWanted() async -> WantedOutcome {
-        switch await parts.standing.read() {
-        case .read(let outcome): outcome
-        case .unreadable: .dormant(.noAccounts)
+        let recorder = parts.recorder
+        let clock = OpenedClock.continuous(of: parts.time)
+        let outcome = await withTrackedTaskGroup(in: parts.time.activity, of: StatusOutcome?.self) { group in
+            group.addTask("startup.status") {
+                let write = await AbandonableWork.run(
+                    "startup.status.work", { await recorder.record(.launching) }, disposingLate: { _ in })
+                if case .finished(let result) = write { return result }
+                return nil
+            }
+            group.addTask("startup.status.bound") {
+                try? await clock.sleep(for: .seconds(1))
+                return nil
+            }
+            let first = await group.next()
+            group.cancelAll()
+            return first ?? nil
+        }
+        switch outcome {
+        case .written: break
+        case .failed(let failure):
+            Log.launch.fault("agent status not written, continuing with defaults: \(cases: failure)")
+        case nil:
+            Log.launch.fault("agent status not written within one second, continuing with defaults")
         }
     }
-}
-
-/// Startup progress goes to the log only: the agent has no window.
-struct AgentStartupProgress: StartupProgressSink {
-    /// Logs the phase.
-    func entered(_ phase: StartupPhase) async {
-        Log.launch.info("agent startup phase \(phase.name, privacy: .public)")
-    }
-
-    /// Logs the timeout.
-    func timedOut(_ phase: StartupPhase) async {
-        Log.launch.error("agent startup phase \(phase.name, privacy: .public) exceeded its bound")
-    }
-
-    /// The agent never reaches an app milestone.
-    func reached(_ milestone: StartupMilestone) async {}
 }
 
 /// The lifecycle's running episode.

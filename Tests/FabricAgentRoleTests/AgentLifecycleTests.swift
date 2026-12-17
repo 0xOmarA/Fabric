@@ -50,7 +50,7 @@ struct AgentLifecycleTests {
 
     /// A dormant agent starts a runtime when a re-read after `agentStatusChanged` shows it wanted.
     @Test func dormantAgentStartsWhenAReReadShowsItWanted() async {
-        let rig = LifecycleRig([.read(.dormant(.notTheRegisteredCopy)), .read(.dormant(.notTheRegisteredCopy)), .read(.wanted)])
+        let rig = LifecycleRig([.read(.dormant(.notTheRegisteredCopy)), .read(.wanted)])
 
         let exit = await rig.run([.standingMayHaveChanged, .terminate])
 
@@ -63,7 +63,7 @@ struct AgentLifecycleTests {
     /// A running agent that reads another copy's stamp stops its runtime before it records the dormancy, and a later
     /// wanted read starts a new runtime.
     @Test func runningAgentStopsItsRuntimeWhenAnotherCopyIsRegistered() async {
-        let rig = LifecycleRig([.read(.wanted), .read(.wanted), .read(.dormant(.notTheRegisteredCopy)), .read(.wanted)])
+        let rig = LifecycleRig([.read(.wanted), .read(.dormant(.notTheRegisteredCopy)), .read(.wanted)])
 
         let exit = await rig.run([.standingMayHaveChanged, .standingMayHaveChanged, .terminate])
 
@@ -132,15 +132,28 @@ struct AgentLifecycleTests {
         #expect(await unreadable.recorder.diskBuilds.isEmpty)
     }
 
-    /// A second instance (a stray manual start) finds `agent.lock` held and exits without writing any status.
-    @Test func secondInstanceExitsWithoutWritingAnyStatus() async {
-        let rig = LifecycleRig([.read(.wanted)], lock: .heldByAnotherInstance)
+    @Test func aStuckLaunchStatusWriteCannotBlockOwnership() async {
+        let rig = LifecycleRig([.read(.wanted)])
+        await rig.recorder.stallLaunchWrite()
+        let run = rig.time.activity.root("test.lifecycle") { await rig.run([.terminate]) }
+        await rig.time.settle()
+        await rig.time.advance(by: .milliseconds(999))
+        #expect(await rig.recorder.phases == ["launching"])
+        await rig.time.advance(by: .milliseconds(1))
+        let phases = await rig.recorder.phases
+        await rig.recorder.releaseLaunchWrite()
+        #expect(await run.value == .terminated)
+        #expect(phases == ["launching", "running", "stopping"])
+    }
 
-        let exit = await rig.run([.terminate])
-
-        #expect(exit == .duplicateInstance)
-        #expect(await rig.recorder.phases.isEmpty)
-        #expect(rig.runtimes.events.isEmpty)
+    @Test func aNormalLaunchReadsOnceAndAnUnreadableRegistryCanRecover() async {
+        for (script, expected) in [([StandingRead.read(.wanted)], 1), ([.unreadable, .read(.wanted)], 2)] {
+            let rig = LifecycleRig(script)
+            _ = await rig.run([.terminate])
+            #expect(await rig.standing.reads == expected)
+            #expect(await rig.recorder.phases == ["launching", "running", "stopping"])
+            #expect(rig.registration.recorded.isEmpty)
+        }
     }
 
     /// A runtime that cannot be composed leaves the agent owning nothing; the next wanted read tries again.

@@ -34,7 +34,7 @@ struct StandingSignalOrderTests {
         let recorder = RecordingRecorder()
         let runtimes = CountingRuntimes()
         let parts = AgentLifecycleParts(
-            lock: FixedLock(outcome: .acquired), recorder: recorder, standing: standing, registration: RecordingRegistration(), runtimes: runtimes,
+            recorder: recorder, standing: standing, registration: RecordingRegistration(), runtimes: runtimes,
             builds: FixedBuilds(running: LifecycleRig.running, disk: .read(LifecycleRig.running)), updateNotice: RecordedUpdateNotice(),
             time: time.timeSource)
         let events = AgentEventFeed()
@@ -56,7 +56,7 @@ struct StandingSignalOrderTests {
         events.send(.terminate)
         await running.value
 
-        #expect(reads == 3)
+        #expect(reads == 2)
         #expect(started == ["started"])
         #expect(phases == ["launching", "serving(noAccounts)", "running"])
         #expect(exits.entries == [.terminated])

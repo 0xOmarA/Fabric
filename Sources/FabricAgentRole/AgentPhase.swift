@@ -8,11 +8,11 @@ package import FabricRuntime
 /// the ledger and owns an account only while agent work demands it. There is no `responderOnly` phase:
 /// a dormant agent still handles notification responses through its delegate, which writes only to inboxes.
 package enum AgentPhase: Sendable, Equatable {
-    /// Process started; taking `agent.lock`.
+    /// Process started with `agent.lock` held.
     case launching
     /// Background delivery is not wanted, or this bundle copy is not the registered one: no account is owned, nothing
     /// syncs or posts.
-    case dormant(DormantReason)
+    case dormant(AgentDormancy)
     /// Singleton: `agent.sqlite` open, status written, accounts loaded.
     case running
     /// Serving agent access without delivering notifications (agent access 2.3): with no ownable account, or on
@@ -49,7 +49,3 @@ package enum AgentPhase: Sendable, Equatable {
         }
     }
 }
-
-/// Why the headless role stays dormant (PN 1.2.4). The runtime's startup machine declares the type as
-/// `AgentDormancy`; this is PN's name for it, path-only and without `responderOnly`.
-package typealias DormantReason = AgentDormancy

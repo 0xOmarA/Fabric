@@ -4,6 +4,7 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -12,9 +13,34 @@ import Testing
 /// activation request and starts no listener, and exits.
 @Suite(.scratchDirectory)
 struct AgentLockFirstTests {
+    @Test @MainActor func theRoleHoldsTheLockThroughItsRunAndReleasesItOnExit() async throws {
+        let clock = ManualTimeSource()
+        let starts = CountWaiters()
+        let system = try TestAgentSystem.make(named: "role-lock", starts: starts, clock: clock)
+        let paths = try system.options.paths()
+        let owner = AgentComposition()
+        let running = clock.activity.root("test.owner") { await owner.run(system) }
+        await starts.wait(atLeast: 1)
+
+        #expect(starts.count == 1)
+        if case .heldByAnotherInstance = await RoleLock.acquireAgent(paths) {
+            #expect(await AgentComposition().run(system) == EXIT_SUCCESS)
+            #expect(starts.count == 1)
+        } else {
+            Issue.record("the running role lost its lock")
+        }
+        owner.stop()
+        #expect(await running.value == EXIT_SUCCESS)
+        guard case .acquired(let lock) = await RoleLock.acquireAgent(paths) else {
+            Issue.record("the lock outlived the role")
+            return
+        }
+        lock.release()
+    }
+
     /// A pending activation request survives a second instance's start, and agent access's listener is never started.
     @Test @MainActor func aSecondInstanceTouchesNothingBeforeItHasTheLock() async throws {
-        let starts = StartCount()
+        let starts = CountWaiters()
         let system = try TestAgentSystem.make(named: "lock-first", starts: starts)
         let paths = try system.options.paths()
         let store = try await AgentStatusStore.open(paths, profile: .host)
@@ -30,23 +56,5 @@ struct AgentLockFirstTests {
         #expect(status == EXIT_SUCCESS)
         #expect(left.map(\.seq) == [pending])
         #expect(starts.count == 0)
-    }
-
-    /// The lock the role takes before it composes is the one the lifecycle's startup asks for again: the second take in
-    /// the same instance answers `acquired` without taking the file again, while another instance's lock over the same
-    /// root is refused for as long as the first is held. Fails on a take that locks the file again (deliberate mistake 2),
-    /// which would make every agent refuse itself and exit at its own startup.
-    @Test func theLockTakenFirstIsTheOneTheLifecycleHolds() async throws {
-        let system = try TestAgentSystem.make(named: "lock-retake", starts: StartCount())
-        let paths = try system.options.paths()
-        let lock = AgentRoleLock(paths: paths)
-
-        let first = await lock.take()
-        let again = await lock.take()
-        let other = await AgentRoleLock(paths: paths).take()
-
-        #expect(first == .acquired)
-        #expect(again == .acquired)
-        #expect(other == .heldByAnotherInstance)
     }
 }

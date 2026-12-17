@@ -3,41 +3,8 @@ package import FabricCore
 package import FabricNet
 package import FabricNotify
 package import FabricPlatform
-package import FabricRuntime
+internal import FabricRuntime
 internal import FabricStore
-internal import Synchronization
-
-/// `agent.lock` over the runtime's `RoleLock` (PN 1.2.4): taken once without waiting and held until the process ends,
-/// when the kernel releases it. LaunchServices never starts the headless role, so a lock held by another process means
-/// a stray manual start, which exits 0.
-package final class AgentRoleLock: AgentInstanceLock {
-    /// The data root.
-    private let paths: FabricPaths
-    /// The held lock, kept for the life of the process.
-    private let held = Mutex<[HeldRoleLock]>([])
-
-    /// The lock of `paths`.
-    package init(paths: FabricPaths) {
-        self.paths = paths
-    }
-
-    /// Takes `agent.lock` without waiting; once held, every later take answers `acquired` (the role takes it before it
-    /// composes, and the lifecycle's startup asks again).
-    package func take() async -> InstanceLockOutcome {
-        guard held.withLock({ $0.isEmpty }) else {
-            return .acquired
-        }
-        switch await RoleLock.acquireAgent(paths) {
-        case .acquired(let lock):
-            held.withLock { $0.append(lock) }
-            return .acquired
-        case .heldByAnotherInstance:
-            return .heldByAnotherInstance
-        case .failed(let code):
-            return .failed(.io(code: code))
-        }
-    }
-}
 
 /// Where each account's requests go: the homeserver of its registry row (`AccountEndpoints`).
 package struct RegistryEndpoints: AccountEndpoints {

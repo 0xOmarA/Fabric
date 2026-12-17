@@ -1,12 +1,11 @@
 package import FabricCore
 package import FabricNotify
 package import FabricRuntime
+package import FabricStore
 
 /// What the agent's lifecycle is driven by (PN 1.2.4): the production parts of `AgentProcess`, or a test's fakes, so the
 /// phase machine is the same code in the bundled role and in its unit tests.
 package struct AgentLifecycleParts: Sendable {
-    /// `agent.lock`.
-    package let lock: any AgentInstanceLock
     /// Writes each phase to `agent.sqlite`.
     package let recorder: any AgentPhaseRecorder
     /// Reads the preferences, the account set and the registration stamp.
@@ -19,17 +18,16 @@ package struct AgentLifecycleParts: Sendable {
     package let builds: any AgentBuildSource
     /// The notice an agent that stops for an update leaves behind, and its withdrawal by the next agent (PN 1.4).
     package let updateNotice: any UpdateNoticing
-    /// The role's clocks (`AgentLaunchOptions.time`): the startup phases are bounded on them, and the lifecycle's
+    /// The role's clocks (`AgentLaunchOptions.time`): they bound the first status write, and the lifecycle's
     /// children are tracked in their activity.
     package let time: TimeSource
 
     /// Parts from their pieces.
     package init(
-        lock: any AgentInstanceLock, recorder: any AgentPhaseRecorder, standing: any AgentStandingSource, registration: any AgentRegistration,
+        recorder: any AgentPhaseRecorder, standing: any AgentStandingSource, registration: any AgentRegistration,
         runtimes: any AgentRuntimeFactory, builds: any AgentBuildSource, updateNotice: any UpdateNoticing, time: TimeSource
     ) {
         self.updateNotice = updateNotice
-        self.lock = lock
         self.recorder = recorder
         self.standing = standing
         self.registration = registration
@@ -39,10 +37,12 @@ package struct AgentLifecycleParts: Sendable {
     }
 }
 
-/// The agent singleton's lock (`agent.lock`, PN 1.2.4).
-package protocol AgentInstanceLock: Sendable {
-    /// Takes the lock without waiting; it stays held for the life of the process.
-    func take() async -> InstanceLockOutcome
+/// What writing the agent's status did.
+package enum StatusOutcome: Sendable, Equatable {
+    /// Written.
+    case written
+    /// Not written; the agent continues with defaults.
+    case failed(StoreFailure)
 }
 
 /// Writes the agent's phase into `agent_status` (PN 1.10.2) and logs it at notice.
@@ -109,8 +109,6 @@ package enum AgentEvent: Sendable, Equatable {
 
 /// How the lifecycle ended; the process exits 0 in every case (launchd's `KeepAlive` restarts it when it should).
 package enum AgentExit: Sendable, Equatable {
-    /// Another instance holds `agent.lock` (a stray manual start), or the lock failed.
-    case duplicateInstance
     /// Stopped after `SIGTERM`.
     case terminated
     /// Stopped because the bundle on disk holds another build (`restartOnUpdate`, PN 1.4): launchd starts the new one.

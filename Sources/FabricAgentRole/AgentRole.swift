@@ -142,37 +142,37 @@ enum AgentMain {
     /// The standing signals are subscribed right after composition (`StandingSignals`), before `AgentTasks.run` starts
     /// the lifecycle and so before its first read of the standing (backbone 2.5, CR-W13-146 item 4).
     ///
-    /// `agent.lock` is taken first: a second instance (launchd starting the new build while the old agent still finishes
-    /// during a re-registration) writes nothing and listens to nothing. Composing deletes the activation requests and
-    /// the role's tasks start the relay and the agent-access listener, so a second instance that did those before the
-    /// lifecycle's own lock step could delete the pending activations of the instance that runs, and a notification
-    /// click would open Fabric without its conversation (U-C-6).
+    /// Acquire `agent.lock` before composition deletes pending activations or starts a listener.
+    /// Otherwise a duplicate process could discard another instance's notification clicks.
     @MainActor
     static func run(
         system: AgentSystem, events: AgentEventFeed, scheduleUpdates: Bool = false, updateSession: UpdateSession? = nil
     ) async -> Int32 {
         let options = system.options
-        let lock: AgentRoleLock
+        let paths: FabricPaths
         do {
-            lock = AgentRoleLock(paths: try options.paths())
+            paths = try options.paths()
         } catch {
             Log.launch.fault("the headless role found no data root: \(cases: error)")
             return EX_CONFIG
         }
-        switch await lock.take() {
-        case .acquired:
-            break
+        let lock: HeldRoleLock
+        switch await RoleLock.acquireAgent(paths) {
+        case .acquired(let held):
+            lock = held
         case .heldByAnotherInstance:
             Log.launch.notice("another agent instance holds agent.lock; this instance exits before it opens anything")
             return EXIT_SUCCESS
-        case .failed(let failure):
-            Log.launch.fault("agent.lock could not be taken: \(cases: failure)")
+        case .failed(let code):
+            Log.launch.fault("agent.lock could not be taken, errno \(code, privacy: .public)")
             return EXIT_SUCCESS
         }
+        // Keep the lock through shutdown, including any work that outlives the lifecycle loop.
+        defer { lock.release() }
         let process: AgentProcess
         let runtimes: AgentRuntimes
         do {
-            process = try await AgentProcess.compose(system: system)
+            process = try await AgentProcess.compose(system: system, paths: paths)
             runtimes = try AgentRuntimes(process: process, safetyPasses: events)
         } catch {
             Log.launch.fault("the headless role could not be composed: \(cases: error)")
@@ -186,7 +186,7 @@ enum AgentMain {
         // macOS hands to this process would be answered with nothing done (E4, E5).
         let responses = NotificationResponseDelegate(router: router)
         await system.responses.install(responses)
-        let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes, lock: lock))
+        let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
         var companions = companions(process: process, system: system, relay: relay, events: events)
         if scheduleUpdates, let updates = updateSession.flatMap({ $0.canSchedule ? try? $0.coordinator() : nil })
