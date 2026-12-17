@@ -300,7 +300,7 @@ struct BundleAppHardeningTests {
             "DEBUGGABLE=\"$4\"",
             "GRANTED=\"$5\"",
         ]
-        script += try functions(["app_entitlements_json", "sign_bundle"])
+        script += try functions(["app_entitlements_json", "sign_component", "sign_bundle"])
         script.append("sign_bundle \"$1\" \(identifier)")
         let url = folder.appending(path: "sign-app.sh")
         try script.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)

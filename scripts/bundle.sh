@@ -268,6 +268,18 @@ app_entitlements_json() {
     fi
 }
 
+# A Background session can see the certificate yet be unable to use its private key.
+# Retry just codesign as the same logged-in user. No ad-hoc fallback, no keychain changes.
+sign_component() {
+    local reason
+    if reason="$(codesign "$@" 2>&1)"; then return 0; fi
+    if [[ "$SIGN_MODE" == identity && "$reason" == *errSecInternalComponent* && "$(/bin/launchctl managername)" == Background ]]; then
+        /usr/bin/python3 -I "$SCRIPT_DIR/lib/session-sign.py" "$@" && return 0
+    fi
+    printf '%s\n' "$reason" >&2
+    return 1
+}
+
 # sign_bundle APP IDENTIFIER: inside out, the frameworks, the agent-access helper (its own identifier
 # <identifier>.mcp, the hardened runtime and no entitlements, AA 3.2) and then the app, no timestamp. Signed with the
 # identity, the app carries the hardened runtime and exactly the entitlements of Packaging/Fabric.entitlements (backbone
@@ -286,12 +298,12 @@ sign_bundle() {
     fi
     for framework in "$app"/Contents/Frameworks/*.framework; do
         [[ -d "$framework" ]] || continue
-        codesign --force --sign "$signer" --timestamp=none "$framework" >/dev/null 2>&1 \
+        sign_component --force --sign "$signer" --timestamp=none "$framework" \
             || fail "codesign failed on $framework"
     done
     if [[ -f "$app/Contents/Helpers/fabric-mcp" ]]; then
-        codesign --force --sign "$signer" --identifier "$identifier.mcp" --options runtime --timestamp=none \
-            "$app/Contents/Helpers/fabric-mcp" >/dev/null 2>&1 || fail "codesign failed on the fabric-mcp helper"
+        sign_component --force --sign "$signer" --identifier "$identifier.mcp" --options runtime --timestamp=none \
+            "$app/Contents/Helpers/fabric-mcp" || fail "codesign failed on the fabric-mcp helper"
     fi
     if [[ "$SIGN_MODE" != adhoc && $DEBUGGABLE -eq 1 ]]; then
         granted="$(mktemp "${TMPDIR:-/tmp}/fabric-debuggable.XXXXXX")" || fail "cannot create the debuggable entitlements file"
@@ -299,8 +311,8 @@ sign_bundle() {
             || { rm -f "$granted"; fail "cannot write the debuggable entitlements"; }
         hardening=(--options runtime --entitlements "$granted")
     fi
-    codesign --force --sign "$signer" --identifier "$identifier" ${hardening[@]+"${hardening[@]}"} --timestamp=none "$app" \
-        >/dev/null 2>&1 && signed=1
+    sign_component --force --sign "$signer" --identifier "$identifier" ${hardening[@]+"${hardening[@]}"} --timestamp=none "$app" \
+        && signed=1
     [[ -n "$granted" ]] && rm -f "$granted"
     [[ $signed -eq 1 ]] || fail "codesign failed on $app"
 }
