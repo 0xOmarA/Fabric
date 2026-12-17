@@ -208,21 +208,11 @@ def b4(t: Row) -> None:
         words = f"link words {tag()}"
         url = f"https://example.org/{tag()}"
         format_button(app, "Add Link…")
-        sheet = t.wait("the Add a link form (a sheet with an Add Link button)", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and kit.named(n, "Add Link"))), None), 15)
-        inside = sheet["path"].rsplit("/", 1)[0]
-
-        def field(label: str) -> Dict[str, Any]:
-            found = next((n for n in app.tree() if n["path"].startswith(inside) and n["role"] == "AXTextField" and n.get("valueSettable")
-                          and label in (n.get("description", ""), n.get("title", ""))), None)
-            if found is None:
-                raise Fail(f"the Add a link form ({sheet['path']}) has no field labelled “{label}”")
-            return found
-
-        app.set(f"path={field('Text')['path']}", words)
-        app.set(f"path={field('Link')['path']}", url)
-        app.press("role=AXButton;exact=Add Link")
-        t.wait("the Add a link form closed", lambda: not app.find(role="AXButton", exact="Add Link"), 10)
+        app.wait_for("the Add link form", 15, role="AXTextField", exact="Link")
+        app.set("role=AXTextField;exact=Text", words)
+        app.set("role=AXTextField;exact=Link", url)
+        app.press("role=AXButton;exact=Save")
+        t.wait("the Add link form closed", lambda: not app.find(role="AXTextField", exact="Link"), 10)
         press_send(t, app)
         found = wait_sent(t, bob, alice.user_id, "m.room.message", f"“{words}”",
                           lambda e: "link words" in e.get("content", {}).get("body", ""))
@@ -231,8 +221,6 @@ def b4(t: Row) -> None:
             raise Fail(f"the server holds formatted_body “{html}” and body “{found['content'].get('body')}”, no link to {url}")
         return f"Add Link with {url}: the server holds formatted_body “{html}”"
 
-    t.note("the link part is a known defect with its own owner (Add Link sends no link: an empty formatted_body); "
-           "the rest of the row stands on its own")
     parts.run("link", link)
 
     def emote() -> str:
@@ -306,20 +294,13 @@ def b4(t: Row) -> None:
     def mention(display: str, check: Callable[[Dict[str, Any]], bool], expected: str) -> Callable[[], str]:
         def body() -> str:
             compose(t, app, "")
-            app.press("role=AXButton;exact=Mention someone")
+            steps.choose_attachment(app, "More/Mention someone")
             t.wait("the composer to read “@”", lambda: composer_value(app) == "@", 10)
-            # The suggestion list is a panel of its own, the one window with no title (the main window is titled by the
-            # room, and the panel may be listed before it while it shows): the element in it that names `display` and
-            # can be pressed.
-            def offered() -> Optional[Dict[str, Any]]:
-                nodes = app.tree()
-                panels = {n["path"] for n in nodes if "/" not in n["path"] and not n.get("title")}
-                return next((n for n in nodes if n["path"].split("/")[0] in panels and n["path"] not in panels
-                             and "AXPress" in (n.get("actions") or [])
-                             and display.lower() in (n.get("description", "") + n.get("title", "")).lower()), None)
-            t.wait(f"the suggestion list to offer “{display}”", offered, 15)
-            # Found again at the press: the windows may be listed anew between a read and the press (gate 87).
-            suggestion = app.press_found(f"the suggestion “{display}”", offered)
+            # AppKit exposes suggestions as table cells. Their label includes
+            # the full account ID or the room mention, even when AXPress is omitted.
+            name = "@room" if display == "room" else bob.user_id
+            app.wait_for(f"the suggestion for {name}", 15, role="AXCell", label=name)
+            app.press(f"role=AXCell;label={name}")
             t.wait("a pill in the composer", lambda: composer_value(app) not in ("@", None), 10)
             press_send(t, app)
             found = wait_sent(t, bob, alice.user_id, "m.room.message", f"the message mentioning {display}",
@@ -327,7 +308,7 @@ def b4(t: Row) -> None:
             if not check(found["content"]):
                 raise Fail(f"choosing “{display}” sent m.mentions {found['content'].get('m.mentions')}, body "
                            f"“{found['content'].get('body')}”; expected {expected}")
-            return f"Mention someone, then “{suggestion.get('description')}”: m.mentions {found['content'].get('m.mentions')}"
+            return f"Mention someone, then “{name}”: m.mentions {found['content'].get('m.mentions')}"
         return body
 
     def drawn_person_mention() -> str:
@@ -419,9 +400,9 @@ def b5(t: Row) -> None:
         except Fail as failure:
             t.note(f"the row's Edit action: {str(failure).splitlines()[-1]}; trying Conversation › Edit Last Message")
             app.menu("Conversation/Edit Last Message")
-        editor = t.wait("the inline editor (a text area holding the message, as Edit or Edit Last Message opens it)",
-                        lambda: next((n for n in app.tree() if n["role"] == "AXTextArea" and n.get("value") == mine), None), 15)
-        app.set(f"path={editor['path']}", changed)
+        t.wait("the original message in the editor",
+               lambda: (app.find(role="AXTextArea", label="Edit message") or {}).get("value") == mine, 15)
+        app.set("role=AXTextArea;label=Edit message", changed)
         app.press("role=AXButton;exact=Save")
         found = wait_sent(t, bob, alice.user_id, "m.room.message", "the edit", lambda e: (
             e.get("content", {}).get("m.relates_to", {}).get("rel_type") == "m.replace"
