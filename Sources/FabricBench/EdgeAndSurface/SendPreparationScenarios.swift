@@ -89,10 +89,10 @@ package struct SendPreparation: BenchScenario {
         let attachments = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
         let media = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
         do {
-            if case .prepared = try await attachments.prepare(.file(url), name: url.lastPathComponent, budget: .interface) {
+            if case .prepared = try await attachments.prepare(url, name: url.lastPathComponent) {
             } else if case .prepared = try await media.prepare(url, name: url.lastPathComponent) {
             } else {
-                _ = try await attachments.prepareFile(.file(url), name: url.lastPathComponent)
+                _ = try await attachments.prepareFile(url, name: url.lastPathComponent)
             }
         } catch {
             throw .iteration(.unexpectedCount(expected: 1, actual: 0))

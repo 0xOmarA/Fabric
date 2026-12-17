@@ -22,11 +22,8 @@ enum ImageSniffer {
         let rotated = (5...8).contains(orientation)
         let geometry = (try? PixelSize(width: rotated ? height : width, height: rotated ? width : height)).map(AttachmentGeometry.pixels) ?? .none
         let frames: ImageFrames = CGImageSourceGetCount(source) > 1 ? .animated : .still
-        let subsampled: [UTType] = [.jpeg, .heif, .heic, .png, .tiff]
-        let decoding: ImageDecodingKind = subsampled.contains { type.conforms(to: $0) } ? .subsampling : .fullOnly
         return SniffedImage(
-            type: FileType(uniformType: type), geometry: geometry, frames: frames, orientation: orientation,
-            facts: SniffedImageFacts(width: width, height: height, decoding: decoding))
+            type: FileType(uniformType: type), geometry: geometry, frames: frames, orientation: orientation)
     }
 }
 
@@ -38,8 +35,6 @@ struct SniffedImage {
     let frames: ImageFrames
     /// The EXIF orientation of its first frame (1 when it has none).
     let orientation: Int
-    /// Its stored size and whether its format decodes subsampled, for the preparation budget.
-    let facts: SniffedImageFacts
 }
 
 /// Whether an image has one frame or several.
@@ -67,14 +62,6 @@ struct FileType: Equatable {
         mimeText = type.preferredMIMEType ?? Self.octetStream
         pathExtension = type.preferredFilenameExtension.map(SniffedExtension.known) ?? .unknown
         identifier = type.identifier
-    }
-
-    /// The type the byte-signature table of staged files names by its MIME type, which is kept as the table gives it.
-    init(signature mimeText: String) {
-        let type = UTType(mimeType: mimeText)
-        self.mimeText = mimeText
-        pathExtension = type?.preferredFilenameExtension.map(SniffedExtension.known) ?? .unknown
-        identifier = (type ?? .data).identifier
     }
 
     /// The MIME type, `application/octet-stream` when the text does not parse.

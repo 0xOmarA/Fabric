@@ -22,23 +22,21 @@ import Testing
     func pictureIsNeverStagedWithItsLocation(_ sample: LocationCase) async throws {
         let run = try LocationRun(sample)
 
-        let outcomes = await run.prepareBothWays()
+        let outcome = await run.prepare()
 
         #expect(!LocationReader.traces(in: run.fixture).isEmpty, "the fixture must carry the planted location")
         #expect(run.size != nil, "ImageIO must read the fixture as a picture")
-        for (source, outcome) in outcomes {
-            switch outcome {
-            case .failure(.failed(.locationNotRemovable)), .failure(.failed(.locationNotCheckable)):
-                continue
-            case .failure(let failure):
-                Issue.record("\(sample.name) from the \(source) failed unexpectedly: \(failure)")
-            case .success(let prepared):
-                let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
-                #expect(LocationReader.traces(in: sent) == [], "\(sample.name) from the \(source) kept its location")
-                #expect(PhotoFixtures.pixelSize(of: sent) == run.size, "\(sample.name) from the \(source) is not the same picture")
-                if case .staged(let thumbnail, _) = prepared.thumbnail {
-                    #expect(LocationReader.traces(in: try AttachmentPreparerTests.decrypt(thumbnail, in: run.staging)) == [])
-                }
+        switch outcome {
+        case .failure(.failed(.locationNotRemovable)), .failure(.failed(.locationNotCheckable)):
+            return
+        case .failure(let failure):
+            Issue.record("\(sample.name) failed unexpectedly: \(failure)")
+        case .success(let prepared):
+            let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
+            #expect(LocationReader.traces(in: sent) == [], "\(sample.name) kept its location")
+            #expect(PhotoFixtures.pixelSize(of: sent) == run.size, "\(sample.name) is not the same picture")
+            if case .staged(let thumbnail, _) = prepared.thumbnail {
+                #expect(LocationReader.traces(in: try AttachmentPreparerTests.decrypt(thumbnail, in: run.staging)) == [])
             }
         }
     }
@@ -49,18 +47,16 @@ import Testing
     func stillPictureIsSentWithoutItsLocation(_ sample: LocationCase) async throws {
         let run = try LocationRun(sample)
 
-        let outcomes = await run.prepareBothWays()
+        let outcome = await run.prepare()
 
-        for (source, outcome) in outcomes {
-            guard case .success(let prepared) = outcome else {
-                Issue.record("\(sample.name) from the \(source) was not sent: \(outcome)")
-                continue
-            }
-            let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
-            #expect(prepared.kind == .image)
-            #expect(LocationReader.traces(in: sent) == [], "\(sample.name) from the \(source) kept its location")
-            #expect(PhotoFixtures.pixelSize(of: sent) == run.size)
+        guard case .success(let prepared) = outcome else {
+            Issue.record("\(sample.name) was not sent: \(outcome)")
+            return
         }
+        let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
+        #expect(prepared.kind == .image)
+        #expect(LocationReader.traces(in: sent) == [], "\(sample.name) kept its location")
+        #expect(PhotoFixtures.pixelSize(of: sent) == run.size)
     }
 
     /// The check after the write, on its own: a first way that leaves the location in on purpose (the picture's own
@@ -68,44 +64,36 @@ import Testing
     @Test func checkAfterTheWriteCatchesALocationTheWriteLeftIn() async throws {
         let run = try LocationRun(LocationCase.evidence, writes: PictureWrites(still: [.original, .reencoded], frames: [.original]))
 
-        let outcomes = await run.prepareBothWays()
+        let outcome = await run.prepare()
         let left = try run.stagedNames()
 
-        for (source, outcome) in outcomes {
-            guard case .success(let prepared) = outcome else {
-                Issue.record("the \(source)'s picture was not sent: \(outcome)")
-                continue
-            }
-            let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
-            #expect(sent != run.fixture, "the \(source)'s picture was sent as it was")
-            #expect(LocationReader.traces(in: sent) == [])
-            #expect(PhotoFixtures.pixelSize(of: sent) == run.size)
+        guard case .success(let prepared) = outcome else {
+            Issue.record("the picture was not sent: \(outcome)")
+            return
         }
-        let kept = outcomes.compactMap { try? $0.1.get() }.flatMap { prepared -> [String] in
-            guard case .staged(let thumbnail, _) = prepared.thumbnail else {
-                return [prepared.content.name]
-            }
-            return [prepared.content.name, thumbnail.name]
-        }
+        let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
+        #expect(sent != run.fixture, "the picture was sent as it was")
+        #expect(LocationReader.traces(in: sent) == [])
+        #expect(PhotoFixtures.pixelSize(of: sent) == run.size)
+        var kept = [prepared.content.name]
+        if case .staged(let thumbnail, _) = prepared.thumbnail { kept.append(thumbnail.name) }
         #expect(left == Set(kept), "a result the check refused was left in staging")
     }
 
     /// When every way leaves the location in, nothing is sent: the preparation fails with `locationNotRemovable`, the
     /// composer's message says the picture was not sent because its location could not be removed, and staging holds
-    /// nothing of it (the agent's staged source stays for its owner).
+    /// nothing in staging.
     @Test func pictureIsRefusedWhenNoWayRemovesItsLocation() async throws {
         let run = try LocationRun(LocationCase.evidence, writes: PictureWrites(still: [.original], frames: [.original]))
 
-        let outcomes = await run.prepareBothWays()
+        let outcome = await run.prepare()
         let left = try run.stagedNames()
 
-        for (source, outcome) in outcomes {
-            guard case .failure(.failed(.locationNotRemovable)) = outcome else {
-                Issue.record("the \(source)'s picture was not refused: \(outcome)")
-                continue
-            }
+        guard case .failure(.failed(.locationNotRemovable)) = outcome else {
+            Issue.record("the picture was not refused: \(outcome)")
+            return
         }
-        #expect(left == [run.stagedSource.file.url.lastPathComponent])
+        #expect(left.isEmpty)
     }
 
     /// A refusal says which it is: a picture whose location was found and not removed (an animated GIF naming a place
@@ -118,15 +106,13 @@ import Testing
     func refusalSaysWhetherALocationWasFound(_ refusal: PictureRefusalCase) async throws {
         let run = try LocationRun(refusal.sample, writes: refusal.writes)
 
-        let outcomes = await run.prepareBothWays()
+        let outcome = await run.prepare()
 
-        for (source, outcome) in outcomes {
-            guard case .failure(.failed(let failure)) = outcome else {
-                Issue.record("\(refusal.sample.name) from the \(source) was not refused: \(outcome)")
-                continue
-            }
-            #expect(failure == refusal.refusal, "\(refusal.sample.name) from the \(source)")
+        guard case .failure(.failed(let failure)) = outcome else {
+            Issue.record("\(refusal.sample.name) was not refused: \(outcome)")
+            return
         }
+        #expect(failure == refusal.refusal, "\(refusal.sample.name)")
     }
 
     /// A picture of several frames stays one without its location: an animated GIF, PNG and WebP and a two-page TIFF
@@ -136,18 +122,16 @@ import Testing
     func animationStaysAnAnimationWithoutItsLocation(_ sample: LocationCase) async throws {
         let run = try LocationRun(sample)
 
-        let outcomes = await run.prepareBothWays()
+        let outcome = await run.prepare()
 
-        for (source, outcome) in outcomes {
-            guard case .success(let prepared) = outcome else {
-                Issue.record("\(sample.name) from the \(source) was not sent: \(outcome)")
-                continue
-            }
-            let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
-            #expect(prepared.kind == .image)
-            #expect(LocationReader.traces(in: sent) == [], "\(sample.name) from the \(source) kept its location")
-            #expect(Self.frames(of: sent) == Self.frames(of: run.fixture), "\(sample.name) from the \(source) lost frames or timing")
+        guard case .success(let prepared) = outcome else {
+            Issue.record("\(sample.name) was not sent: \(outcome)")
+            return
         }
+        let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
+        #expect(prepared.kind == .image)
+        #expect(LocationReader.traces(in: sent) == [], "\(sample.name) kept its location")
+        #expect(Self.frames(of: sent) == Self.frames(of: run.fixture), "\(sample.name) lost frames or timing")
     }
 
     /// Each frame's decoded pixels and delay, and the loop count, as ImageIO reads them.
@@ -179,21 +163,19 @@ import Testing
     func locationGoesAndThePictureStays(_ sample: LosslessCase) async throws {
         let run = try LocationRun(sample.location)
 
-        let outcomes = await run.prepareBothWays()
+        let outcome = await run.prepare()
 
-        for (source, outcome) in outcomes {
-            guard case .success(let prepared) = outcome else {
-                Issue.record("\(sample) from the \(source) was not sent: \(outcome)")
-                continue
-            }
-            let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
-            #expect(LocationReader.traces(in: sent) == [])
-            #expect(Self.orientation(of: sent) == Self.orientation(of: run.fixture), "\(sample) from the \(source) lost its orientation")
-            #expect(Self.pixels(of: sent) == Self.pixels(of: run.fixture), "\(sample) from the \(source) changed its pixels")
-            if sample == .jpeg {
-                #expect(Self.scan(of: sent) == Self.scan(of: run.fixture), "the JPEG from the \(source) was re-encoded")
-                #expect(Self.make(of: sent) == Planted.make)
-            }
+        guard case .success(let prepared) = outcome else {
+            Issue.record("\(sample) was not sent: \(outcome)")
+            return
+        }
+        let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
+        #expect(LocationReader.traces(in: sent) == [])
+        #expect(Self.orientation(of: sent) == Self.orientation(of: run.fixture), "\(sample) lost its orientation")
+        #expect(Self.pixels(of: sent) == Self.pixels(of: run.fixture), "\(sample) changed its pixels")
+        if sample == .jpeg {
+            #expect(Self.scan(of: sent) == Self.scan(of: run.fixture), "the JPEG was re-encoded")
+            #expect(Self.make(of: sent) == Planted.make)
         }
     }
 
@@ -270,8 +252,6 @@ struct LocationRun {
     let staging: AccountFolder
     /// The fixture as the user's file.
     let original: URL
-    /// The fixture as staged ciphertext (the agent's source).
-    let stagedSource: StagedCiphertext
     let preparer: AttachmentPreparer
 
     /// A run of `sample`, the preparer writing pictures as `writes` says.
@@ -282,16 +262,7 @@ struct LocationRun {
         original = scratch.appending(path: "original.\(sample.pathExtension)")
         try fixture.write(to: original)
         staging = AccountFolder(["staging"], in: scratch)
-        stagedSource = try StagingWriter.stage(MemoryByteSource(data: fixture), in: staging)
         preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), writes: writes)
-    }
-
-    /// The preparation from the user's file under the interface's budget and from staged ciphertext under the agent's.
-    func prepareBothWays() async -> [(String, Result<PreparedAttachment, PreparationOutcomeFailure>)] {
-        [
-            ("composer", await Self.prepared(preparer, .file(original), budget: .interface)),
-            ("agent", await Self.prepared(preparer, .staged(stagedSource), budget: .agent)),
-        ]
     }
 
     /// The names of the files in staging.
@@ -299,12 +270,9 @@ struct LocationRun {
         Set(try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false)))
     }
 
-    /// The preparation of `source`, or why it failed.
-    static func prepared(
-        _ preparer: AttachmentPreparer, _ source: PreparationSource, budget: PreparationBudget
-    ) async -> Result<PreparedAttachment, PreparationOutcomeFailure> {
+    func prepare() async -> Result<PreparedAttachment, PreparationOutcomeFailure> {
         do {
-            switch try await preparer.prepare(source, name: "picture", budget: budget) {
+            switch try await preparer.prepare(original, name: "picture") {
             case .prepared(let prepared): return .success(prepared)
             case .notAnImage: return .failure(.notAnImage)
             }

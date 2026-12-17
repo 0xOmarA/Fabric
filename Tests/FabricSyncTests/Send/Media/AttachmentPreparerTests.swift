@@ -33,9 +33,9 @@ import Testing
         try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        let first = try await preparer.prepareFile(.file(document), name: "notes.txt")
-        let second = try await preparer.prepareFile(.file(document), name: "notes.txt")
-        let image = try await Self.image(preparer.prepare(.file(photo), name: "photo.jpg", budget: .interface))
+        let first = try await preparer.prepareFile(document, name: "notes.txt")
+        let second = try await preparer.prepareFile(document, name: "notes.txt")
+        let image = try await Self.image(preparer.prepare(photo, name: "photo.jpg"))
         let names = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false)).sorted()
         let staged = try names.map { try Data(contentsOf: staging.url.appending(path: $0)) }
         let opened = try Self.decrypt(first.content, in: staging)
@@ -73,7 +73,7 @@ import Testing
 
         let previews = Mutex<[FixtureSize]>([])
 
-        let prepared = try await Self.image(preparer.prepare(.file(photo), name: "portrait.jpg", budget: .interface) { image in
+        let prepared = try await Self.image(preparer.prepare(photo, name: "portrait.jpg") { image in
             previews.withLock { $0.append(FixtureSize(width: image.width, height: image.height)) }
         })
 
@@ -100,7 +100,7 @@ import Testing
         let staging = AccountFolder(["staging"], in: scratch)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        let prepared = try await Self.image(preparer.prepare(.file(source), name: "loop.gif", budget: .interface))
+        let prepared = try await Self.image(preparer.prepare(source, name: "loop.gif"))
 
         #expect(prepared.kind == .image)
         #expect(prepared.mimeType.essence == "image/gif")
@@ -116,7 +116,7 @@ import Testing
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .known(MediaConfig(uploadSize: 1_024)))
 
         let result = await Result { () async throws(AttachmentPreparationFailure) in
-            try await preparer.prepare(.file(source), name: "big.bin", budget: .interface)
+            try await preparer.prepare(source, name: "big.bin")
         }
 
         #expect(throws: AttachmentPreparationFailure.tooLarge(limit: 1_024)) { try result.get() }
@@ -134,7 +134,7 @@ import Testing
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .known(MediaConfig(uploadSize: limit)))
 
         let result = await Result { () async throws(AttachmentPreparationFailure) in
-            try await preparer.prepare(.file(photo), name: "photo.jpg", budget: .interface)
+            try await preparer.prepare(photo, name: "photo.jpg")
         }
 
         #expect(throws: AttachmentPreparationFailure.tooLarge(limit: limit)) { try result.get() }
@@ -154,137 +154,13 @@ import Testing
         let preparer = AttachmentPreparer(staging: AccountFolder(["staging"], in: directory), mediaConfig: .unknown(.notYetLoaded))
 
         let result = await Result { () async throws(AttachmentPreparationFailure) in
-            try await preparer.prepareFile(.file(source), name: "notes.txt")
+            try await preparer.prepareFile(source, name: "notes.txt")
         }
 
         #expect(throws: AttachmentPreparationFailure.io) { try result.get() }
         #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
     }
 
-    /// The agent's source: a photo with GPS metadata staged as ciphertext is rewritten from ciphertext to ciphertext
-    /// (AA 7.7). The result opens to a GPS-free image that keeps its comment, the original's staged file is deleted, and
-    /// at no point does any file other than staged ciphertext exist.
-    @Test func stagedPhotoLosesItsLocationFromCiphertextToCiphertext() async throws {
-        let scratch = try TestScratch.newFolder(named: "media")
-        let staging = AccountFolder(["staging"], in: scratch)
-        let marker = "FABRIC-COMMENT-1c9e"
-        let photo = PhotoFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker)
-        let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
-        let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
-
-        let prepared = try await Self.image(preparer.prepare(.staged(original), name: "IMG_0001.JPG", budget: .agent))
-        let opened = try Self.decrypt(prepared.content, in: staging)
-        let left = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false)).sorted()
-
-        guard case .staged(let thumbnail, _) = prepared.thumbnail else {
-            Issue.record("expected a thumbnail, got \(prepared.thumbnail)")
-            return
-        }
-        #expect(PhotoFixtures.location(in: photo) != .none)
-        #expect(PhotoFixtures.location(in: opened) == .none)
-        #expect(opened.range(of: Data(marker.utf8)) != nil)
-        #expect(left == [prepared.content.name, thumbnail.name].sorted())
-        #expect(!left.contains(original.file.url.lastPathComponent))
-        #expect(Self.files(under: scratch) == Set(left.map { "staging/\($0)" }))
-        #expect(prepared.name.value == "IMG_0001.JPG")
-    }
-
-    /// An agent's staged file that is not an image is taken as it is and sent as `m.file` with the MIME type its first
-    /// bytes give, a video included (AA 7.7: AVFoundation stays out of the agent); bytes no signature names are
-    /// `application/octet-stream`.
-    @Test(arguments: [
-        SignatureCase(bytes: [0, 0, 0, 0x18] + Array("ftypmp42".utf8) + Array(repeating: 0, count: 64), mimeType: "video/mp4"),
-        SignatureCase(bytes: Array("%PDF-1.7\n".utf8) + Array(repeating: 0x20, count: 64), mimeType: "application/pdf"),
-        SignatureCase(bytes: [0xFF, 0xFB, 0x90, 0x64] + Array(repeating: 0, count: 64), mimeType: "audio/mpeg"),
-        SignatureCase(bytes: Array(repeating: 7, count: 80), mimeType: "application/octet-stream"),
-    ])
-    func stagedFileIsSentAsAFileTypedByItsSignature(_ sample: SignatureCase) async throws {
-        let scratch = try TestScratch.newFolder(named: "media")
-        let staging = AccountFolder(["staging"], in: scratch)
-        let staged = try StagingWriter.stage(MemoryByteSource(data: Data(sample.bytes)), in: staging)
-        let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
-
-        let image = try await preparer.prepare(.staged(staged), name: "clip", budget: .agent)
-        let prepared = try await preparer.prepareFile(.staged(staged), name: "clip")
-
-        #expect(image == .notAnImage)
-        #expect(prepared.kind == .file)
-        #expect(prepared.mimeType.essence == sample.mimeType)
-        #expect(prepared.content.name == staged.file.url.lastPathComponent)
-        #expect(try Self.decrypt(prepared.content, in: staging) == Data(sample.bytes))
-        #expect(prepared.thumbnail == .unavailable(.notApplicable))
-    }
-
-    /// AA 7.7's footprint bound, by the decode the preparer hands ImageIO rather than a memory reading: under the agent's
-    /// budget a 12-megapixel JPEG, HEIC or PNG staged as ciphertext has its thumbnail decoded at every fourth pixel in
-    /// each direction (750 000 pixels, within 4 megapixels; ImageIO's options carry subsample factor 4) and still gets
-    /// one (staged, or left out only because it is not smaller than a well-compressed original), and no file other than
-    /// staged ciphertext ever exists (the source is staged from memory, the rewrite and the thumbnail go straight into
-    /// ciphertext). The interface's budget decodes the same staged photo in full (12 000 000 pixels, no subsample
-    /// option), as ES 1.5.7 does.
-    @Test(arguments: [PhotoFormat.jpeg, .heic, .png])
-    func attachmentPreparerDecodesWithinTheAgentsPixelLimit(_ format: PhotoFormat) async throws {
-        let scratch = try TestScratch.newFolder(named: "media")
-        let staging = AccountFolder(["staging"], in: scratch)
-        let photo = format.photo(width: 4_000, height: 3_000)
-        let agentSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
-        let interfaceSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
-        let agentDecodes = RecordedThumbnailDecodes()
-        let interfaceDecodes = RecordedThumbnailDecodes()
-        let agent = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: agentDecodes)
-        let interface = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: interfaceDecodes)
-
-        let prepared = try await Self.image(agent.prepare(.staged(agentSource), name: "photo", budget: .agent))
-        let full = try await Self.image(interface.prepare(.staged(interfaceSource), name: "photo", budget: .interface))
-        let agentRequests = agentDecodes.requests
-        let interfaceRequests = interfaceDecodes.requests
-        let staged = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))
-        let heads = try staged.map { try Data(contentsOf: staging.url.appending(path: $0)).prefix(12) }
-
-        #expect(agentRequests.map(\.subsampling) == [.four])
-        #expect(agentRequests.map(\.decodedPixels) == [750_000])
-        #expect(agentRequests.allSatisfy { $0.decodedPixels <= PreparationBudget.agentPixelLimit })
-        #expect(agentRequests.map { Self.subsampleOption(of: $0) } == [4])
-        #expect(interfaceRequests.map(\.subsampling) == [.one])
-        #expect(interfaceRequests.map(\.decodedPixels) == [12_000_000])
-        #expect(interfaceRequests.map { Self.subsampleOption(of: $0) } == [nil])
-        #expect((agentRequests + interfaceRequests).map(\.maxPixelSize) == [800, 800])
-        switch prepared.thumbnail {
-        case .staged(_, let size): #expect(size == (try PixelSize(width: 800, height: 600)))
-        case .unavailable(let reason): #expect(reason == .notSmaller)
-        }
-        #expect(prepared.geometry == .pixels(try PixelSize(width: 4_000, height: 3_000)))
-        #expect(full.geometry == prepared.geometry)
-        #expect(Self.files(under: scratch) == Set(staged.map { "staging/\($0)" }))
-        #expect(heads.allSatisfy { head in !PhotoFormat.allCases.contains { $0.isHeader(of: head) } })
-    }
-
-    /// The agent's budget bounds every decode at 4 megapixels (AA 7.7): a format ImageIO cannot subsample gets no
-    /// thumbnail above that, one that can is subsampled until it fits and skipped when even an eighth does not, and a
-    /// re-encode (the only way to remove some formats' location) is allowed up to 4 megapixels and refused above. The
-    /// interface's budget allows everything, as ES 1.5.7 does.
-    @Test(arguments: [
-        DecodePlanCase(width: 2_000, height: 2_000, decoding: .fullOnly, agent: .full, reencodes: true),
-        DecodePlanCase(width: 2_001, height: 2_000, decoding: .fullOnly, agent: .skipped, reencodes: false),
-        DecodePlanCase(width: 1_600, height: 1_200, decoding: .subsampling, agent: .subsampled(.two), reencodes: true),
-        DecodePlanCase(width: 12_000, height: 9_000, decoding: .subsampling, agent: .subsampled(.eight), reencodes: false),
-        DecodePlanCase(width: 20_000, height: 20_000, decoding: .subsampling, agent: .skipped, reencodes: false),
-    ])
-    func agentPreparationBoundsEveryDecode(_ sample: DecodePlanCase) {
-        let facts = SniffedImageFacts(width: sample.width, height: sample.height, decoding: sample.decoding)
-
-        let agent = PreparationBudget.agent.thumbnailDecode(of: facts, longest: 800)
-        let interface = PreparationBudget.interface.thumbnailDecode(of: facts, longest: 800)
-        let agentReencodes = PreparationBudget.agent.allowsReencoding(pixels: facts.pixels)
-        let interfaceReencodes = PreparationBudget.interface.allowsReencoding(pixels: facts.pixels)
-
-        #expect(agent == sample.agent)
-        #expect(interface == .full)
-        #expect(agentReencodes == sample.reencodes)
-        #expect(interfaceReencodes)
-    }
-
-    /// The prepared image of `preparation`, failing the test when the core read no image.
     private static func image(_ preparation: ImagePreparation) throws -> PreparedAttachment {
         guard case .prepared(let prepared) = preparation else {
             throw PreparationExpectation.notAnImage
@@ -292,12 +168,6 @@ import Testing
         return prepared
     }
 
-    /// The subsample factor ImageIO's options of `request` carry, or `nil` when they carry none (a full decode).
-    static func subsampleOption(of request: ThumbnailRequest) -> Int? {
-        (request.options as NSDictionary)[kCGImageSourceSubsampleFactor as String] as? Int
-    }
-
-    /// The plaintext of a staged upload under `staging`.
     static func decrypt(_ upload: StagedUpload, in staging: AccountFolder) throws -> Data {
         let verdict = try AttachmentCipher.decrypt(
             source: MemoryByteSource(data: try Data(contentsOf: upload.url(in: staging.url))), encryption: upload.encryption,
@@ -317,81 +187,6 @@ import Testing
             urls.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
                 .map { String($0.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count)).trimmingPrefix("/") }
                 .map(String.init))
-    }
-}
-
-/// A staged file's bytes and the MIME type its signature names.
-struct SignatureCase: Sendable, CustomTestStringConvertible {
-    let bytes: [UInt8]
-    /// The expected MIME type.
-    let mimeType: String
-
-    /// The type, as the test's name.
-    var testDescription: String { mimeType }
-}
-
-/// One image's size and format class and what the agent's budget must plan for it.
-struct DecodePlanCase: Sendable, CustomTestStringConvertible {
-    let width: Int
-    let height: Int
-    /// Whether the format subsamples.
-    let decoding: ImageDecodingKind
-    let agent: ThumbnailDecode
-    /// Whether the agent may re-encode it.
-    let reencodes: Bool
-
-    /// The size and class, as the test's name.
-    var testDescription: String { "\(width) × \(height) \(decoding)" }
-}
-
-/// The 12-megapixel formats AA-B4 measures.
-enum PhotoFormat: Sendable, CaseIterable, CustomTestStringConvertible {
-    case jpeg
-    case heic
-    case png
-
-    /// A photo of this format with GPS metadata.
-    func photo(width: Int, height: Int) -> Data {
-        let location = FixtureLocation.at(latitude: 48.85, longitude: 2.35)
-        return switch self {
-        case .jpeg: PhotoFixtures.jpeg(width: width, height: height, location: location)
-        case .heic: PhotoFixtures.heic(width: width, height: height, location: location)
-        case .png: PhotoFixtures.png(width: width, height: height, location: location)
-        }
-    }
-
-    /// Whether `head` starts a plaintext file of this format.
-    func isHeader(of head: Data) -> Bool {
-        switch self {
-        case .jpeg: head.starts(with: [0xFF, 0xD8, 0xFF])
-        case .heic: head.count >= 8 && head.dropFirst(4).starts(with: Array("ftyp".utf8))
-        case .png: head.starts(with: [0x89, 0x50, 0x4E, 0x47])
-        }
-    }
-
-    /// The format, as the test's name.
-    var testDescription: String {
-        switch self {
-        case .jpeg: "JPEG"
-        case .heic: "HEIC"
-        case .png: "PNG"
-        }
-    }
-}
-
-/// The thumbnail decodes a preparer asked ImageIO for, in order.
-final class RecordedThumbnailDecodes: ThumbnailDecodeObserver {
-    /// The requests so far.
-    private let recorded = Mutex<[ThumbnailRequest]>([])
-
-    /// The requests so far, in order.
-    var requests: [ThumbnailRequest] {
-        recorded.withLock { $0 }
-    }
-
-    /// Records `request`.
-    func decoding(_ request: ThumbnailRequest) {
-        recorded.withLock { $0.append(request) }
     }
 }
 

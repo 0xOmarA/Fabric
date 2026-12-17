@@ -101,10 +101,9 @@ package enum ImageRewriter {
         }
     }
 
-    /// A JPEG thumbnail of the image of `source` within 800 × 600 with orientation applied, decoded as `budget` allows
-    /// and reported to `decodes` before ImageIO runs, or why there is none.
+    /// Draw the oriented image within the 800 × 600 thumbnail box.
     static func thumbnail(
-        of source: CGImageSource, image: SniffedImage, budget: PreparationBudget, decodes: any ThumbnailDecodeObserver, originalBytes: Int64,
+        of source: CGImageSource, image: SniffedImage, originalBytes: Int64,
         preview: (CGImage) -> Void = { _ in }
     ) -> RenderedThumbnail {
         guard case .pixels(let shown) = image.geometry else {
@@ -114,18 +113,12 @@ package enum ImageRewriter {
         guard let longest = Int(exactly: (Double(max(shown.width, shown.height)) * scale).rounded()).map({ max($0, 1) }) else {
             return .unavailable(.renderingFailed)
         }
-        let subsampling: SubsampleFactor
-        switch budget.thumbnailDecode(of: image.facts, longest: longest) {
-        case .full:
-            subsampling = .one
-        case .subsampled(let factor):
-            subsampling = factor
-        case .skipped:
-            return .unavailable(.overBudget)
-        }
-        let request = ThumbnailRequest(of: image.facts, longest: longest, subsampling: subsampling)
-        decodes.decoding(request)
-        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, request.options) else {
+        let options: [CFString: Any] = [
+            kCGImageSourceThumbnailMaxPixelSize: longest,
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return .unavailable(.renderingFailed)
         }
         // The local echo can use these pixels even when a JPEG wouldn't save any bytes on the wire.
@@ -196,14 +189,6 @@ package enum PictureWrite: Sendable, Equatable, CustomStringConvertible {
     /// The pixels re-encoded with no metadata but the orientation (every frame, with its delay and the loop count, for a
     /// picture of several): the way known to drop every location.
     case reencoded
-
-    /// Whether this way decodes and encodes the pixels, which the preparation budget must allow.
-    var reencodes: Bool {
-        switch self {
-        case .original, .lossless, .strippedContainer: false
-        case .reencodedKeepingMetadata, .reencoded: true
-        }
-    }
 
     /// The way for a log line.
     package var description: String {

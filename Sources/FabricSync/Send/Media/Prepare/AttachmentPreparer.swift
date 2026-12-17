@@ -9,107 +9,65 @@ internal import ImageIO
 internal import UniformTypeIdentifiers
 internal import os
 
-/// Makes a file ready for a send command before the command exists (ES 1.5.7, AA 7.7, CR-W12-60): the part of the
-/// preparation that needs no AVFoundation, below G3 so the interface and the agent share it (Law 18).
-///
-/// For an image it sniffs the type and the post-orientation size from the bytes, checks the size against the server's
-/// upload limit, rewrites a still image without its location (GPS and place names) straight into staged ciphertext
-/// through an encrypting consumer, keeps an animated image byte for byte (MEDIA-11) when it carries no location, checks
-/// every staged picture for a location by reading it back (`LocationCheck`) and refuses one that keeps it, and renders a JPEG thumbnail of at most 800 × 600 at
-/// quality 0.8 unless it would not be smaller. A file that is not an image comes back `.notAnImage`: the interface then
-/// asks FabricMedia's `MediaPreparer` whether it is video or audio, and sends anything else through `prepareFile`, as the
-/// agent does at once.
-///
-/// The source is the user's plaintext file (the interface) or a file already staged as ciphertext (the agent, whose
-/// bridge transfer encrypts as it arrives). Staged ciphertext is read through a decrypting data provider after its hash
-/// is checked, so no plaintext of it ever reaches disk; a still image's rewrite replaces it, and the original's staged
-/// file is deleted once the rewrite is staged. A source the preparation does not take (it failed, or the file is not an
-/// image) is left where it was for its owner to delete. A failed preparation leaves nothing it staged itself.
-///
-/// ```swift
-/// let preparer = AttachmentPreparer(staging: paths.account(key).stagingFolder, mediaConfig: facts.mediaConfig)
-/// switch try await preparer.prepare(.file(url), name: url.lastPathComponent, budget: .interface) { ... }
-/// ```
+/// Prepare a selected file outside the writer. Rewrite images directly into ciphertext,
+/// check the actual output for location metadata and discard failed attempts. The sender
+/// handles audio and video separately before falling back to prepareFile.
 package struct AttachmentPreparer: Sendable {
     /// `accounts/<key>/staging/`, created when missing but never with the account directory.
     package let staging: AccountFolder
     /// The server's media configuration (`m.upload.size`).
     package let mediaConfig: Knowledge<MediaConfig>
-    /// Told of every thumbnail decode before ImageIO runs it (AA 7.7's footprint bound is a property of these).
-    package let decodes: any ThumbnailDecodeObserver
     /// The ways a picture is written, each checked for a location before it is kept.
     private let writes: PictureWrites
 
-    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes` and writing pictures as `writes` says.
     package init(
-        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, decodes: any ThumbnailDecodeObserver = LoggedThumbnailDecodes(),
+        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>,
         writes: PictureWrites = .standard
     ) {
         self.staging = staging
         self.mediaConfig = mediaConfig
-        self.decodes = decodes
         self.writes = writes
     }
 
-    /// The prepared image of `source`, named `name` by its sender (an untrusted leaf name), or `.notAnImage`.
+    /// The prepared image at `url`, named `name` by its sender (an untrusted leaf name), or `.notAnImage`.
     /// Hand the caller the oriented pixels already decoded for the thumbnail once staging succeeds.
     @concurrent
     package func prepare(
-        _ source: PreparationSource, name: String, budget: PreparationBudget, preview: (@Sendable (CGImage) -> Void)? = nil
+        _ url: URL, name: String, preview: (@Sendable (CGImage) -> Void)? = nil
     ) async throws(AttachmentPreparationFailure) -> ImagePreparation {
-        try checkLimit(try source.byteCount)
-        let opened = try OpenedSource(source)
-        guard let image = ImageSniffer.sniff(opened.imageSource) else {
+        try checkLimit(of: url)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw .unreadable }
+        guard let image = ImageSniffer.sniff(source) else {
             return .notAnImage
         }
         let mimeType = try image.type.mimeType
         let fileName = SafeFileName(untrusted: name, sniffedExtension: image.type.pathExtension)
-        let content = try stage(image, of: opened, budget: budget)
+        let content = try stage(image, source: source, url: url)
         do throws(AttachmentPreparationFailure) {
             let size = try Self.byteCount(content.byteCount)
             try checkLimit(size.value)
             var picture: CGImage?
             let rendered = ImageRewriter.thumbnail(
-                of: opened.imageSource, image: image, budget: budget, decodes: decodes, originalBytes: size.value
+                of: source, image: image, originalBytes: size.value
             ) { if preview != nil { picture = $0 } }
             let prepared = PreparedAttachment(
                 content: try Self.upload(content, mimeType: mimeType), kind: .image, mimeType: mimeType, size: size,
                 geometry: image.geometry, duration: .none, thumbnail: try stage(rendered), name: fileName)
-            if case .staged(let original) = source, original.file.url != content.staged.file.url {
-                original.remove()
-            }
             if let picture { preview?(picture) }
             return .prepared(prepared)
         } catch {
-            if case .staged(let original) = source, original.file.url == content.staged.file.url {
-                throw error
-            }
             content.remove()
             throw error
         }
     }
 
-    /// `source` as an `m.file`: the user's file staged as it is, typed by its name's extension (ES 1.5.7, files that are
-    /// neither images nor audio-visual media), or a staged file taken as it is, typed by its byte signature (AA 7.7: an
-    /// agent's video or audio goes as `m.file` too). Like every staged file it is sent only through `LocationGate`: a
-    /// file whose bytes are a picture, a video or a recording is checked for a location and refused when it keeps one
-    /// (`locationNotRemovable`) or holds metadata the check cannot read (`locationNotCheckable`); an agent cannot
-    /// export a video without its location, so its located video is refused.
+    /// A generic file still has to pass the location check on its bytes, regardless of its extension.
     @concurrent
-    package func prepareFile(_ source: PreparationSource, name: String) async throws(AttachmentPreparationFailure) -> PreparedAttachment {
-        try checkLimit(try source.byteCount)
-        let type: FileType
-        let content: StagedCiphertext
-        switch source {
-        case .file(let url):
-            type = FileType(uniformType: UTType(filenameExtension: url.pathExtension))
-            content = try ciphertext(of: try Self.fileSource(url))
-        case .staged(let staged):
-            let opened = try OpenedSource(source)
-            type = FileType(signature: ByteSignatures.mimeText(of: try opened.prefix(ByteSignatures.prefixLength)))
-            content = staged
-        }
+    package func prepareFile(_ url: URL, name: String) async throws(AttachmentPreparationFailure) -> PreparedAttachment {
+        try checkLimit(of: url)
+        let type = FileType(uniformType: UTType(filenameExtension: url.pathExtension))
         let mimeType = try type.mimeType
+        let content = try ciphertext(of: try Self.fileSource(url))
         do throws(AttachmentPreparationFailure) {
             let checked: CheckedCiphertext
             do {
@@ -122,9 +80,7 @@ package struct AttachmentPreparer: Sendable {
                 size: try Self.byteCount(content.file.byteCount), geometry: .none, duration: .none, thumbnail: .unavailable(.notApplicable),
                 name: SafeFileName(untrusted: name, sniffedExtension: type.pathExtension))
         } catch {
-            if case .file = source {
-                content.remove()
-            }
+            content.remove()
             throw error
         }
     }
@@ -138,8 +94,8 @@ package struct AttachmentPreparer: Sendable {
     /// The staged bytes of `image` that carry no location: each of `writes`' ways for its frames in turn, the staged
     /// result decrypted and read by `LocationCheck` (not by ImageIO, which wrote it) before it is kept. A result that
     /// still carries a location is deleted and the next way tried; when none is clean the picture is refused
-    /// (`locationNotRemovable`), never sent as it is. A way the budget does not allow is skipped.
-    private func stage(_ image: SniffedImage, of opened: OpenedSource, budget: PreparationBudget) throws(AttachmentPreparationFailure) -> CheckedCiphertext {
+    /// (`locationNotRemovable`), never sent as it is.
+    private func stage(_ image: SniffedImage, source: CGImageSource, url: URL) throws(AttachmentPreparationFailure) -> CheckedCiphertext {
         let ways =
             switch image.frames {
             case .still: writes.still
@@ -148,21 +104,19 @@ package struct AttachmentPreparer: Sendable {
         var refused: [PictureWrite] = []
         var anyWritten = false
         var found = false
-        for way in ways where !way.reencodes || budget.allowsReencoding(pixels: image.facts.pixels) {
-            guard let candidate = try write(way, of: image, from: opened) else {
+        for way in ways {
+            guard let candidate = try write(way, of: image, source: source, url: url) else {
                 continue
             }
             anyWritten = true
             do {
-                let checked = try LocationGate.admit(candidate.staged, as: .picture)
+                let checked = try LocationGate.admit(candidate, as: .picture)
                 if !refused.isEmpty {
                     Log.media.notice("a picture was written \(cases: way) after \(refused.count, privacy: .public) other ways kept a location")
                 }
                 return checked
             } catch {
-                if !candidate.isSource {
-                    candidate.staged.remove()
-                }
+                candidate.remove()
                 switch error {
                 case .found: found = true
                 case .unreadable: break
@@ -178,14 +132,11 @@ package struct AttachmentPreparer: Sendable {
         throw found ? .locationNotRemovable : .locationNotCheckable
     }
 
-    /// `image` written `way` into a new staged file (or, for `.original` from staged ciphertext, that ciphertext itself),
-    /// or nil when ImageIO refused that way.
-    private func write(_ way: PictureWrite, of image: SniffedImage, from opened: OpenedSource) throws(AttachmentPreparationFailure) -> Candidate? {
+    private func write(
+        _ way: PictureWrite, of image: SniffedImage, source: CGImageSource, url: URL
+    ) throws(AttachmentPreparationFailure) -> StagedCiphertext? {
         if way == .original {
-            switch opened.source {
-            case .file(let url): return Candidate(staged: try ciphertext(of: try Self.fileSource(url)), isSource: false)
-            case .staged(let staged): return Candidate(staged: staged, isSource: true)
-            }
+            return try ciphertext(of: try Self.fileSource(url))
         }
         var stream: StagingStream
         do {
@@ -196,7 +147,7 @@ package struct AttachmentPreparer: Sendable {
         if way == .strippedContainer {
             let stripped: Bool
             do throws(AttachmentPreparationFailure) {
-                stripped = try ContainerStrip.strip(try opened.bytes(), orientation: image.orientation, into: &stream)
+                stripped = try ContainerStrip.strip(try Self.fileSource(url), orientation: image.orientation, into: &stream)
             } catch {
                 stream.discard()
                 throw error
@@ -206,7 +157,7 @@ package struct AttachmentPreparer: Sendable {
                 return nil
             }
             do {
-                return Candidate(staged: try stream.finish(), isSource: false)
+                return try stream.finish()
             } catch {
                 throw AttachmentPreparationFailure(error)
             }
@@ -214,7 +165,7 @@ package struct AttachmentPreparer: Sendable {
         let sink = EncryptingSink(stream)
         let written: Bool
         do throws(AttachmentPreparationFailure) {
-            written = try ImageRewriter.write(way, of: opened.imageSource, type: image.type.identifier, into: sink)
+            written = try ImageRewriter.write(way, of: source, type: image.type.identifier, into: sink)
         } catch {
             var abandoned = sink.stream
             abandoned.discard()
@@ -226,7 +177,7 @@ package struct AttachmentPreparer: Sendable {
             return nil
         }
         do {
-            return Candidate(staged: try sink.stream.finish(), isSource: false)
+            return try sink.stream.finish()
         } catch {
             throw AttachmentPreparationFailure(error)
         }
@@ -257,6 +208,11 @@ package struct AttachmentPreparer: Sendable {
     }
 
     /// Fails with `.tooLarge` when `bytes` exceed the server's stated upload limit.
+    private func checkLimit(of url: URL) throws(AttachmentPreparationFailure) {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw .unreadable }
+        try checkLimit(Int64(size))
+    }
+
     private func checkLimit(_ bytes: Int64) throws(AttachmentPreparationFailure) {
         guard case .known(let config) = mediaConfig, let limit = config.uploadSize, bytes > limit else {
             return
@@ -301,30 +257,7 @@ package struct AttachmentPreparer: Sendable {
     }
 }
 
-/// Where a preparation reads from.
-package enum PreparationSource: Sendable, Equatable {
-    /// The user's plaintext file (the interface).
-    case file(URL)
-    /// A file already staged as ciphertext (the agent's transfer).
-    case staged(StagedCiphertext)
-
-    /// The file's size.
-    var byteCount: Int64 {
-        get throws(AttachmentPreparationFailure) {
-            switch self {
-            case .file(let url):
-                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
-                    throw .unreadable
-                }
-                return Int64(size)
-            case .staged(let staged):
-                return Int64(clamping: staged.file.byteCount)
-            }
-        }
-    }
-}
-
-/// What the core made of a source.
+/// An image, or a file to be handled by another preparer.
 package enum ImagePreparation: Sendable, Equatable {
     /// An image, staged.
     case prepared(PreparedAttachment)
@@ -344,8 +277,7 @@ package enum AttachmentPreparationFailure: Error, Sendable, Equatable {
     case io
     /// The attachment cipher failed, or staged ciphertext did not match its hash.
     case cipher
-    /// No way of writing the picture left it without a location (or the only ways that would were re-encodes the agent's
-    /// budget does not allow, `file_not_prepared(locationNotRemovable)`, AA 7.7); it is never sent with its location.
+    /// The resulting picture still contained a location.
     case locationNotRemovable
     /// ImageIO reads the picture, but no way of writing it gave a file the location check could read (a format ImageIO
     /// cannot write, metadata the check cannot read); it is not sent.
@@ -368,105 +300,4 @@ package enum AttachmentPreparationFailure: Error, Sendable, Equatable {
         case .io: self = .io
         }
     }
-}
-
-/// A source opened for ImageIO: the user's file by URL, staged ciphertext through a decrypting provider after its hash
-/// matched.
-private struct OpenedSource {
-    let source: PreparationSource
-    /// ImageIO's view of the plaintext.
-    let imageSource: CGImageSource
-    /// Staged ciphertext read as plaintext by range (none for a plaintext file).
-    private let reader: StagedReader
-
-    /// Opens `source`.
-    init(_ source: PreparationSource) throws(AttachmentPreparationFailure) {
-        self.source = source
-        switch source {
-        case .file(let url):
-            guard let created = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-                throw .unreadable
-            }
-            imageSource = created
-            reader = .plaintextFile(url)
-        case .staged(let staged):
-            let ranges: AttachmentRangeReader
-            do {
-                ranges = try AttachmentRangeReader(source: try FileByteSource(url: staged.file.url), encryption: staged.encryption)
-            } catch let failure as AttachmentRangeFailure {
-                throw failure == .hashMismatch ? .cipher : .unreadable
-            } catch {
-                throw .unreadable
-            }
-            guard let provider = CipherDataIsland.provider(ranges), let created = CGImageSourceCreateWithDataProvider(provider, nil) else {
-                throw .unreadable
-            }
-            imageSource = created
-            reader = .ciphertext(ranges)
-        }
-    }
-
-    /// The plaintext as a byte source.
-    func bytes() throws(AttachmentPreparationFailure) -> any JSONByteSource {
-        switch reader {
-        case .plaintextFile(let url):
-            do {
-                return try FileByteSource(url: url)
-            } catch {
-                throw .unreadable
-            }
-        case .ciphertext(let ranges):
-            return StagedPlaintext(reader: ranges)
-        }
-    }
-
-    /// The first `count` plaintext bytes (fewer when the file is shorter).
-    func prefix(_ count: Int) throws(AttachmentPreparationFailure) -> [UInt8] {
-        switch reader {
-        case .plaintextFile(let url):
-            do {
-                let bytes = try FileByteSource(url: url)
-                return try bytes.read(0..<min(count, bytes.byteCount))
-            } catch {
-                throw .unreadable
-            }
-        case .ciphertext(let ranges):
-            do {
-                return try ranges.plaintext(0..<min(count, ranges.byteCount))
-            } catch {
-                throw .unreadable
-            }
-        }
-    }
-}
-
-/// A picture written for sending, before its check.
-private struct Candidate {
-    let staged: StagedCiphertext
-    /// Whether that file is the preparation's own source (an agent's staged original), which only its owner deletes.
-    let isSource: Bool
-}
-
-/// Staged ciphertext read as plaintext by range, for `LocationCheck`.
-private struct StagedPlaintext: JSONByteSource {
-    /// The decrypting reader.
-    let reader: AttachmentRangeReader
-
-    /// The plaintext's length.
-    var byteCount: Int { reader.byteCount }
-
-    func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
-        do {
-            return try reader.plaintext(range)
-        } catch {
-            throw .unreadable(offset: range.lowerBound)
-        }
-    }
-}
-
-/// How an opened source's plaintext is read directly.
-private enum StagedReader {
-    case plaintextFile(URL)
-    /// Staged ciphertext, decrypted by range.
-    case ciphertext(AttachmentRangeReader)
 }

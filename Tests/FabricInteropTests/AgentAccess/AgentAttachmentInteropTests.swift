@@ -55,11 +55,9 @@ import Testing
         }
     }
 
-    /// AA 7.7: a JPEG with GPS metadata, staged as ciphertext straight from memory as the agent's transfer stages it,
-    /// prepared under the agent's budget, uploaded and sent as an `m.image` with `AttachmentContent`, reaches nio without
-    /// a GPS dictionary (nio downloads and decrypts it with its own attachment code); the picture is the original's size,
-    /// and the only files that ever existed are the staged ciphertext of the preparation.
-    @Test func attachmentPreparerRemovesLocationFromCiphertext() async throws {
+    /// A second client downloads and decrypts the prepared JPEG. Its size and pixels
+    /// must survive the same path that strips a location from the composer's file.
+    @Test func composerAttachmentReachesTheOtherClientWithoutLocation() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "agent-attachment-gps")) { instance in
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
@@ -75,10 +73,11 @@ import Testing
             try FileManager.default.createDirectory(at: account, withIntermediateDirectories: true)
             let staging = AccountFolder(["staging"], in: account)
             let photo = try #require(GeotaggedPhoto.jpeg(width: 1_200, height: 900, latitude: 51.5, longitude: 0.12))
-            let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
+            let original = scratch.appending(path: "IMG_2041.JPG")
+            try photo.write(to: original)
             let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-            guard case .prepared(let prepared) = try await preparer.prepare(.staged(original), name: "IMG_2041.JPG", budget: .agent) else {
+            guard case .prepared(let prepared) = try await preparer.prepare(original, name: "IMG_2041.JPG") else {
                 Issue.record("the core read no image")
                 return
             }
@@ -107,8 +106,10 @@ import Testing
             #expect(!GeotaggedPhoto.hasLocation(delivered))
             #expect(GeotaggedPhoto.pixelSize(of: delivered) == GeotaggedPhoto.pixelSize(of: photo))
             #expect(try fetched.member("sha256").string() == Self.digest(delivered))
-            #expect(files.allSatisfy { $0.hasPrefix("accounts/k/staging/") && $0.count == "accounts/k/staging/".count + 32 })
-            #expect(!files.contains("accounts/k/staging/\(original.file.url.lastPathComponent)"))
+            #expect(try Data(contentsOf: original) == photo)
+            #expect(files.subtracting(["IMG_2041.JPG"]).allSatisfy {
+                $0.hasPrefix("accounts/k/staging/") && $0.count == "accounts/k/staging/".count + 32
+            })
         }
     }
 

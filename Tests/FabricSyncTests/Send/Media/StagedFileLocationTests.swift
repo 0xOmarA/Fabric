@@ -6,48 +6,23 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// A file sent as it is goes through the same location check as a picture or a video (ES 1.5.7, AA 7.7): staging output
-/// becomes a send's upload only through `LocationGate`, which picks the check by the file's bytes, so a program's file
-/// (agent access, which cannot export a video without its location) and the composer's file branch cannot send a
-/// located video, recording or picture by calling it a file.
+/// Check the output of the generic file branch by content, including mislabeled media.
 @Suite(.scratchDirectory) struct StagedFileLocationTests {
-    /// Each file, staged as an agent's transfer and as the user's file, is sent unchanged or refused as `refusal` says.
     @Test(arguments: StagedFileCase.all)
     func fileIsSentOnlyWhenItsBytesCarryNoLocation(_ sample: StagedFileCase) async throws {
         let scratch = try TestScratch.newFolder(named: "staged-file")
         let staging = AccountFolder(["staging"], in: scratch)
-        let staged = try StagingWriter.stage(MemoryByteSource(data: sample.bytes), in: staging)
         let original = scratch.appending(path: sample.name)
         try sample.bytes.write(to: original)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        let fromAgent = await Self.prepared(preparer, .staged(staged), name: sample.name)
-        let fromComposer = await Self.prepared(preparer, .file(original), name: sample.name)
-        let left = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))
-
-        for (source, outcome) in [("agent", fromAgent), ("composer", fromComposer)] {
-            switch (outcome, sample.refusal) {
-            case (.success(let prepared), nil):
-                #expect(try AttachmentPreparerTests.decrypt(prepared.content, in: staging) == sample.bytes, "\(sample.name) from the \(source)")
-            case (.failure(let failure), let refusal?):
-                #expect(failure == refusal, "\(sample.name) from the \(source)")
-            default:
-                Issue.record("\(sample.name) from the \(source): expected \(String(describing: sample.refusal)), got \(outcome)")
-            }
-        }
-        if sample.refusal != nil {
-            #expect(left == [staged.file.url.lastPathComponent], "only the agent's own staged source may stay")
-        }
-    }
-
-    /// The preparation of `source` as a file, or why it failed.
-    static func prepared(
-        _ preparer: AttachmentPreparer, _ source: PreparationSource, name: String
-    ) async -> Result<PreparedAttachment, AttachmentPreparationFailure> {
         do {
-            return .success(try await preparer.prepareFile(source, name: name))
-        } catch {
-            return .failure(error)
+            let prepared = try await preparer.prepareFile(original, name: sample.name)
+            #expect(sample.refusal == nil)
+            #expect(try AttachmentPreparerTests.decrypt(prepared.content, in: staging) == sample.bytes)
+        } catch let failure as AttachmentPreparationFailure {
+            #expect(failure == sample.refusal)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false)).isEmpty)
         }
     }
 }

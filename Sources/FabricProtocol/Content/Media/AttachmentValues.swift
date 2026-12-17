@@ -57,7 +57,4 @@ package enum ThumbnailUnavailable: Sendable, Hashable {
     case notSmaller
     /// ImageIO or AVFoundation could not render one.
     case renderingFailed
-    /// The agent's preparation budget does not decode an image this large in a format ImageIO cannot subsample
-    /// (`PreparationBudget.agent`, AA 7.7).
-    case overBudget
 }

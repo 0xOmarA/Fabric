@@ -118,7 +118,7 @@ nonisolated package struct MediaSends: Sendable {
     private func prepare(_ url: URL, name: String, preview: (@Sendable (CGImage) -> Void)?) async -> Result<PreparedAttachment, MediaPreparationFailure> {
         let preparers = await media.preparers()
         do {
-            if case .prepared(let image) = try await preparers.attachments.prepare(.file(url), name: name, budget: .interface, preview: preview) {
+            if case .prepared(let image) = try await preparers.attachments.prepare(url, name: name, preview: preview) {
                 return .success(image)
             }
         } catch {
@@ -139,7 +139,7 @@ nonisolated package struct MediaSends: Sendable {
             return .success(prepared)
         case .notAudioVisual:
             do {
-                return .success(try await preparers.attachments.prepareFile(.file(url), name: name))
+                return .success(try await preparers.attachments.prepareFile(url, name: name))
             } catch {
                 return .failure(MediaPreparationFailure(error, of: .file))
             }

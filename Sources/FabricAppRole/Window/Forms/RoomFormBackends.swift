@@ -631,7 +631,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         let preparer = await media.preparers().attachments
         let prepared: PreparedAttachment
         do {
-            switch try await preparer.prepare(.file(choice.file), name: choice.file.lastPathComponent, budget: .interface) {
+            switch try await preparer.prepare(choice.file, name: choice.file.lastPathComponent) {
             case .prepared(let made): prepared = made
             case .notAnImage: return .refused(.photoNotPrepared(.notAnImage))
             }
