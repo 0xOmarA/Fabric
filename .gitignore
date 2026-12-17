@@ -6,6 +6,7 @@ DerivedData/
 .DS_Store
 /build/
 .claude/
+.codex/
 __pycache__/
 *.sqlite-shm
 *.sqlite-wal
