@@ -100,8 +100,10 @@ extension ToolError {
             "Fabric restarted while handling the call. Call again."
         case .internalFault(let reference):
             "Something went wrong inside Fabric (reference \(reference.text)). Try again; if it keeps happening, tell the user."
-        case .domain(let failure):
-            failure.sentence
+        case .notAMessageLink:
+            "This is not a link to a message. A link to a message names a conversation and a message, as Fabric's Copy Link writes it."
+        case .tooLateToCancel:
+            "This message may already have been delivered, so it can no longer be cancelled. If it was not delivered, Fabric will still send it. Call get_operation for its state."
         }
     }
 
@@ -178,7 +180,7 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable:
+            .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable, .notAMessageLink, .tooLateToCancel:
             .refused
         case .resultTooLarge, .attachmentTooLarge:
             .tooLarge
@@ -190,8 +192,6 @@ extension ToolError {
             .invalidParams
         case .internalFault:
             .internalError
-        case .domain(let failure):
-            failure.registration.retryable ? .unavailable : .refused
         }
     }
 

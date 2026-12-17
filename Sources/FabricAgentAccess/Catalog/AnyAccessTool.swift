@@ -130,7 +130,7 @@ private struct Declarations {
             latency: Tool.latency, deadline: Tool.deadline, accountGates: Tool.gate.accountGates,
             listingReadsAccountFacts: Tool.gate.listingReadsAccountFacts, roomGates: roomGates,
             inputSchema: Self.inputSchema(Tool.Input.schema.value, framework: Framework.self, kind: kind), outputSchema: Tool.Output.schema.value,
-            inputFields: shape.fields, frameworkFields: Framework.shape.fields, domainFailures: DomainFailureDeclaration(Tool.Failure.self),
+            inputFields: shape.fields, frameworkFields: Framework.shape.fields,
             hints: hints)
         self.failure = failure
         listingGate = { capabilities in Tool.gate.holdsForListing { $0.verdict(capabilities) } }

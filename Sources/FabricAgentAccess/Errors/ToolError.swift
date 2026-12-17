@@ -84,8 +84,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case fabricRestarted
     /// `internal_fault`: a reference the fault log carries.
     case internalFault(FaultReference)
-    /// A code a tool registered.
-    case domain(DomainFailure)
+    case notAMessageLink
+    case tooLateToCancel
 
     /// The stable snake_case code.
     package var code: String {
@@ -125,7 +125,8 @@ package enum ToolError: Error, Sendable, Hashable {
         case .resultTooLarge: "result_too_large"
         case .fabricRestarted: "fabric_restarted"
         case .internalFault: "internal_fault"
-        case .domain(let failure): failure.registration.code.rawValue
+        case .notAMessageLink: "not_a_message_link"
+        case .tooLateToCancel: "too_late_to_cancel"
         }
     }
 
@@ -138,10 +139,8 @@ package enum ToolError: Error, Sendable, Hashable {
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
             .personNotFound, .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
             .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
-            .serverRefused, .requestIdConflict, .notCancellable, .attachmentTooLarge:
+            .serverRefused, .requestIdConflict, .notCancellable, .attachmentTooLarge, .notAMessageLink, .tooLateToCancel:
             false
-        case .domain(let failure):
-            failure.registration.retryable
         }
     }
 
@@ -201,217 +200,5 @@ package struct FaultReference: Sendable, Hashable {
     package init(random: UInt32) {
         let digits = Array("0123456789abcdef")
         text = String((0..<8).reversed().map { digits[Int((random >> (UInt32($0) * 4)) & 0xF)] })
-    }
-}
-
-/// A tool's own failures (10.2). A tool declares one enum in its own file; each case names its registration, and
-/// the catalog collects them, so a later tool's domain needs no framework edit. Two tools share a code only by
-/// declaring the same type (5.8), so one code always has one registration and one meaning.
-package protocol ToolDomainFailure: CaseIterable, Sendable {
-    /// The case's code, retryable flag and template.
-    var registration: DomainFailureRegistration { get }
-}
-
-/// No domain failures.
-package enum NoDomainFailures: ToolDomainFailure {
-    /// No registration: the type has no cases.
-    package var registration: DomainFailureRegistration {
-        switch self {}
-    }
-}
-
-/// A tool's domain failures as the catalog checks them: the declaring type's identity and its cases' registrations.
-/// The identity, not the registrations' values, decides whether two tools share a code, so two types that happen to
-/// register the same code, flag and sentence still conflict (5.8, AA-T8).
-package struct DomainFailureDeclaration: Sendable, Hashable {
-    /// The declaring `ToolDomainFailure` type.
-    package let type: ObjectIdentifier
-    /// Its cases' registrations, in declaration order.
-    package let registrations: [DomainFailureRegistration]
-
-    package init<Failure: ToolDomainFailure>(_ failure: Failure.Type) {
-        type = ObjectIdentifier(failure)
-        registrations = Failure.allCases.map(\.registration)
-    }
-}
-
-/// One registered failure: a snake_case code no `ToolError` case uses, whether a retry may succeed, and Fabric's
-/// sentence as a `FailureTemplate` whose slots take the user's own identifiers, numbers and gate facts only.
-package struct DomainFailureRegistration: Sendable, Hashable {
-    package let code: DomainFailureCode
-    /// Whether a retry may succeed.
-    package let retryable: Bool
-    /// The sentence after the code.
-    package let template: FailureTemplate
-
-    package init(code: DomainFailureCode, retryable: Bool, template: FailureTemplate) {
-        self.code = code
-        self.retryable = retryable
-        self.template = template
-    }
-}
-
-/// A domain failure's code, written as a literal in the tool's file and checked by the catalog.
-package struct DomainFailureCode: Sendable, Hashable, ExpressibleByStringLiteral {
-    package let rawValue: String
-
-    /// A code from a literal.
-    package init(stringLiteral value: StaticString) {
-        rawValue = value.description
-    }
-}
-
-/// A domain failure's sentence (10.2): literal text written in the tool's file and typed slots for the only values an
-/// error may carry, the user's own account, a number and a gate fact. A literal with interpolations of
-/// `FailureSlot` builds one, so no other text (a person's name, a server's message) can reach a template.
-package struct FailureTemplate: Sendable, Hashable, ExpressibleByStringInterpolation {
-    /// One piece of the sentence.
-    package enum Part: Sendable, Hashable {
-        /// Literal text from the tool's file.
-        case text(String)
-        /// A value filled when the failure is thrown.
-        case slot(FailureSlot)
-    }
-
-    /// The pieces in order.
-    package let parts: [Part]
-
-    /// A sentence with no slot.
-    package init(stringLiteral value: StaticString) {
-        parts = [.text(value.description)]
-    }
-
-    /// A sentence with slots.
-    package init(stringInterpolation: Interpolation) {
-        parts = stringInterpolation.parts
-    }
-
-    /// The slots the sentence uses.
-    package var slots: Set<FailureSlot> {
-        Set(
-            parts.compactMap { part in
-                guard case .slot(let slot) = part else {
-                    return nil
-                }
-                return slot
-            })
-    }
-
-    /// The sentence with every slot filled from `values`, or `nil` when `values` lacks one the sentence uses.
-    package func rendered(_ values: FailureValues) -> String? {
-        var text = ""
-        for part in parts {
-            switch part {
-            case .text(let literal):
-                text += literal
-            case .slot(let slot):
-                guard let value = values.text(for: slot) else {
-                    return nil
-                }
-                text += value
-            }
-        }
-        return text
-    }
-
-    /// Builds a template from static literals and slots only.
-    package struct Interpolation: StringInterpolationProtocol {
-        /// Literal pieces are static strings, written in the tool's file.
-        package typealias StringLiteralType = StaticString
-
-        /// The pieces so far.
-        fileprivate var parts: [Part] = []
-
-        /// An empty template of the expected size.
-        package init(literalCapacity: Int, interpolationCount: Int) {
-            parts.reserveCapacity(interpolationCount * 2 + 1)
-        }
-
-        /// A literal piece.
-        package mutating func appendLiteral(_ literal: StaticString) {
-            let text = literal.description
-            if !text.isEmpty {
-                parts.append(.text(text))
-            }
-        }
-
-        package mutating func appendInterpolation(_ slot: FailureSlot) {
-            parts.append(.slot(slot))
-        }
-    }
-}
-
-/// What a domain failure's sentence may name (10.2).
-package enum FailureSlot: Sendable, Hashable, CaseIterable {
-    /// The user's own account the call acted under.
-    case account
-    case number
-    /// A gate fact in the shared vocabulary.
-    case fact
-}
-
-/// The values a thrown domain failure fills its template's slots with. The account is an `OwnIdentifier`, so another
-/// person's user ID, a room or event ID, another server's name, an alias or a labelled identifier does not compile into
-/// a sentence (4.9, AA-T20).
-package struct FailureValues: Sendable, Hashable {
-    package let account: OwnIdentifier?
-    package let number: Int64?
-    package let fact: GateFact?
-
-    /// Values for the slots a sentence uses.
-    package init(account: OwnIdentifier? = nil, number: Int64? = nil, fact: GateFact? = nil) {
-        self.account = account
-        self.number = number
-        self.fact = fact
-    }
-
-    /// No values, for a sentence with no slot.
-    package static let none = FailureValues()
-
-    /// The text of `slot`, when a value fills it.
-    func text(for slot: FailureSlot) -> String? {
-        switch slot {
-        case .account: account?.text
-        case .number: number.map { String($0) }
-        case .fact: fact?.text
-        }
-    }
-}
-
-/// One thrown domain failure, erased from the tool's own enum, with the sentence its values filled. Only
-/// `ToolError.domain(_:filling:)` builds one, so a failure whose template has an unfilled slot never reaches a client.
-package struct DomainFailure: Sendable, Hashable {
-    /// The registration of the case thrown.
-    package let registration: DomainFailureRegistration
-    /// The filled sentence.
-    package let sentence: String
-
-    /// The failure of `registration` with `values`, or `nil` when they leave a slot of its template unfilled.
-    init?(_ registration: DomainFailureRegistration, filling values: FailureValues) {
-        guard let sentence = registration.template.rendered(values) else {
-            return nil
-        }
-        self.registration = registration
-        self.sentence = sentence
-    }
-}
-
-extension ToolError {
-    /// The error a body throws for one of its tool's domain failures, its template filled from `values`; a value
-    /// missing for a slot the template uses is a broken invariant and answers `internal_fault` instead.
-    package static func domain(_ failure: some ToolDomainFailure, filling values: FailureValues) -> ToolError {
-        failure.registration.thrown(filling: values)
-    }
-}
-
-extension DomainFailureRegistration {
-    /// The error thrown for this registration with `values`, as `ToolError.domain(_:filling:)` throws a declared case:
-    /// `.domain` with the sentence filled, or `internal_fault` when a slot the template uses is left unfilled. AA-T9
-    /// renders every registration a catalog collected through it.
-    package func thrown(filling values: FailureValues) -> ToolError {
-        guard let filled = DomainFailure(self, filling: values) else {
-            return .internalFault(FaultReference.logged("a domain failure left a slot of its template unfilled"))
-        }
-        return .domain(filled)
     }
 }

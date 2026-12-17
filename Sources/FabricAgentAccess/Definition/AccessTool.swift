@@ -16,8 +16,6 @@ package protocol AccessTool: Sendable {
     associatedtype Input: ToolInput
     /// The structured result.
     associatedtype Output: ToolOutput
-    /// Failures of the tool's own domain beyond `ToolError`'s.
-    associatedtype Failure: ToolDomainFailure = NoDomainFailures
     /// The wire name, `^[a-z][a-z0-9_]{2,47}$`, unique in the catalog.
     static var name: ToolName { get }
     /// The short human title (`title` and `annotations.title`).

@@ -116,9 +116,7 @@ package struct CheckedIdentifier: Sendable, Hashable {
 
 /// A `CheckedIdentifier` the user chose or their server did (agent access 4.9): one of the user's own accounts on this
 /// Mac, or one of those accounts' homeserver names, checked against the registry's accounts. The only identifier that
-/// may stand in Fabric's own sentences: an error template's account slot (`FailureValues`), a channel line's account
-/// (`ChannelLine`); another person's user ID, a room or event ID, another server's name, an alias or a labelled
-/// identifier does not compile there.
+/// may stand in Fabric’s own sentences, such as a channel notification or a resource title.
 package struct OwnIdentifier: Sendable, Hashable {
     /// The checked identifier.
     package let checked: CheckedIdentifier

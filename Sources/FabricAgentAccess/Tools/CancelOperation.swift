@@ -8,8 +8,6 @@ internal import FabricMCP
 /// message is sent if it was not, and `get_operation` reports it as it goes on. A cancel never answers as if it worked
 /// when it did not.
 enum CancelOperation: OperationTool {
-    /// `too_late_to_cancel`.
-    typealias Failure = CancelOperationFailure
 
     /// The handle.
     struct Input: ToolInput {
@@ -35,23 +33,7 @@ enum CancelOperation: OperationTool {
         case .report(let report):
             return report
         case .tooLate:
-            throw .domain(CancelOperationFailure.tooLate, filling: FailureValues())
-        }
-    }
-}
-
-/// `cancel_operation`'s own failure (agent access 5.8, 10.2).
-enum CancelOperationFailure: ToolDomainFailure {
-    /// The operation may already have taken effect (a message may have been delivered): nothing was cancelled.
-    case tooLate
-
-    /// `too_late_to_cancel`, final.
-    var registration: DomainFailureRegistration {
-        switch self {
-        case .tooLate:
-            DomainFailureRegistration(
-                code: "too_late_to_cancel", retryable: false,
-                template: "This message may already have been delivered, so it can no longer be cancelled. If it was not delivered, Fabric will still send it. Call get_operation for its state.")
+            throw .tooLateToCancel
         }
     }
 }

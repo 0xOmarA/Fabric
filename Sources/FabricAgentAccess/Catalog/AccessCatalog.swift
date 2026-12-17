@@ -25,7 +25,6 @@ package struct AccessCatalog: Sendable {
         var tools: [AnyAccessTool] = []
         var kinds: [AnyEventKind] = []
         var resources: [AnyAccessResource] = []
-        var domainCodes: [String: ObjectIdentifier] = [:]
         for entry in entries {
             switch entry {
             case .eventKind(let kind):
@@ -39,15 +38,6 @@ package struct AccessCatalog: Sendable {
                 try Self.check(tool.descriptor)
                 guard byName[tool.descriptor.name] == nil else {
                     throw .duplicateName(tool.descriptor.name)
-                }
-                // One code, one declaring type: a second type with the same code conflicts even when its
-                // registration is identical, since the two could drift apart later (5.8).
-                let declaration = tool.descriptor.domainFailures
-                for failure in declaration.registrations {
-                    if let earlier = domainCodes[failure.code.rawValue], earlier != declaration.type {
-                        throw .domainCodeConflict(tool.descriptor.name, failure.code.rawValue)
-                    }
-                    domainCodes[failure.code.rawValue] = declaration.type
                 }
                 byName[tool.descriptor.name] = tool
                 tools.append(tool)
@@ -202,16 +192,6 @@ package struct AccessCatalog: Sendable {
             }
         }
         try checkKind(tool)
-        var codes: Set<String> = []
-        for failure in tool.domainFailures.registrations {
-            guard FieldName.isValid(failure.code.rawValue), !ToolError.commonCodes.contains(failure.code.rawValue) else {
-                throw .invalidDomainCode(tool.name, failure.code.rawValue)
-            }
-            // Two cases of one type with one code would give a code two sentences.
-            guard codes.insert(failure.code.rawValue).inserted else {
-                throw .domainCodeConflict(tool.name, failure.code.rawValue)
-            }
-        }
     }
 }
 
@@ -373,10 +353,6 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case commandEffectOnQuery(ToolName)
     /// A query tool's base scope is above `.read`.
     case queryAboveRead(ToolName)
-    /// A domain failure's code is not snake_case or is a common code.
-    case invalidDomainCode(ToolName, String)
-    /// Two failure types, or two cases of one type, declare one code.
-    case domainCodeConflict(ToolName, String)
     /// More than one account field.
     case accountFields(ToolName)
     /// A room gate or a raising rule on a tool with no account field, or a paged or command tool without one.
@@ -409,18 +385,4 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case duplicateResource(String)
     /// A resource mirrors no query or paged tool of the catalog.
     case resourceReadsNoTool(String)
-}
-
-extension ToolError {
-    /// The codes of `ToolError`'s own cases, which no domain failure may reuse.
-    package static let commonCodes: Set<String> = [
-        "invalid_argument", "account_required", "account_not_found", "account_unavailable", "conversation_not_found",
-        "not_in_conversation", "event_not_found", "person_not_found", "operation_not_found", "not_supported",
-        "needs_full_account", "facts_unknown", "not_permitted_in_conversation", "scope_insufficient", "client_not_approved",
-        "client_denied", "client_unidentifiable", "rate_limited", "busy", "too_many_waits", "cursor_invalid", "cursor_expired",
-        "waiting_for_owner", "server_unreachable", "result_too_large", "fabric_restarted", "internal_fault", "no_pending_invite",
-        "server_refused", "request_id_conflict", "not_cancellable", "too_large",
-        "person_blocked", "encrypted_conversations_excluded",
-        "other_server_not_allowed",
-    ]
 }

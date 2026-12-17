@@ -27,8 +27,6 @@ import Testing
     private static let control = imports + """
         struct DataOutput: ToolOutput { let name: UntrustedText; static let shape = ObjectShape(DataOutput.init(name:), Field("name", \\.name, doc: "A name.")) }
         struct IdentifierOutput: ToolOutput { let id: LabelledIdentifier; static let shape = ObjectShape(IdentifierOutput.init(id:), Field("id", \\.id, doc: "An ID.")) }
-        func ownInFailure(_ id: OwnIdentifier) -> FailureValues { FailureValues(account: id, number: 1) }
-        func slotsInTemplate() -> FailureTemplate { "\\(.account) refused \\(.number) times (\\(.fact))." }
         func ownInStep() throws -> StepTemplate { try StepTemplate("{client} wants to change a setting for {account}.") }
         func roomInStepRow(_ id: RoomId) -> StepRow { StepRow(label: .conversation, value: .room(id)) }
         func ownInChannel(_ id: OwnIdentifier) -> ChannelLine { "Fabric: an invitation for \\(id)." }
@@ -39,13 +37,6 @@ import Testing
     /// One refused construct per line, each with the text its error must contain.
     private static let refused: [(code: String, reason: String)] = [
         (#"struct LeakingOutput: ToolOutput { let name: String; static let shape = ObjectShape(LeakingOutput.init(name:), Field("name", \.name, doc: "A name.")) }"#, "SchemaValue"),
-        ("func checkedInFailure(_ id: CheckedIdentifier) -> FailureValues { FailureValues(account: id) }", "'OwnIdentifier'"),
-        ("func labelledInFailure(_ id: LabelledIdentifier) -> FailureValues { FailureValues(account: id) }", "'OwnIdentifier'"),
-        ("func roomInFailure(_ id: RoomId) -> FailureValues { FailureValues(account: id) }", "'OwnIdentifier'"),
-        ("func aliasInFailure(_ id: RoomAlias) -> FailureValues { FailureValues(account: id) }", "'OwnIdentifier'"),
-        ("func strangerInFailure(_ id: UserId) -> FailureValues { FailureValues(account: AccountRef(id)) }", "'OwnIdentifier'"),
-        (#"func checkedInTemplate(_ id: CheckedIdentifier) -> FailureTemplate { "\(id) refused." }"#, "'FailureSlot'"),
-        (#"func roomInTemplate(_ id: RoomId) -> FailureTemplate { "\(id) refused." }"#, "'FailureSlot'"),
         (#"func checkedInStep(_ id: CheckedIdentifier) throws -> StepTemplate { try StepTemplate("\(id) wants this.") }"#, "StaticString"),
         (#"func roomInStep(_ id: RoomId) throws -> StepTemplate { try StepTemplate("Rename \(id).") }"#, "StaticString"),
         ("func roomInStepSlot(_ id: RoomId) -> StepSlot { .room(id) }", "'room'"),

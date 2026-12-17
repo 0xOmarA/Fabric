@@ -52,9 +52,6 @@ enum GetMessage: QueryTool {
                 doc: "true when the message is on this Mac; false when Fabric asked the user's server for it just now, when an encrypted one has no text yet."))
     }
 
-    /// Its own failure.
-    typealias Failure = GetMessageFailure
-
     /// The wire name.
     static let name: ToolName = "get_message"
     static let title: StaticString = "Get Message"
@@ -74,7 +71,7 @@ enum GetMessage: QueryTool {
     /// The message `input.link` names.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         guard case .event(let target, let event, _)? = MentionTarget.fromLink(input.link.text) else {
-            throw .domain(GetMessageFailure.notAMessageLink, filling: FailureValues())
+            throw .notAMessageLink
         }
         let account = try context.account()
         let facts = try await account.read(LinkedMessageFacts.self)
@@ -183,22 +180,6 @@ enum GetMessage: QueryTool {
         switch event.category {
         case .state: return true
         case .message: return ArrivedMessage.types.contains(event.type.rawValue)
-        }
-    }
-}
-
-/// `get_message`'s own failure.
-enum GetMessageFailure: ToolDomainFailure {
-    /// The text is not a link to a message: no link at all, or one to a person or to a conversation alone.
-    case notAMessageLink
-
-    /// Code, retryable, sentence.
-    var registration: DomainFailureRegistration {
-        switch self {
-        case .notAMessageLink:
-            DomainFailureRegistration(
-                code: "not_a_message_link", retryable: false,
-                template: "This is not a link to a message. A link to a message names a conversation and a message, as Fabric's Copy Link writes it.")
         }
     }
 }

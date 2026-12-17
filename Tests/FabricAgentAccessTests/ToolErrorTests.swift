@@ -20,19 +20,16 @@ struct ToolErrorTests {
         .clientDenied, .clientUnidentifiable, .rateLimited(retryAfter: .seconds(2)), .busy(retryAfter: .milliseconds(1)), .tooManyWaits,
         .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable(try! ServerName("example.org")), .resultTooLarge,
         .fabricRestarted, .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden),
-        .requestIdConflict, .notCancellable, .attachmentTooLarge(bytes: 4_194_305),
+        .requestIdConflict, .notCancellable, .notAMessageLink, .tooLateToCancel, .attachmentTooLarge(bytes: 4_194_305),
         .otherServerNotAllowed,
     ]
 
-    /// Every message starts with its code and a colon, every common code is in `commonCodes` (so no domain failure can
-    /// take one), and no two cases share a code.
     @Test func everyMessageStartsWithItsOwnCode() {
         let errors = Self.samples
 
         let codes = errors.map(\.code)
 
         #expect(errors.allSatisfy { $0.message.hasPrefix($0.code + ": ") })
-        #expect(Set(codes) == ToolError.commonCodes)
         #expect(Set(codes).count == codes.count)
     }
 
@@ -95,33 +92,5 @@ struct ToolErrorTests {
         let reference = FaultReference(random: random)
 
         #expect(reference.text == "0012abcd")
-    }
-
-    /// A domain failure's sentence fills its slots with the thrown values only: the message starts with its code, the
-    /// account, number and fact appear where the template put them, and the retryable flag reaches the error object.
-    /// A throw that leaves a slot unfilled answers `internal_fault`, never a sentence with a hole.
-    @Test func domainFailureFillsEverySlotOrIsAnInternalFault() throws {
-        let checked = try #require(CheckedIdentifier("@alice:example.org"))
-        let alice = try #require(OwnIdentifier(checked, among: OwnAccounts([try UserId("@alice:example.org")])))
-        let values = FailureValues(account: alice, number: 3, fact: GateFact(text: "spec:v1.16"))
-        let partial = FailureValues(account: alice)
-
-        let filled = ToolError.domain(DeviceFailure.tooManyDevices, filling: values)
-        let unfilled = ToolError.domain(DeviceFailure.tooManyDevices, filling: partial)
-
-        #expect(filled.message == "too_many_devices: @alice:example.org has 3 devices over the limit (spec:v1.16).")
-        #expect(filled.errorObject == ["code": "too_many_devices", "retryable": true])
-        #expect(unfilled.code == "internal_fault")
-    }
-}
-
-/// A domain failure whose sentence uses every slot.
-private enum DeviceFailure: ToolDomainFailure {
-    case tooManyDevices
-
-    /// A retryable registration with an account, a number and a fact.
-    var registration: DomainFailureRegistration {
-        DomainFailureRegistration(
-            code: "too_many_devices", retryable: true, template: "\(.account) has \(.number) devices over the limit (\(.fact)).")
     }
 }

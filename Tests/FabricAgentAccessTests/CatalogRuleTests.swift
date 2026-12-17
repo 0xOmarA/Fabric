@@ -62,23 +62,6 @@ struct CatalogRuleTests {
                 .commandEffectOnQuery("commanding_query"), .queryAboveRead("sending_query"), nil,
             ])
     }
-
-    /// A domain failure code two tools declare through one failure type builds; the same code declared by another
-    /// type is refused naming the second tool and the code, even when that type's registration is identical, and so is
-    /// one type giving the code to two of its cases (5.8, AA-T8).
-    @Test func domainCodesAreSharedOnlyThroughOneFailureType() throws {
-        let entries: [[AccessCatalogEntry]] = [
-            [.tool(PinningTool.self), .tool(OtherPinningTool.self)], [.tool(PinningTool.self), .tool(ClashingPinningTool.self)],
-            [.tool(DoublePinningTool.self)],
-        ]
-
-        let failures = entries.map(Self.failure(building:))
-
-        #expect(
-            failures == [
-                nil, .domainCodeConflict("clashing_pinning_tool", "already_pinned"), .domainCodeConflict("double_pinning_tool", "already_pinned"),
-            ])
-    }
 }
 
 /// The schema a probe field declares and the name of the probe tool that carries it.
@@ -385,7 +368,7 @@ ing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. 
  nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. \
 Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads noth\
 ing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads\
- nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. 
+ nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing. Reads nothing.
 """
     static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.reads
@@ -436,109 +419,6 @@ private enum SendingQuery: QueryTool {
     static let title: StaticString = "Sending Query"
     static let description: ToolDescription = "Refused."
     static let scope = ScopeRule<Input>.readAndSend
-    static let effect = ToolEffect.reads
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// `already_pinned`, registered once.
-private enum PinFailure: ToolDomainFailure {
-    case alreadyPinned
-
-    /// The registration both pinning tools share.
-    var registration: DomainFailureRegistration {
-        DomainFailureRegistration(code: "already_pinned", retryable: false, template: "The message is pinned already.")
-    }
-}
-
-/// `already_pinned` declared by a second type, with a registration identical to `PinFailure`'s.
-private enum ClashingPinFailure: ToolDomainFailure {
-    case alreadyPinned
-
-    /// The same code, flag and sentence as `PinFailure`'s.
-    var registration: DomainFailureRegistration {
-        DomainFailureRegistration(code: "already_pinned", retryable: false, template: "The message is pinned already.")
-    }
-}
-
-/// One type giving `already_pinned` to two cases.
-private enum DoublePinFailure: ToolDomainFailure {
-    case alreadyPinned
-    /// The message was pinned by someone else.
-    case pinnedByOthers
-
-    /// Both cases' registrations carry one code.
-    var registration: DomainFailureRegistration {
-        switch self {
-        case .alreadyPinned: DomainFailureRegistration(code: "already_pinned", retryable: false, template: "The message is pinned already.")
-        case .pinnedByOthers: DomainFailureRegistration(code: "already_pinned", retryable: false, template: "Someone else pinned it.")
-        }
-    }
-}
-
-/// A tool declaring `DoublePinFailure`.
-private enum DoublePinningTool: QueryTool {
-    typealias Input = NoArguments.Input
-    typealias Output = NoArguments.Output
-    typealias Failure = DoublePinFailure
-    static let name: ToolName = "double_pinning_tool"
-    static let title: StaticString = "Double Pinning"
-    static let description: ToolDescription = "Gives one code two sentences."
-    static let scope = ScopeRule<Input>.read
-    static let effect = ToolEffect.reads
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// A tool declaring `PinFailure`.
-private enum PinningTool: QueryTool {
-    typealias Input = NoArguments.Input
-    typealias Output = NoArguments.Output
-    typealias Failure = PinFailure
-    static let name: ToolName = "pinning_tool"
-    static let title: StaticString = "Pinning"
-    static let description: ToolDescription = "Shares a failure type."
-    static let scope = ScopeRule<Input>.read
-    static let effect = ToolEffect.reads
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// A second tool declaring `PinFailure`.
-private enum OtherPinningTool: QueryTool {
-    typealias Input = NoArguments.Input
-    typealias Output = NoArguments.Output
-    typealias Failure = PinFailure
-    static let name: ToolName = "other_pinning_tool"
-    static let title: StaticString = "Other Pinning"
-    static let description: ToolDescription = "Shares a failure type."
-    static let scope = ScopeRule<Input>.read
-    static let effect = ToolEffect.reads
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// A tool declaring `already_pinned` through another type.
-private enum ClashingPinningTool: QueryTool {
-    typealias Input = NoArguments.Input
-    typealias Output = NoArguments.Output
-    typealias Failure = ClashingPinFailure
-    static let name: ToolName = "clashing_pinning_tool"
-    static let title: StaticString = "Clashing Pinning"
-    static let description: ToolDescription = "Clashes."
-    static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.reads
 
     /// Never runs.

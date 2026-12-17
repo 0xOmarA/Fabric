@@ -48,8 +48,6 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     /// The arguments the framework adds by the tool's kind (`cursor`, `limit`, `client_request_id`, `wait_seconds`),
     /// listed in `inputSchema` and stripped before the input is decoded.
     package let frameworkFields: [FieldDescriptor]
-    /// Codes beyond the common set: its domain failures and the type declaring them.
-    package let domainFailures: DomainFailureDeclaration
     /// The MCP hints.
     package let hints: ToolHints
 
@@ -71,7 +69,7 @@ package struct AccessToolDescriptor: Sendable, Hashable {
             kind: kind, baseScope: baseScope,
             raises: raises, actionClass: actionClass, alsoActsIn: alsoActsIn, effect: effect, rate: rate, latency: latency, deadline: deadline, accountGates: accountGates,
             listingReadsAccountFacts: listingReadsAccountFacts, roomGates: roomGates, inputSchema: inputSchema, outputSchema: schema,
-            inputFields: inputFields, frameworkFields: frameworkFields, domainFailures: domainFailures, hints: hints)
+            inputFields: inputFields, frameworkFields: frameworkFields, hints: hints)
     }
 
     /// Whether the input has the shared `account` field.

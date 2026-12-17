@@ -28,13 +28,10 @@ struct CatalogTests {
         #expect(schema == ["type": "object", "additionalProperties": false])
     }
 
-    /// Each broken declaration is refused with its own failure: a name outside the grammar, a query tool in a class
-    /// Read Only refuses, a raise into a class that needs a Fabric step, a choice gate missing a case, a domain code
-    /// equal to a common code, and two tools with one name.
     @Test func brokenDeclarationsAreRefused() throws {
         let entries: [[AccessCatalogEntry]] = [
             [.tool(BadName.self)], [.tool(ModeratingQuery.self)], [.tool(RaiseIntoModeration.self)], [.tool(PartialChoice.self)],
-            [.tool(ReusedCode.self)], [.tool(NoArguments.self), .tool(NoArguments.self)],
+            [.tool(NoArguments.self), .tool(NoArguments.self)],
         ]
 
         let failures = entries.map(Self.failure(building:))
@@ -43,7 +40,7 @@ struct CatalogTests {
             failures == [
                 .invalidName("Bad-Name"), .classRefusedAtScope("moderating_query", .moderation),
                 .raiseNeedsStep("raise_into_moderation", "kick"), .partialChoice("partial_choice"),
-                .invalidDomainCode("reused_code", "busy"), .duplicateName("no_arguments"),
+                .duplicateName("no_arguments"),
             ])
     }
 
@@ -161,34 +158,6 @@ private enum PartialChoice: QueryTool {
     static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.reads
     static let gate: ToolGate<Input> = .choice(ChoiceGate(\Input.answer, [.yes: .always]))
-
-    /// Never runs.
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: 0)
-    }
-}
-
-/// A domain failure reusing a common code.
-private enum ReusedFailure: ToolDomainFailure {
-    /// `busy`, which `ToolError` owns.
-    case busy
-
-    /// The clashing registration.
-    var registration: DomainFailureRegistration {
-        DomainFailureRegistration(code: "busy", retryable: true, template: "Busy.")
-    }
-}
-
-/// A tool whose domain failure reuses a common code.
-private enum ReusedCode: QueryTool {
-    typealias Input = NoArguments.Input
-    typealias Output = NoArguments.Output
-    typealias Failure = ReusedFailure
-    static let name: ToolName = "reused_code"
-    static let title: StaticString = "Reused"
-    static let description: ToolDescription = "Refused."
-    static let scope = ScopeRule<Input>.read
-    static let effect = ToolEffect.reads
 
     /// Never runs.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
