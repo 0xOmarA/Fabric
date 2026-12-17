@@ -1,10 +1,10 @@
 package import FabricCore
-package import FabricE2EE
-package import FabricStore
+internal import FabricE2EE
+internal import FabricStore
 package import FabricWork
 internal import os
 
-/// Record the most recent opening so search recovery can prioritize this conversation.
+/// Older installations queued this separately. Finish those commands without touching the marker.
 package struct RoomOpenedCommand: CommandPayload, SingleRoomPayload {
     /// `sync.roomOpened`.
     package static let kind = CommandKindID("sync.roomOpened")
@@ -18,21 +18,20 @@ package struct RoomOpenedCommand: CommandPayload, SingleRoomPayload {
 
 /// Imports `RoomOpenedCommand`: records the opening at the homeserver's time, never moving it back. Before the first
 /// response told the time, nothing is recorded (the room then counts as not opened, and it is opened again soon).
-package struct RoomOpenedHandler: CommandHandler {
-    package typealias Payload = RoomOpenedCommand
-    private let clock: any HomeserverClock
+struct RoomOpenedHandler: CommandHandler {
+    typealias Payload = RoomOpenedCommand
+    let clock: any HomeserverClock
 
-    package init(clock: any HomeserverClock) {
-        self.clock = clock
+    func handle(_ command: ImportedCommand<RoomOpenedCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try record(command.payload.room, in: &txn)
     }
 
-    /// Records the opening.
-    package func handle(_ command: ImportedCommand<RoomOpenedCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
+    func record(_ id: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .known(let now) = clock.now() else {
             Log.sync.notice("room opening not recorded: the homeserver's time is not known yet")
             return
         }
-        let room = try txn.intern(command.payload.room)
+        let room = try txn.intern(id)
         try txn.execute(roomOpenedWrite, Parameters(room, now.milliseconds), effect: .bookkeeping)
     }
 }

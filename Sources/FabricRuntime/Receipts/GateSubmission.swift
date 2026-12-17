@@ -29,7 +29,6 @@ package struct GateSubmission: ReceiptSink {
     package func submit(_ decision: GateDecision, written: (GateWrite) -> Void) async {
         if let opened = decision.openedRoom {
             await submit(SetMarkedUnreadCommand(room: opened.room, flag: .no), account: opened.account)
-            await submit(RoomOpenedCommand(room: opened.room), account: opened.account)
             written(.roomOpened(opened.account, opened.room))
         }
         for target in decision.receipts {
@@ -69,7 +68,7 @@ package struct GateSubmission: ReceiptSink {
 
 /// One command a `GateSubmission` submitted.
 package enum GateWrite: Sendable, Equatable {
-    /// The opening of a room: its marked-unread reset and `sync.roomOpened`.
+    /// A single inbox command records the opening and clears the unread flag.
     case roomOpened(AccountKey, RoomId)
     /// A receipt for this event, of this type.
     case receipt(AccountKey, EventKey, OwnReceiptKind)

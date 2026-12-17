@@ -95,9 +95,8 @@ struct HostLauncher: FreshInstanceLauncher {
     }
 }
 
-/// The receipt gate's sink in an app host: an opened room resets its marked-unread flag (`setMarkedUnread(room, false)`)
-/// and records its opening (`sync.roomOpened`, DC 16),
-/// each receipt becomes DC's mark-read command and each read-marker move DC's `setFullyRead`, written to the account's
+/// The receipt gate records the opening and clears the unread flag together in the owner.
+/// Each receipt becomes DC's mark-read command and each read-marker move DC's `setFullyRead`, written to the account's
 /// inbox with the gate's evidence, and all three are reported as events. Every evaluation, an empty one too, ends with
 /// the event `gate`: the number of the publication whose facts it judged and how many receipts and marker moves it
 /// decided.

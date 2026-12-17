@@ -43,7 +43,7 @@ struct MarkerHarness {
         var kinds = IntentKindRegistry()
         try kinds.register(PublishMarkerKind(account: UnreadFixture.me, accountKey: fixture.schema.store.account, sender: server))
         var handlers = CommandHandlerRegistry()
-        try MarkerImport(account: UnreadFixture.me, kinds: kinds, publication: publication).register(into: &handlers)
+        try MarkerImport(account: UnreadFixture.me, kinds: kinds, publication: publication).register(into: &handlers, clock: FixedHomeserverClock())
         let inbox = try await InboxWriter.open(
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(

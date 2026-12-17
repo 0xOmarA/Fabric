@@ -253,7 +253,8 @@ package struct OwnerAssembly: Sendable {
             try SendPipeline(context: send, profile: context.access).register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &handlers, kinds: kinds)
             try HistoryFills.register(into: &handlers, kinds: kinds)
-            try MarkerImport(account: context.user, kinds: kinds, publication: context.access.markers).register(into: &handlers)
+            try MarkerImport(account: context.user, kinds: kinds, publication: context.access.markers).register(
+                into: &handlers, clock: context.homeserverClock)
             try OwnEphemeralImport(kinds: kinds, publication: context.access.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
@@ -262,7 +263,6 @@ package struct OwnerAssembly: Sendable {
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try registerTrustCommands(into: &handlers, release: services.release)
-            try handlers.register(RoomOpenedHandler(clock: context.homeserverClock))
             try HeldRoomImport().register(into: &handlers)
             try handlers.register(ActivityAttentionHandler())
             try handlers.register(ActivityReplyHandler(sends: SendRoomEventHandler(creator: IntentCreator(kinds: kinds))))

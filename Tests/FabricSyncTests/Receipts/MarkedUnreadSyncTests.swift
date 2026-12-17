@@ -134,7 +134,7 @@ struct MarkerCommandsOverEngine {
         var kinds = IntentKindRegistry()
         try kinds.register(PublishMarkerKind(account: LocalEngine.me, accountKey: local.fixture.store.account, sender: ScriptedMarkerServer()))
         var handlers = CommandHandlerRegistry()
-        try MarkerImport(account: LocalEngine.me, kinds: kinds).register(into: &handlers)
+        try MarkerImport(account: LocalEngine.me, kinds: kinds).register(into: &handlers, clock: FixedHomeserverClock())
         let inbox = try await InboxWriter.open(local.fixture.store.paths, profile: ConnectionProfile(.app), sealing: local.fixture.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: local.fixture.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())

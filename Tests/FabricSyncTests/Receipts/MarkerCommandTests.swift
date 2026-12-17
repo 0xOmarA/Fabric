@@ -38,7 +38,11 @@ struct MarkerCommandTests {
 
         try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
         let intents = try await harness.markerIntents()
+        let opening = try await harness.fixture.read { snapshot throws(StoreFailure) in
+            try snapshot.query(latestOpening, Self.room.rawValue).first
+        }
 
+        #expect(opening == 1_700_000_000_000)
         #expect(intents.isEmpty)
         #expect(harness.server.requests.isEmpty)
     }
@@ -566,3 +570,7 @@ enum WireThreadCase: String, CaseIterable, Sendable, RawValueTestArgument {
         }
     }
 }
+
+private let latestOpening: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT opened_ms FROM room_opened JOIN room_ref USING(room_nid) WHERE room_id = ?"
+)

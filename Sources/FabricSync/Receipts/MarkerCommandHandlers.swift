@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricWork
 internal import os
@@ -22,7 +23,7 @@ internal import os
 ///
 /// ```swift
 /// var handlers = CommandHandlerRegistry()
-/// try MarkerImport(account: account, kinds: kinds).register(into: &handlers)
+/// try MarkerImport(account: account, kinds: kinds).register(into: &handlers, clock: clock)
 /// ```
 package struct MarkerImport: Sendable {
     /// The account whose markers these are.
@@ -39,12 +40,14 @@ package struct MarkerImport: Sendable {
         self.publication = publication
     }
 
-    /// Registers the four handlers.
-    package func register(into registry: inout CommandHandlerRegistry) throws(CommandRegistrationError) {
+    /// The same owner imports a room opening and the unread flag it clears.
+    package func register(into registry: inout CommandHandlerRegistry, clock: any HomeserverClock) throws(CommandRegistrationError) {
         try registry.register(MarkReadHandler(markers: self))
         try registry.register(MarkRoomReadHandler(markers: self))
         try registry.register(SetFullyReadHandler(markers: self))
-        try registry.register(SetMarkedUnreadHandler(markers: self))
+        let openings = RoomOpenedHandler(clock: clock)
+        try registry.register(SetMarkedUnreadHandler(markers: self, openings: openings))
+        try registry.register(openings)
     }
 
     /// Imports a receipt at `event` in `thread`.
@@ -310,8 +313,14 @@ struct SetMarkedUnreadHandler: CommandHandler {
     /// The shared import.
     let markers: MarkerImport
 
-    /// Imports the flag.
+    let openings: RoomOpenedHandler
+
     func handle(_ command: ImportedCommand<SetMarkedUnreadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
+        // The receipt gate submits a clear when the room becomes visible. Mark as Read
+        // uses the receipt handlers above and never implies that the room was opened.
+        if command.payload.flag == .no {
+            try openings.record(command.payload.room, in: &txn)
+        }
         try markers.markedUnread(
             room: command.payload.room, flag: command.payload.flag, from: command.payload.from, source: .command(command.context), in: &txn)
     }
