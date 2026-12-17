@@ -72,7 +72,7 @@ enum RuleEvaluation {
         let text: String? =
             switch property {
             case .value(let view): try? view.string()
-            case .identifier(let identifier): identifier
+            case .string(let text): text
             case .absent: nil
             }
         return text.map { pattern.matches($0, mode: mode) ? .match : .noMatch } ?? .noMatch
@@ -83,7 +83,7 @@ enum RuleEvaluation {
     private static func scalar(of property: EventProperty) -> ScalarJSON? {
         switch property {
         case .value(let view): try? ScalarJSON(json: view)
-        case .identifier(let identifier): .string(identifier)
+        case .string(let text): .string(text)
         case .absent: nil
         }
     }
@@ -94,7 +94,7 @@ enum RuleEvaluation {
         case .value(let view) where view.kind == .array:
             let elements = (try? view.elements()) ?? []
             return elements.contains { (try? ScalarJSON(json: $0)) == value } ? .match : .noMatch
-        case .value, .identifier, .absent:
+        case .value, .string, .absent:
             return .noMatch
         }
     }

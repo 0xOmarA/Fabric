@@ -1,8 +1,8 @@
-internal import FabricCore
-internal import FabricE2EE
-internal import FabricJSON
-internal import FabricPush
-internal import FabricStore
+package import FabricCore
+package import FabricE2EE
+package import FabricJSON
+package import FabricPush
+package import FabricStore
 
 /// The one unread classification (DC 11.2, 20.5 `oneImplementationPerConcern`): counts, the room list, PN's
 /// ledger and receipt targeting all ask `counts(_:in:)` through FabricPush's `Notability.classify`, so the
@@ -65,14 +65,14 @@ struct UnreadRules: Sendable {
         else {
             return .notCounted
         }
-        guard let envelope = try? JSONDocument.parse(event.raw).root else {
-            return .notCounted
-        }
-        guard let pushable = try pushable(event, envelope: envelope, in: store) else {
+        guard let envelope = try? JSONDocument.parse(event.raw).root,
+            let pushable = try PushableEvent.read(event.nid, type: event.type, envelope: envelope, room: room, plaintext: plaintext, in: store),
+            !serverNotices.ignores(type: pushable.decryptedType ?? event.type, content: pushable.content)
+        else {
             return .notCounted
         }
         let notability = Notability.classify(
-            pushable.event, state: .intact, rules: account.rules, context: push.context(sender: pushable.event.sender),
+            pushable, state: .intact, rules: account.rules, context: push.context(sender: pushable.sender),
             ignored: account.ignored)
         switch notability.unread {
         case .doesNotCount:
@@ -86,34 +86,28 @@ struct UnreadRules: Sendable {
             return .counted(
                 CountedEvent(
                     notify: presentation == nil ? .silent : .notifies,
-                    highlight: presentation?.highlight == .highlight ? .highlights : .plain, decryption: pushable.decryption))
+                    highlight: presentation?.highlight == .highlight ? .highlights : .plain,
+                    decryption: pushable.form == .undecryptable ? .undecryptable : .readable))
         }
+    }
+}
+
+extension PushableEvent {
+    /// The same event drives badges, mentions and notification delivery. The room and sender
+    /// always come from the stored event, even if the message content was encrypted.
+    package static func read<Store: ReadableTransaction & ~Copyable>(
+        _ event: EventNid, type: String, envelope: JSONView, room: RoomId,
+        plaintext: any EventPlaintextSource, in store: borrowing Store
+    ) throws(StoreFailure) -> PushableEvent? {
+        guard type == EventTypeNames.encrypted else { return try? PushableEvent(clear: envelope, room: room) }
+        guard let payload = try plaintext.plaintext(of: event, in: store).payload else {
+            return try? PushableEvent(undecryptable: envelope, room: room)
+        }
+        guard let content = try? payload.content.document().root else { return nil }
+        return try? PushableEvent(decryptedType: payload.type, content: content, envelope: envelope, room: room)
     }
 
-    /// The event as the evaluator reads it: decrypted when the payload is available, the envelope otherwise;
-    /// `nil` for an event that does not parse or that the room ignores (a server notice outside the notices room).
-    private func pushable<Store: RelationsReading & ~Copyable>(_ event: CountableEvent, envelope: JSONView, in store: borrowing Store)
-        throws(StoreFailure) -> PushableRead?
-    {
-        guard event.type == EventTypeNames.encrypted else {
-            guard !serverNotices.ignores(type: event.type, content: envelope["content"]) else {
-                return nil
-            }
-            return (try? PushableEvent(clear: envelope, room: room)).map { PushableRead(event: $0, decryption: .readable) }
-        }
-        if let payload = try plaintext.plaintext(of: event.nid, in: store).payload {
-            let bytes = Array("{\"type\":".utf8) + JSONValue.string(payload.type).encoded() + Array(",\"content\":".utf8)
-                + payload.content.bytes + Array("}".utf8)
-            guard let view = try? JSONDocument.parse(bytes).root, !serverNotices.ignores(type: payload.type, content: view["content"]),
-                let decrypted = try? PushableEvent(decrypted: view, envelope: envelope, room: room)
-            else {
-                return nil
-            }
-            return PushableRead(event: decrypted, decryption: .readable)
-        } else {
-            return (try? PushableEvent(undecryptable: envelope, room: room)).map { PushableRead(event: $0, decryption: .undecryptable) }
-        }
-    }
+    package var decryptedType: String? { form == .decrypted ? type : nil }
 }
 
 /// The columns of an event the classification reads, wherever the event sits.
@@ -144,13 +138,6 @@ enum EventCount: Sendable, Equatable {
     case counted(CountedEvent)
     /// It does not count.
     case notCounted
-}
-
-/// An event ready for the evaluator, with how it was read.
-private struct PushableRead {
-    let event: PushableEvent
-    /// Clear or decrypted, or the envelope of an undecryptable event.
-    let decryption: DecryptionEffect
 }
 
 /// The account-wide inputs of classification: push rules and ignored users, read once per transaction.

@@ -3,6 +3,7 @@ internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricPush
+internal import FabricRichText
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
@@ -132,17 +133,18 @@ struct ActivityIntake {
         else { return }
         let thread = try txn.query(LedgerEventSQL.thread, stored.nid).first
         guard thread?.kind != .unresolved else { return }
-        let edit = try EventReads.latestEdit(of: stored.nid, in: txn)
         let root = thread?.root
         if stored.sender == own {
-            if let root, post.placement.role == .main, let readable = try readableContent(stored, in: txn), Self.supports(readable.type, content: readable.content) {
+            if let root, post.placement.role == .main, try readablePost(stored, room: context.id, in: txn) != nil {
                 try txn.execute(ActivityParticipationWrite(), Parameters(context.nid, root, post.placement.key), effect: .bookkeeping)
             }
             return
         }
+        let edit = try EventReads.latestEdit(of: stored.nid, in: txn)
         let contentEvent = try edit.flatMap { event throws(StoreFailure) in try EventReads.event(event, in: txn) } ?? stored
-        guard let readable = try readableContent(contentEvent, in: txn), Self.supports(readable.type, content: readable.content) else { return }
-        let addressed = try mentions(in: readable.content, sender: sender, stored: stored, context: context, preservesEditedMention: edit != nil, txn: txn)
+        guard let read = try readablePost(contentEvent, room: context.id, in: txn), let content = read.content else { return }
+        let payload = content["m.new_content"] ?? content
+        let addressed = mentions(in: edit == nil ? content : payload, sender: sender, context: context, original: edit == nil ? read : nil)
         let rootEvent = try root.flatMap { event throws(StoreFailure) in try EventReads.event(event, in: txn) }
         let state = try root.flatMap { event throws(StoreFailure) in try txn.query(ActivityThreadRead(), Parameters(context.nid, event)).first }
         var source = ActivityPost()
@@ -152,7 +154,6 @@ struct ActivityIntake {
         source.follow = state?.follow ?? .inherit
         source.participated = state?.participation.map { !OrderBytes.precedes(post.placement.key, $0) } ?? false
         source.followEveryThread = context.interest?.everyThread ?? false
-        let payload = readable.content["m.new_content"] ?? readable.content
         let messageType = try? payload["msgtype"]?.string()
         source.fromConfiguredApp = messageType == "m.notice" || messageType == "m.server_notice"
         source.addressed = addressed
@@ -241,21 +242,28 @@ struct ActivityIntake {
         return later.previous.map { $0 == "join" } ?? (later.membership == "leave" || later.membership == "ban")
     }
 
-    private func readableContent(_ event: StoredEvent, in txn: borrowing WriteTransaction) throws(StoreFailure) -> (type: String, content: JSONView)? {
-        if event.type == "m.room.encrypted" {
-            guard let decoded = try configuration.plaintext.plaintext(of: event.nid, in: txn).payload,
-                let document = try? decoded.content.document()
-            else { return nil }
-            return (decoded.type, document.root)
-        }
-        return event.envelope?.root["content"].map { (event.type, $0) }
+    private func readablePost(_ event: StoredEvent, room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PushableEvent? {
+        guard let envelope = event.envelope,
+            let read = try PushableEvent.read(event.nid, type: event.type, envelope: envelope.root, room: room, plaintext: configuration.plaintext, in: txn),
+            let content = read.content, Self.supports(read.decryptedType ?? event.type, content: content)
+        else { return nil }
+        return read
     }
 
+    /// Activity evaluates legacy content rules against the message's authored text. Normal delivery retains the
+    /// original wire body and every rule still sees the same authoritative sender, relation and routing facts.
+    private static func activityText(of read: PushableEvent) -> PushableEvent {
+        guard read.type == "m.room.message", let content = read.content,
+            content["format"] != nil || content["m.relates_to"]?["m.in_reply_to"] != nil,
+            let message = try? RoomMessageContent(json: content)
+        else { return read }
+        return read.overridingBody(with: PlainProjection.attentionText(of: RichContent.document(for: message)))
+    }
+
+    /// Edits only affect explicit mentions. Legacy rules apply to the original message.
     private func mentions(
-        in content: JSONView, sender: UserId, stored: StoredEvent, context: ActivityIntakeRoom, preservesEditedMention: Bool,
-        txn: borrowing WriteTransaction
-    ) throws(StoreFailure) -> ActivityReasons {
-        let message = preservesEditedMention ? (content["m.new_content"] ?? content) : content
+        in message: JSONView, sender: UserId, context: ActivityIntakeRoom, original: PushableEvent?
+    ) -> ActivityReasons {
         let addressed = message["m.mentions"]
         var reasons = ActivityReasons()
         if ((try? addressed?.member("user_ids").elements()) ?? []).contains(where: { (try? $0.string()) == configuration.account.rawValue }) {
@@ -269,11 +277,11 @@ struct ActivityIntake {
                 reasons.insert(.roomMention)
             }
         }
-        guard !preservesEditedMention,
-            let evaluation = try LedgerEvaluation.evaluate(stored, roomId: context.id, sender: sender, account: account, roomFacts: context.facts,
-                                                             plaintext: configuration.plaintext, ownUser: configuration.account, forActivity: true, in: txn),
-            case .notify(let presentation) = evaluation.push, presentation.highlight == .highlight
-        else { return reasons }
+        guard let original else { return reasons }
+        let evaluation = Notability.classify(
+            Self.activityText(of: original), state: .intact, rules: account.rules,
+            context: context.facts.context(sender: sender), ignored: account.ignored)
+        guard case .notify(let presentation) = evaluation.push, presentation.highlight == .highlight else { return reasons }
         switch presentation.rule.rawValue {
         case ".m.rule.is_user_mention", ".m.rule.contains_user_name", ".m.rule.contains_display_name":
             if addressed == nil { reasons.insert(.personalMention) }

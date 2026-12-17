@@ -14,7 +14,8 @@ enum DisplayNameCondition {
         let text: String? =
             switch body {
             case .value(let view): try? view.string()
-            case .identifier, .absent: nil
+            case .string(let text): text
+            case .absent: nil
             }
         guard let text else {
             return .noMatch

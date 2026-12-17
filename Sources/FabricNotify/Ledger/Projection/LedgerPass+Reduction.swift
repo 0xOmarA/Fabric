@@ -369,7 +369,7 @@ extension LedgerPass {
     /// into an `m.server_notice` outside the server-notices room is ignored (DC 9.9), so the original stands.
     func effectiveContent(
         of event: EventNid, evaluation: LedgerEvaluation, serverNotices: ServerNoticeRoom, in txn: borrowing WriteTransaction
-    ) throws(StoreFailure) -> JSONDocument? {
+    ) throws(StoreFailure) -> JSONView? {
         guard let edit = try EventReads.latestEdit(of: event, in: txn), let stored = try EventReads.event(edit, in: txn) else {
             return evaluation.content
         }
@@ -385,7 +385,7 @@ extension LedgerPass {
         else {
             return evaluation.content
         }
-        return (try? JSONDocument.parse(replacement.raw.bytes)) ?? evaluation.content
+        return replacement
     }
 
     /// Withdraws the open candidates of senders the user now ignores, in every room (PN 1.7.8).

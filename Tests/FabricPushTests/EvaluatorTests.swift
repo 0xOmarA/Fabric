@@ -101,18 +101,20 @@ struct EvaluatorTests {
         let payload = try PushFixtures.view(
             #"{"type": "m.room.message", "room_id": "!other:example.org", "content": {"body": "hi", "m.relates_to": {"rel_type": "m.replace", "event_id": "$x"}}}"#)
 
-        let decrypted = PushFixtures.decide(try PushableEvent(decrypted: payload, envelope: envelope, room: room), rules, try PushFixtures.context())
-        let edited = PushFixtures.decide(try PushableEvent(decrypted: payload, envelope: editEnvelope, room: room), rules, try PushFixtures.context())
+        let type = try payload.member("type").string()
+        let content = try payload.member("content")
+        let decrypted = PushFixtures.decide(try PushableEvent(decryptedType: type, content: content, envelope: envelope, room: room), rules, try PushFixtures.context())
+        let edited = PushFixtures.decide(try PushableEvent(decryptedType: type, content: content, envelope: editEnvelope, room: room), rules, try PushFixtures.context())
         let groupUndecryptable = PushFixtures.decide(try PushableEvent(undecryptable: envelope, room: room), rules, try PushFixtures.context())
         let directUndecryptable = PushFixtures.decide(
             try PushableEvent(undecryptable: envelope, room: room), rules, try PushFixtures.context(members: .known(2)))
-        let roomProperty = try PushableEvent(decrypted: payload, envelope: envelope, room: room).property(at: DottedPath("room_id"))
+        let roomProperty = try PushableEvent(decryptedType: type, content: content, envelope: envelope, room: room).property(at: DottedPath("room_id"))
 
         #expect(PushFixtures.decidingRule(decrypted) == ".m.rule.message")
         #expect(edited == .silent(.rule(try PushRuleId(".m.rule.suppress_edits"))))
         #expect(PushFixtures.decidingRule(groupUndecryptable) == ".m.rule.encrypted")
         #expect(directUndecryptable == .notify(NotifyPresentation(rule: try PushRuleId(".m.rule.encrypted_room_one_to_one"), sound: .standard, highlight: .plain)))
-        #expect({ if case .identifier(PushFixtures.roomId) = roomProperty { true } else { false } }())
+        #expect({ if case .string(PushFixtures.roomId) = roomProperty { true } else { false } }())
     }
 
     /// `sender_notification_permission` follows the listed level, the `room` default of 50 and a version 12

@@ -78,7 +78,10 @@ private struct UnreadRow {
         case .undecryptable:
             return try PushableEvent(undecryptable: try PushFixtures.view(json), room: room)
         case .decrypted(let payload):
-            return try PushableEvent(decrypted: try PushFixtures.view(payload), envelope: try PushFixtures.view(json), room: room)
+            let clear = try PushFixtures.view(payload)
+            return try PushableEvent(
+                decryptedType: clear.member("type").string(), content: clear.member("content"),
+                envelope: PushFixtures.view(json), room: room)
         }
     }
 }

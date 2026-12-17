@@ -10,35 +10,40 @@ package import FabricJSON
 ///
 /// ```swift
 /// let event = try PushableEvent(clear: view, room: room)
-/// let decrypted = try PushableEvent(decrypted: payload, envelope: envelope, room: room)
+/// let decrypted = try PushableEvent(decryptedType: type, content: content, envelope: envelope, room: room)
 /// ```
 package struct PushableEvent: Sendable {
     /// The room of the event, from its container.
     package let room: RoomId
     /// The sender, from the envelope.
     package let sender: UserId
-    /// Which JSON the conditions read.
     package let form: PushableForm
-    /// A surface may evaluate the authored words without applying its rule to quoted fallback text.
-    private var bodyOverride: JSONView?
+    package let type: String?
+    /// Readable content only. An encrypted envelope must never supply preview text.
+    package let content: JSONView?
+    private let envelope: JSONView
+    private var bodyOverride: UserText?
 
     /// An event evaluated as received: an unencrypted timeline or state event, or a stripped state event of
     /// `invite_state` (the user's own invite, `.m.rule.invite_for_me`).
     package init(clear event: JSONView, room: RoomId) throws(PushableEventError) {
         self.room = room
         sender = try Self.sender(of: event)
-        form = .clear(event)
+        envelope = event
+        form = .clear
+        type = try? event["type"]?.string()
+        content = event["content"]
     }
 
     /// A decrypted event: its clear `type` and `content` from the Megolm payload, every other property from
     /// the `m.room.encrypted` envelope.
-    package init(decrypted payload: JSONView, envelope: JSONView, room: RoomId) throws(PushableEventError) {
-        guard payload.kind == .object else {
-            throw .notAnObject
-        }
+    package init(decryptedType: String, content: JSONView, envelope: JSONView, room: RoomId) throws(PushableEventError) {
         self.room = room
         sender = try Self.sender(of: envelope)
-        form = .decrypted(payload: payload, envelope: envelope)
+        self.envelope = envelope
+        form = .decrypted
+        type = decryptedType
+        self.content = content
     }
 
     /// An undecryptable event, evaluated as its `m.room.encrypted` envelope so `.m.rule.encrypted` and
@@ -46,7 +51,10 @@ package struct PushableEvent: Sendable {
     package init(undecryptable envelope: JSONView, room: RoomId) throws(PushableEventError) {
         self.room = room
         sender = try Self.sender(of: envelope)
-        form = .undecryptable(envelope: envelope)
+        self.envelope = envelope
+        form = .undecryptable
+        type = try? envelope["type"]?.string()
+        content = nil
     }
 
     /// The property at `path` of the event as evaluated.
@@ -57,47 +65,30 @@ package struct PushableEvent: Sendable {
     /// sees.
     package func property(at path: DottedPath) -> EventProperty {
         guard !path.isExactly(["room_id"]) else {
-            return .identifier(room.rawValue)
+            return .string(room.rawValue)
         }
-        if let bodyOverride, path.isExactly(["content", "body"]) { return .value(bodyOverride) }
-        return path.value(in: root(for: path)).map(EventProperty.value) ?? .absent
+        if let bodyOverride, path.isContentBody { return .string(bodyOverride.revealForDisplay()) }
+        if form == .decrypted {
+            if path.starts(with: ["type"]) {
+                guard path.names.count == 1, let type else { return .absent }
+                return .string(type)
+            }
+            if path.starts(with: ["content"]), !path.starts(with: ["content", "m.relates_to"]) {
+                let value = path.names.dropFirst().reduce(content) { $0?[JSONKey($1)] }
+                return value.map(EventProperty.value) ?? .absent
+            }
+        }
+        return path.value(in: envelope).map(EventProperty.value) ?? .absent
     }
 
     /// Replaces just the text matched by content rules. Sender, relation and all other event facts remain authoritative.
-    package func overridingBody(with body: JSONView) -> Self {
+    package func overridingBody(with body: UserText) -> Self {
         var event = self
         event.bodyOverride = body
         return event
     }
 
-    /// The event type as evaluated (`m.room.encrypted` for an undecryptable event).
-    package var type: String? {
-        switch property(at: DottedPath("type")) {
-        case .value(let view): try? view.string()
-        case .identifier, .absent: nil
-        }
-    }
-
-    /// Whether the event as evaluated is a state event (it has a `state_key`).
-    package var isState: Bool {
-        switch property(at: DottedPath("state_key")) {
-        case .value(let view): view.kind == .string
-        case .identifier, .absent: false
-        }
-    }
-
-    /// The JSON a path is looked up in.
-    private func root(for path: DottedPath) -> JSONView {
-        switch form {
-        case .clear(let event):
-            return event
-        case .undecryptable(let envelope):
-            return envelope
-        case .decrypted(let payload, let envelope):
-            let fromPayload = path.starts(with: ["type"]) || (path.starts(with: ["content"]) && !path.starts(with: ["content", "m.relates_to"]))
-            return fromPayload ? payload : envelope
-        }
-    }
+    package var isState: Bool { envelope["state_key"]?.kind == .string }
 
     private static func sender(of event: JSONView) throws(PushableEventError) -> UserId {
         guard event.kind == .object else {
@@ -111,14 +102,10 @@ package struct PushableEvent: Sendable {
     }
 }
 
-/// Which JSON a pushable event's conditions read.
-package enum PushableForm: Sendable {
-    /// The event as received.
-    case clear(JSONView)
-    /// A decrypted event: the Megolm payload over the envelope.
-    case decrypted(payload: JSONView, envelope: JSONView)
-    /// An undecryptable event's `m.room.encrypted` envelope.
-    case undecryptable(envelope: JSONView)
+package enum PushableForm: Sendable, Equatable {
+    case clear
+    case decrypted
+    case undecryptable
 }
 
 /// The value a dotted path names in an event.
@@ -126,8 +113,8 @@ package enum EventProperty: Sendable {
     /// No such property.
     case absent
     case value(JSONView)
-    /// An identifier the evaluator supplies from the container (`room_id`).
-    case identifier(String)
+    /// A supplied room identifier, decrypted type or authored body.
+    case string(String)
 }
 
 /// Why an event cannot be evaluated.

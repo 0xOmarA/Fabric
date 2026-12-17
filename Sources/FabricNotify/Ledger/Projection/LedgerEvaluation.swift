@@ -3,7 +3,6 @@ internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricPush
-internal import FabricRichText
 internal import FabricStore
 internal import FabricSync
 
@@ -13,45 +12,29 @@ internal import FabricSync
 /// evaluation (PN-D8).
 struct LedgerEvaluation {
     /// How the event was read.
-    let form: EvaluatedForm
+    let form: PushableForm
     let push: PushDecision
     /// What the ledger does with the event beyond its push decision.
     let role: EventRole
     /// The effective event type (the decrypted type for decrypted events).
     let type: String
     /// The event's content as evaluated (clear or decrypted), for previews.
-    let content: JSONDocument?
+    let content: JSONView?
 
     /// Evaluates `event` of `room` (`roomId`), or `nil` when its stored bytes do not parse.
     static func evaluate(
         _ event: StoredEvent, roomId: RoomId, sender: UserId, account: AccountPushFacts, roomFacts: RoomPushFacts,
-        plaintext: any EventPlaintextSource, ownUser: UserId, forActivity: Bool = false, in txn: borrowing WriteTransaction
+        plaintext: any EventPlaintextSource, ownUser: UserId, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> LedgerEvaluation? {
-        guard let envelope = event.envelope else {
-            return nil
-        }
-        let read = try readable(event, envelope: envelope.root, roomId: roomId, plaintext: plaintext, in: txn)
-        guard let read else {
-            return nil
-        }
+        guard let envelope = event.envelope,
+            let read = try PushableEvent.read(event.nid, type: event.type, envelope: envelope.root, room: roomId, plaintext: plaintext, in: txn)
+        else { return nil }
+        let type = read.decryptedType ?? event.type
         let state: EventRedactionState = event.redaction == .redacted ? .redacted : .intact
-        let pushable = forActivity ? activityText(of: read) : read.pushable
         let notability = Notability.classify(
-            pushable, state: state, rules: account.rules, context: roomFacts.context(sender: sender), ignored: account.ignored)
-        let role = Self.role(type: read.type, content: read.content?.root, ownUser: ownUser, serverNotices: roomFacts.serverNotices)
-        return LedgerEvaluation(form: read.form, push: notability.push, role: role, type: read.type, content: read.content)
-    }
-
-    /// Activity evaluates legacy content rules against the message's authored text. Normal delivery retains the
-    /// original wire body and every rule still sees the same authoritative sender, relation and routing facts.
-    private static func activityText(of read: ReadableEvent) -> PushableEvent {
-        guard read.type == "m.room.message", let content = read.content?.root,
-            content["format"] != nil || content["m.relates_to"]?["m.in_reply_to"] != nil,
-            let message = try? RoomMessageContent(json: content)
-        else { return read.pushable }
-        let text = PlainProjection.attentionText(of: RichContent.document(for: message))
-        guard let body = try? JSONDocument.parse(text.storedJSON().encoded()).root else { return read.pushable }
-        return read.pushable.overridingBody(with: body)
+            read, state: state, rules: account.rules, context: roomFacts.context(sender: sender), ignored: account.ignored)
+        let role = Self.role(type: type, content: read.content, ownUser: ownUser, serverNotices: roomFacts.serverNotices)
+        return LedgerEvaluation(form: read.form, push: notability.push, role: role, type: type, content: read.content)
     }
 
     /// The decision the presentation uses: a determined decision as it is, an undetermined one by its provisional
@@ -73,28 +56,6 @@ struct LedgerEvaluation {
             return true
         }
         return false
-    }
-
-    /// The event as the evaluator reads it.
-    private static func readable(
-        _ event: StoredEvent, envelope: JSONView, roomId: RoomId, plaintext: any EventPlaintextSource, in txn: borrowing WriteTransaction
-    ) throws(StoreFailure) -> ReadableEvent? {
-        guard event.type == "m.room.encrypted" else {
-            let content = envelope["content"].flatMap { try? JSONDocument.parse($0.raw.bytes) }
-            return (try? PushableEvent(clear: envelope, room: roomId)).map { ReadableEvent(pushable: $0, form: .clear, type: event.type, content: content) }
-        }
-        if let payload = try plaintext.plaintext(of: event.nid, in: txn).payload {
-            let bytes = Array("{\"type\":".utf8) + JSONValue.string(payload.type).encoded() + Array(",\"content\":".utf8)
-                + payload.content.bytes + Array("}".utf8)
-            guard let view = try? JSONDocument.parse(bytes).root, let decrypted = try? PushableEvent(decrypted: view, envelope: envelope, room: roomId) else {
-                return nil
-            }
-            return ReadableEvent(pushable: decrypted, form: .decrypted, type: payload.type, content: try? payload.content.document())
-        } else {
-            return (try? PushableEvent(undecryptable: envelope, room: roomId)).map {
-                ReadableEvent(pushable: $0, form: .undecryptable, type: event.type, content: nil)
-            }
-        }
     }
 
     /// The ledger's role for an event of `type` with `content` in a room with `serverNotices`.
@@ -120,16 +81,6 @@ struct LedgerEvaluation {
     }
 }
 
-/// How an evaluated event was read.
-enum EvaluatedForm: Sendable, Equatable {
-    /// An unencrypted event.
-    case clear
-    /// A decrypted event.
-    case decrypted
-    /// An undecryptable event, evaluated as its envelope.
-    case undecryptable
-}
-
 /// What the ledger does with an event beyond its push decision.
 enum EventRole: Sendable, Equatable {
     /// An ordinary event: its decision presents it as a message.
@@ -144,17 +95,6 @@ enum EventRole: Sendable, Equatable {
     /// An `m.server_notice` message outside the server-notices room: ignored, never presented
     /// (`suppressed(.serverNoticeOutsideNoticeRoom)`, DC 9.9).
     case ignoredServerNotice
-}
-
-/// An event ready for the evaluator.
-private struct ReadableEvent {
-    let pushable: PushableEvent
-    /// How it was read.
-    let form: EvaluatedForm
-    /// The effective type.
-    let type: String
-    /// The content, when readable.
-    let content: JSONDocument?
 }
 
 /// An event's clamped age at receipt, read from its stored bytes (`unsigned.age`, backbone 3.7).

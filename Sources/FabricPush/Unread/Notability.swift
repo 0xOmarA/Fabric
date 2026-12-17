@@ -142,7 +142,7 @@ private enum UnreadTypes {
         }
         switch event.property(at: DottedPath("content.m\\.relates_to.rel_type")) {
         case .value(let view): return FoldedEvents.foldsUnreadable(relation: try? view.string())
-        case .identifier, .absent: return false
+        case .string, .absent: return false
         }
     }
 
@@ -155,7 +155,7 @@ private enum UnreadTypes {
     private static func isEdit(_ event: PushableEvent) -> Bool {
         switch event.property(at: DottedPath("content.m\\.relates_to.rel_type")) {
         case .value(let view): (try? view.string()).map { $0.utf8.elementsEqual("m.replace".utf8) } ?? false
-        case .identifier, .absent: false
+        case .string, .absent: false
         }
     }
 
