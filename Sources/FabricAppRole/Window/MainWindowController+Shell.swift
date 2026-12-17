@@ -1029,7 +1029,6 @@ extension MainWindowController: MenuBarFacts {
 
     /// Add Account…: the sign-in window for another account (3.19, [S22]), as Settings' Add Account… row opens it.
     @objc package func addAccountFromMenu(_ sender: Any?) {
-        statistics.addAccountRequests += 1
         processParts?.addAccount()
     }
 

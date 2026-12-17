@@ -633,9 +633,11 @@ struct HealthCompositionTests {
     /// Quitting while an account's notifications arrive only while Fabric is open (its background item needs approval)
     /// shows the quit sheet; Fix keeps the app running and opens the fix, Quit Anyway quits.
     @Test func quitWithADeliveryProblemAsksAndFixKeepsTheAppRunning() async throws {
-        let open = try await OpenWindow.launch(rooms: 1)
+        let system = HeldRegistration(status: .requiresApproval)
+        system.release()
+        let stamp = RegistrationStamp(build: BuildStamp(bytes: [1]), path: BundlePath(stored: "/test/Fabric.app"))
+        let open = try await OpenWindow.launch(rooms: 1, registration: .reconcile(system, own: stamp))
         try #require(open.composition.agentStatus).record(.needsApproval)
-        let actions = try #require(open.composition.bannerActions)
 
         let fixing = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { open.window.quitSheet != nil }
@@ -645,12 +647,12 @@ struct HealthCompositionTests {
         await open.scene.settle { open.window.quitSheet != nil }
         open.window.quitSheet?.quitAnyway()
         let quit = await open.scene.result(of: quitting)
-        let performed = actions.performed
+        await open.scene.settle { system.calls.contains("openLoginItemsSettings") }
         let sheets = open.window.statistics.quitSheets
         await open.close()
 
         #expect(fixed == .stay)
-        #expect(performed == [.openLoginItems])
+        #expect(system.calls.count { $0 == "openLoginItemsSettings" } == 1)
         #expect(quit == .quit)
         #expect(sheets == 2)
     }

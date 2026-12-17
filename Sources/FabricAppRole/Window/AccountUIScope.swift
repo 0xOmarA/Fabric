@@ -57,8 +57,6 @@ package final class AccountUIScope {
     private var recordWaiters: [TrackedResumer<Void, Never>] = []
     /// The number of the last entry or flight.
     private var lastNumber: UInt64 = 0
-    /// The presentations refused because the account had left, in order (tests and diagnostics).
-    package private(set) var refusals: [AccountPresentationKind] = []
 
     /// The scope of `account`, asking through `prompts`, showing as `presentation` says on the display `screen` asks
     /// for, beginning its sheets through `sheets` once `windows` (the running app's over `screen` when nil) brought
@@ -98,10 +96,7 @@ package final class AccountUIScope {
     /// before a sheet), as a task of the window's command work; the account's departure cancels it, and whatever it
     /// shows through the scope after that is refused. Nothing runs once the account left.
     package func spawn(_ operation: sending @escaping @MainActor (AccountUIScope) async -> Void) {
-        guard isLive else {
-            refuse(.work)
-            return
-        }
+        guard isLive else { return }
         let number = next()
         // The task starts on a later turn of the main actor, so its handle is kept before it can end.
         flights[number] = tasks.spawnCancellable { [self] in
@@ -120,10 +115,7 @@ package final class AccountUIScope {
     package func record<Recorded: Sendable>(
         _ record: sending @escaping @MainActor () async -> Recorded, then follow: sending @escaping @MainActor (AccountUIScope, Recorded) async -> Void
     ) {
-        guard isLive else {
-            refuse(.work)
-            return
-        }
+        guard isLive else { return }
         let number = next()
         recordings[number] = tasks.spawnCancellable { [self] in
             let recorded = await record()
@@ -170,10 +162,7 @@ package final class AccountUIScope {
     /// left, and the owner shows nothing.
     @discardableResult
     package func own(_ kind: AccountPresentationKind, close: @escaping @MainActor () -> Void) -> AccountPresentation? {
-        guard isLive else {
-            refuse(kind)
-            return nil
-        }
+        guard isLive else { return nil }
         return register(kind, takeDown: close)
     }
 
@@ -185,10 +174,7 @@ package final class AccountUIScope {
         _ controller: NSWindowController, as kind: AccountPresentationKind, usesDefaultPlacement: Bool = true,
         closed: @escaping @MainActor () -> Void = {}
     ) -> AccountPresentation? {
-        guard isLive else {
-            refuse(kind)
-            return nil
-        }
+        guard isLive else { return nil }
         let entry = register(kind) { [weak controller] in
             if let window = controller?.window {
                 Self.close(window)
@@ -212,10 +198,7 @@ package final class AccountUIScope {
     /// Brings forward `controller`'s window, one the scope already shows for the account (a gallery opened again),
     /// placed first on the display the run asks for; nothing once the account left.
     package func reopen(_ controller: NSWindowController) {
-        guard isLive else {
-            refuse(.work)
-            return
-        }
+        guard isLive else { return }
         if case .onScreen = presentation {
             screen.showWindow(controller)
         }
@@ -226,10 +209,7 @@ package final class AccountUIScope {
     /// Nil once the account left.
     @discardableResult
     package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
-        guard isLive else {
-            refuse(kind)
-            return nil
-        }
+        guard isLive else { return nil }
         let entry = register(kind) { [weak window] in
             if let window {
                 Self.close(window)
@@ -255,10 +235,7 @@ package final class AccountUIScope {
         _ sheet: SheetWindow, to parent: NSWindow?, as kind: AccountPresentationKind,
         ended: @escaping @MainActor () -> Void
     ) -> AccountPresentation? {
-        guard isLive else {
-            refuse(kind)
-            return nil
-        }
+        guard isLive else { return nil }
         let sheets = sheets
         let entry = register(kind) { [weak sheet, weak parent] in
             if let sheet {
@@ -295,10 +272,7 @@ package final class AccountUIScope {
         _ card: CardPopover, relativeTo rect: CGRect, of view: NSView?, placement: CardPopover.Placement, as kind: AccountPresentationKind,
         closed: @escaping @MainActor () -> Void = {}
     ) -> AccountPresentation? {
-        guard isLive else {
-            refuse(kind)
-            return nil
-        }
+        guard isLive else { return nil }
         let entry = register(kind) { [weak card] in
             card?.onClose = nil
             card?.close()
@@ -550,10 +524,7 @@ package final class AccountUIScope {
     /// it down (one that belongs to a conversation the window no longer shows); nil when nothing showed.
     @discardableResult
     private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) -> ShownPrompt? {
-        guard isLive else {
-            refuse(kind)
-            return nil
-        }
+        guard isLive else { return nil }
         let slot = PromptSlot()
         let entry = register(kind) {
             slot.prompt?.dismiss()
@@ -583,9 +554,7 @@ package final class AccountUIScope {
     /// The account left: everything registered closes or is dismissed, newest first, and the work in flight is
     /// cancelled; from now on nothing of the account is shown.
     package func tearDown() {
-        guard isLive else {
-            return
-        }
+        guard isLive else { return }
         isLive = false
         let flying = Array(flights.values) + Array(recordings.values)
         flights = [:]
@@ -653,11 +622,6 @@ package final class AccountUIScope {
     /// Forgets `entry`, which ended on its own.
     fileprivate func forget(_ entry: AccountPresentation) {
         entries[entry.number] = nil
-    }
-
-    /// Notes that `kind` was refused because the account left.
-    private func refuse(_ kind: AccountPresentationKind) {
-        refusals.append(kind)
     }
 
     /// Closes `window` with the sheets on it and its child windows (a popover from one of its views).

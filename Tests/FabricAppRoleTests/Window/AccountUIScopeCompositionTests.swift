@@ -16,7 +16,7 @@ import Testing
 /// Everything the window shows or asks for an account belongs to that account's UI scope (`AccountUIScope`, DESIGN.md
 /// 3.19), through the production composition: when the account leaves, every window, sheet, alert, question and
 /// presentation still on its way goes or is refused at once, and the account that stays keeps all of its own. The oracles
-/// are the scopes' registrations and refusals, the window's sheets and windows, the viewers' and call surfaces' counts
+/// are the scopes' registrations, the window's sheets and windows, the viewers' and call surfaces' counts
 /// and the prompts the scene holds open.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -116,7 +116,7 @@ struct AccountUIScopeCompositionTests {
         await open.commandsSettled()
         await open.scene.settle(untilAsync: { await second.calls.registry.sessions().isEmpty })
         let after = (
-            second.ui.presented, second.ui.isLive, second.ui.inFlight, Set(second.ui.refusals), first.ui.presented, window.sources.map(\.account),
+            second.ui.presented, second.ui.isLive, second.ui.inFlight, first.ui.presented, window.sources.map(\.account),
             window.statistics.sourcesShown
         )
         let sheets = (window.form == nil, window.verificationSheet.model == nil, window.details.form, window.details.account)
@@ -144,10 +144,9 @@ struct AccountUIScopeCompositionTests {
         #expect(after.0.isEmpty)
         #expect(after.1 == false)
         #expect(after.2 == 0)
-        #expect(after.3.isEmpty, "a late act of the departed account now stops at the window before the scope: \(after.3)")
-        #expect(Set(after.4) == Set(before.1))
-        #expect(after.5 == [open.account.key])
-        #expect(after.6 == before.5)
+        #expect(Set(after.3) == Set(before.1))
+        #expect(after.4 == [open.account.key])
+        #expect(after.5 == before.5)
         #expect(sheets.0)
         #expect(sheets.1)
         #expect(sheets.2 == DetailsForm.none)

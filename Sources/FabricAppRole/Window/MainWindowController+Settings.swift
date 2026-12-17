@@ -63,7 +63,6 @@ extension MainWindowController {
             controller.dismissed()
             return
         }
-        statistics.settingsOpened += 1
     }
 
     /// Releases the main window for sign-in or setup after an account change.

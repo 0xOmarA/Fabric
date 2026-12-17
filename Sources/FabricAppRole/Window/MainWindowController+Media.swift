@@ -48,7 +48,6 @@ extension MainWindowController {
         guard let ui = session?.ui else {
             return
         }
-        statistics.openQuestions += 1
         ui.confirm(AppCopy.openReceivedFileQuestion(warned.saveName, warning), on: window) { answer in
             if answer == .confirmed {
                 open()

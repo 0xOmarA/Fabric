@@ -446,7 +446,6 @@ extension MainWindowController {
         guard let first = readings.first else {
             return
         }
-        statistics.linkAccountQuestions += 1
         let question = AppCopy.accountQuestion(address: Self.address(of: link), origin: origin)
         let shown = first.session.ui.chooseOption(question, options: Self.labels(of: readings.map(\.session)), selected: 0, on: window) { [weak self] answer in
             guard let self, self.isLatestNavigation(ticket) else {
@@ -637,7 +636,6 @@ extension MainWindowController {
         let labels: [String]
         let picked: @MainActor (Int) -> Void
         if chats.count > 1 {
-            statistics.linkAccountQuestions += 1
             question = AppCopy.accountQuestion(address: user.rawValue, origin: .outside)
             labels = Self.labels(of: chats.map(\.session))
             picked = { index in

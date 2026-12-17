@@ -28,8 +28,6 @@ package final class WindowBannerActions: BannerActions {
     private let bundle: String
     /// The fixes that run off the main actor.
     private let tasks = ModelTasks()
-    /// The fixes carried out, in order (tests and diagnostics).
-    package private(set) var performed: [BannerButton] = []
 
     /// Fixes over `window`, `registration` (nil when this process never registers an agent), `authorization` and the
     /// bundle `bundle`.
@@ -42,8 +40,7 @@ package final class WindowBannerActions: BannerActions {
 
     /// Runs the first-run permission action and waits for macOS to answer.
     package func answerFirstRunNotificationPermission() async -> AuthorizationRequestOutcome {
-        performed.append(.requestNotificationPermission)
-        return await authorization.answerOnboarding()
+        await authorization.answerOnboarding()
     }
 
     /// Carries out `button`.
@@ -56,7 +53,6 @@ package final class WindowBannerActions: BannerActions {
                 break
             }
         }
-        performed.append(button)
         switch button {
         case .openLoginItems:
             guard let registration else {

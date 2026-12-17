@@ -754,7 +754,6 @@ extension MainWindowController {
                     patches.append(.add(target, own))
                 }
                 try await actions.editTags(drop.room, patches)
-                self?.statistics.dropsRecorded += 1
             } catch {
                 Log.ui.error("a drop between sections could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)

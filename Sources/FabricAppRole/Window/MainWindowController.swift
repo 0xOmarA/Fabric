@@ -1123,7 +1123,6 @@ package final class MainWindowController: NSWindowController {
         }
         presentVerifications(of: session)
         followUndecryptableRemedies(of: session)
-        statistics.sessionsShown += 1
         followShownConversation()
         prepareActivityFeed(for: session)
         return true
@@ -1526,7 +1525,6 @@ package final class MainWindowController: NSWindowController {
         case .misleadingAddress(let real, let reads):
             question = AppCopy.misleadingLink(real: real, reads: reads)
         }
-        statistics.mismatchedLinksAsked += 1
         let answer: @MainActor (PromptAnswer) -> Void = { [weak self] answer in
             guard case .confirmed = answer else {
                 return
@@ -2016,17 +2014,12 @@ package final class AttentionForwarder: AttentionSink {
 
 /// Counts of the main window, so tests check its behaviour with numbers.
 nonisolated package struct MainWindowStatistics: Sendable, Equatable {
-    package var sessionsShown = 0
     /// Navigations handled.
     package var navigations = 0
     /// Own photos decoded and drawn on the rail (each arrival of one, tests read it).
     package var ownPhotosShown = 0
     /// Export Logs sheets presented.
     package var exportSheetsPresented = 0
-    /// Times Settings was opened.
-    package var settingsOpened = 0
-    /// Times the account menu asked for the sign-in of another account.
-    package var addAccountRequests = 0
     /// Sign Out… or Remove Guest Account… confirmed in Settings.
     package var departuresConfirmed = 0
     /// Sign Out… or Remove Guest Account… of an account the window did not list as signed in, which read the registry
@@ -2043,8 +2036,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var externalLinksOpened = 0
     /// Questions an `action=join` link asked over its preview (DESIGN 3.15.5).
     package var joinLinkSheets = 0
-    /// Links whose text shows another address, asked about before opening.
-    package var mismatchedLinksAsked = 0
     /// Pressed links that opened nothing and said why.
     package var refusedLinks = 0
     package var authenticationSheets = 0
@@ -2059,8 +2050,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaShared = 0
     /// Media originals written where a drop of the Files tab's file promise asked.
     package var mediaDraggedOut = 0
-    /// Questions asked before opening a received file macOS would run or whose type differs from its name's.
-    package var openQuestions = 0
     /// Originals fetched into a local file for a viewer.
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.
@@ -2085,8 +2074,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var linkLookUpQuestions = 0
     /// Of those, the ones the person cancelled: no server was asked.
     package var linkLookUpsCancelled = 0
-    /// Links whose conversation several accounts on this Mac are in, asked which account opens them.
-    package var linkAccountQuestions = 0
     /// Links opened in another signed-in account than the one shown, the only one in the conversation.
     package var linksOpenedInAnotherAccount = 0
     /// Chat links from outside Fabric asked about before New Message opened.
@@ -2103,8 +2090,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
-    /// Drops of a sidebar row between sections whose tag edits were submitted (3.4.7).
-    package var dropsRecorded = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

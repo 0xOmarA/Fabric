@@ -185,11 +185,9 @@ struct WindowHealthTests {
 
         actions.perform(.setUpRecovery)
         let form = window.form
-        let performed = actions.performed
         await open.close()
 
         #expect(form == nil)
-        #expect(!performed.contains(.setUpRecovery))
     }
 
     /// The list's stream standing is a footer line [C36] drawn once and one way, worded from the board's standing
