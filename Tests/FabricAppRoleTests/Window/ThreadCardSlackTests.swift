@@ -92,9 +92,9 @@ struct ThreadCardSlackTests {
     private static func contrastingTheme() -> FabricTheme {
         /// The test's alternate content palette.
         var theme = FabricTheme.aubergine
-        theme.content = [
-            ColourRole.bodyText.rawValue: AppearanceValues(ThemeColour(value: FabricColor.resolved(.link, in: .light)), nil, nil, nil),
-            ColourRole.inlineCodeText.rawValue: AppearanceValues(ThemeColour(value: FabricColor.resolved(.bodyText, in: .light)), nil, nil, nil),
+        theme.overrides = [
+            .fixed(.bodyText): AppearanceValues(FabricColor.resolved(.link, in: .light), nil, nil, nil),
+            .fixed(.inlineCodeText): AppearanceValues(FabricColor.resolved(.bodyText, in: .light), nil, nil, nil),
         ]
         return theme
     }

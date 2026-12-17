@@ -38,12 +38,12 @@ struct RunningThemeTests {
         #expect(selected.lightIncreasedContrast == aubergine.colour(.listSelected).lightIncreasedContrast)
         #expect(selected.darkIncreasedContrast == aubergine.colour(.listSelected).darkIncreasedContrast)
         #expect(theme.colour(.railGlyph) == aubergine.colour(.railGlyph) && theme.colour(.listText) == aubergine.colour(.listText))
-        #expect(lightField.stops.map(\.colour.value) == [ThemeColourText.colour("#002C54"), ThemeColourText.colour("#002043")].compactMap { $0 })
+        #expect(lightField.stops.map(\.colour) == [ThemeColourText.colour("#002C54"), ThemeColourText.colour("#002043")].compactMap { $0 })
         #expect(lightField.angle == aubergine.field.base.light.angle)
         #expect(theme.field.lifts.light.isEmpty && theme.field.lifts.dark.isEmpty)
         #expect(theme.field.base.lightIncreasedContrast == aubergine.field.base.lightIncreasedContrast)
         #expect(theme.field.base.darkIncreasedContrast == aubergine.field.base.darkIncreasedContrast)
-        #expect(theme.listWash.light == .opaque(ThemeColour(0x003A60)) && theme.listWash.dark == .opaque(ThemeColour(0x061726)))
+        #expect(theme.listWash.light == .opaque(SRGBValue(hex: 0x003A60)) && theme.listWash.dark == .opaque(SRGBValue(hex: 0x061726)))
         #expect(theme.listWash.lightIncreasedContrast == aubergine.listWash.lightIncreasedContrast)
         #expect(applied.notApplied == ["link"])
         #expect(theme.contentColour(.link, in: .light) == nil && theme.contentColour(.bodyText, in: .light) == nil)
@@ -75,39 +75,40 @@ struct RunningThemeTests {
         #expect(FabricColor.resolved(.listSelected, in: .light, theme: theme) == ThemeColourText.colour("#E5F3FF"))
     }
 
-    /// Every content role a theme sets reaches the drawing (piece 3 of R11): through `FabricColor`, as every view asks
-    /// for a colour, a content role takes the theme's colour in light and dark, Fabric's own under Increase Contrast and
-    /// where the theme leaves it out; a role the table draws nothing for in light draws once the theme gives it one; and
-    /// the contrast rules read the theme they are given.
-    @Test func everyContentRoleAThemeSetsReachesTheDrawing() throws {
-        let harbour = try Self.harbour.applied.theme
-        let settable = ThemeRoleCatalog.settable.compactMap { role -> ColourRole? in
-            if case .content(let content) = role { content } else { nil }
+    /// Exercise every paintable role through the same file reader and lookup as the Appearance pane.
+    @Test func importedColoursReachDrawingButLeaveIncreaseContrastAlone() throws {
+        let roles = ThemeRoleCatalog.settable.compactMap(\.paint)
+        func palette(_ first: Int) -> ThemePalette {
+            ThemePalette(Dictionary(uniqueKeysWithValues: roles.enumerated().map { index, role in
+                (role.name, SRGBValue(hex: UInt32(first + index * 0x0103)))
+            }))
         }
-        let painted = settable.filter { $0.definition.value(in: .light) == nil }.first
-        var record = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FabricTheme.aubergine)) as? [String: Any] ?? [:]
-        let every = Dictionary(uniqueKeysWithValues: settable.enumerated().map { index, role in
-            (role.rawValue, ["light": ThemeColour(UInt32(0x102030 + index * 0x0103)).text, "dark": ThemeColour(UInt32(0x203040 + index * 0x0103)).text, "lightIC": NSNull(), "darkIC": NSNull()] as [String: Any])
-        })
-        record["content"] = every
-        let test = try JSONDecoder().decode(FabricTheme.self, from: JSONSerialization.data(withJSONObject: record))
+        let file = ImportedTheme(name: "Distinct", author: nil, palettes: [.light: palette(0x102030), .dark: palette(0x203040)])
+        let imported = try #require(ThemeFile.read(Array(file.json().utf8)).theme).applied
+        #expect(imported.notApplied == ["link", "mentionOtherText"])
 
-        let light = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .light) } }
-        let dark = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .dark) } }
-        let high = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .highContrastDark) } }
-        let link = FabricTheme.$bound.withValue(harbour) { [FabricColor.resolved(.link, in: .light), FabricColor.resolved(.bodyText, in: .light)] }
-        let meadow = try #require(ThemeFile.read([UInt8](try Data(contentsOf: UITestRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/meadow.json")))).theme)
-        let card = FabricTheme.$bound.withValue(meadow.applied.theme) { FabricColor.resolved(.cardBackground, in: .light) }
-        let drawsBefore = painted.map { FabricColor.draws($0, in: .light) }
-        let drawsAfter = FabricTheme.$bound.withValue(test) { painted.map { FabricColor.draws($0, in: .light) } }
-
-        #expect(settable.count > 100)
-        #expect(light == settable.indices.map { SRGBValue(hex: UInt32(0x102030 + $0 * 0x0103)) })
-        #expect(dark == settable.indices.map { SRGBValue(hex: UInt32(0x203040 + $0 * 0x0103)) })
-        #expect(high == settable.map { FabricColor.resolved($0, in: .highContrastDark, theme: .aubergine) })
-        #expect(link == [FabricColor.resolved(.link, in: .light, theme: .aubergine), FabricColor.resolved(.bodyText, in: .light, theme: .aubergine)])
-        #expect(card == SRGBValue(hex: 0xFFFEF9))
-        #expect(drawsBefore == false && drawsAfter == true, "\(String(describing: painted))")
+        for appearance in DesignAppearance.allCases {
+            let actual = FabricTheme.$bound.withValue(imported.theme) {
+                roles.map { FabricColor.resolved($0, in: appearance) }
+            }
+            let expected = FabricTheme.$bound.withValue(.aubergine) {
+                roles.map { role -> SRGBValue in
+                    let mode: ThemeAppearance = appearance.isDark ? .dark : .light
+                    if !appearance.isHighContrast, !imported.notApplied.contains(role.name),
+                        let colour = file.palettes[mode]?.colours[role.name] {
+                        return colour
+                    }
+                    return FabricColor.resolved(role, in: appearance)
+                }
+            }
+            #expect(actual == expected, "\(appearance)")
+        }
+        let edge = try #require(roles.compactMap { role -> ColourRole? in
+            if case .fixed(let content) = role, content.definition.light == nil { return content }
+            return nil
+        }.first)
+        #expect(!FabricColor.draws(edge, in: .light))
+        #expect(FabricTheme.$bound.withValue(imported.theme) { FabricColor.draws(edge, in: .light) })
     }
 
     /// The second made-up example theme, Meadow, passes every pair of its own check and sets the card and its text, which

@@ -16,75 +16,50 @@ nonisolated extension ImportedTheme {
     /// The theme as the running app draws it: each theme role the file sets takes its colour in the palette's appearance;
     /// `field` and `fieldEnd` replace the field's gradient there (flat in `field` without `fieldEnd`) and drop its glows;
     /// `listPane` makes the list pane one opaque fill; each content role takes its colour in the palette's appearance
-    /// (`FabricTheme.content`).
+    /// (`FabricTheme.overrides`).
     package var applied: AppliedTheme {
         var notApplied: Set<String> = []
-        var record = Self.record(of: .aubergine)
-        record["name"] = name
+        var theme = FabricTheme.aubergine
+        theme.name = name
         for appearance in ThemeAppearance.allCases {
             guard let palette = palettes[appearance] else {
                 continue
             }
-            let key = appearance.rawValue
-            for (role, colour) in palette.colours {
-                switch ThemeRoleCatalog.status(of: role) {
-                case .settable(.theme(let themed)):
-                    Self.set(&record, ["colours", themed.rawValue, key], to: ThemeColour(value: colour).text)
+            for (name, colour) in palette.colours {
+                let value = Self.drawingColour(colour)
+                switch ThemeRoleCatalog.status(of: name) {
+                case .settable(.theme(let role)):
+                    theme.overrides[.theme(role), default: role.aubergine][appearance] = value
                 case .settable(.surface(.listPane)):
-                    Self.set(&record, ["listWash", key], to: ["opaque": ThemeColour(value: colour).text])
+                    theme.listWash[appearance] = .opaque(value)
                 case .settable(.surface(.field)), .settable(.surface(.fieldEnd)):
                     break
-                case .settable(.content(let content)) where Self.bakedIntoTheTranscript.contains(content):
-                    notApplied.insert(role)
-                case .settable(.content(let content)):
-                    var values = (record["content"] as? [String: Any])?[content.rawValue] as? [String: Any]
-                        ?? ["light": NSNull(), "dark": NSNull(), "lightIC": NSNull(), "darkIC": NSNull()]
-                    values[key] = ThemeColour(value: colour).text
-                    Self.set(&record, ["content", content.rawValue], to: values)
-                case .fabricsOwn, .unknown:
-                    notApplied.insert(role)
+                case .settable(.content(let role)) where !Self.bakedIntoTheTranscript.contains(role):
+                    theme.overrides[.fixed(role), default: .init(nil, nil, nil, nil)][appearance] = value
+                case .settable(.content), .fabricsOwn, .unknown:
+                    notApplied.insert(name)
                 }
             }
-            let field = palette.colours[ThemeSurface.field.rawValue], end = palette.colours[ThemeSurface.fieldEnd.rawValue]
+            let field = palette.colours[ThemeSurface.field.rawValue]
+            let end = palette.colours[ThemeSurface.fieldEnd.rawValue]
             if field != nil || end != nil {
-                let aubergine = FabricTheme.aubergine.field.base.value(in: appearance.appearance)
-                let top = field ?? aubergine.stops.first?.colour.value ?? FabricColor.clear
-                let stops: [[String: Any]] = [
-                    ["colour": ThemeColour(value: top).text, "location": 0], ["colour": ThemeColour(value: end ?? top).text, "location": 1],
-                ]
-                Self.set(&record, ["field", "base", key], to: ["angle": aubergine.angle, "stops": stops])
-                Self.set(&record, ["field", "lifts", key], to: [Any]())
+                let base = theme.field.base[appearance]
+                let top = field ?? base.stops.first?.colour ?? FabricColor.clear
+                theme.field.base[appearance] = ThemeGradient(angle: base.angle, stops: [
+                    ThemeGradientStop(colour: Self.drawingColour(top), location: 0),
+                    ThemeGradientStop(colour: Self.drawingColour(end ?? top), location: 1),
+                ])
+                theme.field.lifts[appearance] = []
             }
-        }
-        guard let data = try? JSONSerialization.data(withJSONObject: record), let theme = try? JSONDecoder().decode(FabricTheme.self, from: data) else {
-            // Aubergine's own record always decodes with colours written as it writes them; a failure leaves Aubergine.
-            return AppliedTheme(theme: .aubergine, notApplied: palettes.values.flatMap(\.colours.keys).sorted())
         }
         return AppliedTheme(theme: theme, notApplied: notApplied.sorted())
     }
 
+    /// Preserve the drawing precision of existing palettes (8-bit RGB and tenths of a percent opacity).
+    private static func drawingColour(_ colour: SRGBValue) -> SRGBValue {
+        SRGBValue(hex: colour.hex, alpha: (colour.alpha * 1000).rounded() / 1000)
+    }
+
     /// The content roles the transcript bakes into its lines (`TextInks.roles`), which a theme does not set.
     static let bakedIntoTheTranscript: Set<ColourRole> = [.link, .mentionOtherText]
-
-    /// `theme`'s record as JSON objects.
-    private static func record(of theme: FabricTheme) -> [String: Any] {
-        guard let data = try? JSONEncoder().encode(theme), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return [:]
-        }
-        return object
-    }
-
-    /// Sets the value at `path` in `object`, making the objects on the way.
-    private static func set(_ object: inout [String: Any], _ path: [String], to value: Any) {
-        guard let first = path.first else {
-            return
-        }
-        if path.count == 1 {
-            object[first] = value
-            return
-        }
-        var inner = object[first] as? [String: Any] ?? [:]
-        set(&inner, Array(path.dropFirst()), to: value)
-        object[first] = inner
-    }
 }

@@ -1,9 +1,6 @@
 package import AppKit
 
 /// An sRGB colour with alpha, as numbers: resolved roles, theme stops, measurements and sampled pixels.
-///
-/// DESIGN.md 2.6 states every value in sRGB hex with an alpha, measures contrast as the WCAG ratio, compares colours
-/// with CIEDE2000 and states the drift limits of 2.6.13 in OKLCH, so all four live here, next to the value they read.
 nonisolated package struct SRGBValue: Sendable, Hashable {
     /// Red, 0 to 1.
     package let red: CGFloat
@@ -89,17 +86,12 @@ nonisolated package struct SRGBValue: Sendable, Hashable {
         return (dl * dl + da * da + db * db).squareRoot()
     }
 
-    /// The CIEDE2000 difference (ΔE00) between two opaque colours, the measure 2.6.11 and 2.6.13 state their limits in.
-    package func deltaE2000(to other: SRGBValue) -> CGFloat {
-        CIEDE2000.difference(lab, other.lab)
-    }
-
     /// `0xRRGGBB` of the colour, rounded.
     package var hex: UInt32 {
         (Self.byte(red) << 16) | (Self.byte(green) << 8) | Self.byte(blue)
     }
 
-    /// The colour in OKLCH (Ottosson's OKLab in polar form), the space of 2.6.13's drift limits.
+    /// The colour in OKLCH (Ottosson's OKLab in polar form), used for contrast adjustments.
     package var oklch: OKLCHValue {
         let r = Self.linear(red), g = Self.linear(green), b = Self.linear(blue)
         let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
@@ -170,18 +162,6 @@ nonisolated package struct OKLCHValue: Sendable, Hashable {
     package let chroma: CGFloat
     /// The hue angle in degrees.
     package let hue: CGFloat
-
-    /// Whether the hue lies in the band from `lower` to `upper` degrees, inclusive; a band whose lower end is above
-    /// its upper end wraps through 360.
-    package func hue(isWithin lower: CGFloat, _ upper: CGFloat) -> Bool {
-        lower <= upper ? (hue >= lower && hue <= upper) : (hue >= lower || hue <= upper)
-    }
-
-    /// The shortest angle between this hue and `angle`, in degrees.
-    package func hueDistance(to angle: CGFloat) -> CGFloat {
-        let raw = abs(hue - angle).truncatingRemainder(dividingBy: 360)
-        return min(raw, 360 - raw)
-    }
 }
 
 /// A colour in CIELAB, for ΔE.
@@ -192,65 +172,4 @@ nonisolated private struct LabValue {
     let a: CGFloat
     /// b*.
     let b: CGFloat
-}
-
-/// The CIEDE2000 formula (Sharma, Wu and Dalal, 2005), with unit weights.
-nonisolated private enum CIEDE2000 {
-    /// ΔE00 between two CIELAB colours.
-    static func difference(_ first: LabValue, _ second: LabValue) -> CGFloat {
-        let c1 = (first.a * first.a + first.b * first.b).squareRoot()
-        let c2 = (second.a * second.a + second.b * second.b).squareRoot()
-        let meanC = (c1 + c2) / 2
-        let g = 0.5 * (1 - (pow(meanC, 7) / (pow(meanC, 7) + pow(25, 7))).squareRoot())
-        let a1 = (1 + g) * first.a, a2 = (1 + g) * second.a
-        let cp1 = (a1 * a1 + first.b * first.b).squareRoot(), cp2 = (a2 * a2 + second.b * second.b).squareRoot()
-        let hp1 = hueAngle(first.b, a1), hp2 = hueAngle(second.b, a2)
-        let deltaL = second.lightness - first.lightness
-        let deltaC = cp2 - cp1
-        var deltaHue: CGFloat = 0
-        if cp1 * cp2 != 0 {
-            deltaHue = hp2 - hp1
-            if deltaHue > 180 {
-                deltaHue -= 360
-            } else if deltaHue < -180 {
-                deltaHue += 360
-            }
-        }
-        let deltaH = 2 * (cp1 * cp2).squareRoot() * sin(radians(deltaHue / 2))
-        let meanL = (first.lightness + second.lightness) / 2
-        let meanCp = (cp1 + cp2) / 2
-        var meanH = hp1 + hp2
-        if cp1 * cp2 != 0 {
-            if abs(hp1 - hp2) <= 180 {
-                meanH = (hp1 + hp2) / 2
-            } else if hp1 + hp2 < 360 {
-                meanH = (hp1 + hp2 + 360) / 2
-            } else {
-                meanH = (hp1 + hp2 - 360) / 2
-            }
-        }
-        let t = 1 - 0.17 * cos(radians(meanH - 30)) + 0.24 * cos(radians(2 * meanH)) + 0.32 * cos(radians(3 * meanH + 6))
-            - 0.20 * cos(radians(4 * meanH - 63))
-        let deltaTheta = 30 * exp(-pow((meanH - 275) / 25, 2))
-        let rc = 2 * (pow(meanCp, 7) / (pow(meanCp, 7) + pow(25, 7))).squareRoot()
-        let sl = 1 + (0.015 * pow(meanL - 50, 2)) / (20 + pow(meanL - 50, 2)).squareRoot()
-        let sc = 1 + 0.045 * meanCp
-        let sh = 1 + 0.015 * meanCp * t
-        let rt = -sin(radians(2 * deltaTheta)) * rc
-        let l = deltaL / sl, c = deltaC / sc, h = deltaH / sh
-        return (l * l + c * c + h * h + rt * c * h).squareRoot()
-    }
-
-    /// The hue angle of (a, b) in degrees, 0 to 360.
-    private static func hueAngle(_ b: CGFloat, _ a: CGFloat) -> CGFloat {
-        if a == 0, b == 0 {
-            return 0
-        }
-        let angle = atan2(b, a) * 180 / .pi
-        return angle < 0 ? angle + 360 : angle
-    }
-
-    private static func radians(_ degrees: CGFloat) -> CGFloat {
-        degrees * .pi / 180
-    }
 }

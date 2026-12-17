@@ -178,7 +178,7 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
             let line = painter.gradientLine
             linear.startPoint = CGPoint(x: line.start.x / bounds.width, y: line.start.y / bounds.height)
             linear.endPoint = CGPoint(x: line.end.x / bounds.width, y: line.end.y / bounds.height)
-            linear.colors = base.stops.map { $0.colour.value.color.cgColor }
+            linear.colors = base.stops.map { $0.colour.color.cgColor }
             linear.locations = base.stops.map { NSNumber(value: $0.location) }
         }
         let placed = painter.lifts
@@ -375,10 +375,10 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
         case .workspace:
             switch painter.wash {
             case .opaque(let colour):
-                tintLayer.colors = [colour.value.color.cgColor, colour.value.color.cgColor]
+                tintLayer.colors = [colour.color.cgColor, colour.color.cgColor]
                 tintLayer.locations = nil
             case .stops(let stops):
-                tintLayer.colors = stops.map { $0.colour.value.color.cgColor }
+                tintLayer.colors = stops.map { $0.colour.color.cgColor }
                 tintLayer.locations = stops.map { NSNumber(value: $0.location) }
             }
         case .directMessages, .homePeek:

@@ -92,14 +92,14 @@ struct NoticeBodyInkTests {
     /// A theme that changes the notice, leaves ordinary ink alone and also changes the link.
     private static var alternateTheme: FabricTheme {
         var theme = FabricTheme.aubergine
-        theme.content = [ColourRole.metaText.rawValue: colours(from: .link), ColourRole.link.rawValue: colours(from: .inlineCodeText)]
+        theme.overrides = [.fixed(.metaText): colours(from: .link), .fixed(.link): colours(from: .inlineCodeText)]
         return theme
     }
 
     /// Two palette entries for an imported theme. Increased contrast keeps the built-in values.
-    private static func colours(from role: ColourRole) -> AppearanceValues<ThemeColour?> {
-        let light = ThemeColour(value: FabricColor.resolved(role, in: .light, theme: .aubergine))
-        let dark = ThemeColour(value: FabricColor.resolved(role, in: .dark, theme: .aubergine))
+    private static func colours(from role: ColourRole) -> AppearanceValues<SRGBValue?> {
+        let light = FabricColor.resolved(role, in: .light, theme: .aubergine)
+        let dark = FabricColor.resolved(role, in: .dark, theme: .aubergine)
         return AppearanceValues(light, dark, nil, nil)
     }
 

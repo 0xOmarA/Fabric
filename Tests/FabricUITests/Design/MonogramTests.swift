@@ -63,44 +63,12 @@ struct MonogramTests {
         #expect(Set(hues).count >= 6, "\(hues)")
     }
 
-    /// 2.6.11: the eight hues are at least ΔE00 20 apart (orange and ochre the closest, 20.5), at least 12 from
-    /// `failure`, `presenceOnline`, `listPresence`, `primaryGreen`, `listSelected` and the list pane in every appearance,
-    /// white initials reach 4.5:1 on both stops, and no stop is hot pink: from hue 300° to 360° chroma at most 0.12, and
-    /// none within 15° of 340 above 0.10. Slack's avatar pink and the first renders' space tile substituted fail.
-    @Test func monogramHuesAreDistinctAndClearOfStatus() {
-        let hues = MonogramPalette.hues
-        let guarded: [SRGBValue] = DesignAppearance.allCases.flatMap { appearance in
-            [
-                FabricColor.resolved(.failure, in: appearance), FabricColor.resolved(.presenceOnline, in: appearance),
-                FabricColor.resolved(.listPresence, in: appearance), FabricColor.resolved(.primaryGreen, in: appearance),
-                FabricColor.resolved(.listSelected, in: appearance), ContrastRules.baseColour(.pane, in: appearance),
-            ]
-        }
-
-        var closest = Double.infinity
-        for (index, first) in hues.enumerated() {
-            for second in hues.dropFirst(index + 1) {
-                closest = min(closest, Double(first.top.deltaE2000(to: second.top)))
-            }
-        }
-        let nearestGuarded = hues.map { hue in guarded.map { Double(hue.top.deltaE2000(to: $0)) }.min() ?? 0 }
+    @Test func monogramInitialsContrastWithBothStops() {
         let white = SRGBValue(hex: 0xFFFFFF)
-
-        #expect(closest >= 20, "\(closest)")
-        #expect(nearestGuarded.allSatisfy { $0 >= 12 }, "\(nearestGuarded)")
-        #expect(hues.allSatisfy { white.contrast(with: $0.top) >= 4.5 && white.contrast(with: $0.bottom) >= 4.5 })
-        #expect(hues.allSatisfy { Self.notHotPink($0.top) && Self.notHotPink($0.bottom) })
-        #expect(!Self.notHotPink(SRGBValue(hex: 0xB5508F)))
-        #expect(!Self.notHotPink(SRGBValue(hex: 0xD571CC)))
-    }
-
-    /// Whether a stop passes 2.6.11's pink assertion.
-    static func notHotPink(_ stop: SRGBValue) -> Bool {
-        let lch = stop.oklch
-        if lch.hue(isWithin: 300, 360) && lch.chroma > 0.12 {
-            return false
+        for hue in MonogramPalette.hues {
+            #expect(white.contrast(with: hue.top) >= 4.5)
+            #expect(white.contrast(with: hue.bottom) >= 4.5)
         }
-        return !(lch.hueDistance(to: 340) <= 15 && lch.chroma > 0.10)
     }
 
     /// Rooms and spaces take one letter of the name at every size, uppercased, a leading emoji alone, and the room

@@ -106,7 +106,7 @@ struct ComponentTests {
         #expect(receded.allSatisfy { $0.role == .theme(.listSelectedInactiveText) })
         #expect(selected.map(\.diameter) == plain.map(\.diameter) && receded.map(\.diameter) == plain.map(\.diameter))
         #expect(selected.map(\.isHollow) == [false, true, false, false] && receded.map(\.isHollow) == [false, true, false, false])
-        #expect(FabricTheme.aubergine.colours.listFailureOnSelected.dark == FabricTheme.aubergine.colours.listSelectedText.dark)
+        #expect(FabricTheme.aubergine.colour(.listFailureOnSelected).dark == FabricTheme.aubergine.colour(.listSelectedText).dark)
     }
 
     /// A banner's buttons sit beside the text from 560 pt and under it below, and none takes Return: a banner never

@@ -85,7 +85,7 @@ nonisolated package struct FieldPainter: Sendable {
         let gradient = theme.field.base.value(in: conditions.baseAppearance)
         return ThemeGradient(
             angle: gradient.angle,
-            stops: gradient.stops.map { ThemeGradientStop(colour: ThemeColour(value: veiled($0.colour.value)), location: $0.location) },
+            stops: gradient.stops.map { ThemeGradientStop(colour: veiled($0.colour), location: $0.location) },
             conic: gradient.conic)
     }
 
@@ -100,7 +100,7 @@ nonisolated package struct FieldPainter: Sendable {
             let x = lift.centreX * scaleX
             return PlacedLift(
                 centre: CGPoint(x: conditions.direction == .rightToLeft ? size.width - x : x, y: lift.centreY * scaleY),
-                radii: CGSize(width: lift.radiusX * scaleX, height: lift.radiusY * scaleY), colour: veiled(lift.colour.value),
+                radii: CGSize(width: lift.radiusX * scaleX, height: lift.radiusY * scaleY), colour: veiled(lift.colour),
                 stops: lift.stops)
         }
     }
@@ -124,15 +124,15 @@ nonisolated package struct FieldPainter: Sendable {
     /// The wash itself at a fraction of the pane's height, with its alpha, before it meets the field.
     package func washColour(atFraction fraction: CGFloat) -> SRGBValue {
         switch wash {
-        case .opaque(let colour): return colour.value
-        case .stops(let stops): return Self.interpolate(stops.map { ($0.colour.value, $0.location) }, at: fraction)
+        case .opaque(let colour): return colour
+        case .stops(let stops): return Self.interpolate(stops.map { ($0.colour, $0.location) }, at: fraction)
         }
     }
 
     /// The wash drawn in these conditions: `listWashOpaque` under Reduce Transparency, else `listWash`'s value.
     package var wash: ThemeWash {
         if conditions.transparency == .reduced {
-            return .opaque(ThemeColour(value: theme.colours.listWashOpaque.value(in: conditions.appearance)?.value ?? FabricColor.clear))
+            return .opaque(theme.colour(.listWashOpaque).value(in: conditions.appearance) ?? FabricColor.clear)
         }
         return theme.listWash.value(in: conditions.appearance)
     }
@@ -147,11 +147,11 @@ nonisolated package struct FieldPainter: Sendable {
         }
         context.setFillColor(baseColour(at: CGPoint(x: bounds.midX, y: bounds.midY)).color.cgColor)
         context.fill(bounds)
-        if base.conic == true {
+        if base.conic {
             drawConic(in: context)
         } else {
             let line = gradientLine
-            GradientDrawing.linear(base.stops.map { GradientStop($0.colour.value, at: $0.location) }, from: line.start, to: line.end, in: context)
+            GradientDrawing.linear(base.stops.map { GradientStop($0.colour, at: $0.location) }, from: line.start, to: line.end, in: context)
         }
         for lift in lifts {
             lift.draw(in: context)
@@ -168,11 +168,11 @@ nonisolated package struct FieldPainter: Sendable {
         context.clip()
         switch wash {
         case .opaque(let colour):
-            context.setFillColor(colour.value.color.cgColor)
+            context.setFillColor(colour.color.cgColor)
             context.fill(paneRect)
         case .stops(let stops):
             GradientDrawing.linear(
-                stops.map { GradientStop($0.colour.value, at: $0.location) }, from: CGPoint(x: paneRect.midX, y: paneRect.minY),
+                stops.map { GradientStop($0.colour, at: $0.location) }, from: CGPoint(x: paneRect.midX, y: paneRect.minY),
                 to: CGPoint(x: paneRect.midX, y: paneRect.maxY), in: context)
         }
         context.restoreGState()
@@ -183,7 +183,7 @@ nonisolated package struct FieldPainter: Sendable {
     /// The same conic texture as the Quartz painter, for Core Animation to position directly.
     @MainActor
     var baseTexture: CGImage? {
-        guard base.conic == true else { return nil }
+        guard base.conic else { return nil }
         return Self.conicImage(for: base, destination: CGColorSpace(name: CGColorSpace.sRGB))
     }
 
@@ -237,7 +237,7 @@ nonisolated package struct FieldPainter: Sendable {
         let steps = 720
         // CSS turns clockwise from up in the field's top-left coordinates.
         let start = (gradient.angle - 90) * .pi / 180
-        let stops = gradient.stops.map { ($0.colour.value, $0.location) }
+        let stops = gradient.stops.map { ($0.colour, $0.location) }
         context.setShouldAntialias(false)
         for step in 0..<steps {
             let from = start + CGFloat(step) / CGFloat(steps) * 2 * .pi
@@ -272,12 +272,12 @@ nonisolated package struct FieldPainter: Sendable {
 
     /// The conic base's colour a fraction of a turn past its start.
     private func conicColour(atFraction fraction: CGFloat) -> SRGBValue {
-        Self.interpolate(base.stops.map { ($0.colour.value, $0.location) }, at: fraction)
+        Self.interpolate(base.stops.map { ($0.colour, $0.location) }, at: fraction)
     }
 
     /// The base gradient's colour at a window point.
     package func baseColour(at point: CGPoint) -> SRGBValue {
-        if base.conic == true {
+        if base.conic {
             let x = conditions.direction == .rightToLeft ? size.width - point.x : point.x
             let degrees = atan2(x - size.width / 2, size.height / 2 - point.y) * 180 / .pi
             let turn = (degrees - base.angle).truncatingRemainder(dividingBy: 360)
@@ -287,7 +287,7 @@ nonisolated package struct FieldPainter: Sendable {
         let dx = line.end.x - line.start.x, dy = line.end.y - line.start.y
         let length = dx * dx + dy * dy
         let t = length > 0 ? ((point.x - line.start.x) * dx + (point.y - line.start.y) * dy) / length : 0
-        return Self.interpolate(base.stops.map { ($0.colour.value, $0.location) }, at: t)
+        return Self.interpolate(base.stops.map { ($0.colour, $0.location) }, at: t)
     }
 
     /// The gradient line of 2.6.2's convention: through the window's centre, at the angle (0° up, 90° to the trailing

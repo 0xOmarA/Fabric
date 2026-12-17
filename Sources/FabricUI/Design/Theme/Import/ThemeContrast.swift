@@ -228,11 +228,11 @@ nonisolated extension ImportedTheme {
                     }
                 case .surface(.field):
                     if let first = theme.field.base.value(in: appearance.appearance).stops.first {
-                        colours[role.name] = first.colour.value
+                        colours[role.name] = first.colour
                     }
                 case .surface(.fieldEnd):
                     if let last = theme.field.base.value(in: appearance.appearance).stops.last {
-                        colours[role.name] = last.colour.value
+                        colours[role.name] = last.colour
                     }
                 case .surface(.listPane):
                     if let opaque = theme.colour(.listWashOpaque).value(in: appearance.appearance) {

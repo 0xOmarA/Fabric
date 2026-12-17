@@ -111,18 +111,6 @@ nonisolated package enum PaintRole: Sendable, Hashable {
     case fixed(ColourRole)
     case theme(ThemeColourRole)
 
-    /// The role named `name` in DESIGN.md 2.6, with 2.6.16's settled names applied.
-    package init?(name: String) {
-        let settled = PaintRole.settledNames[name] ?? name
-        if let role = ColourRole(rawValue: settled) {
-            self = .fixed(role)
-        } else if let role = ThemeColourRole(rawValue: settled) {
-            self = .theme(role)
-        } else {
-            return nil
-        }
-    }
-
     /// The role's name in 2.6.
     package var name: String {
         switch self {
@@ -130,15 +118,6 @@ nonisolated package enum PaintRole: Sendable, Hashable {
         case .theme(let role): role.rawValue
         }
     }
-
-    /// 2.6.16: the draft names other sections still use, each with the one role it means.
-    package static let settledNames: [String: String] = [
-        "card": "cardBackground", "notEncryptedBadgeFill": "notEncryptedBadge", "codeBlockText": "codeText",
-        "reactionCount": "reactionCountOther", "ownReactionCount": "reactionCountOwn", "placeholderText": "placeholder",
-        "listSelection": "listSelected", "listSelectionText": "listSelectedText", "listSelectionNotKey": "listSelectedInactive",
-        "listSelectionNotKeyText": "listSelectedInactiveText", "listSelectionEdge": "listSelectedEdge", "listTextRead": "listText",
-        "listGlyph": "listMeta", "bannerText": "bodyText",
-    ]
 }
 
 /// The colour roles as `NSColor`s that resolve in the appearance they draw in (DESIGN.md 2.1, 2.6, 2.7.2).

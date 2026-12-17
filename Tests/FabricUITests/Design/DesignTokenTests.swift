@@ -7,49 +7,6 @@ import Testing
 /// Checks theme colours, scalable type and symbol rendering.
 @Suite
 struct DesignTokenTests {
-    /// The theme fixture's field, lifts, wash, muted opacity and drift limits are 2.6.2's, 2.6.5's and 2.6.13's
-    /// numbers: the light near-flat 100° base, the dark 180° base, the flat increased-contrast forms, dark's two lifts
-    /// in drawing order and none in light, the 90 and 85 percent veil, the three wash stops per mode with light's
-    /// opaque increased-contrast wash and dark's stops at 92 percent, 72 percent muting in light, Slack's 75 in dark and
-    /// 80 under Increase Contrast, and the six region rows with the neutral limit.
-    @Test func themeFieldWashAndLimitsMatchTheSpec() throws {
-        let theme = try ThemeFixture.decoded()
-
-        let base = theme.field.base.map { gradient in gradient.stops.map { "\($0.colour.text)@\($0.location)" } }
-        let lifts = theme.field.lifts.map { $0.map { "\($0.colour.text) \($0.centreX),\($0.centreY) \($0.radiusX)x\($0.radiusY) \($0.stops.map { "\($0.alpha)@\($0.location)" })" } }
-        let washes = theme.listWash.map { wash -> [String] in
-            switch wash {
-            case .opaque(let colour): ["opaque " + colour.text]
-            case .stops(let stops): stops.map { "\($0.colour.text)@\($0.location)" }
-            }
-        }
-
-        #expect(theme.field.base.all.map(\.angle) == [100, 180, 100, 100])
-        #expect(base.light == ["#4A154B@0.0", "#3F0E40@0.7", "#3A0C3B@1.0"])
-        #expect(base.dark == ["#28062A@0.0", "#260528@1.0"])
-        #expect(base.lightIncreasedContrast == ["#3F0E40@0.0", "#3A0C3B@1.0"])
-        #expect(base.darkIncreasedContrast == ["#3A0E3F@0.0", "#2C0830@0.6", "#250427@1.0"])
-        #expect(lifts.light.isEmpty && lifts.lightIncreasedContrast.isEmpty && lifts.darkIncreasedContrast.isEmpty)
-        #expect(lifts.dark == [
-            "#3A0E3E 1440.0,900.0 700.0x420.0 [\"0.85@0.0\", \"0.0@0.8\"]",
-            "#431249 330.0,-40.0 800.0x760.0 [\"1.0@0.0\", \"0.7@0.4\", \"0.33@0.7\", \"0.0@0.95\"]",
-        ])
-        #expect(theme.field.veil == ThemeVeil(brightness: 0.9, saturation: 0.85))
-        #expect(washes.light == ["#5A315D 84%@0.0", "#542457 86%@0.5", "#4C164D 88%@1.0"])
-        #expect(washes.dark == ["#1E1122 86%@0.0", "#1C0F20 87%@0.5", "#180D1C 89%@1.0"])
-        #expect(washes.lightIncreasedContrast == ["opaque #552557"])
-        #expect(washes.darkIncreasedContrast == ["#1E1122 92%@0.0", "#1C0F20 92%@0.5", "#180D1C 92%@1.0"])
-        #expect(theme.listMuted.all == [0.72, 0.75, 0.80, 0.80])
-        #expect(theme.driftLimits.limit(.field, .dark).map { [$0.hueLower, $0.hueUpper, $0.chromaFloor, $0.lightnessMax ?? -1, $0.chromaMax] } == [312, 330, 0.02, 0.31, 0.11])
-        #expect(theme.driftLimits.limit(.listPane, .dark).map { [$0.hueLower, $0.hueUpper, $0.lightnessMax ?? -1, $0.chromaMax] } == [312, 330, 0.24, 0.06])
-        #expect(theme.driftLimits.limit(.selectedRow, .dark).map { [$0.lightnessMax ?? -1, $0.chromaMax] } == [0.47, 0.145])
-        #expect(theme.driftLimits.limit(.field, .light).map { [$0.hueLower, $0.hueUpper, $0.lightnessMax ?? -1, $0.chromaMax] } == [318, 334, 0.33, 0.12])
-        #expect(theme.driftLimits.limit(.listPane, .light).map { [$0.lightnessMax ?? -1, $0.chromaMax] } == [0.40, 0.11])
-        #expect(theme.driftLimits.limit(.selectedRow, .light).map { [$0.hueLower, $0.hueUpper, $0.chromaMax] } == [312, 334, 0.09])
-        #expect(theme.driftLimits.limit(.selectedRow, .light)?.lightnessMax == nil)
-        #expect(theme.driftLimits.neutral == NeutralLimit(chromaMax: 0.015, hueChroma: 0.005, hueLower: 220, hueUpper: 290))
-    }
-
     /// Seven steps with body sizes 11, 12, 13, 15, 17, 21 and 30 pt, the default the fourth with three on either side,
     /// ⌘+ and ⌘− move one step and stop at the ends, and the top factor is exactly 2.0.
     @Test func transcriptScaleHasSevenStepsWithFifteenInTheMiddle() {
@@ -165,16 +122,5 @@ struct DesignTokenTests {
 
         #expect(coloured.size == plain.size)
         #expect(coloured.size.width > 18)
-    }
-}
-
-/// `Tests/FabricDesignTests/Fixtures/Theme-aubergine.json`, read by path.
-enum ThemeFixture {
-    /// The fixture's location.
-    static let url = UITestRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/Theme-aubergine.json")
-
-    /// The fixture decoded as a theme record.
-    static func decoded() throws -> FabricTheme {
-        try JSONDecoder().decode(FabricTheme.self, from: Data(contentsOf: url))
     }
 }

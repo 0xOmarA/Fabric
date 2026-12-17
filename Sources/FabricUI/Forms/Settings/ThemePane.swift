@@ -202,7 +202,7 @@ private struct ThemeSwatch: View {
 
     var body: some View {
         let base: DesignAppearance = scheme == .dark ? .dark : .light
-        let stops = theme.field.base.value(in: contrast == .increased ? base.highContrast : base).stops.map(\.colour.value)
+        let stops = theme.field.base.value(in: contrast == .increased ? base.highContrast : base).stops.map(\.colour)
         let first = stops.first ?? SRGBValue(hex: 0)
         let second = stops.first { $0 != first } ?? first
         Circle()
