@@ -70,7 +70,7 @@ FabricMCPRelay BridgeFrame AgentFrame
 '
 
 # Modules that never ship (test support and tools): their types are not checked.
-TEST_SUPPORT='^(FabricTest|FabricMCPTesting$|FabricAgentAccessFixtures$|FabricHostKit$|FabricBench$|FabricPlatformProbe$)'
+TEST_SUPPORT='^(FabricTest|FabricMCPTesting$|FabricHostKit$|FabricBench$|FabricPlatformProbe$)'
 
 TABLE_FILE=""
 GRAPHS_DIR=""

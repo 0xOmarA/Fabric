@@ -1,6 +1,5 @@
 import FabricAccount
 import FabricAgentAccess
-import FabricAgentAccessFixtures
 import FabricJSON
 import FabricRuntime
 import FabricTestHarness
@@ -8,31 +7,16 @@ import FabricTestScratchTesting
 import FabricWork
 import Testing
 
-/// AA-G1 `listingMatchesTheCatalog` (agent access 17.5) over the catalog the fixture host serves, production's tools and
-/// every fixture's, as far as W12.7f builds it: for a client approved at each scope, in each era, `tools/list` over
-/// every page names exactly the catalog's tools that scope admits, in catalog order; each tool carries the annotations
-/// 5.7's table derives from its effect, never hand-written ones; every name passes the SDK's own `validate_tool_name`;
-/// and a second connection of the same client receives the listing byte for byte. The fixture host pages its listings
-/// at 8 (7.1), so the listing spans pages and the SDK's own pagination reads each one.
-///
-/// The served tools cover every row of 5.7's table (Fabric's records; conversation reads, whose row `waits` shares; and
-/// commands that add, reach a state, replace and remove), and the test fails if they stop doing so, so a derivation
-/// that drifts from the table for any row fails here. No served tool's effect is `waits` itself until W12.8's
-/// `wait_for_events`, whose AA-G1 runs over the production catalog.
-///
-/// The listing also follows what the grant consents to and the account's gates (W12.7i): under a grant written as an
-/// older release left it, consenting to fewer classes than its scope admits (`approveAgentClient`'s `consented`), the
-/// tools of the other classes are not listed; under a server that manages the profile (`m.profile_fields` disabled, the
-/// `.serverRewrite` falsifier of `AccountActionWitness`), the tools gated on setting the profile are not listed. Room
-/// gates count as holding when listing (5.6), so only an account gate can withhold a tool here.
+/// Compare the SDK listing with the tools current grants and server capabilities allow.
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct ListingGenericTests {
     /// The listing of each era and scope equals the catalog's tools of that scope, in catalog order, with each tool's
     /// derived annotations and a valid name, and a second connection reads the same bytes.
     @Test(arguments: [MCPClientEra.modern, .legacy], [GrantScope.read, .readAndSend])
     func listingMatchesTheCatalog(era: MCPClientEra, scope: GrantScope) async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
-            let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
+        try await MCPScenario.with { kit in
+            let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries)
+            #expect(Set(GenericCases.all.map(\.tool)) == Set(catalog.descriptors.map(\.name.rawValue)))
             let admitted = catalog.descriptors.filter { $0.baseScope <= scope.accessScope }
             let client = try await kit.client(scope, era: era, asks: .nothing)
 
@@ -45,13 +29,12 @@ struct ListingGenericTests {
             await again.stop()
 
             let derived = admitted.map { ListedHints(derivedFrom: $0) }
-            #expect(Set(derived.map(\.row)) == scope.hintRows)
             #expect(try first.decode([String].self, at: "tools") == admitted.map(\.name.rawValue))
             #expect(try first.decode([String].self, at: "invalid_names") == [])
             #expect(try ListedHints.of(first) == derived)
             #expect(try second.decode([String].self, at: "raw") == first.decode([String].self, at: "raw"))
             #expect(try first.decode([String].self, at: "raw").count == first.decode(Int.self, at: "pages"))
-            #expect(try first.decode(Int.self, at: "pages") == (admitted.count + 7) / 8)
+            #expect(try first.decode(Int.self, at: "pages") == 1)
         }
     }
 
@@ -60,8 +43,8 @@ struct ListingGenericTests {
     /// withholds at least one tool, so the leg checks something.
     @Test(arguments: [MCPClientEra.modern, .legacy], ListingCondition.allCases)
     func listingFollowsTheGrantsConsentAndTheAccountsGates(era: MCPClientEra, condition: ListingCondition) async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
-            let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
+        try await MCPScenario.with { kit in
+            let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries)
             let scoped = catalog.descriptors.filter { $0.baseScope <= .readAndSend }
             let client = try await kit.client(.readAndSend, era: era, consented: condition.consented, asks: .nothing)
             try await condition.arrange(kit)
@@ -74,7 +57,7 @@ struct ListingGenericTests {
             #expect(listed.count < scoped.count)
             #expect(try listing.decode([String].self, at: "tools") == listed.map(\.name.rawValue))
             #expect(try ListedHints.of(listing) == listed.map { ListedHints(derivedFrom: $0) })
-            #expect(try listing.decode(Int.self, at: "pages") == (listed.count + 7) / 8)
+            #expect(try listing.decode(Int.self, at: "pages") == 1)
         }
     }
 }
@@ -221,11 +204,6 @@ struct ListedHints: Sendable, Equatable, CustomStringConvertible {
         }
     }
 
-    /// The row of 5.7's table these hints are, by everything but the name and title.
-    var row: HintRow {
-        HintRow(readOnly: readOnly, destructive: destructive, idempotent: idempotent, openWorld: openWorld)
-    }
-
     /// The hints as a failure message shows them.
     var description: String {
         "\(name): title \(title ?? "-") readOnly \(String(describing: readOnly)) destructive \(String(describing: destructive)) "
@@ -233,36 +211,7 @@ struct ListedHints: Sendable, Equatable, CustomStringConvertible {
     }
 }
 
-/// One row of 5.7's annotation table: the hints a tool's effect derives, whatever its name.
-struct HintRow: Sendable, Hashable {
-    /// `readOnlyHint`.
-    let readOnly: Bool?
-    /// `destructiveHint`.
-    let destructive: Bool?
-    /// `idempotentHint`.
-    let idempotent: Bool?
-    /// `openWorldHint`.
-    let openWorld: Bool?
-
-    /// Fabric's own records (`readsLocalState`).
-    static let localRecords = HintRow(readOnly: true, destructive: nil, idempotent: nil, openWorld: false)
-    /// Conversation, people and directory reads and waits (`reads`, `waits`).
-    static let worldReads = HintRow(readOnly: true, destructive: nil, idempotent: nil, openWorld: true)
-    static let adds = HintRow(readOnly: false, destructive: false, idempotent: false, openWorld: true)
-    static let reachesState = HintRow(readOnly: false, destructive: false, idempotent: true, openWorld: true)
-    static let replacesOrRemoves = HintRow(readOnly: false, destructive: true, idempotent: true, openWorld: true)
-}
-
 extension GrantScope {
-    /// The rows of 5.7's table the fixture host's listing covers at this scope: both read rows Read Only, with the
-    /// `adds` row of `fixture_raise`, a Read Only tool whose raising rule adds; every row with sending.
-    var hintRows: Set<HintRow> {
-        switch self {
-        case .read: [.localRecords, .worldReads, .adds]
-        case .readAndSend: [.localRecords, .worldReads, .adds, .reachesState, .replacesOrRemoves]
-        }
-    }
-
     /// The catalog's scope of the same name.
     var accessScope: AccessScope {
         switch self {

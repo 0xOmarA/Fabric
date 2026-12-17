@@ -302,17 +302,12 @@ extension HostController {
         }
     }
 
-    /// The kind table this host reads agent operations with (agent access 6.3): the one its agent-access server composed
-    /// while one is attached, else the one it composes, `RegistrationRelease.accessKindTable()` of the host's
-    /// `--registrations`. Every reader of operations in the host takes its table from here (the `agentOperations`,
-    /// `agentCommands` and `parkedAgentWork` probes and the `answerNeedsUser` line), so whatever changes the server's
-    /// table changes what each of them reads (AA-G23).
     func accessKinds() throws(ControlFailure) -> RegisteredKinds {
         if let composed = serving.kinds {
             return composed
         }
         do {
-            return try environment.options.registrations.accessKindTable()
+            return try AgentAccessKinds.table()
         } catch {
             throw .hostFailure("agent access's kind table is invalid: \(error)")
         }

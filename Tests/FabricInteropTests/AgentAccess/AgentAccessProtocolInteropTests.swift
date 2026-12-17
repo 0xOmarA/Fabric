@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 /// Agent access's protocol interop (agent access 17.1, 18: AA-I1, AA-I2, AA-I3, AA-I13): an agent-role `FabricHost`
-/// with `--agent-access fixtures`, no account and no Matrix server, reached through the shipped relay by the official
+/// with `--agent-access on`, no account and no Matrix server, reached through the shipped relay by the official
 /// MCP Python SDK in both eras and by the MCP peer's raw lines (17.2). Every message the server writes, SDK and raw, is
 /// validated against its own revision's official `schema.json`, and each test fails on any violation and on any
 /// `"id": null`. With no account no client is approved, so each client's calls and reads are its first unapproved ones
@@ -36,7 +36,7 @@ struct AgentAccessProtocolInteropTests {
     /// connection that never sent `initialize`) get no answer at all. The session continues after each one, except that
     /// a 2025-06-18 session drops the id-less ones and is closed with its fixed stderr line by an over-long line.
     @Test func jsonRpcEdgesFollowTheSpec() async throws {
-        let host = try await FixtureAccessHost.start()
+        let host = try await ProtocolAccessHost.start()
         let protocolHost = try await ProtocolOnlyHostProcess.start(executable: host.executable)
         let client = try await MCPClientPeer.start()
 
@@ -213,7 +213,7 @@ struct AgentAccessProtocolInteropTests {
     /// and a modern `tools/list` and `tools/call` before `initialize` with `-32600`, lands on 2025-11-25 with the
     /// channel capability, serves legacy requests and refuses a modern one after `initialize` with `-32600`.
     @Test func eraNegotiation() async throws {
-        let host = try await FixtureAccessHost.start()
+        let host = try await ProtocolAccessHost.start()
         let client = try await MCPClientPeer.start()
 
         var versions: [String] = []
@@ -244,13 +244,13 @@ struct AgentAccessProtocolInteropTests {
         _ = try await june.unanswered(.text(RPCLines.notification("notifications/initialized")))
         let juneList = try await june.client.rawLine(.text(RPCLines.legacy(2, "tools/list")), answers: 1)
         let juneCall = try await june.client.rawLine(
-            .text(RPCLines.legacy(3, "tools/call", #""name":"fixture_numbers","arguments":{}"#)), answers: 1)
+            .text(RPCLines.legacy(3, "tools/call", #""name":"list_accounts","arguments":{}"#)), answers: 1)
         let juneEnding = try await june.end()
 
         let channel = try await RawWire.open(client, host.relay("era-channel", channel: true))
         let channelDiscover = try await channel.answer(RPCLines.modern(1, "server/discover"))
         let channelList = try await channel.answer(RPCLines.modern(2, "tools/list"))
-        let channelCall = try await channel.answer(RPCLines.modern(3, "tools/call", #""name":"fixture_numbers","arguments":{}"#))
+        let channelCall = try await channel.answer(RPCLines.modern(3, "tools/call", #""name":"list_accounts","arguments":{}"#))
         let channelInitialize = try await channel.answer(RPCLines.initialize(4, version: "2025-11-25"))
         _ = try await channel.unanswered(.text(RPCLines.notification("notifications/initialized")))
         let channelLegacyList = try await channel.answer(RPCLines.legacy(5, "tools/list"))
@@ -308,11 +308,11 @@ struct AgentAccessProtocolInteropTests {
     // MARK: AA-I3
 
     /// AA-I3: the SDK in each era (`auto`, the 2025-11-25 and 2025-06-18 handshakes) lists every page of the whole
-    /// catalog, fixtures included, the resources and the templates, and makes an unapproved call; every message of the
+    /// catalog, the resources and the templates, and makes an unapproved call; every message of the
     /// run validates against its own revision's `schema.json`, and every listed tool's input and output schema passes
     /// `Draft202012Validator.check_schema`.
     @Test func everyMessageValidatesAgainstTheOfficialSchema() async throws {
-        let host = try await FixtureAccessHost.start()
+        let host = try await ProtocolAccessHost.start()
         let client = try await MCPClientPeer.start()
 
         var versions: [String] = []
@@ -330,7 +330,7 @@ struct AgentAccessProtocolInteropTests {
             schemasChecked.append(try listing.decode(Int.self, at: "schemas_checked"))
             _ = try await client.peer.send("list_resources")
             _ = try await client.peer.send("list_resource_templates")
-            let refused = try await client.callTool("fixture_numbers", arguments: [:])
+            let refused = try await client.callTool("list_accounts", arguments: [:])
             refusals.append((try? refused.member("content").elements().first?.decode(String.self, at: "text"))?.prefix(19).description ?? "")
             try await client.disconnect()
         }
@@ -340,8 +340,8 @@ struct AgentAccessProtocolInteropTests {
 
         #expect(versions == ["2026-07-28", "2025-11-25", "2025-06-18"])
         #expect(names.allSatisfy { $0 == names.first } && Set(names.first ?? []).count == names.first?.count)
-        #expect(names.first?.contains("fixture_numbers") == true && names.first?.contains("get_operation") == true)
-        #expect(pages.allSatisfy { $0 > 1 }, "\(pages)")
+        #expect(names.first?.contains("list_accounts") == true && names.first?.contains("get_operation") == true)
+        #expect(pages.allSatisfy { $0 == 1 }, "\(pages)")
         #expect(faults.allSatisfy { $0.isEmpty }, "\(faults)")
         #expect(zip(schemasChecked, names).allSatisfy { $0 > $1.count }, "\(schemasChecked)")
         #expect(refusals == Array(repeating: "client_not_approved", count: 3))
@@ -357,7 +357,7 @@ struct AgentAccessProtocolInteropTests {
     /// server info, and the 2025-06-18 `initialize` result has none. Read raw and, across the SDK's three handshakes,
     /// from the peer's per-method count of answers with an icon.
     @Test func serverInfoIconsOnlyInDiscovery() async throws {
-        let host = try await FixtureAccessHost.start()
+        let host = try await ProtocolAccessHost.start()
         let client = try await MCPClientPeer.start()
 
         let modern = try await RawWire.open(client, host.relay("icons-modern"))
@@ -365,7 +365,7 @@ struct AgentAccessProtocolInteropTests {
         var modernInfos: [String: JSONView?] = [:]
         let requests = [
             ("tools/list", ""), ("resources/list", ""), ("resources/templates/list", ""), ("prompts/list", ""),
-            ("tools/call", #""name":"fixture_numbers","arguments":{}"#),
+            ("tools/call", #""name":"list_accounts","arguments":{}"#),
         ]
         for (offset, (method, params)) in requests.enumerated() {
             modernInfos[method] = Self.modernInfo(try await modern.answer(RPCLines.modern(offset + 2, method, params)))

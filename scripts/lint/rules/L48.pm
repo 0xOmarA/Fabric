@@ -4,8 +4,7 @@
 # JSON's range), so no arithmetic on it afterwards can trap. A count of `Int64.max` summed by the Dock badge once
 # stopped the app at every launch.
 #
-# In the production targets of Sources/ (not the test-support targets of Lint::SwiftText, FabricBench, FabricHostKit,
-# FabricAgentAccessFixtures), a line that decodes an integer from JSON (`Int64.self`, `Int.self` and the other fixed
+# In the production targets of Sources/ (not the test-support targets of Lint::SwiftText, FabricBench and FabricHostKit), a line that decodes an integer from JSON (`Int64.self`, `Int.self` and the other fixed
 # widths, `.int64()`, or in a wire model an assignment `name = HintField.read(` to a property the file declares
 # `HintField<Int64>`, which decodes an integer without naming it) is a finding unless it goes through `WireNumber.` or `HintField.readCount(` on the same line, when
 # it is
@@ -32,7 +31,7 @@ my $BOUNDED = qr/WireNumber\.|HintField\.readCount\(/a;
 # The wire's own member names outside the wire models.
 my $WIRE_KEY = qr/^(?:[a-z0-9.]+_[a-z0-9_.]+|age|ts)$/a;
 # Production targets that are not shipped code.
-my %EXEMPT = map { $_ => 1 } qw(FabricBench FabricHostKit FabricAgentAccessFixtures);
+my %EXEMPT = map { $_ => 1 } qw(FabricBench FabricHostKit);
 
 return {
     id => 'L48',

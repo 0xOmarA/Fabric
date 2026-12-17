@@ -3,16 +3,6 @@ import FabricTestHarness
 import Testing
 
 enum SchemasGeneric {
-    /// What AA-G2's oracle finds wrong with `toolCase` in `era` on a host serving `catalog`: none when its schemas are
-    /// valid, follow 5.2 and are honoured.
-    static func schemaFindings(
-        of toolCase: ToolCase, era: MCPClientEra, catalog: ServedCatalog, test: String, file: String
-    ) async throws -> [SchemaFinding] {
-        return try await MCPScenario.with(catalog: catalog, test: test, file: file) { kit in
-            try await schemaFindings(of: toolCase, era: era, in: kit)
-        }
-    }
-
     /// What AA-G2's oracle finds wrong with `toolCase` in `era` in `kit`'s world.
     static func schemaFindings(of toolCase: ToolCase, era: MCPClientEra, in kit: MCPScenario) async throws -> [SchemaFinding] {
         do {

@@ -25,7 +25,7 @@ struct AgentAccessConnectionCountTests {
     /// wrote at the server, which the agent would read at the window's settle if its sync were not held. The store
     /// statements are then the connections' alone on every run, however late tuwunel answers.
     @Test func connectionsHoldAFixedCensusEach() async throws {
-        try await MCPScenario.with(owner: .agent, catalog: .production) { kit in
+        try await MCPScenario.with(owner: .agent) { kit in
             let held = try await kit.holdAgentSync()
             let idle = try await kit.taskCount()
             _ = try await kit.accessWork()

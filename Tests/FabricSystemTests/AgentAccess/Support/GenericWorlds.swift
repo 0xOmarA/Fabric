@@ -22,9 +22,6 @@ import Synchronization
 /// process, as every rig host does when its lifeline closes. At most `capacity` worlds live at once: past it the
 /// longest-idle world is retired first.
 ///
-/// Cases under a seeded fault (`HostSeededFault.switchedOn`) and on another catalog build a world of their own, as
-/// before: the fault is the case's own, and a shared world would not carry it.
-///
 /// ```swift
 /// try await GenericWorlds.with(toolCase, world: [.longMessageRoom]) { kit in
 ///     let client = try await kit.client(.readAndSend, era: era)
@@ -42,18 +39,12 @@ enum GenericWorlds {
     /// The pool of this test process.
     static let pool = GenericWorldPool(capacity: capacity)
 
-    /// Runs `body` on a world for `toolCase` started as `start` with `parts` and `accounts` on the fixture catalog:
-    /// a shared one leased for the call, or, under a seeded fault, a fresh one. `body` answers whether the world is
-    /// still clean; a world whose body threw or answered `false` is retired.
+    /// Retire the shared world when the case fails or its changes could affect the next case.
     static func with(
         _ toolCase: ToolCase, start: ScenarioStart = .standard, world parts: Set<WorldPart> = [], accounts: WorldAccounts = .one,
         test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation,
         _ body: (MCPScenario) async throws -> Bool
     ) async throws {
-        guard HostSeededFault.switchedOn == nil else {
-            _ = try await MCPScenario.with(start: start, catalog: .withFixtures, world: parts, accounts: accounts, test: test, file: file, body)
-            return
-        }
         let key = GenericWorldKey(start: start, parts: parts, accounts: accounts)
         let world = try await pool.lease(key, serving: toolCase.testDescription)
         let clean: Bool
@@ -174,7 +165,7 @@ actor GenericWorldPool {
                 do {
                     try await withScratchDirectory(named: "generic-world-\(number)") { _ in
                         try await MCPScenario.with(
-                            start: key.start, catalog: .withFixtures, world: key.parts, accounts: key.accounts, test: "sharedWorld\(number)",
+                            start: key.start, world: key.parts, accounts: key.accounts, test: "sharedWorld\(number)",
                             file: "FabricSystemTests/GenericWorlds.swift"
                         ) { scenario in
                             await withCheckedContinuation { (end: CheckedContinuation<Void, Never>) in

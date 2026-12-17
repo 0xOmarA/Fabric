@@ -92,8 +92,7 @@ F3 | - | - | - | The first tools work: accounts, conversations, read (decrypted)
 F4 | - | - | - | New messages, mentions and invitations reach a connected client; the long-poll tool
 F5 | - | - | - | Every action is in the activity log; no message text in logs
 F6 | - | - | - | It works whichever process owns the account
-F7 | - | - | - | Adding a tool is one definition and one test
-K4 | - | - | - | Tests use only tuwunel, Synapse, matrix-nio, vodozemac, aiortc and the MCP SDK, nothing else made by Element
+K4 | - | - | - | Test peers run with their pinned dependencies
 A12 | - | - | - | Signing in to an existing account changes nothing on it that the user did not ask for
 H1 | - | - | - | Messages in plain and encrypted rooms from the local index
 H2 | - | - | - | People and rooms

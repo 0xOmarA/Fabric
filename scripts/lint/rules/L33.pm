@@ -1,6 +1,5 @@
 # L33 Tool text (BB 1.7; agent access 5.3, 4.9, 20.1 as AA-L3; CR-W12-110): what the model reads about a tool is fixed
-# text Fabric wrote, never built from data. In the tool files (Sources/FabricAgentAccess/Tools/ and the fixtures'
-# Sources/FabricAgentAccessFixtures/), every `static let` or `static var` named `title` is typed `StaticString` and
+# text Fabric wrote, never built from data. In the tool files (Sources/FabricAgentAccess/Tools/), every title is typed StaticString and
 # every one named `description` is typed `ToolDescription`, and each is initialised by one string literal with no
 # interpolation (a computed or concatenated value is a finding); a description holds at most 1,200 characters.
 package Lint::Rule::L33;
@@ -38,7 +37,7 @@ return {
     id => 'L33',
     wants => sub {
         my ($rel, $kind) = @_;
-        return $kind eq 'swift' && $rel =~ m{^Sources/(?:FabricAgentAccess/Tools|FabricAgentAccessFixtures)/};
+        return $kind eq 'swift' && $rel =~ m{^Sources/FabricAgentAccess/Tools/};
     },
     scan => sub {
         my ($file) = @_;

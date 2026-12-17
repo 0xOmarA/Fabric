@@ -48,7 +48,6 @@ struct CatalogScenarioTests {
     /// AA-G23 for one case, era and owner.
     private static func matches(toolCase: ToolCase, era: MCPClientEra, owner: MCPOwner, test: String) async throws {
         let catalogSubmits = try OperationStatusCases.submitsACommand(toolCase.tool)
-        let raisedFixture = toolCase.tool == "fixture_raise" && toolCase.arguments["act"] == .literal(true)
         try await GenericWorlds.with(toolCase, owner: owner, test: test) { kit in
             let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
 
@@ -56,12 +55,7 @@ struct CatalogScenarioTests {
             try await client.disconnect()
             await client.stop()
 
-            let expectedCommands: Bool
-            if raisedFixture {
-                expectedCommands = run.commandIDs.count == 1 && run.readings.last?.commands.first?.kind == "fixture.access.step"
-            } else {
-                expectedCommands = catalogSubmits || run.commandIDs.isEmpty
-            }
+            let expectedCommands = catalogSubmits || run.commandIDs.isEmpty
             #expect(expectedCommands, "\(toolCase.testDescription) produced commands \(run.commandIDs)")
             #expect(run.findings == [])
             #expect(kit.owner == owner)

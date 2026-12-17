@@ -1,6 +1,4 @@
-"""Row F3's Read Only check takes its write tools from the catalogue and builds their calls from each tool's input schema
-(`rows_f3.write_tools`, `rows_f3.write_attempts`). The tools here are made up, so no list of the real catalogue's names
-is written in a test (row F7)."""
+"""Exercise the read-only check with synthetic write tools and inputs derived from their schemas."""
 
 from __future__ import annotations
 

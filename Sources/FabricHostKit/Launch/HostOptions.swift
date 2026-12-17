@@ -1,5 +1,4 @@
 internal import FabricAgentAccess
-internal import FabricAgentAccessFixtures
 internal import FabricCore
 internal import FabricAPI
 internal import FabricMCP
@@ -17,8 +16,8 @@ internal import Foundation
 ///            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
 ///            --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds> --homeserver <url>
 ///            --signals relay|platform --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
-///            --runtime immediate|held --registrations current|next|fixtures --ignore-yields true|false
-///            --machine-slept <milliseconds> --seeded-fault <name> --locale <identifier> --store-syncs declared|skipped
+///            --runtime immediate|held --registrations current|next --ignore-yields true|false
+///            --machine-slept <milliseconds> --locale <identifier> --store-syncs declared|skipped
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
@@ -26,8 +25,7 @@ internal import Foundation
 /// clocks, each account's own homeserver, signals over the platform's channel, the shared delivered list, this Mac's
 /// boot session and a runtime that starts at once (`held` waits for a `start` line, so a test can inspect the root
 /// after the files opened and before any account is acquired) and this build's kinds and handlers (`next` stands in for
-/// the release after it, so a host of each is a newer and an older build on one root, BB-A30; `fixtures` registers the
-/// fixture kinds of `FabricAgentAccessFixtures` after this build's, agent access 7, CR-W12-113). `--locale` (`tr_TR`,
+/// the release after it, so a host of each is a newer and an older build on one root, BB-A30). `--locale` (`tr_TR`,
 /// `ar_EG`, `en_US_POSIX`) runs the host in that locale and language, as a Mac set to them runs the app (`HostLocale`,
 /// BB-A18); without it the host keeps the locale it was started with. `--store-syncs skipped` opens every store of the
 /// host's runtime with no sync at all (`StoreSyncs.skippedByTheTestHost`), so its commits never queue behind the Mac's
@@ -75,9 +73,6 @@ struct HostOptions: Sendable {
     /// Whether the host serves agent access through the production composition, and on which loopback port (agent
     /// access 17.3, W12.7e's part).
     let agentAccess: HostAgentAccess
-    /// The fault a generic test is shown failing on, `nil` (the default) for none (`--seeded-fault`, agent access 17.5;
-    /// its cases are `SeededFault`'s, in `SeededFaults.swift`).
-    let seededFault: SeededFault?
     /// The locale the host runs in, or `nil` for the one it was started with.
     let locale: HostLocale?
     /// Whether the host's stores make their files' syncs (`--store-syncs`), the declared ones unless skipped.
@@ -112,7 +107,7 @@ struct HostOptions: Sendable {
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            agentAccess: agentAccess, seededFault: try SeededFault(parsing: values.take("seeded-fault"), access: agentAccess),
+            agentAccess: agentAccess,
             locale: try values.take("locale").map(HostLocale.init(parsing:)),
             storeSyncs: try values.take("store-syncs").map(Self.storeSyncs(parsing:)) ?? .declared)
         if let presenter = values.take("presenter"), presenter != "record" {
@@ -141,12 +136,10 @@ struct HostOptions: Sendable {
         return BuildStamp(bytes: bytes)
     }
 
-    /// The release of `current` or `next`, or this build's with the fixture kinds added (`fixtures`).
     static func registrations(parsing text: String) throws(HostOptionError) -> RegistrationRelease {
         switch text {
         case "current": .current
         case "next": .next
-        case "fixtures": .adding(FixtureRegistrations.additions)
         default: throw .malformed("--registrations", text)
         }
     }
@@ -395,22 +388,14 @@ enum YieldRequestHandling: Sendable, Equatable {
     }
 }
 
-/// `--agent-access off|on|fixtures`, `--access-port <port>|any` and `--rate-limits lifted` (agent access 17.3, W12.7e's
-/// and W12.7f's parts): an agent-access host serves `AgentAccess.compose` over `HostAccessListener` on the loopback port,
-/// so the system suites reach the composition that ships through the test relay; `fixtures` serves production's
-/// catalog followed by `FabricAgentAccessFixtures`' (agent access 7). `on` and `fixtures` need the port; `any` binds a
-/// free loopback port the system picks and `accessListening` names it, so a test never races another process for a
-/// reserved port (ES 1.13.1). The port or `--rate-limits` without a server is refused, and `lifted` is AA-B8's counted
-/// runs' only.
+/// The test host can serve the shipping catalog over loopback. With `any`, it reports the port after binding.
 enum HostAgentAccess: Sendable, Equatable {
     /// No agent-access server (the default).
     case off
-    /// The production composition over `catalog` on `port`, its rate buckets as `rates` says.
-    case on(port: HostAccessPort, rates: RateLimitMode, catalog: HostAccessCatalog)
+    case on(port: HostAccessPort, rates: RateLimitMode)
 
     /// The choice of the three options' values.
     init(access: String?, port: String?, rates: String?) throws(HostOptionError) {
-        let catalog: HostAccessCatalog
         switch access ?? "off" {
         case "off":
             if port != nil {
@@ -421,8 +406,7 @@ enum HostAgentAccess: Sendable, Equatable {
             }
             self = .off
             return
-        case "on": catalog = .production
-        case "fixtures": catalog = .withFixtures
+        case "on": break
         case let other:
             throw .malformed("--agent-access", other)
         }
@@ -438,35 +422,9 @@ enum HostAgentAccess: Sendable, Equatable {
             throw .malformed("--access-port", port)
         }
         switch rates {
-        case .none: self = .on(port: chosen, rates: .standard, catalog: catalog)
-        case "lifted": self = .on(port: chosen, rates: .lifted, catalog: catalog)
+        case .none: self = .on(port: chosen, rates: .standard)
+        case "lifted": self = .on(port: chosen, rates: .lifted)
         case .some(let other): throw .malformed("--rate-limits", other)
-        }
-    }
-}
-
-/// The catalog an agent-access host serves (agent access 7, 17.3): production's, as the agent ships it, or production's
-/// followed by the fixtures', which only a test host ever serves.
-enum HostAccessCatalog: Sendable, Equatable {
-    /// `--agent-access on`: the production catalog.
-    case production
-    /// `--agent-access fixtures`: production's entries, then `FixtureCatalog.entries`.
-    case withFixtures
-
-    /// The entries the server composes.
-    var entries: [AccessCatalogEntry] {
-        switch self {
-        case .production: AccessCatalog.productionEntries
-        case .withFixtures: AccessCatalog.productionEntries + FixtureCatalog.entries
-        }
-    }
-
-    /// The entries of one page of the list methods (agent access 7.1): the agent's 50 for production's catalog, 8 for
-    /// the fixtures', so their listing spans several pages and AA-G1 reads it over every page.
-    var listPageSize: ListPageSize {
-        switch self {
-        case .production: .standard
-        case .withFixtures: .fixtureCatalog
         }
     }
 }
@@ -635,24 +593,4 @@ enum HostLaunch: Sendable {
 private struct OptionPairs {
     var values: [String: String]
     var flags: Set<String>
-}
-
-/// What `--registrations` gives agent access in the host (agent access 7, 6.3; CR-W12-113): the kind table every part
-/// of the host reads operations with, the cancel route's values and the identities that take custom-scheme URLs, each
-/// production's plus the fixtures' under `fixtures`.
-extension RegistrationRelease {
-    /// Whether the fixture kinds are registered.
-    var registersFixtures: Bool {
-        self == .adding(FixtureRegistrations.additions)
-    }
-
-    /// The cancel route's values.
-    var accessCancels: CancelValues {
-        registersFixtures ? CancelValues.production.adding(FixtureRegistrations.cancels) : .production
-    }
-
-    /// The identities that open custom-scheme URL elicitations besides `InteractionQuirks`' own.
-    var accessURLIdentities: Set<String> {
-        registersFixtures ? FixtureRegistrations.urlIdentities : []
-    }
 }

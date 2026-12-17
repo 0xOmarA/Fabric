@@ -1,5 +1,4 @@
 import FabricAgentAccess
-import FabricAgentAccessFixtures
 import FabricCore
 import FabricJSON
 import FabricTestHarness
@@ -312,9 +311,9 @@ private struct Answered {
 /// The cases AA-G23 drives (agent access 17.5): a case whose tool submits a command; a tool that only reads or waits
 /// prepares no kind, so it has no operation whose status a process could read.
 enum OperationStatusCases {
-    /// The served catalog's descriptors, production's and the fixtures'.
+    /// The shipped tools.
     static let descriptors: [String: AccessToolDescriptor] = {
-        guard let catalog = try? AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries) else {
+        guard let catalog = try? AccessCatalog(entries: AccessCatalog.productionEntries) else {
             return [:]
         }
         return Dictionary(uniqueKeysWithValues: catalog.descriptors.map { ($0.name.rawValue, $0) })
@@ -414,7 +413,7 @@ extension MCPScenario {
             }
             return
         }
-        let launched = try await rig.launch(.app, arguments: catalog.launchRegistrations)
+        let launched = try await rig.launch(.app, arguments: [])
         try await settle()
         try await CommittedAnswers.record(at: launched)
         let holds = try await OperationStatusHolds.add(at: launched)
@@ -460,7 +459,7 @@ extension MCPScenario {
         if owner !== agent {
             return try await agentCommands(commands, through: agent)
         }
-        let reader = try await rig.launch(.app, arguments: ["--runtime", "held"] + catalog.launchRegistrations)
+        let reader = try await rig.launch(.app, arguments: ["--runtime", "held"])
         let read: Swift.Result<[CommandReading], any Error>
         do {
             read = .success(try await agentCommands(commands, through: reader))
@@ -587,18 +586,5 @@ extension MCPScenario {
         }
         let digits = Array("0123456789abcdef")
         return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0f)]] })
-    }
-}
-
-extension ServedCatalog {
-    /// The `--registrations` option among the agent host's `arguments`, which every host AA-G23 launches takes too (the
-    /// app it launches to answer a step, the held app it reads through), so each registers the kinds the agent serves;
-    /// none when `arguments` names none.
-    var launchRegistrations: [String] {
-        let arguments = self.arguments
-        guard let flag = arguments.firstIndex(of: "--registrations"), arguments.indices.contains(flag + 1) else {
-            return []
-        }
-        return Array(arguments[flag...flag + 1])
     }
 }

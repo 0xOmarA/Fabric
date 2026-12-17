@@ -13,7 +13,7 @@ internal import FabricWork
 ///
 /// ```
 /// → {"cmd": "probe", "args": {"probe": "accessSteps", "account": "…"}}
-/// ← {"steps": [{"step": "…", "kind": "fixture_moderate", "state": "pending", "expiresAt": 1730000000000, "body": {…},
+/// ← {"steps": [{"step": "…", "kind": "rename_conversation", "state": "pending", "expiresAt": 1730000000000, "body": {…},
 ///               "prepared": {"kind": "sync.membership", "rows": [{"label": "Change", "value": "Ban"}], "stepLine": "This bans someone from a conversation."}}]}
 /// ```
 extension HostController {

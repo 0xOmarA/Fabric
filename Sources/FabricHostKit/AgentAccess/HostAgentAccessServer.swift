@@ -18,17 +18,15 @@ internal import os
 /// it. It writes `accessListening` with the bound port once it is bound (with none over a supplied listener), or
 /// `accessFailed` with the reason (a catalog failing 5.8 among them) while the rest of the host keeps running.
 enum HostAgentAccessServer {
-    /// Composes `catalog` and serves until the calling task is cancelled, its list methods paging at `listPageSize`,
-    /// on the loopback `port` or on the listener `listening` supplies; a catalog that fails 5.8 returns at once after
-    /// `accessFailed`, leaving the rest of the host running.
+    /// Serve the same catalog over loopback or the in-process test listener.
     static func run(
-        port: HostAccessPort, listening: HostAccessListening, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize,
+        port: HostAccessPort, listening: HostAccessListening, rates: RateLimitMode,
         environment: HostEnvironment, access: ProcessAccess, demand: HostDemand, serving: HostAccessServing, output: HostOutput
     ) async {
         if case .supplied(let listener) = listening {
             guard
                 let composed = await compose(
-                    listener: listener, rates: rates, catalog: catalog, listPageSize: listPageSize, environment: environment, access: access,
+                    listener: listener, rates: rates, environment: environment, access: access,
                     demand: demand, output: output)
             else {
                 return
@@ -40,7 +38,7 @@ enum HostAgentAccessServer {
         }
         guard
             case .composed(let service, let listener, let kinds) = await compose(
-                port: port, rates: rates, catalog: catalog, listPageSize: listPageSize, environment: environment, access: access, demand: demand,
+                port: port, rates: rates, environment: environment, access: access, demand: demand,
                 output: output)
         else {
             return
@@ -57,11 +55,8 @@ enum HostAgentAccessServer {
         await service.run()
     }
 
-    /// The server `AgentAccess.compose` builds over the host's parts with its listener not started yet, its list methods
-    /// paging at `listPageSize` (the size the served catalog's `HostAccessCatalog` names, which every caller states), or
-    /// `failed` after `accessFailed` with the reason (a catalog failing 5.8: `catalog: …`, logged as a `fault`).
-    static func compose(
-        port: HostAccessPort, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize, environment: HostEnvironment,
+    private static func compose(
+        port: HostAccessPort, rates: RateLimitMode, environment: HostEnvironment,
         access: ProcessAccess, demand: HostDemand, output: HostOutput
     ) async -> HostAccessComposition {
         let listener: HostAccessListener
@@ -73,7 +68,7 @@ enum HostAgentAccessServer {
         }
         guard
             let composed = await compose(
-                listener: listener, rates: rates, catalog: catalog, listPageSize: listPageSize, environment: environment, access: access, demand: demand,
+                listener: listener, rates: rates, environment: environment, access: access, demand: demand,
                 output: output)
         else {
             listener.stop()
@@ -82,17 +77,14 @@ enum HostAgentAccessServer {
         return .composed(composed.service, listener, composed.kinds)
     }
 
-    /// The server `AgentAccess.compose` builds over the host's parts on `listener` (the loopback one, or the one an
-    /// in-process member's platform supplies), its list methods paging at `listPageSize`, or `nil` after `accessFailed`
-    /// with the reason.
     private static func compose(
-        listener: any MCPListener, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize, environment: HostEnvironment,
+        listener: any MCPListener, rates: RateLimitMode, environment: HostEnvironment,
         access: ProcessAccess, demand: HostDemand, output: HostOutput
     ) async -> (service: AgentAccessService, kinds: RegisteredKinds)? {
         let parts: AgentAccessParts
         do {
             parts = try await Self.parts(
-                listener: listener, rates: rates, catalog: catalog, listPageSize: listPageSize, environment: environment, access: access, demand: demand)
+                listener: listener, rates: rates, environment: environment, access: access, demand: demand)
         } catch {
             output.event("accessFailed", ["reason": .string(String(describing: error))])
             return nil
@@ -106,12 +98,8 @@ enum HostAgentAccessServer {
         }
     }
 
-    /// The parts the host composes agent access from, over `listener`: the host's stores, signals, clocks and recording
-    /// presenter, the test Keychain's grant anchor and the host's demand, the list methods paging at `listPageSize`, which
-    /// every caller states. `compose` passes the loopback listener; a test that drives connections in process passes its
-    /// own, so it composes exactly what the host serves.
     static func parts(
-        listener: any MCPListener, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize,
+        listener: any MCPListener, rates: RateLimitMode,
         environment: HostEnvironment, access: ProcessAccess, demand: HostDemand
     ) async throws(HostAccessPartsFailure) -> AgentAccessParts {
         let registry: AgentAccessRegistry
@@ -122,18 +110,17 @@ enum HostAgentAccessServer {
         }
         let kinds: RegisteredKinds
         do {
-            kinds = try environment.options.registrations.accessKindTable()
+            kinds = try AgentAccessKinds.table()
         } catch {
             throw .kinds(error)
         }
         return AgentAccessParts(
-            catalog: catalog, listener: listener, accounts: access, accessRegistry: registry, devicePreferences: environment.preferences,
+            catalog: AccessCatalog.productionEntries, listener: listener, accounts: access, accessRegistry: registry, devicePreferences: environment.preferences,
             agentStore: environment.agentStore, grantAnchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
             notices: PresenterAgentAccessNotices(presenter: environment.runtime.presenter, renderer: environment.runtime.renderer) { account in
                 await AccountPrivacy.level(of: account, in: access)
             }, demand: HostDemandSink(demand: demand), signals: environment.signals, clock: environment.time.source,
-            activity: environment.runtime.activity, build: environment.options.build, kinds: kinds, rates: rates, listPageSize: listPageSize,
-            cancels: environment.options.registrations.accessCancels, urlIdentities: environment.options.registrations.accessURLIdentities)
+            activity: environment.runtime.activity, build: environment.options.build, kinds: kinds, rates: rates, listPageSize: .standard)
     }
 }
 

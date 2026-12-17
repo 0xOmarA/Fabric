@@ -180,10 +180,7 @@ package struct OwnerAssembly: Sendable {
         } catch {
             throw .kinds(error)
         }
-        return try context.registrations.kinds(
-            kinds,
-            lease: AddedKindContext(
-                account: context.key, user: me, time: lease.time, readers: lease.readers, feed: lease.feed, paths: context.store.paths))
+        return try context.registrations.kinds(kinds)
     }
 
     /// The pagination controller `sync.fillHistory` fills through (DC 12.1, agent access 6.4): the lease's page exchange
@@ -272,7 +269,7 @@ package struct OwnerAssembly: Sendable {
         } catch {
             throw .handlers(error)
         }
-        return try context.registrations.handlers(handlers, kinds: kinds)
+        return try context.registrations.handlers(handlers)
     }
 
     private static func register(_ migration: some DataMigration, into jobs: inout DeferredJobRegistry) throws(JobRegistrationError) {

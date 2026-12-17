@@ -1,5 +1,4 @@
 import FabricAgentAccess
-import FabricAgentAccessFixtures
 import FabricCore
 import FabricJSON
 import FabricRuntime
@@ -15,7 +14,7 @@ import Testing
 // Both protocol revisions clone the same 3,000-room seed. Build it only once on a fresh checkout.
 @Suite(.serialized, .scratchDirectory, .genericCaseSlot)
 struct ResultSizeGenericTests {
-    /// The agent host serves the fixture catalog and owns the large account; a client approved through an app host
+    /// The agent host serves the production catalog and owns the large account; a client approved through an app host
     /// launched only to write the grant (its runtime held, so it never takes the account over) calls every registered
     /// case whose arguments need no role of the standard world, with each `limit` at its largest. Every text block of
     /// every answer stays under 48,000 characters, no tool answers `result_too_large`, and each paged tool over this
@@ -52,13 +51,13 @@ enum LargeAccountAccess {
     /// The client identity the leg approves.
     static let identity = "claude-test"
 
-    /// Turns agent access on, signs `account` in through an agent host serving the fixture catalog, which owns it and
+    /// Turns agent access on, signs `account` in through an agent host serving the production catalog, which owns it and
     /// catches up; the client's first call records its request and is refused; an app host whose runtime is held
     /// approves it at Read and Send through the app's writer and quits; the client connects again.
     static func approvedClient(on rig: OwnedServerProcessRig, account: TestAccount, era: MCPClientEra) async throws -> MCPClientPeer {
         let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
         try await preferences.setAgentAccess(.on)
-        let agent = try await rig.launch(.agent, arguments: ServedCatalog.withFixtures.arguments)
+        let agent = try await rig.launch(.agent, arguments: MCPScenario.agentArguments)
         let signedIn = try await rig.signIn(account, through: agent)
         _ = try await agent.waitForOwning(signedIn.key)
         try await rig.settle()
@@ -125,7 +124,7 @@ enum LargeAccountAccess {
     /// The catalog's paged tools over this Mac's own conversations: each reads conversations from the store (effect
     /// `reads`, latency `storeRead`) and its output has `next_cursor`.
     static func conversationPages() throws -> Set<String> {
-        let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
+        let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries)
         return Set(
             catalog.descriptors.filter { descriptor in
                 guard descriptor.effect == .reads, descriptor.latency == .storeRead, case .object(let schema) = descriptor.outputSchema,

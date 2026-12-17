@@ -2,13 +2,13 @@ import FabricJSON
 import FabricTestHarness
 import Foundation
 
-/// An agent-role `FabricHost` serving agent access with the fixture catalog and no account (agent access 17.1's
-/// protocol interop layer): `--host-role=agent --clock manual --agent-access fixtures --access-port any` on a fresh
+/// An agent-role `FabricHost` serving agent access with the shipping catalog and no account (agent access 17.1's
+/// protocol interop layer): `--host-role=agent --clock manual --agent-access on --access-port any` on a fresh
 /// root, so every listing, answer and refusal a client meets comes from the production composition through the shipped
 /// relay. With no account no client can be approved (a grant is per client and account, 4.2), so these tests reach only
 /// what needs no approval. Its clock is manual and nothing moves it, so its rate buckets never refill on their own
 /// (TESTING rule 2). It exits when its stdin closes, which is the harness's lifeline.
-struct FixtureAccessHost: Sendable {
+struct ProtocolAccessHost: Sendable {
     /// The host process.
     let peer: JSONLinePeer
     /// The loopback port the access server bound.
@@ -24,7 +24,7 @@ struct FixtureAccessHost: Sendable {
 
     /// Starts a host on a fresh root and waits until its access server listens; a server that fails to start ends the
     /// wait with the host's reason.
-    static func start() async throws -> FixtureAccessHost {
+    static func start() async throws -> ProtocolAccessHost {
         let executable = try FabricHostBinary.url()
         let directory = try await HarnessPool.shared.allocateDirectory(suite: "agent-access-interop")
         let root = directory.appending(path: "root", directoryHint: .isDirectory)
@@ -33,7 +33,7 @@ struct FixtureAccessHost: Sendable {
             ProcessSpec(
                 name: "agent-access-host", executable: executable,
                 arguments: [
-                    "--host-role=agent", "--root", root.path(percentEncoded: false), "--clock", "manual", "--agent-access", "fixtures",
+                    "--host-role=agent", "--root", root.path(percentEncoded: false), "--clock", "manual", "--agent-access", "on",
                     "--access-port", "any",
                 ],
                 environment: ["TMPDIR": directory.path(percentEncoded: false)],
@@ -41,7 +41,7 @@ struct FixtureAccessHost: Sendable {
         let peer = JSONLinePeer(process: process)
         do {
             let port = try await listeningPort(of: peer)
-            return FixtureAccessHost(peer: peer, port: port, executable: executable)
+            return ProtocolAccessHost(peer: peer, port: port, executable: executable)
         } catch {
             await peer.stop()
             throw error

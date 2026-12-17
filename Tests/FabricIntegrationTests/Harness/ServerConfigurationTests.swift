@@ -20,6 +20,7 @@ import Testing
         let lines = try configuration.rendered().split(separator: "\n").map(String.init)
 
         let expected = [
+            "address = [\"127.0.0.1\"]", "allow_federation = false", "trusted_servers = []",
             "oidc_rc_per_second = 0", "oidc_rc_burst_count = 0", "rendezvous_rc_per_second = 1000000",
             "rendezvous_rc_burst_count = 1000000", "presence_idle_timeout_s = 31536000", "presence_offline_timeout_s = 31536000",
             "typing_client_timeout_min_s = 31536000", "typing_client_timeout_max_s = 31536000", "login_token_ttl = 31536000000",
@@ -27,6 +28,21 @@ import Testing
         ]
         #expect(expected.filter { !lines.contains($0) } == [])
         #expect(lines.contains { $0.hasPrefix("media_rc_create") } == false)
+    }
+
+    @Test func synapseBindsOnlyToLoopbackAndDisablesExternalServices() throws {
+        let configuration = SynapseConfiguration(
+            options: SynapseOptions(), directory: try TestScratch.newFolder(named: "isolated"),
+            port: 8008, baseURL: try #require(URL(string: "http://127.0.0.1:8008")), sharedSecret: "local")
+        let document = try JSONSerialization.jsonObject(with: Data(configuration.rendered().utf8))
+        let settings = try #require(document as? [String: Any])
+        let listeners = try #require(settings["listeners"] as? [[String: Any]])
+        #expect(listeners.count == 1)
+        #expect(listeners.first?["bind_addresses"] as? [String] == ["127.0.0.1"])
+        #expect(settings["federation_domain_whitelist"] as? [String] == [])
+        #expect(settings["trusted_key_servers"] as? [String] == [])
+        #expect(settings["report_stats"] as? Bool == false)
+        #expect(settings["url_preview_enabled"] as? Bool == false)
     }
 
     /// A token policy writes its own reuse grace and the default one is not written as well, so the key appears exactly

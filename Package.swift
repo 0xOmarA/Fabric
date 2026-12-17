@@ -184,12 +184,8 @@ let tools: [Target] = [
         "FabricAPI", "FabricNet", "FabricAccount", "FabricNotify", "FabricStore", "FabricE2EE", "FabricTestScratch",
         "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricCore", "FabricJSON",
     ]),
-    library("FabricAgentAccessFixtures", [
-        "FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricRuntime", "FabricAPI", "FabricStore", "FabricSync",
-        "FabricWork", "FabricProtocol", "FabricCrypto", "FabricCore", "FabricJSON",
-    ]),
     library("FabricHostKit", [
-        "FabricAgentAccess", "FabricAgentAccessFixtures", "FabricRuntime", "FabricPlatform", "FabricTestDoubles",
+        "FabricAgentAccess", "FabricRuntime", "FabricPlatform", "FabricTestDoubles",
         "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto",
         "FabricStringsBase", "FabricRichText", "FabricAPI", "FabricPresentation", "FabricSearch", "FabricMCP",
         "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime", "FabricCore", "FabricJSON",

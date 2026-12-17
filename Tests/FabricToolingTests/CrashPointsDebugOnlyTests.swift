@@ -10,7 +10,7 @@ struct CrashPointsDebugOnlyTests {
     /// The source modules that never ship in the app (backbone G4) and may use the arming outside `#if DEBUG`.
     static let testSupport: Set<String> = [
         "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps", "FabricTestTime",
-        "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures", "FabricHost", "FabricBench",
+        "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricHost", "FabricBench",
     ]
 
     /// What must exist in debug builds only, wherever a shipped module names it: the variable's name, and every use of

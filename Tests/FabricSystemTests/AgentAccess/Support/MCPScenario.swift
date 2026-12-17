@@ -10,27 +10,15 @@ import FabricWork
 import Foundation
 import Synchronization
 
-/// A system scenario with agent access (agent access 17.3): tuwunel behind the rig's listeners, an app host that writes
-/// every grant and answer through the app's own writers (only the app writes grants), an agent host serving the
-/// production composition (`--agent-access on`, or `fixtures` for the fixture catalog) on a port the system
-/// picks, the standard world, and approved MCP clients driving the shipped relay through the official SDK. The rig
-/// settles while the agent host listens, so a scenario waits for what a call set in motion with `settle()`.
-///
-/// ```swift
-/// try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
-///     let client = try await kit.client(.readAndSend)
-///     let answer = try await client.callTool("fixture_step", arguments: [...])
-/// }
-/// ```
+/// The application and background service use the real grant store and tool catalog.
+/// Each peer connects through the shipped relay on a disposable loopback port.
 final class MCPScenario: Sendable {
+    static let agentArguments = ["--agent-access", "on", "--access-port", "any", "--presenter-authorization", "authorized"]
+
     /// The rig the hosts run on.
     let rig: ProcessRig
     /// Who owns alice's account while the scenario runs.
     let owner: MCPOwner
-    /// The catalog the agent host serves.
-    let catalog: ServedCatalog
-    /// The fault every host the scenario launches runs with where it acts (`HostSeededFault`), `nil` for none.
-    let seeded: HostSeededFault?
     /// The world the scenario starts with.
     let world: StandardWorld
     /// The agent host that serves the clients now and its access port.
@@ -52,21 +40,19 @@ final class MCPScenario: Sendable {
     let parts: WorldParts
 
     private init(
-        rig: ProcessRig, start: ScenarioStart, catalog: ServedCatalog, seeded: HostSeededFault?, world: StandardWorld, parts: WorldParts,
+        rig: ProcessRig, start: ScenarioStart, world: StandardWorld, parts: WorldParts,
         agent: ProcessRigHost, port: UInt16, app: ProcessRigHost?
     ) {
         self.rig = rig
         self.start = start
         owner = start.owner
         self.parts = parts
-        self.catalog = catalog
-        self.seeded = seeded
         self.world = world
         serving = Mutex(AgentServing(host: agent, port: port))
         self.app = Mutex(app)
     }
 
-    /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving `catalog`,
+    /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving the catalog,
     /// alice signed in and the rest of the standard world built at the server as `start` says, with the parts of
     /// `world` built too, and the hosts running that `start` names; the rig is settled before `body` runs, and the
     /// world's nio peers are closed after it.
@@ -81,7 +67,7 @@ final class MCPScenario: Sendable {
     ///
     /// The default start is `ScenarioStart.standard`.
     static func with<Result: Sendable>(
-        start: ScenarioStart = .standard, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [],
+        start: ScenarioStart = .standard, world parts: Set<WorldPart> = [],
         accounts: WorldAccounts = .one, test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation,
         _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
@@ -96,35 +82,32 @@ final class MCPScenario: Sendable {
             let world: StandardWorld
             let running: ProcessRigHost?
             let built: WorldParts
-            let seeded = catalog.seeded ?? HostSeededFault.switchedOn
-            let appArguments = catalog.registrations + HostSeededFault.arguments(seeded, for: .app)
-            let agentArguments = catalog.arguments + HostSeededFault.arguments(seeded, for: .agent)
             switch start {
             case .appSignedIn:
-                let signingIn = try await rig.launch(.app, arguments: appArguments)
+                let signingIn = try await rig.launch(.app, arguments: [])
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
-                running = try await rig.launch(.app, arguments: appArguments)
+                running = try await rig.launch(.app, arguments: [])
                 try await rig.settle()
-                agent = try await rig.launch(.agent, arguments: agentArguments)
+                agent = try await rig.launch(.agent, arguments: Self.agentArguments)
             case .agentSignedInThenApp:
-                agent = try await rig.launch(.agent, arguments: agentArguments)
+                agent = try await rig.launch(.agent, arguments: Self.agentArguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
                 try await rig.settle()
-                running = try await rig.launch(.app, arguments: appArguments)
+                running = try await rig.launch(.app, arguments: [])
             case .agentOwns:
-                let signingIn = try await rig.launch(.agent, arguments: agentArguments)
+                let signingIn = try await rig.launch(.agent, arguments: Self.agentArguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
-                agent = try await rig.launch(.agent, arguments: agentArguments)
+                agent = try await rig.launch(.agent, arguments: Self.agentArguments)
                 running = nil
             }
             let port = try await AccessServerStart.of(agent).port
             try await rig.settle()
             let scenario = MCPScenario(
-                rig: rig, start: start, catalog: catalog, seeded: seeded, world: world, parts: built, agent: agent, port: port, app: running)
+                rig: rig, start: start, world: world, parts: built, agent: agent, port: port, app: running)
             let outcome: Swift.Result<Result, any Error>
             do {
                 outcome = .success(try await body(scenario))
@@ -139,10 +122,10 @@ final class MCPScenario: Sendable {
     /// Runs `body` on a fresh scenario whose account `owner` owns: the app after `ScenarioStart.standard`, the agent
     /// after `.agentOwns`; for the command scenarios parameterised over `MCPOwner.allCases` (agent access 17.4).
     static func with<Result: Sendable>(
-        owner: MCPOwner, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [], accounts: WorldAccounts = .one,
+        owner: MCPOwner, world parts: Set<WorldPart> = [], accounts: WorldAccounts = .one,
         test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
-        try await with(start: ScenarioStart.owned(by: owner), catalog: catalog, world: parts, accounts: accounts, test: test, file: file, body)
+        try await with(start: ScenarioStart.owned(by: owner), world: parts, accounts: accounts, test: test, file: file, body)
     }
 
     /// A new client approved at `scope` on alice's account through the app's writer (agent access 4.4, 4.5): its first
@@ -367,7 +350,7 @@ final class MCPScenario: Sendable {
                 }
             }
         }
-        let restarted = try await rig.launch(.agent, arguments: catalog.arguments + HostSeededFault.arguments(seeded, for: .agent))
+        let restarted = try await rig.launch(.agent, arguments: Self.agentArguments)
         let port = try await AccessServerStart.of(restarted).port
         serving.withLock { $0 = AgentServing(host: restarted, port: port) }
         try await rig.settle()
@@ -529,7 +512,7 @@ final class MCPScenario: Sendable {
         guard app.withLock({ $0 }) == nil else {
             throw MCPScenarioFailure.appAlreadyRunning
         }
-        let launched = try await rig.launch(.app, arguments: catalog.registrations + HostSeededFault.arguments(seeded, for: .app))
+        let launched = try await rig.launch(.app, arguments: [])
         app.withLock { $0 = launched }
         try await rig.settle()
         let states = launched.ownership(of: world.alice.key).map(\.state)
@@ -618,7 +601,7 @@ final class MCPScenario: Sendable {
     private func answerStepWithoutRunningApp(_ step: String) async throws {
         try await rig.settle()
         let mark = try await requestMark()
-        let launched = try await rig.launch(.app, arguments: HostSeededFault.arguments(seeded, for: .app))
+        let launched = try await rig.launch(.app, arguments: [])
         try await rig.settle()
         let appMark = try await launched.listener.logMark()
         let agentMark = try await agent.listener.logMark()
@@ -643,7 +626,7 @@ final class MCPScenario: Sendable {
             try await body(running)
             return
         }
-        let launched = try await rig.launch(.app, arguments: catalog.registrations + HostSeededFault.arguments(seeded, for: .app))
+        let launched = try await rig.launch(.app, arguments: [])
         try await body(launched)
         try await launched.quit()
     }
@@ -702,47 +685,6 @@ enum GrantScope: String, Sendable {
     /// Read Only.
     case read
     case readAndSend
-}
-
-/// The catalog the agent host serves (agent access 7, 17.3): production's (`--agent-access on`) or production's followed
-/// by the fixtures' (`--agent-access fixtures`), the latter also with a seeded fault switched on for the scenario
-/// (`--seeded-fault`, 17.5; `HostSeededFault` says which hosts get it).
-enum ServedCatalog: Sendable {
-    /// The catalog that ships.
-    case production
-    /// Production's tools, then `FabricAgentAccessFixtures`'.
-    case withFixtures
-    /// `withFixtures` with this fault seeded in the hosts it acts in, so a generic test is shown failing on it.
-    case withFixturesSeeding(HostSeededFault)
-
-    /// The fault this catalog seeds, `nil` for none.
-    var seeded: HostSeededFault? {
-        guard case .withFixturesSeeding(let fault) = self else {
-            return nil
-        }
-        return fault
-    }
-
-    /// The agent host's options: the catalog it serves, and the kinds every host of the scenario registers (its seeded
-    /// fault is `HostSeededFault.arguments`').
-    var arguments: [String] {
-        let access =
-            switch self {
-            case .production: "on"
-            case .withFixtures, .withFixturesSeeding: "fixtures"
-            }
-        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"] + registrations
-    }
-
-    /// The kinds every host of the scenario registers, the app host's too: this build's, and with the fixture catalog
-    /// the fixture kinds after them (`--registrations fixtures`, CR-W12-113), so whichever host owns the account runs a
-    /// fixture's commands.
-    var registrations: [String] {
-        switch self {
-        case .production: []
-        case .withFixtures, .withFixturesSeeding: ["--registrations", "fixtures"]
-        }
-    }
 }
 
 /// The world a scenario starts with (agent access 17.3): alice signed in through a host, and, built at the server as the

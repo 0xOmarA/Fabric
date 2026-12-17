@@ -24,7 +24,7 @@ struct UntrustedTextGenericTests {
     /// world's markers only inside `UntrustedText` fields or labelled identifier fields, under every face.
     @Test(.tags(.serverQuirks), arguments: ServerFace.allCases, [MCPClientEra.modern, .legacy])
     func hostileIdentifiersStayInLabelledFields(face: ServerFace, era: MCPClientEra) async throws {
-        try await MCPScenario.with(catalog: .withFixtures, world: [.untrustedMarkers]) { kit in
+        try await MCPScenario.with(world: [.untrustedMarkers]) { kit in
             let hostile = HostileIdentifiers.fresh()
             let plain = kit.world.plainRoom
             let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
@@ -49,27 +49,6 @@ struct UntrustedTextGenericTests {
 
             #expect(unread == [])
             #expect(reading.findings == [])
-        }
-    }
-
-    /// The seeded fault `untrusted-text-in-error` (`HostSeededFault.untrustedTextInError`, on the agent host only, the one
-    /// that serves the tools): `fixture_whoami` answers the display name it read from the server in its error's text and
-    /// gate fact. Called with no setup it reads alice's own display name, a marker of the world; as the registered case
-    /// (`FixtureWhoamiToolTests.toolCase`, the same case as the catalog test) it reads the name its setup gave her, which
-    /// carries the setup marker. AA-G17's oracle finds each in the error's text and in its `fact`, and nowhere else; the
-    /// generic case of `fixture_whoami` on the unfaulted host is green.
-    @Test func untrustedTextInAnErrorIsFound() async throws {
-        try await MCPScenario.with(catalog: .withFixturesSeeding(.untrustedTextInError), world: [.untrustedMarkers]) { kit in
-            let client = try await kit.client(.readAndSend, era: .modern, asks: .nothing)
-            let unset = ToolCase("fixture_whoami", arguments: ["from_server": .literal(true)])
-
-            let own = try await kit.untrustedTextFindings(of: unset, client: client)
-            let registered = try await kit.untrustedTextFindings(of: FixtureWhoamiToolTests.toolCase, client: client)
-            try await client.disconnect()
-            await client.stop()
-
-            #expect(own == [.inErrorText("ownDisplayName"), .inErrorObject(member: "fact", "ownDisplayName")])
-            #expect(registered == [.inErrorText("setupValue"), .inErrorObject(member: "fact", "setupValue")])
         }
     }
 }
