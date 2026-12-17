@@ -28,7 +28,7 @@ struct ViewerLoadingTests {
         let bytes = ImageLoadingRig.png(width: 32, height: 24)
         rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .after(.seconds(1), bytes))
         let media = MediaMessage(url: try ImageLoadingRig.uri("photo"), info: MediaInfo(byteCount: .valid(try ByteCount(Int64(bytes.count)))))
-        let entry = GalleryEntry(try ImageLoadingRig.item(media, name: "harbour.png"))
+        let entry = try ImageLoadingRig.item(media, name: "harbour.png")
         let downloads = ScriptedDownloadProgress(time: rig.time.timeSource, counts: [(250, 1_000)])
         let opener = MediaOpener(files: rig.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 1_700_000_000) }), downloads: downloads)
         let recorder = ProgressRecorder()
@@ -53,7 +53,7 @@ struct ViewerLoadingTests {
 
     /// Opens `entry`'s original through `opener` as the viewer does, telling `recorder` each progress, and closes it;
     /// whether it opened.
-    static func opens(_ entry: GalleryEntry, with opener: MediaOpener, telling recorder: ProgressRecorder) async -> Bool {
+    static func opens(_ entry: MediaItem, with opener: MediaOpener, telling recorder: ProgressRecorder) async -> Bool {
         do throws(MediaOpenFailure) {
             let file = try await opener.open(entry) { recorder.seen.append($0) }
             file.close()
@@ -104,13 +104,11 @@ struct ViewerLoadingTests {
     /// (b, c) The viewer's picture of a row it does not draw is a 1440-pixel thumbnail asked at the person's priority, the
     /// gallery's cells keep `.visible`, and the original is asked at the person's priority on their action.
     @Test func theViewersThumbnailAndOriginalAreAskedAtThePersonsPriority() throws {
-        let plain = GalleryEntry(
-            try ImageLoadingRig.item(MediaMessage(url: try ImageLoadingRig.uri("photo"), info: MediaInfo(byteCount: .valid(try ByteCount(300_000))))))
-        let withThumbnail = GalleryEntry(
-            try ImageLoadingRig.item(
-                MediaMessage(
-                    url: try ImageLoadingRig.uri("photo"),
-                    info: MediaInfo(byteCount: .valid(try ByteCount(9_000_000)), thumbnailUrl: try ImageLoadingRig.uri("photo-thumb")))))
+        let plain = try ImageLoadingRig.item(MediaMessage(url: try ImageLoadingRig.uri("photo"), info: MediaInfo(byteCount: .valid(try ByteCount(300_000)))))
+        let withThumbnail = try ImageLoadingRig.item(
+            MediaMessage(
+                url: try ImageLoadingRig.uri("photo"),
+                info: MediaInfo(byteCount: .valid(try ByteCount(9_000_000)), thumbnailUrl: try ImageLoadingRig.uri("photo-thumb"))))
         let viewerSize = try TargetPixels(1_440)
 
         let viewer = GalleryMediaRequests.thumbnail(of: plain, pixels: viewerSize, automaticLimit: 5 << 20, priority: .userInitiated)

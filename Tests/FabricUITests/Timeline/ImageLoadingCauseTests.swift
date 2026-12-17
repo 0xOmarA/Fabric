@@ -231,7 +231,7 @@ struct ImageLoadingCauseTests {
             rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(sealed.ciphertext))
             media = MediaMessage(file: sealed.file, info: MediaInfo(byteCount: .valid(try ByteCount(Int64(sealed.ciphertext.count)))))
         }
-        let entry = GalleryEntry(try ImageLoadingRig.item(media, name: name.sent))
+        let entry = try ImageLoadingRig.item(media, name: name.sent)
         let opener = MediaOpener(files: rig.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 1_700_000_000) }))
 
         let opening = Task { try await opener.open(entry) }

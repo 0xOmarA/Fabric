@@ -162,7 +162,7 @@ package struct MediaOpener: Sendable {
 
     /// The local file of `entry`'s original for a viewer (Quick Look, the player): `open(_:)`, refusing web content
     /// (SVG, HTML and the like sent as an image or a file), which a viewer would render with a web engine.
-    package func openToView(_ entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
+    package func openToView(_ entry: MediaItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
         let file = try await open(entry, progress: progress)
         guard let url = file.url, !WebContentCheck.isWebContent(url, name: entry.fileName, declared: entry.media.info?.mimeType ?? .absent) else {
             file.close()
@@ -173,7 +173,7 @@ package struct MediaOpener: Sendable {
 
     /// The local file of `entry`'s original, marked as received; the caller closes it when done. `progress` hears how far
     /// the fetch has come (the media viewer's bar, DESIGN.md C71).
-    package func open(_ entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
+    package func open(_ entry: MediaItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
         let request: MediaRequest
         switch GalleryMediaRequests.original(of: entry) {
         case .request(let planned): request = planned
@@ -194,7 +194,7 @@ package struct MediaOpener: Sendable {
 
     /// Obtains and checks the original and finishes decryption before the caller can read the file.
     private func openOriginal(
-        _ request: MediaRequest, entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void
+        _ request: MediaRequest, entry: MediaItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void
     ) async throws(MediaOpenFailure) -> OpenedFile {
         let subscription = await files.subscribe(request, for: MediaConsumer())
         // While the bytes arrive, their count goes to `progress` as a fraction of the size (C71): the repository names the

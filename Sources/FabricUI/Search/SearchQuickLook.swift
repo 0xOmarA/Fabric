@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricRuntime
 package import QuickLookUI
 
@@ -14,12 +14,12 @@ package import QuickLookUI
 /// ```
 nonisolated package struct QuickLookSeries: Sendable, Equatable {
     /// The files, in the list's order.
-    package let entries: [GalleryEntry]
+    package let entries: [MediaItem]
     /// The file shown.
     package private(set) var index: Int
 
     /// The series of `entries` showing the one at `index`; nil when there is no file there.
-    package init?(entries: [GalleryEntry], index: Int) {
+    package init?(entries: [MediaItem], index: Int) {
         guard entries.indices.contains(index) else {
             return nil
         }
@@ -28,7 +28,7 @@ nonisolated package struct QuickLookSeries: Sendable, Equatable {
     }
 
     /// The file shown.
-    package var current: GalleryEntry {
+    package var current: MediaItem {
         entries[index]
     }
 
@@ -70,7 +70,7 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     /// The plaintext shown by Quick Look.
     private var shown: OpenedFile?
     /// Fetches the selected file again when requested.
-    private let open: @MainActor (GalleryEntry) async -> Result<OpenedFile, MediaOpenFailure>
+    private let open: @MainActor (MediaItem) async -> Result<OpenedFile, MediaOpenFailure>
     /// The fetch and the delay before progress is drawn.
     private let tasks = ModelTasks()
     /// The current selection's load. Old results and old Retry buttons cannot replace it.
@@ -89,7 +89,7 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     /// Fetch the selected file and keep its progress and recovery in this window.
     package init?(
         series: QuickLookSeries, clock: any InstantClock = TimeSourceInstantClock(.system),
-        open: @escaping @MainActor (GalleryEntry) async -> Result<OpenedFile, MediaOpenFailure>,
+        open: @escaping @MainActor (MediaItem) async -> Result<OpenedFile, MediaOpenFailure>,
         onOpened: @escaping () -> Void = {},
         onFailure: @escaping (MediaOpenFailure) -> Void = { _ in },
         onRetry: @escaping () -> Void = {},

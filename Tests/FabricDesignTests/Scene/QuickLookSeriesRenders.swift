@@ -98,14 +98,14 @@ struct QuickLookSeriesRenders {
     }
 
     /// A document sharing the fixture sender, with its own name and file kind.
-    private static func entry(_ name: String, from example: MediaItem) -> GalleryEntry {
-        GalleryEntry(MediaItem(
+    private static func entry(_ name: String, from example: MediaItem) -> MediaItem {
+        MediaItem(
             header: example.header, kind: .file, media: MediaMessage(filename: name), body: UserText(name),
-            caption: nil, reply: .none, mentionsOfYou: example.mentionsOfYou))
+            caption: nil, reply: .none, mentionsOfYou: example.mentionsOfYou)
     }
 
     /// A local plain-text fixture with the displayed name.
-    private static func file(_ entry: GalleryEntry, in directory: URL, text: String) throws -> OpenedFile {
+    private static func file(_ entry: MediaItem, in directory: URL, text: String) throws -> OpenedFile {
         let url = directory.appending(path: entry.shownName)
         try Data(text.utf8).write(to: url)
         return OpenedFile(kind: .file, title: entry.shownName, plaintext: .cacheFile(url))
@@ -146,7 +146,7 @@ struct QuickLookSeriesRenders {
         var isWaiting: Bool { waiting != nil }
 
         /// Park a request until the render delivers or fails it.
-        func open(_ entry: GalleryEntry) async -> Result<OpenedFile, MediaOpenFailure> {
+        func open(_ entry: MediaItem) async -> Result<OpenedFile, MediaOpenFailure> {
             requests.append(entry.shownName)
             return await ExternalWait.wait(on: DesignWire.parkedExchange) { (resume: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>) in
                 waiting = resume

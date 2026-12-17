@@ -15,7 +15,7 @@ internal import os
 /// close: sign-out, removal, the app's quit).
 extension MainWindowController {
     /// The Share item over `entry` of `account`; nil while another account is shown.
-    func shareMenuItem(for entry: GalleryEntry, account: AccountKey) -> NSMenuItem? {
+    func shareMenuItem(for entry: MediaItem, account: AccountKey) -> NSMenuItem? {
         guard let session, session.surface.key == account else {
             return nil
         }
@@ -96,7 +96,7 @@ extension MainWindowController {
 /// after a crash, the next launch's sweep deletes it.
 extension MainWindowController {
     /// Opens `entry` of `account` in Preview or QuickTime Player; nothing while another account is shown.
-    func openInApp(_ entry: GalleryEntry, account: AccountKey) {
+    func openInApp(_ entry: MediaItem, account: AccountKey) {
         guard let session, session.surface.key == account else {
             return
         }

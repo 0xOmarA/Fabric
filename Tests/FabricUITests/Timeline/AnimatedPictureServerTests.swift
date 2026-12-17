@@ -98,7 +98,7 @@ struct AnimatedPictureServerTests {
         rig.transfers.answer(Self.legacyThumbnailPath("dance"), .bytes(ImageLoadingRig.png(width: 64, height: 48)))
         let media = try Self.gifMessage(declaring: 8 << 20)
         let opener = MediaOpener(files: rig.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 1_700_000_000) }))
-        let entry = GalleryEntry(media)
+        let entry = media
         let opening = rig.time.activity.root("test.open") { await Self.opens(entry, with: opener) }
         await rig.time.settle()
         let opened = await opening.value
@@ -118,7 +118,7 @@ struct AnimatedPictureServerTests {
     }
 
     /// Opens `entry`'s original through `opener` as the viewer does and closes it; whether it opened.
-    static func opens(_ entry: GalleryEntry, with opener: MediaOpener) async -> Bool {
+    static func opens(_ entry: MediaItem, with opener: MediaOpener) async -> Bool {
         do throws(MediaOpenFailure) {
             let file = try await opener.open(entry)
             file.close()

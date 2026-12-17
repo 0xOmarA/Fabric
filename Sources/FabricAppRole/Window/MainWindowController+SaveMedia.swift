@@ -15,12 +15,12 @@ extension MainWindowController {
     /// Asks where to save `item` of `timeline`'s account, then fetches its original and writes it there; a fetch or a
     /// write that fails is said.
     func saveMedia(_ item: MediaItem, in timeline: TimelineKey) {
-        saveMedia(GalleryEntry(item), account: timeline.account)
+        saveMedia(item, account: timeline.account)
     }
 
     /// Asks where to save `entry` of `account` (a message row's, or the Files tab's), then fetches its original and
     /// writes it there; a fetch or a write that fails is said.
-    func saveMedia(_ entry: GalleryEntry, account: AccountKey) {
+    func saveMedia(_ entry: MediaItem, account: AccountKey) {
         guard let session, session.surface.key == account else {
             return
         }
@@ -35,7 +35,7 @@ extension MainWindowController {
 
     /// Fetches the original of `entry` and writes it to `destination`, the place the person chose; a fetch that failed for
     /// a reason that may pass is said with Try Again, which fetches and writes to the same place again.
-    private func saveMedia(_ entry: GalleryEntry, to destination: URL, in ui: AccountUIScope) {
+    private func saveMedia(_ entry: MediaItem, to destination: URL, in ui: AccountUIScope) {
         guard let session else {
             return
         }
@@ -68,7 +68,7 @@ extension MainWindowController {
     /// encrypted room into the private temporary area, copied there with the received-file mark (`ReceivedFileMark`), and
     /// the decrypted copy deleted whatever the outcome.
     /// A fetch or a write that fails is said, and the drop is told it failed.
-    func writeMedia(_ entry: GalleryEntry, account: AccountKey, to destination: URL, finished: @escaping @Sendable (FileWriteOutcome) -> Void) {
+    func writeMedia(_ entry: MediaItem, account: AccountKey, to destination: URL, finished: @escaping @Sendable (FileWriteOutcome) -> Void) {
         guard let session, session.surface.key == account, session.ui.isLive else {
             finished(.failed)
             return

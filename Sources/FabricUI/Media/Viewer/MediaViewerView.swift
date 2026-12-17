@@ -198,7 +198,7 @@ extension MediaViewerSize {
 /// A sender's label as the viewer's header writes it.
 extension SenderLabel {
     /// The label as user text, for strings that isolate it.
-    var userText: UserText {
+    nonisolated var userText: UserText {
         switch self {
         case .named(let name): name
         case .userId(let user): UserText(user.rawValue)

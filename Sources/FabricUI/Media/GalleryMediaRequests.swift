@@ -1,5 +1,5 @@
 package import FabricAPI
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricMedia
 internal import FabricProtocol
 
@@ -15,7 +15,7 @@ nonisolated package enum GalleryMediaRequests {
     /// media viewer's `.userInitiated` for a viewer-size picture (1440 pixels) while it pages to a picture whose row is
     /// not drawn.
     package static func thumbnail(
-        of entry: GalleryEntry, pixels: TargetPixels, automaticLimit: Int64 = AutomaticDownloadLimit.standardBytes,
+        of entry: MediaItem, pixels: TargetPixels, automaticLimit: Int64 = AutomaticDownloadLimit.standardBytes,
         priority: RequestPriority = .visible
     ) -> ThumbnailPlan {
         switch entry.kind {
@@ -41,7 +41,7 @@ nonisolated package enum GalleryMediaRequests {
 
     /// The request for the original file of `entry`, made when the user opens it: its bytes are fetched whatever
     /// their size.
-    package static func original(of entry: GalleryEntry) -> OriginalPlan {
+    package static func original(of entry: MediaItem) -> OriginalPlan {
         guard let source = entry.media.source else {
             return .noSource
         }

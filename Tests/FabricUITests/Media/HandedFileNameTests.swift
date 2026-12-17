@@ -25,7 +25,7 @@ struct HandedFileNameTests {
         let media = MediaMessage(
             url: try ImageLoadingRig.uri("photo"),
             info: MediaInfo(byteCount: .valid(try ByteCount(3_000)), mimeType: .hint(try MIMEType("image/png"))))
-        let entry = GalleryEntry(try ImageLoadingRig.item(media, name: "IMG_31be47"))
+        let entry = try ImageLoadingRig.item(media, name: "IMG_31be47")
 
         let promise = FilesFilePromise(entry: entry) { _, _, finished in finished(.failed) }
 
@@ -63,7 +63,7 @@ struct HandedFileNameTests {
         let item = try #require(window.timeline.displayed.compactMap { item -> MediaItem? in
             if case .media(let media) = item.content { media } else { nil }
         }.first)
-        let entry = GalleryEntry(item)
+        let entry = item
         let viewer = MediaViewerView()
         viewer.show(try #require(MediaViewerItem(item)), preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         let document = FilesDocumentItem()

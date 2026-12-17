@@ -41,42 +41,12 @@ nonisolated package struct GalleryLink: Sendable, Hashable {
     package let url: LinkURL
 }
 
-/// One file of a room as the gallery lists it: an unredacted media message of the room's main timeline.
-///
-/// The entry keeps the media fields as sent, so a viewer can fetch the original through the media repository and
-/// the gallery can evict every content URI of the message when a redaction removes it (MEDIA-09).
-nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
-    package let id: EventId
-    /// Image, video, audio or file.
-    package let kind: MediaKind
-    /// Who sent it.
-    package let sender: SenderLabel
-    /// `origin_server_ts`, display only.
-    package let timestamp: ServerInstant
-    package let time: String
-    /// The file name or description.
-    package let name: UserText
-    /// The media fields as sent.
-    package let media: MediaMessage
-    /// The timeline's item of the message, which the media viewer shows (DESIGN.md C71).
-    package let item: MediaItem
-
-    /// The entry of a timeline media item (the gallery's own rows, and a media row the timeline opens).
-    package init(_ item: MediaItem) {
-        id = item.header.event
-        kind = item.kind
-        sender = item.header.senderLabel
-        timestamp = item.header.timestamp
-        time = item.header.time
-        name = item.body
-        media = item.media
-        self.item = item
-    }
-
+/// File actions use the effective timeline item, including its edited caption and original attachment.
+nonisolated extension MediaItem {
     /// The one name the file is shown and written under (`MediaMessage.fileName(body:)`): `filename`, else the body, made
     /// safe; the save panel offers it, and a drag, a share and Quick Look's title use it.
     package var fileName: SafeFileName {
-        media.fileName(body: name.revealForDisplay())
+        media.fileName(body: body.revealForDisplay())
     }
 
     /// The name every label shows for the entry, as it was sent (`fileName`): the message row, the viewer, the Files
@@ -131,11 +101,6 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
             case .audio: MediaStrings.kindAudio
             case .file: MediaStrings.kindFile
             }
-        let spokenSender: String =
-            switch sender {
-            case .named(let name): name.revealForDisplay()
-            case .userId(let user): user.rawValue
-            }
-        return [spokenKind, name.revealForDisplay(), spokenSender, time].joined(separator: ", ")
+        return [spokenKind, body.revealForDisplay(), header.senderLabel.userText.revealForDisplay(), header.time].joined(separator: ", ")
     }
 }

@@ -1,3 +1,4 @@
+package import FabricPresentation
 package import AppKit
 internal import FabricMedia
 
@@ -18,15 +19,15 @@ internal import FabricMedia
 /// ```
 nonisolated package final class FilesFilePromise: NSFilePromiseProvider, NSFilePromiseProviderDelegate {
     /// The file the drag carries.
-    package let entry: GalleryEntry
-    /// The name the drop target writes it under: the one name the card shows (`GalleryEntry.saveName`: no path, no hidden
+    package let entry: MediaItem
+    /// The name the drop target writes it under: the one name the card shows (`MediaItem.saveName`: no path, no hidden
     /// name, no direction override or invisible character).
     package let fileName: String
     /// Writes the original of an entry at a destination and says how that ended; called only when the drop asks.
     private let write: FileWriter
 
     /// A promise of `entry`'s original, which `write` writes when a drop asks for it.
-    package init(entry: GalleryEntry, write: @escaping FileWriter) {
+    package init(entry: MediaItem, write: @escaping FileWriter) {
         self.entry = entry
         let name = entry.saveName
         fileName = name
@@ -65,7 +66,7 @@ nonisolated package final class FilesFilePromise: NSFilePromiseProvider, NSFileP
 
 /// Writes the original of an entry at a destination, starting on the main actor, and calls its last argument once
 /// with how that ended.
-package typealias FileWriter = @MainActor (GalleryEntry, URL, @escaping @Sendable (FileWriteOutcome) -> Void) -> Void
+package typealias FileWriter = @MainActor (MediaItem, URL, @escaping @Sendable (FileWriteOutcome) -> Void) -> Void
 
 /// How writing a promised or shared file ended.
 package enum FileWriteOutcome: Sendable, Equatable {

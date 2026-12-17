@@ -1,3 +1,4 @@
+package import FabricPresentation
 package import FabricCore
 package import FabricMedia
 
@@ -28,7 +29,7 @@ nonisolated package struct ListedFiles: Sendable, Equatable {
 
     /// Takes one read: remembers the files it lists, and returns the URIs of the files that were listed before and
     /// that the read reports redacted. Those files leave the ledger, so they are evicted once.
-    package mutating func settle(listing entries: [GalleryEntry], redacted: Set<EventId>) -> [MxcUri] {
+    package mutating func settle(listing entries: [MediaItem], redacted: Set<EventId>) -> [MxcUri] {
         var evict: [MxcUri] = []
         for event in redacted.sorted(by: { $0.rawValue < $1.rawValue }) {
             guard let uris = listed.removeValue(forKey: event) else {

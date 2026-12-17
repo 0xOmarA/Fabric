@@ -166,14 +166,13 @@ struct GalleryContentTests {
 
         try await store.sync([.redaction("redact", of: "doomed", at: 1_700_000_103_000)], in: Self.room)
         await gallery.run("the redacted file left the list") { model.content.entries.count == 1 }
-        await gallery.run("the redacted file's eviction ended") { !model.evictions.isEmpty }
+        await model.settled()
         let reads = model.statistics.applications
         try await store.sync([.text("later", at: 1_700_000_104_000)], in: Self.room)
         await gallery.run("the later commit was read") { model.statistics.applications > reads }
 
         #expect(model.content.entries.map(\.id.rawValue) == ["$kept"])
         #expect(eviction.requests == [[GalleryHistory.uri(of: "doomed"), GalleryHistory.uri(of: "doomed-thumb")]])
-        #expect(model.evictions == [.evicted([GalleryHistory.uri(of: "doomed"), GalleryHistory.uri(of: "doomed-thumb")])])
         await store.release()
     }
 

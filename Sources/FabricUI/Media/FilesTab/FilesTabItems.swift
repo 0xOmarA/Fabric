@@ -10,7 +10,7 @@ internal import FabricTextLayout
 /// for items nobody sees (MEDIA-03). An encrypted room's thumbnails come through the repository's own decryption, the
 /// path every thumbnail of the app takes.
 class FilesThumbnailItem: FileCardItem {
-    private(set) var entry: GalleryEntry?
+    private(set) var entry: MediaItem?
     /// A fetch for an original variant is still preparing that same file.
     private(set) var preparingOriginal = false
     /// Refreshes the controls for the current file when preparation changes.
@@ -106,7 +106,7 @@ class FilesThumbnailItem: FileCardItem {
 
     /// Shows `entry`, asking `files` for its thumbnail at `pixels` (an original only up to `limit` bytes); `onOpen` runs
     /// when the person opens the item.
-    func show(_ entry: GalleryEntry, pixels: Int, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
+    func show(_ entry: MediaItem, pixels: Int, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
         tasks.cancelAll()
         preparingOriginal = false
@@ -235,7 +235,7 @@ final class FilesTileItem: FilesThumbnailItem {
     override var showsBar: Bool { false }
 
     /// Requests the live thumbnail and supplies the playable-video capability.
-    func configure(_ entry: GalleryEntry, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
+    func configure(_ entry: MediaItem, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
         let playable: Bool
         if entry.kind == .video, case .request = GalleryMediaRequests.original(of: entry) {
@@ -309,12 +309,9 @@ final class FilesDocumentItem: FilesThumbnailItem {
     }
 
     /// Supplies the document's display name and sender while obtaining its thumbnail.
-    func configure(_ entry: GalleryEntry, day: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
+    func configure(_ entry: MediaItem, day: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
-        let sender: String = switch entry.sender {
-        case .named(let name): name.revealForDisplay()
-        case .userId(let user): user.rawValue
-        }
+        let sender = entry.header.senderLabel.userText.revealForDisplay()
         let pdf = TimelineRowLines.fileTile(named: entry.shownName, audio: false) == .fileTilePDF
         row.show(name: entry.shownName, metadata: MediaStrings.documentLine(sender: sender, day: day), pdf: pdf)
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)

@@ -19,7 +19,7 @@ struct MediaOpenerRetryTests {
     @Test func anOpenAfterAFailureAsksTheServerAgain() async throws {
         try await GalleryMediaHarness.with { media in
             let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
-            let entry = GalleryEntry(try Self.picture())
+            let entry = try Self.picture()
             media.transfers.refuseNext(1)
 
             var first: MediaOpenFailure?
@@ -51,7 +51,7 @@ struct MediaOpenerRetryTests {
     @Test func anOpenAsksAgainOnlyAfterAFailure() async throws {
         try await GalleryMediaHarness.with { media in
             let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
-            let entry = GalleryEntry(try Self.picture())
+            let entry = try Self.picture()
             let joined = SecondOpen()
             media.transfers.hold()
 

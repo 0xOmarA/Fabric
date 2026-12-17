@@ -6,7 +6,7 @@ import FabricMedia
 import FabricPresentation
 import FabricTestScratch
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Foundation
 import Testing
 
@@ -23,15 +23,6 @@ struct MediaViewerTests {
         return file
     }
 
-    /// Video and audio play in the player and everything else shows in Quick Look, whatever its type.
-    @Test func videoAndAudioPlayAndEverythingElseShowsInQuickLook() throws {
-        let kinds: [MediaKind] = [.video, .audio, .image, .file, .sticker]
-
-        let viewers = kinds.map(MediaViewing.viewer(for:))
-
-        #expect(viewers == [.player, .player, .quickLook, .quickLook, .quickLook])
-    }
-
     /// A media viewer's player plays through the Mac's speakers only on screen in the shipping app: on screen in a test
     /// process or a suite bundle it is refused (and stays paused), and off screen it stays paused everywhere. This test
     /// process's own standing is the refused one, so a viewer any test shows on screen plays nothing.
@@ -39,10 +30,10 @@ struct MediaViewerTests {
         let offscreen = SurfacePresentation.offscreen(SurfaceRecorder())
         let process = SystemDeviceGate.standing(of: .main)
 
-        let shipping = AVMediaViewers.playback(of: .onScreen, devices: .allowed)
-        let refused = AVMediaViewers.playback(of: .onScreen, devices: .refused)
-        let here = AVMediaViewers.playback(of: .onScreen, devices: process)
-        let hidden = [SystemDeviceGate.allowed, .refused].map { AVMediaViewers.playback(of: offscreen, devices: $0) }
+        let shipping = AVMediaViewerController.playback(of: .onScreen, devices: .allowed)
+        let refused = AVMediaViewerController.playback(of: .onScreen, devices: .refused)
+        let here = AVMediaViewerController.playback(of: .onScreen, devices: process)
+        let hidden = [SystemDeviceGate.allowed, .refused].map { AVMediaViewerController.playback(of: offscreen, devices: $0) }
 
         #expect(shipping == .plays)
         #expect(refused == .refused)
@@ -51,21 +42,21 @@ struct MediaViewerTests {
     }
 
     /// An audio file shown by viewers off screen opens its player window, which never reaches the screen, and its
-    /// player stays paused and is never counted as refused.
+    /// player stays paused.
     @Test func offscreenViewerKeepsItsPlayerPaused() throws {
         let surfaces = SurfaceRecorder()
-        let viewers = AVMediaViewers(presentation: .offscreen(surfaces))
+        let presentation = SurfacePresentation.offscreen(surfaces)
         let file = OpenedFile(kind: .audio, title: "voice.m4a", plaintext: .temporary(try temporaryFile(Data("voice".utf8))))
 
-        let viewer = viewers.show(file)
+        let viewer = AVMediaViewerController(file: file) { _ in }
+        viewer?.startPlayback(for: presentation)
         let rate = viewer?.player.rate
         let visible = viewer?.window?.isVisible
-        viewers.closeAll()
+        viewer?.window?.close()
 
         #expect(viewer != nil)
         #expect(rate == 0)
         #expect(visible == false)
-        #expect(viewers.refusedPlays == 0)
     }
 
     /// A Quick Look window previews the local file it was given, and closing it deletes the decrypted temporary

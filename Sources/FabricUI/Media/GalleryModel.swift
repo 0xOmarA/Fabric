@@ -2,7 +2,7 @@ package import FabricCore
 package import FabricE2EE
 package import FabricPresentation
 package import FabricStore
-package import FabricMedia
+internal import FabricMedia
 internal import FabricSync
 
 /// Everything a gallery of one account reads from: built once per account by the composition root, like the
@@ -75,8 +75,6 @@ package final class GalleryModel {
     private var storedBackward = PaginationActivity.idle
     /// The files listed so far.
     private var listed = ListedFiles()
-    /// The evictions that ended, in order.
-    private var storedEvictions: [EvictionOutcome] = []
     /// The store version of the gallery shown when the last history request was issued: the model carries on
     /// to the next gap only once a read newer than that has arrived, so a request that placed nothing ends the
     /// chain instead of repeating itself.
@@ -84,7 +82,7 @@ package final class GalleryModel {
     private var defersHistory: Bool
     /// A deeper scan of local history is running. Repeated presses must not replace it with a longer one.
     package private(set) var scanningOlder = false
-    /// Told after every change of what the model shows (the content, the backward request, an eviction), so a view
+    /// Told after every change of what the model shows (the content, the backward request), so a view
     /// can redraw and a test can wait on the change; the model never retains what it calls. FabricUI draws from
     /// this callback instead of Observation, which backbone 1.1 does not list among its frameworks.
     package var onUpdate: (@MainActor () -> Void)?
@@ -144,11 +142,6 @@ package final class GalleryModel {
     /// The backward history request.
     package var backward: PaginationActivity {
         storedBackward
-    }
-
-    /// How each eviction of a redacted file ended, in order.
-    package var evictions: [EvictionOutcome] {
-        storedEvictions
     }
 
     /// The kinds listed now.
@@ -271,28 +264,16 @@ package final class GalleryModel {
         continueHistory()
     }
 
-    /// Evicts the cached bytes of redacted files; the outcome is recorded when the eviction ends.
     private func evict(_ uris: [MxcUri]) {
-        guard !uris.isEmpty else {
-            return
-        }
+        guard !uris.isEmpty else { return }
         let eviction = eviction
-        tasks.spawn { [weak self] in
-            let outcome: EvictionOutcome
-            do throws(MediaStorageFailure) {
+        tasks.spawn {
+            do {
                 try await eviction.evict(uris)
-                outcome = .evicted(uris)
             } catch {
-                outcome = .failed(uris, error)
+                Log.media.error("gallery eviction failed: \(cases: error)")
             }
-            self?.recorded(outcome)
         }
-    }
-
-    /// Records how an eviction ended.
-    private func recorded(_ outcome: EvictionOutcome) {
-        storedEvictions.append(outcome)
-        onUpdate?()
     }
 }
 
@@ -307,7 +288,7 @@ package enum GalleryContent {
     case failed(StoreFailure)
 
     /// The entries shown, empty while loading or after a first failure.
-    package var entries: [GalleryEntry] {
+    package var entries: [MediaItem] {
         switch self {
         case .loaded(let output, _), .failedKeeping(let output, _, _): output.entries
         case .loading, .failed: []
@@ -321,13 +302,4 @@ package enum GalleryContent {
         case .loading, .failed: []
         }
     }
-}
-
-/// How the eviction of one redacted file's bytes ended.
-nonisolated package enum EvictionOutcome: Equatable {
-    /// These URIs were evicted from the cache.
-    case evicted([MxcUri])
-    /// Evicting these URIs failed on the cache's storage; the bytes of a redacted file may remain until the
-    /// launch sweep or the next eviction.
-    case failed([MxcUri], MediaStorageFailure)
 }

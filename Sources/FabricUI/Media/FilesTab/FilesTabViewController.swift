@@ -94,7 +94,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// Called each time the tab may have stopped showing nothing (`TabContentWait`).
     package var mayShowSomething: (() -> Void)?
     private var dataSource: NSCollectionViewDiffableDataSource<Int, FilesTabRowID>?
-    private var entries: [EventId: GalleryEntry] = [:]
+    private var entries: [EventId: MediaItem] = [:]
     /// A local filter can remove and reinsert a tile before the next frame. Its image can be
     /// used in that frame if still resident, without extending the lifetime of decoded media.
     private struct Preview {
@@ -102,9 +102,9 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
     private var previews: [EventId: Preview] = [:]
     /// The entries in their shown order.
-    package private(set) var shownEntries: [GalleryEntry] = []
+    package private(set) var shownEntries: [MediaItem] = []
     /// The shown entries by section: the All view's photos and videos, then its files; one section otherwise.
-    private var sections: [[GalleryEntry]] = [[]]
+    private var sections: [[MediaItem]] = [[]]
     /// The links appended after the media sections.
     private var links: [GalleryLink] = []
     /// The stand-ins VoiceOver reaches for the entries the grid has not loaded, by event (`FilesItemElement`).
@@ -267,7 +267,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             return item
         } else {
             let item = collection.makeItem(withIdentifier: FilesDocumentItem.identifier, for: indexPath)
-            let day = TimeFormatter.date(of: entry.timestamp).formatted(
+            let day = TimeFormatter.date(of: entry.header.timestamp).formatted(
                 Date.FormatStyle(locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone).month(.abbreviated).day())
             (item as? FilesDocumentItem)?.configure(entry, day: day, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
             prepare(item, for: entry)
@@ -330,7 +330,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// Gives a configured item the bar's answer, the focus, and what its bar, its menu and its VoiceOver actions do.
-    private func prepare(_ item: NSCollectionViewItem, for entry: GalleryEntry) {
+    private func prepare(_ item: NSCollectionViewItem, for entry: MediaItem) {
         guard let item = item as? FilesThumbnailItem else {
             return
         }
@@ -352,7 +352,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// The bar's actions for `entry`: Save…, Forward… while a conversation qualifies, Show in Conversation, and ⋯.
-    package func barActions(for entry: GalleryEntry) -> [FilesItemAction] {
+    package func barActions(for entry: MediaItem) -> [FilesItemAction] {
         FilesItemAction.offered(canForward: actions.canForward())
     }
 
@@ -434,7 +434,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// Whether this file is being downloaded or decrypted, or gone from the server, as used by each affordance on the
     /// Files tab.
-    private func originalState(for entry: GalleryEntry) -> OriginalFileActionState {
+    private func originalState(for entry: MediaItem) -> OriginalFileActionState {
         let openElsewhere: Bool
         switch GalleryMediaRequests.original(of: entry) {
         case .request(let request):
@@ -503,7 +503,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// Where the grid lays out the item of `entry`, in screen coordinates, whether or not it is on screen; zero when the
     /// entry is no longer shown.
-    func screenFrame(of entry: GalleryEntry) -> NSRect {
+    func screenFrame(of entry: MediaItem) -> NSRect {
         guard let path = path(of: entry.id), let window = FormKit.window(of: grid),
             let frame = grid.collectionViewLayout?.layoutAttributesForItem(at: path)?.frame
         else {
@@ -515,7 +515,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// Scrolls the grid until the item of `entry` is on screen and selects it, as the arrow keys would; returns whether
     /// the entry is still shown.
     @discardableResult
-    func reveal(_ entry: GalleryEntry) -> Bool {
+    func reveal(_ entry: MediaItem) -> Bool {
         guard let path = path(of: entry.id) else {
             return false
         }
@@ -526,7 +526,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// The VoiceOver press of an entry the grid had not loaded: scrolls to it and opens it, as the loaded item's press does.
-    func pressStandIn(of entry: GalleryEntry) {
+    func pressStandIn(of entry: MediaItem) {
         guard reveal(entry) else {
             return
         }
@@ -605,7 +605,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// Does the bar's `action` on `entry`; ⋯ shows the item's menu under `anchor`.
-    package func perform(_ action: FilesItemAction, on entry: GalleryEntry, from anchor: NSView) {
+    package func perform(_ action: FilesItemAction, on entry: MediaItem, from anchor: NSView) {
         switch action {
         case .save: perform(.save, on: entry)
         case .forward: perform(.forward, on: entry)
@@ -615,7 +615,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// Does the menu's `action` on `entry`, as its item, its bar's button or its VoiceOver action asks.
-    package func perform(_ action: FilesMenuAction, on entry: GalleryEntry) {
+    package func perform(_ action: FilesMenuAction, on entry: MediaItem) {
         guard !action.usesOriginal || originalState(for: entry).enabled else { return }
         switch action {
         case .openInQuickLook: open(entry)
@@ -628,12 +628,12 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// The menu's actions for `entry` now: Copy Image for an image alone, Forward… while a conversation qualifies.
-    package func menuActions(for entry: GalleryEntry) -> [FilesMenuAction] {
+    package func menuActions(for entry: MediaItem) -> [FilesMenuAction] {
         FilesMenuAction.offered(for: entry.kind, canForward: actions.canForward())
     }
 
     /// Actions VoiceOver can invoke directly for this file.
-    func availableMenuActions(for entry: GalleryEntry) -> [FilesMenuAction] {
+    func availableMenuActions(for entry: MediaItem) -> [FilesMenuAction] {
         let enabled = originalState(for: entry).enabled
         return menuActions(for: entry).filter { !$0.usesOriginal || enabled }
     }
@@ -642,7 +642,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// Link, Forward… while a conversation qualifies, the Share submenu (the system's sharing services over the original,
     /// which is fetched and decrypted only when a service asks for it) and Show in Conversation. Share is the menu's
     /// alone: a submenu is no VoiceOver action, and VoiceOver reaches it through the menu.
-    package func mediaMenu(for entry: GalleryEntry) -> NSMenu {
+    package func mediaMenu(for entry: MediaItem) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let original = originalState(for: entry)
@@ -875,12 +875,12 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// Whether `entry` shows as a tile (a photo or a video) rather than a row.
-    static func isVisual(_ entry: GalleryEntry) -> Bool {
+    static func isVisual(_ entry: MediaItem) -> Bool {
         entry.kind == .image || entry.kind == .video
     }
 
     /// The entries whose name holds every typed word, all of them while nothing is typed.
-    static func matching(_ entries: [GalleryEntry], query: String) -> [GalleryEntry] {
+    static func matching(_ entries: [MediaItem], query: String) -> [MediaItem] {
         let words = query.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else {
             return entries
@@ -889,11 +889,11 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// The All view's sections: one row of `columns` photos and videos, then every other file.
-    static func allSections(_ entries: [GalleryEntry], columns: Int) -> [[GalleryEntry]] {
+    static func allSections(_ entries: [MediaItem], columns: Int) -> [[MediaItem]] {
         [Array(entries.filter(isVisual).prefix(columns)), entries.filter { !isVisual($0) }]
     }
 
-    private func entry(at path: IndexPath) -> GalleryEntry? {
+    private func entry(at path: IndexPath) -> MediaItem? {
         guard sections.indices.contains(path.section), sections[path.section].indices.contains(path.item) else {
             return nil
         }
@@ -1039,7 +1039,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// The selected item whose context menu would be offered now.
-    fileprivate var selectedEntry: GalleryEntry? {
+    fileprivate var selectedEntry: MediaItem? {
         grid.selectionIndexPaths.first.flatMap(entry(at:))
     }
 
@@ -1069,7 +1069,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         return window.convertToScreen(grid.convert(frame, to: nil))
     }
 
-    private func open(_ entry: GalleryEntry) {
+    private func open(_ entry: MediaItem) {
         guard reveal(entry), let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
             return
         }
@@ -1190,20 +1190,20 @@ package struct FilesTabActions {
     /// Opens the displayed web destination through the window.
     package var openURL: (LinkURL) -> Void
     /// Quick Look over the items from the one at an index.
-    package var open: ([GalleryEntry], Int) -> Void
+    package var open: ([MediaItem], Int) -> Void
     /// The Share submenu over the original (DESIGN.md 3.26.3), whose file is fetched and decrypted only when a service
     /// asks for it; nil where the window cannot share it.
-    package var shareItem: (GalleryEntry) -> NSMenuItem?
+    package var shareItem: (MediaItem) -> NSMenuItem?
     /// Save… the original.
-    package var save: (GalleryEntry) -> Void
+    package var save: (MediaItem) -> Void
     /// Forward… the message.
-    package var forward: (GalleryEntry) -> Void
+    package var forward: (MediaItem) -> Void
     /// Show the message in the conversation.
-    package var show: (GalleryEntry) -> Void
+    package var show: (MediaItem) -> Void
     /// Copy the picture to the pasteboard.
-    package var copyImage: (GalleryEntry) -> Void
+    package var copyImage: (MediaItem) -> Void
     /// Copy the message's permalink to the pasteboard.
-    package var copyLink: (GalleryEntry) -> Void
+    package var copyLink: (MediaItem) -> Void
     /// Whether any conversation qualifies for Forward… now.
     package var canForward: () -> Bool
     /// Writes the original at a place a drop named (dragging out, DESIGN.md 3.26.3), decrypted for an encrypted room
@@ -1212,9 +1212,9 @@ package struct FilesTabActions {
 
     /// Actions from their parts.
     package init(
-        open: @escaping ([GalleryEntry], Int) -> Void, shareItem: @escaping (GalleryEntry) -> NSMenuItem?, save: @escaping (GalleryEntry) -> Void,
-        forward: @escaping (GalleryEntry) -> Void,
-        show: @escaping (GalleryEntry) -> Void, copyImage: @escaping (GalleryEntry) -> Void, copyLink: @escaping (GalleryEntry) -> Void,
+        open: @escaping ([MediaItem], Int) -> Void, shareItem: @escaping (MediaItem) -> NSMenuItem?, save: @escaping (MediaItem) -> Void,
+        forward: @escaping (MediaItem) -> Void,
+        show: @escaping (MediaItem) -> Void, copyImage: @escaping (MediaItem) -> Void, copyLink: @escaping (MediaItem) -> Void,
         canForward: @escaping () -> Bool, writeFile: @escaping FileWriter, openURL: @escaping (LinkURL) -> Void = { _ in }
     ) {
         self.open = open
@@ -1232,10 +1232,10 @@ package struct FilesTabActions {
 
 /// A menu item's entry and action.
 final class FilesMenuPick: NSObject {
-    let entry: GalleryEntry
+    let entry: MediaItem
     let action: FilesMenuAction
 
-    init(entry: GalleryEntry, action: FilesMenuAction) {
+    init(entry: MediaItem, action: FilesMenuAction) {
         self.entry = entry
         self.action = action
     }
@@ -1349,11 +1349,11 @@ enum FilesTabState: Equatable {
 /// subclass; assistive applications call it on the main thread, where it reaches the tab.
 nonisolated final class FilesItemElement: NSAccessibilityElement {
     private weak var tab: FilesTabViewController?
-    let entry: GalleryEntry
+    let entry: MediaItem
 
     /// The stand-in of `entry` in `tab`, a child of `parent`, the grid's area.
     @MainActor
-    init(tab: FilesTabViewController, entry: GalleryEntry, parent: NSView) {
+    init(tab: FilesTabViewController, entry: MediaItem, parent: NSView) {
         self.tab = tab
         self.entry = entry
         super.init()

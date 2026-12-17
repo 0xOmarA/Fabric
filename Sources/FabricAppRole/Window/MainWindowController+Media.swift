@@ -34,14 +34,13 @@ extension MainWindowController {
         case .audio, .file:
             break
         }
-        let entry = GalleryEntry(item)
-        askBeforeOpening([entry]) { [weak self] in self?.showMedia(entry, in: timeline) }
+        askBeforeOpening([item]) { [weak self] in self?.showMedia(item, in: timeline) }
     }
 
     /// Asks first when one of `entries` is a file macOS would run, install or mount, or one whose declared type differs
-    /// from its name's (`GalleryEntry.warning`, hostile-input audit A5), and calls `open` only once the person confirmed;
+    /// from its name's (`MediaItem.warning`, hostile-input audit A5), and calls `open` only once the person confirmed;
     /// opens at once otherwise. Quick Look's Open With would hand such a file to the app that runs it.
-    func askBeforeOpening(_ entries: [GalleryEntry], then open: @escaping @MainActor () -> Void) {
+    func askBeforeOpening(_ entries: [MediaItem], then open: @escaping @MainActor () -> Void) {
         guard let warned = entries.first(where: { $0.warning != nil }), let warning = warned.warning else {
             open()
             return
@@ -58,7 +57,7 @@ extension MainWindowController {
     }
 
     /// Shows `entry` of `timeline`'s account in its viewer, as `openMedia` decided.
-    private func showMedia(_ entry: GalleryEntry, in timeline: TimelineKey) {
+    private func showMedia(_ entry: MediaItem, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
@@ -76,21 +75,13 @@ extension MainWindowController {
         }
     }
 
-    /// Quick Look over `items` of the shown account from the one at `index` (DESIGN.md 3.6.2, 3.6.5: the Files tab's
-    /// files, Recent Photos' photos), ← and → stepping through them; each original is fetched as `openMedia` fetches
-    /// one. The window is one of the account's and closes when it leaves. In-process tests keep the window off screen:
-    /// there the original of the file chosen is fetched and closed.
-    func openQuickLook(_ items: [MediaItem], at index: Int, account: AccountKey) {
-        openQuickLook(items.map(GalleryEntry.init), at: index, account: account)
-    }
-
     /// Copy Image (the Files tab's media menu, DESIGN.md 3.26.3): the picture of `entry` of `account` on the window's
     /// pasteboard, its original fetched as opening it fetches it (decrypted for an encrypted room into the private
     /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said. The picture is
     /// decoded through `ImageDecoder.decodeOriginal` (hostile-input audit B5): at most `ReceivedMediaBounds.originalPixels`
     /// pixels, a larger one scaled down to them, and one past the decode cap is not copied and is said; bytes that are
     /// no picture Fabric can read are said as a picture not copied, never as a file not opened.
-    func copyImage(_ entry: GalleryEntry, account: AccountKey) {
+    func copyImage(_ entry: MediaItem, account: AccountKey) {
         guard let session, session.surface.key == account, entry.kind == .image else {
             return
         }
@@ -126,7 +117,7 @@ extension MainWindowController {
 
     /// Quick Look over `entries` from the one at `index`: the Files tab's items in their shown order (DESIGN.md 3.26.1),
     /// opened as a photo group's are.
-    func openQuickLook(_ entries: [GalleryEntry], at index: Int, account: AccountKey) {
+    func openQuickLook(_ entries: [MediaItem], at index: Int, account: AccountKey) {
         guard entries.indices.contains(index) else {
             return
         }
@@ -134,7 +125,7 @@ extension MainWindowController {
     }
 
     /// Shows Quick Look over `entries` from the one at `index`, as `openQuickLook` decided.
-    private func showQuickLook(_ entries: [GalleryEntry], at index: Int, account: AccountKey) {
+    private func showQuickLook(_ entries: [MediaItem], at index: Int, account: AccountKey) {
         guard let session, session.surface.key == account, let series = QuickLookSeries(entries: entries, index: index) else {
             return
         }

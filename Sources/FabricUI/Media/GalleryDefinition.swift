@@ -94,7 +94,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
                 // Media from a device its sender has not cross-signed stays out, as its row stays collapsed
                 // (`UnverifiedDeviceHold`).
                 case .media(let media) where parameters.filter.admits(media.kind) && media.header.disclosure == .shown:
-                    entries.append(GalleryEntry(media))
+                    entries.append(media)
                 case .message(let message) where parameters.listsLinks && message.header.disclosure == .shown:
                     for link in MessageLinks.links(in: message.document) where link.placement == .prose {
                         guard let url = try? LinkURL(link.text), case .web(let scheme, _) = url.destination,
@@ -210,7 +210,7 @@ nonisolated struct GalleryContinuation: Sendable, Equatable {
 
 nonisolated package struct GalleryOutput: Sendable, Equatable {
     /// The files, newest first.
-    package let entries: [GalleryEntry]
+    package let entries: [MediaItem]
     /// The events of the scanned range that are redacted, whatever their kind.
     package let redacted: Set<EventId>
     /// What lies before the oldest scanned row.

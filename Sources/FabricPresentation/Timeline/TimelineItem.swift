@@ -810,7 +810,8 @@ nonisolated package enum MissingEvent: Sendable, Hashable {
 }
 
 /// An image, video, audio clip, file or sticker.
-nonisolated package struct MediaItem: Sendable, Equatable {
+nonisolated package struct MediaItem: Sendable, Equatable, Identifiable {
+    package var id: EventId { header.event }
     package var header: EventHeader
     /// Which kind.
     package let kind: MediaKind

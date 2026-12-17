@@ -19,8 +19,8 @@ struct DeletedMediaViewingTests {
         try await GalleryMediaHarness.with { media in
             let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             let viewing = MediaViewing(opener: opener, presentation: .offscreen(SurfaceRecorder()))
-            let deleted = GalleryEntry(try Self.picture("$deleted:example.org", uri: "mxc://example.org/deleted"))
-            let kept = GalleryEntry(try Self.picture("$kept:example.org", uri: "mxc://example.org/kept"))
+            let deleted = try Self.picture("$deleted:example.org", uri: "mxc://example.org/deleted")
+            let kept = try Self.picture("$kept:example.org", uri: "mxc://example.org/kept")
             _ = await viewing.open(deleted)
             _ = await viewing.open(kept)
             try #require(viewing.quickLookWindows == 2, "both pictures show")

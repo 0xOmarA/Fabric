@@ -143,7 +143,7 @@ struct GalleryTests {
 
             try await store.sync(redactions, in: Self.room)
             await gallery.run("the redacted files left the list") { model.content.entries.count == history.files.count - redacted.count }
-            await gallery.run("the redacted files' eviction ended") { !model.evictions.isEmpty }
+            await model.settled()
             let listedAfter = model.content.entries.map(\.id)
             var cachedRedacted = 0
             var cachedKept = 0
@@ -164,8 +164,6 @@ struct GalleryTests {
             #expect(listedAfter == history.files.reversed().filter { !redacted.contains($0) }.map { GalleryIDs.event($0) })
             #expect(redacted.count == 2)
             #expect(listedAfter.count == 4)
-            #expect(model.evictions.count == 1)
-            #expect(Set(model.evictions.first?.evictedURIs ?? []) == Set(redacted.map(GalleryHistory.uri(of:))))
             #expect(cachedRedacted == 0)
             #expect(cachedKept == 4)
             #expect(gaps == 0)
@@ -320,17 +318,6 @@ struct GalleryHistory: Sendable {
             return try MxcUri("mxc://example.org/\(id)")
         } catch {
             preconditionFailure("test media IDs are valid: \(id)")
-        }
-    }
-}
-
-/// The URIs an eviction outcome evicted.
-extension EvictionOutcome {
-    /// The evicted URIs, none for a failed eviction.
-    var evictedURIs: [MxcUri] {
-        switch self {
-        case .evicted(let uris): uris
-        case .failed: []
         }
     }
 }
