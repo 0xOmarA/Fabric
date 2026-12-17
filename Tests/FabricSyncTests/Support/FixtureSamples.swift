@@ -7,7 +7,7 @@ import Foundation
 /// Reads `FixtureContent`'s samples back through this build's readers, as lines that compare as text.
 enum FixtureSamples {
     /// The lines the fixture of `module` at `version` must read back after migrating to head: `expected(_:)`, but
-    /// `sync-v5`'s `!alpha` lists the counts of its counted timeline (`FixtureContent.countedFixtures`).
+    /// `sync-v5`'s `!alpha` lists the counts of its counted timeline.
     static func expected(_ module: SchemaModuleID, _ version: SchemaVersion) -> [String] {
         if module == SchemaModuleID("work") {
             // Versions 1 to 3 have no bounds' table; the upgrade creates it empty, and the version 4 fixture holds one row,

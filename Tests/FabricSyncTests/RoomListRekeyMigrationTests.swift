@@ -39,7 +39,7 @@ struct RoomListRekeyMigrationTests {
             JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sidebar_order LIMIT 1
             """
         let steps = SyncModule.steps.filter { $0.from >= .eighteenth }.count
-        #expect(first.count == steps)
+        #expect(first.filter { $0.module == SyncModule.id }.count == steps)
         #expect(second.isEmpty)
         #expect(try await Self.listedRooms(target) == ["!alpha:fixture.example", "!beta:fixture.example"])
         #expect(try RawStore.texts(pageSQL, on: target.store) == ["!beta:fixture.example"])
