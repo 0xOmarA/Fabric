@@ -300,6 +300,11 @@ struct ConversationHeaderViewTests {
         let ready = Self.header(showing: Self.room("!a", call: .menu(.enabled)))
         let join = Self.header(showing: Self.room("!b", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
         let none = Self.header(showing: Self.room("!c"))
+        let window = NSWindow(contentRect: ready.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView?.addSubview(ready)
+        ready.layoutSubtreeIfNeeded()
         var pressed = 0
         ready.onCall = { pressed += 1 }
 
@@ -310,6 +315,9 @@ struct ConversationHeaderViewTests {
         #expect(ready.callButton.image?.accessibilityDescription?.isEmpty == false)
         #expect(ready.callBox.frame.width == 48)
         #expect(ready.callDivider.isHidden && ready.callChevron.frame.minX == ready.callButton.frame.maxX)
+        let start = ready.callButton.accessibilityFrame()
+        let menu = ready.callChevron.accessibilityFrame()
+        #expect(start.width > 0 && menu.width > 0 && !start.intersects(menu))
         #expect(!join.callChevron.isHidden)
         #expect(join.callButton.accessibilityLabel() == "Join")
         #expect(none.callBox.isHidden)

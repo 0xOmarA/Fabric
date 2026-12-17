@@ -1484,6 +1484,13 @@ package final class HeaderShapedButton: HeaderFocusControl {
     /// Supplies the shell's pointing-hand cursor.
     private let pointerHand = PointerHand()
 
+    // AppKit pads an image button's accessibility frame past its bounds, putting the
+    // two call actions on top of each other. Match each segment's actual hit area.
+    override package func accessibilityFrame() -> NSRect {
+        guard let window = FormKit.window(of: self) else { return super.accessibilityFrame() }
+        return window.convertToScreen(convert(bounds, to: nil))
+    }
+
     /// An action laid over the visible capsule.
     init() {
         super.init(transparentTitle: false)
