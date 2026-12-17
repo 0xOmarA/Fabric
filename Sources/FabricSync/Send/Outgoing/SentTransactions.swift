@@ -43,4 +43,4 @@ package enum SentTransactions {
 /// The transaction of an event.
 /// Binds the event's integer.
 /// `event_nid` is unique, so the lookup is one index probe.
-private let sentTransactionQuery: some HotQuery<EventNid, String> = SyncModule.hotQuery("SELECT txn_id FROM event_txn WHERE event_nid = ?1")
+private let sentTransactionQuery: some StoreQuery<EventNid, String> = SyncModule.query("SELECT txn_id FROM event_txn WHERE event_nid = ?1")

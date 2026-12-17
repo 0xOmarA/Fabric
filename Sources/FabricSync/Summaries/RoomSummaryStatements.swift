@@ -8,7 +8,7 @@ internal import FabricStore
 enum RoomSummarySQL {
     /// The stored summary row of one room (hot).
     /// Per summarised room.
-    static let byRoom: some HotQuery<RoomNid, StoredSummaryRow> = SyncModule.hotQuery(
+    static let byRoom: some StoreQuery<RoomNid, StoredSummaryRow> = SyncModule.query(
         """
         SELECT room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption, latest_kind,
                latest_event_nid, latest_txn, preview_text, preview_state, bump_commit, bump_ts, send_queue, tags,
@@ -20,10 +20,10 @@ enum RoomSummarySQL {
     /// Writes or replaces a summary row (hot).
     /// Per changed summary.
     /// Every column in table order.
-    static let upsert: some HotStatement<Parameters<
+    static let upsert: some StoreStatement<Parameters<
         RoomNid, [UInt8], NameSource, String?, RoomKind, Directness, EncryptionDisplay, LatestKind, EventNid?, String?,
         [UInt8]?, PreviewState, Int64, Int64, SendQueueState, [UInt8], RoomNid?, RoomNid?, SummaryHealth
-    >> = SyncModule.hotStatement(
+    >> = SyncModule.statement(
         """
         INSERT INTO room_summary (room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption,
                                   latest_kind, latest_event_nid, latest_txn, preview_text, preview_state, bump_commit,

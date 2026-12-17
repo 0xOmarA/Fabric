@@ -303,6 +303,6 @@ private struct FocusKey: Hashable, Sendable {
 /// Finds an event's interning by its ID.
 /// Once per lookup.
 /// Binds the event ID text.
-private let eventReferenceQuery: some HotQuery<String, EventReference> = DataCoreModule.hotQuery(
+private let eventReferenceQuery: some StoreQuery<String, EventReference> = DataCoreModule.query(
     "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?1"
 )

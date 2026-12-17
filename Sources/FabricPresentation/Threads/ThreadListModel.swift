@@ -602,7 +602,7 @@ nonisolated package struct ThreadListOutput: Sendable {
 /// One room's roots.
 /// Binds the room integer, the limit and the offset.
 /// The sender probe seeks the primary key of `ignored_user`.
-nonisolated private let threadRootsQuery: some HotQuery<Parameters<Int64, Int64, Int64>, ThreadRootRow> = SyncModule.hotQuery(
+nonisolated private let threadRootsQuery: some StoreQuery<Parameters<Int64, Int64, Int64>, ThreadRootRow> = SyncModule.query(
     """
     SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id
     FROM thread_summary AS s
@@ -651,7 +651,7 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
 /// The account's roots across its rooms.
 /// Binds the limit and the offset.
 /// The room list and the references seek their primary keys, as the events and the sender probe do.
-nonisolated private let participatedThreadRootsQuery: some HotQuery<Parameters<Int64, Int64>, ParticipatedThreadRootRow> = SyncModule.hotQuery(
+nonisolated private let participatedThreadRootsQuery: some StoreQuery<Parameters<Int64, Int64>, ParticipatedThreadRootRow> = SyncModule.query(
     """
     SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id, rr.room_id
     FROM thread_summary AS s
@@ -696,7 +696,7 @@ nonisolated struct ParticipatedThreadRootRow: SQLRowDecodable, Sendable {
 /// Binds the event integer.
 /// `origin_ts`.
 /// Seeks the primary key of `event`.
-nonisolated private let eventTimeQuery: some HotQuery<Int64, Int64> = SyncModule.hotQuery("SELECT origin_ts FROM event WHERE event_nid = ?1")
+nonisolated private let eventTimeQuery: some StoreQuery<Int64, Int64> = SyncModule.query("SELECT origin_ts FROM event WHERE event_nid = ?1")
 
 /// How a thread list's fetch of the server's threads stands.
 package enum ThreadFetch: Sendable, Equatable {

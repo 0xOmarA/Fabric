@@ -158,7 +158,7 @@ struct LedgerRoomCreation: Sendable {
 /// Reads DC's table.
 /// Once per ledger transaction.
 /// Binds the type.
-let globalAccountDataQuery: some HotQuery<String, [UInt8]> = NotifyModule.hotQuery(
+let globalAccountDataQuery: some StoreQuery<String, [UInt8]> = NotifyModule.query(
     "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
 )
 
@@ -200,7 +200,7 @@ struct OwnMemberRow: Sendable, SQLRowDecodable {
 /// Reads DC's table.
 /// Runs per evaluated room.
 /// Room and user.
-private let ownMemberRowQuery: some HotQuery<Parameters<RoomNid, UserNid>, OwnMemberRow> = NotifyModule.hotQuery(
+private let ownMemberRowQuery: some StoreQuery<Parameters<RoomNid, UserNid>, OwnMemberRow> = NotifyModule.query(
     "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
 )
 
@@ -209,7 +209,7 @@ private let ownMemberRowQuery: some HotQuery<Parameters<RoomNid, UserNid>, OwnMe
 /// Runs per evaluated room with a complete member list.
 /// Binds the room.
 /// Served by `room_member_by_membership`.
-private let ledgerJoinedCountQuery: some HotQuery<RoomNid, Int64> = NotifyModule.hotQuery(
+private let ledgerJoinedCountQuery: some StoreQuery<RoomNid, Int64> = NotifyModule.query(
     "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
 )
 
@@ -227,6 +227,6 @@ struct JoinedHintRow: Sendable, SQLRowDecodable {
 /// Reads a room's joined-count hint.
 /// Reads DC's table.
 /// Runs per evaluated room with a partial member list.
-private let joinedHintQuery: some HotQuery<RoomNid, JoinedHintRow> = NotifyModule.hotQuery(
+private let joinedHintQuery: some StoreQuery<RoomNid, JoinedHintRow> = NotifyModule.query(
     "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
 )

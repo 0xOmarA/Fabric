@@ -13,7 +13,7 @@ enum MemberDisplaySQL {
     /// index row (absent once the event reads as absent) and their stored name.
     /// Per commit that changes a room's state.
     /// Binds the room and the pending commit.
-    static let changedMembers: some HotQuery<Parameters<RoomNid, CommitSeq>, ChangedMember> = SyncModule.hotQuery(
+    static let changedMembers: some StoreQuery<Parameters<RoomNid, CommitSeq>, ChangedMember> = SyncModule.query(
         """
         SELECT u.user_nid, u.user_id, m.display_name, m.membership, d.name FROM room_state AS s
         JOIN user_ref AS u ON u.user_id = s.state_key
@@ -39,7 +39,7 @@ enum MemberDisplaySQL {
     /// By room and a JSON array of names.
     /// Binds the room and the names.
     /// One member with its stored name.
-    static let nameInput: some HotQuery<Parameters<RoomNid, DisplayNameSet>, MemberNameState> = SyncModule.hotQuery(
+    static let nameInput: some StoreQuery<Parameters<RoomNid, DisplayNameSet>, MemberNameState> = SyncModule.query(
         """
         SELECT m.user_nid, u.user_id, m.display_name, m.membership, d.name FROM json_each(?2) AS n
         CROSS JOIN room_member AS m ON m.room_nid = ?1 AND m.name_fold = n.value
@@ -51,7 +51,7 @@ enum MemberDisplaySQL {
     /// The stored name of one member (hot: per hero of a room without a name).
     /// Per hero.
     /// Binds the room and the member.
-    static let name: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
+    static let name: some StoreQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.query(
         "SELECT name FROM member_display WHERE room_nid = ? AND user_nid = ?"
     )
 
@@ -66,7 +66,7 @@ enum MemberDisplaySQL {
     /// Writes or replaces one name (hot).
     /// Per changed name.
     /// Room, member, name.
-    static let upsert: some HotStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.hotStatement(
+    static let upsert: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
         """
         INSERT INTO member_display (room_nid, user_nid, name) VALUES (?, ?, ?)
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET name = excluded.name
@@ -76,7 +76,7 @@ enum MemberDisplaySQL {
     /// Deletes one name (hot).
     /// Per removed member.
     /// Room and member.
-    static let delete: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
+    static let delete: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
         "DELETE FROM member_display WHERE room_nid = ? AND user_nid = ?"
     )
 
@@ -87,7 +87,7 @@ enum MemberDisplaySQL {
 /// One batch of a room's members in user order for a chunked rebuild, each with its stored name and the number
 /// of present (joined or invited) members whose display name has its look-alike key.
 /// Per rebuild chunk.
-enum MemberNameBatchQuery: StoreQuery, SyncStatement, HotStatement {
+enum MemberNameBatchQuery: StoreQuery, SyncStatement {
     /// The room's first members.
     case first
     /// The members after a user.

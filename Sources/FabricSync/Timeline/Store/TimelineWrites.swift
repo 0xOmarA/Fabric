@@ -8,7 +8,7 @@ enum TimelineWriteSQL {
     /// Creates a sequence.
     /// Runs when a merge creates main or an island.
     /// Room, role, membership epoch.
-    static let insertSequence: some HotStatement<Parameters<RoomNid, SequenceRole, Int64>> = SyncModule.hotStatement(
+    static let insertSequence: some StoreStatement<Parameters<RoomNid, SequenceRole, Int64>> = SyncModule.statement(
         """
         INSERT INTO timeline_sequence (room_nid, role, membership_epoch, created_commit)
         VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
@@ -18,12 +18,12 @@ enum TimelineWriteSQL {
     /// Removes a folded island's sequence row.
     /// Runs when a merge folds an island.
     /// Binds the sequence.
-    static let deleteSequence: some HotStatement<SequenceID> = SyncModule.hotStatement("DELETE FROM timeline_sequence WHERE sequence_id = ?1")
+    static let deleteSequence: some StoreStatement<SequenceID> = SyncModule.statement("DELETE FROM timeline_sequence WHERE sequence_id = ?1")
 
     /// Inserts an item.
     /// Runs per placed event.
     /// Binds the item.
-    static let insertItem: some HotStatement<SlotItem> = SyncModule.hotStatement(
+    static let insertItem: some StoreStatement<SlotItem> = SyncModule.statement(
         """
         INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
@@ -33,14 +33,14 @@ enum TimelineWriteSQL {
     /// Removes an item by its key.
     /// Runs per deleted gap and per folded island item.
     /// Binds the sequence and the key.
-    static let deleteItem: some HotStatement<Parameters<SequenceID, OrderKey>> = SyncModule.hotStatement(
+    static let deleteItem: some StoreStatement<Parameters<SequenceID, OrderKey>> = SyncModule.statement(
         "DELETE FROM timeline_item WHERE sequence_id = ?1 AND order_key = ?2"
     )
 
     /// Inserts a gap row; a new gap is idle with no attempts.
     /// Runs per recorded gap.
     /// Sequence, backward token, forward token, cause.
-    static let insertGap: some HotStatement<Parameters<SequenceID, String?, String?, GapCause>> = SyncModule.hotStatement(
+    static let insertGap: some StoreStatement<Parameters<SequenceID, String?, String?, GapCause>> = SyncModule.statement(
         """
         INSERT INTO timeline_gap (sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure,
                                   created_commit)
@@ -51,7 +51,7 @@ enum TimelineWriteSQL {
     /// Rewrites a gap's sequence, tokens, cause and creation commit; its fill state is kept.
     /// Runs per gap a merge changes.
     /// Gap, sequence, backward token, forward token, cause, created commit.
-    static let updateGap: some HotStatement<Parameters<GapID, SequenceID, String?, String?, GapCause, Int64>> = SyncModule.hotStatement(
+    static let updateGap: some StoreStatement<Parameters<GapID, SequenceID, String?, String?, GapCause, Int64>> = SyncModule.statement(
         """
         UPDATE timeline_gap SET sequence_id = ?2, backward_token = ?3, forward_token = ?4, cause = ?5,
                                 created_commit = ?6
@@ -61,12 +61,12 @@ enum TimelineWriteSQL {
 
     /// Removes a gap row.
     /// Runs per closed or coalesced gap.
-    static let deleteGap: some HotStatement<GapID> = SyncModule.hotStatement("DELETE FROM timeline_gap WHERE gap_id = ?1")
+    static let deleteGap: some StoreStatement<GapID> = SyncModule.statement("DELETE FROM timeline_gap WHERE gap_id = ?1")
 
     /// Writes a room's live columns.
     /// Runs per sync merge.
     /// Room, live state, live epoch, and the amount `live_gap_seq` moves.
-    static let updateLive: some HotStatement<Parameters<RoomNid, LiveState, Int64?, Int64>> = SyncModule.hotStatement(
+    static let updateLive: some StoreStatement<Parameters<RoomNid, LiveState, Int64?, Int64>> = SyncModule.statement(
         "UPDATE room_meta SET live_state = ?2, live_epoch = ?3, live_gap_seq = live_gap_seq + ?4 WHERE room_nid = ?1"
     )
 
@@ -76,9 +76,9 @@ enum TimelineWriteSQL {
     /// which makes it an input of the relations index (DC 8.1).
     /// Runs per event of a batch.
     /// Event, room, sender, type, state key, timestamp, decode, raw bytes, their size, arrival.
-    static let insertEventIfAbsent: some HotStatement<
+    static let insertEventIfAbsent: some StoreStatement<
         Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, DecodeOutcome, [UInt8], Int64, Arrival>
-    > = SyncModule.hotStatement(
+    > = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
                            redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)

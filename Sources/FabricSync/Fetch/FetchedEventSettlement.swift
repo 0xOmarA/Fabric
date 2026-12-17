@@ -138,7 +138,7 @@ enum MemberProfiles {
 /// back to carries each sender's member event as it stood then, which must not replace the newer one a later page
 /// carried. A sender's lookup (`event_nid` NULL) asked the server for the member's state now, so no page replaces
 /// it; a later change of theirs comes with the stream and gives them a row in the room's members.
-let memberProfileUpsert: some HotStatement<Parameters<RoomNid, UserNid, [UInt8], EventNid>> = SyncModule.hotStatement(
+let memberProfileUpsert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8], EventNid>> = SyncModule.statement(
     """
     INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
     VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))

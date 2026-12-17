@@ -80,7 +80,7 @@ package struct EligibleSession: Sendable, Hashable, SQLRowDecodable {
 /// The next ones.
 /// Binds the limit.
 /// The index on `backed_up_gen` serves the `IS NULL` range.
-private let neverUploadedQuery: some HotQuery<Int64, EligibleSession> = E2EEModule.hotQuery(
+private let neverUploadedQuery: some StoreQuery<Int64, EligibleSession> = E2EEModule.query(
     """
     SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
     WHERE m.backed_up_gen IS NULL LIMIT ?
@@ -92,7 +92,7 @@ private let neverUploadedQuery: some HotQuery<Int64, EligibleSession> = E2EEModu
 /// The next ones.
 /// Binds the generation and the limit.
 /// The index on `backed_up_gen` serves the range below the generation.
-private let olderGenerationQuery: some HotQuery<Parameters<Int64, Int64>, EligibleSession> = E2EEModule.hotQuery(
+private let olderGenerationQuery: some StoreQuery<Parameters<Int64, Int64>, EligibleSession> = E2EEModule.query(
     """
     SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
     WHERE m.backed_up_gen < ?1 LIMIT ?2

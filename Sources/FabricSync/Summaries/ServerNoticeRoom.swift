@@ -81,7 +81,7 @@ extension RoomTags {
 /// Binds the room.
 /// A row exists when the document was written in the pending commit.
 /// Every writer of room account data stamps `updated_commit` with the pending commit.
-private let tagWrittenQuery: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
+private let tagWrittenQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     """
     SELECT 1 FROM account_data
     WHERE scope = 2 AND room_nid = ? AND type = 'm.tag' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)

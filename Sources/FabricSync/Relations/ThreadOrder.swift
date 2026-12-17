@@ -311,7 +311,7 @@ private struct ThreadState: Sendable, SQLRowDecodable {
 /// A thread's continuity state (hot: per thread of a batch).
 /// Runs per thread of a batch.
 /// Binds the root.
-private let threadStateQuery: some HotQuery<EventNid, ThreadState> = SyncModule.hotQuery(
+private let threadStateQuery: some StoreQuery<EventNid, ThreadState> = SyncModule.query(
     "SELECT continuous_through, room_gap_seq FROM thread_state WHERE root_nid = ?"
 )
 
@@ -319,14 +319,14 @@ private let threadStateQuery: some HotQuery<EventNid, ThreadState> = SyncModule.
 /// Runs per thread of a batch.
 /// The item with the greatest key.
 /// Binds the root.
-private let threadLastItemQuery: some HotQuery<EventNid, ThreadLastItem> = SyncModule.hotQuery(
+private let threadLastItemQuery: some StoreQuery<EventNid, ThreadLastItem> = SyncModule.query(
     "SELECT order_key, kind, gap_id FROM thread_item WHERE root_nid = ? ORDER BY order_key DESC LIMIT 1"
 )
 
 /// Inserts a thread gap and returns its ID (hot).
 /// Runs per thread that needs a gap.
 /// root, newer-side token, older-side token.
-private let threadGapInsert: some HotQuery<Parameters<EventNid, String, String?>, Int64> = SyncModule.hotQuery(
+private let threadGapInsert: some StoreQuery<Parameters<EventNid, String, String?>, Int64> = SyncModule.query(
     "INSERT INTO thread_gap (root_nid, from_token, to_token, fill, attempts) VALUES (?, ?, ?, 1, 0) RETURNING gap_id"
 )
 
@@ -334,13 +334,13 @@ private let threadGapInsert: some HotQuery<Parameters<EventNid, String, String?>
 /// gaps never sit next to each other and a surviving gap keeps its ID; hot).
 /// Runs per thread that needs a gap.
 /// newer-side token, gap.
-private let threadGapWrite: some HotStatement<Parameters<String, Int64>> = SyncModule.hotStatement(
+private let threadGapWrite: some StoreStatement<Parameters<String, Int64>> = SyncModule.statement(
     "UPDATE thread_gap SET from_token = ? WHERE gap_id = ?"
 )
 
 /// Inserts a thread item (hot).
 /// Runs per reply.
-private enum ThreadItemWrite: SyncStatement, HotStatement {
+private enum ThreadItemWrite: SyncStatement {
     case event
     case gap
 
@@ -358,7 +358,7 @@ private enum ThreadItemWrite: SyncStatement, HotStatement {
 /// Writes a thread's continuity state (hot).
 /// Runs per thread of a batch.
 /// root, room, `continuous_through`, `room_gap_seq`.
-private let threadStateWrite: some HotStatement<Parameters<EventNid, RoomNid, String, Int64>> = SyncModule.hotStatement(
+private let threadStateWrite: some StoreStatement<Parameters<EventNid, RoomNid, String, Int64>> = SyncModule.statement(
     """
     INSERT INTO thread_state (root_nid, room_nid, continuous_through, room_gap_seq) VALUES (?, ?, ?, ?)
     ON CONFLICT (root_nid) DO UPDATE SET

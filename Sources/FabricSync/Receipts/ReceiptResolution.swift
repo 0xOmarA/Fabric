@@ -124,7 +124,7 @@ enum MarkedUnreadStanding: Sendable, Equatable {
 
 /// Records and forgets a room's local clear of its `m.marked_unread` flag.
 /// Per own receipt, per marked-unread command and per stored `m.marked_unread` document.
-enum MarkedUnreadClearStatement: SyncStatement, HotStatement {
+enum MarkedUnreadClearStatement: SyncStatement {
     case record
     case forget
 
@@ -143,7 +143,7 @@ enum MarkedUnreadClearStatement: SyncStatement, HotStatement {
 /// For one room.
 /// Binds the room.
 /// The room, echoed.
-private let markedUnreadClearQuery: some HotQuery<RoomNid, RoomNid> = SyncModule.hotQuery(
+private let markedUnreadClearQuery: some StoreQuery<RoomNid, RoomNid> = SyncModule.query(
     "SELECT room_nid FROM marked_unread_clear WHERE room_nid = ?1"
 )
 
@@ -151,7 +151,7 @@ private let markedUnreadClearQuery: some HotQuery<RoomNid, RoomNid> = SyncModule
 /// Per flag change.
 /// A room document, decoded as valid (Fabric wrote it).
 /// Room, type, content bytes.
-let accountDataUpsert: some HotStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.hotStatement(
+let accountDataUpsert: some StoreStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.statement(
     """
     INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
     VALUES (2, ?1, ?2, ?3, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))

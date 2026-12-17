@@ -97,7 +97,7 @@ package enum PageBoundarySpacingError: Error, Sendable, Equatable {
 /// Runs per page and per spaced sync batch.
 /// Inserts or replaces the token on an item.
 /// Binds the sequence, the item's key and the token.
-private let pageBoundaryWrite: some HotStatement<Parameters<SequenceID, OrderKey, String>> = SyncModule.hotStatement(
+private let pageBoundaryWrite: some StoreStatement<Parameters<SequenceID, OrderKey, String>> = SyncModule.statement(
     """
     INSERT INTO timeline_page_boundary (sequence_id, order_key, token) VALUES (?1, ?2, ?3)
     ON CONFLICT (sequence_id, order_key) DO UPDATE SET token = excluded.token
@@ -108,7 +108,7 @@ private let pageBoundaryWrite: some HotStatement<Parameters<SequenceID, OrderKey
 /// Runs per sync batch.
 /// Below a key.
 /// Binds the sequence and the key.
-private let pageBoundaryNewestQuery: some HotQuery<Parameters<SequenceID, OrderKey>, OrderKey> = SyncModule.hotQuery(
+private let pageBoundaryNewestQuery: some StoreQuery<Parameters<SequenceID, OrderKey>, OrderKey> = SyncModule.query(
     "SELECT order_key FROM timeline_page_boundary WHERE sequence_id = ?1 AND order_key < ?2 ORDER BY order_key DESC LIMIT 1"
 )
 
@@ -116,7 +116,7 @@ private let pageBoundaryNewestQuery: some HotQuery<Parameters<SequenceID, OrderK
 /// Runs per sync batch; bounded by the limit.
 /// From the lower key (included) to the upper key (excluded).
 /// Binds the sequence, the lower key, the upper key and the limit.
-private let pageBoundarySpanQuery: some HotQuery<Parameters<SequenceID, OrderKey, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
+private let pageBoundarySpanQuery: some StoreQuery<Parameters<SequenceID, OrderKey, OrderKey, Int64>, Int64> = SyncModule.query(
     """
     SELECT count(*) FROM (SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key >= ?2 AND order_key < ?3 LIMIT ?4)
     """
@@ -126,4 +126,4 @@ private let pageBoundarySpanQuery: some HotQuery<Parameters<SequenceID, OrderKey
 /// Runs per folded island.
 /// Every boundary of one sequence.
 /// Binds the sequence.
-private let pageBoundaryDropSequence: some HotStatement<SequenceID> = SyncModule.hotStatement("DELETE FROM timeline_page_boundary WHERE sequence_id = ?1")
+private let pageBoundaryDropSequence: some StoreStatement<SequenceID> = SyncModule.statement("DELETE FROM timeline_page_boundary WHERE sequence_id = ?1")

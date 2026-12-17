@@ -284,7 +284,7 @@ private struct InboundRow: SQLRowDecodable, Sendable {
 /// Reads one session.
 /// Runs per encrypted event.
 /// Binds the session ID text.
-private let inboundByIdQuery: some HotQuery<String, InboundRow> = E2EEModule.hotQuery(
+private let inboundByIdQuery: some StoreQuery<String, InboundRow> = E2EEModule.query(
     """
     SELECT session_nid, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index,
            ratchet, capability, provenance, provenance_ref, shared_history, backed_up_gen, row_version

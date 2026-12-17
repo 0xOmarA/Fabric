@@ -12,7 +12,7 @@ enum OutgoingSQL {
     /// Per imported send.
     /// Binds the ten columns of `OutgoingInsertBindings`.
     /// A new item is `queued` (code 1).
-    static let insert: some HotStatement<OutgoingInsertBindings> = SyncModule.hotStatement(
+    static let insert: some StoreStatement<OutgoingInsertBindings> = SyncModule.statement(
         """
         INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn,
                               thread_root_nid, content, phase, progress, failure, event_nid, created_commit)
@@ -24,7 +24,7 @@ enum OutgoingSQL {
     /// Reads one row by transaction ID.
     /// Per step of a send.
     /// Binds the transaction ID text.
-    static let byTransaction: some HotQuery<String, OutgoingRow> = SyncModule.hotQuery(
+    static let byTransaction: some StoreQuery<String, OutgoingRow> = SyncModule.query(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
@@ -35,7 +35,7 @@ enum OutgoingSQL {
     /// Reads the rows of one room in queue order (`outgoing_room`).
     /// Per timeline frame of a room with pending items.
     /// One room's items.
-    static let byRoom: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
+    static let byRoom: some StoreQuery<RoomNid, OutgoingRow> = SyncModule.query(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
@@ -66,9 +66,9 @@ enum OutgoingSQL {
     /// Writes a row's phase columns.
     /// Per step of a send.
     /// Phase, progress, detail, event, transaction ID.
-    static let updatePhase: some HotStatement<
+    static let updatePhase: some StoreStatement<
         Parameters<OutgoingPhaseCode, Int64?, String?, EventNid?, String>
-    > = SyncModule.hotStatement("UPDATE outgoing SET phase = ?1, progress = ?2, failure = ?3, event_nid = ?4 WHERE txn_id = ?5")
+    > = SyncModule.statement("UPDATE outgoing SET phase = ?1, progress = ?2, failure = ?3, event_nid = ?4 WHERE txn_id = ?5")
 
     /// Rewrites a row's sealed content.
     /// Sealed content and transaction ID.
@@ -79,7 +79,7 @@ enum OutgoingSQL {
     /// Deletes a row.
     /// Per reconciled event.
     /// Binds the transaction ID.
-    static let delete: some HotStatement<String> = SyncModule.hotStatement("DELETE FROM outgoing WHERE txn_id = ?1")
+    static let delete: some StoreStatement<String> = SyncModule.statement("DELETE FROM outgoing WHERE txn_id = ?1")
 
     /// Points rows that relate to a pending item at the event it became.
     /// Binds the event's integer and the pending transaction ID.
@@ -97,7 +97,7 @@ enum OutgoingSQL {
     /// Per reconciled event.
     /// Transaction ID, event, intent (present iff the intent still exists).
     /// A link written again only refreshes whether its intent still exists.
-    static let linkTransaction: some HotStatement<Parameters<String, EventNid, [UInt8]?>> = SyncModule.hotStatement(
+    static let linkTransaction: some StoreStatement<Parameters<String, EventNid, [UInt8]?>> = SyncModule.statement(
         """
         INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, ?3)
         ON CONFLICT (txn_id) DO UPDATE SET intent_id = excluded.intent_id

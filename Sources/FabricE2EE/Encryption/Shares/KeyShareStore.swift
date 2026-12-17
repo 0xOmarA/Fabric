@@ -242,7 +242,7 @@ extension KeyShareRow: SQLRowDecodable {
 /// Runs per encrypted send.
 /// Binds the session ID.
 /// The primary key's prefix serves it.
-private let shareRowsQuery: some HotQuery<String, KeyShareRow> = E2EEModule.hotQuery(
+private let shareRowsQuery: some StoreQuery<String, KeyShareRow> = E2EEModule.query(
     """
     SELECT user_nid, device_id, state, from_index, batch_id, withheld_code
     FROM key_share WHERE session_id = ? ORDER BY user_nid, device_id

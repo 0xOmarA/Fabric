@@ -233,7 +233,7 @@ private struct GapTargetRow: Sendable, SQLRowDecodable {
 
 /// Reads a gap with its room and role.
 /// Once per page.
-private let gapTargetQuery: some HotQuery<GapID, GapTargetRow> = SyncModule.hotQuery(
+private let gapTargetQuery: some StoreQuery<GapID, GapTargetRow> = SyncModule.query(
     """
     SELECT g.gap_id, g.sequence_id, g.backward_token, g.forward_token, g.cause, g.fill, g.attempts, g.last_failure,
            g.created_commit, s.room_nid, s.role
@@ -272,11 +272,11 @@ private enum GapEdgeQuery: StoreQuery, SyncStatement {
 /// The room ID of an interned room.
 /// Once per page.
 /// By integer.
-private let roomIDQuery: some HotQuery<RoomNid, String> = DataCoreModule.hotQuery("SELECT room_id FROM room_ref WHERE room_nid = ?1")
+private let roomIDQuery: some StoreQuery<RoomNid, String> = DataCoreModule.query("SELECT room_id FROM room_ref WHERE room_nid = ?1")
 
 /// Writes a gap's fill state.
 /// Once per page.
 /// Gap, fill, attempts, last failure.
-private let gapFillUpdate: some HotStatement<Parameters<GapID, GapFill, Int64, String?>> = SyncModule.hotStatement(
+private let gapFillUpdate: some StoreStatement<Parameters<GapID, GapFill, Int64, String?>> = SyncModule.statement(
     "UPDATE timeline_gap SET fill = ?2, attempts = ?3, last_failure = ?4 WHERE gap_id = ?1"
 )

@@ -58,7 +58,7 @@ enum PresentedSQL {
     /// Reads presented rows.
     /// Runs per decision.
     /// Binds the identifier.
-    static let byIdentifier: some HotQuery<String, PresentedRow> = NotifyModule.hotQuery(
+    static let byIdentifier: some StoreQuery<String, PresentedRow> = NotifyModule.query(
         """
         SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason
         FROM notify_presented WHERE identifier = ?1
@@ -87,7 +87,7 @@ enum PresentedSQL {
 
 /// Writes presented rows.
 /// Runs per decision.
-enum PresentedWrite: NotifyStatement, HotStatement {
+enum PresentedWrite: NotifyStatement {
     /// A new `pending` row at revision 1.
     case insert
     /// A new payload, revision and decision for a live row, state `pending`.
@@ -114,7 +114,7 @@ enum PresentedWrite: NotifyStatement, HotStatement {
 
 /// Ends presented rows.
 /// Runs per decision.
-enum PresentedEnd: NotifyStatement, HotStatement {
+enum PresentedEnd: NotifyStatement {
     /// Withdraws a live row.
     case withdraw
     /// Records a dismissal of a delivered row.

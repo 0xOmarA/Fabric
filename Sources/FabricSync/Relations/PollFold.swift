@@ -392,7 +392,7 @@ private enum PollEventKind: Equatable {
 /// Runs per displayed poll.
 /// The referencing events.
 /// Binds the poll start.
-private let pollReferenceQuery: some HotQuery<EventNid, PollReferenceRow> = SyncModule.hotQuery(
+private let pollReferenceQuery: some StoreQuery<EventNid, PollReferenceRow> = SyncModule.query(
     """
     SELECT r.relating_nid, EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
     FROM event_relation AS r WHERE r.target_nid = ? AND r.rel_type = 4 AND r.validity = 1 ORDER BY r.relating_nid
@@ -416,7 +416,7 @@ private struct PollReferenceRow: SQLRowDecodable {
 /// queued items). Withdrawn items (phase 8) are notices of cancelled uploads and never responses.
 /// Runs per displayed poll.
 /// Binds the room and the poll start.
-private let ownQueuedResponseQuery: some HotQuery<Parameters<RoomNid, EventNid>, QueuedResponseRow> = SyncModule.hotQuery(
+private let ownQueuedResponseQuery: some StoreQuery<Parameters<RoomNid, EventNid>, QueuedResponseRow> = SyncModule.query(
     """
     SELECT txn_id, phase, content FROM outgoing
     WHERE room_nid = ? AND target_event_nid = ? AND kind = 12 AND phase <> 8

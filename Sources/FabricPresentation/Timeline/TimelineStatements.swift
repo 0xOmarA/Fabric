@@ -6,7 +6,7 @@ internal import FabricSync
 nonisolated enum TimelineSQL {
     /// Confirmed and local edits that can turn an ordinary message into a gallery candidate.
     /// Stay within the current timeline range, with one primary-key probe per item in SQLite.
-    static let editsInWindow: some HotQuery<Parameters<SequenceID, OrderKey, OrderKey>, EventNid> = SyncModule.hotQuery(
+    static let editsInWindow: some StoreQuery<Parameters<SequenceID, OrderKey, OrderKey>, EventNid> = SyncModule.query(
         """
         SELECT ti.event_nid
         FROM timeline_item AS ti
@@ -23,7 +23,7 @@ nonisolated enum TimelineSQL {
     /// Runs when a focused window reads.
     /// The position of an event (`?1` is the event integer) placed in a room's sequence (`?2` is the room integer).
     /// Binds the event integer, then the room integer.
-    static let focusPosition: some HotQuery<Parameters<Int64, Int64>, SequencePosition> = SyncModule.hotQuery(
+    static let focusPosition: some StoreQuery<Parameters<Int64, Int64>, SequencePosition> = SyncModule.query(
         """
         SELECT ti.sequence_id, ti.order_key, m.live_state
         FROM timeline_item AS ti
@@ -37,7 +37,7 @@ nonisolated enum TimelineSQL {
     /// Runs at every thread view update.
     /// The newest rows of a thread, newest first.
     /// Root integer, limit.
-    static let latestThreadRows: some HotQuery<Parameters<Int64, Int64>, ThreadRow> = SyncModule.hotQuery(
+    static let latestThreadRows: some StoreQuery<Parameters<Int64, Int64>, ThreadRow> = SyncModule.query(
         """
         SELECT t.order_key, t.kind, t.event_nid, t.gap_id,
                er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.fill
@@ -56,7 +56,7 @@ nonisolated enum TimelineSQL {
     /// Runs when a saved thread window is read.
     /// The saved event's position.
     /// Thread root and saved event.
-    static let threadReadingOrder: some HotQuery<Parameters<Int64, EventNid>, OrderKey> = SyncModule.hotQuery(
+    static let threadReadingOrder: some StoreQuery<Parameters<Int64, EventNid>, OrderKey> = SyncModule.query(
         "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND event_nid = ?2"
     )
 
@@ -66,7 +66,7 @@ nonisolated enum TimelineSQL {
     /// Runs per reply row and per edited row of a timeline update, and per root of a thread-list update.
     /// One event.
     /// Binds the event integer.
-    static let referencedEvent: some HotQuery<Int64, ReferencedEventRow> = SyncModule.hotQuery(
+    static let referencedEvent: some StoreQuery<Int64, ReferencedEventRow> = SyncModule.query(
         """
         SELECT ur.user_id, e.origin_ts, e.type, e.decode, e.redaction, e.raw,
           EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
@@ -79,7 +79,7 @@ nonisolated enum TimelineSQL {
 
 /// A room's main sequence and live end.
 /// Runs at every timeline update.
-nonisolated enum TimelinePositionQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum TimelinePositionQuery: StoreQuery, SyncStatement {
     /// The main sequence of a room (`?1` is the room integer) with the key of its newest item that is not an ignored
     /// sender's event, so a window ending at that item is at the live end.
     case mainOfRoom
@@ -109,7 +109,7 @@ nonisolated enum TimelinePositionQuery: StoreQuery, SyncStatement, HotStatement 
 /// The rows of one thread's order on either side of a key (DC 8.5 `thread_item`), for a thread window moved back from
 /// its newest rows or forward again: seeks the primary key `(root_nid, order_key)`, so it never walks the thread.
 /// Runs at every update of a thread view moved back from its newest rows.
-nonisolated enum ThreadWindowRowsQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ThreadWindowRowsQuery: StoreQuery, SyncStatement {
     /// The rows before a key, newest first.
     case before
     /// The rows after a key, oldest first.

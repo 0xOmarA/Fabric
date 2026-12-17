@@ -65,7 +65,7 @@ private let unignoredUserForget: some StoreStatement<UserNid> = SyncModule.state
 /// One user's.
 /// Binds the user.
 /// A primary-key lookup.
-private let unignoredBeforeQuery: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT before_ts FROM unignored_user WHERE user_nid = ?1")
+private let unignoredBeforeQuery: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT before_ts FROM unignored_user WHERE user_nid = ?1")
 
 /// The newest `origin_server_ts` the store holds.
 /// Its timestamp.

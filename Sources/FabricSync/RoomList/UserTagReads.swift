@@ -44,7 +44,7 @@ package enum UserTagReads {
 }
 
 /// A tag's position inside one space, restricted before the limit is applied.
-private let userTagSpaceRoomsQuery: some HotQuery<Parameters<String, RoomNid, Int64>, RoomListRow> = SyncModule.hotQuery(
+private let userTagSpaceRoomsQuery: some StoreQuery<Parameters<String, RoomNid, Int64>, RoomListRow> = SyncModule.query(
     """
     SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
            u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -64,7 +64,7 @@ private let userTagSpaceRoomsQuery: some HotQuery<Parameters<String, RoomNid, In
 /// The distinct user-tag names (hot: the Filter menu reads them at frames that concern it).
 /// Per frame of the Filter menu.
 /// Every name.
-private let userTagNamesQuery: some HotQuery<NoBindings, String> = SyncModule.hotQuery(
+private let userTagNamesQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
     "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name"
 )
 
@@ -73,7 +73,7 @@ private let userTagNamesQuery: some HotQuery<NoBindings, String> = SyncModule.ho
 /// The page.
 /// Binds the tag name and the probe limit.
 /// One row; its cursor is the room's position under the tag.
-private let userTagRoomsQuery: some HotQuery<Parameters<String, Int64>, RoomListRow> = SyncModule.hotQuery(
+private let userTagRoomsQuery: some StoreQuery<Parameters<String, Int64>, RoomListRow> = SyncModule.query(
     """
     SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
            u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order

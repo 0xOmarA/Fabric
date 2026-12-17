@@ -109,7 +109,7 @@ private let heldImportWrite: some StoreStatement<
 /// Reads one session's held copy.
 /// Runs for every message whose session this Mac does not hold.
 /// Binds the session.
-private let heldImportQuery: some HotQuery<String, HeldImportRow> = E2EEModule.hotQuery(
+private let heldImportQuery: some StoreQuery<String, HeldImportRow> = E2EEModule.query(
     "SELECT room_nid, sender_curve, claimed_ed25519, shared_history, ratchet FROM import_held_copy WHERE session_id = ?"
 )
 

@@ -149,7 +149,7 @@ extension StoredStreamPosition {
 /// Once per response.
 /// Streaming from a new token.
 /// Phase, token, epoch, digest and the receipt's boot session and nanoseconds.
-private let positionAdvance: some HotStatement<Parameters<StreamPhase, String, Int64, [UInt8], [UInt8]?, Int64?>> = SyncModule.hotStatement(
+private let positionAdvance: some StoreStatement<Parameters<StreamPhase, String, Int64, [UInt8], [UInt8]?, Int64?>> = SyncModule.statement(
     """
     INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns)
     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)

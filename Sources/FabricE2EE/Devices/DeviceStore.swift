@@ -157,7 +157,7 @@ private struct DeviceRow: SQLRowDecodable, Sendable {
 /// Reads the devices of one user.
 /// Runs per recipient list and per query response.
 /// Every device of one user.
-private let deviceByUserQuery: some HotQuery<UserNid, DeviceRow> = E2EEModule.hotQuery(
+private let deviceByUserQuery: some StoreQuery<UserNid, DeviceRow> = E2EEModule.query(
     """
     SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
     FROM device WHERE user_nid = ? ORDER BY device_id
@@ -168,7 +168,7 @@ private let deviceByUserQuery: some HotQuery<UserNid, DeviceRow> = E2EEModule.ho
 /// Runs per to-device sender.
 /// Every device with one identity key.
 /// Binds the key bytes.
-private let deviceByCurveQuery: some HotQuery<[UInt8], DeviceRow> = E2EEModule.hotQuery(
+private let deviceByCurveQuery: some StoreQuery<[UInt8], DeviceRow> = E2EEModule.query(
     """
     SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
     FROM device WHERE curve25519 = ? ORDER BY user_nid, device_id
@@ -178,7 +178,7 @@ private let deviceByCurveQuery: some HotQuery<[UInt8], DeviceRow> = E2EEModule.h
 /// Reads one device.
 /// Runs per listed device of a query response.
 /// Binds the user and the device ID.
-private let deviceByIdQuery: some HotQuery<Parameters<UserNid, String>, DeviceRow> = E2EEModule.hotQuery(
+private let deviceByIdQuery: some StoreQuery<Parameters<UserNid, String>, DeviceRow> = E2EEModule.query(
     """
     SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
     FROM device WHERE user_nid = ? AND device_id = ?

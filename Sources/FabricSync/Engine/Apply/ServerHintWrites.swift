@@ -57,7 +57,7 @@ private struct HintValues {
 /// Upserts one room's hints, keeping columns the batch did not report.
 /// Once per room of a batch.
 /// Room, heroes, joined, invited, notifications, highlights.
-private let serverHintUpsert: some HotStatement<Parameters<RoomNid, [UInt8]?, Int64?, Int64?, Int64?, Int64?>> = SyncModule.hotStatement(
+private let serverHintUpsert: some StoreStatement<Parameters<RoomNid, [UInt8]?, Int64?, Int64?, Int64?, Int64?>> = SyncModule.statement(
     """
     INSERT INTO server_hint (room_nid, heroes, joined_count, invited_count, notification_count, highlight_count, updated_commit)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))

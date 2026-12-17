@@ -172,7 +172,7 @@ enum SearchRepositorySQL {
     /// Binds the event.
     /// A row exists when the sender is ignored.
     /// `ignored_user` is keyed by the user.
-    static let ignoredSender: some HotQuery<EventNid, Int64> = SyncModule.hotQuery(
+    static let ignoredSender: some StoreQuery<EventNid, Int64> = SyncModule.query(
         "SELECT 1 FROM event AS e JOIN ignored_user AS i ON i.user_nid = e.sender_nid WHERE e.event_nid = ?1"
     )
 
@@ -180,7 +180,7 @@ enum SearchRepositorySQL {
     /// Once per batch of every keystroke's query.
     /// One batch.
     /// Binds the MATCH expression, the exclusive upper key, the batch size.
-    static let candidatesBelow: some HotQuery<Parameters<String, Int64, Int64>, Int64> = SearchModule.hotQuery(
+    static let candidatesBelow: some StoreQuery<Parameters<String, Int64, Int64>, Int64> = SearchModule.query(
         "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid < ? ORDER BY rowid DESC LIMIT ?"
     )
 }

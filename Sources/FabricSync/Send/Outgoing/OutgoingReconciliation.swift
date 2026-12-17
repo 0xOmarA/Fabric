@@ -66,4 +66,4 @@ package enum OutgoingReconciliation {
 /// Whether an event row exists.
 /// Per recorded send.
 /// By the event's integer.
-let storedEventProbe: some HotQuery<EventNid, EventNid> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")
+let storedEventProbe: some StoreQuery<EventNid, EventNid> = SyncModule.query("SELECT event_nid FROM event WHERE event_nid = ?1")

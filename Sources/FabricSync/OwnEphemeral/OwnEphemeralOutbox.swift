@@ -115,7 +115,7 @@ enum OutboxAcknowledgement: Sendable, Equatable {
 /// Per typing command.
 /// Insert, or overwrite the state one revision later.
 /// Room, state.
-private let typingOutboxDesire: some HotStatement<Parameters<RoomNid, OwnTyping>> = SyncModule.hotStatement(
+private let typingOutboxDesire: some StoreStatement<Parameters<RoomNid, OwnTyping>> = SyncModule.statement(
     """
     INSERT INTO typing_outbox (room_nid, desired, revision, sent_revision) VALUES (?1, ?2, 1, NULL)
     ON CONFLICT (room_nid) DO UPDATE SET desired = excluded.desired, revision = typing_outbox.revision + 1
@@ -127,14 +127,14 @@ private let typingOutboxDesire: some HotStatement<Parameters<RoomNid, OwnTyping>
 /// Raise `sent_revision`.
 /// Revision, room.
 /// An older acknowledgement (a late retry) never lowers it.
-private let typingOutboxSent: some HotStatement<Parameters<Int64, RoomNid>> = SyncModule.hotStatement(
+private let typingOutboxSent: some StoreStatement<Parameters<Int64, RoomNid>> = SyncModule.statement(
     "UPDATE typing_outbox SET sent_revision = ?1 WHERE room_nid = ?2 AND (sent_revision IS NULL OR sent_revision < ?1)"
 )
 
 /// Reads `typing_outbox`.
 /// Per intent step.
 /// Binds the room.
-private let typingOutboxQuery: some HotQuery<Parameters<RoomNid>, EphemeralOutboxRow<OwnTyping>> = SyncModule.hotQuery(
+private let typingOutboxQuery: some StoreQuery<Parameters<RoomNid>, EphemeralOutboxRow<OwnTyping>> = SyncModule.query(
     "SELECT desired, revision, sent_revision FROM typing_outbox WHERE room_nid = ?1"
 )
 

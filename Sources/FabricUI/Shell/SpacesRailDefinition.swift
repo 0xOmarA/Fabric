@@ -195,7 +195,7 @@ nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
 /// index on `room_nid`. `CROSS JOIN` keeps the spaces as the outer loop.
 /// The rail reads it at frames that concern it.
 /// Binds the top-level spaces' room integers.
-nonisolated private let spaceUnreadRoomsQuery: some HotQuery<SpaceNidSet, SpaceUnreadRoomRow> = SyncModule.hotQuery(
+nonisolated private let spaceUnreadRoomsQuery: some StoreQuery<SpaceNidSet, SpaceUnreadRoomRow> = SyncModule.query(
     """
     SELECT c.space_nid, r.room_id, u.highlight
     FROM json_each(?1) AS n
@@ -227,7 +227,7 @@ nonisolated struct SpaceNidSet: SQLBindable {
 /// closure contains.
 /// The rail reads it at frames that concern it.
 /// Binds the limit.
-nonisolated private let topLevelSpacesQuery: some HotQuery<Int64, TopLevelSpaceRow> = SyncModule.hotQuery(
+nonisolated private let topLevelSpacesQuery: some StoreQuery<Int64, TopLevelSpaceRow> = SyncModule.query(
     """
     SELECT r.room_id, e.room_nid
     FROM room_list_entry AS e

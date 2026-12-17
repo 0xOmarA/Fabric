@@ -83,7 +83,7 @@ struct SenderLookups {
 /// Per sender of a batch.
 /// Inserts a pending lookup for a sender the store knows nothing about.
 /// Room and user.
-private let senderLookupStatement: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
+private let senderLookupStatement: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
     """
     INSERT INTO sender_lookup (room_nid, user_nid, outcome, attempts, queued_commit)
     SELECT ?1, ?2, 1, 0, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)

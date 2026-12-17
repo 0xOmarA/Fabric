@@ -57,7 +57,7 @@ package struct KeyBackupStatus: SessionBackupStatus {
 /// The detail of one event of a session recorded as `backupCopyUnusable` (reason 6).
 /// Runs per undecryptable event.
 /// Binds the session.
-private let unusableProbe: some HotQuery<String, [UInt8]> = E2EEModule.hotQuery(
+private let unusableProbe: some StoreQuery<String, [UInt8]> = E2EEModule.query(
     "SELECT reason_detail FROM undecryptable WHERE session_id = ? AND reason = 6 LIMIT 1"
 )
 
@@ -65,7 +65,7 @@ private let unusableProbe: some HotQuery<String, [UInt8]> = E2EEModule.hotQuery(
 /// Runs per undecryptable event.
 /// Binds the fetch's idempotency key.
 /// The partial index `intent_live_key` serves the key among live rows.
-private let liveFetchProbe: some HotQuery<[UInt8], Int64> = WorkModule.hotQuery(
+private let liveFetchProbe: some StoreQuery<[UInt8], Int64> = WorkModule.query(
     """
     SELECT count(*) FROM intent
     WHERE idempotency_key = ? AND state NOT IN (5, 6) AND state IN (1, 2, 3) AND step = 'fetch'

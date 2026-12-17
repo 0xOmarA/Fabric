@@ -147,10 +147,10 @@ extension RelationTargetKey {
 /// Writes or replaces an `event_relation` row (hot).
 /// Runs per changed relation.
 /// relating, room, target, type, raw type, sender, key, normalised key, validity, reason, order timestamp.
-private let relationRowWrite: some HotStatement<Parameters<
+private let relationRowWrite: some StoreStatement<Parameters<
     EventNid, RoomNid, EventNid, FabricStore.RelationType, String, UserNid, String?, String?, RelationValidity,
     RelationInvalidReason?, Int64
->> = SyncModule.hotStatement(
+>> = SyncModule.statement(
     """
     INSERT INTO event_relation (relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key,
                                 key_norm, validity, validity_reason, order_ts)
@@ -166,7 +166,7 @@ private let relationRowWrite: some HotStatement<Parameters<
 /// Writes or replaces an `event_thread` row (hot).
 /// Runs per stored event.
 /// event, kind, root, waited-on event.
-private let assignmentWrite: some HotStatement<Parameters<EventNid, ThreadAssignmentKind, EventNid?, EventNid?>> = SyncModule.hotStatement(
+private let assignmentWrite: some StoreStatement<Parameters<EventNid, ThreadAssignmentKind, EventNid?, EventNid?>> = SyncModule.statement(
     """
     INSERT INTO event_thread (event_nid, thread, root_nid, waits_on) VALUES (?, ?, ?, ?)
     ON CONFLICT (event_nid) DO UPDATE SET
@@ -177,7 +177,7 @@ private let assignmentWrite: some HotStatement<Parameters<EventNid, ThreadAssign
 /// Writes or replaces an `event_effective` row (hot).
 /// Runs per stored event.
 /// event, edit, queued edit, edit count, content version.
-private let effectiveWrite: some HotStatement<Parameters<EventNid, EventNid?, String?, Int64, [UInt8]>> = SyncModule.hotStatement(
+private let effectiveWrite: some StoreStatement<Parameters<EventNid, EventNid?, String?, Int64, [UInt8]>> = SyncModule.statement(
     """
     INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version)
     VALUES (?, ?, ?, ?, ?)
@@ -190,7 +190,7 @@ private let effectiveWrite: some HotStatement<Parameters<EventNid, EventNid?, St
 /// Inserts a `reaction_aggregate` row (hot).
 /// Runs per touched target.
 /// target, grouping key, home room, count, own annotation, own outgoing reaction, first order.
-private let aggregateWrite: some HotStatement<Parameters<EventNid, String, RoomNid, Int64, EventNid?, String?, Int64>> = SyncModule.hotStatement(
+private let aggregateWrite: some StoreStatement<Parameters<EventNid, String, RoomNid, Int64, EventNid?, String?, Int64>> = SyncModule.statement(
     """
     INSERT INTO reaction_aggregate (target_nid, key_norm, room_nid, count, own_relating_nid, own_txn, first_order)
     VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -200,9 +200,9 @@ private let aggregateWrite: some HotStatement<Parameters<EventNid, String, RoomN
 /// Writes or replaces a `thread_summary` row (hot).
 /// Runs per touched root.
 /// root, room, reply count, server count, latest reply, participation, activity commit.
-private let summaryWrite: some HotStatement<
+private let summaryWrite: some StoreStatement<
     Parameters<EventNid, RoomNid, Int64, Int64?, EventNid, Participation, Int64>
-> = SyncModule.hotStatement(
+> = SyncModule.statement(
     """
     INSERT INTO thread_summary (root_nid, room_nid, reply_count, server_count, latest_nid, participated,
                                 activity_commit)
@@ -216,7 +216,7 @@ private let summaryWrite: some HotStatement<
 
 /// Deletes one output row by its key (hot).
 /// Runs per changed key.
-private enum RelationDeleteWrite: SyncStatement, HotStatement {
+private enum RelationDeleteWrite: SyncStatement {
     /// The relation row of a relating event.
     case relation
     /// The thread assignment of an event.

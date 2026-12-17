@@ -66,7 +66,7 @@ extension RoomNames {
 /// Runs per thread root of a timeline update.
 /// The repliers of one root.
 /// Binds the root's event integer and how many repliers to read.
-nonisolated private let threadRepliersQuery: some HotQuery<Parameters<Int64, Int64>, ThreadReplierRow> = SyncModule.hotQuery(
+nonisolated private let threadRepliersQuery: some StoreQuery<Parameters<Int64, Int64>, ThreadReplierRow> = SyncModule.query(
     """
     SELECT ur.user_id, MAX(e.origin_ts) AS latest_ts, MAX(e.first_commit) AS latest_commit
     FROM event_relation AS r

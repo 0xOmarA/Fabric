@@ -47,7 +47,7 @@ package enum IgnoredRingReason: Int64, PersistedCode, CaseIterable, Sendable {
 /// Per suppressed ring.
 /// Inserts a row unless the invite has one.
 /// Invite, room, reason.
-private let ignoredRingWrite: some HotStatement<Parameters<EventNid, RoomNid, IgnoredRingReason>> = NotifyModule.hotStatement(
+private let ignoredRingWrite: some StoreStatement<Parameters<EventNid, RoomNid, IgnoredRingReason>> = NotifyModule.statement(
     "INSERT OR IGNORE INTO notify_ring_ignored (invite_nid, room_nid, reason) VALUES (?1, ?2, ?3)"
 )
 
@@ -55,6 +55,6 @@ private let ignoredRingWrite: some HotStatement<Parameters<EventNid, RoomNid, Ig
 /// Per call-invite timeline row.
 /// Binds the invite.
 /// By primary key.
-private let ignoredRingQuery: some HotQuery<EventNid, Int64> = NotifyModule.hotQuery(
+private let ignoredRingQuery: some StoreQuery<EventNid, Int64> = NotifyModule.query(
     "SELECT reason FROM notify_ring_ignored WHERE invite_nid = ?1"
 )

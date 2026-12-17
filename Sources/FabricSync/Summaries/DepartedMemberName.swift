@@ -62,7 +62,7 @@ enum DepartedMemberSQL {
     /// Per sender of a page.
     /// Binds the room and the member.
     /// The `Membership` code.
-    static let membership: some HotQuery<Parameters<RoomNid, UserNid>, Int64> = SyncModule.hotQuery(
+    static let membership: some StoreQuery<Parameters<RoomNid, UserNid>, Int64> = SyncModule.query(
         "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
     )
 
@@ -71,7 +71,7 @@ enum DepartedMemberSQL {
     /// Per departed sender of a page.
     /// Newest first, up to a limit.
     /// Binds the room, the member's user ID and the limit.
-    static let newestEvents: some HotQuery<Parameters<RoomNid, String, Int64>, [UInt8]> = SyncModule.hotQuery(
+    static let newestEvents: some StoreQuery<Parameters<RoomNid, String, Int64>, [UInt8]> = SyncModule.query(
         """
         SELECT raw FROM event WHERE room_nid = ?1 AND type = 'm.room.member' AND state_key = ?2
         ORDER BY origin_ts DESC LIMIT ?3

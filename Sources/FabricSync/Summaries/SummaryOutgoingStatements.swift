@@ -18,7 +18,7 @@ internal import FabricStore
 /// temporary b-tree; a `DISTINCT` over the phases opened and freed one for every summarised room, which made
 /// it the costliest read of a room's description during a catch-up.
 /// Per summarised room.
-enum SendQueueQuery: StoreQuery, SyncStatement, HotStatement {
+enum SendQueueQuery: StoreQuery, SyncStatement {
     /// By room.
     case state
 
@@ -66,7 +66,7 @@ enum OutgoingSummarySQL {
     /// Binds the room.
     /// Messages, media, stickers, polls and locations outside threads, but no cancelled item kept as a notice
     /// (phase 8, `withdrawn`).
-    static let latest: some HotQuery<RoomNid, OutgoingLatestRow> = SyncModule.hotQuery(
+    static let latest: some StoreQuery<RoomNid, OutgoingLatestRow> = SyncModule.query(
         """
         SELECT txn_id, kind, content, created_commit FROM outgoing
         WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL AND phase <> 8
@@ -77,14 +77,14 @@ enum OutgoingSummarySQL {
     /// Outgoing items a commit created in a room (hot, `outgoing_room`).
     /// Per summarised room.
     /// Binds the room and the pending commit.
-    static let createdInCommit: some HotQuery<Parameters<RoomNid, CommitSeq>, Int64> = SyncModule.hotQuery(
+    static let createdInCommit: some StoreQuery<Parameters<RoomNid, CommitSeq>, Int64> = SyncModule.query(
         "SELECT count(*) FROM outgoing WHERE room_nid = ? AND created_commit = ?"
     )
 
     /// The sealed content of one outgoing item (hot).
     /// Per queued edit.
     /// Binds the transaction ID.
-    static let contentByTransaction: some HotQuery<String, SealedContentRow> = SyncModule.hotQuery(
+    static let contentByTransaction: some StoreQuery<String, SealedContentRow> = SyncModule.query(
         "SELECT content FROM outgoing WHERE txn_id = ?"
     )
 }

@@ -162,7 +162,7 @@ private struct SessionRow: SQLRowDecodable, Sendable {
 /// Reads one session.
 /// Runs per to-device message.
 /// Binds the session ID text.
-private let sessionByIdQuery: some HotQuery<String, SessionRow> = E2EEModule.hotQuery(
+private let sessionByIdQuery: some StoreQuery<String, SessionRow> = E2EEModule.query(
     "SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session WHERE session_id = ?"
 )
 
@@ -170,7 +170,7 @@ private let sessionByIdQuery: some HotQuery<String, SessionRow> = E2EEModule.hot
 /// Runs per to-device message and per recipient device of a share.
 /// Binds the peer identity key bytes.
 /// The session ID breaks ties so the order is total.
-private let sessionsByPeerQuery: some HotQuery<[UInt8], SessionRow> = E2EEModule.hotQuery(
+private let sessionsByPeerQuery: some StoreQuery<[UInt8], SessionRow> = E2EEModule.query(
     """
     SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session
     WHERE peer_curve = ? ORDER BY last_used_seq DESC, session_id
@@ -180,7 +180,7 @@ private let sessionsByPeerQuery: some HotQuery<[UInt8], SessionRow> = E2EEModule
 /// Reads whether a session exists, without opening its state.
 /// Runs per encryption and decryption.
 /// Binds the session ID text.
-private let sessionVersionQuery: some HotQuery<String, Int64> = E2EEModule.hotQuery("SELECT row_version FROM olm_session WHERE session_id = ?")
+private let sessionVersionQuery: some StoreQuery<String, Int64> = E2EEModule.query("SELECT row_version FROM olm_session WHERE session_id = ?")
 
 /// Inserts a session.
 /// The insert, with this commit as the last use and row version 1.

@@ -2,7 +2,7 @@ internal import FabricStore
 internal import FabricSync
 
 /// The inbox stores identities and placement keys. Preview text remains in the original event store.
-struct ActivityOccurrenceWrite: NotifyStatement, HotStatement {
+struct ActivityOccurrenceWrite: NotifyStatement {
     typealias Bindings = Parameters<String, RoomNid, EventNid?, EventNid?, UserNid?, EventNid?, Int64, Int64, String, Int64, [UInt8]?, [UInt8]?, String?, Int>
 
     var sql: StaticString {
@@ -84,7 +84,7 @@ enum ActivityInviteSQL {
 
 /// Read only comparable own receipts. Main and thread receipts share a main-sequence placement key, and an
 /// unthreaded receipt can cover either. The receipt index starts with the already resolved room and user.
-struct ActivityReceiptRead: StoreQuery, NotifyStatement, HotStatement {
+struct ActivityReceiptRead: StoreQuery, NotifyStatement {
     typealias Bindings = Parameters<RoomNid, UserNid, Int64>
     typealias Row = [UInt8]
 
@@ -120,7 +120,7 @@ struct ActivityReceiptAdvance: NotifyStatement {
 }
 
 /// The currently valid reaction additions, using the same resolved relation keys as the timeline.
-struct ActivityReactionRead: StoreQuery, NotifyStatement, HotStatement {
+struct ActivityReactionRead: StoreQuery, NotifyStatement {
     typealias Bindings = EventNid
     typealias Row = ActivityReaction
 
@@ -154,7 +154,7 @@ struct ActivityReaction: Sendable, SQLRowDecodable {
 }
 
 /// The first qualifying participation in a root, so an older reply stays outside after a subsequent own reply.
-struct ActivityParticipationWrite: NotifyStatement, HotStatement {
+struct ActivityParticipationWrite: NotifyStatement {
     typealias Bindings = Parameters<RoomNid, EventNid, [UInt8]>
     var sql: StaticString {
             """
@@ -165,7 +165,7 @@ struct ActivityParticipationWrite: NotifyStatement, HotStatement {
     }
 }
 
-struct ActivityThreadRead: StoreQuery, NotifyStatement, HotStatement {
+struct ActivityThreadRead: StoreQuery, NotifyStatement {
     typealias Bindings = Parameters<RoomNid, EventNid>
     typealias Row = ActivityThreadState
     var sql: StaticString {
@@ -191,7 +191,7 @@ struct ActivityThreadState: Sendable, SQLRowDecodable {
     }
 }
 
-struct ActivityRoomInterestRead: StoreQuery, NotifyStatement, HotStatement {
+struct ActivityRoomInterestRead: StoreQuery, NotifyStatement {
     typealias Bindings = RoomNid
     typealias Row = ActivityRoomInterest
     var sql: StaticString { "SELECT all_posts, every_thread FROM activity_room_interest WHERE room_nid = ?1" }

@@ -10,7 +10,7 @@ enum RoomMetaSQL {
     /// Reads a room's metadata.
     /// Once per room application and per fact read.
     /// Binds the room.
-    static let byRoom: some HotQuery<Parameters<RoomNid>, RoomMetaRow> = SyncModule.hotQuery(
+    static let byRoom: some StoreQuery<Parameters<RoomNid>, RoomMetaRow> = SyncModule.query(
         """
         SELECT own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage, state_stale_reason,
                state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason
@@ -22,9 +22,9 @@ enum RoomMetaSQL {
     /// Once per room seen for the first time.
     /// Room, own membership, both epochs, the state coverage triple, the member coverage triple and the stream
     /// commit.
-    static let insert: some HotStatement<Parameters<
+    static let insert: some StoreStatement<Parameters<
         RoomNid, OwnMembership, Int64, Int64, StateCoverage, StaleReason?, CommitSeq, MemberCoverage, CommitSeq, Int64?, CommitSeq
-    >> = SyncModule.hotStatement(
+    >> = SyncModule.statement(
         """
         INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
                                state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit,
@@ -36,42 +36,42 @@ enum RoomMetaSQL {
     /// Writes a room's own membership and epochs.
     /// Once per membership transition.
     /// Own membership, both epochs and the room.
-    static let updateMembership: some HotStatement<Parameters<OwnMembership, Int64, Int64, RoomNid>> = SyncModule.hotStatement(
+    static let updateMembership: some StoreStatement<Parameters<OwnMembership, Int64, Int64, RoomNid>> = SyncModule.statement(
         "UPDATE room_meta SET own_membership = ?, membership_epoch = ?, room_epoch = ? WHERE room_nid = ?"
     )
 
     /// Seals a room's live end, so the next batch is appended after a gap (DC 6.8, 9.1).
     /// Once per join or leave.
     /// Binds the room.
-    static let updateSeal: some HotStatement<Parameters<RoomNid>> = SyncModule.hotStatement(
+    static let updateSeal: some StoreStatement<Parameters<RoomNid>> = SyncModule.statement(
         "UPDATE room_meta SET live_state = 1, live_epoch = NULL WHERE room_nid = ?"
     )
 
     /// Writes a room's state coverage.
     /// Once per coverage change.
     /// Coverage, stale reason, establishing commit and the room.
-    static let updateStateCoverage: some HotStatement<Parameters<StateCoverage, StaleReason?, CommitSeq, RoomNid>> = SyncModule.hotStatement(
+    static let updateStateCoverage: some StoreStatement<Parameters<StateCoverage, StaleReason?, CommitSeq, RoomNid>> = SyncModule.statement(
         "UPDATE room_meta SET state_coverage = ?, state_stale_reason = ?, state_coverage_commit = ? WHERE room_nid = ?"
     )
 
     /// Writes a room's member coverage.
     /// Once per coverage change.
     /// Coverage, establishing commit, partial reason code and the room.
-    static let updateMemberCoverage: some HotStatement<Parameters<MemberCoverage, CommitSeq, Int64?, RoomNid>> = SyncModule.hotStatement(
+    static let updateMemberCoverage: some StoreStatement<Parameters<MemberCoverage, CommitSeq, Int64?, RoomNid>> = SyncModule.statement(
         "UPDATE room_meta SET member_coverage = ?, member_coverage_commit = ?, member_partial_reason = ? WHERE room_nid = ?"
     )
 
     /// Records that the sync stream touched a room (the starvation check of DC 3.2).
     /// Once per room of a sync segment.
     /// Binds the commit and the room.
-    static let touchStream: some HotStatement<Parameters<CommitSeq, RoomNid>> = SyncModule.hotStatement(
+    static let touchStream: some StoreStatement<Parameters<CommitSeq, RoomNid>> = SyncModule.statement(
         "UPDATE room_meta SET last_stream_commit = ? WHERE room_nid = ?"
     )
 
     /// Reads a room's encryption row.
     /// Per send and per encryption observation.
     /// Binds the room.
-    static let encryption: some HotQuery<Parameters<RoomNid>, EncryptionRow> = SyncModule.hotQuery(
+    static let encryption: some StoreQuery<Parameters<RoomNid>, EncryptionRow> = SyncModule.query(
         """
         SELECT state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade, rotation_period_ms,
           rotation_period_msgs
@@ -83,9 +83,9 @@ enum RoomMetaSQL {
     /// Once per encryption change.
     /// Inserts or replaces the row.
     /// Room, state, evidence, commit, algorithm, settings event, downgrade and the two declared rotation limits.
-    static let upsertEncryption: some HotStatement<Parameters<
+    static let upsertEncryption: some StoreStatement<Parameters<
         RoomNid, RoomEncryptionState, EncryptionEvidence, CommitSeq, String?, EventNid?, DowngradeObservation, Int64?, Int64?
-    >> = SyncModule.hotStatement(
+    >> = SyncModule.statement(
         """
         INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade,
           rotation_period_ms, rotation_period_msgs)
@@ -100,7 +100,7 @@ enum RoomMetaSQL {
     /// Removes a room's encryption row: the room is `unknown` again.
     /// Once per change to unknown.
     /// Binds the room.
-    static let deleteEncryption: some HotStatement<Parameters<RoomNid>> = SyncModule.hotStatement(
+    static let deleteEncryption: some StoreStatement<Parameters<RoomNid>> = SyncModule.statement(
         "DELETE FROM room_encryption WHERE room_nid = ?"
     )
 
@@ -108,9 +108,9 @@ enum RoomMetaSQL {
     /// Once per invited or knocked room of a batch.
     /// Inserts or replaces the row.
     /// Room, kind, stripped JSON array, inviter, digest and the receiving commit.
-    static let upsertInvite: some HotStatement<
+    static let upsertInvite: some StoreStatement<
         Parameters<RoomNid, StrippedKind, [UInt8], UserNid?, [UInt8], CommitSeq>
-    > = SyncModule.hotStatement(
+    > = SyncModule.statement(
         """
         INSERT INTO room_invite (room_nid, kind, stripped, inviter_nid, digest, received_commit) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT (room_nid) DO UPDATE SET kind = excluded.kind, stripped = excluded.stripped,
@@ -121,14 +121,14 @@ enum RoomMetaSQL {
     /// Removes a room's stripped state once the invite or knock is over.
     /// Once per transition out of invited or knocked.
     /// Binds the room.
-    static let deleteInvite: some HotStatement<Parameters<RoomNid>> = SyncModule.hotStatement("DELETE FROM room_invite WHERE room_nid = ?")
+    static let deleteInvite: some StoreStatement<Parameters<RoomNid>> = SyncModule.statement("DELETE FROM room_invite WHERE room_nid = ?")
 
     /// Reads the inviter of a pending invitation. A successful join retains the
     /// stripped state for the room's name until sync supplies its full state.
     /// Per fact read.
     /// Binds the room.
     /// The inviter, when the stripped state named one.
-    static let inviter: some HotQuery<Parameters<RoomNid>, InviterRow> = SyncModule.hotQuery(
+    static let inviter: some StoreQuery<Parameters<RoomNid>, InviterRow> = SyncModule.query(
         """
         SELECT r.user_id FROM room_invite AS i
         JOIN room_meta AS m ON m.room_nid = i.room_nid AND m.own_membership = 2
@@ -141,7 +141,7 @@ enum RoomMetaSQL {
     /// Once per invite of a batch.
     /// A dismissal of another digest.
     /// Room and the new invite's digest.
-    static let deleteStaleDismissal: some HotStatement<Parameters<RoomNid, [UInt8]>> = SyncModule.hotStatement(
+    static let deleteStaleDismissal: some StoreStatement<Parameters<RoomNid, [UInt8]>> = SyncModule.statement(
         "DELETE FROM invite_dismissal WHERE room_nid = ? AND digest <> ?"
     )
 }

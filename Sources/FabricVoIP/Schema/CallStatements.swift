@@ -8,7 +8,7 @@ internal import FabricStore
 enum CallSQL {
     /// `call_event` by event.
     /// Runs per dirty event.
-    static let eventByID: some HotQuery<EventNid, CallEventRow> = VoIPModule.hotQuery(
+    static let eventByID: some StoreQuery<EventNid, CallEventRow> = VoIPModule.query(
         """
         SELECT event_nid, room_nid, call_id, kind, sender_nid, party, origin_ts, detail
         FROM call_event WHERE event_nid = ?1
@@ -18,7 +18,7 @@ enum CallSQL {
     /// The `call_event` rows of one call in reduction order.
     /// Runs per recomputed call.
     /// Room and call ID.
-    static let callEvents: some HotQuery<Parameters<RoomNid, String>, CallEventRow> = VoIPModule.hotQuery(
+    static let callEvents: some StoreQuery<Parameters<RoomNid, String>, CallEventRow> = VoIPModule.query(
         """
         SELECT event_nid, room_nid, call_id, kind, sender_nid, party, origin_ts, detail
         FROM call_event WHERE room_nid = ?1 AND call_id = ?2 ORDER BY origin_ts, event_nid
@@ -36,7 +36,7 @@ enum CallSQL {
     /// Writes one `call_event` row.
     /// Runs per stored call event.
     /// Insert or replace by event.
-    static let upsertEvent: some HotStatement<CallEventRow> = VoIPModule.hotStatement(
+    static let upsertEvent: some StoreStatement<CallEventRow> = VoIPModule.statement(
         """
         INSERT INTO call_event (event_nid, room_nid, call_id, kind, sender_nid, party, origin_ts, detail)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -47,12 +47,12 @@ enum CallSQL {
 
     /// Removes the `call_event` row of an event that no longer settles a call (redacted, re-decrypted).
     /// Runs per dirty event.
-    static let deleteEvent: some HotStatement<EventNid> = VoIPModule.hotStatement("DELETE FROM call_event WHERE event_nid = ?1")
+    static let deleteEvent: some StoreStatement<EventNid> = VoIPModule.statement("DELETE FROM call_event WHERE event_nid = ?1")
 
     /// One `call` row by room and call ID.
     /// Runs per recomputed call and per reader lookup.
     /// Room and call ID.
-    static let byKey: some HotQuery<Parameters<RoomNid, String>, CallRow> = VoIPModule.hotQuery(
+    static let byKey: some StoreQuery<Parameters<RoomNid, String>, CallRow> = VoIPModule.query(
         """
         SELECT room_nid, call_id, direction, caller_nid, caller_party, invite_event_nid, invitee, media, lifetime_ms,
                origin_ts, age_ms, level, phase, hangup_reason, answer_origin, answer_party
@@ -63,7 +63,7 @@ enum CallSQL {
     /// One `call` row by its invite event.
     /// Runs per changed record PN reads.
     /// Binds the invite event.
-    static let byInvite: some HotQuery<EventNid, CallRow> = VoIPModule.hotQuery(
+    static let byInvite: some StoreQuery<EventNid, CallRow> = VoIPModule.query(
         """
         SELECT room_nid, call_id, direction, caller_nid, caller_party, invite_event_nid, invitee, media, lifetime_ms,
                origin_ts, age_ms, level, phase, hangup_reason, answer_origin, answer_party
@@ -73,7 +73,7 @@ enum CallSQL {
 
     /// The open (invited or answered) calls of one room, which a membership change can settle.
     /// Runs per membership change.
-    static let openByRoom: some HotQuery<RoomNid, CallRow> = VoIPModule.hotQuery(
+    static let openByRoom: some StoreQuery<RoomNid, CallRow> = VoIPModule.query(
         """
         SELECT room_nid, call_id, direction, caller_nid, caller_party, invite_event_nid, invitee, media, lifetime_ms,
                origin_ts, age_ms, level, phase, hangup_reason, answer_origin, answer_party
@@ -93,7 +93,7 @@ enum CallSQL {
     /// Answered calls whose invite is at least as new as a bound, newest first (`ActiveCallState`).
     /// Runs per ring decision.
     /// Binds the oldest `origin_ts` considered.
-    static let answeredSince: some HotQuery<Int64, CallRow> = VoIPModule.hotQuery(
+    static let answeredSince: some StoreQuery<Int64, CallRow> = VoIPModule.query(
         """
         SELECT room_nid, call_id, direction, caller_nid, caller_party, invite_event_nid, invitee, media, lifetime_ms,
                origin_ts, age_ms, level, phase, hangup_reason, answer_origin, answer_party
@@ -104,7 +104,7 @@ enum CallSQL {
     /// Writes one `call` row.
     /// Runs per changed call.
     /// Insert or replace by key.
-    static let upsert: some HotStatement<CallRow> = VoIPModule.hotStatement(
+    static let upsert: some StoreStatement<CallRow> = VoIPModule.statement(
         """
         INSERT INTO call (room_nid, call_id, direction, caller_nid, caller_party, invite_event_nid, invitee, media,
                           lifetime_ms, origin_ts, age_ms, level, phase, hangup_reason, answer_origin, answer_party)
@@ -118,13 +118,13 @@ enum CallSQL {
     /// Removes one `call` row whose invite is gone.
     /// Runs per removed call.
     /// Room and call ID.
-    static let delete: some HotStatement<Parameters<RoomNid, String>> = VoIPModule.hotStatement(
+    static let delete: some StoreStatement<Parameters<RoomNid, String>> = VoIPModule.statement(
         "DELETE FROM call WHERE room_nid = ?1 AND call_id = ?2"
     )
 
     /// One stored event, as the projection decodes it.
     /// Runs per dirty event.
-    static let storedEvent: some HotQuery<EventNid, StoredEventRow> = SyncModule.hotQuery(
+    static let storedEvent: some StoreQuery<EventNid, StoredEventRow> = SyncModule.query(
         "SELECT room_nid, sender_nid, type, origin_ts, raw FROM event WHERE event_nid = ?1"
     )
 
@@ -142,7 +142,7 @@ enum CallSQL {
     /// One member's membership in one room.
     /// Runs per recomputed call.
     /// Room and user.
-    static let membership: some HotQuery<Parameters<RoomNid, UserNid>, MembershipRow> = SyncModule.hotQuery(
+    static let membership: some StoreQuery<Parameters<RoomNid, UserNid>, MembershipRow> = SyncModule.query(
         "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
     )
 }

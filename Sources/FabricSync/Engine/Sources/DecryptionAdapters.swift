@@ -185,6 +185,6 @@ private struct EncryptedEventRow: Sendable, SQLRowDecodable {
 /// Reads one stored event.
 /// Per waiting event of a late key and per encrypted event a write stores.
 /// By integer.
-private let encryptedEventQuery: some HotQuery<EventNid, EncryptedEventRow> = SyncModule.hotQuery(
+private let encryptedEventQuery: some StoreQuery<EventNid, EncryptedEventRow> = SyncModule.query(
     "SELECT room_nid, type, raw, redaction FROM event WHERE event_nid = ?1"
 )

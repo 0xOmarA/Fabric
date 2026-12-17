@@ -187,7 +187,7 @@ private let undecryptableUpsert: some StoreStatement<
 /// Binds the event.
 /// The notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
 /// by its row id, the notice by its primary key's first two columns, at most one row per channel.
-private let undecryptableByEvent: some HotQuery<EventNid, ReasonRow> = E2EEModule.hotQuery(
+private let undecryptableByEvent: some StoreQuery<EventNid, ReasonRow> = E2EEModule.query(
     """
     SELECT u.reason, u.reason_detail,
       (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
@@ -211,7 +211,7 @@ private let undecryptableDelete: some StoreStatement<EventNid> = E2EEModule.stat
 /// Session, the copy's first index as four big-endian bytes, the `ratchetedPastIndex` code and the limit.
 /// `reason_detail` of `ratchetedPastIndex` is the recorded first index, big-endian, so blob order
 /// is index order.
-private let waitingQuery: some HotQuery<Parameters<String, [UInt8], Int64, Int64>, WaitingEvent> = E2EEModule.hotQuery(
+private let waitingQuery: some StoreQuery<Parameters<String, [UInt8], Int64, Int64>, WaitingEvent> = E2EEModule.query(
     """
     SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
     WHERE session_id = ?1

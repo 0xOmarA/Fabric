@@ -20,7 +20,7 @@ enum DirectoryResolverSQL {
 
     /// One room's directory row.
     /// Once per resolved conversation.
-    static let roomEntry: some HotQuery<RoomNid, RoomDirectoryRowRead> = SearchModule.hotQuery(
+    static let roomEntry: some StoreQuery<RoomNid, RoomDirectoryRowRead> = SearchModule.query(
         "SELECT rowid, name, alias, members FROM room_directory_word WHERE rowid = ?"
     )
 
@@ -30,7 +30,7 @@ enum DirectoryResolverSQL {
     /// Binds the user.
     /// The name, empty when the user has none.
     /// Over `room_member_by_user`.
-    static let knownName: some HotQuery<UserNid, String> = SyncModule.hotQuery(
+    static let knownName: some StoreQuery<UserNid, String> = SyncModule.query(
         "SELECT coalesce(display_name, '') FROM room_member WHERE user_nid = ? ORDER BY display_name IS NULL LIMIT 1"
     )
 
@@ -38,7 +38,7 @@ enum DirectoryResolverSQL {
     /// Once per resolved `in:@person`.
     /// Binds the user.
     /// Over `room_member_by_user`.
-    static let directRooms: some HotQuery<UserNid, RoomNid> = SyncModule.hotQuery(
+    static let directRooms: some StoreQuery<UserNid, RoomNid> = SyncModule.query(
         """
         SELECT m.room_nid FROM room_member AS m
         JOIN room_summary AS s ON s.room_nid = m.room_nid
@@ -51,7 +51,7 @@ enum DirectoryResolverSQL {
     /// Once per resolved conversation name.
     /// Binds the room.
     /// The `RoomKind` code.
-    static let roomKind: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT kind FROM room_summary WHERE room_nid = ?")
+    static let roomKind: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT kind FROM room_summary WHERE room_nid = ?")
 
     /// The joined conversations of a space and its subspaces (`space_closure`), the subspaces themselves left out.
     /// Binds the space.

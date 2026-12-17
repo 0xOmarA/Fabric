@@ -42,7 +42,7 @@ enum LedgerStateSQL {
     /// Reads the state and preferences together.
     /// Once per ledger transaction.
     /// The one row of each table.
-    static let current: some HotQuery<NoBindings, LedgerStateRow> = NotifyModule.hotQuery(
+    static let current: some StoreQuery<NoBindings, LedgerStateRow> = NotifyModule.query(
         """
         SELECT s.next_decision_seq, s.store_tag, p.device_delivery, p.privacy
         FROM notify_state AS s JOIN notify_prefs AS p ON p.id = 1 WHERE s.id = 1
@@ -66,11 +66,11 @@ enum LedgerStateSQL {
     /// Once per ledger transaction that decides.
     /// Sets the next value.
     /// Binds the next value.
-    static let setDecisionSequence: some HotStatement<Int64> = NotifyModule.hotStatement("UPDATE notify_state SET next_decision_seq = ?1 WHERE id = 1")
+    static let setDecisionSequence: some StoreStatement<Int64> = NotifyModule.statement("UPDATE notify_state SET next_decision_seq = ?1 WHERE id = 1")
 
     /// Reads a room's horizon.
     /// Runs per dirty room.
-    static let roomHorizon: some HotQuery<RoomNid, HorizonRow> = NotifyModule.hotQuery(
+    static let roomHorizon: some StoreQuery<RoomNid, HorizonRow> = NotifyModule.query(
         "SELECT horizon_key, cause, membership_epoch FROM notify_horizon WHERE room_nid = ?1"
     )
 
@@ -78,7 +78,7 @@ enum LedgerStateSQL {
     /// Runs when a horizon moves.
     /// Inserts or replaces the row.
     /// Room, key, cause, commit, membership epoch.
-    static let upsertHorizon: some HotStatement<Parameters<RoomNid, [UInt8], HorizonCause, Int64, Int64>> = NotifyModule.hotStatement(
+    static let upsertHorizon: some StoreStatement<Parameters<RoomNid, [UInt8], HorizonCause, Int64, Int64>> = NotifyModule.statement(
         """
         INSERT INTO notify_horizon (room_nid, horizon_key, cause, set_commit, membership_epoch) VALUES (?1, ?2, ?3, ?4, ?5)
         ON CONFLICT (room_nid) DO UPDATE SET horizon_key = excluded.horizon_key, cause = excluded.cause,

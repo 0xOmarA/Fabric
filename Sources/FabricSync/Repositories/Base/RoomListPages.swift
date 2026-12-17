@@ -105,7 +105,7 @@ package struct UnreadUncertaintyBits: Sendable, Hashable {
 /// The first frame waits for it.
 /// Rows in `sort_key` order.
 /// Binds the page's probe limit.
-private let roomListFirstPageQuery: some HotQuery<Int64, RoomListRow> = SyncModule.hotQuery(
+private let roomListFirstPageQuery: some StoreQuery<Int64, RoomListRow> = SyncModule.query(
     """
     SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
            u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -123,7 +123,7 @@ private let roomListFirstPageQuery: some HotQuery<Int64, RoomListRow> = SyncModu
 /// Scrolling waits for it.
 /// Rows after a sort key, in order.
 /// Binds the cursor's sort key and the probe limit.
-private let roomListPageAfterQuery: some HotQuery<Parameters<[UInt8], Int64>, RoomListRow> = SyncModule.hotQuery(
+private let roomListPageAfterQuery: some StoreQuery<Parameters<[UInt8], Int64>, RoomListRow> = SyncModule.query(
     """
     SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
            u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order

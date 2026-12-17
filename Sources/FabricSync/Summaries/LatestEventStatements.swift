@@ -7,7 +7,7 @@ internal import FabricStore
 enum LatestEventSQL {
     /// Where an event is placed, with the commit that placed it (hot).
     /// Per changed event.
-    static let slot: some HotQuery<EventNid, EventSlot> = SyncModule.hotQuery(
+    static let slot: some StoreQuery<EventNid, EventSlot> = SyncModule.query(
         "SELECT sequence_id, order_key, inserted_commit FROM timeline_item WHERE event_nid = ?"
     )
 
@@ -15,7 +15,7 @@ enum LatestEventSQL {
     /// Bounded by the scan limit.
     /// Items before the key.
     /// Binds the sequence, the key and the bound.
-    static let newestBelow: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, ScannedItem> = SyncModule.hotQuery(
+    static let newestBelow: some StoreQuery<Parameters<SequenceID, OrderKey, Int64>, ScannedItem> = SyncModule.query(
         """
         SELECT order_key, event_nid FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2
         ORDER BY order_key DESC LIMIT ?3
@@ -26,7 +26,7 @@ enum LatestEventSQL {
     /// Bounded by the scan limit.
     /// The newest items.
     /// Binds the sequence and the bound.
-    static let newest: some HotQuery<Parameters<SequenceID, Int64>, ScannedItem> = SyncModule.hotQuery(
+    static let newest: some StoreQuery<Parameters<SequenceID, Int64>, ScannedItem> = SyncModule.query(
         "SELECT order_key, event_nid FROM timeline_item WHERE sequence_id = ?1 ORDER BY order_key DESC LIMIT ?2"
     )
 }

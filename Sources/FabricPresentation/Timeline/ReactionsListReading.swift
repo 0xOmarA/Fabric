@@ -118,7 +118,7 @@ nonisolated package struct ReactionListPerson: Sendable, Equatable {
 /// The annotations of one target.
 /// Binds the target's event integer.
 /// Seeks `event_relation_target`.
-nonisolated private let everyReactorQuery: some HotQuery<Int64, EveryReactorRow> = SyncModule.hotQuery(
+nonisolated private let everyReactorQuery: some StoreQuery<Int64, EveryReactorRow> = SyncModule.query(
     """
     SELECT r.key_norm, r.key, ur.user_id, e.origin_ts
       FROM event_relation AS r

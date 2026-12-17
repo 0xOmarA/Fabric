@@ -65,7 +65,7 @@ enum PreviewActivityLines {
 /// The account's stored activity line document (hot: once per event whose candidacy is decided, and once per summarised
 /// room; primary-key lookups).
 /// Per candidacy decision and per summarised room.
-private enum PreviewActivityLinesQuery: StoreQuery, SyncStatement, HotStatement {
+private enum PreviewActivityLinesQuery: StoreQuery, SyncStatement {
     /// Its content.
     case global
     /// A row when the running transaction stored it.
@@ -95,7 +95,7 @@ private enum PreviewActivityLinesQuery: StoreQuery, SyncStatement, HotStatement 
 /// Against the pending commit.
 /// Binds the room and the type.
 /// A row exists when the document was written in the pending commit.
-private let roomActivityLinesWrittenQuery: some HotQuery<Parameters<RoomNid, String>, Int64> = SyncModule.hotQuery(
+private let roomActivityLinesWrittenQuery: some StoreQuery<Parameters<RoomNid, String>, Int64> = SyncModule.query(
     """
     SELECT 1 FROM account_data
     WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)

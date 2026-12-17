@@ -5,7 +5,7 @@ internal import FabricStore
 
 /// The newest items of a main sequence, with the event each event item holds.
 /// Runs per scanned scope and per batch (the tail check).
-enum MainItemsNewestQuery: StoreQuery, SyncStatement, HotStatement {
+enum MainItemsNewestQuery: StoreQuery, SyncStatement {
     case page
 
     typealias Bindings = SequenceID
@@ -33,7 +33,7 @@ enum UnreadScopeSQL {
     /// Runs per scanned page.
     /// The items just older than the key.
     /// Binds the sequence and the exclusive upper key.
-    static let mainItemsBefore: some HotQuery<Parameters<SequenceID, OrderKey>, ScopeItemRow> = SyncModule.hotQuery(
+    static let mainItemsBefore: some StoreQuery<Parameters<SequenceID, OrderKey>, ScopeItemRow> = SyncModule.query(
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
                e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
@@ -49,7 +49,7 @@ enum UnreadScopeSQL {
     /// Every placed event of the thread.
     /// Binds the root and the main sequence.
     /// The columns match `MainItemsNewestQuery` so both decode into `ScopeItemRow`.
-    static let newestThreadEvents: some HotQuery<Parameters<EventNid, SequenceID>, ScopeItemRow> = SyncModule.hotQuery(
+    static let newestThreadEvents: some StoreQuery<Parameters<EventNid, SequenceID>, ScopeItemRow> = SyncModule.query(
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
                e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
@@ -66,7 +66,7 @@ enum UnreadScopeSQL {
     /// Every gap of the sequence.
     /// Binds the sequence.
     /// It seeks `timeline_gap_sequence`, so it reads the sequence's own gaps and never a row per stored room.
-    static let gaps: some HotQuery<SequenceID, GapKeyRow> = SyncModule.hotQuery(
+    static let gaps: some StoreQuery<SequenceID, GapKeyRow> = SyncModule.query(
         """
         SELECT g.gap_id, ti.order_key FROM timeline_gap AS g JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
         WHERE g.sequence_id = ?1 ORDER BY ti.order_key
@@ -76,7 +76,7 @@ enum UnreadScopeSQL {
     /// The thread roots a room's summaries know (`thread_summary`, written by the relations index).
     /// Runs per rebuilt room.
     /// Every root of the room.
-    static let threadRoots: some HotQuery<RoomNid, EventNid> = SyncModule.hotQuery(
+    static let threadRoots: some StoreQuery<RoomNid, EventNid> = SyncModule.query(
         "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 ORDER BY root_nid"
     )
 
@@ -86,7 +86,7 @@ enum UnreadScopeSQL {
     /// The roots of one room.
     /// Binds the room.
     /// `participated = 2` is `Participation.yes`.
-    static let followedRoots: some HotQuery<RoomNid, EventNid> = SyncModule.hotQuery(
+    static let followedRoots: some StoreQuery<RoomNid, EventNid> = SyncModule.query(
         "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 AND participated = 2 ORDER BY root_nid"
     )
 
@@ -94,7 +94,7 @@ enum UnreadScopeSQL {
     /// Runs per read position.
     /// `m.read` and `m.read.private` rows of every thread.
     /// Binds the room and the user.
-    static let ownReceipts: some HotQuery<Parameters<RoomNid, UserNid>, OwnReceiptKeyRow> = SyncModule.hotQuery(
+    static let ownReceipts: some StoreQuery<Parameters<RoomNid, UserNid>, OwnReceiptKeyRow> = SyncModule.query(
         """
         SELECT thread, thread_root_nid, resolved_key FROM receipt
         WHERE room_nid = ?1 AND user_nid = ?2 AND receipt_type IN (1, 2)
@@ -103,13 +103,13 @@ enum UnreadScopeSQL {
 
     /// The slot of one event in any sequence.
     /// Runs per marked event.
-    static let eventSlot: some HotQuery<EventNid, EventSlotRow> = SyncModule.hotQuery(
+    static let eventSlot: some StoreQuery<EventNid, EventSlotRow> = SyncModule.query(
         "SELECT sequence_id, order_key, inserted_commit FROM timeline_item WHERE event_nid = ?1"
     )
 
     /// The room metadata counts need: own membership and the bootstrap state.
     /// Runs per dirty room.
-    static let roomMeta: some HotQuery<RoomNid, UnreadRoomMetaRow> = SyncModule.hotQuery(
+    static let roomMeta: some StoreQuery<RoomNid, UnreadRoomMetaRow> = SyncModule.query(
         "SELECT own_membership, bootstrap FROM room_meta WHERE room_nid = ?1"
     )
 
@@ -117,7 +117,7 @@ enum UnreadScopeSQL {
     /// Runs per relation mark on a threaded event.
     /// Binds the relating event.
     /// The target with its first commit.
-    static let parent: some HotQuery<EventNid, RelationParentRow> = SyncModule.hotQuery(
+    static let parent: some StoreQuery<EventNid, RelationParentRow> = SyncModule.query(
         """
         SELECT r.target_nid, t.first_commit FROM event_relation AS r LEFT JOIN event AS t ON t.event_nid = r.target_nid
         WHERE r.relating_nid = ?1

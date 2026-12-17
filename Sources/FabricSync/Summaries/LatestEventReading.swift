@@ -172,7 +172,7 @@ struct LatestEventReading {
 /// Per candidacy decision.
 /// Binds the sender.
 /// A row exists when the user is ignored.
-let ignoredSenderQuery: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
+let ignoredSenderQuery: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
 
 /// The parts of a stored event's envelope only state events need: its state key and the previous membership
 /// a member event states. A message event has neither, so its stored bytes are not parsed a second time.
@@ -254,4 +254,4 @@ struct MentionedPreviewNames: MentionNameLookup {
 /// Per preview that mentions people.
 /// Binds the event.
 /// `event`'s primary key.
-private let latestEventRoomQuery: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery("SELECT room_nid FROM event WHERE event_nid = ?")
+private let latestEventRoomQuery: some StoreQuery<EventNid, RoomNid> = SyncModule.query("SELECT room_nid FROM event WHERE event_nid = ?")

@@ -374,7 +374,7 @@ extension Decoded where Value == ReceiptEntry {
 /// Per event of a bootstrap chunk.
 /// One event.
 /// Binds the event and the room.
-private let mainPlacementQuery: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
+private let mainPlacementQuery: some StoreQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.query(
     """
     SELECT ti.event_nid FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
     WHERE ti.event_nid = ?1 AND ts.room_nid = ?2 AND ts.role = 1

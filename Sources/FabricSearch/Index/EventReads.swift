@@ -76,7 +76,7 @@ package enum EffectivePointer: Sendable, Equatable {
 
 /// Reads one event with its effective content pointer.
 /// Once per dirty event.
-package enum StoredSearchEventQuery: StoreQuery, SyncStatement, HotStatement {
+package enum StoredSearchEventQuery: StoreQuery, SyncStatement {
     case byNid
 
     package typealias Bindings = EventNid
@@ -113,17 +113,17 @@ enum EventSQL {
     /// Once per edited dirty event.
     /// By the edit's integer.
     /// Binds the edit.
-    static let editByNid: some HotQuery<EventNid, StoredEditEvent> = SyncModule.hotQuery("SELECT type, raw FROM event WHERE event_nid = ?")
+    static let editByNid: some StoreQuery<EventNid, StoredEditEvent> = SyncModule.query("SELECT type, raw FROM event WHERE event_nid = ?")
 
     /// Reads only the content version of an event, for the fast path that skips unchanged documents.
     /// Once per dirty event.
-    static let contentVersion: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery(
+    static let contentVersion: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
         "SELECT content_version FROM event_effective WHERE event_nid = ?"
     )
 
     /// Reads the top item of a room's main sequence.
     /// Once per room a transaction touches.
-    static let topItem: some HotQuery<RoomNid, TopItemRow> = SyncModule.hotQuery(
+    static let topItem: some StoreQuery<RoomNid, TopItemRow> = SyncModule.query(
         """
         SELECT ti.kind, ti.boundary FROM timeline_sequence AS s
         JOIN timeline_item AS ti ON ti.sequence_id = s.sequence_id

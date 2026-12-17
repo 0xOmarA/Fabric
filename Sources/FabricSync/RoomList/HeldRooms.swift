@@ -156,7 +156,7 @@ package enum HeldRoomDrop: Sendable, Equatable {
 
 /// A room's hold (hot: per listed left or banned room).
 /// Per listed left or banned room.
-private let heldRoomRowQuery: some HotQuery<RoomNid, HeldRoom> = SyncModule.hotQuery(
+private let heldRoomRowQuery: some StoreQuery<RoomNid, HeldRoom> = SyncModule.query(
     "SELECT h.kind, u.user_id, h.reason FROM held_room AS h JOIN user_ref AS u ON u.user_nid = h.sender_nid WHERE h.room_nid = ?"
 )
 

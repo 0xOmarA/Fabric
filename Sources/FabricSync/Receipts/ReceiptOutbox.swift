@@ -75,9 +75,9 @@ enum OutboxProgress: Sendable, Equatable {
 /// Insert, or replace when the new key is greater.
 /// Room, kind, thread code, root placeholder or root, event, key.
 /// The `WHERE` of the update keeps the outbox from moving backwards.
-private let outboxUpsert: some HotStatement<
+private let outboxUpsert: some StoreStatement<
     Parameters<RoomNid, OwnMarkerKind, ReceiptThread, Int64, EventNid, [UInt8]>
-> = SyncModule.hotStatement(
+> = SyncModule.statement(
     """
     INSERT INTO receipt_outbox (room_nid, kind, thread, thread_root_nid, event_nid, desired_key, sent_key)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)
@@ -90,7 +90,7 @@ private let outboxUpsert: some HotStatement<
 /// Reads one outbox row.
 /// Per intent step.
 /// Room, kind, thread code, root placeholder or root.
-private let outboxQuery: some HotQuery<Parameters<RoomNid, OwnMarkerKind, ReceiptThread, Int64>, OutboxRow> = SyncModule.hotQuery(
+private let outboxQuery: some StoreQuery<Parameters<RoomNid, OwnMarkerKind, ReceiptThread, Int64>, OutboxRow> = SyncModule.query(
     """
     SELECT event_nid, desired_key, sent_key FROM receipt_outbox
     WHERE room_nid = ?1 AND kind = ?2 AND thread = ?3 AND thread_root_nid = ?4
@@ -102,7 +102,7 @@ private let outboxQuery: some HotQuery<Parameters<RoomNid, OwnMarkerKind, Receip
 /// Raise `sent_key`.
 /// Key, then room, kind, thread code, root placeholder or root.
 /// An acknowledgement of an older position (a late retry) never lowers it.
-private let outboxSent: some HotStatement<Parameters<[UInt8], RoomNid, OwnMarkerKind, ReceiptThread, Int64>> = SyncModule.hotStatement(
+private let outboxSent: some StoreStatement<Parameters<[UInt8], RoomNid, OwnMarkerKind, ReceiptThread, Int64>> = SyncModule.statement(
     """
     UPDATE receipt_outbox SET sent_key = ?1
     WHERE room_nid = ?2 AND kind = ?3 AND thread = ?4 AND thread_root_nid = ?5 AND (sent_key IS NULL OR sent_key < ?1)

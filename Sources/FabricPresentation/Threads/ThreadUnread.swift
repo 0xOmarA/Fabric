@@ -61,7 +61,7 @@ nonisolated enum ThreadUnreadRead {
 /// Runs per thread root of a timeline update and per thread of the thread list.
 /// The counts of one thread.
 /// Binds the room's integer and the root's event integer.
-nonisolated private let threadUnreadQuery: some HotQuery<Parameters<Int64, Int64>, ThreadUnreadRow> = SyncModule.hotQuery(
+nonisolated private let threadUnreadQuery: some StoreQuery<Parameters<Int64, Int64>, ThreadUnreadRow> = SyncModule.query(
     """
     SELECT u.unread, u.highlight, COALESCE(s.participated, 1)
     FROM room_unread AS u LEFT JOIN thread_summary AS s ON s.root_nid = u.root_nid

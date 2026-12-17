@@ -118,14 +118,14 @@ enum LedgerEventSQL {
     /// Reads one event.
     /// Reads DC's table.
     /// Runs per candidate.
-    static let eventByNid: some HotQuery<EventNid, StoredEvent> = NotifyModule.hotQuery(
+    static let eventByNid: some StoreQuery<EventNid, StoredEvent> = NotifyModule.query(
         "SELECT event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival, origin_ts FROM event WHERE event_nid = ?1"
     )
 
     /// Reads an event's thread assignment.
     /// Reads DC's table.
     /// Runs per candidate.
-    static let thread: some HotQuery<EventNid, EventThreadRow> = NotifyModule.hotQuery(
+    static let thread: some StoreQuery<EventNid, EventThreadRow> = NotifyModule.query(
         "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1"
     )
 
@@ -133,14 +133,14 @@ enum LedgerEventSQL {
     /// Reads DC's table.
     /// Runs per placed event.
     /// Binds the relating event.
-    static let relation: some HotQuery<EventNid, RelationOfEventRow> = NotifyModule.hotQuery(
+    static let relation: some StoreQuery<EventNid, RelationOfEventRow> = NotifyModule.query(
         "SELECT target_nid, rel_type, validity FROM event_relation WHERE relating_nid = ?1"
     )
 
     /// Reads an event's effective edit.
     /// Reads DC's table.
     /// Runs per presented message.
-    static let effectiveEdit: some HotQuery<EventNid, EffectiveEditRow> = NotifyModule.hotQuery(
+    static let effectiveEdit: some StoreQuery<EventNid, EffectiveEditRow> = NotifyModule.query(
         "SELECT edit_nid FROM event_effective WHERE event_nid = ?1"
     )
 }
@@ -189,7 +189,7 @@ struct EffectiveEditRow: Sendable, Equatable, SQLRowDecodable {
 /// Reads DC's table.
 /// Runs per presented message without a display name.
 /// Room and user.
-private let senderLookupQuery: some HotQuery<Parameters<RoomNid, UserNid>, Int64> = NotifyModule.hotQuery(
+private let senderLookupQuery: some StoreQuery<Parameters<RoomNid, UserNid>, Int64> = NotifyModule.query(
     "SELECT outcome FROM sender_lookup WHERE room_nid = ?1 AND user_nid = ?2"
 )
 
@@ -254,7 +254,7 @@ enum StoredRoomName {
 /// Reads a room summary's name.
 /// Reads DC's table.
 /// Runs per presented notification.
-private let summaryNameQuery: some HotQuery<RoomNid, SummaryNameRow> = NotifyModule.hotQuery(
+private let summaryNameQuery: some StoreQuery<RoomNid, SummaryNameRow> = NotifyModule.query(
     "SELECT display_name, directness FROM room_summary WHERE room_nid = ?1"
 )
 
@@ -278,7 +278,7 @@ struct StateEventRawRow: Sendable, Equatable, SQLRowDecodable {
 /// By room, type and key.
 /// Room, type, key.
 /// Served by `room_state`'s primary key and `event`'s.
-private let stateEventRawQuery: some HotQuery<Parameters<RoomNid, String, String>, StateEventRawRow> = NotifyModule.hotQuery(
+private let stateEventRawQuery: some StoreQuery<Parameters<RoomNid, String, String>, StateEventRawRow> = NotifyModule.query(
     """
     SELECT e.raw, s.validity FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
     WHERE s.room_nid = ?1 AND s.type = ?2 AND s.state_key = ?3

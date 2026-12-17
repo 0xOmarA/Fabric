@@ -9,7 +9,7 @@ enum SpaceSQL {
     /// A room's state events of one space type with their content and timestamp (hot: per dirty space room).
     /// Per dirty space room.
     /// Binds the room and the type (`m.space.child` or `m.space.parent`).
-    static let stateByType: some HotQuery<Parameters<RoomNid, String>, SpaceStateRow> = SyncModule.hotQuery(
+    static let stateByType: some StoreQuery<Parameters<RoomNid, String>, SpaceStateRow> = SyncModule.query(
         """
         SELECT s.state_key, s.validity, e.raw, e.origin_ts, e.sender_nid FROM room_state AS s
         JOIN event AS e ON e.event_nid = s.event_nid WHERE s.room_nid = ? AND s.type = ?
@@ -19,7 +19,7 @@ enum SpaceSQL {
     /// One space state key of a room (hot).
     /// Per edge recomputed.
     /// Binds the room, the type and the state key.
-    static let stateByKey: some HotQuery<Parameters<RoomNid, String, String>, SpaceStateRow> = SyncModule.hotQuery(
+    static let stateByKey: some StoreQuery<Parameters<RoomNid, String, String>, SpaceStateRow> = SyncModule.query(
         """
         SELECT s.state_key, s.validity, e.raw, e.origin_ts, e.sender_nid FROM room_state AS s
         JOIN event AS e ON e.event_nid = s.event_nid WHERE s.room_nid = ? AND s.type = ? AND s.state_key = ?
@@ -37,7 +37,7 @@ enum SpaceSQL {
 
     /// A room's kind and own membership as the graph reads them (hot).
     /// Per room the graph touches.
-    static let room: some HotQuery<RoomNid, SpaceRoomRow> = SyncModule.hotQuery(
+    static let room: some StoreQuery<RoomNid, SpaceRoomRow> = SyncModule.query(
         "SELECT s.kind, m.own_membership FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid WHERE s.room_nid = ?"
     )
 

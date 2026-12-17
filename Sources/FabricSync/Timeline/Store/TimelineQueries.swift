@@ -9,14 +9,14 @@ enum TimelineReadSQL {
     /// Reads a room's main sequence (partial unique index `timeline_sequence_main`).
     /// Runs per merge.
     /// The one main sequence of a room.
-    static let mainSequence: some HotQuery<RoomNid, SequenceRow> = SyncModule.hotQuery(
+    static let mainSequence: some StoreQuery<RoomNid, SequenceRow> = SyncModule.query(
         "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1"
     )
 
     /// Reads a gap row.
     /// Runs per gap a merge touches.
     /// One gap by ID.
-    static let gapByID: some HotQuery<GapID, GapRecord> = SyncModule.hotQuery(
+    static let gapByID: some StoreQuery<GapID, GapRecord> = SyncModule.query(
         """
         SELECT gap_id, sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit
         FROM timeline_gap WHERE gap_id = ?1
@@ -25,7 +25,7 @@ enum TimelineReadSQL {
 
     /// Reads the timeline columns of `room_meta`.
     /// Runs per merge.
-    static let roomMeta: some HotQuery<RoomNid, RoomTimelineMeta> = SyncModule.hotQuery(
+    static let roomMeta: some StoreQuery<RoomNid, RoomTimelineMeta> = SyncModule.query(
         "SELECT membership_epoch, live_state, live_epoch FROM room_meta WHERE room_nid = ?1"
     )
 
@@ -36,7 +36,7 @@ enum TimelineReadSQL {
 
 /// Reads where an item sits, by the event or gap it holds (unique indexes `timeline_item_event`, `_gap`).
 /// Runs per event of a batch.
-enum ItemPositionQuery: StoreQuery, SyncStatement, HotStatement {
+enum ItemPositionQuery: StoreQuery, SyncStatement {
     /// The slot of an event.
     case ofEvent
     /// The slot of a gap.
@@ -66,7 +66,7 @@ enum ItemPositionQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// Reads one item next to a key, or at an end of a sequence (primary key order).
 /// Runs per run of a batch.
-enum NeighbourQuery: StoreQuery, SyncStatement, HotStatement {
+enum NeighbourQuery: StoreQuery, SyncStatement {
     /// The first item after a key.
     case after
     /// The last item before a key.
@@ -94,7 +94,7 @@ enum NeighbourQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// Reads the items at the ends of a sequence, or all of an island's items.
 /// The ends are read per merge; an island's items only when it is folded, bounded by the island.
-enum SequenceItemsQuery: StoreQuery, SyncStatement, HotStatement {
+enum SequenceItemsQuery: StoreQuery, SyncStatement {
     /// The newest item.
     case last
     /// The oldest item.

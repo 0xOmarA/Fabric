@@ -7,12 +7,12 @@ internal import FabricStore
 enum DirectorySQL {
     /// Reads a room's own membership.
     /// Once per room whose directory row is refreshed.
-    static let ownMembership: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT own_membership FROM room_meta WHERE room_nid = ?")
+    static let ownMembership: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT own_membership FROM room_meta WHERE room_nid = ?")
 
     /// Reads the stored bytes of a valid state event with an empty state key.
     /// Three per refreshed room.
     /// Binds the room and the type.
-    static let rawStateByType: some HotQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.hotQuery(
+    static let rawStateByType: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
         """
         SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
         WHERE s.room_nid = ? AND s.type = ? AND s.state_key = '' AND s.validity = 1
@@ -24,19 +24,19 @@ enum DirectorySQL {
 
     /// Reads the number of joined and invited members of a room.
     /// Once per refreshed room.
-    static let presentMembers: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT present FROM room_member_count WHERE room_nid = ?")
+    static let presentMembers: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT present FROM room_member_count WHERE room_nid = ?")
 
     /// Reads whether a room is a DM.
     /// Once per refreshed room.
     /// Binds the room.
     /// The `Directness` code.
-    static let directness: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT directness FROM room_summary WHERE room_nid = ?")
+    static let directness: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT directness FROM room_summary WHERE room_nid = ?")
 
     /// Reads up to `?` joined or invited members of a room in user-ID order.
     /// Once per refreshed small room.
     /// Binds the room and the limit.
     /// `room_member_by_membership` holds `(room_nid, membership, user_id)`.
-    static let smallRoomMembers: some HotQuery<Parameters<RoomNid, Int64>, DirectoryMember> = SyncModule.hotQuery(
+    static let smallRoomMembers: some StoreQuery<Parameters<RoomNid, Int64>, DirectoryMember> = SyncModule.query(
         "SELECT user_id, display_name FROM room_member WHERE room_nid = ? AND membership IN (1, 2) ORDER BY user_id LIMIT ?"
     )
 
@@ -45,7 +45,7 @@ enum DirectorySQL {
     /// Once per room with a membership mark.
     /// Binds the room and the commit.
     /// The member user IDs (state keys).
-    static let changedMembers: some HotQuery<Parameters<RoomNid, Int64>, String> = SyncModule.hotQuery(
+    static let changedMembers: some StoreQuery<Parameters<RoomNid, Int64>, String> = SyncModule.query(
         "SELECT state_key FROM room_state WHERE room_nid = ? AND written_commit = ? AND type = 'm.room.member'"
     )
 
@@ -54,7 +54,7 @@ enum DirectorySQL {
     /// Binds the user.
     /// One row per shared joined room: the display name there, if any.
     /// `room_member_by_user` holds `(user_nid, membership)`.
-    static let joinedNames: some HotQuery<UserNid, OptionalName> = SyncModule.hotQuery(
+    static let joinedNames: some StoreQuery<UserNid, OptionalName> = SyncModule.query(
         """
         SELECT m.display_name FROM room_member AS m JOIN room_meta AS r ON r.room_nid = m.room_nid
         WHERE m.user_nid = ? AND m.membership = 1 AND r.own_membership = 1

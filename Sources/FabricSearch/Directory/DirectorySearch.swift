@@ -164,7 +164,7 @@ enum DirectoryTable: Equatable {
 
 /// Matches the room directory.
 /// Once per switcher keystroke.
-enum RoomDirectoryQuery: StoreQuery, SearchStatement, HotStatement {
+enum RoomDirectoryQuery: StoreQuery, SearchStatement {
     case trigram
     case word
 
@@ -254,7 +254,7 @@ struct PeopleRow: SQLRowDecodable, Sendable {
 
 /// Matches the people directory.
 /// Once per people-search keystroke.
-enum PeopleQuery: StoreQuery, SearchStatement, HotStatement {
+enum PeopleQuery: StoreQuery, SearchStatement {
     case trigram
     case word
 

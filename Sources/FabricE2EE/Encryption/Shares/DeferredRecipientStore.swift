@@ -106,7 +106,7 @@ private let deferredByUserQuery: some StoreQuery<UserNid, DeferredSession> = E2E
 /// Reads one session's deferred recipients.
 /// Runs per encrypted send.
 /// Binds the session ID.
-private let deferredQuery: some HotQuery<String, DeferredRecipient> = E2EEModule.hotQuery(
+private let deferredQuery: some StoreQuery<String, DeferredRecipient> = E2EEModule.query(
     "SELECT user_nid, from_index FROM deferred_recipient WHERE session_id = ? ORDER BY user_nid"
 )
 

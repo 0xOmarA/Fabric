@@ -97,7 +97,7 @@ package enum AdjacentOwnMemberLookup: Sendable, Equatable {
 /// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
 /// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
 /// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
-private let earlierOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.hotQuery(
+private let earlierOwnMemberQuery: some StoreQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.query(
     """
     SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
     CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
@@ -114,7 +114,7 @@ private let earlierOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, Seq
 /// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
 /// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
 /// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
-private let laterOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.hotQuery(
+private let laterOwnMemberQuery: some StoreQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.query(
     """
     SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
     CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
@@ -130,7 +130,7 @@ private let laterOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, Seque
 /// Binds the room, the user's ID as the state key, the join's sequence, the join and its key.
 /// One stored own member event.
 /// Two rows at most, since only one decides. `event_member_key` narrows to the user's own member events.
-private let batchStartOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID, EventNid, OrderKey>, StoredOwnMemberRow> = SyncModule.hotQuery(
+private let batchStartOwnMemberQuery: some StoreQuery<Parameters<RoomNid, String, SequenceID, EventNid, OrderKey>, StoredOwnMemberRow> = SyncModule.query(
     """
     SELECT e.event_nid, e.raw FROM event AS e JOIN event AS j ON j.event_nid = ?4
     WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND e.first_commit = j.first_commit
@@ -158,7 +158,7 @@ struct StoredOwnMemberRow: Sendable, SQLRowDecodable {
 /// 1 when one does, else 0.
 /// Binds the sequence and the two keys, older first.
 /// `kind` 2 is a gap (`ItemKind.gap`).
-private let gapBetweenQuery: some HotQuery<Parameters<SequenceID, OrderKey, OrderKey>, Int64> = SyncModule.hotQuery(
+private let gapBetweenQuery: some StoreQuery<Parameters<SequenceID, OrderKey, OrderKey>, Int64> = SyncModule.query(
     """
     SELECT EXISTS (SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND order_key < ?3 AND kind = 2)
     """

@@ -66,7 +66,7 @@ enum RingAlertSQL {
     /// Reads rings.
     /// Runs per changed call.
     /// Room and call ID.
-    static let ringByCall: some HotQuery<Parameters<RoomNid, String>, RingRow> = NotifyModule.hotQuery(
+    static let ringByCall: some StoreQuery<Parameters<RoomNid, String>, RingRow> = NotifyModule.query(
         """
         SELECT room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome FROM notify_ring
         WHERE room_nid = ?1 AND call_id = ?2
@@ -83,7 +83,7 @@ enum RingAlertSQL {
     /// Reads alerts.
     /// Runs per alert decision.
     /// Binds the key bytes.
-    static let alertByKey: some HotQuery<[UInt8], AlertRow> = NotifyModule.hotQuery(
+    static let alertByKey: some StoreQuery<[UInt8], AlertRow> = NotifyModule.query(
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE alert_key = ?1"
     )
 
@@ -98,9 +98,9 @@ enum RingAlertSQL {
 /// Runs per ring decision.
 /// Inserts or replaces a ring.
 /// Every column.
-private let ringWrite: some HotStatement<
+private let ringWrite: some StoreStatement<
     Parameters<RoomNid, String, EventNid, Int64, RingEndBasis, Int64?, RingState, RingOutcome?>
-> = NotifyModule.hotStatement(
+> = NotifyModule.statement(
     """
     INSERT INTO notify_ring (room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -164,9 +164,9 @@ struct AlertRow: Sendable, Equatable, SQLRowDecodable {
 /// Runs per alert decision.
 /// Inserts or replaces an alert.
 /// Every column.
-private let alertWrite: some HotStatement<
+private let alertWrite: some StoreStatement<
     Parameters<[UInt8], AlertKind, Int64?, Int64, AlertState, Int64, Int64?>
-> = NotifyModule.hotStatement(
+> = NotifyModule.statement(
     """
     INSERT INTO notify_alert (alert_key, kind, room_nid, generation, state, shown_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
     ON CONFLICT (alert_key) DO UPDATE SET kind = excluded.kind, room_nid = excluded.room_nid, generation = excluded.generation,

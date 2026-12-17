@@ -41,7 +41,7 @@ enum HistoryStore {
 /// Writes `notify_history`.
 /// Reads DC's `event` and `event_ref`.
 /// Per decided event.
-enum HistoryWrite: NotifyStatement, HotStatement {
+enum HistoryWrite: NotifyStatement {
     /// Inserts a record, or replaces the kind of the event's record.
     case upsert
     /// Inserts a record, leaving a record of the event alone.

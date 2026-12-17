@@ -154,7 +154,7 @@ final class AskStarts: Sendable {
 /// Read with every undecryptable row the window shows.
 /// Binds the event.
 /// The session index of `undecryptable`, then the mark's primary key.
-private let queuedQuery: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery(
+private let queuedQuery: some StoreQuery<EventNid, Int64> = E2EEModule.query(
     """
     SELECT 1 FROM undecryptable AS u
     JOIN job_mark AS m ON m.job = 'e2ee.historyKeyRequests' AND m.item = CAST(u.session_id AS BLOB)

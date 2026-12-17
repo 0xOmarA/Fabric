@@ -2,7 +2,6 @@ import FabricStore
 @testable import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
-import FabricWork
 import Foundation
 import Testing
 
@@ -14,12 +13,9 @@ struct InterningResiduePlanTests {
     /// primary key read in key order (no sort), and the integer's room and whether its event is stored are primary-key
     /// seeks of `event_ref` and `event`.
     @Test func interningResidueReadsSeekTheirKeys() throws {
-        let ddl = (WorkModule.creation + DataCoreModule.creation + SyncModule.creation).map { "\($0)" }
-        let probe = try StatementPlanProbe(at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: ddl)
-        defer { probe.close() }
-        let reads = [interningResidueQuery.sql, ResidueEventQuery.room.sql, ResidueEventQuery.stored.sql].map { "\($0)" }
-
-        let plans = try reads.map { try probe.plan($0).details }
+        let store = try SchemaFixture.fresh().store
+        let reads = [interningResidueQuery.sql, ResidueEventQuery.room.sql, ResidueEventQuery.stored.sql]
+        let plans = try reads.map { try RawStore.texts("EXPLAIN QUERY PLAN \($0)", on: store, column: 3) }
 
         #expect(
             plans == [

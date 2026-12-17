@@ -192,7 +192,7 @@ enum LastMemberProfile {
 /// Any one such member.
 /// Binds the room, the look-alike key (`DisplayNames.key`, as `name_fold` stores it) and the user left out.
 /// `membership` codes 1 and 2 are `join` and `invite`.
-private let presentLookAlikeQuery: some HotQuery<Parameters<RoomNid, String, UserNid>, Int64> = SyncModule.hotQuery(
+private let presentLookAlikeQuery: some StoreQuery<Parameters<RoomNid, String, UserNid>, Int64> = SyncModule.query(
     """
     SELECT user_nid FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
     LIMIT 1
@@ -203,7 +203,7 @@ private let presentLookAlikeQuery: some HotQuery<Parameters<RoomNid, String, Use
 /// Per sender of a page the members do not name.
 /// Binds the room and the person.
 /// `member_profile_seen`'s primary key.
-private let seenMemberProfileQuery: some HotQuery<Parameters<RoomNid, UserNid>, [UInt8]> = SyncModule.hotQuery(
+private let seenMemberProfileQuery: some StoreQuery<Parameters<RoomNid, UserNid>, [UInt8]> = SyncModule.query(
     "SELECT content FROM member_profile_seen WHERE room_nid = ? AND user_nid = ?"
 )
 
@@ -211,7 +211,7 @@ private let seenMemberProfileQuery: some HotQuery<Parameters<RoomNid, UserNid>, 
 /// Per sender of a page.
 /// Binds the room and the member.
 /// The `mxc:` text.
-private let memberAvatarQuery: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
+private let memberAvatarQuery: some StoreQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.query(
     "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL"
 )
 

@@ -101,7 +101,7 @@ enum SearchCoverageSQL {
     /// Reads coverage rows.
     /// Once per room a transaction touches.
     /// The row of one room.
-    static let byRoom: some HotQuery<RoomNid, StoredCoverage> = SearchModule.hotQuery(
+    static let byRoom: some StoreQuery<RoomNid, StoredCoverage> = SearchModule.query(
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
     )
 
@@ -130,7 +130,7 @@ enum SearchCoverageSQL {
 /// Reads the commit this transaction will become (`commit_seq + 1`), for `updated_commit`.
 /// The core counter, read by the search module.
 /// Once per transaction that touches the index.
-package enum PendingCommitQuery: StoreQuery, SearchStatement, HotStatement {
+package enum PendingCommitQuery: StoreQuery, SearchStatement {
     case next
 
     /// No parameters.

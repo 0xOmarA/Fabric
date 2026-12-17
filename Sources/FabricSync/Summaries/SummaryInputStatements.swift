@@ -9,7 +9,7 @@ internal import FabricStore
 enum SummaryInputSQL {
     /// The stripped state of a room's invite or knock (hot).
     /// Per summarised room.
-    static let invite: some HotQuery<RoomNid, InviteRecord> = SyncModule.hotQuery(
+    static let invite: some StoreQuery<RoomNid, InviteRecord> = SyncModule.query(
         "SELECT kind, stripped, inviter_nid, received_commit FROM room_invite WHERE room_nid = ?"
     )
 
@@ -22,17 +22,17 @@ enum SummaryInputSQL {
     /// One room account-data document (hot).
     /// Per summarised room.
     /// Binds the room and the type.
-    static let accountData: some HotQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.hotQuery(
+    static let accountData: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
         "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?"
     )
 
     /// Whether a room has a health record (hot).
     /// Per summarised room.
-    static let health: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT state FROM room_health WHERE room_nid = ?")
+    static let health: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT state FROM room_health WHERE room_nid = ?")
 
     /// The server's room hints (hot).
     /// Per summarised room.
-    static let serverHint: some HotQuery<RoomNid, ServerHintRow> = SyncModule.hotQuery(
+    static let serverHint: some StoreQuery<RoomNid, ServerHintRow> = SyncModule.query(
         "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?"
     )
 
@@ -40,7 +40,7 @@ enum SummaryInputSQL {
     /// user's own row when it counts (two primary-key reads, never a count over the room; DC 10.2, Law 11).
     /// Per summarised room without a name or alias.
     /// Binds the room and the user's integer, when interned.
-    static let otherMembers: some HotQuery<Parameters<RoomNid, UserNid?>, Int64> = SyncModule.hotQuery(
+    static let otherMembers: some StoreQuery<Parameters<RoomNid, UserNid?>, Int64> = SyncModule.query(
         """
         SELECT c.present - EXISTS (
           SELECT 1 FROM room_member AS m WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2))
@@ -56,7 +56,7 @@ enum SummaryInputSQL {
 /// stops after five rows, at most six index entries with the user skipped, so the read is bounded by the hero
 /// count, never by the room (DC 10.2, Law 11).
 /// Per summarised room without a name or alias.
-enum HeroQuery: StoreQuery, SyncStatement, HotStatement {
+enum HeroQuery: StoreQuery, SyncStatement {
     /// Joined or invited.
     case present
     /// Left or banned.

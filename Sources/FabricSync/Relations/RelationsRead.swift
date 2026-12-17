@@ -332,7 +332,7 @@ package struct StoredRelation: Sendable, Equatable {
 /// Runs per displayed group.
 /// The key.
 /// target, its home, grouping key.
-private let displayKeyQuery: some HotQuery<Parameters<EventNid, RoomNid, String>, String> = SyncModule.hotQuery(
+private let displayKeyQuery: some StoreQuery<Parameters<EventNid, RoomNid, String>, String> = SyncModule.query(
     """
     SELECT key FROM event_relation
     WHERE target_nid = ?1 AND rel_type = 2 AND validity = 1 AND room_nid = ?2 AND key_norm = ?3
@@ -349,7 +349,7 @@ private let displayKeyQuery: some HotQuery<Parameters<EventNid, RoomNid, String>
 /// Target, its home.
 /// One grouping key and its ignored senders.
 /// Seeks `event_relation_target` and the primary key of `ignored_user`.
-private let ignoredAnnotationQuery: some HotQuery<Parameters<EventNid, RoomNid>, IgnoredAnnotationCount> = SyncModule.hotQuery(
+private let ignoredAnnotationQuery: some StoreQuery<Parameters<EventNid, RoomNid>, IgnoredAnnotationCount> = SyncModule.query(
     """
     SELECT r.key_norm, COUNT(DISTINCT r.sender_nid) FROM event_relation AS r
     WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
@@ -373,7 +373,7 @@ private struct ShownThread {
 /// and the primary key of `ignored_user`).
 /// Runs per thread root in a read.
 /// Binds the root, its home.
-private let ignoredThreadReplyQuery: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
+private let ignoredThreadReplyQuery: some StoreQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.query(
     """
     SELECT COUNT(*) FROM event_relation AS r
     WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
@@ -399,7 +399,7 @@ private let previewReplyQuery: some StoreQuery<Parameters<EventNid, Int64>, Even
 /// Runs per thread root with an ignored reply in a read.
 /// The replies.
 /// Binds the root and its home.
-private let shownThreadReplyQuery: some HotQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.hotQuery(
+private let shownThreadReplyQuery: some StoreQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.query(
     """
     SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
     FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid

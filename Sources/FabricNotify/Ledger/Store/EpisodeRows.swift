@@ -40,7 +40,7 @@ struct SummaryRow: Sendable, Equatable, SQLRowDecodable {
 enum EpisodeSQL {
     /// Reads a room's summary row.
     /// Runs per summarised decision.
-    static let roomSummary: some HotQuery<RoomNid, SummaryRow> = NotifyModule.hotQuery(
+    static let roomSummary: some StoreQuery<RoomNid, SummaryRow> = NotifyModule.query(
         "SELECT room_nid, generation, counted, highlights, more, state FROM notify_summary WHERE room_nid = ?1"
     )
 
@@ -48,7 +48,7 @@ enum EpisodeSQL {
     /// Runs per summarised decision.
     /// Inserts or replaces the row.
     /// Every column.
-    static let upsertSummary: some HotStatement<Parameters<RoomNid, Int64, Int64, Int64, MoreMessages, SummaryState>> = NotifyModule.hotStatement(
+    static let upsertSummary: some StoreStatement<Parameters<RoomNid, Int64, Int64, Int64, MoreMessages, SummaryState>> = NotifyModule.statement(
         """
         INSERT INTO notify_summary (room_nid, generation, counted, highlights, more, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT (room_nid) DO UPDATE SET generation = excluded.generation, counted = excluded.counted,
@@ -59,7 +59,7 @@ enum EpisodeSQL {
     /// Reads episodes.
     /// Once per sync segment of an episode.
     /// Binds the digest bytes.
-    static let byDigest: some HotQuery<[UInt8], EpisodeRow> = NotifyModule.hotQuery(
+    static let byDigest: some StoreQuery<[UInt8], EpisodeRow> = NotifyModule.query(
         "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode WHERE since_digest = ?1"
     )
 
@@ -74,7 +74,7 @@ enum EpisodeSQL {
     /// Once per decision of an episode.
     /// Response, individual grants and sound.
     /// Response, used, sound, ID.
-    static let updateProgress: some HotStatement<Parameters<EpisodeResponse, Int64, EpisodeSound, Int64>> = NotifyModule.hotStatement(
+    static let updateProgress: some StoreStatement<Parameters<EpisodeResponse, Int64, EpisodeSound, Int64>> = NotifyModule.statement(
         "UPDATE notify_episode SET response = ?1, individual_used = ?2, sound = ?3 WHERE episode_id = ?4"
     )
 
@@ -82,7 +82,7 @@ enum EpisodeSQL {
     /// Runs when an episode may have ended.
     /// The episode, only when applied and no work row carries it.
     /// Binds the episode ID.
-    static let deleteEnded: some HotStatement<Int64> = NotifyModule.hotStatement(
+    static let deleteEnded: some StoreStatement<Int64> = NotifyModule.statement(
         """
         DELETE FROM notify_episode WHERE episode_id = ?1 AND response = 2
           AND NOT EXISTS (SELECT 1 FROM notify_gap_work WHERE episode = ?1)
@@ -93,7 +93,7 @@ enum EpisodeSQL {
     /// Runs per dirty room with timeline marks.
     /// Binds the room.
     /// Served by the `UNIQUE (room_nid, gap_id)` index.
-    static let roomWork: some HotQuery<RoomNid, GapWorkRow> = NotifyModule.hotQuery(
+    static let roomWork: some StoreQuery<RoomNid, GapWorkRow> = NotifyModule.query(
         """
         SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work WHERE room_nid = ?1
         """
@@ -104,7 +104,7 @@ enum EpisodeSQL {
     /// The row whose `intent_id` is the parameter (`GapFillWorkSource.assignment(for:)`).
     /// Binds the intent bytes.
     /// Served by the primary key.
-    static let workByIntent: some HotQuery<[UInt8], GapWorkRow> = NotifyModule.hotQuery(
+    static let workByIntent: some StoreQuery<[UInt8], GapWorkRow> = NotifyModule.query(
         """
         SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work WHERE intent_id = ?1
         """
@@ -114,7 +114,7 @@ enum EpisodeSQL {
     /// Runs in every engine scheduling snapshot while gap fills are live.
     /// Every row's intent, most urgent priority first, then the oldest origin commit, then the intent ID.
     /// Reads the whole table, one row per gap that may still hide notifications.
-    static let workByUrgency: some HotQuery<NoBindings, GapWorkIntent> = NotifyModule.hotQuery(
+    static let workByUrgency: some StoreQuery<NoBindings, GapWorkIntent> = NotifyModule.query(
         """
         SELECT intent_id FROM notify_gap_work ORDER BY priority, origin_commit, intent_id
         """
@@ -123,7 +123,7 @@ enum EpisodeSQL {
     /// Deletes gap work.
     /// Runs when work ends.
     /// Binds the intent bytes.
-    static let deleteWork: some HotStatement<[UInt8]> = NotifyModule.hotStatement("DELETE FROM notify_gap_work WHERE intent_id = ?1")
+    static let deleteWork: some StoreStatement<[UInt8]> = NotifyModule.statement("DELETE FROM notify_gap_work WHERE intent_id = ?1")
 }
 
 /// One `notify_episode` row (PN 1.7.5).
@@ -150,7 +150,7 @@ struct EpisodeRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads one episode, or the applying ones.
 /// Once per final segment.
-enum EpisodeByIdQuery: StoreQuery, NotifyStatement, HotStatement {
+enum EpisodeByIdQuery: StoreQuery, NotifyStatement {
     case byId
     /// Every episode whose response is applying, except the given one (stranded episodes, PN 1.7.5).
     case applyingExcept
@@ -223,7 +223,7 @@ struct GapWorkIntent: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Gap IDs only, for the history scheduler's snapshot.
-enum ScheduledGaps: StoreQuery, NotifyStatement, HotStatement {
+enum ScheduledGaps: StoreQuery, NotifyStatement {
     case all
     typealias Bindings = NoBindings
     struct Row: Sendable, SQLRowDecodable {
@@ -235,7 +235,7 @@ enum ScheduledGaps: StoreQuery, NotifyStatement, HotStatement {
 
 /// Writes gap work.
 /// Runs per gap change.
-enum GapWorkWrite: NotifyStatement, HotStatement {
+enum GapWorkWrite: NotifyStatement {
     case insert
     /// Replaces a row's mutable columns (gap, key, priority, pages, episode) by intent.
     case update

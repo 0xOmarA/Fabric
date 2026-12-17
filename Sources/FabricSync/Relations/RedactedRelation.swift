@@ -16,7 +16,7 @@ enum RedactedRelationSQL {
     /// Runs per redacted event a relation row is computed for.
     /// Binds the event.
     /// `raw_rel_type`.
-    static let byEvent: some HotQuery<EventNid, String> = SyncModule.hotQuery(
+    static let byEvent: some StoreQuery<EventNid, String> = SyncModule.query(
         "SELECT raw_rel_type FROM redacted_relation WHERE event_nid = ?"
     )
 }

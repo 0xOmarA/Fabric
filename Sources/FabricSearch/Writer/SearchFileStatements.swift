@@ -31,7 +31,7 @@ enum SearchFileSQL {
     /// By `event_id`.
     /// Binds the event.
     /// The record's key and version.
-    static let recordByEvent: some HotQuery<EventId, StoredRecordRow> = SearchFileModule.hotQuery(
+    static let recordByEvent: some StoreQuery<EventId, StoredRecordRow> = SearchFileModule.query(
         "SELECT doc_id, content_version, kinds, analysis FROM search_record WHERE event_id = ?"
     )
 
@@ -39,7 +39,7 @@ enum SearchFileSQL {
     /// Once per removed chunk.
     /// Up to `limit` keys of the room.
     /// Binds the room and the limit.
-    static let roomKeys: some HotQuery<Parameters<RoomId, Int64>, Int64> = SearchFileModule.hotQuery(
+    static let roomKeys: some StoreQuery<Parameters<RoomId, Int64>, Int64> = SearchFileModule.query(
         "SELECT doc_id FROM search_record WHERE room_id = ? ORDER BY doc_id LIMIT ?"
     )
 
@@ -62,8 +62,8 @@ enum SearchFileSQL {
         """
     )
 
-    static let putRecord: some HotStatement<Parameters<Int64, EventId, RoomId, UserId, EventId?, Int64, [UInt8], String, Int64>> =
-        SearchFileModule.hotStatement(
+    static let putRecord: some StoreStatement<Parameters<Int64, EventId, RoomId, UserId, EventId?, Int64, [UInt8], String, Int64>> =
+        SearchFileModule.statement(
             """
             INSERT INTO search_record (doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -72,9 +72,9 @@ enum SearchFileSQL {
               text = excluded.text, analysis = excluded.analysis
             """)
 
-    static let deleteRecord: some HotStatement<Int64> = SearchFileModule.hotStatement("DELETE FROM search_record WHERE doc_id = ?")
-    static let keyTaken: some HotQuery<Int64, Int64> = SearchFileModule.hotQuery("SELECT 1 FROM search_record WHERE doc_id = ?")
-    static let firstGap: some HotQuery<Parameters<Int64, Int64>, Int64> = SearchFileModule.hotQuery(
+    static let deleteRecord: some StoreStatement<Int64> = SearchFileModule.statement("DELETE FROM search_record WHERE doc_id = ?")
+    static let keyTaken: some StoreQuery<Int64, Int64> = SearchFileModule.query("SELECT 1 FROM search_record WHERE doc_id = ?")
+    static let firstGap: some StoreQuery<Parameters<Int64, Int64>, Int64> = SearchFileModule.query(
         """
         SELECT r.doc_id + 1 FROM search_record AS r
         WHERE r.doc_id BETWEEN ?1 AND ?2 - 1
@@ -82,9 +82,9 @@ enum SearchFileSQL {
         ORDER BY r.doc_id LIMIT 1
         """)
 
-    static let insertTokens: some HotStatement<Parameters<Int64, String, String>> = SearchFileModule.hotStatement(
+    static let insertTokens: some StoreStatement<Parameters<Int64, String, String>> = SearchFileModule.statement(
         "INSERT INTO search_text (rowid, t, f) VALUES (?, ?, ?)")
-    static let deleteTokens: some HotStatement<Int64> = SearchFileModule.hotStatement("DELETE FROM search_text WHERE rowid = ?")
+    static let deleteTokens: some StoreStatement<Int64> = SearchFileModule.statement("DELETE FROM search_text WHERE rowid = ?")
     static let setMeta: some StoreStatement<Parameters<String, Int64>> = SearchFileModule.statement(
         "INSERT INTO search_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
 

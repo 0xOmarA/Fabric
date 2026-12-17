@@ -79,7 +79,7 @@ private let isRedaction: some StoreQuery<EventNid, Int64> = SyncModule.query(
 /// Whether one deleted event's integer is still named elsewhere, each a seek of an index or key that leads with the
 /// event (Law 11: the cost of one probe does not grow with the room).
 /// Runs once per deleted event of a chunk.
-enum EventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable {
+enum EventReferenceProbe: StoreQuery, SyncStatement, CaseIterable {
     case relationTarget
     /// A receipt names it (`receipt_event`).
     case receipt
@@ -110,7 +110,7 @@ enum EventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable 
 
 /// Whether one deleted event's integer is still named by a row of its room.
 /// Runs once per deleted event of a chunk.
-enum RoomEventReferenceProbe: StoreQuery, SyncStatement, HotStatement, CaseIterable {
+enum RoomEventReferenceProbe: StoreQuery, SyncStatement, CaseIterable {
     case fetchRecord
     /// A thread unread scope of the room is rooted at it.
     case unreadRoot

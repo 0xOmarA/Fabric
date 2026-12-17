@@ -118,7 +118,7 @@ extension StoredProvenance: SQLRowDecodable {
 /// Reads one session's provenance and whether its sender has pin state 4, `verifiedThenChanged`.
 /// Read for every rendered decrypted event.
 /// Binds the session.
-private let provenanceQuery: some HotQuery<String, SessionReading> = E2EEModule.hotQuery(
+private let provenanceQuery: some StoreQuery<String, SessionReading> = E2EEModule.query(
     """
     SELECT m.provenance, m.provenance_ref, COALESCE(p.state = 4, 0)
     FROM inbound_megolm AS m LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid

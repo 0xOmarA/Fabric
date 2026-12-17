@@ -8,7 +8,7 @@ enum UnreadRowSQL {
     /// Reads the rows of one room.
     /// Once per dirty room.
     /// Every row of a room, total first, then main, then threads by root.
-    static let byRoom: some HotQuery<RoomNid, StoredUnreadRow> = SyncModule.hotQuery(
+    static let byRoom: some StoreQuery<RoomNid, StoredUnreadRow> = SyncModule.query(
         """
         SELECT thread, root_nid, unread, notify, highlight, certainty, marked_unread
         FROM room_unread WHERE room_nid = ?1 ORDER BY thread, root_nid
@@ -19,9 +19,9 @@ enum UnreadRowSQL {
     /// Per changed scope.
     /// Insert or replace by key.
     /// Room, scope code, root placeholder or root, unread, notify, highlight, certainty, marked unread.
-    static let upsert: some HotStatement<
+    static let upsert: some StoreStatement<
         Parameters<RoomNid, UnreadScopeKind, Int64, Int64, Int64, Int64, Int64, MarkedUnread>
-    > = SyncModule.hotStatement(
+    > = SyncModule.statement(
         """
         INSERT INTO room_unread (room_nid, thread, root_nid, unread, notify, highlight, certainty, marked_unread)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -35,7 +35,7 @@ enum UnreadRowSQL {
     /// Per changed scope.
     /// One row by key (a thread whose counts fell to zero).
     /// Room, scope code, root.
-    static let deleteScope: some HotStatement<Parameters<RoomNid, UnreadScopeKind, Int64>> = SyncModule.hotStatement(
+    static let deleteScope: some StoreStatement<Parameters<RoomNid, UnreadScopeKind, Int64>> = SyncModule.statement(
         "DELETE FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3"
     )
 
@@ -55,7 +55,7 @@ enum UnreadRowSQL {
 
 /// Deletes the rows of a room.
 /// Per rebuilt room.
-enum UnreadRoomRowsDelete: SyncStatement, HotStatement {
+enum UnreadRoomRowsDelete: SyncStatement {
     /// The thread rows, before a rebuild writes the threads that still count.
     case threads
     /// Every row: a room the user is not joined to has no counts (PN 1.11.1 "Excluded").

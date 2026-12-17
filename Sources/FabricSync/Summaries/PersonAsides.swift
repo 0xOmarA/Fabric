@@ -80,7 +80,7 @@ package struct LookAlike: Sendable, Equatable {
 /// Binds the room, the key (`name_fold`) and the user left out.
 /// Each one's `displayname` as their member event carries it.
 /// `membership` codes 1 and 2 are `join` and `invite`.
-private let presentAlikeNamesQuery: some HotQuery<Parameters<RoomNid, String, UserNid>, String> = SyncModule.hotQuery(
+private let presentAlikeNamesQuery: some StoreQuery<Parameters<RoomNid, String, UserNid>, String> = SyncModule.query(
     """
     SELECT coalesce(display_name, '') FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
     LIMIT 8

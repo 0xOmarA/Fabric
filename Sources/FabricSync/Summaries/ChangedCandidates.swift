@@ -111,7 +111,7 @@ struct QualifiedCandidate {
 
 /// Where a changed event is placed, with the commit that placed it and its timestamp (hot: per changed event).
 /// Per changed event.
-private let changedPlacementQuery: some HotQuery<EventNid, PlacementRow> = SyncModule.hotQuery(
+private let changedPlacementQuery: some StoreQuery<EventNid, PlacementRow> = SyncModule.query(
     """
     SELECT ti.sequence_id, ti.order_key, ti.inserted_commit, e.origin_ts
     FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid

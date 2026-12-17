@@ -157,7 +157,7 @@ package struct RedactionRefusal: Sendable, Hashable {
 /// One room's redactions.
 /// Binds the room.
 /// Kind 5 is `redaction`, target kind 2 a stored event.
-private let outgoingRedactionQuery: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
+private let outgoingRedactionQuery: some StoreQuery<RoomNid, OutgoingRow> = SyncModule.query(
     """
     SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
            content, phase, progress, failure, event_nid, created_commit
@@ -167,4 +167,4 @@ private let outgoingRedactionQuery: some HotQuery<RoomNid, OutgoingRow> = SyncMo
 
 /// The sender of a stored event (point read by `event_nid`).
 /// Per pending redaction in a timeline read.
-private let redactionTargetSenderQuery: some HotQuery<EventNid, UserNid> = SyncModule.hotQuery("SELECT sender_nid FROM event WHERE event_nid = ?1")
+private let redactionTargetSenderQuery: some StoreQuery<EventNid, UserNid> = SyncModule.query("SELECT sender_nid FROM event WHERE event_nid = ?1")

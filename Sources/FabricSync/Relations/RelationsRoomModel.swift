@@ -234,7 +234,7 @@ enum RoomRelationsSQL {
 enum EventHomeQuery {
     /// The home.
     /// Binds the event.
-    static let of: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery(
+    static let of: some StoreQuery<EventNid, RoomNid> = SyncModule.query(
         """
         SELECT coalesce(e.room_nid, f.room_nid) FROM event_ref AS f LEFT JOIN event AS e ON e.event_nid = f.event_nid
         WHERE f.event_nid = ?

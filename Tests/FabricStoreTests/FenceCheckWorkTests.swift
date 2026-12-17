@@ -1,4 +1,5 @@
 import FabricCore
+import FabricSQLite
 @testable import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -12,14 +13,13 @@ import Testing
 struct FenceCheckWorkTests {
     /// The fence check's plan seeks the ownership row by its integer primary key and scans nothing.
     @Test func fenceCheckSeeksTheOwnershipRowByItsIntegerKey() throws {
-        let probe = try StatementPlanProbe(
-            at: try TestScratch.newFolder(named: "fence").appending(path: "plans.sqlite"), creating: CoreModule.creation.map { "\($0)" })
-        defer { probe.close() }
-
-        let plan = try probe.plan("\(CoreWriterQuery.generation.sql)")
-
-        #expect(plan.scannedTables.isEmpty, "\(plan.details)")
-        #expect(plan.details == ["SEARCH ownership USING INTEGER PRIMARY KEY (rowid=?)"], "\(plan.details)")
+        let store = try StoreFixture.fresh().store
+        let connection = try SQLiteConnection(path: store.paths.store.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        let plan = try connection.prepareUncached("EXPLAIN QUERY PLAN \(CoreWriterQuery.generation.sql)")
+        #expect(try plan.step() == .row)
+        #expect(plan.column(at: 3) == .text("SEARCH ownership USING INTEGER PRIMARY KEY (rowid=?)"))
+        #expect(try plan.step() == .done)
     }
 
     /// Between the bodies of the second and third of three empty writes on one writer, the pipeline (the second's

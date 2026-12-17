@@ -132,7 +132,7 @@ struct RoomStanding: SQLRowDecodable, Sendable {
 /// Reads a conversation's standing by its ID.
 /// Once per conversation of every page.
 /// Binds the room ID, the compaction job's name, the room ID's bytes (the mark's item).
-private let roomStandingQuery: some HotQuery<Parameters<String, String, [UInt8]>, RoomStanding> = SyncModule.hotQuery(
+private let roomStandingQuery: some StoreQuery<Parameters<String, String, [UInt8]>, RoomStanding> = SyncModule.query(
     """
     SELECT m.own_membership, EXISTS (SELECT 1 FROM job_mark WHERE job = ?2 AND item = ?3)
     FROM room_ref AS r JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE r.room_id = ?1
@@ -158,7 +158,7 @@ struct EventStanding: SQLRowDecodable, Sendable {
 /// Reads an event's standing by its ID.
 /// Once per hit of every page.
 /// Binds the event ID.
-private let eventStandingQuery: some HotQuery<String, EventStanding> = SyncModule.hotQuery(
+private let eventStandingQuery: some StoreQuery<String, EventStanding> = SyncModule.query(
     """
     SELECT rr.room_id, e.redaction, f.content_version
     FROM event_ref AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid

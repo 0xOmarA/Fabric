@@ -109,7 +109,7 @@ private let inviteeInsert: some StoreStatement<Parameters<RoomNid, UserNid>> = S
 /// Whether a room is expected encrypted.
 /// Per send and per encryption observation.
 /// Binds the room.
-private let expectationQuery: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
+private let expectationQuery: some StoreQuery<Parameters<RoomNid>, Int64> = SyncModule.query(
     "SELECT source FROM room_expected_encryption WHERE room_nid = ?"
 )
 
@@ -117,7 +117,7 @@ private let expectationQuery: some HotQuery<Parameters<RoomNid>, Int64> = SyncMo
 /// Per send into an expected room.
 /// Counted.
 /// Binds the room.
-private let missingInviteeQuery: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
+private let missingInviteeQuery: some StoreQuery<Parameters<RoomNid>, Int64> = SyncModule.query(
     """
     SELECT count(*) FROM room_creation_invitee AS i
     WHERE i.room_nid = ?1 AND NOT EXISTS (SELECT 1 FROM room_member AS m WHERE m.room_nid = i.room_nid AND m.user_nid = i.user_nid)

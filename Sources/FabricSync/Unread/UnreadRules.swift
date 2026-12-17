@@ -176,7 +176,7 @@ struct AccountCountingFacts: Sendable {
 /// Reads one account-data document's content bytes.
 /// Runs per transaction that counts.
 /// Scope, room placeholder or room, type.
-let accountDataQuery: some HotQuery<Parameters<AccountDataScopeKind, Int64, String>, [UInt8]> = SyncModule.hotQuery(
+let accountDataQuery: some StoreQuery<Parameters<AccountDataScopeKind, Int64, String>, [UInt8]> = SyncModule.query(
     "SELECT content FROM account_data WHERE scope = ?1 AND room_nid = ?2 AND type = ?3"
 )
 

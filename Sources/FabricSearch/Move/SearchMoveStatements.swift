@@ -44,7 +44,7 @@ enum SearchMoveSQL {
 /// position down and stops at the limit, so a batch costs the same in a conversation of ten events and of a million;
 /// one statement over every type (`type IN (...)`) would read the whole conversation to sort it.
 /// Once per type per batch of the move.
-enum MoveWalkQuery: StoreQuery, SyncStatement, HotStatement {
+enum MoveWalkQuery: StoreQuery, SyncStatement {
     /// Below a position.
     case below
 

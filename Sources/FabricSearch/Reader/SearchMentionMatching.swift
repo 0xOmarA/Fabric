@@ -127,7 +127,7 @@ extension ReadTransaction {
 
 /// Only events still in the account may supply mentions. The bounded set of
 /// highlight IDs already comes from the ledger, so no second ledger join is needed.
-private struct SearchMentionCandidatesQuery: StoreQuery, SearchFileStatement, HotStatement {
+private struct SearchMentionCandidatesQuery: StoreQuery, SearchFileStatement {
     /// Whether an FTS expression constrains the walk.
     let text: Bool
     /// Whether to walk the keys in descending order.

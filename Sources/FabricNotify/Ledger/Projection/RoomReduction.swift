@@ -106,6 +106,6 @@ struct FullyReadKeyRow: Sendable, SQLRowDecodable {
 /// Reads a room's read marker.
 /// Reads DC's table.
 /// Runs per room with open candidates.
-private let fullyReadKeyQuery: some HotQuery<RoomNid, FullyReadKeyRow> = NotifyModule.hotQuery(
+private let fullyReadKeyQuery: some StoreQuery<RoomNid, FullyReadKeyRow> = NotifyModule.query(
     "SELECT resolved_key FROM fully_read WHERE room_nid = ?1"
 )

@@ -326,7 +326,7 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
 /// Across the account's rooms.
 /// Binds the account's user and the limit.
 /// Keep the room list outside the event lookup so SQLite seeks by room and sender even without statistics.
-nonisolated private let sentMessagesQuery: some HotQuery<FabricStore.Parameters<UserNid, Int64>, SentMessageRow> = SyncModule.hotQuery(
+nonisolated private let sentMessagesQuery: some StoreQuery<FabricStore.Parameters<UserNid, Int64>, SentMessageRow> = SyncModule.query(
     """
     SELECT er.event_id, rr.room_id, e.origin_ts, ro.event_id
     FROM room_list_entry AS rl

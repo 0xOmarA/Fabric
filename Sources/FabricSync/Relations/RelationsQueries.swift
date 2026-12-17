@@ -9,7 +9,7 @@ enum RelationsSQL {
     /// Runs per changed event.
     /// The event.
     /// Binds the event's integer.
-    static let event: some HotQuery<EventNid, RelationEvent> = SyncModule.hotQuery(
+    static let event: some StoreQuery<EventNid, RelationEvent> = SyncModule.query(
         """
         SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
                e.redacted_by, e.raw, e.first_commit, e.timeline_entry
@@ -21,7 +21,7 @@ enum RelationsSQL {
     /// The stored relation row of one relating event (hot).
     /// Runs per changed event.
     /// Binds the relating event.
-    static let storedRelation: some HotQuery<EventNid, RelationRowValue> = SyncModule.hotQuery(
+    static let storedRelation: some StoreQuery<EventNid, RelationRowValue> = SyncModule.query(
         """
         SELECT relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm, validity,
                validity_reason, order_ts
@@ -37,7 +37,7 @@ enum RelationsSQL {
     /// Runs per touched target.
     /// The annotations.
     /// Binds the target and its home.
-    static let annotations: some HotQuery<Parameters<EventNid, RoomNid>, AnnotationInput> = SyncModule.hotQuery(
+    static let annotations: some StoreQuery<Parameters<EventNid, RoomNid>, AnnotationInput> = SyncModule.query(
         """
         SELECT r.relating_nid, r.sender_nid, r.key, r.key_norm, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
@@ -52,7 +52,7 @@ enum RelationsSQL {
     /// Runs per touched original.
     /// The replacements.
     /// Binds the original and its room.
-    static let replacements: some HotQuery<Parameters<EventNid, RoomNid>, ReplacementInput> = SyncModule.hotQuery(
+    static let replacements: some StoreQuery<Parameters<EventNid, RoomNid>, ReplacementInput> = SyncModule.query(
         """
         SELECT r.relating_nid, r.order_ts, f.event_id
         FROM event_relation AS r JOIN event_ref AS f ON f.event_nid = r.relating_nid
@@ -67,7 +67,7 @@ enum RelationsSQL {
     /// Runs per touched root.
     /// The replies.
     /// Binds the root and its home.
-    static let threadReplies: some HotQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.hotQuery(
+    static let threadReplies: some StoreQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.query(
         """
         SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
@@ -80,7 +80,7 @@ enum RelationsSQL {
     /// The order key.
     /// Binds the event.
     /// The `OrderKey` bytes.
-    static let mainPosition: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery(
+    static let mainPosition: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
         """
         SELECT i.order_key FROM timeline_item AS i JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
         WHERE i.event_nid = ? AND s.role = 1
@@ -90,13 +90,13 @@ enum RelationsSQL {
     /// The thread an event holds a slot in (`thread_item_event`; hot).
     /// Runs per redacted event.
     /// The root of the event's thread item.
-    static let threadRoot: some HotQuery<EventNid, EventNid> = SyncModule.hotQuery("SELECT root_nid FROM thread_item WHERE event_nid = ?")
+    static let threadRoot: some StoreQuery<EventNid, EventNid> = SyncModule.query("SELECT root_nid FROM thread_item WHERE event_nid = ?")
 
     /// Main-timeline events for which four separate relation reads would all return
     /// defaults. Drive the primary-key probes from the supplied page, even in a room
     /// whose ignored senders leave widely separated rows in that page.
     /// A JSON array of event integers and the main assignment code.
-    static let mainEvents: some HotQuery<Parameters<String, ThreadAssignmentKind>, EventNid> = SyncModule.hotQuery(
+    static let mainEvents: some StoreQuery<Parameters<String, ThreadAssignmentKind>, EventNid> = SyncModule.query(
         """
         SELECT a.event_nid
         FROM json_each(?1) AS wanted
@@ -113,7 +113,7 @@ enum RelationsSQL {
     /// Runs per changed event.
     /// Binds the event.
     /// The assignment with its event.
-    static let assignment: some HotQuery<EventNid, StoredAssignment> = SyncModule.hotQuery(
+    static let assignment: some StoreQuery<EventNid, StoredAssignment> = SyncModule.query(
         "SELECT event_nid, thread, root_nid, waits_on FROM event_thread WHERE event_nid = ?"
     )
 
@@ -121,7 +121,7 @@ enum RelationsSQL {
     /// Runs per changed event.
     /// Binds the event.
     /// The pointer with its event.
-    static let effectiveEvent: some HotQuery<EventNid, EffectiveContentValue> = SyncModule.hotQuery(
+    static let effectiveEvent: some StoreQuery<EventNid, EffectiveContentValue> = SyncModule.query(
         "SELECT event_nid, edit_nid, pending_edit_txn, edit_count, content_version FROM event_effective WHERE event_nid = ?"
     )
 
@@ -129,7 +129,7 @@ enum RelationsSQL {
     /// Runs per touched target.
     /// The rows, by grouping key.
     /// Binds the target.
-    static let aggregate: some HotQuery<EventNid, ReactionAggregateValue> = SyncModule.hotQuery(
+    static let aggregate: some StoreQuery<EventNid, ReactionAggregateValue> = SyncModule.query(
         """
         SELECT target_nid, key_norm, count, own_relating_nid, own_txn, first_order FROM reaction_aggregate
         WHERE target_nid = ? ORDER BY key_norm
@@ -139,14 +139,14 @@ enum RelationsSQL {
     /// The rooms the stored aggregates of one target are stored under: its home when they were written (hot).
     /// Runs per touched target.
     /// Binds the target.
-    static let aggregateHome: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery(
+    static let aggregateHome: some StoreQuery<EventNid, RoomNid> = SyncModule.query(
         "SELECT DISTINCT room_nid FROM reaction_aggregate WHERE target_nid = ? ORDER BY room_nid"
     )
 
     /// The stored summary of one thread (hot).
     /// Runs per touched root.
     /// Binds the root.
-    static let summary: some HotQuery<EventNid, ThreadSummaryValue> = SyncModule.hotQuery(
+    static let summary: some StoreQuery<EventNid, ThreadSummaryValue> = SyncModule.query(
         """
         SELECT root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit
         FROM thread_summary WHERE root_nid = ?
@@ -157,7 +157,7 @@ enum RelationsSQL {
 /// The events whose outputs depend on one event (hot): relations naming it as their target, and events whose
 /// thread assignment waits for it.
 /// Runs per changed event.
-enum RelationDependentQuery: StoreQuery, SyncStatement, HotStatement {
+enum RelationDependentQuery: StoreQuery, SyncStatement {
     /// Relating events whose relation row names the event (`event_relation_target`).
     case relatingTo
     /// Events whose thread assignment waits for the event (`event_thread_waits`).
@@ -180,7 +180,7 @@ enum RelationDependentQuery: StoreQuery, SyncStatement, HotStatement {
 /// `outgoing` holds only items not yet reconciled, so both reads stay small; the target read has no index
 /// and scans that small table.
 /// Runs per touched target.
-enum OutgoingRelationQuery: StoreQuery, SyncStatement, HotStatement {
+enum OutgoingRelationQuery: StoreQuery, SyncStatement {
     /// The items of one room (`outgoing_room`).
     case ofRoom
     /// The items naming one target.

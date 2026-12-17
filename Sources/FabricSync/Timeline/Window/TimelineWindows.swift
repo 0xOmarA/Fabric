@@ -112,7 +112,7 @@ private struct WindowBuilder {
 /// Runs per window read at a cursor or an event.
 /// The sequence, when it is the room's.
 /// Sequence, room.
-private let sequenceRoomQuery: some HotQuery<Parameters<SequenceID, RoomNid>, SequenceRow> = SyncModule.hotQuery(
+private let sequenceRoomQuery: some StoreQuery<Parameters<SequenceID, RoomNid>, SequenceRow> = SyncModule.query(
     "SELECT sequence_id FROM timeline_sequence WHERE sequence_id = ?1 AND room_nid = ?2"
 )
 
@@ -121,7 +121,7 @@ private let sequenceRoomQuery: some HotQuery<Parameters<SequenceID, RoomNid>, Se
 /// Runs per timeline opened.
 /// Newest first.
 /// Sequence, limit.
-private let latestWindowQuery: some HotQuery<Parameters<SequenceID, Int64>, TimelineRow> = SyncModule.hotQuery(
+private let latestWindowQuery: some StoreQuery<Parameters<SequenceID, Int64>, TimelineRow> = SyncModule.query(
     """
     SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
            er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
@@ -138,7 +138,7 @@ private let latestWindowQuery: some HotQuery<Parameters<SequenceID, Int64>, Time
 
 /// The rows next to a cursor with their event, sender and gap columns, without the events of ignored senders.
 /// Runs at every timeline update.
-private enum CursorWindowQuery: StoreQuery, SyncStatement, HotStatement {
+private enum CursorWindowQuery: StoreQuery, SyncStatement {
     /// The rows before a key, newest first.
     case before
     /// The rows after a key, oldest first.
@@ -200,7 +200,7 @@ private enum CursorWindowQuery: StoreQuery, SyncStatement, HotStatement {
 /// events of ignored senders.
 /// Runs per permalink or search hit opened.
 /// Sequence, focus key, rows before, rows from the focus on.
-private let aroundQuery: some HotQuery<Parameters<SequenceID, OrderKey, Int64, Int64>, TimelineRow> = SyncModule.hotQuery(
+private let aroundQuery: some StoreQuery<Parameters<SequenceID, OrderKey, Int64, Int64>, TimelineRow> = SyncModule.query(
     """
     SELECT * FROM (
         SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,

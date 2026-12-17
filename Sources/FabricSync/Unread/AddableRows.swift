@@ -78,7 +78,7 @@ private struct UnknownReceiptFacts {
 /// Binds the gap and the room.
 /// One seek of `timeline_item_gap` and one of the sequence's row. `ti.gap_id IS NOT NULL` lets SQLite use
 /// the partial index without reading the bound value, so the statement is never re-prepared at rebinding.
-private let mainGapPresenceQuery: some HotQuery<Parameters<GapID, RoomNid>, [UInt8]> = SyncModule.hotQuery(
+private let mainGapPresenceQuery: some StoreQuery<Parameters<GapID, RoomNid>, [UInt8]> = SyncModule.query(
     """
     SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
     WHERE ti.gap_id = ?1 AND ti.gap_id IS NOT NULL AND s.room_nid = ?2 AND s.role = 1

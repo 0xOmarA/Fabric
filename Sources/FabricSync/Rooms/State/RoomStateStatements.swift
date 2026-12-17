@@ -12,19 +12,19 @@ enum RoomStateSQL {
     /// Once per room application.
     /// `commit_seq + 1`.
     /// The writer advances `commit_seq` by one when this transaction commits.
-    static let nextPendingCommit: some HotQuery<NoBindings, CommitRow> = SyncModule.hotQuery("SELECT commit_seq + 1 FROM store_meta WHERE id = 1")
+    static let nextPendingCommit: some StoreQuery<NoBindings, CommitRow> = SyncModule.query("SELECT commit_seq + 1 FROM store_meta WHERE id = 1")
 
     /// Reads the bookkeeping of one state key.
     /// Once per state event.
     /// Room, type and state key.
-    static let rowByKey: some HotQuery<Parameters<RoomNid, String, String>, StateRowRecord> = SyncModule.hotQuery(
+    static let rowByKey: some StoreQuery<Parameters<RoomNid, String, String>, StateRowRecord> = SyncModule.query(
         "SELECT source, written_commit, event_nid, validity FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ?"
     )
 
     /// Reads one state key with the bytes of the event in effect.
     /// Per send and per room application.
     /// Room, type and state key.
-    static let contentByKey: some HotQuery<Parameters<RoomNid, String, String>, StateContentRow> = SyncModule.hotQuery(
+    static let contentByKey: some StoreQuery<Parameters<RoomNid, String, String>, StateContentRow> = SyncModule.query(
         """
         SELECT s.validity, s.event_nid, e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
         WHERE s.room_nid = ? AND s.type = ? AND s.state_key = ?
@@ -35,9 +35,9 @@ enum RoomStateSQL {
     /// Once per state event.
     /// Inserts the key or replaces the event in effect.
     /// Room, type, state key, event, validity, source and the writing commit.
-    static let upsert: some HotStatement<
+    static let upsert: some StoreStatement<
         Parameters<RoomNid, String, String, EventNid, StateContentValidity, StateSource, CommitSeq>
-    > = SyncModule.hotStatement(
+    > = SyncModule.statement(
         """
         INSERT INTO room_state (room_nid, type, state_key, event_nid, validity, source, written_commit)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -50,7 +50,7 @@ enum RoomStateSQL {
     /// At most once per room application.
     /// By room, type and state key.
     /// Validity, room, type and state key.
-    static let updateValidity: some HotStatement<Parameters<StateContentValidity, RoomNid, String, String>> = SyncModule.hotStatement(
+    static let updateValidity: some StoreStatement<Parameters<StateContentValidity, RoomNid, String, String>> = SyncModule.statement(
         "UPDATE room_state SET validity = ? WHERE room_nid = ? AND type = ? AND state_key = ?"
     )
 
@@ -58,7 +58,7 @@ enum RoomStateSQL {
     /// Once per complete snapshot.
     /// Keys written before the snapshot's first commit.
     /// Room and the snapshot's first commit.
-    static let deleteAbsent: some HotStatement<Parameters<RoomNid, CommitSeq>> = SyncModule.hotStatement(
+    static let deleteAbsent: some StoreStatement<Parameters<RoomNid, CommitSeq>> = SyncModule.statement(
         "DELETE FROM room_state WHERE room_nid = ?1 AND type NOT IN ('m.room.member', 'm.room.create') AND written_commit < ?2"
     )
 
@@ -67,7 +67,7 @@ enum RoomStateSQL {
     /// Once per complete snapshot.
     /// Keys written before the snapshot's first commit and not by the stream after its request.
     /// Room, the snapshot's first commit and the commit at which its request was issued.
-    static let deleteProtectedAbsent: some HotStatement<Parameters<RoomNid, CommitSeq, CommitSeq>> = SyncModule.hotStatement(
+    static let deleteProtectedAbsent: some StoreStatement<Parameters<RoomNid, CommitSeq, CommitSeq>> = SyncModule.statement(
         """
         DELETE FROM room_state WHERE room_nid = ?1 AND type NOT IN ('m.room.member', 'm.room.create') AND written_commit < ?2
           AND NOT (source = 1 AND written_commit > ?3)
@@ -78,7 +78,7 @@ enum RoomStateSQL {
     /// Once per listed type of a complete snapshot.
     /// Keys of the type written before the snapshot's first commit.
     /// Room, the snapshot's first commit and the type.
-    static let deleteAbsentByType: some HotStatement<Parameters<RoomNid, CommitSeq, String>> = SyncModule.hotStatement(
+    static let deleteAbsentByType: some StoreStatement<Parameters<RoomNid, CommitSeq, String>> = SyncModule.statement(
         "DELETE FROM room_state WHERE room_nid = ?1 AND written_commit < ?2 AND type = ?3"
     )
 
@@ -86,7 +86,7 @@ enum RoomStateSQL {
     /// Once per listed type of a complete snapshot.
     /// Keys of the type written before the snapshot's first commit and not by the stream after its request.
     /// Room, the snapshot's first commit, the type and the commit at which the request was issued.
-    static let deleteProtectedAbsentByType: some HotStatement<Parameters<RoomNid, CommitSeq, String, CommitSeq>> = SyncModule.hotStatement(
+    static let deleteProtectedAbsentByType: some StoreStatement<Parameters<RoomNid, CommitSeq, String, CommitSeq>> = SyncModule.statement(
         """
         DELETE FROM room_state WHERE room_nid = ?1 AND written_commit < ?2 AND type = ?3
           AND NOT (source = 1 AND written_commit > ?4)
@@ -96,7 +96,7 @@ enum RoomStateSQL {
     /// Reads one member's indexed membership.
     /// Once per member event.
     /// Room and user.
-    static let memberByUser: some HotQuery<Parameters<RoomNid, UserNid>, MembershipRow> = SyncModule.hotQuery(
+    static let memberByUser: some StoreQuery<Parameters<RoomNid, UserNid>, MembershipRow> = SyncModule.query(
         "SELECT membership FROM room_member WHERE room_nid = ? AND user_nid = ?"
     )
 
@@ -104,9 +104,9 @@ enum RoomStateSQL {
     /// Once per member event.
     /// Inserts or replaces the row.
     /// Room, user, user ID, membership, display name, avatar and folded name.
-    static let upsertMember: some HotStatement<
+    static let upsertMember: some StoreStatement<
         Parameters<RoomNid, UserNid, String, Membership, String?, String?, String?>
-    > = SyncModule.hotStatement(
+    > = SyncModule.statement(
         """
         INSERT INTO room_member (room_nid, user_nid, user_id, membership, display_name, avatar_mxc, name_fold)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -118,7 +118,7 @@ enum RoomStateSQL {
     /// Removes one member's index row when its event reads as absent.
     /// Once per invalid member event.
     /// Room and user.
-    static let deleteMember: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
+    static let deleteMember: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
         "DELETE FROM room_member WHERE room_nid = ? AND user_nid = ?"
     )
 
@@ -128,9 +128,9 @@ enum RoomStateSQL {
     /// Once per state event.
     /// Event, room, sender, type, state key, timestamp, decode outcome, raw bytes, their size, arrival code and
     /// the writing commit.
-    static let insertEventIfAbsent: some HotStatement<Parameters<
+    static let insertEventIfAbsent: some StoreStatement<Parameters<
         EventNid, RoomNid, UserNid, String, String, Int64, DecodeOutcome, [UInt8], Int64, Int64, CommitSeq
-    >> = SyncModule.hotStatement(
+    >> = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
@@ -161,7 +161,7 @@ enum RoomStateSQL {
 
 /// Moves a room's joined plus invited count by one member (`room_member_count`, DC 10.2).
 /// Once per member event that changes the count.
-enum MemberCountMove: SyncStatement, HotStatement {
+enum MemberCountMove: SyncStatement {
     /// One more member: creates the room's row at one, or adds one.
     case increment
     /// One member fewer: the room's row exists, because the member was counted when it joined or was invited.

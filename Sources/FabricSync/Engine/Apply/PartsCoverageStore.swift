@@ -70,7 +70,7 @@ private struct PartsCoverageRow: Sendable, SQLRowDecodable {
 /// Once per oversized room of a response.
 /// Inserts the row; an existing row keeps the value an interrupted application recorded first.
 /// Coverage, establishing commit, partial reason code and the room.
-private let partsCoverageWrite: some HotStatement<Parameters<MemberCoverage, CommitSeq, Int64?, RoomNid>> = SyncModule.hotStatement(
+private let partsCoverageWrite: some StoreStatement<Parameters<MemberCoverage, CommitSeq, Int64?, RoomNid>> = SyncModule.statement(
     """
     INSERT INTO room_parts_coverage (member_coverage, member_coverage_commit, member_partial_reason, room_nid) VALUES (?1, ?2, ?3, ?4)
     ON CONFLICT (room_nid) DO NOTHING
@@ -79,13 +79,13 @@ private let partsCoverageWrite: some HotStatement<Parameters<MemberCoverage, Com
 
 /// Reads a room's recorded coverage.
 /// Once per room of a stream response.
-private let partsCoverageQuery: some HotQuery<RoomNid, PartsCoverageRow> = SyncModule.hotQuery(
+private let partsCoverageQuery: some StoreQuery<RoomNid, PartsCoverageRow> = SyncModule.query(
     "SELECT member_coverage, member_coverage_commit, member_partial_reason FROM room_parts_coverage WHERE room_nid = ?1"
 )
 
 /// Deletes one room's recorded coverage.
 /// Once per oversized room of a response.
-private let partsCoverageDelete: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_parts_coverage WHERE room_nid = ?1")
+private let partsCoverageDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_parts_coverage WHERE room_nid = ?1")
 
 /// Empties the recorded coverage when the stored position changes.
 /// Every row.

@@ -69,6 +69,6 @@ package struct StoredWithResolution: SearchWithResolving {
 /// Reads the rooms `m.direct` lists for a user.
 /// Once per person of a query's `with:`.
 /// Binds the user ID and the valid entries' code.
-private let directRoomsQuery: some HotQuery<Parameters<String, Int64>, String> = SyncModule.hotQuery(
+private let directRoomsQuery: some StoreQuery<Parameters<String, Int64>, String> = SyncModule.query(
     "SELECT room_key FROM direct_entry WHERE user_key = ? AND validity = ?"
 )

@@ -91,4 +91,4 @@ private struct PinRow: SQLRowDecodable, Sendable {
 
 /// Reads one user's pin.
 /// Runs per recipient of an encrypted send.
-private let pinQuery: some HotQuery<UserNid, PinRow> = E2EEModule.hotQuery("SELECT state FROM identity_pin WHERE user_nid = ?")
+private let pinQuery: some StoreQuery<UserNid, PinRow> = E2EEModule.query("SELECT state FROM identity_pin WHERE user_nid = ?")

@@ -117,7 +117,7 @@ struct SummaryMembership: Sendable, Equatable {
 
 /// Reads candidates.
 /// Runs per dirty room.
-enum CandidateQuery: StoreQuery, NotifyStatement, HotStatement {
+enum CandidateQuery: StoreQuery, NotifyStatement {
     /// One candidate by room (as its integer value) and subject.
     case bySubject
     /// The `pendingCatchUp` candidates of one room of an episode (a final segment reads its response room by room).
@@ -160,7 +160,7 @@ enum CandidateSQL {
     /// Every open candidate of the room, in stream order.
     /// Binds the room.
     /// Served by `notify_candidate_open`.
-    static let openByRoom: some HotQuery<RoomNid, CandidateRow> = NotifyModule.hotQuery(
+    static let openByRoom: some StoreQuery<RoomNid, CandidateRow> = NotifyModule.query(
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
@@ -175,7 +175,7 @@ enum CandidateSQL {
     /// Episode and room.
     /// Served by `notify_candidate_episode`. A row with an episode is a catch-up candidate, and a catch-up
     /// candidate is `awaitingContext` (2) only while it holds an individual grant for its sender's device list.
-    static let roomGrantCount: some HotQuery<Parameters<Int64, RoomNid>, Int64> = NotifyModule.hotQuery(
+    static let roomGrantCount: some StoreQuery<Parameters<Int64, RoomNid>, Int64> = NotifyModule.query(
         "SELECT count(*) FROM notify_candidate WHERE episode = ?1 AND room_nid = ?2 AND (state = 2 OR (state IN (4, 5) AND presentation IN (1, 2)))"
     )
 
@@ -184,7 +184,7 @@ enum CandidateSQL {
     /// The waiting live candidates of a room, newest first, as subjects.
     /// Binds the room.
     /// Served by `notify_candidate_open`.
-    static let awaitingDecryption: some HotQuery<RoomNid, Int64> = NotifyModule.hotQuery(
+    static let awaitingDecryption: some StoreQuery<RoomNid, Int64> = NotifyModule.query(
         "SELECT subject_nid FROM notify_candidate WHERE room_nid = ?1 AND state = 1 AND arrival = 1 ORDER BY stream_order DESC"
     )
 }
@@ -193,10 +193,10 @@ enum CandidateSQL {
 /// Runs per candidate.
 /// Inserts a new candidate; a second placement of one subject is a broken invariant and fails the insert.
 /// Every column.
-private let candidateWrite: some HotStatement<Parameters<
+private let candidateWrite: some StoreStatement<Parameters<
     RoomNid, Int64, CandidateSource, PlacementSource, ThreadKind, Int64?, [UInt8], Int64, ArrivalClass, Int64?, AgeKnowledge, Int64?, Int64,
     Int64?, Int64?, Int64?, Int64?
->> = NotifyModule.hotStatement(
+>> = NotifyModule.statement(
     """
     INSERT INTO notify_candidate (room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit,
                                   arrival, episode, age_known, age_ms, state, presentation, summary_gen, summary_rev, reason)
@@ -208,7 +208,7 @@ private let candidateWrite: some HotStatement<Parameters<
 /// Runs per decision.
 /// State, presentation, summary membership and reason of one candidate.
 /// State columns, then room and subject.
-private let candidateStateWrite: some HotStatement<Parameters<Int64, Int64?, Int64?, Int64?, Int64?, RoomNid, Int64>> = NotifyModule.hotStatement(
+private let candidateStateWrite: some StoreStatement<Parameters<Int64, Int64?, Int64?, Int64?, Int64?, RoomNid, Int64>> = NotifyModule.statement(
     """
     UPDATE notify_candidate SET state = ?1, presentation = ?2, summary_gen = ?3, summary_rev = ?4, reason = ?5
     WHERE room_nid = ?6 AND subject_nid = ?7

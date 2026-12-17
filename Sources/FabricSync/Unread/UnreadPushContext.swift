@@ -177,7 +177,7 @@ extension Knowledge {
 /// Reads the user's member row name.
 /// Runs per counted room.
 /// Binds the room and the user.
-private let ownMemberNameQuery: some HotQuery<Parameters<RoomNid, UserNid>, MemberNameRow> = SyncModule.hotQuery(
+private let ownMemberNameQuery: some StoreQuery<Parameters<RoomNid, UserNid>, MemberNameRow> = SyncModule.query(
     "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
 )
 
@@ -185,13 +185,13 @@ private let ownMemberNameQuery: some HotQuery<Parameters<RoomNid, UserNid>, Memb
 /// Runs per counted room with a complete member list.
 /// Binds the room.
 /// Served by the covering index `room_member_by_membership`.
-private let joinedMemberCountQuery: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
+private let joinedMemberCountQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
 )
 
 /// Reads a room's server hints.
 /// Runs per counted room.
-let unreadServerHintQuery: some HotQuery<RoomNid, UnreadServerHintRow> = SyncModule.hotQuery(
+let unreadServerHintQuery: some StoreQuery<RoomNid, UnreadServerHintRow> = SyncModule.query(
     "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1"
 )
 

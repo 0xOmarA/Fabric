@@ -11,7 +11,7 @@ internal import FabricSync
 /// seeks `room_member_by_membership` (joined members first, then invited, each by user ID), so it never walks the
 /// room (lint L11).
 /// Runs at every member-list update.
-nonisolated enum MemberPageQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum MemberPageQuery: StoreQuery, SyncStatement {
     /// Joined and invited members, in membership then user order.
     case present
     /// Members whose membership is `knock` (requests to join), in user order.
@@ -55,7 +55,7 @@ nonisolated enum MemberListSQL {
     /// Runs at every member-list update, once per member led with.
     /// The member, while joined.
     /// Binds the room integer and the user ID.
-    static let joinedLeads: some HotQuery<Parameters<Int64, String>, MemberPageRow> = SyncModule.hotQuery(
+    static let joinedLeads: some StoreQuery<Parameters<Int64, String>, MemberPageRow> = SyncModule.query(
         """
         SELECT m.user_id, m.membership, d.name, m.avatar_mxc, NULL, NULL
         FROM room_member AS m
@@ -69,14 +69,14 @@ nonisolated enum MemberListSQL {
     /// Runs at every member-list update.
     /// One room's members of one membership.
     /// Binds the room integer and the membership code.
-    static let membershipShare: some HotQuery<Parameters<Int64, Int64>, Int64> = SyncModule.hotQuery(
+    static let membershipShare: some StoreQuery<Parameters<Int64, Int64>, Int64> = SyncModule.query(
         "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = ?2"
     )
 
     /// A room's member coverage and count.
     /// Runs at every member-list update.
     /// Binds the room integer.
-    static let roomCoverage: some HotQuery<Int64, MemberCoverageRow> = SyncModule.hotQuery(
+    static let roomCoverage: some StoreQuery<Int64, MemberCoverageRow> = SyncModule.query(
         """
         SELECT m.member_coverage, m.member_coverage_commit, m.member_partial_reason, c.present
         FROM room_meta AS m LEFT JOIN room_member_count AS c ON c.room_nid = m.room_nid

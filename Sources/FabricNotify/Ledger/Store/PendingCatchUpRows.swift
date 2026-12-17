@@ -9,7 +9,7 @@ enum PendingCatchUpSQL {
     /// Binds the episode.
     /// The SQL (3 is `CandidateState.pendingCatchUp.code`); served by `notify_candidate_episode` (`episode, room_nid,
     /// state`).
-    static let roomsByEpisode: some HotQuery<Int64, RoomNid> = NotifyModule.hotQuery(
+    static let roomsByEpisode: some StoreQuery<Int64, RoomNid> = NotifyModule.query(
         "SELECT DISTINCT room_nid FROM notify_candidate WHERE episode = ?1 AND state = 3 ORDER BY room_nid"
     )
 
@@ -18,7 +18,7 @@ enum PendingCatchUpSQL {
     /// Every `pendingCatchUp` candidate of one episode joins another, in one statement.
     /// Binds the adopting episode, then the stranded one.
     /// The SQL (3 is `CandidateState.pendingCatchUp.code`); served by `notify_candidate_episode`.
-    static let adoptEpisode: some HotStatement<Parameters<Int64, Int64>> = NotifyModule.hotStatement(
+    static let adoptEpisode: some StoreStatement<Parameters<Int64, Int64>> = NotifyModule.statement(
         "UPDATE notify_candidate SET episode = ?1 WHERE episode = ?2 AND state = 3"
     )
 }

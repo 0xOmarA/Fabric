@@ -52,7 +52,7 @@ nonisolated struct FocusCentre: Sendable {
 /// Runs when a focused window reads.
 /// By the edit's integer (`?1`) and the room's (`?2`).
 /// Binds the edit, then the room.
-nonisolated private let focusEditOriginalQuery: some HotQuery<Parameters<Int64, Int64>, String> = SyncModule.hotQuery(
+nonisolated private let focusEditOriginalQuery: some StoreQuery<Parameters<Int64, Int64>, String> = SyncModule.query(
     """
     SELECT er.event_id FROM event_relation AS r JOIN event_ref AS er ON er.event_nid = r.target_nid
     WHERE r.relating_nid = ?1 AND r.rel_type = 1 AND er.room_nid = ?2

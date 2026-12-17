@@ -115,7 +115,7 @@ package enum HeldRelationKind: Sendable, Hashable {
 /// One room's relations.
 /// Binds the room.
 /// Kinds 3, 4 and 5 are `reaction`, `edit` and `redaction`; target kind 2 a stored event.
-private let outgoingHeldQuery: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
+private let outgoingHeldQuery: some StoreQuery<RoomNid, OutgoingRow> = SyncModule.query(
     """
     SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
            content, phase, progress, failure, event_nid, created_commit

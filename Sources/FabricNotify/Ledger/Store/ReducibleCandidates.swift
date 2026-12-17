@@ -39,7 +39,7 @@ enum CandidateReductionSQL {
     /// Binds the room.
     /// The candidates are served by `notify_candidate_open`, each event by DC's `event` primary key. Only a
     /// timeline candidate (`source = 1`) joins its event: an invite's subject is a membership epoch, not an event.
-    static let reducibleByRoom: some HotQuery<RoomNid, ReducibleCandidateRow> = NotifyModule.hotQuery(
+    static let reducibleByRoom: some StoreQuery<RoomNid, ReducibleCandidateRow> = NotifyModule.query(
         """
         SELECT c.room_nid, c.subject_nid, c.source, c.placement, c.thread_kind, c.thread_root_nid, c.stream_order, c.arrival_commit, c.arrival,
                c.episode, c.age_known, c.age_ms, c.state, c.presentation, c.summary_gen, c.summary_rev, c.reason, e.sender_nid, e.redaction
@@ -52,7 +52,7 @@ enum CandidateReductionSQL {
     /// resolved read boundary. Invites have the empty key and stay in that range.
     /// Thread alerts have independent receipts, so always visit them. Two seeks
     /// keep the unread suffix out of the join and the decoder.
-    static let coveredByRoom: some HotQuery<Parameters<RoomNid, [UInt8]>, ReducibleCandidateRow> = NotifyModule.hotQuery(
+    static let coveredByRoom: some StoreQuery<Parameters<RoomNid, [UInt8]>, ReducibleCandidateRow> = NotifyModule.query(
         """
         SELECT c.room_nid, c.subject_nid, c.source, c.placement, c.thread_kind, c.thread_root_nid, c.stream_order, c.arrival_commit, c.arrival,
                c.episode, c.age_known, c.age_ms, c.state, c.presentation, c.summary_gen, c.summary_rev, c.reason, e.sender_nid, e.redaction

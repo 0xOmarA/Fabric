@@ -294,7 +294,7 @@ enum AppendedItems: Equatable {
 /// The first thirteen columns match `MainItemsNewestQuery`. `ti.event_nid IS NOT NULL` lets SQLite
 /// use the partial index `timeline_item_event` without reading the bound value, so the statement is never
 /// re-prepared at rebinding.
-private let placedEventQuery: some HotQuery<Parameters<EventId, RoomNid>, PlacedEventRow> = SyncModule.hotQuery(
+private let placedEventQuery: some StoreQuery<Parameters<EventId, RoomNid>, PlacedEventRow> = SyncModule.query(
     """
     SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
            e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode, s.role, ti.sequence_id
@@ -326,7 +326,7 @@ struct PlacedEventRow: Sendable, SQLRowDecodable {
 /// Runs per batch that placed events.
 /// Binds the sequence, the key, the commit being built.
 /// A range of the sequence's key index from the key, stopping at the first item of another commit.
-private let earlierItemAfterQuery: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
+private let earlierItemAfterQuery: some StoreQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.query(
     """
     SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND inserted_commit <> ?3 ORDER BY order_key LIMIT 1
     """
@@ -337,7 +337,7 @@ private let earlierItemAfterQuery: some HotQuery<Parameters<SequenceID, OrderKey
 /// Runs per page placed in a room over the cap.
 /// Binds the sequence, the key, the commit being built.
 /// A range of the sequence's key index down from the key, passing the page's own items and gaps only.
-private let earlierEventBeforeQuery: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
+private let earlierEventBeforeQuery: some StoreQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.query(
     """
     SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2 AND kind = 1 AND inserted_commit <> ?3
     ORDER BY order_key DESC LIMIT 1
@@ -348,7 +348,7 @@ private let earlierEventBeforeQuery: some HotQuery<Parameters<SequenceID, OrderK
 /// Runs per batch that placed events.
 /// From the newest item older than the key on (from the key itself when nothing is older).
 /// Binds the sequence and the key.
-private let tailItemsQuery: some HotQuery<Parameters<SequenceID, OrderKey>, TailItemRow> = SyncModule.hotQuery(
+private let tailItemsQuery: some StoreQuery<Parameters<SequenceID, OrderKey>, TailItemRow> = SyncModule.query(
     """
     SELECT kind, inserted_commit, gap_id FROM timeline_item
     WHERE sequence_id = ?1

@@ -52,7 +52,7 @@ enum IndexClaim: Sendable, Equatable {
 /// Reads one index use.
 /// Runs per decrypted event.
 /// Session integer and index.
-private let indexUseQuery: some HotQuery<Parameters<Int64, Int64>, [UInt8]> = E2EEModule.hotQuery(
+private let indexUseQuery: some StoreQuery<Parameters<Int64, Int64>, [UInt8]> = E2EEModule.query(
     "SELECT event_digest FROM megolm_index_use WHERE session_nid = ? AND message_index = ?"
 )
 

@@ -194,7 +194,7 @@ package struct UnreadSince: Sendable, Equatable {
 /// Runs when a conversation's window is read.
 /// Binds the event.
 /// One row of `event` by its key.
-private let eventOriginQuery: some HotQuery<EventNid, Int64> = SyncModule.hotQuery("SELECT origin_ts FROM event WHERE event_nid = ?1")
+private let eventOriginQuery: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT origin_ts FROM event WHERE event_nid = ?1")
 
 extension ReadPosition {
     /// The same boundary as a count's scope walk. A receipt or join wins ties
@@ -231,7 +231,7 @@ extension ReadPosition {
 
 /// The items of a main sequence after a key, oldest first, a page at a time.
 /// Runs when a conversation's window is read.
-enum MainItemsAfterQuery: StoreQuery, SyncStatement, HotStatement {
+enum MainItemsAfterQuery: StoreQuery, SyncStatement {
     /// One page.
     case page
 
@@ -261,7 +261,7 @@ enum MainItemsAfterQuery: StoreQuery, SyncStatement, HotStatement {
 /// The newest own non-state event in the main sequence. As in `ScopeItemRow`, unresolved threads count as
 /// main until assigned to a thread (code 2). Event numbers alone never establish timeline order.
 /// Runs when a conversation's window is read.
-enum OwnMainEventsNewestQuery: StoreQuery, SyncStatement, HotStatement {
+enum OwnMainEventsNewestQuery: StoreQuery, SyncStatement {
     /// The newest own message, or a row at or below the receipt or join. In the
     /// latter case the boundary wins and no older messages need to be sought.
     case recent
@@ -311,7 +311,7 @@ enum OwnMainEventsNewestQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// The newest own non-state event placed in this thread. Match exactly
 /// ThreadEventsNewestQuery's scope, without reading bodies or sorting other senders.
-private let ownThreadEventQuery: some HotQuery<Parameters<EventNid, SequenceID, UserNid>, OwnMainEventsNewestQuery.Row> = SyncModule.hotQuery(
+private let ownThreadEventQuery: some StoreQuery<Parameters<EventNid, SequenceID, UserNid>, OwnMainEventsNewestQuery.Row> = SyncModule.query(
     """
     SELECT ti.order_key, e.event_nid
     FROM event_thread AS et

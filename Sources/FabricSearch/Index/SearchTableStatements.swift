@@ -36,20 +36,20 @@ enum SearchTableSQL {
     /// Once per dirty event.
     /// Binds the event.
     /// `event_nid` is `UNIQUE`, so this seeks its index.
-    static let documentByEvent: some HotQuery<EventNid, StoredDocument> = SearchModule.hotQuery(
+    static let documentByEvent: some StoreQuery<EventNid, StoredDocument> = SearchModule.query(
         "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE event_nid = ?"
     )
 
     /// Reads the document at one key.
     /// Once per query candidate.
     /// Binds the key.
-    static let documentByKey: some HotQuery<Int64, StoredDocument> = SearchModule.hotQuery(
+    static let documentByKey: some StoreQuery<Int64, StoredDocument> = SearchModule.query(
         "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id = ?"
     )
 
     /// Reads the pending row of one event.
     /// Once per dirty event.
-    static let pendingByEvent: some HotQuery<EventNid, StoredPending> = SearchModule.hotQuery(
+    static let pendingByEvent: some StoreQuery<EventNid, StoredPending> = SearchModule.query(
         "SELECT event_nid, reason, attempts FROM search_pending WHERE event_nid = ?"
     )
 
@@ -113,13 +113,13 @@ enum SearchTableSQL {
     /// Once per new document.
     /// Binds the key.
     /// The key, when taken.
-    static let keyTaken: some HotQuery<Int64, Int64> = SearchModule.hotQuery("SELECT doc_id FROM search_doc WHERE doc_id = ?")
+    static let keyTaken: some StoreQuery<Int64, Int64> = SearchModule.query("SELECT doc_id FROM search_doc WHERE doc_id = ?")
 
     /// The lowest free key directly above a taken key inside one millisecond (DC 14.3 tie counter).
     /// Once per new document whose millisecond is taken.
     /// Inside `[?1, ?2)`.
     /// Binds the millisecond's first key and its last key.
-    static let firstGap: some HotQuery<Parameters<Int64, Int64>, Int64> = SearchModule.hotQuery(
+    static let firstGap: some StoreQuery<Parameters<Int64, Int64>, Int64> = SearchModule.query(
         """
         SELECT d.doc_id + 1 FROM search_doc AS d
         WHERE d.doc_id >= ?1 AND d.doc_id < ?2

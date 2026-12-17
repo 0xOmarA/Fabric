@@ -96,7 +96,7 @@ private let heldCopyWrite: some StoreStatement<Parameters<String, String, RoomNi
 /// Reads the newest copy of one session.
 /// Runs for every message whose session this Mac does not hold.
 /// Binds the session.
-private let heldCopyQuery: some HotQuery<String, HeldCopyRow> = E2EEModule.hotQuery(
+private let heldCopyQuery: some StoreQuery<String, HeldCopyRow> = E2EEModule.query(
     "SELECT version, room_nid, data FROM backup_held_copy WHERE session_id = ? LIMIT 1"
 )
 

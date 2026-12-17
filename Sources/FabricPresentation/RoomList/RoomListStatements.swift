@@ -2,7 +2,7 @@ internal import FabricStore
 internal import FabricSync
 
 /// The sidebar uses `sidebar_order`, independent of the directory’s `sort_key` cursor.
-nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement {
     /// Every room, in list order.
     case all
     /// Rooms with unread messages, notifications, highlights or the marked-unread flag.
@@ -166,7 +166,7 @@ nonisolated struct DatedDirectMessageRow: SQLRowDecodable {
 
 /// The room list restricted by a key: one section, or the rooms of a space and its subspaces (`space_closure`).
 /// The list waits for it at every frame that applies.
-nonisolated enum KeyedRoomListQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum KeyedRoomListQuery: StoreQuery, SyncStatement {
     /// Rooms of one section (the `ListSection` code).
     case section
     /// Rooms inside a space (the space's room integer).

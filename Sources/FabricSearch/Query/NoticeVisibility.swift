@@ -53,6 +53,6 @@ private enum NoticeRoomStanding {
 /// Once per room of a page whose hits hold a server notice.
 /// Binds the room.
 /// The primary key of `account_data` leads with scope, room and type.
-private let roomTagDocumentQuery: some HotQuery<RoomNid, [UInt8]> = SyncModule.hotQuery(
+private let roomTagDocumentQuery: some StoreQuery<RoomNid, [UInt8]> = SyncModule.query(
     "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = 'm.tag'"
 )

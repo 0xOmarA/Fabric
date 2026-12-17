@@ -9,9 +9,9 @@ enum ReceiptSQL {
     /// Per received receipt.
     /// Insert, or replace the event and raise the resolved key.
     /// Room, user, type code, raw type, thread code, root placeholder or root, event, `ts`, resolved key.
-    static let upsert: some HotStatement<
+    static let upsert: some StoreStatement<
         Parameters<RoomNid, UserNid, ReceiptType, String, ReceiptThread, Int64, EventNid, Int64?, [UInt8]?>
-    > = SyncModule.hotStatement(
+    > = SyncModule.statement(
         """
         INSERT INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
                              resolved_key, updated_commit)
@@ -28,7 +28,7 @@ enum ReceiptSQL {
     /// Reads one receipt row by key.
     /// Per own receipt.
     /// Room, user, raw type, thread code, root placeholder or root.
-    static let byKey: some HotQuery<Parameters<RoomNid, UserNid, String, ReceiptThread, Int64>, ReceiptPositionRow> = SyncModule.hotQuery(
+    static let byKey: some StoreQuery<Parameters<RoomNid, UserNid, String, ReceiptThread, Int64>, ReceiptPositionRow> = SyncModule.query(
         """
         SELECT event_nid, resolved_key FROM receipt
         WHERE room_nid = ?1 AND user_nid = ?2 AND raw_type = ?3 AND thread = ?4 AND thread_root_nid = ?5
@@ -39,7 +39,7 @@ enum ReceiptSQL {
     /// Per merge.
     /// Every row of the user in the room.
     /// Room and user.
-    static let userReceipts: some HotQuery<Parameters<RoomNid, UserNid>, UserReceiptRow> = SyncModule.hotQuery(
+    static let userReceipts: some StoreQuery<Parameters<RoomNid, UserNid>, UserReceiptRow> = SyncModule.query(
         """
         SELECT raw_type, thread, thread_root_nid, event_nid, resolved_key FROM receipt WHERE room_nid = ?1 AND user_nid = ?2
         """
@@ -49,7 +49,7 @@ enum ReceiptSQL {
     /// Per own receipt resolved by a merge.
     /// Binds the key, then room, user, raw type, thread code, root placeholder or root.
     /// The `WHERE` keeps the key from falling.
-    static let resolve: some HotStatement<Parameters<[UInt8], RoomNid, UserNid, String, ReceiptThread, Int64>> = SyncModule.hotStatement(
+    static let resolve: some StoreStatement<Parameters<[UInt8], RoomNid, UserNid, String, ReceiptThread, Int64>> = SyncModule.statement(
         """
         UPDATE receipt SET resolved_key = ?1
         WHERE room_nid = ?2 AND user_nid = ?3 AND raw_type = ?4 AND thread = ?5 AND thread_root_nid = ?6
@@ -62,7 +62,7 @@ enum ReceiptSQL {
     /// Every user except the account's.
     /// Room, main sequence, the account's user.
     /// One range scan of the room's receipts with an index lookup per row.
-    static let resolveOthers: some HotStatement<Parameters<RoomNid, SequenceID, UserNid>> = SyncModule.hotStatement(
+    static let resolveOthers: some StoreStatement<Parameters<RoomNid, SequenceID, UserNid>> = SyncModule.statement(
         """
         UPDATE receipt SET resolved_key = ti.order_key FROM timeline_item AS ti
         WHERE receipt.room_nid = ?1 AND receipt.user_nid <> ?3 AND ti.event_nid = receipt.event_nid AND ti.sequence_id = ?2
@@ -76,7 +76,7 @@ enum ReceiptSQL {
     /// Per merge that placed events in main.
     /// Every user.
     /// Room, main sequence.
-    static let resolveAll: some HotStatement<Parameters<RoomNid, SequenceID>> = SyncModule.hotStatement(
+    static let resolveAll: some StoreStatement<Parameters<RoomNid, SequenceID>> = SyncModule.statement(
         """
         UPDATE receipt SET resolved_key = ti.order_key FROM timeline_item AS ti
         WHERE receipt.room_nid = ?1 AND ti.event_nid = receipt.event_nid AND ti.sequence_id = ?2
@@ -89,7 +89,7 @@ enum ReceiptSQL {
     /// Per marker.
     /// Insert, or replace the event and raise the resolved key.
     /// Room, event, resolved key.
-    static let upsertFullyRead: some HotStatement<Parameters<RoomNid, EventNid, [UInt8]?>> = SyncModule.hotStatement(
+    static let upsertFullyRead: some StoreStatement<Parameters<RoomNid, EventNid, [UInt8]?>> = SyncModule.statement(
         """
         INSERT INTO fully_read (room_nid, event_nid, resolved_key) VALUES (?1, ?2, ?3)
         ON CONFLICT (room_nid) DO UPDATE SET
@@ -102,7 +102,7 @@ enum ReceiptSQL {
 
     /// Reads the own `m.fully_read` marker of a room.
     /// Per marker and per merge.
-    static let fullyRead: some HotQuery<RoomNid, ReceiptPositionRow> = SyncModule.hotQuery(
+    static let fullyRead: some StoreQuery<RoomNid, ReceiptPositionRow> = SyncModule.query(
         "SELECT event_nid, resolved_key FROM fully_read WHERE room_nid = ?1"
     )
 
@@ -110,7 +110,7 @@ enum ReceiptSQL {
     /// Per merge that placed the marker's event.
     /// Binds the key and the room.
     /// The `WHERE` keeps the key from falling.
-    static let resolveFullyRead: some HotStatement<Parameters<[UInt8], RoomNid>> = SyncModule.hotStatement(
+    static let resolveFullyRead: some StoreStatement<Parameters<[UInt8], RoomNid>> = SyncModule.statement(
         "UPDATE fully_read SET resolved_key = ?1 WHERE room_nid = ?2 AND (resolved_key IS NULL OR resolved_key < ?1)"
     )
 }

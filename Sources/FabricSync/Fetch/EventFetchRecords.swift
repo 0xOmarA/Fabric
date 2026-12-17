@@ -210,12 +210,12 @@ private struct SlotWaiter {
 /// By integer.
 /// Binds the event.
 /// The integer, when stored.
-private let eventRowQuery: some HotQuery<EventNid, Int64> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")
+private let eventRowQuery: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT event_nid FROM event WHERE event_nid = ?1")
 
 /// Reads an ID's remembered outcome.
 /// Once per load.
 /// Room, event ID.
-private let eventFetchQuery: some HotQuery<Parameters<RoomNid, String>, FetchOutcome> = SyncModule.hotQuery(
+private let eventFetchQuery: some StoreQuery<Parameters<RoomNid, String>, FetchOutcome> = SyncModule.query(
     "SELECT outcome FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2"
 )
 

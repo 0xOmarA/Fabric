@@ -65,7 +65,7 @@ package enum SeenLookup: Sendable, Equatable {
 /// Runs per to-device message.
 /// Binds the digest.
 /// The commit that recorded it.
-private let seenQuery: some HotQuery<[UInt8], Int64> = E2EEModule.hotQuery("SELECT seen_seq FROM olm_seen WHERE digest = ?")
+private let seenQuery: some StoreQuery<[UInt8], Int64> = E2EEModule.query("SELECT seen_seq FROM olm_seen WHERE digest = ?")
 
 /// Records one digest.
 /// The insert, at this commit.

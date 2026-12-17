@@ -290,7 +290,7 @@ private enum EventWalk {
 
 /// One batch of a room's events in `(type, event_nid)` order, every column the formulas read.
 /// Per rebuild batch.
-private enum RoomEventBatchQuery: StoreQuery, SyncStatement, HotStatement {
+private enum RoomEventBatchQuery: StoreQuery, SyncStatement {
     case first
     /// The events after a key.
     case after

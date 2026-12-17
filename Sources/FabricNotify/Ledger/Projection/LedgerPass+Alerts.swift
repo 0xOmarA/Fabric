@@ -82,4 +82,4 @@ enum AlertRule: Sendable, Equatable {
 /// Runs per room whose health changed.
 /// Binds the encoded scope.
 /// The last quarantined commit.
-private let quarantineCommitQuery: some HotQuery<String, Int64> = NotifyModule.hotQuery("SELECT last_commit FROM quarantine WHERE scope = ?1")
+private let quarantineCommitQuery: some StoreQuery<String, Int64> = NotifyModule.query("SELECT last_commit FROM quarantine WHERE scope = ?1")

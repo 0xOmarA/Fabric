@@ -50,7 +50,7 @@ extension SearchOutboxChange: PersistedCode {}
 
 /// The outbox's writes.
 /// Every transaction that changes messages.
-enum OutboxWrite: SearchStatement, HotStatement {
+enum OutboxWrite: SearchStatement {
     /// A message's change, replacing any earlier one of the same message.
     case message
     /// A conversation's removal, replacing an earlier one of the same conversation.
@@ -416,7 +416,7 @@ enum OutboxDecision: Equatable {
 /// Reads FabricWork's table.
 /// Once per room a transaction's membership or timeline touched.
 /// Binds the job's name and the room ID's bytes.
-private let forgottenConversationQuery: some HotQuery<Parameters<String, [UInt8]>, Int64> = SearchModule.hotQuery(
+private let forgottenConversationQuery: some StoreQuery<Parameters<String, [UInt8]>, Int64> = SearchModule.query(
     "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
 )
 

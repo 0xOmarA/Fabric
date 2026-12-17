@@ -352,4 +352,4 @@ extension NotificationSound {
 /// Once per ledger transaction.
 /// `commit_seq + 1`.
 /// The writer advances `commit_seq` by one when this transaction commits.
-private let ledgerPendingCommitQuery: some HotQuery<NoBindings, Int64> = NotifyModule.hotQuery("SELECT commit_seq + 1 FROM store_meta WHERE id = 1")
+private let ledgerPendingCommitQuery: some StoreQuery<NoBindings, Int64> = NotifyModule.query("SELECT commit_seq + 1 FROM store_meta WHERE id = 1")

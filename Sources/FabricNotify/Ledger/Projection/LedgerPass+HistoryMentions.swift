@@ -99,7 +99,7 @@ extension LedgerPass {
 /// The user's own member event placed nearest an event in its sequence, before or after it.
 /// Reads DC's `event` and `timeline_item`.
 /// Per message found readable in history.
-enum HistoryOwnMemberQuery: StoreQuery, NotifyStatement, HotStatement {
+enum HistoryOwnMemberQuery: StoreQuery, NotifyStatement {
     /// The nearest before the key.
     case nearestEarlier
     /// The nearest after the key.

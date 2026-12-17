@@ -238,7 +238,7 @@ package struct NoStoredPayloads: FetchedEventPayloads {
 /// Runs per redaction.
 /// The update; it changes only an event that is not redacted yet.
 /// redacted bytes, their size, the redaction, the target.
-private let redactionWrite: some HotStatement<Parameters<[UInt8], Int64, EventNid, EventNid>> = SyncModule.hotStatement(
+private let redactionWrite: some StoreStatement<Parameters<[UInt8], Int64, EventNid, EventNid>> = SyncModule.statement(
     """
     UPDATE event SET raw = ?, raw_size = ?, redaction = 2, redacted_by = ?
     WHERE event_nid = ? AND redaction = 1
@@ -249,7 +249,7 @@ private let redactionWrite: some HotStatement<Parameters<[UInt8], Int64, EventNi
 /// Runs per arriving event.
 /// The earliest waiting redaction.
 /// target, room.
-private let awaitingRedactionQuery: some HotQuery<Parameters<EventNid, RoomNid>, EventNid> = SyncModule.hotQuery(
+private let awaitingRedactionQuery: some StoreQuery<Parameters<EventNid, RoomNid>, EventNid> = SyncModule.query(
     """
     SELECT t.event_nid FROM event_thread AS t JOIN event AS e ON e.event_nid = t.event_nid
     WHERE t.waits_on = ? AND e.room_nid = ? AND e.type = 'm.room.redaction'

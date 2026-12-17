@@ -33,7 +33,7 @@ extension RoomNames {
 /// The reactors of one target.
 /// Binds the target's event integer, the account's user ID, how many reactors to read per key.
 /// Seeks `event_relation_target`.
-nonisolated private let reactorsQuery: some HotQuery<Parameters<Int64, String, Int64>, ReactorRow> = SyncModule.hotQuery(
+nonisolated private let reactorsQuery: some StoreQuery<Parameters<Int64, String, Int64>, ReactorRow> = SyncModule.query(
     """
     SELECT key_norm, user_id FROM (
       SELECT r.key_norm AS key_norm, ur.user_id AS user_id,

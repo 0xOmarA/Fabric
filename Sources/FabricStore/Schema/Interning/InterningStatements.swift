@@ -1,6 +1,6 @@
 /// Looks up the integer of an identifier text (hot: once per identifier per event applied).
 /// Runs per event.
-enum InternLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterable {
+enum InternLookupQuery: StoreQuery, DataCoreStatement, CaseIterable {
     /// `room_ref` by `room_id`.
     case room
     /// `user_ref` by `user_id`.
@@ -34,7 +34,7 @@ enum InternLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterabl
 /// that journal from its start to truncate it, so a room's cost grew with the square of its size (a large join
 /// interns one user per member). A single-row insert without it needs no statement journal.
 /// Runs per event.
-enum InternInsertStatement: DataCoreStatement, HotStatement, CaseIterable {
+enum InternInsertStatement: DataCoreStatement, CaseIterable {
     /// Into `room_ref`.
     case room
     /// Into `user_ref`.
@@ -53,7 +53,7 @@ enum InternInsertStatement: DataCoreStatement, HotStatement, CaseIterable {
 
 /// Looks up an event's integer and container room.
 /// Runs per event.
-enum InternEventLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterable {
+enum InternEventLookupQuery: StoreQuery, DataCoreStatement, CaseIterable {
     /// `event_ref` by `event_id`.
     case event
 
@@ -68,7 +68,7 @@ enum InternEventLookupQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIt
 /// Inserts an event ID with its container room; the caller reads the new rowid from the connection, for the reason
 /// `InternInsertStatement` gives.
 /// Runs per event.
-enum InternEventInsertStatement: DataCoreStatement, HotStatement, CaseIterable {
+enum InternEventInsertStatement: DataCoreStatement, CaseIterable {
     /// Into `event_ref`.
     case event
 
@@ -97,7 +97,7 @@ enum InternEventReleaseStatement: DataCoreStatement, CaseIterable {
 
 /// Reads the identifier text behind an integer (repositories rendering rows).
 /// Runs per rendered row.
-enum InternReverseQuery: StoreQuery, DataCoreStatement, HotStatement, CaseIterable {
+enum InternReverseQuery: StoreQuery, DataCoreStatement, CaseIterable {
     /// `room_ref.room_id`.
     case room
     /// `user_ref.user_id`.

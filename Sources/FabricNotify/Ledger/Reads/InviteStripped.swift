@@ -101,6 +101,6 @@ struct InviteRow: Sendable, SQLRowDecodable {
 /// Reads a room's invite.
 /// Reads DC's table.
 /// Runs per invited room in a sync segment.
-let inviteRowQuery: some HotQuery<RoomNid, InviteRow> = NotifyModule.hotQuery(
+let inviteRowQuery: some StoreQuery<RoomNid, InviteRow> = NotifyModule.query(
     "SELECT stripped, inviter_nid FROM room_invite WHERE room_nid = ?1"
 )

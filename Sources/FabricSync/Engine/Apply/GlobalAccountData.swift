@@ -223,7 +223,7 @@ enum IgnoredUserList {
 /// Against the pending commit.
 /// A row exists when the document was written in the pending commit.
 /// The global document upsert stamps `updated_commit` with the pending commit.
-private let ignoreListWrittenQuery: some HotQuery<NoBindings, Int64> = SyncModule.hotQuery(
+private let ignoreListWrittenQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query(
     """
     SELECT 1 FROM account_data
     WHERE scope = 1 AND room_nid = -1 AND type = 'm.ignored_user_list' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)

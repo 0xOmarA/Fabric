@@ -7,7 +7,7 @@ internal import FabricStore
 enum RoomListSQL {
     /// What the list reads of a room's summary (hot).
     /// Per listed room.
-    static let summary: some HotQuery<RoomNid, ListSummaryRow> = SyncModule.hotQuery(
+    static let summary: some StoreQuery<RoomNid, ListSummaryRow> = SyncModule.query(
         "SELECT tags, bump_commit, bump_ts, successor_nid, sidebar_name_key FROM room_sidebar_names WHERE room_nid = ?"
     )
 
@@ -19,19 +19,19 @@ enum RoomListSQL {
     /// Binds the successor.
     /// `successor_nid IS NOT NULL` lets SQLite use the partial index without reading the bound value, so the
     /// statement is never re-prepared at rebinding.
-    static let predecessor: some HotQuery<RoomNid, RoomNid> = SyncModule.hotQuery(
+    static let predecessor: some StoreQuery<RoomNid, RoomNid> = SyncModule.query(
         "SELECT room_nid FROM room_summary WHERE successor_nid = ?1 AND successor_nid IS NOT NULL"
     )
 
     /// A room's own membership (hot).
     /// Per listed room and per successor.
-    static let membership: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT own_membership FROM room_meta WHERE room_nid = ?")
+    static let membership: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT own_membership FROM room_meta WHERE room_nid = ?")
 
     /// An invite's inviter and whether the user dismissed this invite (hot).
     /// Per listed invite.
     /// Binds the room.
     /// The dismissal counts only while its digest names this invite (DC 9.2).
-    static let invite: some HotQuery<RoomNid, ListInviteRow> = SyncModule.hotQuery(
+    static let invite: some StoreQuery<RoomNid, ListInviteRow> = SyncModule.query(
         """
         SELECT i.inviter_nid, d.room_nid IS NOT NULL FROM room_invite AS i
         LEFT JOIN invite_dismissal AS d ON d.room_nid = i.room_nid AND d.digest = i.digest
@@ -41,18 +41,18 @@ enum RoomListSQL {
 
     /// Whether a user is ignored (hot).
     /// Per listed invite.
-    static let ignoredUser: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT user_nid FROM ignored_user WHERE user_nid = ?")
+    static let ignoredUser: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT user_nid FROM ignored_user WHERE user_nid = ?")
 
     /// A room's stored list entry (hot).
     /// Per listed room.
-    static let storedEntry: some HotQuery<RoomNid, ListEntryRow> = SyncModule.hotQuery(
+    static let storedEntry: some StoreQuery<RoomNid, ListEntryRow> = SyncModule.query(
         "SELECT section, sort_key, sidebar_order FROM room_list_entry WHERE room_nid = ?"
     )
 
     /// Writes or replaces a room's list entry (hot).
     /// Per moved room.
     /// Room, section, repository order and sidebar order.
-    static let upsertEntry: some HotStatement<Parameters<RoomNid, ListSection, [UInt8], [UInt8]>> = SyncModule.hotStatement(
+    static let upsertEntry: some StoreStatement<Parameters<RoomNid, ListSection, [UInt8], [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO room_list_entry (room_nid, section, sort_key, sidebar_order) VALUES (?, ?, ?, ?)
         ON CONFLICT (room_nid) DO UPDATE SET section = excluded.section, sort_key = excluded.sort_key, sidebar_order = excluded.sidebar_order
@@ -61,22 +61,22 @@ enum RoomListSQL {
 
     /// Deletes a room's list entry (hot).
     /// Per removed room.
-    static let deleteEntry: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_list_entry WHERE room_nid = ?")
+    static let deleteEntry: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_list_entry WHERE room_nid = ?")
 
     /// A room's stored user-tag rows, in name order (hot).
     /// Per listed room.
-    static let userTags: some HotQuery<RoomNid, UserTagRow> = SyncModule.hotQuery(
+    static let userTags: some StoreQuery<RoomNid, UserTagRow> = SyncModule.query(
         "SELECT tag_name, sort_key FROM room_user_tag WHERE room_nid = ? ORDER BY tag_name"
     )
 
     /// Deletes a room's user-tag rows (hot).
     /// Per room whose user tags changed.
-    static let deleteTags: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_user_tag WHERE room_nid = ?")
+    static let deleteTags: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_user_tag WHERE room_nid = ?")
 
     /// Writes one user-tag row (hot).
     /// Per room whose user tags changed.
     /// Tag name, room, key.
-    static let insertTag: some HotStatement<Parameters<String, RoomNid, [UInt8]>> = SyncModule.hotStatement(
+    static let insertTag: some StoreStatement<Parameters<String, RoomNid, [UInt8]>> = SyncModule.statement(
         "INSERT INTO room_user_tag (tag_name, room_nid, sort_key) VALUES (?, ?, ?)"
     )
 }

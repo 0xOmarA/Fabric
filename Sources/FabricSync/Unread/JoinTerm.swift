@@ -171,7 +171,7 @@ private enum MemberEventMembership: Equatable {
 
 /// Reads the stored bytes of one event.
 /// Runs per own member event followed.
-private let eventRawQuery: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery("SELECT raw FROM event WHERE event_nid = ?1")
+private let eventRawQuery: some StoreQuery<EventNid, [UInt8]> = SyncModule.query("SELECT raw FROM event WHERE event_nid = ?1")
 
 /// Reads the user's own member events placed in a main sequence, for the join term's fallback when the
 /// newest own join cannot be classified.
@@ -182,7 +182,7 @@ private let eventRawQuery: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuer
 /// so the cost is the user's own member events in the room. `CROSS JOIN` keeps them as the outer loop: without it
 /// SQLite walks the whole main sequence newest first to skip the sort, reading every item's event (DC 11.4: a
 /// recount's cost stays bounded by the cap, not by the room's history).
-private let ownPlacedMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID>, OwnPlacedMemberRow> = SyncModule.hotQuery(
+private let ownPlacedMemberQuery: some StoreQuery<Parameters<RoomNid, String, SequenceID>, OwnPlacedMemberRow> = SyncModule.query(
     """
     SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
     CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid

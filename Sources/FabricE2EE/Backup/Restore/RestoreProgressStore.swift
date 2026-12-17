@@ -205,7 +205,7 @@ private let nextPendingQuery: some StoreQuery<String, PendingRestoreRoom> = E2EE
 /// One room's state.
 /// Runs per undecryptable event while a backup is usable.
 /// Binds the version and the room.
-private let roomStateQuery: some HotQuery<Parameters<String, RoomNid>, RestoreRoomState> = E2EEModule.hotQuery(
+private let roomStateQuery: some StoreQuery<Parameters<String, RoomNid>, RestoreRoomState> = E2EEModule.query(
     "SELECT state FROM restore_progress WHERE version = ?1 AND room_nid = ?2"
 )
 

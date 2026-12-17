@@ -163,7 +163,7 @@ struct SearchFileMatchRow: SQLRowDecodable, Sendable {
 
 /// Reads matching rows of the search file in key order.
 /// Every page's walk.
-enum SearchFileMatchQuery: StoreQuery, SearchFileStatement, HotStatement {
+enum SearchFileMatchQuery: StoreQuery, SearchFileStatement {
     case newestFirst
     case oldestFirst
 
@@ -272,6 +272,6 @@ struct SearchFileRecordRow: SQLRowDecodable, Sendable {
 /// Reads one record by its key.
 /// Once per hit of every page.
 /// Binds the key.
-private let searchFileRecordQuery: some HotQuery<Int64, SearchFileRecordRow> = SearchFileModule.hotQuery(
+private let searchFileRecordQuery: some StoreQuery<Int64, SearchFileRecordRow> = SearchFileModule.query(
     "SELECT event_id, room_id, sender_id, thread_root_id, kinds, content_version, text FROM search.search_record WHERE doc_id = ?"
 )

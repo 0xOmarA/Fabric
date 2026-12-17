@@ -218,7 +218,7 @@ private struct RetirementRow: SQLRowDecodable, Sendable {
 
 /// Reads a room's session.
 /// Runs per encrypted send.
-private let outboundByRoomQuery: some HotQuery<RoomNid, OutboundRow> = E2EEModule.hotQuery(
+private let outboundByRoomQuery: some StoreQuery<RoomNid, OutboundRow> = E2EEModule.query(
     """
     SELECT session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version
     FROM outbound_megolm WHERE room_nid = ?
@@ -228,7 +228,7 @@ private let outboundByRoomQuery: some HotQuery<RoomNid, OutboundRow> = E2EEModul
 /// Reads whether a room's session is the given one, and its retirement, without opening it.
 /// Runs per encrypted send.
 /// Room and session ID.
-private let outboundRetirementQuery: some HotQuery<Parameters<RoomNid, String>, RetirementRow> = E2EEModule.hotQuery(
+private let outboundRetirementQuery: some StoreQuery<Parameters<RoomNid, String>, RetirementRow> = E2EEModule.query(
     "SELECT retirement FROM outbound_megolm WHERE room_nid = ? AND session_id = ?"
 )
 
