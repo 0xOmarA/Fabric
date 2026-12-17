@@ -3,7 +3,7 @@
 # a symbol button keeps reading its symbol's words, a pop-up set on the control still reads "button", and a control set
 # not to be an element keeps its cell in the tree. In Sources/FabricUI/ and Sources/FabricAppRole/ these calls on a
 # control with a cell are findings; they go through the cell-aware helpers of ControlAccessibility.swift instead
-# (`setVoiceOverLabel`, `setVoiceOverRole`, `hideFromVoiceOver`, `hideFromVoiceOver(because:)`):
+# (`setVoiceOverLabel`, `setVoiceOverRole`, `hideFromVoiceOver`):
 #
 # - `setAccessibilityLabel(`;
 # - `setAccessibilityRole(`;
@@ -54,7 +54,7 @@ my $CALL = qr/(?:(?<![A-Za-z0-9_.\$])(?:self\s*[?!]?\s*\.\s*)?([A-Za-z_][A-Za-z0
 my %HELPER = (
     setAccessibilityLabel => 'setVoiceOverLabel',
     setAccessibilityRole => 'setVoiceOverRole',
-    setAccessibilityElement => "hideFromVoiceOver() (hideFromVoiceOver(because:) for a control that shows)",
+    setAccessibilityElement => "hideFromVoiceOver()",
 );
 
 # A type declaration with a body: the keyword, the name, and the first type after its colon.

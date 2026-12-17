@@ -122,7 +122,7 @@ package final class EmojiStateView: ContentStateView {
 
     package init(emoji: String, line: String, appearance: DesignAppearance) {
         let emojiField = ContentStateView.makeEmoji(emoji, font: FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard))
-        emojiField.hideFromVoiceOver(because: .readByItsCard)
+        emojiField.hideFromVoiceOver()
         emojiLabel = emojiField
         lineLabel = stateLabel(line, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 2)
         super.init(placement: .emojiCard, spokenText: line, illustration: emojiLabel, heading: lineLabel)

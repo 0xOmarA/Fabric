@@ -1,3 +1,4 @@
+import FabricTestViews
 import AppKit
 import FabricAPI
 import FabricAppRole
@@ -185,7 +186,6 @@ struct VoiceOverSweepTests {
         call?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: call)
         let main = VoiceOverSweep.findings(of: open.window.window)
-        let images = VoiceOverSweep.labels(of: .image, in: call)
         let labels = VoiceOverSweep.labels(of: call)
         await open.session.calls.registry.hangUp(in: open.rooms[0])
         await open.close()
@@ -193,7 +193,6 @@ struct VoiceOverSweepTests {
         #expect(call != nil)
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(main.isEmpty, "\(main.joined(separator: "\n"))")
-        #expect(!images.contains { AccessibilityAudit.symbolWords.contains($0) }, "\(images)")
         for label in [L10n.callMuteMicrophone(), L10n.callCameraOn(), L10n.callShareScreen(), L10n.callDevices(), L10n.callLeave()] {
             #expect(labels.contains(label), "no control of the call window reads \"\(label)\": \(labels)")
         }

@@ -32,7 +32,7 @@ final class CardRows: NSView {
         setAccessibilityLabel("Card")
         table.setAccessibilityLabel("Rows")
         link.cell?.setAccessibilityLabel("Open")
-        link.hideFromVoiceOver(because: .rowAction)
+        link.hideFromVoiceOver()
         let panel = NSView()
         panel.setAccessibilityElement(false)
         rows.first?.setAccessibilityLabel("First")

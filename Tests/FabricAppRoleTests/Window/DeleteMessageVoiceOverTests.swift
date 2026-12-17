@@ -1,3 +1,4 @@
+import FabricTestViews
 import AppKit
 @testable import FabricAppRole
 import FabricCore

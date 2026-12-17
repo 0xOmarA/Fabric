@@ -1953,7 +1953,7 @@ private final class DirectoriesPeopleGridView: NSView {
         let shown = SkeletonPlaceholderView(shapes: [], fade: .none, label: "", frame: bounds) { appearance in
             FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
         }
-        shown.hideFromVoiceOver(because: .loading)
+        shown.hideFromVoiceOver()
         addSubview(shown)
         loading = shown
         needsLayout = true

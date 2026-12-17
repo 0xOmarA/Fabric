@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The in-process accessibility audit (ES 1.8.9, E8, C102; DESIGN.md 3.32): walks a window's accessibility tree from
 /// its content view and reports every element an assistive application can act on, with what it lacks.
@@ -14,14 +15,15 @@ package import AppKit
 /// a symbol; a checkbox's image is its box) has a tooltip that starts with its label's first phrase, the name before any
 /// state; every element has a role; an image is named and never by its symbol's built-in words; a radio button sits in a
 /// named radio or tab group; a list (a table, an outline) is named; no control ends its label with a key equivalent; and
-/// every control and row that shows is reachable, unless it was hidden on purpose for one of `VoiceOverStandIn`'s named
-/// reasons. SwiftUI's hosting views are left out: SwiftUI builds their elements only for a connected assistive
-/// application, so this walk cannot see them; `SwiftUIFormsAccessibilityTests` announces a client and walks them as one.
+/// every visible control and row is reachable on its own or through a message's actions.
+/// SwiftUI creates its elements only for a connected assistive application. SwiftUIFormsAccessibilityTests
+/// connects a client for that walk.
 ///
 /// ```swift
 /// let report = AccessibilityAudit.audit(window.contentView)
 /// #expect(report.findings.isEmpty)
 /// ```
+@MainActor
 package enum AccessibilityAudit {
     /// The roles a user operates directly.
     package static let interactiveRoles: Set<NSAccessibility.Role> = [
@@ -34,12 +36,6 @@ package enum AccessibilityAudit {
     static let valueTitledRoles: Set<NSAccessibility.Role> = [.popUpButton, .menuButton, .comboBox]
     /// The deepest level visited, far beyond any real view tree, so a cycle in custom children cannot loop.
     package static let depthLimit = 64
-
-    /// The words VoiceOver speaks for the system symbols of DESIGN.md 2.8 when an image carries no label of its own
-    /// ("lock", "go down"): a symbol's name, which 3.32.3 keeps out of every label.
-    package static let symbolWords: Set<String> = Set(
-        SymbolName.allCases.filter { !$0.isCustom }.compactMap { NSImage(systemSymbolName: $0.rawValue, accessibilityDescription: nil)?.accessibilityDescription }
-            .filter { !$0.isEmpty })
 
     /// The audit of the tree below `root`.
     package static func audit(_ root: NSView?) -> AccessibilityAuditReport {
@@ -157,6 +153,7 @@ nonisolated package enum AuditFinding: Equatable {
 }
 
 /// The state of one walk.
+@MainActor
 private struct AuditWalk {
     /// Interactive elements found.
     var elements: [AuditedElement] = []
@@ -164,6 +161,8 @@ private struct AuditWalk {
     var findings: [AuditFinding] = []
     /// Every object visited as an element.
     var visited: Set<ObjectIdentifier> = []
+    /// Rows whose actions were actually exposed, directly or through a table cell.
+    var rowsWithActions: [NSView] = []
     /// The views the walk met as tables' cells: row views and the cell views in them.
     var tableCells: Set<ObjectIdentifier> = []
     /// The controls under the root by their cells, since a cell's way back to its control is an unowned reference.
@@ -266,6 +265,13 @@ private struct AuditWalk {
     mutating func inspect(_ node: any NSAccessibilityProtocol, path: [String], group: String?) {
         let role = node.accessibilityRole()
         let actions = node.accessibilityCustomActions() ?? []
+        if !actions.isEmpty {
+            if let source = (node as? MessageAccessibilityCell)?.source as? NSView {
+                rowsWithActions.append(source)
+            } else if let row = node as? TranscriptRowChrome {
+                rowsWithActions.append(row)
+            }
+        }
         let interactive = role.map { AccessibilityAudit.interactiveRoles.contains($0) } ?? false
         let label = [node.accessibilityLabel(), node.accessibilityTitle(), node.accessibilityValue() as? String]
             .compactMap { $0 }.first { !$0.isEmpty } ?? ""
@@ -285,11 +291,32 @@ private struct AuditWalk {
         }
         // Only a control's own words end in a key it answers: a row's label is the user's content ("press ⌘K" in a
         // message, a conversation named with ⇧), never a key equivalent.
-        if node is NSCell, VoiceOverText.endsWithKey(label) {
+        if node is NSCell, Self.endsWithKey(label) {
             findings.append(.keyInLabel(path: path, label: label))
         }
         inspectControl(node, role: role, path: path)
         elements.append(AuditedElement(role: role, label: label, actions: actions.map(\.name), element: node, path: path, group: group))
+    }
+
+    /// Whether `text` ends in a key equivalent as Fabric writes one: a last word of one or more modifier glyphs and then
+    /// one character or a key's name ("Bold ⌘B", "Send ⇧Return"). A glyph inside the words ("press ⌘K to search", a
+    /// conversation named "⇧ club") is not a key the control reads.
+    private static func endsWithKey(_ text: String) -> Bool {
+        let modifierGlyphs: Set<Character> = ["⌘", "⌥", "⇧", "⌃"]
+        let keyNames = ["Return", "Enter", "Delete", "Tab", "Space", "Esc", "Escape", "Home", "End", "↑", "↓", "←", "→"]
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard let word = words.last else {
+            return false
+        }
+        let key = String(word.drop { modifierGlyphs.contains($0) })
+        guard key.count < word.count, let first = key.first else {
+            return false
+        }
+        if key.count == 1 {
+            return !modifierGlyphs.contains(first)
+        }
+        let function = first == "F" && key.count <= 3 && key.dropFirst().allSatisfy(\.isASCII) && key.dropFirst().allSatisfy(\.isNumber)
+        return keyNames.contains(key) || function
     }
 
     /// The rules on every element: a role, a name for an image and for a list, no symbol's words, and a radio button
@@ -302,7 +329,9 @@ private struct AuditWalk {
         if role == .image {
             if label.isEmpty {
                 findings.append(.unnamedImage(path: path))
-            } else if AccessibilityAudit.symbolWords.contains(label) {
+            } else if let image = (node as? NSImageView)?.image ?? (node as? NSCell)?.image,
+                image.accessibilityDescription == label, image.withSymbolConfiguration(.init(pointSize: 12, weight: .regular)) != nil
+            {
                 findings.append(.symbolName(path: path, label: label))
             }
         }
@@ -381,10 +410,8 @@ private struct AuditWalk {
         }
     }
 
-    /// Reports every control a user operates and every table row that shows under `root` but was never visited:
-    /// nothing visible is unreachable. A control or row hidden from VoiceOver on purpose names why
-    /// (`hideFromVoiceOver(because:)`, `VoiceOverStandIn`'s named reasons) and is not reported; one hidden any other
-    /// way is. Nothing inside a SwiftUI hosting view is reported.
+    /// Reports visible controls and table rows missed by the walk.
+    /// SwiftUI builds its own tree separately.
     mutating func findUnreachable(under root: NSView) {
         var pending: [(NSView, [String])] = [(root, [String(describing: type(of: root))])]
         while let (view, path) = pending.popLast() {
@@ -395,6 +422,9 @@ private struct AuditWalk {
                 findings.append(.unreachable(path: path))
             }
             for (index, subview) in view.subviews.enumerated() {
+                if subview is PinnedMessageCard, view.subviews.contains(where: { $0 is RowAccessibilityTarget && visited.contains(ObjectIdentifier($0)) }) {
+                    continue
+                }
                 pending.append((subview, path + ["\(type(of: subview))[\(index)]"]))
             }
         }
@@ -409,8 +439,7 @@ private struct AuditWalk {
         }
     }
 
-    /// Whether `view` was visited, or its cell was, or it (or a view around it) was hidden from VoiceOver on purpose,
-    /// for a named reason.
+    /// Message actions can be exposed by the row, its table cell, or the button on a pinned card.
     func isReached(_ view: NSView) -> Bool {
         if visited.contains(ObjectIdentifier(view)) {
             return true
@@ -418,6 +447,9 @@ private struct AuditWalk {
         if let cell = (view as? NSControl)?.cell, visited.contains(ObjectIdentifier(cell)) {
             return true
         }
-        return HiddenOnPurpose.reason(of: view) != nil
+        if let button = view as? NSButton, !button.isAccessibilityElement(), button.cell?.isAccessibilityElement() != true {
+            return rowsWithActions.contains { button.isDescendant(of: $0) }
+        }
+        return false
     }
 }

@@ -76,7 +76,7 @@ extension TimelineRowView {
     func layoutPollFaceTargets(_ groups: [NSRect]) {
         while pollFaceTargets.count < groups.count {
             let target = PollFacesTarget(frame: .zero)
-            target.hideFromVoiceOver(because: .rowAction)
+            target.hideFromVoiceOver()
             target.target = self
             target.action = #selector(pollFacesPressed(_:))
             addSubview(target)

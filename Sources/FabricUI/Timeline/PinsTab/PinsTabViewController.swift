@@ -441,7 +441,7 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
             shown = NSView()
         case .loading:
             let skeleton = SkeletonView(shapes: skeletonShapes(), surface: .card, frame: view.bounds)
-            skeleton.hideFromVoiceOver(because: .loading)
+            skeleton.hideFromVoiceOver()
             shown = skeleton
         case .empty(let mayPin):
             shown = TextStateView(
@@ -662,7 +662,7 @@ package final class PinCardView: KeyViewLeaf {
     /// A skeleton of an avatar and two bars over the card, under its element, out of what VoiceOver reads.
     private func makeSkeleton() -> SkeletonView {
         let shown = SkeletonView(shapes: PinsTabViewController.placeholderShapes(), surface: .card, frame: bounds)
-        shown.hideFromVoiceOver(because: .loading)
+        shown.hideFromVoiceOver()
         return shown
     }
 
@@ -677,7 +677,7 @@ package final class PinCardView: KeyViewLeaf {
         }
         super.init(frame: .zero)
         addSubview(face)
-        face.hideFromVoiceOver(because: .readByItsCard)
+        face.hideFromVoiceOver()
         target.install(in: self)
         target.role = .button
         target.read = { [weak self] in self?.row.accessibilityLabel() }

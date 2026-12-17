@@ -40,7 +40,7 @@ final class MediaHoverButtons: FlippedProgrammaticView {
         super.init(frame: CGRect(x: 0, y: 0, width: Metrics.width, height: Metrics.side))
         for (plate, button) in zip(plates, [download, more]) {
             // VoiceOver reaches both through the message's own actions (Save to File, the message menu).
-            button.hideFromVoiceOver(because: .rowAction)
+            button.hideFromVoiceOver()
             addSubview(plate)
             addSubview(button)
             button.hoverFill = .mediaActionHover

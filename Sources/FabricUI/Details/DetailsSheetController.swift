@@ -492,7 +492,7 @@ extension SkeletonView {
         }
         let shapes: [SkeletonShape] = [.block(origin: CGPoint(x: left, y: 0), side: block)] + bars
         let row = SkeletonView(shapes: shapes, surface: .card, frame: CGRect(x: 0, y: 0, width: width, height: block))
-        row.hideFromVoiceOver(because: .loading)
+        row.hideFromVoiceOver()
         return row
     }
 }

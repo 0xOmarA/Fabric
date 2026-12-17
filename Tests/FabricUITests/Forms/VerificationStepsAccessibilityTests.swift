@@ -1,3 +1,4 @@
+import FabricTestViews
 import AppKit
 import FabricCore
 import FabricPresentation

@@ -901,7 +901,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         let shapes = SkeletonView.rows(count: 3, block: TimelineRowMetrics.avatarSide, width: bounds.width)
         let shown = SkeletonView(shapes: shapes, surface: .card, fade: .towardBottom, frame: bounds)
         shown.autoresizingMask = [.width, .height]
-        shown.hideFromVoiceOver(because: .loading)
+        shown.hideFromVoiceOver()
         view.addSubview(shown)
         skeleton = shown
         statistics.skeletons += 1

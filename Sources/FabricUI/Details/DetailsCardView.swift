@@ -408,7 +408,7 @@ package final class DetailsRowView: DetailsRowFace {
         ]
         let skeleton = SkeletonView(shapes: shapes, surface: .card, frame: bounds)
         skeleton.clipsToBounds = true
-        skeleton.hideFromVoiceOver(because: .loading)
+        skeleton.hideFromVoiceOver()
         return skeleton
     }
 

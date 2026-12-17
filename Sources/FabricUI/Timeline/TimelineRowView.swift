@@ -191,7 +191,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         addSubview(lines)
         for target in [senderPictureTarget, senderNameTarget] {
             target.isHidden = true
-            target.hideFromVoiceOver(because: .rowAction)
+            target.hideFromVoiceOver()
             target.onOpen = { [weak self] user in
                 self?.openSender(user)
             }
@@ -1218,7 +1218,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             button.target = self
             button.action = #selector(inlineFix(_:))
             button.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
-            button.hideFromVoiceOver(because: .rowAction)
+            button.hideFromVoiceOver()
             fixButton = button
         }
         if deleteButton == nil {
@@ -1226,7 +1226,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             button.isBordered = false
             button.target = self
             button.action = #selector(inlineDelete(_:))
-            button.hideFromVoiceOver(because: .rowAction)
+            button.hideFromVoiceOver()
             deleteButton = button
         }
         let glyph: KeyStopButton
