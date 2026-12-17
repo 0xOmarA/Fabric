@@ -29,9 +29,17 @@ struct CompactionCrashTests {
     /// the run's memory gone with the process while the chunk is in the store); the cases cover both for every chunk of
     /// the run. The next owner finds exactly the reference's store before chunk `k`, or after it, and its new run
     /// leaves exactly the reference's final store.
-    @Test(arguments: CompactionCrash.all)
-    func crashAtEveryCompactionChunkLosesNothing(_ crash: CompactionCrash) async throws {
+    @Test(arguments: [CommitDeath.beforeCommit, .afterCommit])
+    func crashAtEveryCompactionChunkLosesNothing(_ death: CommitDeath) async throws {
         let seed = try await Self.seeded.value
+        try #require(seed.forgottenDeletionChunks >= 3)
+        #expect(seed.stages.allSatisfy { $0.orphans == 0 })
+        for chunk in seed.stages.dropLast().indices {
+            try await check(CompactionCrash(chunk: chunk, death: death), against: seed)
+        }
+    }
+
+    private func check(_ crash: CompactionCrash, against seed: CompactionSeed) async throws {
         let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
         let killed = try await world.run(rules: [crash.rule]) { process async throws in
@@ -47,25 +55,16 @@ struct CompactionCrashTests {
             return CompactionRecovery(left: left, resumed: try await Fingerprint.of(store))
         }
 
-        try #require(seed.stages.count == CompactionCrash.chunks + 1, "the reference run took \(seed.stages.count - 1) chunks")
         let recovery = try recovered.outcome.get()
-        #expect(seed.stages.allSatisfy { $0.orphans == 0 })
-        #expect(seed.forgottenDeletionChunks >= 3)
         #expect(killed.end.text == crash.boundary)
         #expect(recovered.end == .survived)
-        #expect(recovery.left == seed.stages[crash.committedBeforeDeath])
-        #expect(recovery.resumed == seed.stages.last)
+        #expect(recovery.left == seed.stages[crash.committedBeforeDeath], "\(crash.boundary)")
+        #expect(recovery.resumed == seed.stages.last, "\(crash.boundary)")
     }
 }
 
 /// Where one case kills the owner.
-struct CompactionCrash: Sendable, CustomTestStringConvertible {
-    /// The chunks of the reference run.
-    static let chunks = 17
-
-    /// Both deaths at every chunk of the reference run.
-    static let all = (0..<chunks).flatMap { [CompactionCrash(chunk: $0, death: .beforeCommit), CompactionCrash(chunk: $0, death: .afterCommit)] }
-
+struct CompactionCrash: Sendable {
     /// The chunk, counting from 0.
     let chunk: Int
     /// Before or after its commit.
@@ -94,11 +93,6 @@ struct CompactionCrash: Sendable, CustomTestStringConvertible {
         case .beforeCommit: chunk
         case .afterCommit: chunk + 1
         }
-    }
-
-    /// The case as the test run names it.
-    var testDescription: String {
-        "chunk \(chunk) \(death)"
     }
 }
 
