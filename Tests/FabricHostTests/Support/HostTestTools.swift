@@ -23,7 +23,7 @@ enum HostTestTools {
             guard case .tool(let tool) = entry else {
                 return true
             }
-            return !tool.descriptor.listingReadsAccountFacts
+            return tool.descriptor.accountGate.actions.isEmpty
         }
     }
 }

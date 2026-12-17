@@ -1,162 +1,75 @@
 package import FabricAccount
 package import FabricCore
-package import FabricMCP
+internal import FabricMCP
 package import FabricProtocol
 package import FabricSync
 
-/// The facts a tool needs to be offered and to run (agent access 5.6, owner decision 15). A pure value the catalog
-/// reads without running anything and the generic tests flip; the dispatcher evaluates it for the resolved account and
-/// room before the body runs.
-package indirect enum ToolGate<Input: ToolInput>: Sendable {
-    /// Offered everywhere.
-    case always
-    /// An account-level fact: checked when listing, per granted account, and at call time.
-    case account(AccountGate)
-    /// A room-level fact about the conversation an argument names: checked at call time.
-    case room(RoomGate, at: any KeyPath<Input, ConversationRef> & Sendable)
-    /// Applies only when a Boolean argument is true (`reply_to` given, `mark_as_read`).
-    case when(any KeyPath<Input, Bool> & Sendable, ToolGate)
-    /// One gate per case of an enum argument; listed when any case's gate holds.
-    case choice(ChoiceGate<Input>)
-    /// All must hold.
-    case all([ToolGate])
+/// Every tool acts on at most one conversation. The same requirements drive the
+/// listing, the conversation’s available actions and the check before dispatch.
+package struct ToolGate<Input: ToolInput>: Sendable {
+    let account: AccountGate
+    let conversation: (any KeyPath<Input, ConversationRef> & Sendable)?
+    let checks: [RoomGate]
+    let select: (@Sendable (Input) -> AccountAction)?
 
-    /// The account gates that decide listing: every account gate outside `.when` and `.room` (which count as holding
-    /// when listing, 5.6), including those in a choice's cases, where some case's gates must hold.
-    package func holdsForListing(_ account: (AccountGate) -> GateVerdict) -> Bool {
-        switch self {
-        case .always, .room, .when: true
-        case .account(let gate): account(gate) == .holds
-        case .choice(let choice): choice.cases.contains { $0.holdsForListing(account) }
-        case .all(let gates): gates.allSatisfy { $0.holdsForListing(account) }
-        }
+    package init(_ actions: AccountAction...) {
+        account = AccountGate(actions: actions, alternatives: false)
+        conversation = nil
+        checks = []
+        select = nil
     }
 
-    /// Whether listing reads an account fact for this gate (5.6): only the account gates `holdsForListing` consults,
-    /// those outside `.when` and `.room`, with a choice's cases. A tool whose only account gates sit under `.when` is
-    /// offered without reading facts, like an ungated tool, so it stays listed on an account whose facts cannot be
-    /// read, as a call with the condition false runs there; with the condition true the call reads the fact at step 9.
-    package var listingReadsAccountFacts: Bool {
-        switch self {
-        case .always, .room, .when: false
-        case .account: true
-        case .choice(let choice): choice.cases.contains { $0.listingReadsAccountFacts }
-        case .all(let gates): gates.contains { $0.listingReadsAccountFacts }
-        }
-    }
-
-    /// The gates that apply to `input`: `.when` parts whose argument is false and the cases of a choice the input did
-    /// not choose drop out, so the call is checked against exactly what it asks for.
-    package func applying(to input: Input) -> [AppliedGate<Input>] {
-        switch self {
-        case .always: []
-        case .account(let gate): [.account(gate)]
-        case .room(let gate, let argument): [.room(gate, at: argument)]
-        case .when(let argument, let gate): input[keyPath: argument] ? gate.applying(to: input) : []
-        case .choice(let choice): choice.gate(for: input).applying(to: input)
-        case .all(let gates): gates.flatMap { $0.applying(to: input) }
-        }
-    }
-
-    /// Every room gate in the tree with the argument it names, for the catalog's checks and `available_actions`.
-    package var roomGates: [RoomGateUse<Input>] {
-        switch self {
-        case .always, .account: []
-        case .room(let gate, let argument): [RoomGateUse(gate: gate, argument: argument)]
-        case .when(_, let gate): gate.roomGates
-        case .choice(let choice): choice.cases.flatMap(\.roomGates)
-        case .all(let gates): gates.flatMap(\.roomGates)
-        }
-    }
-
-    /// Every account gate in the tree.
-    package var accountGates: [AccountGate] {
-        switch self {
-        case .always, .room: []
-        case .account(let gate): [gate]
-        case .when(_, let gate): gate.accountGates
-        case .choice(let choice): choice.cases.flatMap(\.accountGates)
-        case .all(let gates): gates.flatMap(\.accountGates)
-        }
-    }
-
-    /// Every choice gate in the tree, for the catalog's totality check.
-    package var choices: [ChoiceGate<Input>] {
-        switch self {
-        case .always, .account, .room: []
-        case .when(_, let gate): gate.choices
-        case .choice(let choice): [choice] + choice.cases.flatMap(\.choices)
-        case .all(let gates): gates.flatMap(\.choices)
-        }
-    }
-
-    /// Every argument a `.when` reads.
-    package var conditions: [any KeyPath<Input, Bool> & Sendable] {
-        switch self {
-        case .always, .account, .room: []
-        case .when(let argument, let gate): [argument] + gate.conditions
-        case .choice(let choice): choice.cases.flatMap(\.conditions)
-        case .all(let gates): gates.flatMap(\.conditions)
-        }
-    }
-}
-
-/// One gate that applies to a call, after `.when` and `.choice` are decided.
-package enum AppliedGate<Input: ToolInput>: Sendable {
-    case account(AccountGate)
-    case room(RoomGate, at: any KeyPath<Input, ConversationRef> & Sendable)
-}
-
-/// A room gate and the argument it names.
-package struct RoomGateUse<Input: ToolInput>: Sendable {
-    package let gate: RoomGate
-    /// The argument.
-    package let argument: any KeyPath<Input, ConversationRef> & Sendable
-}
-
-/// A gate per case of an enum argument (`respond_to_invite`'s `response`). Built from a dictionary over the enum's
-/// cases; the catalog refuses one that does not cover every case.
-package struct ChoiceGate<Input: ToolInput>: Sendable {
-    /// The argument's name, for descriptors.
-    package let argument: any AnyKeyPath & Sendable
-    /// The gate of each case that has one, in the enum's declaration order.
-    package let cases: [ToolGate<Input>]
-    /// Whether every case of the enum has a gate.
-    package let coversEveryCase: Bool
-    /// The gate of the case `input` chose; `.always` stands in for a missing case, which the catalog refuses anyway.
-    private let select: @Sendable (Input) -> ToolGate<Input>
-
-    package init<Choice: SchemaEnum & Hashable>(
-        _ argument: any KeyPath<Input, Choice> & Sendable, _ gates: [Choice: ToolGate<Input>]
+    package init(
+        _ actions: [AccountAction] = [], in conversation: any KeyPath<Input, ConversationRef> & Sendable,
+        requiring checks: [RoomGate], select: (@Sendable (Input) -> AccountAction)? = nil
     ) {
-        self.argument = argument
-        cases = Choice.allCases.compactMap { gates[$0] }
-        coversEveryCase = Choice.allCases.allSatisfy { gates[$0] != nil }
-        select = { input in gates[input[keyPath: argument]] ?? .always }
-    }
-
-    /// The gate of the chosen case.
-    package func gate(for input: Input) -> ToolGate<Input> {
-        select(input)
+        account = AccountGate(actions: actions, alternatives: select != nil)
+        self.conversation = conversation
+        self.checks = checks
+        self.select = select
     }
 }
 
-/// Account-level facts (agent access 5.6), read from `AccountCapabilities` (ES 1.4.7, FabricAccount), which folds
-/// guest access, `GET /versions` and the account-management policy into one availability per action.
-package enum AccountGate: Sendable, Hashable {
-    /// The action the interface offers under the same name.
-    case action(AccountAction)
+package struct AccountGate: Sendable, Hashable {
+    package let actions: [AccountAction]
+    /// An invitation can be listed if either answer is available. Calls check the selected answer.
+    let alternatives: Bool
 
-    /// The verdict for an account with `capabilities`: offered holds; a guest refusal is `needsFullAccount`; a server
-    /// refusal is `notSupported` naming the refusing fact.
-    package func verdict(_ capabilities: AccountCapabilities) -> GateVerdict {
-        switch self {
-        case .action(let action):
-            switch capabilities.availability(of: action) {
-            case .offered: .holds
-            case .needsFullAccount: .fails(.needsFullAccount(.guestAccount))
-            case .notOfferedByServer(let refusal): .fails(.notSupported(GateFact(refusal)))
+    func failure(_ capabilities: AccountCapabilities, selected: AccountAction? = nil) -> GateFailure? {
+        if let selected {
+            return selected.failure(in: capabilities)
+        }
+        var first: GateFailure?
+        for action in actions {
+            if let reason = action.failure(in: capabilities) {
+                if !alternatives { return reason }
+                if first == nil { first = reason }
+            } else if alternatives {
+                return nil
             }
+        }
+        return first
+    }
+
+    /// A tool with no account checks can be offered before the account store is readable.
+    func offering(_ grants: [AccessGrant], facts: any AccountFactsSource) async -> [AccessGrant] {
+        guard !actions.isEmpty else { return grants }
+        var offered: [AccessGrant] = []
+        for grant in grants {
+            if let capabilities = try? await facts.capabilities(of: grant), failure(capabilities) == nil {
+                offered.append(grant)
+            }
+        }
+        return offered
+    }
+}
+
+extension AccountAction {
+    func failure(in capabilities: AccountCapabilities) -> GateFailure? {
+        switch capabilities.availability(of: self) {
+        case .offered: nil
+        case .needsFullAccount: .needsFullAccount(.guestAccount)
+        case .notOfferedByServer(let refusal): .notSupported(GateFact(refusal))
         }
     }
 }
@@ -178,18 +91,6 @@ package enum OwnMembership: String, Sendable, Hashable, CaseIterable {
     case banned
 }
 
-/// The actions on other people no event type expresses, governed by `m.room.power_levels`' own keys (5.6).
-package enum PowerAction: String, Sendable, Hashable, CaseIterable {
-    /// `invite`.
-    case invite
-    /// `kick`.
-    case kick
-    /// `ban`.
-    case ban
-    /// `redact` (other people's events).
-    case redact
-}
-
 /// Room-level facts (agent access 5.6), read from `RoomCapabilities` (DC 9.7).
 package enum RoomGate: Sendable, Hashable {
     /// The account's membership is one of these.
@@ -201,8 +102,6 @@ package enum RoomGate: Sendable, Hashable {
     case sendEvent(EventType)
     /// Power to send this state event type under the empty state key.
     case sendState(EventType)
-    /// Power for an action on other people.
-    case power(PowerAction)
 
     /// The verdict for a room whose capabilities are `capabilities`.
     package func verdict(_ capabilities: RoomCapabilities) -> GateVerdict {
@@ -215,8 +114,6 @@ package enum RoomGate: Sendable, Hashable {
             return Self.sendVerdict(capabilities.send(type), key: type.rawValue, capabilities)
         case .sendState(let type):
             return Self.sendVerdict(capabilities.sendState(type, stateKey: ""), key: type.rawValue, capabilities)
-        case .power(let action):
-            return Self.powerVerdict(action, capabilities)
         }
     }
 
@@ -246,25 +143,6 @@ package enum RoomGate: Sendable, Hashable {
         case .joined, .notJoined: .fails(.noPendingInvite)
         case .unknown: .fails(.factsUnknown(GateFact(text: "membership:unknown")))
         }
-    }
-
-    /// A power key of `m.room.power_levels` against the account's own power.
-    private static func powerVerdict(_ action: PowerAction, _ capabilities: RoomCapabilities) -> GateVerdict {
-        guard case .known(let facts) = capabilities.powerReading else {
-            return .fails(.factsUnknown(GateFact(text: "power:\(action.rawValue):unknown")))
-        }
-        let required: Int64 =
-            switch action {
-            case .invite: facts.levels.invite
-            case .kick: facts.levels.kick
-            case .ban: facts.levels.ban
-            case .redact: facts.levels.redact
-            }
-        let own = facts.power(of: capabilities.user)
-        guard !own.satisfies(required) else {
-            return .holds
-        }
-        return .fails(.notPermittedInConversation(GateFact(power: action.rawValue, required: required, own: own)))
     }
 
     /// A send verdict: allowed holds, a level shortfall names the type's level and the account's power, anything else

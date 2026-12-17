@@ -66,15 +66,17 @@ enum RespondToInvite: CommandTool {
     /// Answering an invitation; joining.
     static let asksAbout: Set<AskKind> = [.invitations, .joining]
     /// The account may accept or decline, as the answer asks, and is invited.
-    static let gate = ToolGate<Input>.all([
-        .choice(ChoiceGate(\.response, [.accept: .account(.action(.acceptInvite)), .decline: .account(.action(.declineInvite))])),
-        .room(.pendingInvite, at: \.conversation),
-    ])
+    static let gate = ToolGate<Input>([.acceptInvite, .declineInvite], in: \.conversation, requiring: [.pendingInvite]) { input in
+        switch input.response {
+        case .accept: .acceptInvite
+        case .decline: .declineInvite
+        }
+    }
 
     /// The leave of the invited room, or its join, after the `joining` step when the grant asks for it.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.reads.account()
-        let room = try await account.visibleRoom(input.conversation, in: [.invited])
+        let room = try await context.reads.visibleConversation(in: [.invited])
         switch input.response {
         case .decline:
             let leave = try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave, answersInvitation: true), in: room)

@@ -61,7 +61,7 @@ extension AccessTool {
     /// The effect's latency class.
     package static var latency: LatencyClass { effect.defaultLatency }
     /// Offered everywhere.
-    package static var gate: ToolGate<Input> { .always }
+    package static var gate: ToolGate<Input> { ToolGate() }
 }
 
 /// A tool that reads (agent access 5.3): typed input to typed output through a context with no command submitter, so

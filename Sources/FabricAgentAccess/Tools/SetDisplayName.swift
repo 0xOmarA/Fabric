@@ -53,7 +53,7 @@ enum SetDisplayName: CommandTool {
     /// The profile bucket, not the room settings one the effect would give (12.1).
     static let rate = AccessRateClass.profile
     /// The account may set its display name (a guest only where W12.4 offers it).
-    static let gate = ToolGate<Input>.account(.action(.setDisplayName))
+    static let gate = ToolGate<Input>(.setDisplayName)
 
     /// `alreadyDone` when the name already holds; otherwise the profile edit.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {

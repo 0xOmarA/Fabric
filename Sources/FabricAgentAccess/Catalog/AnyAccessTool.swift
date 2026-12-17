@@ -6,15 +6,13 @@ package import FabricSync
 internal import FabricWork
 
 /// A tool erased once, when its catalog entry is built (agent access 5.8): the descriptor, the checks that need the
-/// typed declarations, the listing gate and one closure that runs dispatch steps 6 to 15 with the typed input. There is
+/// typed declarations, one closure that runs dispatch steps 6 to 15 with the typed input. There is
 /// no existential cast at run time.
 package struct AnyAccessTool: Sendable {
     /// The pure metadata.
     package let descriptor: AccessToolDescriptor
     /// A check of the typed declarations that failed, which the catalog throws.
     let declarationFailure: CatalogFailure?
-    /// Whether the tool's account-level gate holds for an account with these capabilities, as listing reads it.
-    let listingGate: @Sendable (AccountCapabilities) -> Bool
     /// Runs the typed steps of a call.
     let invoke: @Sendable (ToolInvocation) async -> CallOutcome
     /// For a command tool, the builder of its operations' reports, which `get_operation` uses.
@@ -25,7 +23,6 @@ package struct AnyAccessTool: Sendable {
         let declared = Declarations(Tool.self, kind: .query, framework: NoFrameworkArguments.self)
         descriptor = declared.descriptor
         declarationFailure = declared.failure
-        listingGate = declared.listingGate
         invoke = { invocation in await CallPipeline.query(Tool.self, invocation) }
         reporter = nil
     }
@@ -35,7 +32,6 @@ package struct AnyAccessTool: Sendable {
         let declared = Declarations(Tool.self, kind: .paged(Tool.pageSize), framework: PageArguments.self)
         descriptor = declared.descriptor
         declarationFailure = declared.failure
-        listingGate = declared.listingGate
         invoke = { invocation in await CallPipeline.paged(Tool.self, invocation) }
         reporter = nil
     }
@@ -45,7 +41,6 @@ package struct AnyAccessTool: Sendable {
         let declared = Declarations(Tool.self, kind: .command(outcome: Tool.Outcome.schema.value), framework: CommandArguments.self)
         descriptor = declared.descriptor
         declarationFailure = declared.failure
-        listingGate = declared.listingGate
         invoke = { invocation in await CallPipeline.command(Tool.self, invocation) }
         reporter = OperationReporter { record, grant, gateway async throws(ToolError) -> OperationReport<CatalogOutcome> in
             let report = try await CallPipeline.reportOf(Tool.self, record, grant: grant, gateway: gateway)
@@ -61,7 +56,6 @@ package struct AnyAccessTool: Sendable {
         let declared = Declarations(Tool.self, kind: .operation, framework: NoFrameworkArguments.self)
         descriptor = declared.descriptor
         declarationFailure = declared.failure
-        listingGate = declared.listingGate
         invoke = { invocation in await CallPipeline.operation(Tool.self, invocation) }
         reporter = nil
     }
@@ -69,45 +63,33 @@ package struct AnyAccessTool: Sendable {
     /// This tool with its descriptor's output schema replaced (the catalog's union of outcomes for an operation tool).
     func withOutputSchema(_ schema: JSONValue) -> AnyAccessTool {
         AnyAccessTool(
-            descriptor: descriptor.withOutputSchema(schema), declarationFailure: declarationFailure, listingGate: listingGate, invoke: invoke,
+            descriptor: descriptor.withOutputSchema(schema), declarationFailure: declarationFailure, invoke: invoke,
             reporter: reporter)
     }
 
     private init(
-        descriptor: AccessToolDescriptor, declarationFailure: CatalogFailure?, listingGate: @escaping @Sendable (AccountCapabilities) -> Bool,
+        descriptor: AccessToolDescriptor, declarationFailure: CatalogFailure?,
         invoke: @escaping @Sendable (ToolInvocation) async -> CallOutcome, reporter: OperationReporter?
     ) {
         self.descriptor = descriptor
         self.declarationFailure = declarationFailure
-        self.listingGate = listingGate
         self.invoke = invoke
         self.reporter = reporter
     }
 }
 
-/// What every kind of tool declares, read once: the descriptor, the first failed typed check and the listing gate.
+/// What every kind of tool declares, read once: the descriptor, and the first failed typed check.
 private struct Declarations {
     let descriptor: AccessToolDescriptor
     /// The first typed check that failed.
     let failure: CatalogFailure?
-    let listingGate: @Sendable (AccountCapabilities) -> Bool
 
     /// The declarations of `Tool`, a tool of `kind` whose framework adds `framework`'s arguments.
     init<Tool: AccessTool, Framework: FrameworkArguments>(_ tool: Tool.Type, kind: ToolKind, framework: Framework.Type) {
         let shape = Tool.Input.shape
         var failure: CatalogFailure?
-        let roomGates = Tool.gate.roomGates.compactMap { use -> RoomGateDescriptor? in
-            guard let name = shape.fieldName(reading: use.argument) else {
-                failure = .unknownArgument(Tool.name)
-                return nil
-            }
-            return RoomGateDescriptor(gate: use.gate, argument: name)
-        }
-        if Tool.gate.conditions.contains(where: { shape.fieldName(reading: $0) == nil }) {
+        if let conversation = Tool.gate.conversation, shape.fieldName(reading: conversation) == nil {
             failure = .unknownArgument(Tool.name)
-        }
-        if Tool.gate.choices.contains(where: { !$0.coversEveryCase || shape.fieldName(reading: $0.argument) == nil }) {
-            failure = .partialChoice(Tool.name)
         }
         if shape.fields.filter({ $0.name.rawValue == "account" }).count > 1 {
             failure = .accountFields(Tool.name)
@@ -119,13 +101,11 @@ private struct Declarations {
             name: Tool.name, title: Tool.title.description, description: OthersSee.description(Tool.description.text, effects: Tool.othersSee, asks: !Tool.asksAbout.isEmpty),
             authoredDescription: Tool.description.text, othersSee: Tool.othersSee, asksAbout: Tool.asksAbout, kind: kind,
             actionClass: Tool.actionClass, alsoActsIn: Tool.alsoActsIn, effect: Tool.effect, rate: Tool.rate,
-            latency: Tool.latency, deadline: Tool.deadline, accountGates: Tool.gate.accountGates,
-            listingReadsAccountFacts: Tool.gate.listingReadsAccountFacts, roomGates: roomGates,
+            latency: Tool.latency, deadline: Tool.deadline, accountGate: Tool.gate.account, roomGates: Tool.gate.checks,
             inputSchema: Self.inputSchema(Tool.Input.schema.value, framework: Framework.self, kind: kind), outputSchema: Tool.Output.schema.value,
             inputFields: shape.fields, frameworkFields: Framework.shape.fields,
             hints: Tool.effect.hints)
         self.failure = failure
-        listingGate = { capabilities in Tool.gate.holdsForListing { $0.verdict(capabilities) } }
     }
 
     /// The tool's input schema with the framework's arguments added, a paged tool's `limit` bounded by its own page
@@ -194,29 +174,6 @@ struct CallServices: Sendable {
     let events: EventHub
     /// The catalog's gates, for `QueryContext.offers` (15.1, 15.3).
     let offers: ToolOffers
-}
-
-/// The grants a tool is offered on (agent access 5.6).
-enum CallGrants {
-    /// The grants among `holding` on whose account the tool's account-level gate holds as listing reads it, in account
-    /// order. Listing and step 8 both call this one function, so a call never resolves to, offers as a choice or acts
-    /// under an account the listing left out. A tool whose listing reads no account fact (no account gate, or only
-    /// gates under `.when`) is offered on every holding grant without a read; an account whose facts cannot be read
-    /// does not offer a tool whose listing needs them (unknown is not offered).
-    static func offering(
-        readsFacts: Bool, among holding: [AccessGrant], facts: any AccountFactsSource, gate: (AccountCapabilities) -> Bool
-    ) async -> [AccessGrant] {
-        guard readsFacts else {
-            return holding
-        }
-        var offering: [AccessGrant] = []
-        for grant in holding {
-            if let capabilities = try? await facts.capabilities(of: grant), gate(capabilities) {
-                offering.append(grant)
-            }
-        }
-        return offering
-    }
 }
 
 /// Where the dispatcher reads the facts its gates need (agent access 5.6, 4.10): an account's capabilities and a

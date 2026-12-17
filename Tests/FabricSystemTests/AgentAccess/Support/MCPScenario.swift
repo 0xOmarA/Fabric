@@ -743,8 +743,7 @@ enum WorldAccounts: Sendable, Equatable {
 
 /// The separated room's power levels (agent access 7.9, AA-S30): bob the creator (above every level in room version 12,
 /// which keeps creators out of `users`), alice 50; invite 0 and kick 50, at or below alice's level; ban and redact 75,
-/// above it. So each `RoomGate.power` action holds or is refused by its own key, and a
-/// gate that reads the wrong key gives the wrong answer for at least one of them.
+/// above it. The three participants have different roles when fetching room details.
 enum SeparatedPowers {
     /// Alice's level.
     static let alice: Int64 = 50

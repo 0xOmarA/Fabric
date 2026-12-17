@@ -48,7 +48,7 @@ enum SearchPeople: QueryTool {
     /// Reads people from the open Matrix world.
     static let effect = ToolEffect.reads
     /// A guest cannot search the user directory.
-    static let gate = ToolGate<Input>.account(.action(.searchUsers))
+    static let gate = ToolGate<Input>(.searchUsers)
     static let rate = AccessRateClass.homeserverRead
     static let latency = LatencyClass.homeserverRead
 

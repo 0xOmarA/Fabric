@@ -67,7 +67,7 @@ enum JoinConversation: CommandTool {
     /// Joining; answering an invitation.
     static let asksAbout: Set<AskKind> = [.joining, .invitations]
     /// The account may join rooms.
-    static let gate = ToolGate<Input>.account(.action(.joinRoom))
+    static let gate = ToolGate<Input>(.joinRoom)
 
     /// `alreadyDone` for a conversation the store shows joined; otherwise the join, after the `joining` step when the
     /// grant asks for it.

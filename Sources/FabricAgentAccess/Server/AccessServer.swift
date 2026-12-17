@@ -83,9 +83,8 @@ package actor AccessServer: MCPHandler {
         if case .approved(let client) = standing {
             var listed: [ToolDescriptor] = []
             for tool in catalog.tools {
-                let offering = await CallGrants.offering(
-                    readsFacts: tool.descriptor.listingReadsAccountFacts, among: Self.holding(tool.descriptor, among: client.grants), facts: facts,
-                    gate: tool.listingGate)
+                let offering = await tool.descriptor.accountGate.offering(
+                    Self.holding(tool.descriptor, among: client.grants), facts: facts)
                 if !offering.isEmpty {
                     listed.append(tool.descriptor.listed(narrowingAccountTo: offering.map(\.user.rawValue)))
                 }

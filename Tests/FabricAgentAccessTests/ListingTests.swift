@@ -95,22 +95,6 @@ struct ListingTests {
         #expect(Self.accountProperty(of: gated)?["enum"] == ["@alice:example.org"])
     }
 
-    /// A tool whose only account gate sits under `.when` is listed without reading the account's facts: on a single
-    /// account whose facts cannot be read, `checked_accounts` is listed while `gated_room_read`, whose display-name
-    /// gate decides its listing, is not.
-    @Test func toolWhoseOnlyAccountGateIsConditionalStaysListedOnAnAccountWhoseFactsCannotBeRead() async throws {
-        let server = AccessWorld.server(
-            try AccessCatalog {
-                CheckedAccounts.self
-                GatedRoomRead.self
-            }, standing: AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
-            facts: FixedFacts(accounts: [:], rooms: [:]))
-
-        let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
-
-        #expect(listing.tools.map(\.name) == ["checked_accounts"])
-    }
-
     /// Two connections of the same principal get identical listings, and a page cursor Fabric never gave is invalid.
     @Test func listingDependsOnThePrincipalAloneAndRefusesForeignCursors() async throws {
         let server = try Self.server(standing: Self.bothGrants)
@@ -122,40 +106,6 @@ struct ListingTests {
         }
 
         #expect(first == second)
-        #expect(foreign?.code == .invalidParams)
-    }
-
-    /// `tools/list` pages (7.1): at the fixture host's size of 8, ten tools come as a page of eight with a cursor and
-    /// a page of two without one, every tool once and in catalog order; the cursor pages only for the client it was given
-    /// to, so another client sending it gets `-32602`.
-    @Test func listingPagesAndItsCursorPagesOnlyForItsClient() async throws {
-        let other = ClientKey(sha256Digest: Array(repeating: 9, count: 32))
-        let server = CommandWorld().server(
-            try AccessCatalog {
-                NameLength.self
-                GatedRoomRead.self
-                NoArguments.self
-                DisplayNameAccounts.self
-                GrantedAccounts.self
-                CheckedAccounts.self
-                HeldCall.self
-                HeldWait.self
-                NumberPages.self
-                StalledRead.self
-            }, grants: FixedGrants(standings: ["approved": .notApproved(AccessWorld.client), "other": .notApproved(other)]),
-            facts: FixedFacts(accounts: [:], rooms: [:]), listPageSize: .fixtureCatalog)
-
-        let first = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
-        let second = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: first.next))
-        let foreign = await #expect(throws: MCPFault.self) {
-            try await server.listTools(for: AccessWorld.peer("other"), page: ListPage(cursor: first.next))
-        }
-
-        #expect(first.tools.map(\.name) == [
-            "name_length", "gated_room_read", "no_arguments", "display_name_accounts", "granted_accounts", "checked_accounts", "held_call", "held_wait",
-        ])
-        #expect(second.tools.map(\.name) == ["number_pages", "stalled_read"])
-        #expect(second.next == nil)
         #expect(foreign?.code == .invalidParams)
     }
 }

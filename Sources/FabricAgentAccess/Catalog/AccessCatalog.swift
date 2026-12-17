@@ -325,8 +325,6 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case classRefusedAtScope(ToolName, ActionClass)
     /// A key path of a gate names no input field.
     case unknownArgument(ToolName)
-    /// A choice gate does not cover every case.
-    case partialChoice(ToolName)
     /// A query tool declares a command effect.
     case commandEffectOnQuery(ToolName)
     /// More than one account field.

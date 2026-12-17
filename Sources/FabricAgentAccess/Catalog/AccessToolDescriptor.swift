@@ -35,13 +35,8 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let rate: AccessRateClass
     package let latency: LatencyClass
     package let deadline: ToolDeadline
-    /// The account gates anywhere in its gate.
-    package let accountGates: [AccountGate]
-    /// Whether listing reads an account fact for it (5.6): false for a tool with no account gate or only gates under
-    /// `.when`, which is offered on every holding grant without a read.
-    package let listingReadsAccountFacts: Bool
-    /// The room gates with the argument each names.
-    package let roomGates: [RoomGateDescriptor]
+    package let accountGate: AccountGate
+    package let roomGates: [RoomGate]
     /// The input schema.
     package let inputSchema: JSONValue
     /// The output schema.
@@ -62,8 +57,8 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     func withOutputSchema(_ schema: JSONValue) -> AccessToolDescriptor {
         AccessToolDescriptor(
             name: name, title: title, description: description, authoredDescription: authoredDescription, othersSee: othersSee, asksAbout: asksAbout,
-            kind: kind, actionClass: actionClass, alsoActsIn: alsoActsIn, effect: effect, rate: rate, latency: latency, deadline: deadline, accountGates: accountGates,
-            listingReadsAccountFacts: listingReadsAccountFacts, roomGates: roomGates, inputSchema: inputSchema, outputSchema: schema,
+            kind: kind, actionClass: actionClass, alsoActsIn: alsoActsIn, effect: effect, rate: rate, latency: latency, deadline: deadline, accountGate: accountGate,
+            roomGates: roomGates, inputSchema: inputSchema, outputSchema: schema,
             inputFields: inputFields, frameworkFields: frameworkFields, hints: hints)
     }
 
@@ -113,11 +108,4 @@ package enum ToolKind: Sendable, Hashable {
     case command(outcome: JSONValue)
     /// A framework `OperationTool` (`get_operation`, `cancel_operation`).
     case operation
-}
-
-/// One room gate as data.
-package struct RoomGateDescriptor: Sendable, Hashable {
-    package let gate: RoomGate
-    /// The `ConversationRef` argument it names.
-    package let argument: FieldName
 }

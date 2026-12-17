@@ -447,7 +447,7 @@ enum OrderedProbe: CommandTool {
     static let description: ToolDescription = "Records its plan and submits a probe, for the framework tests."
     static let actionClass = ActionClass.converse
     static let effect = ToolEffect.command(.adds)
-    static let gate: ToolGate<Input> = .all([.account(.action(.setDisplayName)), .room(.membership([.joined]), at: \.conversation)])
+    static let gate = ToolGate<Input>([.setDisplayName], in: \.conversation, requiring: [.membership([.joined])])
 
     /// Records the plan and submits a probe.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {

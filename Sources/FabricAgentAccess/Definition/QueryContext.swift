@@ -17,18 +17,18 @@ package struct QueryContext: Sendable {
     package let media: MediaHandleClock
     private let client: ClientKey
     private let resolved: AccountReads?
-    private let gatedRooms: [FieldName: GatedRoom]
+    private let checkedRoom: RoomId?
     private let gateway: CommandGateway
     private let assertion: CallAssertion
 
-    init(_ invocation: ToolInvocation, accounts: CallAccounts, rooms: [FieldName: GatedRoom]) {
+    init(_ invocation: ToolInvocation, accounts: CallAccounts, checkedRoom: RoomId?) {
         let services = invocation.services
         gateway = services.gateway
         client = invocation.client.key
         assertion = invocation.assertion
         resolved = accounts.resolved.map { AccountReads(grant: $0, source: services.gateway.reads) }
         self.accounts = accounts.grants.map { AccountReads(grant: $0, source: services.gateway.reads) }
-        gatedRooms = rooms
+        self.checkedRoom = checkedRoom
         progress = CallProgress(reporter: invocation.progress)
         events = EventReads(
             hub: services.events, client: client, connection: invocation.connection, accounts: accounts.grants,
@@ -79,14 +79,17 @@ package struct QueryContext: Sendable {
         try await account().directory()
     }
 
-    /// The conversation a room gate names, exactly as dispatch resolved and checked it, with the capabilities it read.
-    /// A body uses this for a gated argument, never a second resolution, so it cannot act on another room than the
-    /// gate checked; asking for an argument no room gate named is an `internal_fault`.
-    package func gatedRoom<Input: ToolInput>(_ argument: any KeyPath<Input, ConversationRef> & Sendable) throws(ToolError) -> GatedRoom {
-        guard let name = Input.shape.fieldName(reading: argument), let room = gatedRooms[name] else {
-            throw .internalFault(FaultReference.logged("a body asked for a room no room gate resolved"))
+    /// Resolve an alias once per call. Recheck membership and visibility against the
+    /// same room whose permissions were checked, even if the alias moves during a sync.
+    package func checkedConversation() throws(ToolError) -> RoomId {
+        guard let checkedRoom else {
+            throw .internalFault(FaultReference.logged("a tool requested a room it did not check"))
         }
-        return room
+        return checkedRoom
+    }
+
+    func visibleConversation(in memberships: Set<OwnMembership>) async throws(ToolError) -> VisibleRoom {
+        try await account().visibleRoom(.room(checkedConversation()), in: memberships)
     }
 }
 

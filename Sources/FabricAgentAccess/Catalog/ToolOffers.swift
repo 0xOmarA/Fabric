@@ -13,16 +13,14 @@ package struct ToolOffers: Sendable {
         tools = catalog.tools
     }
 
-    /// The tools `grant`'s scope and consent admit whose account-level gate fails for `capabilities`, each with the fact
-    /// of its first failing gate, in listing order. Gates that apply only for some arguments (`.when`) never make a tool
-    /// unavailable, as the listing reads them.
+    /// The first reason each otherwise authorized tool is unavailable.
     package func unavailable(on grant: AccessGrant, capabilities: AccountCapabilities) -> [ToolUnavailability] {
         tools.compactMap { tool -> ToolUnavailability? in
             let descriptor = tool.descriptor
-            guard Self.admits(grant, descriptor), !tool.listingGate(capabilities) else {
+            guard Self.admits(grant, descriptor), let failure = descriptor.accountGate.failure(capabilities) else {
                 return nil
             }
-            return ToolUnavailability(tool: descriptor.name, fact: Self.firstFailure(ofAccount: descriptor.accountGates, capabilities) ?? GateFact(text: "account:unknown"))
+            return ToolUnavailability(tool: descriptor.name, fact: failure.fact)
         }
     }
 
@@ -34,7 +32,7 @@ package struct ToolOffers: Sendable {
         var unavailable: [ToolUnavailability] = []
         for tool in tools where !tool.descriptor.roomGates.isEmpty && Self.admits(grant, tool.descriptor) {
             let descriptor = tool.descriptor
-            if let fact = Self.firstFailure(ofRoom: descriptor.roomGates.map(\.gate), room) {
+            if let fact = Self.firstFailure(ofRoom: descriptor.roomGates, room) {
                 unavailable.append(ToolUnavailability(tool: descriptor.name, fact: fact))
                 continue
             }
@@ -42,9 +40,9 @@ package struct ToolOffers: Sendable {
                 unavailable.append(ToolUnavailability(tool: descriptor.name, fact: GateFact(text: "account:unknown")))
                 continue
             }
-            guard tool.listingGate(capabilities) else {
+            if let failure = descriptor.accountGate.failure(capabilities) {
                 unavailable.append(
-                    ToolUnavailability(tool: descriptor.name, fact: Self.firstFailure(ofAccount: descriptor.accountGates, capabilities) ?? GateFact(text: "account:unknown")))
+                    ToolUnavailability(tool: descriptor.name, fact: failure.fact))
                 continue
             }
             available.append(descriptor.name)
@@ -55,16 +53,6 @@ package struct ToolOffers: Sendable {
     /// Whether `grant` holds `tool`'s base scope and consents to its classes (5.9 step 3, as the listing filters).
     private static func admits(_ grant: AccessGrant, _ tool: AccessToolDescriptor) -> Bool {
         grant.scope >= tool.baseScope && tool.allClasses.allSatisfy(grant.admits)
-    }
-
-    /// The fact of the first account gate that fails for `capabilities`.
-    private static func firstFailure(ofAccount gates: [AccountGate], _ capabilities: AccountCapabilities) -> GateFact? {
-        for gate in gates {
-            if case .fails(let failure) = gate.verdict(capabilities) {
-                return failure.fact
-            }
-        }
-        return nil
     }
 
     /// The fact of the first room gate that fails for `room`.

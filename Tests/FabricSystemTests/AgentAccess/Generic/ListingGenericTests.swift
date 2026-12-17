@@ -93,11 +93,7 @@ enum ListingCondition: String, Sendable, CaseIterable, RawValueTestArgument {
         if let consented, !tool.allClasses.isSubset(of: consented) {
             return true
         }
-        return tool.accountGates.contains { gate in
-            switch gate {
-            case .action(let action): failingActions.contains(action)
-            }
-        }
+        return tool.accountGate.actions.contains(where: failingActions.contains)
     }
 
     /// Sets the condition up after the client was approved: for the failing gate, the agent's listener rewrites

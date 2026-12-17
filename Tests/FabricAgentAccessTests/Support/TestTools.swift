@@ -56,14 +56,11 @@ enum GatedRoomRead: QueryTool {
     static let title: StaticString = "Gated Room Read"
     static let description: ToolDescription = "Answers the room its gates resolved, for the framework tests."
     static let effect = ToolEffect.reads
-    static let gate: ToolGate<Input> = .all([
-        .account(.action(.setDisplayName)),
-        .room(.membership([.joined]), at: \.conversation),
-        .room(.sendState(try! EventType("m.room.name")), at: \.conversation),
-    ])
+    static let gate = ToolGate<Input>(
+        [.setDisplayName], in: \.conversation, requiring: [.membership([.joined]), .sendState(try! EventType("m.room.name"))])
 
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(room: try context.gatedRoom(\Input.conversation).room)
+        Output(room: try context.checkedConversation())
     }
 }
 
@@ -106,7 +103,7 @@ enum DisplayNameAccounts: QueryTool {
     static let title: StaticString = "Display Name Accounts"
     static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
     static let effect = ToolEffect.readsLocalState
-    static let gate: ToolGate<Input> = .account(.action(.setDisplayName))
+    static let gate = ToolGate<Input>(.setDisplayName)
 
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         Output(accounts: context.accounts.map { AccountRef($0.user) })
@@ -122,28 +119,6 @@ enum GrantedAccounts: QueryTool {
     static let title: StaticString = "Granted Accounts"
     static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
     static let effect = ToolEffect.readsLocalState
-
-    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        Output(accounts: context.accounts.map { AccountRef($0.user) })
-    }
-}
-
-/// A tool with no account field whose display-name gate applies only when `checked` is true, so listing offers it on
-/// every account and the call checks the gate under each account it acts under.
-enum CheckedAccounts: QueryTool {
-    /// Arguments.
-    struct Input: ToolInput {
-        /// Whether the display-name gate applies.
-        let checked: Bool
-        static let shape = ObjectShape(Input.init(checked:), Field("checked", \.checked, doc: "Apply the gate.", default: false))
-    }
-
-    typealias Output = ActedAccounts
-    static let name: ToolName = "checked_accounts"
-    static let title: StaticString = "Checked Accounts"
-    static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
-    static let effect = ToolEffect.readsLocalState
-    static let gate: ToolGate<Input> = .when(\.checked, .account(.action(.setDisplayName)))
 
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         Output(accounts: context.accounts.map { AccountRef($0.user) })

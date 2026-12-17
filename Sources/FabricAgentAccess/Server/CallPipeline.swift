@@ -259,16 +259,30 @@ enum CallPipeline {
         let accounts = try await resolveAccount(Tool.self, arguments: parts.tool.root, invocation: invocation)
         invocation.audit.resolved(accounts.resolved?.account)
         await invocation.services.demand.called(accounts.grants.map(\.account))
-        var rooms: [FieldName: GatedRoom] = [:]
-        for gate in Tool.gate.applying(to: input) {
-            try await check(gate, input: input, accounts: accounts, facts: invocation.facts, rooms: &rooms)
-        }
-        for name in rooms.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
-            if let room = rooms[name]?.room {
-                invocation.audit.conversation(room)
+        let gate = Tool.gate
+        if !gate.account.actions.isEmpty {
+            for grant in accounts.grants {
+                let capabilities = try await invocation.facts.capabilities(of: grant)
+                if let failure = gate.account.failure(capabilities, selected: gate.select?(input)) {
+                    throw failure.toolError
+                }
             }
         }
-        let context = QueryContext(invocation, accounts: accounts, rooms: rooms)
+        var checked: RoomId?
+        if let argument = gate.conversation {
+            guard let grant = accounts.resolved else {
+                throw .internalFault(FaultReference.logged("a room permission requires one account"))
+            }
+            let room = try await invocation.facts.room(input[keyPath: argument], under: grant)
+            for check in gate.checks {
+                if case .fails(let failure) = check.verdict(room.capabilities) {
+                    throw failure.toolError
+                }
+            }
+            checked = room.room
+            invocation.audit.conversation(room.room)
+        }
+        let context = QueryContext(invocation, accounts: accounts, checkedRoom: checked)
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 
@@ -422,9 +436,7 @@ enum CallPipeline {
             }
             return .one(grant)
         }
-        let offering = await CallGrants.offering(
-            readsFacts: Tool.gate.listingReadsAccountFacts, among: invocation.holding, facts: invocation.facts
-        ) { capabilities in Tool.gate.holdsForListing { $0.verdict(capabilities) } }
+        let offering = await Tool.gate.account.offering(invocation.holding, facts: invocation.facts)
         // A tool offered on no account still reaches step 9 and is refused with the fact that keeps it off the
         // listing, rather than an account error naming no account.
         let choices = offering.isEmpty ? invocation.holding : offering
@@ -442,41 +454,6 @@ enum CallPipeline {
             }
             return .one(only)
         default: throw .accountRequired(choices.map { AccountRef($0.user) })
-        }
-    }
-
-    /// Checks one applied gate: an account gate under each grant the call acts under, a room gate under the one
-    /// resolved grant, resolving its conversation once per argument. The room cache is keyed by field alone because a
-    /// room gate only ever runs under one grant: the catalog refuses a room gate on a tool with no account field.
-    private static func check<Input: ToolInput>(
-        _ gate: AppliedGate<Input>, input: Input, accounts: CallAccounts, facts: any AccountFactsSource,
-        rooms: inout [FieldName: GatedRoom]
-    ) async throws(ToolError) {
-        switch gate {
-        case .account(let accountGate):
-            for grant in accounts.grants {
-                let capabilities = try await facts.capabilities(of: grant)
-                if case .fails(let failure) = accountGate.verdict(capabilities) {
-                    throw failure.toolError
-                }
-            }
-        case .room(let roomGate, let argument):
-            guard case .one(let grant) = accounts else {
-                throw .internalFault(FaultReference.logged("a room gate on a call that resolved no account"))
-            }
-            guard let name = Input.shape.fieldName(reading: argument) else {
-                throw .internalFault(FaultReference.logged("a room gate names no input field"))
-            }
-            let room: GatedRoom
-            if let resolved = rooms[name] {
-                room = resolved
-            } else {
-                room = try await facts.room(input[keyPath: argument], under: grant)
-                rooms[name] = room
-            }
-            if case .fails(let failure) = roomGate.verdict(room.capabilities) {
-                throw failure.toolError
-            }
         }
     }
 }

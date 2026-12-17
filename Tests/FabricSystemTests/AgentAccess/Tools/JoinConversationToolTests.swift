@@ -29,6 +29,10 @@ struct JoinConversationToolTests {
             let again = try await client.callTool("join_conversation", arguments: arguments.merging(["wait_seconds": 0])).member("structured")
             try await kit.settle()
             let requests = try await kit.stateChangingRequests(since: mark)
+            let beforeSend = try await kit.listenerMarks()
+            let sent = try await kit.callWaitingForItsEnd("send_message", arguments.merging(["markdown": "Sent by alias"]), through: client)
+            let messages = try await kit.rig.messages(in: room, as: kit.world.bob)
+            let lookups = try await kit.requests(since: beforeSend) { $0.path.contains("/directory/room/") }
             try await client.disconnect()
             await client.stop()
 
@@ -40,6 +44,9 @@ struct JoinConversationToolTests {
             #expect(try again.decode(Bool.self, at: "already_done"))
             #expect(try again.member("outcome").decode(String.self, at: "conversation") == room.rawValue)
             #expect(requests.isEmpty)
+            #expect(lookups.isEmpty)
+            #expect(messages.last?.body == "Sent by alias")
+            #expect(try messages.last?.event == sent.member("outcome").decode(String.self, at: "event_id"))
         }
     }
 

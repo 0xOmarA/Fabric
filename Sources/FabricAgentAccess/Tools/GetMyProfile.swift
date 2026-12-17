@@ -59,11 +59,11 @@ enum GetMyProfile: QueryTool {
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         let account = try context.account()
         let standing = await account.standing()
-        let editable: GateVerdict = standing?.capabilities.map { AccountGate.action(.setDisplayName).verdict($0) } ?? .fails(.factsUnknown(GateFact(text: "account:unknown")))
         let fact: FabricSentence?
-        switch editable {
-        case .holds: fact = nil
-        case .fails(let failure): fact = FabricSentence(failure.fact.text)
+        if let capabilities = standing?.capabilities {
+            fact = AccountAction.setDisplayName.failure(in: capabilities).map { FabricSentence($0.fact.text) }
+        } else {
+            fact = FabricSentence("account:unknown")
         }
         let answered: ProfileLookup
         do throws(ToolError) {

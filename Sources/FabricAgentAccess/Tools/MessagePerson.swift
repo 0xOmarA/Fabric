@@ -105,7 +105,7 @@ enum MessagePerson: CommandTool {
     static let asksAbout: Set<AskKind> = [.newPeople, .creating, .invitations]
     /// The account may start direct chats and send text. A gate's condition must name an input field (5.6), and every
     /// account offered `startDirectChat` is offered `sendText` (ES 1.4.7), so the text action is always asked.
-    static let gate = ToolGate<Input>.all([.account(.action(.startDirectChat)), .account(.action(.sendText))])
+    static let gate = ToolGate<Input>(.startDirectChat, .sendText)
 
     /// The send into the chat DC 9.5 picks, the acceptance of the person's invitation with the message, or the chat's
     /// creation with its first message, each of the last two after its step when the grant asks for it.

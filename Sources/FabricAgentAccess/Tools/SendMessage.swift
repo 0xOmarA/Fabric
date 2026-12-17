@@ -69,17 +69,15 @@ enum SendMessage: CommandTool {
     /// literal; were it refused, no room would hold the gate, so the tool fails closed rather than trapping.
     static var gate: ToolGate<Input> {
         guard let message = try? ComposerContent.messageType() else {
-            return .room(.membership([]), at: \.conversation)
+            return ToolGate(in: \.conversation, requiring: [.membership([])])
         }
-        return .all([
-            .account(.action(.sendText)), .room(.membership([.joined]), at: \.conversation), .room(.sendEvent(message), at: \.conversation),
-        ])
+        return ToolGate([.sendText], in: \.conversation, requiring: [.membership([.joined]), .sendEvent(message)])
     }
 
     /// The composer's send of the document, placed as asked.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.reads.account()
-        let room = try await account.visibleRoom(input.conversation, in: [.joined])
+        let room = try await context.reads.visibleConversation(in: [.joined])
         let facts = try await account.room(RoomFactsRepository.self, in: room)
         try await refuseReplaced(facts)
         for target in [input.replyTo, input.threadRoot].compactMap({ $0 }) {

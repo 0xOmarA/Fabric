@@ -102,7 +102,7 @@ private enum RoomGateWithoutAccount: QueryTool {
     static let title: StaticString = "Room Gate Without Account"
     static let description: ToolDescription = "Refused."
     static let effect = ToolEffect.reads
-    static let gate: ToolGate<Input> = .room(.membership([.joined]), at: \.conversation)
+    static let gate = ToolGate<Input>(in: \.conversation, requiring: [.membership([.joined])])
 
     /// Never runs.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {

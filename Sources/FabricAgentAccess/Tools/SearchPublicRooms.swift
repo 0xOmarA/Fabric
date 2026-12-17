@@ -40,7 +40,7 @@ enum SearchPublicRooms: PagedTool {
     /// Reads the directory.
     static let effect = ToolEffect.reads
     /// Browsing the directory; searching it is checked in the body when a query is given.
-    static let gate = ToolGate<Input>.account(.action(.browseDirectory))
+    static let gate = ToolGate<Input>(.browseDirectory)
     static let rate = AccessRateClass.homeserverRead
     static let latency = LatencyClass.homeserverRead
     /// Twenty a page unless the call asks, at most fifty.
@@ -58,7 +58,7 @@ enum SearchPublicRooms: PagedTool {
             guard let capabilities = await account.standing()?.capabilities else {
                 throw .factsUnknown(GateFact(text: "account:unknown"))
             }
-            if case .fails(let failure) = AccountGate.action(.searchDirectory).verdict(capabilities) {
+            if let failure = AccountAction.searchDirectory.failure(in: capabilities) {
                 throw failure.toolError
             }
         }

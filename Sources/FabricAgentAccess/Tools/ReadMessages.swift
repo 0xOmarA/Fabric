@@ -80,7 +80,7 @@ enum ReadMessages: QueryTool {
     /// Reads a conversation's messages.
     static let effect = ToolEffect.reads
     /// A joined or left conversation's messages (15's table).
-    static let gate = ToolGate<Input>.room(.membership([.joined, .left]), at: \.conversation)
+    static let gate = ToolGate<Input>(in: \.conversation, requiring: [.membership([.joined, .left])])
     /// Reads stored decryptions.
     static let latency = LatencyClass.storeReadDecrypting
 
@@ -96,7 +96,7 @@ enum ReadMessages: QueryTool {
             throw .invalidArgument(.invalid(JSONPointer.root.appending(.member("around")), .exclusive))
         }
         let account = try context.account()
-        let room = try await account.visibleRoom(input.conversation, in: [.joined, .left])
+        let room = try await context.visibleConversation(in: [.joined, .left])
         let tokens = try await context.tokens()
         let media = MediaIssue(grant: account.grant, tokens: tokens, clock: context.media)
         let anchor: MessageAnchor

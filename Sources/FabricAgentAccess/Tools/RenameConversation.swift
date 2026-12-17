@@ -58,17 +58,15 @@ enum RenameConversation: CommandTool {
     /// valid literal; were it refused, no room would ever hold the gate, so the tool fails closed rather than trapping.
     static var gate: ToolGate<Input> {
         guard let type = try? EventType("m.room.name") else {
-            return .room(.membership([]), at: \.conversation)
+            return ToolGate(in: \.conversation, requiring: [.membership([])])
         }
-        return .all([
-            .account(.action(.changeRoomSettings)), .room(.membership([.joined]), at: \.conversation), .room(.sendState(type), at: \.conversation),
-        ])
+        return ToolGate([.changeRoomSettings], in: \.conversation, requiring: [.membership([.joined]), .sendState(type)])
     }
 
     /// `alreadyDone` when the stored name already is the new one; otherwise the state event Room Settings submits.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.reads.account()
-        let room = try await account.visibleRoom(input.conversation, in: [.joined])
+        let room = try await context.reads.visibleConversation(in: [.joined])
         let settings = try await account.room(RoomSettingsStates.self, in: room)
         do throws(StoreFailure) {
             if try await settings.nameIs(input.name.userText) {
