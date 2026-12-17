@@ -89,7 +89,7 @@ struct HostProvisioner: Sendable {
             writer = try FencedWriter(
                 store: store, lease: lease, profile: ConnectionProfile.host.making(environment.runtime.role.storeSyncs), registry: .empty,
                 sealing: environment.custodian.sealingKey(for: store.account),
-                feed: ChangeFeed(census: environment.runtime.resources))
+                feed: ChangeFeed(taskActivity: environment.runtime.time.activity))
         } catch {
             throw .hostFailure("lease: \(error)")
         }

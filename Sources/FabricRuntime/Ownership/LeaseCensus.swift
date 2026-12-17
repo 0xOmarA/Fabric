@@ -15,22 +15,10 @@ internal import os
 /// census.ended(runtime.account, generation: runtime.generation)
 /// ```
 package final class LeaseCensus: Sendable {
-    /// The leases watched, oldest first. Every change goes through `changeLeases`, which keeps `tracked` at its size.
+    /// The leases watched, oldest first.
     private let leases = Mutex<[CensusLease]>([])
-    /// The leases watched now, in the composition's resource census (`leases.tracked`, backbone 6.4): an ended lease
-    /// whose components are all gone leaves at the next enrolment or audit, so handovers that leave nothing behind
-    /// return the count to the leases still running.
-    private let tracked: LiveCounter
 
-    /// An empty census counting its leases in `resources`.
-    package init(resources: ResourceCensus = .standalone()) {
-        tracked = resources.counter(CensusName("leases.tracked"))
-    }
-
-    /// The census is gone with every lease it watched.
-    deinit {
-        tracked.moved(from: leases.withLock(\.count), to: 0)
-    }
+    package init() {}
 
     /// Starts watching the owner components of `runtime`'s lease; drops ended leases whose components are all gone.
     func enroll(_ runtime: AccountRuntime) {
@@ -39,7 +27,7 @@ package final class LeaseCensus: Sendable {
 
     /// Starts watching `lease`; drops ended leases whose components are all gone.
     func enroll(_ lease: CensusLease) {
-        changeLeases { leases in
+        leases.withLock { leases in
             leases.removeAll { $0.phase != .current && $0.alive.isEmpty }
             leases.append(lease)
         }
@@ -66,7 +54,7 @@ package final class LeaseCensus: Sendable {
     /// once; a reported lease stays in the census while a component lives, so the `leases` control line still shows it).
     @discardableResult
     package func audit() -> [LeaseRecord] {
-        let reported = changeLeases { leases in
+        let reported = leases.withLock { leases in
             var reported: [LeaseRecord] = []
             leases.removeAll { $0.phase != .current && $0.alive.isEmpty }
             for index in leases.indices {
@@ -88,16 +76,6 @@ package final class LeaseCensus: Sendable {
                 "owner components outlived their lease: account \(lease.account.rawValue, privacy: .private(mask: .hash)) generation \(lease.generation.value, privacy: .public): \(components, privacy: .public)")
         }
         return reported
-    }
-
-    /// Applies `change` to the watched leases and moves `tracked` with their number.
-    private func changeLeases<Value>(_ change: (inout [CensusLease]) -> Value) -> Value {
-        leases.withLock { leases in
-            let before = leases.count
-            let value = change(&leases)
-            tracked.moved(from: before, to: leases.count)
-            return value
-        }
     }
 }
 

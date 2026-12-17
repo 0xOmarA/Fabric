@@ -136,7 +136,7 @@ final class HostMember: Sendable {
         controller = HostController(
             environment: environment, runtime: runtime, access: access, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
             standing: standing, serving: serving)
-        controlLoop = ControlLoop(census: environment.runtime.resources)
+        controlLoop = ControlLoop()
         reporter = await HostReporter.open(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
     }
 

@@ -27,7 +27,7 @@ package final class ShownTyping {
     private weak var strip: ComposerSurfaceView?
     /// Whether the strip still belongs to the room.
     private let shows: @MainActor () -> Bool
-    /// The re-reads after a change, counted in the account feed's census (backbone 6.4).
+    /// The re-reads after a change.
     private let tasks: ModelTasks
     /// Whether the follower ended.
     private var ended = false
@@ -44,7 +44,7 @@ package final class ShownTyping {
         self.shows = shows
         self.announcer = announcer
         announcer?.reset()
-        tasks = ModelTasks(census: surface.feed.census)
+        tasks = ModelTasks(taskActivity: surface.feed.taskActivity)
         model = TypingModel(source: surface.ephemeral, room: room, account: surface.account.userId, readers: surface.readers, feed: surface.feed)
         follow()
     }

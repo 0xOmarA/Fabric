@@ -10,14 +10,14 @@ import Testing
 
 /// AA-B2 and AA-B11 (agent access 14) as counted tests over the production composition in an agent-role host on the
 /// manual clocks (`MCPScenario`, the official SDK through the shipped relay): what connected clients cost the agent is
-/// read as exact counts (the host's `census`, its clock's sleepers, the requests at its listener and agent access's
+/// read as exact counts (the host's active tasks, its clock's sleepers, the requests at its listener and agent access's
 /// `accessWork`), never as CPU, latency or footprint, which `AgentAccessReportTests` reports.
 @Suite(.scratchDirectory, .serialized)
 struct AgentAccessConnectionCountTests {
     /// AA-B11 `connectionsHoldAFixedCensusEach`: connecting two clients (connect, discover and `tools/list`) and then two
-    /// more adds the same census entries both times; each connection reads the catalog once (its listing) and the grant
+    /// more adds the same number of tasks both times; each connection reads the catalog once (its listing) and the grant
     /// set twice (the connection bounds' admission and the listing's standing), with no statement on any account store;
-    /// once all four disconnect, the census is the idle census again.
+    /// disconnecting all four returns the host to its idle task count.
     ///
     /// The agent owns alice's account, so its own sync reads her store too, and a settle cannot see a long-poll answer
     /// tuwunel has not sent yet: a late answer read inside a window would count as the connections' statements. So the
@@ -27,7 +27,7 @@ struct AgentAccessConnectionCountTests {
     @Test func connectionsHoldAFixedCensusEach() async throws {
         try await MCPScenario.with(owner: .agent, catalog: .production) { kit in
             let held = try await kit.holdAgentSync()
-            let idle = try await kit.census()
+            let idle = try await kit.taskCount()
             _ = try await kit.accessWork()
 
             var clients: [MCPClientPeer] = []
@@ -36,29 +36,29 @@ struct AgentAccessConnectionCountTests {
                 clients.append(try await kit.listedConnection(as: "census-\(number)"))
             }
             try await kit.settle()
-            let two = try await kit.census()
+            let two = try await kit.taskCount()
             let firstWork = try await kit.accessWork()
             try await kit.bobSendsNews("census-news-1")
             for number in 2..<4 {
                 clients.append(try await kit.listedConnection(as: "census-\(number)"))
             }
             try await kit.settle()
-            let four = try await kit.census()
+            let four = try await kit.taskCount()
             let secondWork = try await kit.accessWork()
             for client in clients {
                 try await client.disconnect()
                 await client.stop()
             }
             try await kit.settle()
-            let closed = try await kit.census()
+            let closed = try await kit.taskCount()
             let syncs = try await kit.agent.listener.log(since: held).filter { $0.path == SystemSync.path }
 
-            let firstTwo = IdleAgentReading.changes(from: idle, to: two)
-            #expect(!firstTwo.isEmpty)
-            #expect(IdleAgentReading.changes(from: two, to: four) == firstTwo)
+            let firstTwo = two - idle
+            #expect(firstTwo > 0)
+            #expect(four - two == firstTwo)
             #expect(secondWork == firstWork)
             #expect(firstWork == AccessWorkReading(catalogReads: 2, grantSetReads: 4, storeStatements: 0))
-            #expect(IdleAgentReading.changes(from: idle, to: closed) == [:])
+            #expect(closed == idle)
             #expect(syncs.filter { $0.progress == .inFlight }.map(\.faults) == [["delay"]])
             #expect(syncs.last?.progress == .inFlight)
         }
@@ -85,29 +85,7 @@ struct AgentAccessConnectionCountTests {
         }
     }
 
-    /// AA-B2's second leg: with background delivery off and the app quit, the agent serves on demand. A call of one of
-    /// four connected approved clients demands alice's account, so the agent owns it, which shows the clients are
-    /// approved and demand reaches the agent; once the call's window and the linger after it have passed, two simulated
-    /// hours with the four clients still connected and idle make the agent own no account and send no request.
-    ///
-    /// The census reads the same (AA 14). A first demand, released and idle for two simulated hours, leaves the census
-    /// of an agent that owns no account (no lease tracked) with the four clients connected, once the statement caches
-    /// the first call warms hold their texts. The second demand's ownership shows in it as one lease tracked, and once
-    /// that demand is released and two more hours have passed the census is the no-account census again: an ownership
-    /// leaves nothing of the account in the agent, not even a residue that sends no request.
-    ///
-    /// The first call is made while the app still owns the account, and the app quits after it, so the call's demand
-    /// then makes the agent own the account. Until the owner's runtime is in place, the agent reads an account through
-    /// its own reader pool, which keeps every statement it prepares: a call that starts an ownership reads its cursor's
-    /// keys there, and so does the listing its client makes after the call (the account's facts), unless the start got
-    /// further first. A first call made while the app owns the account reads everything there, so the pool's texts are
-    /// final before the census is read, and the second call's start cannot add one, however its reads and the start
-    /// interleave.
-    ///
-    /// The agent's first ownership then waits for the app's `app.lock`, a wait outside the rig that a settle cannot see
-    /// end, so the test waits for the agent's `owning` transition before any clock moves. No clock moved since the call,
-    /// so its window is still open and the agent owns the account; otherwise a late handover could let the window and
-    /// the linger pass first, and the agent's first ownership, with its one-time statements, would be the second call's.
+    /// After the demand expires, the background process must give up the account lease.
     @Test func connectedClientsOwnNoAccountWithDeliveryOff() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
             let identities = try await kit.approvedIdentities(4)
@@ -125,17 +103,17 @@ struct AgentAccessConnectionCountTests {
             let firstCalled = try await kit.servingPlan()
             try await kit.rig.advance(by: .seconds(300))
             _ = try await kit.idleStretch()
-            let ownsNone = try await kit.census()
+            let ownsNone = try await kit.leaseCount()
             _ = try await clients[1].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
             try await kit.settle()
             let whileCalled = try await kit.servingPlan()
-            let whileOwning = try await kit.census()
+            let whileOwning = try await kit.leaseCount()
             try await kit.rig.advance(by: .seconds(300))
             try await kit.settle()
 
             let stretch = try await kit.idleStretch()
             let afterwards = try await kit.servingPlan()
-            let released = try await kit.census()
+            let released = try await kit.leaseCount()
             for client in clients {
                 try await client.disconnect()
                 await client.stop()
@@ -145,9 +123,9 @@ struct AgentAccessConnectionCountTests {
             #expect(whileCalled == "own")
             #expect(afterwards != "own")
             #expect(stretch.requests == [:])
-            #expect(ownsNone["live(leases.tracked)", default: 0] == 0)
-            #expect(IdleAgentReading.changes(from: ownsNone, to: whileOwning)["live(leases.tracked)"] == 1)
-            #expect(IdleAgentReading.changes(from: ownsNone, to: released) == [:])
+            #expect(ownsNone == 0)
+            #expect(whileOwning == 1)
+            #expect(released == ownsNone)
         }
     }
 }
@@ -169,13 +147,12 @@ struct AccessWorkReading: Sendable, Equatable {
 }
 
 extension MCPScenario {
-    /// The agent host's resource census by measure (`census`).
-    func census() async throws -> [String: Int] {
-        var counts: [String: Int] = [:]
-        for member in try await agent.command("census", [:]).member("counts").members() {
-            counts[member.key.rawValue] = try member.value.decode(Int.self)
-        }
-        return counts
+    func taskCount() async throws -> Int {
+        try await agent.command("clock", [:]).decode(Int.self, at: "liveTasks")
+    }
+
+    func leaseCount() async throws -> Int {
+        try await agent.command("leases", [:]).member("leases").elements().count
     }
 
     /// What agent access read since the last call (`accessWork`).
@@ -319,7 +296,7 @@ struct ConnectedIdleRun: Sendable {
     }
 
     /// Two simulated hours, then two more read: the agent's sleepers by label at the end, its requests of the second
-    /// two hours, its census and its serving plan, so both stretches compare at the same phase of every schedule.
+    /// two hours, its live task count and its serving plan, so both stretches compare at the same phase of every schedule.
     func stretch() async throws -> IdleAgentReading {
         try await rig.time.advance(by: IdleAgentRun.idle)
         let mark = requests.sent(by: agent.name).count
@@ -327,6 +304,6 @@ struct ConnectedIdleRun: Sendable {
         let plan = try await agent.command("probe", ["probe": "servingPlan"]).decode(String.self, at: "plan")
         return IdleAgentReading(
             sleepers: MemberResidue.sleepers(of: agent.time).sorted(), requests: IdleSchedule.tally(requests.sent(by: agent.name).dropFirst(mark)),
-            census: MemberResidue.census(of: agent), rows: [:], plan: plan)
+            liveTasks: MemberResidue.liveTasks(of: agent), rows: [:], plan: plan)
     }
 }

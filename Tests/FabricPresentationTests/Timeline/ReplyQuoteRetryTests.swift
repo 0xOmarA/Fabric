@@ -66,7 +66,7 @@ struct ReplyQuoteRetryTests {
         try await store.join(ReplyQuoteTests.room, name: "Replies", members: [PresentationStore.alice, PresentationStore.bob])
         let time = ManualTimeSource()
         let server = FailingEventServer(events: [:], failures: Int.max, time: time)
-        let fetches = MissingEventFetches(events: store.loader(server: server, time: time), clock: time.timeSource.continuous, census: store.feed.census)
+        let fetches = MissingEventFetches(events: store.loader(server: server, time: time), clock: time.timeSource.continuous, taskActivity: store.feed.taskActivity)
         let wanted: Set = [PinnedEventReference(room: ReplyQuoteTests.room, event: ReplyQuoteTests.target)]
 
         fetches.want(wanted)

@@ -70,7 +70,7 @@ package struct AppStoreCreation: AccountStoreCreating {
                 .acquire(store, as: .app, wait: .immediate)
             writer = try FencedWriter(
                 store: store, lease: lease, registry: .empty, sealing: environment.custodian.sealingKey(for: request.account),
-                feed: ChangeFeed(census: environment.resources))
+                feed: ChangeFeed(taskActivity: environment.time.activity))
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the new store could not be acquired: \(error)")))
         }

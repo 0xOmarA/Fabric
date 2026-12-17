@@ -132,7 +132,7 @@ package final class AccountCalls {
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), captureAccess: (any CaptureAccessProvider)? = nil,
         chooseCamera: ((CameraChoice) -> Void)? = nil
     ) {
-        tasks = ModelTasks(census: surface.feed.census)
+        tasks = ModelTasks(taskActivity: surface.feed.taskActivity)
         user = surface.account.userId
         self.capabilities = capabilities
         screens = media.screens

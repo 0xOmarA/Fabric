@@ -37,11 +37,11 @@ package final class MissingEventFetches {
     /// How many fetches were asked of the loader, retries included (tests and diagnostics).
     package private(set) var asked = 0
 
-    /// Fetches through `events`, waiting between tries on `clock`, counting its tasks in `census`.
-    package init(events: any EventFetching, clock: any Clock<Duration>, census: ResourceCensus) {
+    /// Fetches through `events`, waiting between tries on `clock`.
+    package init(events: any EventFetching, clock: any Clock<Duration>, taskActivity: Activity) {
         self.events = events
         self.clock = clock
-        tasks = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: taskActivity)
     }
 
     /// Fetches every event of `wanted` that is not being fetched, asks once more for each one whose fetch waits out its

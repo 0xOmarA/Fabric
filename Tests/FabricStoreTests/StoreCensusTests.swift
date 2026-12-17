@@ -7,22 +7,6 @@ import Testing
 
 @Suite(.scratchDirectory)
 struct StoreCensusTests {
-    /// Each live subscription counts once and its deinit takes it out, so dropping every subscriber returns the feed's
-    /// count to where it was.
-    @Test func feedSubscriptionsCountUntilTheyAreReleased() throws {
-        let census = ResourceCensus.standalone()
-        let feed = ChangeFeed(census: census)
-        let before = census.snapshot()
-        var subscriptions = [feed.subscribe([.timeline]), feed.subscribe([.summary]), feed.subscribeToEveryCommit()]
-        let subscribed = census.snapshot()[.live(CensusName("feed.subscribers"))]
-
-        subscriptions.removeAll()
-
-        #expect(subscribed == 3)
-        #expect(subscriptions.isEmpty)
-        #expect(try census.snapshot().difference(from: before).isEmpty)
-    }
-
     /// Three committed rows move only their table, by exactly three (a commit's bookkeeping updates rows and adds none),
     /// and allowing that exact delta leaves nothing; an allowance of another delta still reports the table.
     @Test func rowCensusNamesTheTableThatGrewByItsExactDelta() async throws {

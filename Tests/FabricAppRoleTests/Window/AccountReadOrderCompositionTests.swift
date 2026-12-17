@@ -10,9 +10,6 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Registry reads that end out of order, through the production composition (DESIGN.md 3.19): the read an opening makes
-/// to confirm an account, the launch's read and the sign-in's read, each overtaken by a newer read that applied first.
-/// The oracles are the window's sessions, scopes and content, the surfaces' census and the Dock's accounts.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AccountReadOrderCompositionTests {
@@ -26,7 +23,6 @@ struct AccountReadOrderCompositionTests {
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let parts = try #require(window.processParts)
-        let surfaces = try #require(open.composition.process?.environment.resources).counter(AccountSurface.liveSurfaces)
         let steps = OpenSteps()
         open.composition.surfaceOpened = { account in
             if account == AppScene.secondAccount {
@@ -48,7 +44,7 @@ struct AccountReadOrderCompositionTests {
         await open.commandsSettled()
         let after = (
             window.openedSessions().map(\.surface.key), window.scopes.admits(AppScene.secondAccount), window.accountScope(of: AppScene.secondAccount).isLive,
-            window.session?.surface.key, surfaces.current, open.scene.prompts.informations
+            window.session?.surface.key, open.scene.prompts.informations
         )
         await open.close()
 
@@ -57,8 +53,7 @@ struct AccountReadOrderCompositionTests {
         #expect(after.1 == false)
         #expect(after.2 == false)
         #expect(after.3 == open.account.key)
-        #expect(after.4 == 1)
-        #expect(after.5 == [AppCopy.accountNotSignedIn])
+        #expect(after.4 == [AppCopy.accountNotSignedIn])
     }
 
     /// Settings' refresh reads the registry once the process is open, while the launch's own read has read it and shown

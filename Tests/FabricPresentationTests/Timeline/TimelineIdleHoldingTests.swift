@@ -28,7 +28,7 @@ struct TimelineIdleHoldingTests {
         }
 
         let expected = IdleReading(
-            listItems: RoomListModel.pageRows, timelineItems: TimelineRows.page.value, modelTasks: 8, feedSubscribers: 6, listReads: 1,
+            listItems: RoomListModel.pageRows, timelineItems: TimelineRows.page.value, feedSubscribers: 6, listReads: 1,
             timelineReads: 1)
         #expect(readings == [expected, expected])
     }
@@ -45,8 +45,7 @@ struct TimelineIdleHoldingTests {
         }
         let busy = (0..<account.openRoomMessages).map { TestMessage("$openm\($0)", in: open, body: "message \($0)", at: 1_700_000_200_000 + Int64($0)) }
         try await store.sync(others + busy)
-        let census = ResourceCensus.standalone()
-        let feed = ChangeFeed(census: census)
+        let feed = ChangeFeed()
         let frames = TestFrames()
         let list = RoomListModel(
             own: PresentationStore.own, reader: store.readers, feed: feed, scheduler: frames, freshness: FreshnessBoard(),
@@ -56,10 +55,9 @@ struct TimelineIdleHoldingTests {
             list.statistics.applications == 1 && timeline.statistics.applications == 1 && timeline.roomCapabilities.statistics.applications == 1
         }
         timeline.rowsShown()
-        let snapshot = census.snapshot()
         let reading = IdleReading(
-            listItems: list.content.items.count, timelineItems: timeline.rows.count { Self.isItem($0.id) }, modelTasks: snapshot[.live(CensusName("tasks.modelTasks"))],
-            feedSubscribers: snapshot[.live(CensusName("feed.subscribers"))], listReads: list.statistics.readsStarted,
+            listItems: list.content.items.count, timelineItems: timeline.rows.count { Self.isItem($0.id) },
+            feedSubscribers: feed.subscriberCount, listReads: list.statistics.readsStarted,
             timelineReads: timeline.statistics.readsStarted)
         await store.release()
         return reading
@@ -88,8 +86,6 @@ private struct IdleReading: Equatable {
     let listItems: Int
     /// Stored items the timeline's window holds (its day separators aside).
     let timelineItems: Int
-    /// Live model tasks in the feed's census.
-    let modelTasks: Int
     /// Live change-feed subscriptions.
     let feedSubscribers: Int
     /// Reads the list's rows query started.

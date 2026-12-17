@@ -25,7 +25,7 @@ package final class MigrationProgressModel {
 
     /// A model reading `readers` after every commit `feed` reports, telling `changed` of each new progress.
     package init(readers: ReaderPool, feed: ChangeFeed, changed: @escaping (MigrationProgress) -> Void) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.readers = readers
         self.changed = changed
         let subscription = feed.subscribeToEveryCommit()

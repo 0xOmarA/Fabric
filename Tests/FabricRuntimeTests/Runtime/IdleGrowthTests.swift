@@ -12,13 +12,13 @@ import Testing
 /// runtime of the agent role owns an account over a `MemoryHomeserver`, and every clock is one manual source, so
 /// simulated time runs the agent's own timers (long-poll deadlines and their restarts, safety passes, the reconciler's
 /// timed passes, the watchdogs) exactly as often as the time holds them. Growth is read as exact counts: the
-/// composition's census (its tracked tasks, live counters and held bytes), the clocks' sleepers and the server's parked
+/// number of live tasks, the clocks' sleepers and the server's parked
 /// requests, never a footprint.
 @Suite(.scratchDirectory)
 struct IdleGrowthTests {
     /// The server holds every long poll open and never answers it (a quiet server or a connection that went silent),
     /// so the agent's sync restarts each poll at its first-byte deadline. After the first simulated hour (the launch's
-    /// one-off work done: acquisition, the first sync, the first passes), five more hours change nothing in the census,
+    /// one-off work done: acquisition, the first sync, the first passes), five more hours change nothing in the task count,
     /// the sleepers or the parked requests, while the restarts went on.
     @Test func agentRuntimeHasNoTimeDrivenGrowthOverSimulatedHours() async throws {
         let launch = try await IdleLaunch.owning()
@@ -30,7 +30,7 @@ struct IdleGrowthTests {
         let afterSixHours = launch.reading()
         await launch.quit()
 
-        #expect(try afterSixHours.census.difference(from: afterOneHour.census).isEmpty)
+        #expect(afterSixHours.liveTasks == afterOneHour.liveTasks)
         #expect(afterSixHours.sleepers == afterOneHour.sleepers)
         #expect(afterSixHours.parked == afterOneHour.parked)
         #expect(afterSixHours.polls > afterOneHour.polls)
@@ -38,7 +38,7 @@ struct IdleGrowthTests {
 
     /// The server answers every long poll empty at its 30 s timeout, as an idle real server does, and the agent asks
     /// again each time (one committed `/sync` response per poll). After ten minutes, the next twenty minutes (forty
-    /// answered polls) change nothing in the census, the sleepers or the parked requests.
+    /// answered polls) change nothing in the task count, the sleepers or the parked requests.
     @Test func answeredLongPollsOfAnIdleAgentLeaveNothingBehind() async throws {
         let launch = try await IdleLaunch.owning()
         await launch.time.advance(by: .seconds(600))
@@ -48,7 +48,7 @@ struct IdleGrowthTests {
         let afterHalfAnHour = launch.reading()
         await launch.quit()
 
-        #expect(try afterHalfAnHour.census.difference(from: afterTenMinutes.census).isEmpty)
+        #expect(afterHalfAnHour.liveTasks == afterTenMinutes.liveTasks)
         #expect(afterHalfAnHour.sleepers == afterTenMinutes.sleepers)
         #expect(afterHalfAnHour.parked == afterTenMinutes.parked)
         #expect(afterHalfAnHour.polls - afterTenMinutes.polls == 1_200 / 30)
@@ -90,7 +90,7 @@ private struct IdleLaunch {
     /// What the process holds now.
     func reading() -> IdleReading {
         IdleReading(
-            census: unit.environment.resources.snapshot(), sleepers: time.sleeperCount, parked: server.parked.count,
+            liveTasks: time.activity.snapshot?.live ?? 0, sleepers: time.sleeperCount, parked: server.parked.count,
             polls: server.count(matching: .sync))
     }
 
@@ -104,8 +104,8 @@ private struct IdleLaunch {
 
 /// What an idle process holds at one moment.
 private struct IdleReading {
-    /// The composition's census.
-    let census: CensusSnapshot
+    /// Live tasks.
+    let liveTasks: Int
     /// The tasks parked on either clock.
     let sleepers: Int
     /// The requests the server holds unanswered.

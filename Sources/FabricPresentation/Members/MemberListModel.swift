@@ -41,7 +41,7 @@ package final class MemberListModel: Observable {
     package init(
         room: RoomId, own: UserId?, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, loading: any MemberListLoading
     ) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.room = room
         self.loading = loading
         query = LiveQuery(

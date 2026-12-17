@@ -26,9 +26,7 @@ package final class RoomPreviewModel: Observable {
     private let source: any RoomPreviewing
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The tasks of the opens, counted in the census the model is given and tracked with its activity, so a composition
-    /// on a manual clock waits for a summary or peek still on its way instead of resting before its answer
-    /// (UNSTABLE-9).
+    /// The tasks of the opens.
     private let tasks: ModelTasks
     /// The task following the shown room through `GET /events`, cancelled by a newer open and by `close()`.
     private let following = ModelTasks()
@@ -52,12 +50,11 @@ package final class RoomPreviewModel: Observable {
     /// Answers that arrived for an older open and were not shown.
     private var storedDiscarded = 0
 
-    /// A model reading through `source`, pausing after a failed poll on the continuous clock of `time` (backbone 3.7,
-    /// CR-W13-41), its reads counted in `census` (the account's, whose activity a composition's clock tracks).
-    package init(source: any RoomPreviewing, time: TimeSource, census: ResourceCensus = .standalone()) {
+    /// A model reading through `source`, pausing after a failed poll on the continuous clock of `time` (backbone 3.7, CR-W13-41).
+    package init(source: any RoomPreviewing, time: TimeSource) {
         self.source = source
         clock = .continuous(of: time)
-        tasks = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: time.activity)
     }
 
     /// What the pane shows.

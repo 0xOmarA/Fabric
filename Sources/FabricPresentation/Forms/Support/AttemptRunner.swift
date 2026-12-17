@@ -38,19 +38,12 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     /// The running attempt's deadline: its number, its limit and what passing it does, so a pause can count it again.
     private var deadline: AttemptDeadline<Value>?
 
-    /// A runner whose deadlines are measured on the continuous clock of `time`, its tasks counted in `census`.
-    ///
-    /// The panes `AccountSettings` builds lazily (sessions, notification settings) pass the account's census
-    /// (`ChangeFeed.census`), so on a manual clock their loads and actions are tracked tasks of the composition's
-    /// activity wherever the pane was first asked for, and a test's rest waits for them. Every other form keeps the
-    /// default, the window's form sheets included (invite and its people suggestions, report, create room, room
-    /// settings, the directory, the space explorer, the log export): its tasks count in the activity of the task that
-    /// built the runner (`ModelTasks`), so a test opens such a form inside a scene operation (ES 1.13.5, CR-W13-91).
-    package init(time: TimeSource, census: ResourceCensus = .standalone()) {
+    /// A runner whose deadlines are measured on the continuous clock of `time`.
+    package init(time: TimeSource) {
         clock = .continuous(of: time)
         activity = time.activity
-        work = ModelTasks(census: census)
-        timer = ModelTasks(census: census)
+        work = ModelTasks(taskActivity: time.activity)
+        timer = ModelTasks(taskActivity: time.activity)
     }
 
     /// The number of tasks still running (tests and diagnostics): the operation's and the deadline's, a cancelled one

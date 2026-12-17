@@ -45,7 +45,7 @@ package final class PolicyServerSheet: FormSheetController {
     /// The newest check's number: an older check that ends later is dropped.
     private var attempt = 0
     /// The checks while they run.
-    private let checks = ModelTasks(census: .standalone())
+    private let checks = ModelTasks()
 
     /// Shows the sheet: the field, the result under it and the buttons, built once; a check changes only the result
     /// and whether Use Server shows, so typing never loses the field.

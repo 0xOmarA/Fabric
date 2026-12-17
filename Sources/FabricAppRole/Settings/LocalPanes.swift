@@ -22,7 +22,7 @@ internal import os
 package final class SettingsAccountModels {
     package let session: AccountSession
     private let parts: SettingsWindowParts
-    /// The background reads, counted in the account's census so a scene's rest waits for them.
+    /// The background reads.
     private let tasks: ModelTasks
     /// The notification pane's current reading or result.
     private let storedNotifications = ObservedValue<NotificationsPane>(.notStarted)
@@ -169,7 +169,7 @@ package final class SettingsAccountModels {
     init(session: AccountSession, parts: SettingsWindowParts) {
         self.session = session
         self.parts = parts
-        tasks = ModelTasks(census: session.surface.feed.census)
+        tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
     }
 
     /// Whether Account Information still waits for a first reading; reads the form's facts so a tracker follows it.

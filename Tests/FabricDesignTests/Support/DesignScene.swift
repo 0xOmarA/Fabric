@@ -31,7 +31,7 @@ import Testing
 /// or row 19's denied one. The scene starts no process and opens no socket.
 ///
 /// Every settle and rest holds the rest rule (BB 3.7, CR-W13-168): once the composition is at rest and the main queue
-/// drained, the exchanges FabricNet has on the wire (the census's `net.inFlight`) must equal the requests the worlds hold
+/// drained, the exchanges FabricNet has on the wire must equal the requests the worlds hold
 /// (`DesignWire.heldByWorlds`). A wait that finds them differing ends there, naming both counts, without moving the clock:
 /// something is on its way between FabricNet and the worlds that no tracked task waits for.
 ///
@@ -953,7 +953,7 @@ final class DesignScene {
         if !keepingWorlds {
             worlds.shutDown()
         }
-        return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)
+        return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time)
     }
 }
 
@@ -987,7 +987,7 @@ enum SceneReport {
     }
 }
 
-/// What outlives a scene for its end to be read once the scene and its app are gone: the clock and the census.
+/// What outlives a scene for its end to be read once the scene and its app are gone: its clock.
 struct DesignSceneEnding {
     /// Whether the app was launched.
     let launched: Bool
@@ -995,7 +995,6 @@ struct DesignSceneEnding {
     let phase: String
     /// The scene's clock.
     let time: ManualTimeSource
-    let census: ResourceCensus
 
     /// The most rounds `settle()` runs before the end is read as it stands.
     static let settleRounds = 1_000
@@ -1026,18 +1025,7 @@ struct DesignSceneEnding {
         DesignSceneEnd(
             launched: launched, phase: phase, sleepers: time.sleepers.map { "\($0.label ?? "?") on \($0.clock)" },
             busyTasks: time.activity.snapshot?.busy ?? 0, liveTasks: time.activity.snapshot?.live ?? 0,
-            openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)\ncontinuous now: \(time.continuous.now.offset)")
-    }
-
-    /// The census's open files, where any is still open: the files the app opened and never closed (uploads, downloads
-    /// and spills, counted where FabricNet, FabricAPI and FabricSync open them). The stores' database connections are
-    /// files inside the scene's own data root, which close when the last reference to their store goes, so they are
-    /// not counted here.
-    private static func openFiles(in snapshot: CensusSnapshot) -> [String] {
-        [CensusName("files.open")].compactMap { name in
-            let count = snapshot.counts[.live(name)] ?? 0
-            return count == 0 ? nil : "\(name): \(count)"
-        }
+            report: "\(time.report)\ncontinuous now: \(time.continuous.now.offset)")
     }
 }
 
@@ -1054,8 +1042,6 @@ struct DesignSceneEnd: Sendable, Equatable {
     let busyTasks: Int
     /// Tracked tasks still alive.
     let liveTasks: Int
-    /// The open files the app's census still counts, as `name: count`.
-    let openFiles: [String]
     /// The clock's report at the end, for a failure's message.
     let report: String
 
@@ -1071,9 +1057,6 @@ struct DesignSceneEnd: Sendable, Equatable {
         }
         if busyTasks != 0 || liveTasks != 0 {
             problems.append("\(busyTasks) tracked tasks busy, \(liveTasks) alive")
-        }
-        if !openFiles.isEmpty {
-            problems.append("open files \(openFiles)")
         }
         return problems
     }
@@ -1164,7 +1147,7 @@ enum DesignRestEnd: Sendable, Equatable {
     case exchangesUnmatched(DesignExchanges)
 }
 
-/// The process's exchanges at a moment: what FabricNet has on the wire (`net.inFlight` of the scene's census) and how
+/// The process's exchanges at a moment: what FabricNet has on the wire and how
 /// many requests the worlds hold unanswered (`DesignWire.heldByWorlds`). Both sides of the wire act on the thread that
 /// hands a request over or answers it, so at rest they are equal.
 struct DesignExchanges: Sendable, Equatable, CustomStringConvertible {

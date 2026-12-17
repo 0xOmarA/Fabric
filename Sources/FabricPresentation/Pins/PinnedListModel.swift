@@ -42,7 +42,7 @@ package final class PinnedListModel: Observable {
         events: any EventFetching, clock: any Clock<Duration>
     ) {
         self.room = room
-        fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
+        fetches = MissingEventFetches(events: events, clock: clock, taskActivity: feed.taskActivity)
         query = LiveQuery(
             definition: PinnedListDefinition(own: own), parameters: PinnedListParameters(room: room, formatter: formatter), reader: reader, feed: feed,
             scheduler: scheduler)

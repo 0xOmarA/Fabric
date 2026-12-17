@@ -2,18 +2,7 @@ internal import FabricCore
 internal import FabricJSON
 internal import FabricRuntime
 
-/// The control lines of the host's time and of its place among the hosts of a test (PN 4.4; backbone 3.7, 6.4): the
-/// manual clocks (`advanceClock`, `clock`), quiescence (`settle`), relayed signals (`signal`) and the resource census
-/// (`census`).
-///
-/// ```
-/// → {"id": 4, "cmd": "advanceClock", "args": {"milliseconds": 300000}}
-/// ← {"id": 4, "ok": true, "result": {"continuous": 300000, "suspending": 300000, "nextDeadline": 300000,
-///    "nextDeadlineClock": "suspending", "sleepers": 3, "running": [], "exchangesInFlight": 1}}
-/// → {"id": 5, "cmd": "settle", "args": {"untilExchanges": 0}}
-/// ```
-///
-/// Every event the advance caused is written before its answer, so the answer is the test's synchronization point.
+/// Host controls for manual time, quiescence and relayed signals.
 extension HostController {
     /// Moves the manual clocks: `{"milliseconds": 600000}` is awake time (both clocks), with `"asleep": true` it is
     /// machine sleep (only the continuous clock). The due sleepers wake one at a time in deadline order, each followed by
@@ -74,20 +63,6 @@ extension HostController {
         case .dropped: return ["delivered": false]
         case .refused: throw .hostFailure("signal needs --signals relay")
         }
-    }
-
-    /// The host's resource census (backbone 6.4): `{"counts": {"liveTasks": n, "live(net.inFlight)": n, …}, "peaks":
-    /// {"net.responseBody": bytes, …}}`, each measure by its name. A leak check reads it before and after N operations
-    /// or N simulated hours and compares the counts exactly.
-    func census() -> JSONValue {
-        let snapshot = environment.runtime.resources.snapshot()
-        let counts = snapshot.counts.sorted { $0.key < $1.key }.map { entry in
-            JSONObject.Member(key: JSONKey(entry.key.description), value: .number(JSONNumber(Int64(entry.value))))
-        }
-        let peaks = snapshot.peaks.sorted { $0.key < $1.key }.map { entry in
-            JSONObject.Member(key: JSONKey(entry.key.description), value: .number(JSONNumber(Int64(entry.value))))
-        }
-        return ["counts": .object(JSONObject(members: counts)), "peaks": .object(JSONObject(members: peaks))]
     }
 
     /// The quiescence of the manual clocks, or the refusal of `command` on the system clocks.

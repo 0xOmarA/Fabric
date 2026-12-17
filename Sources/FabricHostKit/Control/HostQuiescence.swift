@@ -182,7 +182,9 @@ struct HostQuiescence: Sendable {
             members.append(JSONObject.Member(key: "nextDeadline", value: .null))
         }
         members.append(JSONObject.Member(key: "sleepers", value: .number(JSONNumber(Int64(time.sleeperCount)))))
-        let running = time.activity.snapshot?.running ?? []
+        let activity = time.activity.snapshot
+        members.append(JSONObject.Member(key: "liveTasks", value: .number(JSONNumber(Int64(activity?.live ?? 0)))))
+        let running = activity?.running ?? []
         members.append(JSONObject.Member(key: "running", value: .array(running.map { .string($0) })))
         members.append(JSONObject.Member(key: "exchangesInFlight", value: .number(JSONNumber(Int64(exchangesInFlight)))))
         return .object(JSONObject(members: members))

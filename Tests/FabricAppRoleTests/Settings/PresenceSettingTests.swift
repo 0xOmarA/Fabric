@@ -336,11 +336,9 @@ struct PresenceSettingTests {
         #expect(afterImport == .hidden)
     }
 
-    /// A feed whose subscribers count in the scene's census, over the scene's clock: the setting's follower is a tracked
-    /// task of the scene, busy from a commit until its read of the store returns, so the scene does not come to rest
-    /// while that read runs. A feed over a standalone census would leave the follower untracked.
+    /// Track the presence follower on the same clock as the rest of the scene.
     private static func feed(in scene: AppScene) -> ChangeFeed {
-        ChangeFeed(census: scene.system.census)
+        ChangeFeed(taskActivity: scene.system.time.activity)
     }
 
     /// A reader pool over `account`'s store.

@@ -255,7 +255,7 @@ package final class DraftKeeper: DraftStoring {
         }
         retrying.insert(key)
         let clock = OpenedClock.continuous(of: time)
-        let tasks = self.tasks ?? ModelTasks(census: ResourceCensus(activity: time.activity))
+        let tasks = self.tasks ?? ModelTasks(taskActivity: time.activity)
         self.tasks = tasks
         tasks.spawn { [weak self] in
             await self?.saveUntilKept(key, clock: clock)

@@ -135,7 +135,7 @@ package final class ConversationTrustModel: Observable {
     /// The statement of `room` for the account's device `own`, read through `reader` and woken by `feed`, from now or,
     /// with `start` `.whenAsked`, from the first `start()` (the timeline asks once its first rows show, ES-B3).
     package init(room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         subscription = feed.subscribe([.trust, .membership, .roomState, .summary])
         reading = ConversationTrustRead(room: room, own: own, reader: reader)
         if start == .atOnce {

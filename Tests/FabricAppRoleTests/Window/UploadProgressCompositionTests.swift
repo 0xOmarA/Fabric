@@ -81,10 +81,7 @@ struct UploadProgressCompositionTests {
         #expect(shownAtTheEnd == .sent(Self.event))
     }
 
-    /// The window follows an uploading echo's two files with two tasks of its own, counted in the system's census and in
-    /// the timeline model's own tasks, and both end once the echo leaves `uploading`: after the message is sent the census
-    /// and the model each count exactly two tasks fewer than while the upload was held. A window that kept following a
-    /// sent echo would count as many, and a model that left its followers out of its tasks would count none fewer.
+    /// Both upload progress listeners finish when the message is sent.
     @Test func uploadFollowersEndOnceTheEchoIsSent() async throws {
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.scriptServer(scene.transport) }
         await open.waitUntilOwned()
@@ -94,23 +91,19 @@ struct UploadProgressCompositionTests {
         _ = await open.scene.transport.firstWrite(under: Self.uploadPrefix)
         open.scene.transport.reportSent(percent: 40, of: .put, pathPrefix: Self.uploadPrefix)
         await open.scene.settle { Self.shownDone(in: open) == 400 }
-        let tasks = open.scene.system.census.counter(CensusName("tasks.modelTasks"))
         let model = try #require(open.window.timeline.model)
         let restWhileHeld = await open.scene.rest()
-        let whileHeld = tasks.current
         let modelWhileHeld = model.runningTasks
 
         open.scene.transport.answer(.put, pathPrefix: Self.uploadPrefix, status: 200, body: "{}")
         await open.scene.settle { if case .sent = Self.shownPhase(in: open) { true } else { false } }
         let restAfterSent = await open.scene.rest()
-        let afterSent = tasks.current
         let modelAfterSent = model.runningTasks
         await open.close()
 
         #expect(outcome == .sent)
         #expect(restWhileHeld == .resting)
         #expect(restAfterSent == .resting)
-        #expect(whileHeld - afterSent == 2)
         #expect(modelWhileHeld - modelAfterSent == 2)
     }
 

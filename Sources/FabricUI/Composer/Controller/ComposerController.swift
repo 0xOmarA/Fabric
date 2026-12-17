@@ -195,7 +195,7 @@ package final class ComposerController: NSObject {
         }
         sent = configuration.sent
         time = configuration.time
-        tasks = ModelTasks(census: ResourceCensus(activity: configuration.time.activity))
+        tasks = ModelTasks(taskActivity: configuration.time.activity)
         suggestionSource = configuration.suggestions
         presentation = configuration.presentation
         attention = configuration.attention

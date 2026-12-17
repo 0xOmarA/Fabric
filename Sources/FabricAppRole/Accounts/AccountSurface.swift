@@ -11,7 +11,6 @@ package import FabricStore
 package import FabricSync
 package import FabricWork
 internal import os
-internal import Synchronization
 
 /// One account as the window reads and writes it (backbone 3.4: any process reads the stores and submits commands):
 /// the UI's reader pool and change feed, which outlive every handover, the relay that keeps the feed moving, history
@@ -109,26 +108,17 @@ nonisolated package struct AccountSurface: Sendable {
     package let time: TimeSource
     /// Where a one-off location message reads this Mac's position (`AppSystem.location`).
     package let location: any LocationSource
-    /// Closes what the surface opened for itself, once (`close()`).
-    let closing: SurfaceClosing
-
-    /// The account's inbox as this surface opened it, nil when it could not be opened. Followers read it to recognize a
-    /// command whose import marker has been pruned.
-    var inbox: InboxWriter? {
-        closing.inbox
-    }
+    /// Followers can check imported commands after their marker has been pruned.
+    let inbox: InboxWriter?
 
     /// The account's key.
     package var key: AccountKey {
         account.key
     }
 
-    /// A preview of rooms the account has not joined (ES 1.8.1, `room_previews.md`): summaries and peeks through the
-    /// account's directory reader, whose summary request follows the server's versions, held in memory only; its reads
-    /// count in the account's census.
     @MainActor
     package func makeRoomPreview() -> RoomPreviewModel {
-        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time, census: feed.census)
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time)
     }
 
     /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's
@@ -141,7 +131,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// A Shared Conversations model of the rooms the account shares with `user`, over `mutualRooms(capabilities:)`.
     @MainActor
     package func makeMutualRooms(with user: UserId, capabilities: AccountCapabilities) -> MutualRoomsModel {
-        MutualRoomsModel(user: user, source: mutualRooms(capabilities: capabilities), census: feed.census)
+        MutualRoomsModel(user: user, source: mutualRooms(capabilities: capabilities), taskActivity: feed.taskActivity)
     }
 
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.
@@ -159,7 +149,7 @@ nonisolated package struct AccountSurface: Sendable {
         guard case .readers(let readers) = await accounts.readers(for: account.key) else {
             return await accounts.lastOpenWasBusy(account.key) ? .busy : .unavailable
         }
-        let feed = ChangeFeed(census: environment.resources)
+        let feed = ChangeFeed(taskActivity: environment.time.activity)
         let position = await FeedPosition.current(of: readers)
         let relay = AccountFeedRelay(
             account: account.key, ownership: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
@@ -219,19 +209,12 @@ nonisolated package struct AccountSurface: Sendable {
                 followedEdits: followedEdits,
                 identity: AccountIdentity(owner: owner, commands: commands),
                 time: environment.time, location: process.system.location,
-                closing: SurfaceClosing(inbox: inbox, live: environment.resources.counter(Self.liveSurfaces))))
+                inbox: inbox))
     }
 
-    /// The surfaces opened and not closed (`app.accountSurfaces`, backbone 6.4): a surface counts from its open to its
-    /// `close()`.
-    package static let liveSurfaces = CensusName("app.accountSurfaces")
-
-    /// Closes the surface for good, once (later calls do nothing): the inbox its echoes read is closed, and the surface no
-    /// longer counts in `app.accountSurfaces`. The composition closes a surface it opened and did not keep (the account
-    /// left during the open, or another open of it finished first) and the surface of an account that left, once its
-    /// helpers stopped; its echoes then read only the submissions and the store.
+    /// The database handles repeated close calls, including competing departures.
     package func close() async {
-        await closing.close()
+        await inbox?.database.close()
         releaseMediaFiles()
     }
 
@@ -272,32 +255,6 @@ nonisolated package struct AccountSurface: Sendable {
             Log.ui.error("the inbox could not be opened for echoes: \(cases: error)")
             return (OutgoingRepository(readers: readers, submissions: submissions, inbox: .none), nil)
         }
-    }
-}
-
-/// What an account surface opened for itself and closes once: the inbox its echoes read, and its count in the census.
-nonisolated final class SurfaceClosing: Sendable {
-    /// The inbox, when it could be opened.
-    let inbox: InboxWriter?
-    /// `app.accountSurfaces`.
-    private let live: LiveCounter
-    /// Whether `close()` ran.
-    private let closed = Atomic<Bool>(false)
-
-    /// Counts one more open surface in `live`, which owns `inbox`.
-    init(inbox: InboxWriter?, live: LiveCounter) {
-        self.inbox = inbox
-        self.live = live
-        live.opened()
-    }
-
-    /// Closes the inbox and stops counting the surface; only the first call does anything.
-    func close() async {
-        guard !closed.exchange(true, ordering: .acquiringAndReleasing) else {
-            return
-        }
-        await inbox?.database.close()
-        live.closed()
     }
 }
 

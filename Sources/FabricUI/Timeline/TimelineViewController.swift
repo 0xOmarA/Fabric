@@ -271,9 +271,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             }
         }
     }
-    /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
-    /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
-    /// waiting until it handed its rows back, whichever task built the window.
+    /// The tasks the controller owns: layout and preparation jobs, media states.
     let tasks: ModelTasks
     package private(set) var model: TimelineModel?
     /// Whether the rows are reported to the attention publisher: not while another tab of the conversation card covers
@@ -536,8 +534,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// A controller over the window's services.
     package init(environment: TimelineEnvironment) {
         self.environment = environment
-        tasks = ModelTasks(census: environment.census)
-        jumpLoadingDelay = ModelTasks(census: environment.census)
+        tasks = ModelTasks(taskActivity: environment.taskActivity)
+        jumpLoadingDelay = ModelTasks(taskActivity: environment.taskActivity)
         rowContext = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: environment.textLayout.mentionNames, locale: environment.locale)
         super.init()
         environment.publisher.observeAttendance { [weak self] _ in
@@ -2557,9 +2555,8 @@ package struct TimelineEnvironment {
     package let locale: Locale
     /// Where typing in the timeline goes (the focus coordinator's forwarding to the composer).
     package let typing: (NSEvent) -> TypingDisposition
-    /// The census the timeline's own tasks count in: the window's, whose activity is the process's (`TimeSource.activity`),
-    /// so the layout jobs a frame starts are the composition's work; a timeline built on its own keeps the default.
-    package let census: ResourceCensus
+    /// Task tracking for the timeline and its previews.
+    package let taskActivity: Activity
     /// Where day dividers read the current local day from (DESIGN C45).
     package let today: any TranscriptDayReading
     /// The people's pictures the rows show (C28), when pictures are shown; without it every person keeps the default
@@ -2580,14 +2577,14 @@ package struct TimelineEnvironment {
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
-        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
+        taskActivity: Activity = .current, today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
         options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation, previews: TimelineLinkPreviews? = nil,
         animationTime: TimeSource? = nil
     ) {
         self.slot = slot
         self.previews = previews
-        self.census = census
+        self.taskActivity = taskActivity
         self.today = today
         self.people = people
         self.reactions = reactions

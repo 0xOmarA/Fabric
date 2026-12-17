@@ -1777,8 +1777,7 @@ extension MainWindowController: MenuBarFacts {
 /// Reads the shown conversation's facts when a relevant projection changes.
 @MainActor
 final class ConversationWatch {
-    /// The reads, counted in the account feed's census, so a scene at rest has read the shown conversation's facts (the
-    /// listener parks at the feed's tracked wait between commits).
+    /// The reads.
     private let tasks: ModelTasks
 
     private nonisolated static let roomInputs: Set<InputKind> = [
@@ -1798,7 +1797,7 @@ final class ConversationWatch {
 
     /// Follows `room` of `session`.
     init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (ShownConversationFacts) -> Void) {
-        tasks = ModelTasks(census: session.surface.feed.census)
+        tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         let commits = session.surface.feed.subscribe(Self.roomInputs.union(Self.accountInputs))
         let readers = session.surface.readers
         let user = session.surface.account.userId

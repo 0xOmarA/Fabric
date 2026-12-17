@@ -103,14 +103,7 @@ package struct RuntimeEnvironment: Sendable {
     /// Whether an agent owner yields at its own boundaries while a UI role holds `app.lock`: `atBoundaries` in every
     /// composition root, `never` only in the test host that ignores yields (PN 4.4).
     package let boundaryYield: BoundaryYield
-    /// Watches each lease's owner components through weak references (PN 1.15, MP14): one census per environment, so
-    /// every copy of the environment shares it; it counts its leases in `resources` (`leases.tracked`).
-    package let census: LeaseCensus
-    /// The process's resource census (backbone 6.4, CR-W13-27): live tasks, live counters and held-byte meters, read by
-    /// leak and growth checks as exact differences. The composition root builds it over `time.activity` and gives the
-    /// same instance to everything it builds, so every copy of the environment shares it and two compositions in one
-    /// process never count each other's objects.
-    package let resources: ResourceCensus
+    package let census = LeaseCensus()
     /// The account creations running in this process (EI 1.9): every `AccountCreation` the process's sign-in builds
     /// registers in it, and no `CreationRecovery` run of the process touches one of them. One set per environment, so
     /// every copy of the environment shares it.
@@ -161,15 +154,14 @@ package struct RuntimeEnvironment: Sendable {
     /// freshness unless the root draws a window (the app passes its board). Message search uses the engine every
     /// production build ships (`SearchEngineChoice.shipped`) unless the root read another choice at launch. The app's
     /// presence attendance follows the Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in
-    /// person decides. The history fetch for search stays off unless `historyFetch` turns it on. `resources` has no
-    /// default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
+    /// person decides. The history fetch for search stays off unless `historyFetch` turns it on.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
         systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
         temporary: TemporaryPlaintextRoot, deliveredList: DeliveredListMode, probe: any HolderProbe,
-        resources: ResourceCensus, registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
+        registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), fixtureMigration: (any DataMigration)? = nil,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
@@ -218,8 +210,6 @@ package struct RuntimeEnvironment: Sendable {
         self.deliveredList = deliveredList
         self.probe = probe
         self.process = process
-        self.resources = resources
-        census = LeaseCensus(resources: resources)
         self.registrations = registrations
         self.activity = activity
         self.safetyPasses = safetyPasses

@@ -5,22 +5,6 @@ internal import FabricRuntime
 internal import FabricStore
 internal import Foundation
 
-/// Carries out the host's control lines (PN 4.4) against its runtime and environment, and answers each one.
-///
-/// | Command | Arguments | Effect |
-/// |---|---|---|
-/// | `status` | | role, pid, each registered account's ownership state, and the locale the host runs in (`languages`, and 1234.5 as Foundation writes it, `number`; `HostLocale`) |
-/// | `provision` | `user`, `device`, `accessToken`, `homeserver`, `refreshToken`, `expiresInMilliseconds`, `issuedAt` | signs a device in as an account of the root |
-/// | `submit` | `account` and one of `send`, `createRoom`, `raw` | writes a command to the account's inbox |
-/// | `probe` | `account`, `probe`, `room` | reads the account's store (`HostProbes`) |
-/// | `respond` | `identifier`, `category`, `action`, `text`, `activation` | a notification response, through the router |
-/// | `attention` | `window`, `session`, `lastInputMilliseconds`, `timeline` | publishes attention facts (instants are offsets from now) |
-/// | `idle` | `seconds`, `growWithClock` | the system-wide input idle time |
-/// | `advanceClock` | `milliseconds`, `asleep` | moves the manual clocks (awake time, or machine sleep) and answers once the host is quiescent, with the clock reading (`HostQuiescence.reading`) |
-/// | `clock` | | the clock reading, without moving anything |
-/// | `settle` | `untilExchanges` | answers once the host is quiescent (with exactly `untilExchanges` exchanges on the wire), with the clock reading |
-/// | `signal` | `signal`, `account` | delivers a signal another host posted (`--signals relay`) |
-/// | `census` | | the host's resource census: every count by measure, and every meter's peak |
 /// | `reconciler` | `account` | whether the owner's reconciler has nothing to do until a new trigger, and when its timed pass falls (owner) |
 /// | `sleep`, `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `path` | | an operating-system event |
 /// | `setAuthorization` | `value` | the shared permission |
@@ -112,7 +96,6 @@ struct HostController: Sendable {
         case "clock": return try clock()
         case "settle": return try await settle(arguments)
         case "signal": return try signal(arguments)
-        case "census": return census()
         case "reconciler": return try await reconciler(arguments)
         case "sleep": return deliver(.willSleep)
         case "wake": return deliver(.didWake)

@@ -19,7 +19,7 @@ import Testing
 /// Agent access's directory reads in a process that does not own the account (agent access 2.4, 6.2), over a composed
 /// host's production parts: `ProcessAccountSources`, `ProcessAccess`, `CredentialStore`, `RequestCoordinator` and an
 /// in-process homeserver. The process is built as the agent builds its own (`AgentRuntimes`): a never-run runtime over
-/// the host's environment, and an episode whose credential store, request coordinator and census are its own, so a read
+/// the host's environment, and an episode whose credential store, request coordinator are its own, so a read
 /// finds a token only when the account's credentials were made readable in the episode's store.
 @Suite(.scratchDirectory)
 struct DirectoryReadsCompositionTests {
@@ -111,7 +111,7 @@ struct DirectoryReadsCompositionTests {
 
 /// A process that does not own Alice's account, built as the agent builds its own (`AgentRuntimes`): `ProcessAccess` over
 /// a never-run runtime of the host's environment, switched to a built, never-run episode whose credential store, request
-/// coordinator and census are its own; and a read grant of the account.
+/// coordinator are its own; and a read grant of the account.
 private struct NonOwningProcess {
     /// The process's access, the episode switched in.
     let access: ProcessAccess
@@ -142,12 +142,11 @@ private struct NonOwningProcess {
 
     /// The host's environment with the parts the agent builds afresh for each episode (`AgentRuntimes.environment(of:)`)
     /// that a directory read goes through: a credential store, a request coordinator over it whose requests reach
-    /// `server`, and a census. Every other part is the host's, the key custodian among them: the one provisioning
+    /// `server`. Every other part is the host's, the key custodian among them: the one provisioning
     /// published the sealing key in, so no Keychain read runs outside the host's tracked activity.
     private static func episodeEnvironment(of host: HostEnvironment, reaching server: MemoryHomeserver) -> RuntimeEnvironment {
         let base = host.runtime
         let credentials = CredentialStore(registry: base.registry)
-        let census = ResourceCensus(activity: base.time.activity)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: base.registry, choice: host.options.homeserver), credentials: credentials,
@@ -157,7 +156,7 @@ private struct NonOwningProcess {
             custodian: base.custodian, host: base.host, bindings: base.bindings,
             signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter, authorization: base.authorization, board: base.board,
             attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
-            temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe, resources: census, registrations: base.registrations,
+            temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe, registrations: base.registrations,
             activity: base.activity, safetyPasses: base.safetyPasses, fixtureMigration: base.fixtureMigration, boundaryYield: base.boundaryYield,
             accountSet: base.accountSet, creationRecoveries: base.creationRecoveries, syncJitter: base.syncJitter, machine: .clock(base.machine),
             process: base.process, salvageChunk: base.salvageChunk, serverClocks: base.serverClocks, grantPresence: base.grantPresence,

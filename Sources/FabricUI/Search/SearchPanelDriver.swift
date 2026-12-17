@@ -147,9 +147,9 @@ package final class SearchPanelDriver {
     var placed: () -> Void = {}
 
     /// Drives suggestions for `field`.
-    init(field: BandSearchField, census: ResourceCensus) {
+    init(field: BandSearchField, taskActivity: Activity) {
         self.field = field
-        tasks = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: taskActivity)
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
         panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
@@ -1038,7 +1038,6 @@ private struct SearchPanelAskSources: Sendable {
     /// Recent searches.
     let recents: (any RecentSearchKeeping)?
 }
-
 
 /// The extra configurable actions of the search field.
 nonisolated enum SearchFieldShortcut: Equatable {

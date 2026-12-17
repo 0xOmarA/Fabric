@@ -65,14 +65,14 @@ package final class SearchPageModel: Observable {
     /// Told when a filter edit changed the text, so the field shows the same text (S14).
     package var textChanged: (String) -> Void = { _ in }
 
-    /// A page reading `source`, its "Last 7 Days" counted from `today` in `calendar`, its tasks counted in `census`.
+    /// A page reading `source`, its "Last 7 Days" counted from `today` in `calendar`.
     package init(
-        source: any SearchResultsSource, today: @escaping () -> Date, calendar: Calendar = .autoupdatingCurrent, census: ResourceCensus = .standalone()
+        source: any SearchResultsSource, today: @escaping () -> Date, calendar: Calendar = .autoupdatingCurrent, taskActivity: Activity = .current
     ) {
         self.source = source
         self.today = today
         self.calendar = calendar
-        tasks = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: taskActivity)
     }
 
     /// The query as the field holds it.

@@ -80,8 +80,8 @@ package final class AccountVerifications {
         source: any VerificationFlowSource, feed: ChangeFeed, commands: any CommandSubmitter, time: TimeSource, languages: [String],
         ownUser: UserId? = nil
     ) {
-        tasks = ModelTasks(census: feed.census)
-        cancels = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
+        cancels = ModelTasks(taskActivity: feed.taskActivity)
         self.ownUser = ownUser
         self.source = source
         self.feed = feed

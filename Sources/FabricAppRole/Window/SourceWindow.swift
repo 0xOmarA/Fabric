@@ -119,7 +119,7 @@ private final class SourceDocumentView: ProgrammaticView {
     init(source: String, title: String, board: NSPasteboard, time: TimeSource) {
         self.board = board
         clock = .continuous(of: time)
-        tasks = ModelTasks(census: ResourceCensus(activity: time.activity))
+        tasks = ModelTasks(taskActivity: time.activity)
         self.source = source
         self.title = title
         super.init(frame: .zero)

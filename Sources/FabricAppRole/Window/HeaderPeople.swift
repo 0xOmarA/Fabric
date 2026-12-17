@@ -43,7 +43,7 @@ final class PeerPresenceWatch {
     init(peer: UserId, session: AccountSession, changed: @escaping @MainActor () -> Void) {
         self.peer = peer
         account = session.surface.key
-        tasks = ModelTasks(census: session.surface.feed.census)
+        tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         let relay = session.surface.ephemeral
         let changes = relay.changes()
         let initial = relay.snapshot().presence[peer]

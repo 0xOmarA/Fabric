@@ -47,7 +47,7 @@ package final class RefusedSettingEdits {
         self.feed = feed
         self.followed = followed
         self.dismissal = dismissal
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
     }
 
     /// Reads the refused edits now and at every commit; calling it again changes nothing.

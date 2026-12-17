@@ -32,7 +32,7 @@ struct IdentityServerChoiceOrderTests {
         let form = AccountFormModel(facts: try Self.formFacts()) { _ in }
         let pane = IdentityServerPane(
             settings: open.session.settings.identityServer, contacts: open.session.settings.contacts, form: { form },
-            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+            tasks: ModelTasks(taskActivity: open.scene.system.time.activity), redraw: {})
 
         pane.perform(.choose(.other))
         let sheet = form.identityServerSheet
@@ -61,7 +61,7 @@ struct IdentityServerChoiceOrderTests {
         let before = contacts.findMe
         let pane = IdentityServerPane(
             settings: open.session.settings.identityServer, contacts: contacts, form: { nil },
-            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+            tasks: ModelTasks(taskActivity: open.scene.system.time.activity), redraw: {})
 
         pane.perform(.use(Self.checked))
         await open.scene.settle { transport.count(.put, Self.identityServer) >= 1 }
@@ -91,7 +91,7 @@ struct IdentityServerChoiceOrderTests {
         transport.hold(.get, Self.hashDetails)
         let pane = IdentityServerPane(
             settings: open.session.settings.identityServer, contacts: open.session.settings.contacts, form: { nil },
-            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+            tasks: ModelTasks(taskActivity: open.scene.system.time.activity), redraw: {})
         pane.perform(.use(Self.checked))
         await transport.waitForRequests(1, .get, prefix: Self.hashDetails)
 
@@ -124,7 +124,7 @@ struct IdentityServerChoiceOrderTests {
         let form = AccountFormModel(facts: try Self.formFacts()) { _ in }
         let pane = IdentityServerPane(
             settings: open.session.settings.identityServer, contacts: contacts, form: { form },
-            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+            tasks: ModelTasks(taskActivity: open.scene.system.time.activity), redraw: {})
         pane.perform(.choose(.none))
         await open.scene.settle { form.identityServerLeave != nil }
         let question = try #require(form.identityServerLeave)

@@ -180,7 +180,6 @@ final class CapabilityApp {
         let root = mac.root
         let paths = mac.paths
         let build = mac.build
-        let census = ResourceCensus(activity: time.activity)
         let requests = RequestCount()
         let input = SessionInput()
         self.input = input
@@ -196,7 +195,7 @@ final class CapabilityApp {
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: events.map { $0 as any SystemEvents } ?? NoSystemEvents(), inputIdle: input, host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, time: time.timeSource, syncJitter: .none,
-            location: location, census: census)
+            location: location)
         self.system = system
         let frames = HandFrames()
         self.frames = frames

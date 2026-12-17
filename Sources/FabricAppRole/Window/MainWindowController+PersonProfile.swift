@@ -710,7 +710,7 @@ extension MainWindowController {
         guard details.localTimeTick == nil, details.timeZones.values.contains(where: { if case .shared = $0 { true } else { false } }) else {
             return
         }
-        let tick = ModelTasks(census: session.surface.feed.census)
+        let tick = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         details.localTimeTick = tick
         let clock = parts.echoClock
         tick.spawn { [weak self, weak session, weak tick] in
@@ -806,9 +806,7 @@ extension MainWindowController {
     }
 }
 
-/// Wakes `changed` after each batch of the account's presence and typing reports while it lives (the relay of
-/// `AccountEphemeral`, which wakes on every lease's changes); its listener is counted in the account feed's census, so a
-/// scene at rest has heard every report.
+/// Wakes `changed` after each batch of the account's presence and typing reports while it lives (the relay of `AccountEphemeral`, which wakes on every lease's changes).
 @MainActor
 final class EphemeralWatch {
     /// The listener.
@@ -816,7 +814,7 @@ final class EphemeralWatch {
 
     /// Follows `session`'s account.
     init(session: AccountSession, changed: @escaping @MainActor () -> Void) {
-        tasks = ModelTasks(census: session.surface.feed.census)
+        tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         let changes = session.surface.ephemeral.changes()
         tasks.spawn {
             for await _ in changes {

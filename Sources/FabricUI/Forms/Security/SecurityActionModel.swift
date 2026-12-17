@@ -75,15 +75,13 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     /// of an action that timed out.
     package private(set) var discardedResults = 0
 
-    /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts, its tasks counted
-    /// in `census` (the account's composition's when the composition builds it, so a running action counts in its
-    /// activity however the pane was first asked for).
+    /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts.
     package init(
         account: AccountKey, gateway: any SecurityOperating, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        time: TimeSource, census: ResourceCensus = .standalone()
+        time: TimeSource
     ) {
-        tasks = ModelTasks(census: census)
-        deadlines = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: time.activity)
+        deadlines = ModelTasks(taskActivity: time.activity)
         self.account = account
         self.capabilities = capabilities
         self.gateway = gateway

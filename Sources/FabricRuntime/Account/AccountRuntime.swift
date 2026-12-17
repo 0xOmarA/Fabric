@@ -86,7 +86,7 @@ package actor AccountRuntime {
             throw .composition(error)
         }
         let generation = lease.generation
-        let feed = ChangeFeed(census: environment.resources)
+        let feed = ChangeFeed(taskActivity: environment.time.activity)
         let writer: FencedWriter
         do {
             writer = try FencedWriter(

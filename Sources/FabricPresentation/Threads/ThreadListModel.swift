@@ -79,10 +79,10 @@ package final class ThreadListModel: Observable {
         history: (any ThreadHistoryRequesting)?, events: any EventFetching, clock: any Clock<Duration>, cardReplies: Int = 0,
         defersHistory: Bool = false, expandedReplies: [EventId: Int] = [:]
     ) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.scope = scope
         self.defersHistory = defersHistory
-        fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
+        fetches = MissingEventFetches(events: events, clock: clock, taskActivity: feed.taskActivity)
         self.events = events
         let rows = scope == .participated ? Self.participatedPageRows : Self.pageRows
         var parameters = ThreadListParameters(scope: scope, rows: PageRows(clamping: rows), formatter: formatter, cardReplies: cardReplies)

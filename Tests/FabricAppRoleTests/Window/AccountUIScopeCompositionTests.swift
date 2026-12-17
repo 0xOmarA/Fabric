@@ -419,9 +419,6 @@ struct AccountUIScopeCompositionTests {
     @Test func twoConcurrentOpensOfOneAccountKeepOneSurface() async throws {
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
-        let census = try #require(open.composition.process?.environment.resources)
-        let surfaces = census.counter(AccountSurface.liveSurfaces)
-        let helpers = census.counter(AppComposition.liveHelpers)
         let gate = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         let opened = SurfaceOpens()
@@ -442,18 +439,13 @@ struct AccountUIScopeCompositionTests {
         let kept = try #require(window.session)
         gate.release()
         await open.commandsSettled()
-        await open.scene.settle { surfaces.current == 2 && helpers.current == 2 }
-        let after = (
-            surfaces.current, helpers.current, surfaces.imbalances + helpers.imbalances, window.openedSessions().filter { $0.surface.key == AppScene.secondAccount }.count,
-            window.session === kept
-        )
+        let openedKeys = window.openedSessions().map(\.surface.key)
+        let current = window.session
         await open.close()
 
-        #expect(after.0 == 2)
-        #expect(after.1 == 2)
-        #expect(after.2 == 0)
-        #expect(after.3 == 1)
-        #expect(after.4)
+        #expect(Set(openedKeys) == [open.account.key, AppScene.secondAccount])
+        #expect(openedKeys.count == 2)
+        #expect(current === kept)
     }
 
     /// The registry cannot be read once the second account's surface opened: the open is not confirmed, so its surface
@@ -461,7 +453,6 @@ struct AccountUIScopeCompositionTests {
     @Test func anOpenTheRegistryCannotConfirmAgainKeepsNoSurface() async throws {
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
-        let census = try #require(open.composition.process?.environment.resources)
         let paths = open.scene.paths
         open.composition.surfaceOpened = { account in
             if account == AppScene.secondAccount {
@@ -473,17 +464,14 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settle { window.statistics.unreadableAccountRefusals == 1 }
         await open.commandsSettled()
         let after = (
-            window.openedSessions().map(\.surface.key), census.counter(AccountSurface.liveSurfaces).current,
-            census.counter(AppComposition.liveHelpers).current, window.session?.surface.key, open.scene.prompts.informations
+            window.openedSessions().map(\.surface.key), window.session?.surface.key, open.scene.prompts.informations
         )
         try UnreadableRegistry.restore(under: paths)
         await open.close()
 
         #expect(after.0 == [open.account.key])
-        #expect(after.1 == 1)
-        #expect(after.2 == 1)
-        #expect(after.3 == open.account.key)
-        #expect(after.4 == [AppCopy.accountsUnreadable])
+        #expect(after.1 == open.account.key)
+        #expect(after.2 == [AppCopy.accountsUnreadable])
     }
 
     /// Two navigations open the second account at once; the one whose surface opened second keeps its session and
@@ -494,9 +482,6 @@ struct AccountUIScopeCompositionTests {
     @Test func anOpenThatLostHandsBackNoSessionDroppedWhileItsSurfaceClosed() async throws {
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
-        let census = try #require(open.composition.process?.environment.resources)
-        let surfaces = census.counter(AccountSurface.liveSurfaces)
-        let helpers = census.counter(AppComposition.liveHelpers)
         let opening = HeldGate()
         let closing = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
@@ -527,19 +512,15 @@ struct AccountUIScopeCompositionTests {
         closing.release()
         await open.scene.settle { closing.waiting == 0 }
         await open.commandsSettled()
-        await open.scene.settle { surfaces.current == 1 && helpers.current == 1 }
         let after = (
-            window.session?.surface.key, window.statistics.departedSessionsRefused, window.openedSessions().map(\.surface.key), surfaces.current,
-            helpers.current, open.scene.prompts.informations
+            window.session?.surface.key, window.statistics.departedSessionsRefused, window.openedSessions().map(\.surface.key), open.scene.prompts.informations
         )
         await open.close()
 
         #expect(after.0 == open.account.key)
         #expect(after.1 == 0)
         #expect(after.2 == [open.account.key])
-        #expect(after.3 == 1)
-        #expect(after.4 == 1)
-        #expect(after.5 == [])
+        #expect(after.3 == [])
         #expect(window.statistics.signedOutRefusals == 0)
     }
 

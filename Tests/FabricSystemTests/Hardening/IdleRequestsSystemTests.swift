@@ -71,8 +71,8 @@ struct IdleRequestsSystemTests {
             #expect(IdleFace.alternates(polls.map(\.disposition)) == face.alternates)
             #expect(polls.last?.disposition == .parked)
             #expect(rig.server.peakInFlight(matching: ownSync) == 1)
-            #expect(after.appCensus == before.appCensus)
-            #expect(after.agentCensus == before.agentCensus)
+            #expect(after.appTasks == before.appTasks)
+            #expect(after.agentTasks == before.agentTasks)
             #expect(after.agentSleepers == before.agentSleepers)
             #expect(after.appSleepers.sorted() == face.ownerWakeups.sorted())
             #expect(rig.time.violations == [])
@@ -281,20 +281,18 @@ enum IdleRoom {
     }
 }
 
-/// The census and armed timers of the app and the agent at one settled moment.
+/// Live tasks and scheduled deadlines at rest.
 struct IdleReading: Equatable {
-    /// The app's census, by measure, its cached statements read as `MemberResidue.census(of:)` reads them.
-    let appCensus: [String: Int]
-    /// The agent's census, by measure, read the same way.
-    let agentCensus: [String: Int]
+    let appTasks: Int
+    let agentTasks: Int
     /// The app's sleepers, as `MemberResidue.sleepers(of:)` writes them.
     let appSleepers: [String]
     let agentSleepers: [String]
 
     /// The reading of `app` and `agent` now.
     init(app: RigHost, agent: RigHost) {
-        appCensus = MemberResidue.census(of: app)
-        agentCensus = MemberResidue.census(of: agent)
+        appTasks = MemberResidue.liveTasks(of: app)
+        agentTasks = MemberResidue.liveTasks(of: agent)
         appSleepers = MemberResidue.sleepers(of: app.time)
         agentSleepers = MemberResidue.sleepers(of: agent.time)
     }

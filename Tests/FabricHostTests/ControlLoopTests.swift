@@ -7,11 +7,9 @@ import Testing
 /// The host's control loop leaves no line task behind (PN 4.4, BB CR-W13-14): every line runs as a tracked child of the
 /// caller's activity in a group that frees each child once its handler returned. The pre-2298d472 loop added each line
 /// to a plain task group it never awaited, which kept every ended child for the host's life; the oracle here is exact
-/// counts (`host.controlLines`, the activity's live and retained tasks) read after `quiescent()`, never a heap reading
+/// counts (`ControlLoop.live`, the activity's live and retained tasks) read after `quiescent()`, never a heap reading
 /// or a clock (docs/TESTING.md rule 3).
 struct ControlLoopTests {
-    /// The census's live control-line counter.
-    private static let lines = CensusMeasure.live(CensusName("host.controlLines"))
     /// The control lines each test feeds: the number the deleted heap test sent a real host.
     private static let lineCount = 4_000
     /// The label the loop gives each line's child task.
@@ -19,15 +17,13 @@ struct ControlLoopTests {
     /// The label of the root that runs the loop in these tests.
     private static let loopLabel = "host.controlLoop"
 
-    /// 4,000 answered lines leave no live line task: each ran as its own tracked child, the census counts no line, and
+    /// 4,000 answered lines leave no live line task: each ran as its own tracked child, no line stays active, and
     /// the activity holds only the loop parked at its input, with no ended child retained.
     @Test func answeredControlLinesLeaveNoLiveLineTask() async throws {
-        let census = ResourceCensus.standalone()
         let activity = Activity.tracked()
         let input = TrackedStream<String>.makeStream()
         let runners = LabelTally()
-        let before = census.snapshot()
-        let loop = ControlLoop(census: census)
+        let loop = ControlLoop()
         let running = activity.root(Self.loopLabel) {
             await loop.run(lines: input.stream) { _ in
                 runners.record(Activity.currentLabel)
@@ -40,31 +36,27 @@ struct ControlLoopTests {
         }
         await activity.quiescent()
         let answered = activity.snapshot
-        let liveLines = census.snapshot()[Self.lines]
-        let difference = try census.snapshot().difference(from: before)
+        let liveLines = loop.live
         input.continuation.finish()
         await running.value
 
         #expect(runners.counts == [Self.lineLabel: Self.lineCount])
         #expect(loop.answered == Self.lineCount)
         #expect(liveLines == 0)
-        #expect(difference.isEmpty)
         #expect(answered?.live == 1)
         #expect(answered?.parked == [Self.loopLabel])
         #expect(answered?.retained == 0)
         #expect(answered?.imbalances == 0)
     }
 
-    /// A line held at a gate while the 3,999 lines after it are answered is the one live line: the census counts one,
+    /// A line held at a gate while the 3,999 lines after it are answered is the one live line: the loop counts one,
     /// and the activity holds the loop and that line's task, nothing retained; once the line is let go, both are back
     /// at the loop alone.
     @Test func aHeldLineIsTheOnlyLiveLineTaskWhileTheLinesAfterItAreAnswered() async throws {
-        let census = ResourceCensus.standalone()
         let activity = Activity.tracked()
         let input = TrackedStream<String>.makeStream()
         let gate = ClockFreeLatch()
-        let before = census.snapshot()
-        let loop = ControlLoop(census: census)
+        let loop = ControlLoop()
         let running = activity.root(Self.loopLabel) {
             await loop.run(lines: input.stream) { line in
                 if line == "held" {
@@ -79,14 +71,13 @@ struct ControlLoopTests {
         }
         await activity.quiescent()
         let holding = activity.snapshot
-        let liveWhileHeld = census.snapshot()[Self.lines]
+        let liveWhileHeld = loop.live
         let answeredWhileHeld = loop.answered
 
         gate.open()
         await activity.quiescent()
         let released = activity.snapshot
-        let liveAfter = census.snapshot()[Self.lines]
-        let difference = try census.snapshot().difference(from: before)
+        let liveAfter = loop.live
         input.continuation.finish()
         await running.value
 
@@ -96,7 +87,6 @@ struct ControlLoopTests {
         #expect(holding?.parked == [Self.loopLabel, Self.lineLabel])
         #expect(holding?.retained == 0)
         #expect(liveAfter == 0)
-        #expect(difference.isEmpty)
         #expect(loop.answered == Self.lineCount)
         #expect(released?.live == 1)
         #expect(released?.parked == [Self.loopLabel])

@@ -55,7 +55,7 @@ package final class PresenceSetting {
     private let feed: ChangeFeed
     /// The account's inbox.
     private let commands: any CommandSubmitter
-    /// The follower, counted in the account feed's census (backbone 6.4).
+    /// The follower.
     private let tasks: ModelTasks
     /// The choice as last read, or as the user just made it; `notKeptByServer` while the server has presence switched
     /// off.
@@ -126,7 +126,7 @@ package final class PresenceSetting {
         self.feed = feed
         self.commands = commands
         self.reports = reports
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
     }
 
     /// Stops following the stored choice and the server's reports (the account left).

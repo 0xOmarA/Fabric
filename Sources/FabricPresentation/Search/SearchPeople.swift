@@ -113,11 +113,11 @@ package final class SearchPeopleLookup {
     package var changed: () -> Void = {}
 
     /// A lookup over `source`, asking the homeserver once `pause` passed with no new text.
-    package init(source: any SearchPeopleSource, pause: Duration, census: ResourceCensus = .standalone(), sleep: @escaping @Sendable (Duration) async throws -> Void) {
+    package init(source: any SearchPeopleSource, pause: Duration, taskActivity: Activity = .current, sleep: @escaping @Sendable (Duration) async throws -> Void) {
         self.source = source
         self.pause = pause
         self.sleep = sleep
-        tasks = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: taskActivity)
     }
 
     /// The field holds `text`: its known people are read now, and the homeserver is asked once the typing rests.

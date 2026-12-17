@@ -44,8 +44,7 @@ package final class ProfileSettings {
     package var changed: () -> Void = {}
     /// What the backend works with.
     private let parts: ProfileParts
-    /// The background work (the first reading and what follows a rename), counted in the account feed's census
-    /// (backbone 6.4).
+    /// The background work (the first reading and what follows a rename).
     private let tasks: ModelTasks
     /// The account's profile reads and their follower of the own member events.
     private let reads: OwnProfileReads
@@ -61,7 +60,7 @@ package final class ProfileSettings {
     /// The backend over `parts`, reading through `reads` (the account's shared reads), or through reads of its own.
     package init(parts: ProfileParts, reads: OwnProfileReads? = nil) {
         self.parts = parts
-        tasks = ModelTasks(census: parts.feed.census)
+        tasks = ModelTasks(taskActivity: parts.feed.taskActivity)
         self.reads = reads ?? OwnProfileReads(
                 feed: parts.feed, read: { await parts.readProfile() }, stored: { await parts.storedMemberProfile() }, activations: .notFollowed)
     }

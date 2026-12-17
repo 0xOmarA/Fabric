@@ -150,12 +150,10 @@ struct ModelTasksTests {
         #expect(tasks.count == 0)
     }
 
-    /// A root counting in a census over a manual clock's activity spawns its tasks as tracked tasks of that activity:
-    /// the task is counted from its spawn, parks at the tracked wait it reaches, and leaves the activity when it returns,
-    /// so a composed window's model work is part of what the clock's `settle()` waits for (backbone 3.7).
+    /// A tracked root must finish its outstanding tasks when cancelled.
     @Test func spawnOnACensusOverAManualClockIsATrackedTaskOfItsActivity() async {
         let time = ManualTimeSource()
-        let tasks = ModelTasks(census: ResourceCensus(activity: time.timeSource.activity))
+        let tasks = ModelTasks(taskActivity: time.timeSource.activity)
         let release = EventLatch()
 
         tasks.spawn { await release.wait() }

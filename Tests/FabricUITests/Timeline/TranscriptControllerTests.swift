@@ -96,17 +96,17 @@ struct TranscriptControllerTests {
         let room = try RoomId("!grow:example.org")
         try await store.join(room, name: "Grow", members: [ListsStore.alice])
         try await store.sync(TimelineWorkTests.messages(12, in: room))
-        let census = ResourceCensus(activity: .tracked())
-        let window = TimelineWindow(store: store, census: census)
+        let taskActivity = Activity.tracked()
+        let window = TimelineWindow(store: store, taskActivity: taskActivity)
         window.window.setContentSize(NSSize(width: TimelineWindow.size.width, height: 1))
         window.layout()
         _ = await window.show(room)
         window.timeline.table.scroll(.zero)
-        await census.activity.quiescent()
+        await taskActivity.quiescent()
 
         window.window.setContentSize(TimelineWindow.size)
         window.layout()
-        await census.activity.quiescent()
+        await taskActivity.quiescent()
 
         let textRows = window.rowViews().values.filter { $0.item.map { TimelineRowMetrics.kind(of: $0) == .message } ?? false }
         #expect(textRows.count > 3)

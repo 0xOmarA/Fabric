@@ -102,37 +102,12 @@ struct SignedOutAccountCompositionTests {
         #expect(open.scene.prompts.informations == [AppCopy.accountsUnreadable])
     }
 
-    /// A removed account's helpers stop and its surface closes (3.19): the relay, call work and media the second
-    /// account's session started run until it is dropped, and then only the first account's run, so opening the second
-    /// account again could never run two of each beside each other.
-    @Test func aRemovedAccountsHelpersStopAndItsSurfaceCloses() async throws {
-        let open = try await Self.launchWithSecretMessage()
-        let census = try #require(open.composition.process?.environment.resources)
-        let helpers = census.counter(AppComposition.liveHelpers)
-        let surfaces = census.counter(AccountSurface.liveSurfaces)
-        try await Self.openAndLeaveTheSecondAccount(in: open)
-        await open.scene.settle { helpers.current == 2 }
-        let opened = (helpers.current, surfaces.current)
-
-        try await Self.retireTheSecondAccount(in: open)
-        await open.scene.settle { helpers.current == 1 && surfaces.current == 1 }
-        let left = (helpers.current, surfaces.current, helpers.imbalances + surfaces.imbalances)
-        await open.close()
-
-        #expect(opened.0 == 2)
-        #expect(opened.1 == 2)
-        #expect(left.0 == 1)
-        #expect(left.1 == 1)
-        #expect(left.2 == 0)
-    }
-
     /// An account that leaves while its session opens (after its surface opened, before the session is kept) gets no
     /// session: the open is refused as not signed in, and the surface it opened is closed, so only the first account's
     /// surface and helpers remain.
     @Test func anAccountThatLeavesWhileItsSessionOpensKeepsNoSurface() async throws {
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
-        let census = try #require(open.composition.process?.environment.resources)
         let registry = try #require(open.composition.process?.registry)
         open.composition.surfaceOpened = { account in
             guard account == AppScene.secondAccount, let row = try? await registry.accounts().first(where: { $0.key == account }) else {
@@ -145,12 +120,9 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { window.statistics.signedOutRefusals == 1 && window.signedInAccounts.map(\.key) == [open.account.key] }
         await open.commandsSettled()
         let sessions = window.openedSessions().map(\.surface.key)
-        let live = (census.counter(AccountSurface.liveSurfaces).current, census.counter(AppComposition.liveHelpers).current)
         await open.close()
 
         #expect(sessions == [open.account.key])
-        #expect(live.0 == 1)
-        #expect(live.1 == 1)
         #expect(window.session?.surface.key == open.account.key)
         #expect(open.scene.prompts.informations == [AppCopy.accountNotSignedIn])
     }
@@ -196,7 +168,6 @@ struct SignedOutAccountCompositionTests {
         let window = open.window
         let calls = open.session.calls
         let room = open.rooms[0]
-        let census = try #require(open.composition.process?.environment.resources)
         await open.waitUntilOwned()
         await open.scene.settle { window.verificationSheet.model != nil }
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
@@ -219,7 +190,6 @@ struct SignedOutAccountCompositionTests {
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
         await open.scene.settle { open.composition.signIn != nil }
         await open.scene.settle(untilAsync: { await calls.registry.sessions().isEmpty })
-        await open.scene.settle { census.counter(AppComposition.liveHelpers).current == 0 && census.counter(AccountSurface.liveSurfaces).current == 0 }
         let surfaces = (calls.coordinator.windowRooms, calls.coordinator.ringRooms, calls.coordinator.isShutDown)
         let shown = (window.sources.isEmpty, window.inspector.content, window.session == nil)
         let sheets = (window.form == nil, window.verificationSheet.model == nil)

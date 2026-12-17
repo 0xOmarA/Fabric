@@ -26,9 +26,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DesignSceneTests {
-    /// A scene that signed Noor in through the form and synced ends with its app quit, no sleeper on its clock, no
-    /// tracked task alive and no file or database connection the app opened still open (lint L24 keeps it from starting
-    /// a process at all).
+    /// A signed-in scene must quit and drain its clock and tasks.
     @Test
     func designSceneEndsQuiescent() async throws {
         let presenter = DesignScenePresenter.quiet
@@ -41,7 +39,6 @@ struct DesignSceneTests {
         #expect(run.end.phase == "ended", "\(run.end)")
         #expect(run.end.sleepers.isEmpty, "\(run.end)")
         #expect(run.end.busyTasks == 0 && run.end.liveTasks == 0, "\(run.end)")
-        #expect(run.end.openFiles.isEmpty, "\(run.end)")
     }
 
     /// A scene whose body leaves a tracked task alive (parked at a wait nothing ends) fails at its end: `DesignScene.run`

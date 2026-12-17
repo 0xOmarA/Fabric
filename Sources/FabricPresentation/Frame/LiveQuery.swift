@@ -68,7 +68,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         definition: Definition, parameters: Definition.Parameters, reader: any SnapshotReading, feed: ChangeFeed,
         scheduler: any FrameScheduling, shown: Prior<Definition.Output> = .nothingShown
     ) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.definition = definition
         self.parameters = parameters
         self.reader = reader

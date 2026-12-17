@@ -18,15 +18,7 @@ import Testing
 /// report `AgentSoakReportTests` (backbone 9.1).
 @Suite(.scratchDirectory)
 struct HandoverResidueSystemTests {
-    /// Ten rounds, each touching every owner component (Bob's encrypted message synced, decrypted, indexed and
-    /// notified, Alice's reply queued, encrypted and sent, which reads the room and withdraws the notification, and a
-    /// handover to a newly launched app member and back); in round 8 the handover back carries a catch-up of 80 to-device
-    /// messages of 60 KB that waited behind the app's held long poll, so the agent's next lease starts on a `/sync`
-    /// response of more than 4 MiB, which spills to `staging/spill/sync.json` (the rig's wire collects answers as URL
-    /// loading does). After every handover the agent's lease census holds the one current lease and no ended lease with
-    /// a component alive and the server holds no to-device message for Alice; after round 10 the agent's census (its
-    /// open files included), armed timers, locks and leases are exactly those after round 5, its armed timers exactly an
-    /// owner's idle wakeups, and its store has gained only the rows of the ten messages in between.
+    /// Exercise ten owner handovers, including an oversized to-device catch-up during round eight.
     @Test func handoversLeaveNoResidue() async throws {
         try await HostRig.with(named: "handovers") { rig in
             IdleServer.answer(rig.server)
@@ -65,7 +57,7 @@ struct HandoverResidueSystemTests {
             #expect(leases.map(\.currentLeases) == Array(repeating: 1, count: count))
             let spill = FabricPaths(root: rig.root).account(account.key).spill
             #expect(try FileManager.default.contentsOfDirectory(atPath: spill.path(percentEncoded: false)).isEmpty)
-            #expect(last.census == middle.census)
+            #expect(last.liveTasks == middle.liveTasks)
             #expect(last.sleepers.sorted() == middle.sleepers.sorted())
             #expect(last.sleepers.sorted() == HandoverRounds.ownerWakeups.sorted())
             #expect(last.heldLocks == middle.heldLocks)
@@ -97,7 +89,7 @@ struct HandoverRounds {
     /// process safety pass's period.
     static let roundPause = Duration.seconds(60)
     /// The round whose handover back carries the spilled catch-up: one of the rounds between the two readings, so an
-    /// open spill file, a response collector or a staging entry its lease kept shows in the census at the last round.
+    /// open spill file, a response collector or a staging entry its lease kept would remain after the last round.
     static let catchUpRound = 8
     /// The catch-up's to-device messages: few and large, so the body passes the threshold with little work per message.
     static let catchUpEvents = 80

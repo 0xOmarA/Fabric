@@ -170,7 +170,7 @@ final class LifecycleMac: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), deliveredList: .shared,
-            probe: NoHolderProbe(), resources: ResourceCensus(activity: source.activity), creationRecoveries: recoveries, syncJitter: .none,
+            probe: NoHolderProbe(), creationRecoveries: recoveries, syncJitter: .none,
             salvageChunk: salvageChunk)
         return LifecycleProcessParts(
             environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host),

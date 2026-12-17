@@ -42,7 +42,7 @@ final class PeopleTrustWatch {
         account = session.surface.key
         readers = session.surface.readers
         user = session.surface.account.userId
-        tasks = ModelTasks(census: session.surface.feed.census)
+        tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         let commits = session.surface.feed.subscribe(Self.kinds)
         let readers = readers
         let user = user

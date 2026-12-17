@@ -113,10 +113,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         outsideClicks != nil
     }
 
-    package init(field: BandSearchField, census: ResourceCensus = .standalone()) {
+    package init(field: BandSearchField, taskActivity: Activity = .current) {
         self.field = field
-        tasks = ModelTasks(census: census)
-        driver = SearchPanelDriver(field: field, census: census)
+        tasks = ModelTasks(taskActivity: taskActivity)
+        driver = SearchPanelDriver(field: field, taskActivity: taskActivity)
         super.init()
         field.delegate = self
         field.filters.target = self
@@ -593,5 +593,4 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             self?.placeDriverPanel()
         }
     }
-
 }

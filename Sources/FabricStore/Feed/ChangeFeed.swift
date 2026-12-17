@@ -21,16 +21,10 @@ internal import Synchronization
 package final class ChangeFeed: Sendable {
     /// Live mailboxes by subscription number.
     private let mailboxes = Mutex<FeedMailboxes>(FeedMailboxes())
-    /// Live subscriptions in the composition's census (`feed.subscribers`, backbone 6.4): a listener a view model or a
-    /// loop forgets to cancel shows as one more per room opened or per restart.
-    private let subscribers: LiveCounter
-    /// Models and tasks built over this feed also count in its composition's census (backbone 6.4).
-    package let census: ResourceCensus
+    package let taskActivity: Activity
 
-    /// An empty feed whose subscriptions count in `census`.
-    package init(census: ResourceCensus = .standalone()) {
-        self.census = census
-        subscribers = census.counter(CensusName("feed.subscribers"))
+    package init(taskActivity: Activity = .untracked) {
+        self.taskActivity = taskActivity
     }
 
     /// Publishes one record to every subscriber interested in a kind it changed.
@@ -74,8 +68,7 @@ package final class ChangeFeed: Sendable {
     /// one of them, and never a record, so a watch held across any number of commits before anyone looks keeps a constant
     /// amount (a send's share wait, DC 12.4). A subscription its holder does not drain keeps every record it wants until
     /// it is drained. `sets` runs on the publishing task outside the feed's lock, until the latch is set; a set latch
-    /// stays set. Its owner leaves the feed in deinit or earlier with `cancel()`, and it counts in `feed.subscribers`
-    /// meanwhile, as a subscription does.
+    /// stays set. Its owner leaves the feed in deinit or earlier with `cancel()`.
     package func latch(setBy sets: @escaping @Sendable (CommitRecord) -> Bool) -> CommitLatch {
         let box = LatchBox(sets: sets)
         return CommitLatch(feed: self, number: register(box), box: box)
@@ -137,7 +130,6 @@ package final class ChangeFeed: Sendable {
         let (number, satisfied) = mailboxes.withLock { state in
             state.next += 1
             state.byNumber[state.next] = sink
-            subscribers.opened()
             return (state.next, state.takeSatisfiedWaiters())
         }
         satisfied.forEach { $0.resume(returning: .reached) }
@@ -146,11 +138,7 @@ package final class ChangeFeed: Sendable {
 
     /// Removes a recipient once, even if cancellation and release both unregister it.
     fileprivate func unsubscribe(_ number: Int) {
-        mailboxes.withLock { state in
-            if state.byNumber.removeValue(forKey: number) != nil {
-                subscribers.closed()
-            }
-        }
+        mailboxes.withLock { $0.byNumber[number] = nil }
     }
 }
 

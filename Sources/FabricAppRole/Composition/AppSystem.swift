@@ -63,9 +63,6 @@ nonisolated package struct AppSystem: Sendable {
     /// Where a one-off location message reads this Mac's position (R084): Core Location in production; a fixed source
     /// elsewhere, so nothing outside the app ever shows the location permission prompt.
     package let location: any LocationSource
-    /// The process's census (backbone 6.4, CR-W13-70), over `time`'s activity: the runtime's `RuntimeEnvironment.resources`
-    /// and the census the coordinator and, in production, the transport count in.
-    package let census: ResourceCensus
     /// The folder whose `Fabric/<pid>/` holds the process's decrypted and rewritten media while they are used, and the
     /// send pipeline's upload plaintext (ES 1.5.6, DC 12.5): the process's temporary folder in production, a scratch
     /// folder in tests (BB 1.7).
@@ -87,8 +84,6 @@ nonisolated package struct AppSystem: Sendable {
     package var historyDisk: (any HistoryFetchDisk)?
     package var historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
 
-    /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
-    /// of its own has location unavailable.
     package init(
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
@@ -96,23 +91,7 @@ nonisolated package struct AppSystem: Sendable {
         time: TimeSource, syncJitter: SyncJitter, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
         temporary: TemporaryPlaintextRoot = .current
     ) {
-        self.init(
-            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: platformSignals,
-            systemEvents: systemEvents, inputIdle: inputIdle, host: host, build: build, probe: probe, registration: registration,
-            fixtureMigration: fixtureMigration, time: time, syncJitter: syncJitter, location: location, census: ResourceCensus(activity: time.activity),
-            temporary: temporary)
-    }
-
-    /// Parts from their values with `census`, which the parts built before it (the transport) already count in.
-    package init(
-        paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
-        presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
-        host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, fixtureMigration: (any DataMigration)? = nil,
-        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource, census: ResourceCensus,
-        temporary: TemporaryPlaintextRoot = .current
-    ) {
         self.temporary = temporary
-        self.census = census
         self.location = location
         self.paths = paths
         self.namespace = namespace
@@ -166,7 +145,6 @@ nonisolated package struct AppSystem: Sendable {
                     own: RegistrationStamp(build: build, path: BundlePath(bundle.bundleURL)))
             case .skipped: .skipped
             }
-        let census = ResourceCensus(activity: time.activity)
         let events = WorkspaceSystemEvents(sources: SystemEventSources.system.adding(options.systemEvents))
         var system = AppSystem(
             paths: paths, namespace: options.namespace, keychain: keychain,
@@ -175,7 +153,7 @@ nonisolated package struct AppSystem: Sendable {
             systemEvents: events,
             inputIdle: attention.inputIdle(observed: SystemInputIdle()),
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, time: time,
-            syncJitter: .random, location: options.location.source(time: time), census: census)
+            syncJitter: .random, location: options.location.source(time: time))
         system.attendanceSession = attendanceSession(for: attention)
         let mac = time.mac
         system.search = options.searchEngine == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { mac.now().milliseconds }) : nil

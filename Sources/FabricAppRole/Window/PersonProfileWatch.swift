@@ -14,7 +14,7 @@ internal import os
 ///   active, at most once per `OwnProfileActivationSpacing.interval` after the last read, never on a timer.
 ///
 /// `changed` gets the stored member profile (the room's name and photo for them) and the server's profile (their global
-/// name, photo and time zone) together. Dropping the watch ends it; its listener is counted in the account feed's census.
+/// name, photo and time zone) together. Dropping the watch ends it.
 ///
 /// ```swift
 /// details.personWatch = PersonProfileWatch(of: bob, in: room, session: session) { stored, profile in show(stored, profile) }
@@ -51,7 +51,7 @@ package final class PersonProfileWatch {
         of user: UserId, in room: RoomId?, session: AccountSession,
         changed: @escaping @MainActor (StoredMemberProfile, ServerProfile) -> Void
     ) {
-        tasks = ModelTasks(census: session.surface.feed.census)
+        tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         self.user = user
         self.room = room
         self.session = session

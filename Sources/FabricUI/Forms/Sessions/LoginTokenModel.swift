@@ -186,14 +186,14 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// which has no default so every composition says whose time the countdown runs on (docs/TESTING.md 2, "Clock"); its
     /// tasks count in `census` (the account's composition's when the composition builds it, so the follower and the
     /// request count in its activity however the pane was first asked for).
-    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, time: TimeSource, census: ResourceCensus = .standalone()) {
+    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, time: TimeSource) {
         self.issuer = issuer
         self.stages = stages
         clock = .continuous(of: time)
         activity = time.activity
-        follower = ModelTasks(census: census)
-        request = ModelTasks(census: census)
-        countdown = ModelTasks(census: census)
+        follower = ModelTasks(taskActivity: time.activity)
+        request = ModelTasks(taskActivity: time.activity)
+        countdown = ModelTasks(taskActivity: time.activity)
         super.init(LoginTokenState(availability: .unavailable(.notYetKnown), activity: .idle))
         settles(on: request)
     }

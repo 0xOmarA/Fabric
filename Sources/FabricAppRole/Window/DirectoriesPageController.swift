@@ -326,7 +326,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         guard membershipChanges == nil else { return }
         let membership: Set<InputKind> = [.membership, .spaceGraph]
         let changes = feed.subscribe(membership.union([.peopleDirectory]))
-        let watch = ModelTasks(census: feed.census)
+        let watch = ModelTasks(taskActivity: feed.taskActivity)
         membershipChanges = watch
         watch.spawn { [weak self] in
             for await _ in changes.wakeups {

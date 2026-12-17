@@ -9,8 +9,7 @@ internal import os
 ///
 /// Once started it reads the document at once and again after each commit that changed account data, where the send
 /// path's recent-emoji edits and sync's echo of them land, and hands each read's last-used order (`RecentEmojiOrder`)
-/// to `changed`. A read that fails keeps what was handed before. Its reader counts in the account feed's census, so a
-/// scene at rest has read every change.
+/// to `changed`. A read that fails keeps what was handed before.
 ///
 /// ```swift
 /// let follower = AccountRecentEmoji(account: surface.key, readers: surface.readers, feed: surface.feed) { recent in
@@ -24,7 +23,7 @@ package final class AccountRecentEmoji {
     package let account: AccountKey
     /// How many reads ended (tests and diagnostics).
     package private(set) var reads = 0
-    /// The reader, counted in the account feed's census.
+    /// The reader.
     private let tasks: ModelTasks
     /// Where the document is stored.
     private let readers: ReaderPool
@@ -39,7 +38,7 @@ package final class AccountRecentEmoji {
     /// started and hands each order to `changed`.
     package init(account: AccountKey, readers: ReaderPool, feed: ChangeFeed, changed: @escaping ([String]) -> Void) {
         self.account = account
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.readers = readers
         self.feed = feed
         self.changed = changed

@@ -55,18 +55,17 @@ package final class TimelineLinkPreviews {
     /// Counts for tests and diagnostics.
     package private(set) var statistics = LinkPreviewStatistics()
 
-    /// Previews from `source` under `settings`, without the ones in `hidden`, a failed link asked again on `clock`;
-    /// tasks counted in `census`.
+    /// Previews from `source` under `settings`, without the ones in `hidden`, a failed link asked again on `clock`.
     package init(
         source: any LinkPreviewSource, settings: LinkPreviewSettingsSource, hidden: any LinkPreviewHiding, clock: any Clock<Duration>,
-        census: ResourceCensus = .standalone()
+        taskActivity: Activity = .current
     ) {
         self.source = source
         self.settings = settings
         self.hidden = hidden
         self.clock = clock
-        tasks = ModelTasks(census: census)
-        retries = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: taskActivity)
+        retries = ModelTasks(taskActivity: taskActivity)
     }
 
     /// The ordered cards `row` shows now, including cards held through a retry.

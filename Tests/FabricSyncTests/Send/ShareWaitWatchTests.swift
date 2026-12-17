@@ -19,7 +19,7 @@ import Testing
 /// Each test runs the production `SendRoomEventKind`'s `prepareShares` step on a store whose identity gate is pending,
 /// so EI answers `waiting(.gateUnconfirmed)`, and then its readiness wait on the harness's manual clock, which only the
 /// test moves, or none (as when the path is unsatisfied and the engine does not start the send again). Watches are
-/// counted in the feed's census (`feed.subscribers`) against the count before the step.
+/// measured by `feed.subscriberCount` against the count before the step.
 @Suite(.scratchDirectory)
 struct ShareWaitWatchTests {
     /// Nothing but the step's own commit came: the wait holds with EI's whole recheck time (10 s) on the clock and ends
@@ -252,9 +252,9 @@ struct ShareWaitWatchTests {
             room: command.room, lane: command.lane, transaction: command.transaction, eventType: command.eventType, target: .none, media: .none, stage: .fresh)
     }
 
-    /// The live subscriptions of the harness's feed, as its census counts them (`feed.subscribers`).
+    /// The live subscriptions of the harness's feed.
     private static func subscribers(_ harness: SendHarness) -> Int {
-        harness.feed.census.snapshot()[.live(CensusName("feed.subscribers"))]
+        harness.feed.subscriberCount
     }
 
     /// Commits `times` transactions that each change only `room`'s outgoing rows, as another room's sends do.

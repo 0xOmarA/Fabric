@@ -13,13 +13,13 @@ import Testing
 /// AA-B1 and AA-B13 (agent access 14) as counted tests: an agent host composed in the test process (`HostRig`, the
 /// production `HostMember` on the manual clocks against `MemoryHomeserver`) idles for two simulated hours, and what
 /// agent access costs while no client is connected is read as exact counts, never as CPU or footprint: the clocks'
-/// sleepers, the requests sent, the resource census and the account store's rows. The figures behind the same rows
+/// sleepers, the requests sent, the live task count and the account store's rows. The figures behind the same rows
 /// (idle CPU over 10 minutes, the footprint A/B) are `AgentAccessReportTests`' and never gate.
 @Suite(.scratchDirectory, .serialized)
 struct AgentAccessIdleCountTests {
     /// AA-B1 `idleAccessAddsNoWakeupOrResource`: an agent that owns alice's account with agent access on, its listener
     /// up and no client, against the same agent with `--agent-access off`: after two simulated hours both have the same
-    /// sleepers at the same distances, sent the same requests, hold the same census but the listener's own entries, and
+    /// sleepers at the same distances, sent the same requests, hold the same live task count but the listener's own entries, and
     /// alice's store holds the same rows (no journal row without a grant).
     @Test func idleAccessAddsNoWakeupOrResource() async throws {
         let off = IdleAgentRun(name: "access-off", access: .off, account: .owned)
@@ -30,7 +30,7 @@ struct AgentAccessIdleCountTests {
 
         #expect(with.sleepers == without.sleepers)
         #expect(with.requests == without.requests)
-        #expect(IdleAgentReading.changes(from: without.census, to: with.census) == IdleAgentRun.listenerCensus)
+        #expect(with.liveTasks - without.liveTasks == IdleAgentRun.listenerTasks)
         #expect(with.rows == without.rows)
     }
 
@@ -38,7 +38,7 @@ struct AgentAccessIdleCountTests {
     /// none, with agent access on and no client, in both standings, each against the same state with agent access off:
     /// `serving(.noAccounts)` with no account, and `serving(.onDemand)` with alice signed in by an app that quit while
     /// background delivery is off. Over two simulated hours neither sends a request, the on-demand agent owns nothing,
-    /// and in both standings agent access adds no sleeper and exactly the listener's census, the same as with an owned
+    /// and in both standings agent access adds no sleeper and exactly the listener's own tasks, the same as with an owned
     /// account (AA-B1), so a registered account adds no task, timer or reader of agent access's.
     @Test func residentAgentWithoutDemandCostsNoAccountWork() async throws {
         let runs = [IdleAccount.none, .signedInByAnAppWithDeliveryOff].flatMap { account in
@@ -55,8 +55,8 @@ struct AgentAccessIdleCountTests {
         #expect(residentOn.plan == "idle")
         #expect(emptyOn.sleepers == emptyOff.sleepers)
         #expect(residentOn.sleepers == residentOff.sleepers)
-        #expect(IdleAgentReading.changes(from: emptyOff.census, to: emptyOn.census) == IdleAgentRun.listenerCensus)
-        #expect(IdleAgentReading.changes(from: residentOff.census, to: residentOn.census) == IdleAgentRun.listenerCensus)
+        #expect(emptyOn.liveTasks - emptyOff.liveTasks == IdleAgentRun.listenerTasks)
+        #expect(residentOn.liveTasks - residentOff.liveTasks == IdleAgentRun.listenerTasks)
     }
 }
 
@@ -71,10 +71,8 @@ struct IdleAgentRun: Sendable {
     /// What account the root holds.
     let account: IdleAccount
 
-    /// The census entries agent access adds to an idle agent with no client, by measure: its process-long tasks, the
-    /// same count with no account, with one the agent owns and with one it does not (AA-B1, AA-B13), so none of them is
-    /// per account.
-    static let listenerCensus: [String: Int] = ["liveTasks": 4]
+    /// Tasks running while the listener is idle.
+    static let listenerTasks = 4
 
     /// The idle simulated time each run reads after.
     static let idle: Duration = .seconds(2 * 3_600)
@@ -120,10 +118,10 @@ struct IdleAgentRun: Sendable {
                 rows = [:]
             }
             let plan = try await agent.command("probe", ["probe": "servingPlan"]).decode(String.self, at: "plan")
-            let census = MemberResidue.census(of: agent)
+            let liveTasks = MemberResidue.liveTasks(of: agent)
             return IdleAgentReading(
                 sleepers: MemberResidue.sleepers(of: agent.time).sorted(), requests: IdleSchedule.tally(requests.sent(by: agent.name).dropFirst(mark)),
-                census: census, rows: rows, plan: plan)
+                liveTasks: liveTasks, rows: rows, plan: plan)
         }
     }
 
@@ -176,22 +174,9 @@ struct IdleAgentReading: Sendable {
     let sleepers: [String]
     /// The requests of the second stretch (`METHOD path`) with how often each was made.
     let requests: [String: Int]
-    /// The resource census by measure.
-    let census: [String: Int]
+    let liveTasks: Int
     /// The owned account's store rows per table; empty with no owned account.
     let rows: [String: Int]
     /// The serving plan the agent reported last (`servingPlan`'s `plan`).
     let plan: String
-
-    /// The measures whose counts differ from `before` to `after`, each as its change.
-    /// The SQLite statement caches are left out: which statements a connection holds depends on which reader of the
-    /// pool each read went to, an order no run fixes (`SQLiteCensus`), not on agent access.
-    static func changes(from before: [String: Int], to after: [String: Int]) -> [String: Int] {
-        Set(before.keys).union(after.keys).reduce(into: [:]) { changes, key in
-            let moved = (after[key] ?? 0) - (before[key] ?? 0)
-            if moved != 0 {
-                changes[key] = moved
-            }
-        }
-    }
 }

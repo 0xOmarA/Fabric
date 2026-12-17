@@ -921,7 +921,7 @@ package final class SettingsEditSheet: FormSheetController {
     /// the sheet; nil when the file is not a picture Image I/O can read. Tests answer with a picture or with none.
     package var readPhoto: @Sendable (URL) async -> CGImage? = { url in await SettingsEditSheet.picture(at: url) }
     /// The read of the chosen file while it runs.
-    private let photoReads = ModelTasks(census: .standalone())
+    private let photoReads = ModelTasks()
     /// The newest read's number: a read a newer choice replaced is dropped when it ends.
     private var photoAttempt = 0
     /// The chosen file's picture, decoded once when it was chosen, so drawing the sheet again reads nothing.

@@ -41,10 +41,10 @@ package final class AccountServerNotices: Observable {
     /// The notices of the account whose store `readers` and `feed` serve, fetching through `events` and waiting between
     /// a failed fetch's tries on `clock`.
     package init(readers: ReaderPool, feed: ChangeFeed, events: any EventFetching, clock: any Clock<Duration>) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.readers = readers
         self.feed = feed
-        fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
+        fetches = MissingEventFetches(events: events, clock: clock, taskActivity: feed.taskActivity)
         reading = ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext())
     }
 

@@ -160,16 +160,15 @@ struct ClosedTimelineReleaseCompositionTests {
     /// leaves no listener behind.
     @Test func openingAnotherRoomFreesTheClosedRoomsTimelineAndItsTasks() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 5)
-        let tasks = open.scene.system.census.counter(CensusName("tasks.modelTasks"))
         try await open.showRoomWithRows(open.rooms[0])
         let restedOnFirst = await open.scene.rest()
         let firstRoom = open.window.timeline.model?.room
         let first = WeakObject(open.window.timeline.model)
-        let tasksWithFirstOpen = tasks.current
+        let tasksWithFirstOpen = open.window.timeline.model?.runningTasks
 
         try await open.showRoomWithRows(open.rooms[1])
         let restedOnSecond = await open.scene.rest()
-        let tasksWithSecondOpen = tasks.current
+        let tasksWithSecondOpen = open.window.timeline.model?.runningTasks
         let shownRoom = open.window.timeline.model?.room
         let firstFreed = first.isFreed
         await open.close()

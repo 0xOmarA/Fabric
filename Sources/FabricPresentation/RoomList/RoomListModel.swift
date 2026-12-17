@@ -57,7 +57,7 @@ package final class RoomListModel: Observable {
         own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, freshness board: FreshnessBoard,
         locale: Locale = .autoupdatingCurrent
     ) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         let account = own.account
         self.account = account
         self.board = board

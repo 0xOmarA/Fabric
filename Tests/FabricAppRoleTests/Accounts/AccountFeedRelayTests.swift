@@ -27,17 +27,15 @@ struct AccountFeedRelayTests {
     @Test func agentCommitDuringTheHandoverReachesTheUIFeed() async throws {
         let rig = try await RelayRig.make()
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(rig.store, as: .app, wait: .immediate)
-        let measure = CensusMeasure.live(CensusName("feed.subscribers"))
-        let census = rig.feed.census
-        let baseline = census.snapshot()[measure]
-        let ownerFeed = ChangeFeed(census: census)
+        let baseline = rig.feed.subscriberCount
+        let ownerFeed = ChangeFeed(taskActivity: rig.feed.taskActivity)
         let generation = lease.generation
         let writer = try FencedWriter(store: rig.store, lease: lease, registry: .empty, sealing: rig.sealing, feed: ownerFeed)
         rig.ownership.own(OwnerFeed(feed: ownerFeed, generation: generation))
         let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
         let running = rig.start(relay)
         await rig.scene.settle { ownerFeed.subscriberCount == 1 }
-        let owning = census.snapshot()[measure]
+        let owning = rig.feed.subscriberCount + ownerFeed.subscriberCount
         let owned = try await writer.write(.commandImport(TraceID.random()), context: AppScene.context) { _ throws(StoreFailure) in }
         _ = await rig.waitForRecord(at: owned.record.version)
 
@@ -52,7 +50,7 @@ struct AccountFeedRelayTests {
         let agentVersion = await FeedPosition.current(of: rig.readers)
         rig.ownership.handOver(rig.account)
         await rig.untilWatcherStarted(relay)
-        let watching = census.snapshot()[measure]
+        let watching = rig.feed.subscriberCount + ownerFeed.subscriberCount
         ownerFeed.publish(owned.record)
         let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
         let position = await relay.position
@@ -67,7 +65,7 @@ struct AccountFeedRelayTests {
         #expect(baseline == 1)
         #expect(owning == baseline + 1)
         #expect(watching == baseline)
-        #expect(census.snapshot()[measure] == baseline)
+        #expect(rig.feed.subscriberCount + ownerFeed.subscriberCount == baseline)
     }
 
     /// The agent commits after the surface read the store's version for the window's models and before the relay

@@ -111,9 +111,6 @@ package final class AppComposition {
     /// Runs once a read of the registry that decides whether an account is signed in (to open it) ended and before its
     /// answer is taken; nothing in the app. Tests apply a newer read here.
     package var accountListed: @MainActor (AccountKey) async -> Void = { _ in }
-    /// The account helpers running (`app.accountHelpers`, backbone 6.4): one per opened account from its helpers' start
-    /// until its session is dropped or the app quits.
-    package static let liveHelpers = CensusName("app.accountHelpers")
     /// The sign-in, while the window shows it.
     package private(set) var signIn: SignInSurface?
     /// The sign-in a suite bundle starts by itself (ES-S1).
@@ -149,10 +146,10 @@ package final class AppComposition {
            outside it (the app's launch, a test), the roots would take that task's activity and run uncounted, so a
            manual clock's rest would not wait for a departure still closing its surface, nor for the first-frame
            deadline to park its sleep. Production's activity is untracked, as before. */
-        let census = ResourceCensus(activity: parts.time.activity)
-        departures = ModelTasks(census: census)
-        launchDeadline = ModelTasks(census: census)
-        suiteTasks = ModelTasks(census: census)
+        let taskActivity = parts.time.activity
+        departures = ModelTasks(taskActivity: taskActivity)
+        launchDeadline = ModelTasks(taskActivity: taskActivity)
+        suiteTasks = ModelTasks(taskActivity: taskActivity)
         suiteSignIn = signIn
         suiteCall = call
         self.scenario = scenario
@@ -934,8 +931,7 @@ package final class AppComposition {
         helperStops[account] = stop
         helperStarts.yield(
             AccountHelpers(
-                relay: surface.relay, calls: calls.runner, media: surface.media, stop: stop,
-                live: process.environment.resources.counter(Self.liveHelpers)))
+                relay: surface.relay, calls: calls.runner, media: surface.media, stop: stop))
         return .opened(session)
     }
 
@@ -1323,14 +1319,10 @@ nonisolated private struct AccountHelpers: Sendable {
     let media: AccountMedia
     /// Notified when the account's session is dropped.
     let stop: WakeSignal
-    /// `app.accountHelpers`, where the helpers count while they run.
-    let live: LiveCounter
 
     /// Runs the three until `stop` is notified or the calling task is cancelled, each a tracked child (backbone 3.7);
     /// one that ends by itself leaves the others running.
     func run() async {
-        live.opened()
-        defer { live.closed() }
         let relay = relay
         let calls = calls
         let media = media

@@ -90,7 +90,7 @@ final class ActivityInboxController: ProgrammaticViewController {
     init(session: AccountSession) {
         self.session = session
         timeSource = session.surface.time
-        tasks = ModelTasks(census: session.surface.feed.census)
+        tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         inbox = ActivityInbox(account: session.surface.key, user: session.surface.account.userId,
                               plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
         super.init()
@@ -1065,7 +1065,6 @@ final class ActivityInboxController: ProgrammaticViewController {
         }
         return L10n.activityInboxPost(room: room)
     }
-
 }
 
 /// Menus take their anchor from the shared feed. Typing in search and clicking checkbox actions never activate a row.

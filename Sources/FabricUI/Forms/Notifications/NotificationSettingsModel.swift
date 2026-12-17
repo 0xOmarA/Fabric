@@ -265,16 +265,14 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     /// The changes waiting for the change in flight, keyword edits and rows alike, in the order they were made.
     private var waiting: [NotificationSettingsChange] = []
 
-    /// A pane showing `snapshot`, applying changes through `controller`, for an account of `capabilities` (a full
-    /// account's unless said otherwise), its change counted in `census` (the account's composition's when the
-    /// composition builds it).
+    /// A pane showing `snapshot`, applying changes through `controller`, for an account of `capabilities` (a full account's unless said otherwise).
     package init(
         snapshot: NotificationSettingsSnapshot, controller: any NotificationSettingsControlling, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        time: TimeSource, census: ResourceCensus = .standalone()
+        time: TimeSource
     ) {
         self.controller = controller
         self.capabilities = capabilities
-        runner = AttemptRunner(time: time, census: census)
+        runner = AttemptRunner(time: time)
         super.init(NotificationSettingsState(snapshot: snapshot, pending: nil, notice: nil))
         settles(on: runner)
     }

@@ -85,8 +85,8 @@ package final class TimelineModel: Observable {
     private let echoSource: any EchoSource
     /// Where the live byte counts of the echoes' uploads are read: the process's transfer board.
     private let uploadSource: any UploadProgressSource
-    /// The census the model's tasks count in, which each uploading echo's followers count in too.
-    private let census: ResourceCensus
+    /// Task tracking shared with the model’s upload followers.
+    private let taskActivity: Activity
     /// The freshness reports.
     private let board: FreshnessBoard
     /// The warm windows of recently shown rooms.
@@ -189,8 +189,8 @@ package final class TimelineModel: Observable {
         justCreated: Bool = false
     ) {
         self.storedRowCap = max(storedRowCap ?? context.storedRowCap, TimelineRows.maximum.value)
-        tasks = ModelTasks(census: context.feed.census)
-        census = context.feed.census
+        tasks = ModelTasks(taskActivity: context.feed.taskActivity)
+        taskActivity = context.feed.taskActivity
         account = context.account
         self.room = room
         self.thread = thread
@@ -221,7 +221,7 @@ package final class TimelineModel: Observable {
         reader = context.reader
         pagination = context.pagination
         events = context.events
-        replyTargets = MissingEventFetches(events: context.events, clock: context.retryClock, census: context.feed.census)
+        replyTargets = MissingEventFetches(events: context.events, clock: context.retryClock, taskActivity: context.feed.taskActivity)
         echoSource = context.echoes
         uploadSource = context.uploads
         board = context.freshness
@@ -1487,7 +1487,7 @@ package final class TimelineModel: Observable {
 
     /// Turns the focus on `event` from placing into unavailable once `focusBound` passed on the echo clock with no answer.
     private func bound(placing event: EventId) {
-        let sleeper = ModelTasks(census: census)
+        let sleeper = ModelTasks(taskActivity: taskActivity)
         let clock = echoClock
         let deadline = clock.now().advanced(by: Self.focusBound)
         sleeper.spawn { [weak self] in
@@ -1907,7 +1907,7 @@ package final class TimelineModel: Observable {
     /// Starts following both files of `transaction`'s upload on the board (the thumbnail's transfer never reports for an
     /// item without one), under a task root of their own that the follow's removal cancels.
     private func startFollowing(_ transaction: TransactionId, recorded: UploadBytes) -> UploadFollow {
-        let followers = ModelTasks(census: census)
+        let followers = ModelTasks(taskActivity: taskActivity)
         let source = uploadSource
         for part in [TransferPart.thumbnail, .original] {
             let transfer = TransferID.outgoing(transaction, part: part)
@@ -2095,7 +2095,7 @@ package final class TimelineModel: Observable {
             pendingLookWake = .none
             return
         }
-        let sleeper = ModelTasks(census: census)
+        let sleeper = ModelTasks(taskActivity: taskActivity)
         let clock = echoClock
         sleeper.spawn { [weak self] in
             do {

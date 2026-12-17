@@ -42,10 +42,9 @@ package final class MutualRoomsModel: Observable {
     /// Whether a load is running.
     private var loading = false
 
-    /// A model of the rooms the account shares with `user`, its loads counted in `census` (the account's composition's
-    /// when the composition vends it, so a load counts in its activity however the profile asked for the model).
-    package init(user: UserId, source: any MutualRoomsSource, census: ResourceCensus = .standalone()) {
-        tasks = ModelTasks(census: census)
+    /// A model of the rooms the account shares with `user`.
+    package init(user: UserId, source: any MutualRoomsSource, taskActivity: Activity = .current) {
+        tasks = ModelTasks(taskActivity: taskActivity)
         self.user = user
         self.source = source
     }

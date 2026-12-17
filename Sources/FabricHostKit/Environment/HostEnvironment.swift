@@ -127,7 +127,6 @@ struct HostEnvironment: Sendable {
             throw .agentStore(error)
         }
         let credentials = CredentialStore(registry: registry)
-        let census = ResourceCensus(activity: time.source.activity)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,
@@ -157,7 +156,6 @@ struct HostEnvironment: Sendable {
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
             deliveredList: options.deliveredList, probe: platform.probe,
-            resources: census,
             registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield,
             creationRecoveries: HostCreationRecoveries(output: output), syncJitter: time.syncJitter, machine: time.stamping(host: machine),
             process: platform.process, grantPresence: RegistryGrantPresence(paths: paths, profile: profile))

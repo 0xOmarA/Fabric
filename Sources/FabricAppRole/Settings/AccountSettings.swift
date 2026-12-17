@@ -87,8 +87,8 @@ package final class AccountSettings {
         verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome
     ) {
         self.freshness = freshness
-        tasks = ModelTasks(census: surface.feed.census)
-        notificationFollow = ModelTasks(census: surface.feed.census)
+        tasks = ModelTasks(taskActivity: surface.feed.taskActivity)
+        notificationFollow = ModelTasks(taskActivity: surface.feed.taskActivity)
         self.surface = surface
         self.capabilities = capabilities
         self.context = context
@@ -362,7 +362,7 @@ package final class AccountSettings {
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
                 restrictions: surface.owner, permissions: serverPermissions, reads: reads, readers: surface.readers),
-            stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
+            stages: stages, capabilities: capabilities, time: context.environment.time)
         sessionsModel = model
         model.load()
         return model
@@ -378,7 +378,7 @@ package final class AccountSettings {
         let issuer = AccountLoginTokens(
             account: surface.key, homeserver: surface.account.homeserver, user: surface.account.userId, readers: surface.readers,
             feed: surface.feed, flows: context.discovery, pageOpener: SettingsPageOpener(settings: self))
-        let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time, census: surface.feed.census)
+        let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time)
         loginTokenModel = model
         model.start()
         return model
@@ -476,7 +476,7 @@ package final class AccountSettings {
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, feed: surface.feed,
             time: context.environment.time, verify: verify)
         let model = SecurityActionModel(
-            account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
+            account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities, time: context.environment.time)
         securityActionsModel = model
         return model
     }
@@ -529,8 +529,7 @@ package final class AccountSettings {
                     model.update(snapshot)
                 case (.read(let snapshot), .notStarted), (.read(let snapshot), .loading), (.read(let snapshot), .unreadable):
                     self.notifications = .ready(NotificationSettingsModel(
-                            snapshot: snapshot, controller: backend, capabilities: self.capabilities, time: self.context.environment.time,
-                            census: feed.census))
+                            snapshot: snapshot, controller: backend, capabilities: self.capabilities, time: self.context.environment.time))
                 case (.unreadable, .ready):
                     break
                 case (.unreadable(let failure), .notStarted), (.unreadable(let failure), .loading), (.unreadable(let failure), .unreadable):

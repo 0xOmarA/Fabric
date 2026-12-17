@@ -116,7 +116,7 @@ final class RuntimeUnit: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
-            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
+            deliveredList: .shared, probe: NoHolderProbe(), activity: activity,
             safetyPasses: safetyPasses, fixtureMigration: fixtureMigration,
             accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter, grantPresence: grantPresence,
             search: search == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { time.mac.now().milliseconds }) : nil, historyFetch: historyFetch)
@@ -168,8 +168,7 @@ final class RuntimeUnit: Sendable {
             signals: signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: base.time, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
-            temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe,
-            resources: base.resources)
+            temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe)
     }
 
     /// A process runtime over the unit's environment that uses `agent.sqlite` as `agentStatus` says (not at all unless a
@@ -188,7 +187,7 @@ final class RuntimeUnit: Sendable {
             role: base.role, paths: base.paths, network: network, registry: base.registry, credentials: base.credentials, custodian: base.custodian,
             host: base.host, bindings: base.bindings, signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: base.authorization, board: base.board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer,
-            vocabulary: base.vocabulary, temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe, resources: base.resources,
+            vocabulary: base.vocabulary, temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe,
             activity: base.activity, safetyPasses: base.safetyPasses, fixtureMigration: base.fixtureMigration, accountSet: base.accountSet)
         return try ProcessRuntime(environment: spare, agentStatus: .none, logouts: logouts)
     }

@@ -228,7 +228,7 @@ final class RuntimeScenario: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
-            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity))
+            deliveredList: .shared, probe: NoHolderProbe())
         return RuntimeScenario(
             server: server, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
             namespace: namespace, custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host),

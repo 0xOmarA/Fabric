@@ -294,7 +294,7 @@ package final class SettingsPanes {
         self.settings = settings
         activityPage = window.agents.activity
         agentChanges = window.agents
-        tasks = ModelTasks(census: ResourceCensus(activity: window.time.activity))
+        tasks = ModelTasks(taskActivity: window.time.activity)
         showAccounts()
         measure()
         readAgents()

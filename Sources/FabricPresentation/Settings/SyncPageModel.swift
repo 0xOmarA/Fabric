@@ -275,11 +275,10 @@ package final class SyncPageWatch: Observable {
     /// The last overview, nil until the first arrived.
     private var stored: SyncPageOverview?
 
-    /// A watch over `source`, counted in `census`; it starts listening at once, and follows the next sync whenever one
-    /// ends (a new lease), until the watch goes away.
-    package init(source: any SyncPageSource, census: ResourceCensus = .standalone()) {
+    /// A watch over `source`.
+    package init(source: any SyncPageSource, taskActivity: Activity = .current) {
         self.source = source
-        tasks = ModelTasks(census: census)
+        tasks = ModelTasks(taskActivity: taskActivity)
         tasks.spawn { [weak self] in
             while !Task.isCancelled {
                 let ticks = await source.changes()

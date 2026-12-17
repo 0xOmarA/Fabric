@@ -47,19 +47,18 @@ struct CommitLatchTests {
         withExtendedLifetime(subscription) {}
     }
 
-    /// Cancelling a latch its holder still holds leaves the feed at once (`feed.subscribers` back to zero) and ends the
+    /// Cancelling a latch its holder still holds leaves the feed at once (`feed.subscriberCount` back to zero) and ends the
     /// wakeup stream, so a wait on it ends too.
     @Test func cancellingAHeldLatchLeavesTheFeedAndEndsItsWakeups() async {
         let feed = ChangeFeed()
         let latch = feed.latch { _ in true }
-        let registered = feed.census.snapshot()[.live(CensusName("feed.subscribers"))]
+        let registered = feed.subscriberCount
 
         latch.cancel()
         var wakeups = latch.wakeups.makeAsyncIterator()
         let woke: Void? = await wakeups.next()
 
         #expect(registered == 1)
-        #expect(feed.census.snapshot()[.live(CensusName("feed.subscribers"))] == 0)
         #expect(feed.subscriberCount == 0)
         #expect(woke == nil)
     }
@@ -78,7 +77,7 @@ struct CommitLatchTests {
         let woke: Void? = await wakeups?.next()
         let afterCancel = feed.subscriberCount
         subscription = nil
-        let afterRelease = feed.census.snapshot()[.live(CensusName("feed.subscribers"))]
+        let afterRelease = feed.subscriberCount
 
         #expect(registered == 2)
         #expect(woke == nil)

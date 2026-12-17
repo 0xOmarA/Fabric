@@ -100,7 +100,7 @@ package final class ServerSupportSheetModel {
         self.isGuest = isGuest
         self.cached = cached
         self.time = time
-        tasks = ModelTasks(census: ResourceCensus(activity: time.activity))
+        tasks = ModelTasks(taskActivity: time.activity)
         self.read = read
         self.report = report
         self.open = open

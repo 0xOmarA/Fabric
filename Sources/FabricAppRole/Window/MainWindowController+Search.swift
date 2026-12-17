@@ -48,10 +48,10 @@ package final class WindowSearch {
 
     /// Search over an account's results page and window presentation.
     init(
-        presenter: SearchCardPresenter, census: ResourceCensus, open: @escaping (String) -> Void
+        presenter: SearchCardPresenter, taskActivity: Activity, open: @escaping (String) -> Void
     ) {
         self.presenter = presenter
-        indexChanges = ModelTasks(census: census)
+        indexChanges = ModelTasks(taskActivity: taskActivity)
         self.open = open
     }
 
@@ -64,7 +64,6 @@ package final class WindowSearch {
     package var isOpen: Bool {
         presenter.isOpen
     }
-
 }
 
 /// What the content area showed when the results opened (3.6.6): the account and its conversation, the timeline (main
@@ -144,7 +143,7 @@ extension MainWindowController {
         dropSearch()
         let surface = session.surface
         let locale = parts.locale
-        let census = ResourceCensus(activity: parts.time.activity)
+        let taskActivity = parts.time.activity
         let directory = StoreSearchPanelDirectory(
             readers: surface.readers, user: surface.account.userId, directory: surface.searches.directory, locale: locale
         ) { title in
@@ -153,7 +152,7 @@ extension MainWindowController {
         let key = surface.key
         let page = makeSearchResultsPage(for: session, source: seamResultsSource(of: session))
         let presenter = SearchCardPresenter(split: split, results: page, options: parts.displayOptions)
-        let search = WindowSearch(presenter: presenter, census: surface.feed.census) { [weak self] text in
+        let search = WindowSearch(presenter: presenter, taskActivity: surface.feed.taskActivity) { [weak self] text in
             self?.searchField.show(text: text)
             self?.openSearch(text)
         }
@@ -256,7 +255,7 @@ extension MainWindowController {
             self?.showProfile(user, of: key, click: nil)
         }
         field.driver.feeds = panelFeeds(of: session, directory: directory)
-        field.people = peopleLookup(of: session, census: census)
+        field.people = peopleLookup(of: session, taskActivity: taskActivity)
         nameSearchField(for: session)
     }
 
@@ -313,9 +312,9 @@ extension MainWindowController {
 
     /// The people the search field lists for `session`: its local people directory, and its homeserver's user directory
     /// unless the account may not ask it (a guest), asked once typing rests for 300 ms on the window's clock.
-    private func peopleLookup(of session: AccountSession, census: ResourceCensus) -> SearchPeopleLookup {
+    private func peopleLookup(of session: AccountSession, taskActivity: Activity) -> SearchPeopleLookup {
         let clock = OpenedClock.continuous(of: parts.time)
-        return SearchPeopleLookup(source: searchPeople(of: session), pause: Self.peoplePause, census: census) {
+        return SearchPeopleLookup(source: searchPeople(of: session), pause: Self.peoplePause, taskActivity: taskActivity) {
             try await clock.sleep(for: $0)
         }
     }

@@ -278,12 +278,12 @@ package final class AccountSession {
         surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext,
         activityLines firstActivityLines: ActivityLinesRead? = nil
     ) {
-        tasks = ModelTasks(census: surface.feed.census)
+        tasks = ModelTasks(taskActivity: surface.feed.taskActivity)
         syncPage = SyncPageWatch(
             source: LeaseSyncPageSource(owner: surface.owner, readers: surface.readers, locale: services.locale, time: surface.time),
-            census: surface.feed.census)
+            taskActivity: surface.feed.taskActivity)
         activityLines = SessionActivityLines(readers: surface.readers, feed: surface.feed, tasks: tasks, first: firstActivityLines)
-        standingTasks = ModelTasks(census: surface.feed.census)
+        standingTasks = ModelTasks(taskActivity: surface.feed.taskActivity)
         self.surface = surface
         self.services = services
         self.calls = calls

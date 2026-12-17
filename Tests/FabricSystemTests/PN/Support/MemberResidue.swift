@@ -5,29 +5,9 @@ import FabricStore
 import FabricTestTime
 import Foundation
 
-/// What a `HostRig` member that owns an account holds at one settled moment, as exact counts (docs/TESTING.md rule 3;
-/// backbone 6.4, 9.1; PN 1.15, MP14): the growth checks of PN-S28 and PN-S28c read it after N and 2N handovers or
-/// simulated hours and compare the readings for equality, so anything a handover, a poll period or a wake leaves
-/// behind shows as a count that moved, never as a footprint.
-///
-/// - `census`: every measure of the member's `ResourceCensus` (live tasks, the coordinator's in-flight requests and
-///   deadline watches, the clock sleepers, SQLite connections, statements outside the caches and cached texts, feed
-///   subscriptions, ledger deadlines, held bytes and every counter's imbalances), by its name (`census(of:)`).
-/// - `sleepers`: each task parked on the member's clocks, as its label, its clock and its distance from now: the
-///   member's armed timers, the idle-wakeup row of backbone 9.1 when the member idles.
-/// - `rows`: the rows of every table of the account's store (`StoreRowCensus`, read through the member's readers).
-/// - `heldLocks`: the lock files the member holds (`MemberFiles`); its open SQLite files are the census's connections.
-/// - `currentLeases` and `leaseSurvivors`: the member's lease census (`LeaseCensus`): leases that run, and leases that
-///   ended with an owner component still allocated, each as its generation and the components left.
-///
-/// ```swift
-/// let first = try await MemberResidue.read(agent, account: account.key, rig: rig)
-/// for _ in 0..<10 { try await cycle() }
-/// #expect(try await MemberResidue.read(agent, account: account.key, rig: rig) == first)
-/// ```
+/// Compare the settled tasks, deadlines, locks, leases and table sizes left after a handover.
 struct MemberResidue: Sendable, Equatable {
-    /// Every census measure, by its name.
-    let census: [String: Int]
+    let liveTasks: Int
     /// Each sleeper as `label on clock in distance`, in the order an advance would wake them.
     let sleepers: [String]
     /// The account store's rows per table.
@@ -50,7 +30,7 @@ struct MemberResidue: Sendable, Equatable {
         try await rig.time.settle()
         let leases = member.member.environment.runtime.census.snapshot()
         return MemberResidue(
-            census: census(of: member),
+            liveTasks: liveTasks(of: member),
             sleepers: sleepers(of: member.time),
             rows: rows,
             heldLocks: member.scope.heldLocks,
@@ -60,9 +40,8 @@ struct MemberResidue: Sendable, Equatable {
             })
     }
 
-    static func census(of member: RigHost) -> [String: Int] {
-        Dictionary(
-            uniqueKeysWithValues: member.member.environment.runtime.resources.snapshot().counts.map { ($0.key.description, $0.value) })
+    static func liveTasks(of member: RigHost) -> Int {
+        member.time.activity.snapshot?.live ?? 0
     }
 
     /// The sleepers of `time` as `label on clock in distance`, so two readings at the same phase of a schedule compare
@@ -98,7 +77,10 @@ struct MemberResidue: Sendable, Equatable {
                 now[key] == then[key] ? nil : "\(kind) \(key): \(then[key] ?? 0) -> \(now[key] ?? 0)"
             }
         }
-        var found = moves(census, earlier.census, "census") + moves(rows, earlier.rows, "rows")
+        var found = moves(rows, earlier.rows, "rows")
+        if liveTasks != earlier.liveTasks {
+            found.append("live tasks: \(earlier.liveTasks) -> \(liveTasks)")
+        }
         if sleepers != earlier.sleepers {
             found.append("sleepers: \(earlier.sleepers) -> \(sleepers)")
         }

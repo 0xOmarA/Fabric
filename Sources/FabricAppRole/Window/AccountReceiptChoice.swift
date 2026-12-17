@@ -26,7 +26,7 @@ package final class AccountReceiptChoice {
     package private(set) var sendsPublic: Bool?
     /// How many times the choice was read (tests and diagnostics).
     package private(set) var reads = 0
-    /// The reader, counted in the account feed's census, so a scene at rest has read every change.
+    /// The reader.
     private let tasks: ModelTasks
     /// Where the choice is stored.
     private let readers: ReaderPool
@@ -37,7 +37,7 @@ package final class AccountReceiptChoice {
 
     /// A follower of the choice stored in `readers`, which reads it again on `feed`'s ledger commits once started.
     package init(readers: ReaderPool, feed: ChangeFeed) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.readers = readers
         self.feed = feed
     }

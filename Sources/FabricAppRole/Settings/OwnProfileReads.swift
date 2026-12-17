@@ -50,7 +50,7 @@ package final class OwnProfileReads {
     private let stored: @Sendable () async -> StoredMemberProfile?
     /// The account's feed, whose membership commits the follower hears.
     private let feed: ChangeFeed
-    /// The follower, counted in the feed's census.
+    /// The follower.
     private let tasks: ModelTasks
     /// The callers waiting for the read under way, besides its reader; nil while none is under way.
     private var joined: [TrackedResumer<OwnProfileState, Never>]?
@@ -93,7 +93,7 @@ package final class OwnProfileReads {
         self.stored = stored
         activationRule = rule
         retryRule = retries
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
     }
 
     /// `GET /profile/{userId}` of `user` in `account` through `sender`.

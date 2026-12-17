@@ -430,8 +430,8 @@ package final class MainWindowController: NSWindowController {
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
         self.parts = parts
-        let census = ResourceCensus(activity: parts.time.activity)
-        tasks = ModelTasks(census: census)
+        let taskActivity = parts.time.activity
+        tasks = ModelTasks(taskActivity: taskActivity)
         scopes = AccountScopes(
             prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, sheets: parts.sheets, screen: parts.screen)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
@@ -473,9 +473,9 @@ package final class MainWindowController: NSWindowController {
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
-                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
+                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, taskActivity: taskActivity,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
-                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census),
+                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, taskActivity: taskActivity),
                 animationTime: parts.time))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
@@ -497,9 +497,9 @@ package final class MainWindowController: NSWindowController {
                     announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
-                    typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
+                    typing: threadTyping, taskActivity: taskActivity, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
                     reactions: reactions, options: parts.displayOptions, slot: .thread,
-                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census),
+                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, taskActivity: taskActivity),
                     animationTime: parts.time))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
@@ -516,7 +516,7 @@ package final class MainWindowController: NSWindowController {
         let docking = shell
         inspector.contentChanged = { [weak docking] in docking?.rightCardDocks = $0 == .shortcuts }
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
-        searchField = SearchFieldController(field: toolbar.searchField, census: census)
+        searchField = SearchFieldController(field: toolbar.searchField, taskActivity: taskActivity)
         actions.target = pane
         super.init(window: window)
         // Slack's menus close when the right pane changes.

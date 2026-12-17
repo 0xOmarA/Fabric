@@ -166,7 +166,7 @@ package final class TranscriptIntroModel: Observable {
         room: RoomId, own: UserId, formatter: TimeFormatter, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce,
         warm: (cache: WarmTimelines, key: TimelineKey)? = nil
     ) {
-        tasks = ModelTasks(census: feed.census)
+        tasks = ModelTasks(taskActivity: feed.taskActivity)
         subscription = feed.subscribe(Self.inputs)
         reading = IntroRead(room: room, own: own, formatter: formatter, reader: reader)
         self.warm = warm
