@@ -185,7 +185,7 @@ struct SearchFileMentionsTests {
 
     /// The search writer populates the existing file, using its unchanged writer and schema.
     static func writeAlreadyIndexed(_ file: OpenedSearchFile) async throws {
-        let live = SearchFileWriterParts().liveIndex(
+        let live = SearchFileProgress().liveIndex(
             readers: file.store.readers, file: try file.handle.writerConnection(), ownUser: Self.account, plaintext: file.store.plaintext,
             analyzer: SearchAnalyzer(forms: SystemWordForms()), clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
         _ = try await live.recover()

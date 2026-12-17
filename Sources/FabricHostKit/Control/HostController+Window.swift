@@ -106,7 +106,7 @@ extension HostController {
         }
     }
 
-    /// The host queries the account's blind index directly, using the window's damage sink.
+    /// Queries the account store directly, including when the file is still rebuilding.
     func searchMessages(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "searchMessages")
         let text = try arguments.required(String.self, "text", of: "searchMessages")
@@ -115,7 +115,7 @@ extension HostController {
             throw .hostFailure("the account's store cannot be read")
         }
         _ = try await ownDevice(of: account)
-        let search = SearchSession(readers: readers, damage: AccountSearchDamage(account: account, coordinator: runtime.coordinator))
+        let search = SearchSession(readers: readers, plaintext: DecryptedPayloadSearchSource())
         let outcome: SearchOutcome
         do throws(SearchFailure) {
             outcome = try await search.firstPage(SearchQuery(text: UserText(text), scope: .account, sequence: 1))

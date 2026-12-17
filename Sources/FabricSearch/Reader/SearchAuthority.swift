@@ -58,16 +58,7 @@ package enum StoreSearchAuthority {
         var rooms: [RoomId: RoomVerdict] = [:]
         var standings: [HitStanding] = []
         for record in records {
-            let room: RoomVerdict
-            if let known = rooms[record.room] {
-                room = known
-            } else {
-                let found = try snapshot.query(roomStandingQuery, Parameters(record.room.rawValue, forgetJob, Array(record.room.rawValue.utf8))).first
-                reads += 1
-                room = Self.verdict(of: found)
-                rooms[record.room] = room
-            }
-            switch room {
+            switch try access(to: record.room, rooms: &rooms, in: snapshot) {
             case .withheld(let reason):
                 standings.append(.withheld(reason))
             case .readable(let conversation):
@@ -76,7 +67,17 @@ package enum StoreSearchAuthority {
                 standings.append(verdict(of: record, event: event, conversation: conversation))
             }
         }
-        return AuthorityAnswer(standings: standings, reads: reads)
+        return AuthorityAnswer(standings: standings, reads: reads + Int64(rooms.count))
+    }
+
+    static func access(to id: RoomId, rooms: inout [RoomId: RoomVerdict], in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> RoomVerdict
+    {
+        if let cached = rooms[id] { return cached }
+        let standing = try snapshot.query(roomStandingQuery, Parameters(id.rawValue, forgetJob, Array(id.rawValue.utf8))).first
+        let access = verdict(of: standing)
+        rooms[id] = access
+        return access
     }
 
     /// The name of the compaction job whose marks are the rooms waiting to be forgotten (`CompactionJob.name` in
@@ -110,7 +111,7 @@ package enum StoreSearchAuthority {
     }
 }
 
-private enum RoomVerdict {
+enum RoomVerdict {
     case readable(MessageHitStanding)
     case withheld(WithheldReason)
 }

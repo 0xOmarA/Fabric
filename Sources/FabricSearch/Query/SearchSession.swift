@@ -7,31 +7,22 @@ internal import Synchronization
 ///
 /// Each query runs on a reader, off the writer and off the main actor, and stops between candidate batches as
 /// soon as a newer sequence starts or its task is cancelled, answering `.superseded`; a query whose sequence is
-/// already older than the newest one started never runs. FTS5 damage (`SQLITE_CORRUPT_VTAB`, D15) is reported to
-/// the damage sink, which requests the rebuild, and surfaces as `SearchFailure.indexDamaged`, shown once inline.
-///
-/// ```swift
-/// let session = SearchSession(readers: readers, damage: sink)
-/// switch try await session.firstPage(SearchQuery(text: text, scope: .account, sequence: 7)) {
-/// case .page(let page): show(page)
-/// case .superseded: break
-/// }
-/// ```
+/// already older than the newest one started never runs.
 package final class SearchSession: Sendable {
     /// Verified hits per page (DC 14.5).
     package static let pageSize = 30
 
     /// The readers queries run on.
     private let readers: ReaderPool
-    /// Where FTS5 damage is reported.
-    private let damage: any SearchDamageSink
+    private let classifier: SearchClassifier
+    private let file: @Sendable () async -> SearchFileHandle?
     /// The newest sequence started in this view.
     private let newest = Mutex<UInt64?>(nil)
 
-    /// A session over `readers` reporting damage to `damage`.
-    package init(readers: ReaderPool, damage: any SearchDamageSink) {
+    package init(readers: ReaderPool, plaintext: any SearchPlaintextSource, file: @escaping @Sendable () async -> SearchFileHandle? = { nil }) {
+        self.file = file
         self.readers = readers
-        self.damage = damage
+        classifier = SearchClassifier(plaintext: plaintext)
     }
 
     /// The first page of `query`.
@@ -53,7 +44,8 @@ package final class SearchSession: Sendable {
         defer { interval.end() }
         let stop = StopFlag()
         let sequence = query.sequence
-        let repository = SearchRepository(pageSize: Self.pageSize)
+        let ranges = await file()?.recovery.withLock { $0 }
+        let repository = SearchRepository(pageSize: Self.pageSize, classifier: classifier, ranges: ranges)
         let outcome: Result<SearchPage?, StoreFailure> = await withTaskCancellationHandler {
             do throws(StoreFailure) {
                 let page = try await readers.read { snapshot throws(StoreFailure) in
@@ -72,9 +64,6 @@ package final class SearchSession: Sendable {
             return .page(page)
         case .success:
             return .superseded
-        case .failure(.corruptProjection(let projection)) where projection == SearchIndex.name:
-            await damage.damaged(.messageIndex)
-            throw .indexDamaged
         case .failure(.sealingKeyUnavailable(let reason)):
             throw .keyUnavailable(reason)
         case .failure(let failure):
@@ -99,14 +88,7 @@ package final class SearchSession: Sendable {
     }
 }
 
-/// Receives FTS5 damage a query met; the account runtime implements it by writing
-/// `SearchVerificationJob.requestRebuild(of: target)` in a job transaction, so the rebuild runs on the next drain
-/// (DC 14.8: any search statement failing with `SQLITE_CORRUPT_VTAB` triggers the rebuild).
-///
-/// Damage only a query sees (a corrupt leaf page that no write reads) would otherwise never be repaired, so both
-/// the message search (`SearchSession`, `.messageIndex`) and the room and people search (`DirectorySearch`,
-/// `.directories`) report here, each naming the table family it read, so neither family's damage rebuilds the
-/// other.
+/// Reports a damaged directory to the account owner for repair.
 package protocol SearchDamageSink: Sendable {
     /// A statement on `target`'s FTS5 tables reported `SQLITE_CORRUPT_VTAB`.
     func damaged(_ target: SearchRebuildTarget) async

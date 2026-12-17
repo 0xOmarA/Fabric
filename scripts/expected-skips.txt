@@ -32,7 +32,6 @@ FabricPlatformTests.PlatformChildProcess/childExchangesThenLeavesPreparedJournal
 FabricPlatformTests.PlatformChildProcess/childParticipatesInTheUpdateGate()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricSearchTests.ShippedSearchReportTests/reportTheShippedReadersAnswers()	the JSON export of the query book runs on request. ReaderCorpusTests checks the answers in ordinary runs
 FabricSearchTests.SearchFileBatchReportTests/batchPath(size:)	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
-FabricSearchTests.SearchFirstPageReportTests/firstPageOverAMillionDocumentsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSearchTests.SearchFileSizeReportTests/searchFileSizeAndWriteCostReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSearchTests.SearchFileMentionsPagingReportTests/sealedFileMentionsPagingReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSyncTests.MergeSweepTool/mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus()	a tool: the merge sweep runs only when its variable asks for it (`MergeSweepTool.variable`), never in a check

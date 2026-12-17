@@ -7,7 +7,7 @@ import Testing
 /// The batch path's figures (a reporting suite, docs/TESTING.md rule 4: `SEARCH-WRITER` lines on standard output,
 /// never a failure on a number): the generated corpus placed as history in the store in transactions of 1,000, the
 /// drain following with a backlog of at most 10,000 rows as the history fetch's back-pressure keeps it; counted work per
-/// thousand messages on the store's writer (statement steps of `SearchFileStage`), on the reader (statement steps of the
+/// thousand messages on the store's writer (statement steps of `SearchIndex`), on the reader (statement steps of the
 /// plan) and analyses; and the clock of the drain alone.
 @Suite(.serialized, .scratchDirectory, .reportRun)
 struct SearchFileBatchReportTests {

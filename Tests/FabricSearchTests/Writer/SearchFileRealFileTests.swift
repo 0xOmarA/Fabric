@@ -10,7 +10,7 @@ import Testing
 /// The writer on the search file as the app opens it, not a stand-in: the account's sealed `search.sqlite`
 /// (`SearchFileOpening`), attached to a store connection of the writer's own (`SearchFileConnection`, `BEGIN DEFERRED`),
 /// the real `SearchFileModule` with the FTS5 bridge's tokenizer `fabric`, the bridge's token columns
-/// (`FabricTextEncoding`), the parts as the owner builds them (`SearchFileWriterParts`), and the checkpointer that follows
+/// (`FabricTextEncoding`), the parts as the owner builds them (`SearchFileProgress`), and the checkpointer that follows
 /// the sealed file's log, here after every commit. The analyser is the reader's stand-in, so what the writer indexes is
 /// read back with the reader's own match plan (`MatchPlan`): the same words, forms and field tokens the results page
 /// will ask for.
@@ -121,7 +121,6 @@ struct SearchFileRealFileTests {
         #expect(after.moved)
         await file.close()
     }
-
 }
 
 /// The account's store and its real search file, the writer's parts over both, as the owner will wire them.
@@ -137,19 +136,10 @@ struct RealSearchFile {
 
     /// A new store in a new scratch folder, its search file created and opened, the live index recovered.
     static func make(policy: CheckpointPolicy? = nil) async throws -> RealSearchFile {
-        let created = try await SearchStore.make(named: "real-search-file")
-        let root = created.root
-        await created.close()
-        let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
-        let parts = SearchFileWriterParts()
-        let registry = try ProjectionRegistry([parts.stage])
-        let lease = try await FileLeaseAcquirer(modules: try SearchStore.modules(), build: BuildIdentity.buildNumber)
-            .acquire(location, as: .app, wait: .immediate)
-        let keys = FixedKeys()
-        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: .standard)
-        let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
-        let plaintext = TestPlaintext()
-        let store = SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
+        let progress = SearchFileProgress()
+        let store = try await SearchStore.make(named: "real-search-file", progress: progress)
+        let location = store.location
+        let writer = store.writer
         let connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection = { attachment throws(StoreFailure) in
             try writer.searchConnection(attachment, profile: .host)
         }
@@ -159,8 +149,8 @@ struct RealSearchFile {
         let connection = try SearchFileConnection(
             try connect(opened.attachment), store: location.paths.store, attachment: opened.attachment, grant: writer.grant,
             profile: .host, policy: policy ?? .passive(after: try CheckpointThreshold(frames: 1)))
-        let live = parts.liveIndex(
-            readers: readers, file: connection, ownUser: SearchStore.alice, plaintext: plaintext, analyzer: StandInAnalyzer(),
+        let live = progress.liveIndex(
+            readers: store.readers, file: connection, ownUser: SearchStore.alice, plaintext: store.plaintext, analyzer: StandInAnalyzer(),
             clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
         _ = try await live.recover()
         return RealSearchFile(store: store, opened: opened, connection: connection, live: live)

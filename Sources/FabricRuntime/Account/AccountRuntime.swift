@@ -81,7 +81,7 @@ package actor AccountRuntime {
         let composition: AccountComposition
         let searchOwner = environment.search.map { SearchFileOwner(user: context.own.user, configuration: $0) }
         do {
-            composition = try AccountComposition(context: context, searchStage: searchOwner?.stage)
+            composition = try AccountComposition(context: context, searchProgress: searchOwner?.progress)
         } catch {
             throw .composition(error)
         }
@@ -139,13 +139,7 @@ package actor AccountRuntime {
         owner.readers
     }
 
-    /// The names of the projections the lease's store runs, in registration order (diagnostics and tests).
-    package nonisolated var projectionNames: [ProjectionName] {
-        composition.registry.names
-    }
-
-    /// The account's search file as the owner holds it (`SearchFileHandle`), for the search side's writer, move and
-    /// reader; nil unless the engine switch chose the search file and it opened.
+    /// The file is absent during acquisition or if opening fails.
     package nonisolated var searchFile: SearchFileHandle? {
         owner.searchFile
     }

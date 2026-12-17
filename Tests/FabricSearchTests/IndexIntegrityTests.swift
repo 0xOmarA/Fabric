@@ -55,38 +55,6 @@ struct IndexIntegrityTests {
         #expect(recovery.drained.pending.isEmpty)
     }
 
-    /// 300 messages stored in transactions of 100 and drained; then a byte of FTS5's structure record (a shadow-table
-    /// row of `search_fts_data`) is flipped in the closed store: a query reports `indexDamaged` and the message index
-    /// as the damaged target, a verification run detects the damage (`SQLITE_CORRUPT_VTAB`, D15), the rebuild
-    /// re-indexes from the event store, and every query returns exactly what it returned before the damage, which is
-    /// the brute-force oracle's answer, with every message indexed and nothing queued.
-    @Test func flippedStructureByteIsDetectedAndRebuiltToIdenticalResults() async throws {
-        let corpus = IndexingSeed.corpus(count: 300)
-        let store = try await SearchStore.make(named: "integrity")
-        try await store.store(corpus, in: IndexingSeed.room, perTransaction: 100)
-        _ = try await store.drain()
-        let before = try await Self.results(of: store)
-        await store.close()
-        try await StoreSurgery.flipStructureByte(root: store.root)
-        let damaged = try await SearchStore.open(root: store.root)
-
-        let damage = RecordingDamage()
-        let failure = await Self.failure(of: damaged, damage: damage)
-        try await damaged.write { txn throws(StoreFailure) in try SearchVerificationJob.scheduleRun(in: &txn) }
-        let report = try await damaged.drain()
-        let after = try await Self.results(of: damaged)
-        let rows = try await IndexRows.read(damaged, room: IndexingSeed.room)
-
-        #expect(before == Self.oracle(corpus))
-        #expect(failure == "indexDamaged")
-        #expect(damage.targets == [.messageIndex])
-        #expect(report.contains(SearchVerificationJob.name))
-        #expect(after == before)
-        #expect(rows.documents == 300)
-        #expect(rows.pending.isEmpty)
-        await damaged.close()
-    }
-
     /// Every query's hits, as event IDs in result order.
     static func results(of store: SearchStore) async throws -> [String: [EventId]] {
         var results: [String: [EventId]] = [:]
@@ -105,19 +73,6 @@ struct IndexIntegrityTests {
                 .sorted { $0.timestamp > $1.timestamp }.map(\.id)
         }
         return results
-    }
-
-    /// The first query's failure, as a name.
-    static func failure(of store: SearchStore, damage: RecordingDamage) async -> String {
-        let session = SearchSession(readers: store.readers, damage: damage)
-        do throws(SearchFailure) {
-            _ = try await session.firstPage(SearchQuery(text: UserText("alpha"), scope: .account, sequence: 1))
-            return "none"
-        } catch .indexDamaged {
-            return "indexDamaged"
-        } catch {
-            return "\(error)"
-        }
     }
 }
 

@@ -178,7 +178,7 @@ nonisolated package struct AccountSurface: Sendable {
         let key = account.key
         let messageSearch = AccountMessageSearch(
             AccountSearchParts(
-                user: account.userId, readers: readers, damage: searchDamage,
+                user: account.userId, readers: readers, plaintext: DecryptedPayloadSearchSource(),
                 searchFile: { await coordinator.runtime(of: key)?.searchFile }),
             configuration: environment.search)
         let admin = RoomAdminBackends(

@@ -35,7 +35,7 @@ struct BlindIndexPager: MessageSearchPaging {
             case .more(let cursor): MessagePageCursor(engine: .blindIndex, snapshot: Self.snapshot, token: Self.token(of: cursor))
             case .end: nil
             }
-        return .page(Self.answer(hits: page.hits.map(Self.hit), next: next, coverage: Self.report(page.coverage), work: page.work))
+        return .page(Self.answer(hits: page.hits, next: next, coverage: Self.report(page.coverage), work: page.work))
     }
 
     /// Today's engine cannot count.
@@ -61,13 +61,6 @@ struct BlindIndexPager: MessageSearchPaging {
         MessagePageAnswer(
             answeredBy: .blindIndex, sort: .newest, hits: hits, next: next, snapshot: snapshot, ranked: .everyMatch, coverage: coverage, withheld: 0,
             work: MessagePageWork(statementSteps: work?.statementSteps ?? 0, pageRequests: 0, matchesExamined: work?.candidatesExamined ?? 0))
-    }
-
-    /// A hit of today's engine: what its index knows, no sender, thread or kinds.
-    static func hit(_ hit: SearchHit) -> MessagePageHit {
-        return MessagePageHit(
-            event: hit.event, room: hit.room, sender: nil, threadRoot: nil, kinds: [], text: hit.text, key: hit.key, score: nil, marks: .queryTerms,
-            standing: .joined)
     }
 
     /// The coverage today's page read, conversation by conversation.

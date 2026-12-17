@@ -5,7 +5,6 @@ internal import FabricStore
 enum StoredStanding: Sendable {
     /// No row: the event is not counted.
     case none
-    /// A document; `hasText` says whether it has an FTS5 row (an unindexable event's document has none).
     case document(StoredDocument, hasText: Bool)
     case pending(StoredPending)
 
@@ -18,14 +17,16 @@ enum StoredStanding: Sendable {
         }
     }
 
-    /// The rows of `event` as `store` holds them; a document's text is opened to tell an indexed document from an
-    /// unindexable one.
     static func read<Store: SearchReading & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> StoredStanding
     {
         if let document = try store.query(SearchTableSQL.documentByEvent, event).first {
-            let text = try store.unseal(document.text, column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
-            return .document(document, hasText: !text.isEmpty)
+            if document.legacy {
+                let blob = SealedBlob(bytes: document.hint)
+                let text = try store.unseal(blob, column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
+                return .document(document, hasText: !text.isEmpty)
+            }
+            return .document(document, hasText: !document.hint.isEmpty)
         }
         if let pending = try store.query(SearchTableSQL.pendingByEvent, event).first {
             return .pending(pending)
@@ -34,44 +35,20 @@ enum StoredStanding: Sendable {
     }
 }
 
-/// Whether FTS5 statements may run in this write.
-///
-/// A statement on `search_fts` failing with `SQLITE_CORRUPT_VTAB` (D15) must degrade search only (DC failure
-/// table), so the writer's projection and the `searchIndex` job retry their work with `damaged`, which never
-/// touches `search_fts`, and leave the rebuild request in the same transaction.
-enum FullTextCondition: Sendable {
-    /// FTS5 statements run.
-    case intact
-    /// FTS5 reported damage in this transaction: no statement touches `search_fts`; indexable events stay pending
-    /// and a removed document's FTS5 row is left behind for the rebuild's `delete-all` (the post-filter discards
-    /// such a row's candidates, because it verifies every candidate against its document's sealed text).
-    case damaged
-}
-
-/// How an indexable event is written.
 enum IndexingDecision: Sendable {
-    /// Write the document now with this `tokens` column (inline within the budget, or tokens the job computed).
-    case tokens(String)
+    case hint([UInt8])
     /// Leave a pending row with this reason for the back-fill job.
     case deferred(SearchPendingReason)
 }
 
-/// Applies one event's classification to the index rows and records the coverage change (DC 14.4).
-///
-/// Every counted event ends with exactly one row: a document (with an FTS5 row when it has text) or a pending
-/// row; an uncounted event ends with none. The coverage delta is the old standing's counter minus one and the
-/// new standing's plus one, so the counters stay equal to the rows by construction.
-///
-/// With `fullText` `damaged` no statement touches `search_fts`: an indexable event is postponed as
-/// `search_pending(retry)` whatever the decision, and a document's FTS5 row is not deleted.
+/// Keep one document or one pending row per counted event. Moving between them updates
+/// both rooms' coverage totals in the same transaction.
 struct IndexTransition {
     let event: EventNid
     /// The room its coverage counts in when no row names one (the event's container).
     let container: RoomNid
     /// The rows before.
     let old: StoredStanding
-    /// Whether FTS5 statements may run.
-    let fullText: FullTextCondition
 
     /// Writes `classification` with `decision` for an indexable event, adding the coverage change to `deltas`;
     /// returns the standing written (`pending` for an indexable event means it was deferred).
@@ -106,20 +83,17 @@ struct IndexTransition {
             try txn.execute(SearchTableSQL.upsertPending, Parameters(event, SearchPendingReason.awaitingPlaintext), effect: .bookkeeping)
             return .waitingForKeys
         case .unindexable(let counted):
-            guard try putDocument(counted, text: "", kind: .message, tokens: nil, receiveLimit: receiveLimit, in: &txn) else {
+            guard try putDocument(counted, hint: [], receiveLimit: receiveLimit, in: &txn) else {
                 return try postpone(.retry, in: &txn)
             }
             try removePending(in: &txn)
             return .unindexable
-        case .indexable(let counted, let text, let kind):
+        case .indexable(let counted, _, _):
             switch decision {
             case .deferred(let reason):
                 return try postpone(reason, in: &txn)
-            case .tokens(let column):
-                guard case .intact = fullText else {
-                    return try postpone(.retry, in: &txn)
-                }
-                guard try putDocument(counted, text: text, kind: kind, tokens: column, receiveLimit: receiveLimit, in: &txn) else {
+            case .hint(let hint):
+                guard try putDocument(counted, hint: hint, receiveLimit: receiveLimit, in: &txn) else {
                     return try postpone(.retry, in: &txn)
                 }
                 try removePending(in: &txn)
@@ -138,44 +112,26 @@ struct IndexTransition {
     /// Writes the event's document of `kind` (reusing its key, else allocating one) and its FTS5 row when `tokens` is
     /// given; false when no key is free near the event's millisecond.
     private func putDocument(
-        _ counted: CountedEvent, text: String, kind: SearchDocumentKind, tokens: String?, receiveLimit: ServerInstant,
+        _ counted: CountedEvent, hint: [UInt8], receiveLimit: ServerInstant,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> Bool {
-        let sealed = try txn.seal(Array(text.utf8), column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
-        let key: SearchDocKey
         switch old {
-        case .document(let document, let hasText):
-            key = document.key
-            if hasText, case .intact = fullText {
-                try txn.execute(SearchTableSQL.deleteIndexRow, key.rawValue, effect: .bookkeeping)
-            }
+        case .document(let document, _):
             try txn.execute(
-                SearchTableSQL.updateDocument, Parameters(counted.room, counted.version, sealed, kind, key.rawValue), effect: .bookkeeping)
+                SearchTableSQL.updateDocument, Parameters(counted.room, counted.version, hint, document.key.rawValue), effect: .bookkeeping)
         case .pending, .none:
             let timestamp = ClampedTimestamp(counted.originTimestamp, receivedBy: receiveLimit)
             guard let free = try DocumentKeys.free(near: timestamp, in: txn) else {
                 return false
             }
-            key = free
             try txn.execute(
-                SearchTableSQL.insertDocument, Parameters(key.rawValue, event, counted.room, counted.version, sealed, kind), effect: .bookkeeping)
-        }
-        if let tokens {
-            try txn.execute(SearchTableSQL.insertIndexRow, Parameters(key.rawValue, tokens), effect: .bookkeeping)
+                SearchTableSQL.insertDocument, Parameters(free.rawValue, event, counted.room, counted.version, hint), effect: .bookkeeping)
         }
         return true
     }
 
-    /// Deletes the event's document and its FTS5 row, if it has them (redaction, eviction, forget: always
-    /// inline, SEARCH-04); with FTS5 damaged only the document and its sealed text go, and the rebuild empties
-    /// `search_fts`.
     private func removeDocument(in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard case .document(let document, let hasText) = old else {
-            return
-        }
-        if hasText, case .intact = fullText {
-            try txn.execute(SearchTableSQL.deleteIndexRow, document.key.rawValue, effect: .bookkeeping)
-        }
+        guard case .document(let document, _) = old else { return }
         try txn.execute(SearchTableSQL.deleteDocument, document.key.rawValue, effect: .bookkeeping)
     }
 
@@ -188,8 +144,7 @@ struct IndexTransition {
     }
 }
 
-/// The sealed `search_doc.text` column (DC 2.4): the row key is the event's integer, so a text moved to another
-/// event's row fails authentication.
+/// Only pre-v5 documents use this authenticated column name.
 enum SearchDocText {
     /// `search.search_doc.text`.
     static let column = SealedColumn(module: .search, table: "search_doc", column: "text")

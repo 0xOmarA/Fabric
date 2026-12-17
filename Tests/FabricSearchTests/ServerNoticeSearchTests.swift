@@ -78,24 +78,21 @@ struct ServerNoticeSearchTests {
         let notice = TestEvent.notice("notice", "quota after rebuild", at: 2_000)
         let ordinary = TestEvent.text("ordinary", "quota after rebuild", at: 1_000)
         try await store.store([notice, ordinary], in: Self.room)
-        try await store.write { txn throws(StoreFailure) in try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn) }
+        try await store.write { txn throws(StoreFailure) in try SearchIndexJob.requestRebuild(of: .messageIndex, in: &txn) }
 
         let chunks = try await store.drain()
         let hidden = try await store.searchAll("quota")
         try await store.setTags(["m.server_notice"], of: Self.room)
         let listed = try await store.searchAll("quota")
 
-        #expect(chunks.contains(SearchVerificationJob.name))
+        #expect(chunks.contains(SearchIndexJob.name))
         #expect(hidden.map(\.event) == [ordinary.id])
         #expect(listed.map(\.event) == [notice.id, ordinary.id])
         await store.close()
     }
 
-    /// A store a version 1 build indexed holds its notices as plain messages; the version 1 to 2 step gives every
-    /// document the `message` kind and requests the message index's rebuild, so the notice is listed until that
-    /// rebuild runs and hidden outside the notices room once it has (DC 14.2, 14.8; CR-W6-15). The version 2 to 3 step
-    /// follows it in the same upgrade.
-    @Test func upgradedVersionOneStoreHidesItsNoticesAfterTheRequestedRebuild() async throws {
+    /// The live event still controls notice visibility while old coverage is being rebuilt.
+    @Test func upgradedVersionOneStoreHidesNoticesEvenBeforeTheRequestedRebuild() async throws {
         let original = try await SearchStore.make()
         let notice = TestEvent.notice("notice", "quota upgraded", at: 2_000)
         let ordinary = TestEvent.text("ordinary", "quota upgraded", at: 1_000)
@@ -106,15 +103,15 @@ struct ServerNoticeSearchTests {
         let store = try await SearchStore.open(root: original.root, plaintext: original.plaintext)
 
         let report = try await store.writer.runPendingMigrations(try SearchStore.modules(), trace: .random(), context: SearchStore.context)
-        let requested = try await store.read { snapshot throws(StoreFailure) in try SearchVerificationJob.requestedRebuilds(in: snapshot) }
+        let requested = try await store.read { snapshot throws(StoreFailure) in try SearchIndexJob.requestedRebuilds(in: snapshot) }
         let beforeRebuild = try await store.searchAll("quota")
         let chunks = try await store.drain()
         let afterRebuild = try await store.searchAll("quota")
 
-        #expect(report.map(\.kind) == [.stepped(from: .first), .stepped(from: .second), .stepped(from: .third)])
+        #expect(report.map(\.kind) == [.stepped(from: .first), .stepped(from: .second), .stepped(from: .third), .stepped(from: .fourth)])
         #expect(requested == [.messageIndex])
-        #expect(beforeRebuild.map(\.event) == [notice.id, ordinary.id])
-        #expect(chunks.contains(SearchVerificationJob.name))
+        #expect(beforeRebuild.map(\.event) == [ordinary.id])
+        #expect(chunks.contains(SearchIndexJob.name))
         #expect(afterRebuild.map(\.event) == [ordinary.id])
         await store.close()
     }

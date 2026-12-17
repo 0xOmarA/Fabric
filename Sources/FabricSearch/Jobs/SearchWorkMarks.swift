@@ -58,7 +58,7 @@ enum SearchWorkMark: Sendable, Equatable {
         }
     }
 
-    /// The FTS5 tables the mark's work writes, so damage met there requests the rebuild of those tables only.
+    /// The data this mark repairs.
     var rebuildTarget: SearchRebuildTarget {
         switch self {
         case .reconcile: .messageIndex
@@ -119,7 +119,7 @@ struct RoomReconcile {
             guard Self.differs(old, classification) else {
                 continue
             }
-            try IndexTransition(event: event, container: room, old: old, fullText: .intact).apply(
+            try IndexTransition(event: event, container: room, old: old).apply(
                 classification, decision: .deferred(.retry), receiveLimit: receiveLimit, deltas: &deltas, in: &txn)
         }
         try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: [], in: &txn)

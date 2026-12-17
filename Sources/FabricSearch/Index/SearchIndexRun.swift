@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import FabricStore
-internal import os
 internal import Synchronization
 
 /// One run of `SearchIndex.apply` over a transaction's marks.
@@ -15,89 +14,56 @@ struct SearchIndexRun {
     static let eventKinds: [InputKind] = [.timeline, .decryption, .relations, .redactions]
 
     /// Re-examines the events the marks name, writes their rows, and updates coverage.
-    ///
-    /// The rows are written inside a savepoint. When a statement on `search_fts` fails with `SQLITE_CORRUPT_VTAB`
-    /// (D15), the savepoint rolls back and the same events are written again without touching FTS5 (indexable
-    /// ones as `search_pending(retry)`, deletions of documents still inline), and the rebuild is requested in
-    /// this transaction, so the write that carried the events commits and only search degrades (DC failure
-    /// table, 14.8).
-    func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
+    func apply(_ dirty: DirtySet, progress: SearchFileProgress?, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let commit = try txn.query(PendingCommitQuery.next, NoBindings()).first ?? 0
+        try progress?.prepare(dirty, commit: commit, in: &txn)
         var changed: [ExaminedEvent] = []
-        var seen = Set<EventNid>()
+        var seen = Set<EventId>()
         for kind in Self.eventKinds {
-            for case .event(_, let eventId) in dirty.scopes(of: kind) {
-                guard case .interned(let reference) = try txn.lookup(eventId), seen.insert(reference.nid).inserted,
-                    let examined = try examine(reference, in: txn)
-                else {
-                    continue
+            for case .event(let room, let id) in dirty.scopes(of: kind) where seen.insert(id).inserted {
+                guard case .interned(let reference) = try txn.lookup(id) else { continue }
+                let event = reference.nid
+                let stored = try txn.query(StoredSearchEventQuery.byNid, event).first
+                let old = try StoredStanding.read(event, in: txn)
+                let classification: SearchClassification
+                if let stored {
+                    try progress?.enqueue(id, in: room, stored: stored, commit: commit, txn: &txn)
+                    if case .document(let row, _) = old, case .present(let current, _) = stored.effective,
+                        stored.redaction == .none, stored.entry == .entered, row.version == current { continue }
+                    classification = try classifier.classify(event, stored: stored, content: stored.cleartext, in: txn).classification
+                } else {
+                    classification = .notCounted
                 }
-                changed.append(examined)
+                changed.append(ExaminedEvent(event: event, container: reference.container, old: old, classification: classification))
             }
         }
         let ordered = changed.sorted { $0.newestFirstKey > $1.newestFirstKey }
         var deltas: [RoomNid: CoverageCounts] = [:]
         if !ordered.isEmpty {
-            let commit = try txn.query(PendingCommitQuery.next, NoBindings()).first ?? 0
-            do throws(StoreFailure) {
-                deltas = try txn.isolated(.account) { inner throws(StoreFailure) in
-                    try write(ordered, commit: commit, fullText: .intact, in: &inner)
-                }
-            } catch .corruptProjection(SearchIndex.name) {
-                Log.search.error("search index damaged while indexing; events left pending and a rebuild requested")
-                deltas = try write(ordered, commit: commit, fullText: .damaged, in: &txn)
-                try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn)
+            let interval = Signposts.begin(.searchIndex)
+            defer { interval.end() }
+            let key = try txn.derivedKey(.searchIndex)
+            for examined in ordered {
+                let decision = decide(examined.classification, commit: commit, key: key)
+                let transition = IndexTransition(event: examined.event, container: examined.container, old: examined.old)
+                try transition.apply(examined.classification, decision: decision, receiveLimit: receiveLimit, deltas: &deltas, in: &txn)
             }
         }
         try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: try reachRooms(dirty, in: txn), in: &txn)
         try leaveReconcileMarks(dirty, in: &txn)
     }
 
-    /// Writes each examined event's rows, newest first, and returns the coverage change per room.
-    private func write(
-        _ ordered: [ExaminedEvent], commit: Int64, fullText: FullTextCondition, in txn: inout WriteTransaction
-    ) throws(StoreFailure) -> [RoomNid: CoverageCounts] {
-        let interval = Signposts.begin(.searchIndex)
-        defer { interval.end() }
-        let blind = BlindTokenizer(key: try txn.derivedKey(.searchIndex))
-        var deltas: [RoomNid: CoverageCounts] = [:]
-        for examined in ordered {
-            let decision: IndexingDecision =
-                switch fullText {
-                case .intact: decide(examined.classification, commit: commit, blind: blind, in: txn)
-                case .damaged: .deferred(.retry)
-                }
-            let transition = IndexTransition(event: examined.event, container: examined.container, old: examined.old, fullText: fullText)
-            try transition.apply(examined.classification, decision: decision, receiveLimit: receiveLimit, deltas: &deltas, in: &txn)
-        }
-        return deltas
-    }
-
-    /// The event's classification and rows, or nil when its document already holds its current content version.
-    private func examine(_ reference: EventReference, in txn: borrowing WriteTransaction) throws(StoreFailure) -> ExaminedEvent? {
-        if let document = try txn.query(SearchTableSQL.documentByEvent, reference.nid).first,
-            let current = try txn.query(EventSQL.contentVersion, reference.nid).first, current == document.version
-        {
-            return nil
-        }
-        let old = try StoredStanding.read(reference.nid, in: txn)
-        let classification = try classifier.classify(reference.nid, in: txn)
-        return ExaminedEvent(event: reference.nid, container: reference.container, old: old, classification: classification)
-    }
-
     /// Indexes an indexable event now while the budget lasts, else defers it as `overBudget`.
     private func decide(
-        _ classification: SearchClassification, commit: Int64, blind: BlindTokenizer, in txn: borrowing WriteTransaction
+        _ classification: SearchClassification, commit: Int64, key: DerivedKey
     ) -> IndexingDecision {
-        guard case .indexable(let counted, let text, _) = classification else {
+        guard case .indexable(_, let text, _) = classification else {
             return .deferred(.overBudget)
         }
         guard text.utf8.count <= InlineIndexBudget.textLimit, budget.take(commit: commit) else {
             return .deferred(.overBudget)
         }
-        guard case .interned(let room) = (try? txn.identifier(of: counted.room)) ?? .notInterned else {
-            return .deferred(.retry)
-        }
-        return .tokens(DocumentTokens.column(of: text, room: room, blind: blind))
+        return .hint(RecoveryHint.make(text, key: key))
     }
 
     /// The rooms whose timeline changed, whose coverage reach is read again.
@@ -136,7 +102,7 @@ private struct ExaminedEvent {
     let event: EventNid
     /// The room its coverage counts in when no row names one.
     let container: RoomNid
-    /// The rows before (read outside the savepoint, so still true after it rolls back).
+    /// The previous contribution to coverage.
     let old: StoredStanding
     let classification: SearchClassification
 
@@ -148,7 +114,7 @@ private struct ExaminedEvent {
 }
 
 /// The inline indexing budget of one transaction (DC 14.4, backbone 2.3): at most `eventLimit` documents of at
-/// most `textLimit` bytes each are tokenised inside the writer's transaction; the rest go to the job.
+/// most `textLimit` bytes each are processed inside the writer's transaction; the rest go to the job.
 ///
 /// The budget is per transaction, identified by the commit it will become (`commit_seq + 1`), because a
 /// transaction may run the projection several times (per-room savepoints, then the rest); a savepoint rollback
@@ -184,14 +150,6 @@ final class InlineIndexBudget: Sendable {
 private struct BudgetState: Sendable {
     var commit: Int64
     var taken: Int
-}
-
-/// Normalises, tokenises and hashes one document's text into its `tokens` column (DC 14.3).
-enum DocumentTokens {
-    /// The space-separated blind tokens of `text` plus `room`'s room token.
-    static func column(of text: String, room: RoomId, blind: BlindTokenizer) -> String {
-        blind.documentColumn(of: SearchTokenizer.documentTokens(of: SearchNormalizer.normalize(text)), room: room)
-    }
 }
 
 extension CoverageCounts {

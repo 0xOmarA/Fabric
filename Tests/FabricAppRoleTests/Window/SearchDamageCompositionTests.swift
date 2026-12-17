@@ -37,7 +37,7 @@ struct SearchDamageCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             scene.transport.answer(.post, Self.userDirectoryPath, status: 200, body: #"{"limited":false,"results":[]}"#)
             try await Self.nameAlice(in: try RoomId("!room0:fabric.test"), of: account.key, scene: scene)
-            try await SearchTableSurgery.corruptFirstLeaf(of: .peopleWord, account: account.key, in: scene)
+            try await SearchTableSurgery.corruptFirstLeaf(account: account.key, in: scene)
         }
         await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())
@@ -46,7 +46,7 @@ struct SearchDamageCompositionTests {
             await open.close()
             return
         }
-        let probe = SearchProbe.people(open.scene, open.account.key)
+        let probe = SearchProbe(scene: open.scene, account: open.account.key)
         let before = try await probe.health()
         let commits = owner.feed.subscribeToEveryCommit()
 
@@ -65,37 +65,6 @@ struct SearchDamageCompositionTests {
         #expect(requests > 0)
         #expect(repaired == SearchHealth(requested: [], answer: .found(1)))
         #expect(again == .found(people: [PersonResult(user: AppScene.alice, displayName: UserText("Alice Liddell"), source: .local)], serverFailure: nil))
-    }
-
-    /// Edit › Search All Rooms over a damaged `search_fts`, with the app owning the account: the pane shows the index as
-    /// damaged, the owner commits the message index rebuild request while the query runs, and once the app's drain
-    /// rebuilt and re-indexed the index the same query lists the room's three messages.
-    @Test func damagedMessageIndexFailsThePaneQueryAndTheOwnersRebuildListsTheThreeMessages() async throws {
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, account in
-            try await SearchTableSurgery.corruptFirstLeaf(of: .messages, account: account.key, in: scene)
-        }
-        await open.waitUntilOwned()
-        let owner = try #require(await open.session.surface.owner.runtime())
-        let pane = try #require(open.window.search)
-        let probe = SearchProbe.messages(open.scene, open.account.key, try #require(open.rooms.first))
-        let before = try await probe.health()
-        let commits = owner.feed.subscribeToEveryCommit()
-
-        pane.search(for: "message")
-        await open.scene.settle { Self.finished(pane.page.model.state) }
-        let failed = if case .failed = pane.page.model.state { true } else { false }
-        let requests = commits.drain().filter(Self.requestsRebuild).count
-        let repaired = await probe.repair(following: owner.feed, in: open.scene)
-        pane.search(for: "message")
-        await open.scene.settle { Self.finished(pane.page.model.state) }
-        let hits = pane.page.cards.count
-        await open.close()
-
-        #expect(before == SearchHealth(requested: [], answer: .damaged))
-        #expect(failed)
-        #expect(requests > 0)
-        #expect(repaired == SearchHealth(requested: [], answer: .found(3)))
-        #expect(hits == 3)
     }
 
     /// Gives Alice the display name "Alice Liddell" in `room` in a sync commit of its own. The join's people rows are
@@ -117,14 +86,14 @@ struct SearchDamageCompositionTests {
         }
     }
 
-    /// Whether `record` is a commit of the `searchVerification` job's name: the owner's rebuild request
+    /// Whether `record` is a commit of the `searchIndex` job's name: the owner's rebuild request
     /// (`AccountRuntime.requestSearchRebuild`) or a chunk of that job, which only a request makes run while the app is
     /// in use.
     static func requestsRebuild(_ record: CommitRecord) -> Bool {
         guard case .job(let job, _) = record.origin else {
             return false
         }
-        return job == SearchVerificationJob.name
+        return job == SearchIndexJob.name
     }
 
     /// Whether the people suggestions have answered.
@@ -134,20 +103,12 @@ struct SearchDamageCompositionTests {
         case .none, .searching, .local: false
         }
     }
-
-    /// Whether the search pane's query has answered.
-    static func finished(_ state: SearchPageState) -> Bool {
-        switch state {
-        case .shown, .failed: true
-        case .idle, .loading: false
-        }
-    }
 }
 
 /// What a reader outside the app finds in the account's store: the rebuilds waiting, and what the damaged table's
 /// query answers.
 struct SearchHealth: Equatable {
-    /// The rebuild requests waiting for the `searchVerification` job.
+    /// The rebuild requests waiting for the `searchIndex` job.
     let requested: Set<SearchRebuildTarget>
     /// The probe query's answer.
     let answer: SearchProbeAnswer
@@ -165,43 +126,22 @@ enum SearchProbeAnswer: Equatable {
 
 /// The query of a test that reads the damaged table on a reader pool of its own, reporting damage nowhere, so probing
 /// never requests a rebuild itself.
-enum SearchProbe {
-    /// People matching "alice" (`people_tri`) in the account's store.
-    case people(AppScene, AccountKey)
-    /// Messages matching "message" in the room (`search_fts`) in the account's store.
-    case messages(AppScene, AccountKey, RoomId)
+struct SearchProbe {
+    let scene: AppScene
+    let account: AccountKey
 
-    /// The store's rebuild requests and the probe's answer now.
     @MainActor
     func health() async throws -> SearchHealth {
-        switch self {
-        case .people(let scene, let account):
-            let readers = try scene.readers(of: account)
-            let answer: SearchProbeAnswer
-            do throws(StoreFailure) {
-                answer = .found(try await DirectorySearch(readers: readers, damage: UnreportedDamage()).people(matching: UserText("alice"), limit: 10).count)
-            } catch .corruptProjection(SearchIndex.name) {
-                answer = .damaged
-            } catch {
-                answer = .failed("\(error)")
-            }
-            return SearchHealth(requested: try await Self.requested(in: readers), answer: answer)
-        case .messages(let scene, let account, let room):
-            let readers = try scene.readers(of: account)
-            let answer: SearchProbeAnswer
-            do throws(SearchFailure) {
-                let query = FabricSearch.SearchQuery(text: UserText("message"), scope: .rooms(SearchRooms(single: room)), sequence: 1)
-                switch try await SearchSession(readers: readers, damage: UnreportedDamage()).firstPage(query) {
-                case .page(let page): answer = .found(page.hits.count)
-                case .superseded: answer = .failed("superseded")
-                }
-            } catch .indexDamaged {
-                answer = .damaged
-            } catch {
-                answer = .failed("\(error)")
-            }
-            return SearchHealth(requested: try await Self.requested(in: readers), answer: answer)
+        let readers = try scene.readers(of: account)
+        let answer: SearchProbeAnswer
+        do throws(StoreFailure) {
+            answer = .found(try await DirectorySearch(readers: readers, damage: UnreportedDamage()).people(matching: UserText("alice"), limit: 10).count)
+        } catch .corruptProjection(SearchIndex.name) {
+            answer = .damaged
+        } catch {
+            answer = .failed("\(error)")
         }
+        return SearchHealth(requested: try await Self.requested(in: readers), answer: answer)
     }
 
     /// The health once no rebuild waits and the probe finds results, read now, at every commit `feed` carries (the
@@ -227,7 +167,7 @@ enum SearchProbe {
     /// The rebuilds `readers`' store has waiting.
     private static func requested(in readers: ReaderPool) async throws -> Set<SearchRebuildTarget> {
         try await readers.read { snapshot throws(StoreFailure) in
-            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+            try SearchIndexJob.requestedRebuilds(in: snapshot)
         }.value
     }
 }

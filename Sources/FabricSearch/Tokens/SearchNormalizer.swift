@@ -14,6 +14,10 @@ internal import Foundation
 /// SearchNormalizer.normalize("Café\n\tSOCIÉTÉ")   // "cafe societe"
 /// ```
 enum SearchNormalizer {
+    static func words(_ normalized: String) -> [String] {
+        normalized.unicodeScalars.split { !ScalarClass($0).isWord }.map { String($0) }
+    }
+
     /// The normalised form of `text`.
     static func normalize(_ text: String) -> String {
         let compatibility = text.precomposedStringWithCompatibilityMapping

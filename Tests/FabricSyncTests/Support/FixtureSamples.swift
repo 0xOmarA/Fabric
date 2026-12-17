@@ -49,7 +49,7 @@ enum FixtureSamples {
                 "items 3 gaps 1 receipts 1 accountData 2 members 1 state 1",
             ]
         case .search:
-            ["fts tokalpha 4096", "coverage room 1 indexed 1", "directory Alpha"]
+            ["legacy document 4096", "coverage room 1 indexed 1", "directory Alpha"]
         case SchemaModuleID("work"):
             ["intents 1", "job_mark fixtureJob 2"]
         default:
@@ -113,9 +113,9 @@ enum FixtureSamples {
         case .dataCore:
             return try dataCoreLines(txn)
         case .search:
-            let fts = try txn.query(SampleSearchQuery.tokenMatch, NoBindings()).map { "fts tokalpha \($0)" }
+            let legacy = try txn.query(SampleSearchQuery.legacyDocument, NoBindings()).map { "legacy document \($0)" }
             let coverage = try txn.query(SampleSearchQuery.coverage, NoBindings()).map { "coverage room 1 indexed \($0)" }
-            return fts + coverage + (try txn.query(SampleTextQuery.directory, NoBindings())).map { "directory \($0)" }
+            return legacy + coverage + (try txn.query(SampleTextQuery.directory, NoBindings())).map { "directory \($0)" }
         case SchemaModuleID("work"):
             let intents = try txn.query(SampleScalarQuery.intents, NoBindings()).map { "intents \($0)" }
             let bounds = try txn.query(SampleScalarQuery.intentBound, NoBindings())
@@ -290,7 +290,7 @@ enum SampleTextQuery: StoreQuery, DataCoreStatement {
 
 enum SampleSearchQuery: StoreQuery, SearchStatement {
     /// The documents matching the sample token.
-    case tokenMatch
+    case legacyDocument
     /// The sample room's indexed count.
     case coverage
 
@@ -301,7 +301,7 @@ enum SampleSearchQuery: StoreQuery, SearchStatement {
 
     var sql: StaticString {
         switch self {
-        case .tokenMatch: "SELECT rowid FROM search_fts WHERE search_fts MATCH 'tokalpha'"
+        case .legacyDocument: "SELECT doc_id FROM search_doc WHERE legacy_kind <> 0"
         case .coverage: "SELECT indexed FROM search_coverage WHERE room_nid = 1"
         }
     }

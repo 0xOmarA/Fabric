@@ -9,7 +9,7 @@ import Testing
 /// The search file's live path (search engine options 4.4; the writer's brief, point 1): a message that becomes
 /// readable gets its record and tokens, an edit replaces them, a redaction removes them, a thread reply is marked,
 /// whatever order the pieces arrive in. Every test drives the account store as the sync writes
-/// it, lets the store's transaction write the outbox (`SearchFileStage`) and the drain write the search file.
+/// it, lets the store's transaction write the outbox (`SearchIndex`) and the drain write the search file.
 @Suite(.scratchDirectory)
 struct SearchFileLivePathTests {
     static let room = TestIDs.room("live-path")

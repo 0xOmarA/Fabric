@@ -1,9 +1,10 @@
 package import FabricCore
 package import FabricStore
+internal import Synchronization
 
 /// Runs the writer and the history move for as long as this process owns the account.
 package final class SearchFileOwner: Sendable {
-    private let writerParts = SearchFileWriterParts()
+    package let progress = SearchFileProgress()
     /// The account's user, whose sends seed the use facts and whose messages count as their own.
     private let user: UserId
     private let analyzer: SearchAnalyzer
@@ -13,9 +14,6 @@ package final class SearchFileOwner: Sendable {
         self.user = user
         analyzer = configuration.analyzer
     }
-
-    /// The store stage.
-    package var stage: any Projection { writerParts.stage }
 
     /// Keeps the file current and moves the account into it until the calling task is cancelled: the outbox redone
     /// once, a drain after each store commit and after each checkpoint of the file that made more of it durable (so the
@@ -33,7 +31,7 @@ package final class SearchFileOwner: Sendable {
         } catch {
             return
         }
-        let index = writerParts.liveIndex(
+        let index = progress.liveIndex(
             readers: work.readers, file: connection, ownUser: user, plaintext: work.plaintext, analyzer: analyzer, clock: work.clock,
             activity: work.activity)
         let follower = LiveFileFollower(index: index, handle: handle, connection: connection, onCheckpoint: onCheckpoint)
@@ -103,6 +101,7 @@ package final class SearchFileOwner: Sendable {
             let run = SearchMoveRun(move: SearchMove(readers: work.readers, writer: writer, me: me), world: work.world)
             let end = await withTrackedTaskGroup(in: work.activity, of: MoveEnd.self) { group in
                 group.addTask("searchFile.move.run") {
+                    async let _: Void = work.handle.prepareRecoveryRanges(for: file.identity.salt, from: work.readers)
                     do throws(StoreFailure) {
                         return .ran(try await run.run())
                     } catch {
@@ -119,6 +118,7 @@ package final class SearchFileOwner: Sendable {
                 group.cancelAll()
                 return first
             }
+            work.handle.recovery.withLock { $0 = nil }
             switch end {
             case .ran(.cancelled), .stopped:
                 return

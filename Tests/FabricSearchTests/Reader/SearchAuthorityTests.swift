@@ -13,6 +13,58 @@ import Testing
 /// left or forgotten.
 @Suite(.scratchDirectory)
 struct SearchAuthorityTests {
+    @Test func aRecoveryScanSkipsUnrelatedRangesButNeverHidesLaterEdits() async throws {
+        let file = try await OpenedSearchFile.make()
+        let room = TestIDs.room("rebuild")
+        let events = (0..<4_130).map { i in
+            TestEvent.text("m\(i)", i < 34 ? "violet" : "orchid", at: Int64(100 + i))
+        }
+        try await file.store.store(events, in: room, perTransaction: 60)
+        await file.handle.prepareRecoveryRanges(for: file.salt, from: file.store.readers)
+        let session = SearchSession(readers: file.store.readers, plaintext: file.store.plaintext, file: { file.handle })
+        let query = SearchQuery(text: UserText("violet"), scope: .account, sequence: 1)
+        guard case .page(let first) = try await session.firstPage(query), case .more(let cursor) = first.continuation,
+            case .page(let second) = try await session.nextPage(query, after: cursor) else {
+            Issue.record("missing second recovery page")
+            await file.close()
+            return
+        }
+        #expect((first.hits + second.hits).map(\.event) == events.prefix(34).reversed().map(\.id))
+
+        try await file.store.redact(events[0], in: room)
+        let changed = events[4_110]
+        try await file.store.edit(changed, with: .edit("edit", of: changed, body: "lavender", at: 9_999), in: room)
+        let updated = SearchQuery(text: UserText("lavender"), scope: .account, sequence: 2)
+        guard case .page(let after) = try await session.firstPage(updated) else {
+            Issue.record("the recovery lookup was superseded")
+            await file.close()
+            return
+        }
+        #expect(after.hits.map(\.event) == [changed.id])
+        #expect(try await file.store.searchAll("violet").count == 33)
+        await file.close()
+    }
+
+    @Test func newestChecksCurrentRoomAccessWhileTheFileIsUnavailable() async throws {
+        let store = try await SearchStore.make()
+        let room = TestIDs.room("access")
+        let event = TestEvent.text("m", "orchid", at: 42)
+        try await store.store([event], in: room)
+        #expect(try await store.search("orchid").hits.map(\.standing) == [.joined])
+        try await store.setRoom(room, own: .left)
+        #expect(try await store.search("orchid").hits.map(\.standing) == [.left])
+        for membership in [OwnMembership.invited, .knocked] {
+            try await store.setRoom(room, own: membership)
+            #expect(try await store.search("orchid").hits.isEmpty)
+        }
+        try await store.setRoom(room, own: .joined)
+        try await store.write { txn throws(StoreFailure) in
+            try JobMarks.add(job: JobName(StoreSearchAuthority.forgetJob), item: Array(room.rawValue.utf8), priority: MarkPriority(0), in: &txn)
+        }
+        #expect(try await store.search("orchid").hits.isEmpty)
+        await store.close()
+    }
+
     @Test func theStoreJudgesEachHitByItsOwnRows() async throws {
         let store = try await SearchStore.make()
         let joined = TestIDs.room("joined")

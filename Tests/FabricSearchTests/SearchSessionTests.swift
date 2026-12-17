@@ -11,7 +11,7 @@ struct SearchSessionTests {
     @Test func staleQuerySequenceDiscarded() async throws {
         let store = try await SearchStore.make()
         try await store.store([TestEvent.text("a", "fresh results", at: 1_000)], in: TestIDs.room("r"))
-        let session = SearchSession(readers: store.readers, damage: RecordingDamage())
+        let session = SearchSession(readers: store.readers, plaintext: store.plaintext)
 
         let newer = try await session.firstPage(SearchQuery(text: UserText("fresh"), scope: .account, sequence: 9))
         let older = try await session.firstPage(SearchQuery(text: UserText("fresh"), scope: .account, sequence: 8))
@@ -25,21 +25,6 @@ struct SearchSessionTests {
             Issue.record("an older sequence ran")
             return
         }
-        await store.close()
-    }
-
-    /// A verification run over an intact index samples every chunk, finds every sample, and rebuilds nothing.
-    @Test func verificationOfAnIntactIndexChangesNothing() async throws {
-        let store = try await SearchStore.make()
-        try await store.store((0..<40).map { TestEvent.text("v\($0)", "verified text \($0)", at: Int64(1_000 + $0)) }, in: TestIDs.room("r"))
-        try await store.write { txn throws(StoreFailure) in try SearchVerificationJob.scheduleRun(in: &txn) }
-        let before = try await IndexRows.read(store, room: TestIDs.room("r"))
-
-        let chunks = try await store.drain()
-        let after = try await IndexRows.read(store, room: TestIDs.room("r"))
-
-        #expect(chunks == Array(repeating: SearchVerificationJob.name, count: 10))
-        #expect(after == before)
         await store.close()
     }
 }

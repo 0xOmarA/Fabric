@@ -304,7 +304,6 @@ package struct OwnerAssembly: Sendable {
                     audit: ProjectionAudit(registry: lease.registryOfProjections, readers: lease.readers), anomalies: RoomAnomalies(kinds: kinds),
                     pacing: IdleAuditPacing(idle: lease.inputIdle, time: lease.time)))
             try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)))
-            try jobs.register(SearchVerificationJob())
             try jobs.register(RedecryptJob(decryption: services.decryption))
             try jobs.register(
                 ImportBundleJob(

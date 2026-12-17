@@ -35,27 +35,21 @@ struct SearchIndexTests {
         await store.close()
     }
 
-    /// The index holds a message's words only as blind tokens (DC 14.3: no message text on disk as plain search terms):
-    /// the message is found by its words through the query path, which hashes them the same way, while FTS5 asked for
-    /// either word as it is written matches nothing.
-    ///
-    /// Breakage (third test-strength audit, A10): the index and its queries both switched to plain terms still find the
-    /// message, and every word of every message, encrypted conversations included, sits in clear in the FTS5 tables;
-    /// FTS5 stores its terms prefix-compressed, so a scan of the file's bytes alone misses it.
-    @Test func wordsAreIndexedOnlyAsBlindTokens() async throws {
+    @Test func coverageStoresOnlyKeyedHintsAndCannotAuthorizeAMatch() async throws {
         let store = try await SearchStore.make()
+        let first = TestEvent.text("a", "zebra crossing", at: 1_000)
+        let other = TestEvent.text("b", "unrelated message", at: 2_000)
+        try await store.store([first, other], in: Self.room)
 
-        try await store.store([TestEvent.text("z", "zebra crossing", at: 1_000)], in: Self.room)
-        let found = try await store.search("zebra")
-        let plain = try await store.read { snapshot throws(StoreFailure) in
-            [
-                try snapshot.query(plainMatchQuery, "\"zebra\"").first ?? -1,
-                try snapshot.query(plainMatchQuery, "\"crossing\"").first ?? -1,
-            ]
+        let exposed = try await store.read { snapshot throws(StoreFailure) in
+            try snapshot.query(plainText, Array("zebra".utf8)).first
         }
-
-        #expect(found.hits.map(\.event) == [TestIDs.event("z")])
-        #expect(plain == [0, 0])
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(copyHint, NoBindings(), effect: .bookkeeping)
+        }
+        let result = try await store.search("zebra")
+        #expect(exposed == 0)
+        #expect(result.hits.map(\.event) == [first.id])
         await store.close()
     }
 
@@ -271,17 +265,9 @@ struct SearchIndexTests {
         #expect(marks.map(\.item) == [Array(gappy.rawValue.utf8)])
         await store.close()
     }
-
-    /// The idle FTS merge step (DC 14.4) leaves every document findable.
-    @Test func mergeStepKeepsEveryDocumentFindable() async throws {
-        let store = try await SearchStore.make()
-        try await store.store((0..<200).map { TestEvent.text("m\($0)", "merge target \($0)", at: Int64(1_000 + $0)) }, in: Self.room, perTransaction: 20)
-        _ = try await store.drain()
-
-        _ = try await store.write { txn throws(StoreFailure) in try SearchCompaction.mergeStep(in: &txn) }
-        let hits = try await store.searchAll("merge target")
-
-        #expect(hits.count == 200)
-        await store.close()
-    }
 }
+
+private let plainText: some StoreQuery<[UInt8], Int64> = SearchModule.query("SELECT count(*) FROM search_doc WHERE instr(hint, ?)")
+private let copyHint: some StoreStatement<NoBindings> = SearchModule.statement(
+    "UPDATE search_doc SET hint = (SELECT hint FROM search_doc ORDER BY doc_id LIMIT 1)"
+)

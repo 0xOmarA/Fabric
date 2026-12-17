@@ -25,7 +25,7 @@ package struct AccountMessageSearch: Sendable {
     }
 
     package func pager() -> any MessageSearchPaging {
-        let fallback = BlindIndexPager(session: SearchSession(readers: parts.readers, damage: parts.damage))
+        let fallback = BlindIndexPager(session: SearchSession(readers: parts.readers, plaintext: parts.plaintext, file: parts.searchFile))
         guard let file else { return fallback }
         return GatedPager(fallback: fallback, file: file)
     }
@@ -44,16 +44,16 @@ package struct AccountMessageSearch: Sendable {
 package struct AccountSearchParts: Sendable {
     package let user: UserId
     package let readers: ReaderPool
-    package let damage: any SearchDamageSink
+    package let plaintext: any SearchPlaintextSource
     package let searchFile: @Sendable () async -> SearchFileHandle?
 
     package init(
-        user: UserId, readers: ReaderPool, damage: any SearchDamageSink,
+        user: UserId, readers: ReaderPool, plaintext: any SearchPlaintextSource,
         searchFile: @escaping @Sendable () async -> SearchFileHandle? = { nil }
     ) {
         self.user = user
         self.readers = readers
-        self.damage = damage
+        self.plaintext = plaintext
         self.searchFile = searchFile
     }
 }

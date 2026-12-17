@@ -76,6 +76,7 @@ struct SearchDevice: Sendable {
         let events = self.events
         return try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
+            try txn.execute(joinedRoom, Parameters(roomNid, OwnMembership.joined.rawValue), effect: .bookkeeping)
             var encrypted: [EncryptedEventRef] = []
             for item in items {
                 let reference = try txn.intern(item.id, receivedIn: roomNid)
@@ -115,8 +116,8 @@ struct SearchDevice: Sendable {
     }
 
     /// Every hit of `text`, page after page.
-    func search(_ text: String, scope: SearchScope = .account) async throws -> [SearchHit] {
-        let session = SearchSession(readers: readers, damage: NoDamage())
+    func search(_ text: String, scope: SearchScope = .account) async throws -> [MessagePageHit] {
+        let session = SearchSession(readers: readers, plaintext: DecryptedPayloadSearchSource())
         let query = SearchQuery(text: UserText(text), scope: scope, sequence: 1)
         guard case .page(var page) = try await session.firstPage(query) else {
             return []
@@ -133,7 +134,7 @@ struct SearchDevice: Sendable {
     }
 
     func coverage(of room: RoomId) async throws -> SearchCoverage? {
-        let session = SearchSession(readers: readers, damage: NoDamage())
+        let session = SearchSession(readers: readers, plaintext: DecryptedPayloadSearchSource())
         guard case .page(let page) = try await session.firstPage(
             SearchQuery(text: UserText("no-such-term-anywhere"), scope: .rooms(SearchRooms(single: room)), sequence: 1))
         else {
@@ -231,12 +232,6 @@ struct DecryptedRelationPlaintext: RelationPlaintextSource {
     }
 }
 
-/// A damage sink for tests that never expect damage.
-struct NoDamage: SearchDamageSink {
-    /// Ignores the report.
-    func damaged(_ target: SearchRebuildTarget) async {}
-}
-
 /// Inserts one event the way DC's timeline writers store it.
 /// event, room, sender, type, timestamp, decode, bytes, size.
 private let searchEventInsert: some StoreStatement<
@@ -260,3 +255,13 @@ extension BackupVersion {
         }
     }
 }
+
+private let joinedRoom: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
+      state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason, bootstrap,
+      last_stream_commit, live_gap_seq)
+    VALUES (?1, ?2, 1, 1, 1, NULL, 2, NULL, 1, 2, 1, NULL, 1, 1, 0)
+    ON CONFLICT (room_nid) DO NOTHING
+    """
+)

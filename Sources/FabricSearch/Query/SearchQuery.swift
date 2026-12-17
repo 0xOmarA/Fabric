@@ -57,36 +57,19 @@ package enum SearchScopeError: Error, Sendable, Equatable {
 /// A page of results with per-room coverage.
 package struct SearchPage: Sendable {
     /// Hits in order: whole-word hits newest first, then word-beginning hits newest first.
-    package let hits: [SearchHit]
+    package let hits: [MessagePageHit]
     /// For each room searched, what the local index covers.
     package let coverage: [RoomId: SearchCoverage]
     /// Whether more results exist.
     package let continuation: SearchContinuation
-    /// The work the page took on its snapshot. Nothing decides on it; tests compare it across index sizes, because the
-    /// first-page budget of DC 17 is checked by counted work rather than by a clock (docs/TESTING.md rule 4).
     package let work: SearchPageWork
 }
 
-/// The counted work of one local search page (DC 14.5, 17): how many FTS5 candidate statements it ran, how many
-/// candidates it read and verified, and the SQLite virtual-machine steps of every statement on its snapshot.
-///
-/// Every field is deterministic for a given store, so a test asserts that the first page of a query costs the same
-/// work over 10,000 and 100,000 documents: a plan that sorts or scans the term's postings, or a scope applied after
-/// the MATCH instead of inside it, examines more candidates or runs more steps as the index grows.
 package struct SearchPageWork: Sendable, Hashable {
-    /// `CandidateQuery` batches the page ran.
-    package let candidateBatches: Int
-    /// Candidates the page read from FTS5 and verified, hits and rejects together.
+    /// Live events checked by the recovery scan.
     package let candidatesExamined: Int
     /// The virtual-machine steps of every statement of the page's snapshot (`ReadTransaction.statementSteps`).
     package let statementSteps: Int64
-}
-
-package struct SearchHit: Sendable, Equatable {
-    package let event: EventId
-    package let room: RoomId
-    package let key: SearchDocKey
-    package let text: UserText
 }
 
 /// Paging state of a search.

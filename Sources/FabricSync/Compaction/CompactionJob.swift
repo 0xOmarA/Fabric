@@ -9,7 +9,7 @@ internal import Synchronization
 ///
 /// Work proceeds in bounded chunks. A Forget clears the room's history first. Pruning then clears
 /// stale negative lookups, abandoned space pages, and excess notification records. The job reclaims
-/// unused event identifiers, vacuums free pages, merges the search index once and attempts a
+/// unused event identifiers, vacuums free pages and attempts a
 /// nonblocking WAL checkpoint on a separate connection.
 ///
 /// Where a run stands lives in memory only: every phase re-reads what is left from the store, so a run cut short by a
@@ -147,12 +147,6 @@ package struct CompactionJob: DeferredJob {
                 return .finished
             }
             return .worked(1)
-        case .maintenance:
-            guard !progress.maintained else {
-                return .finished
-            }
-            progress.maintained = true
-            return try services.mergeSearchIndex(in: &txn) ? .worked(1) : .finished
         case .checkpoint:
             return .finished
         }
@@ -199,8 +193,6 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
     case interningResidue
     /// Free pages.
     case vacuum
-    /// Search index maintenance.
-    case maintenance
     /// The WAL checkpoint and the record.
     case checkpoint
 
@@ -217,8 +209,6 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
 struct RunProgress: Sendable, Equatable {
     /// Where the deletion of the forgotten room being deleted stands; absent before its first chunk.
     var forgotten: ForgottenScan?
-    /// Whether the maintenance step ran.
-    var maintained = false
     /// The last interning-residue mark this run looked at and kept, absent before the phase's first chunk.
     var residueCursor: [UInt8]?
 }

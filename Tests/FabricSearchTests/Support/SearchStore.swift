@@ -45,34 +45,23 @@ struct SearchStore {
 
     /// A fresh store in a new scratch folder, cloned from the process's template of these modules (`StoreTemplates`),
     /// off the cooperative pool.
-    static func make(named name: String = "search", extra: [any SchemaModule.Type] = []) async throws -> SearchStore {
+    static func make(named name: String = "search", extra: [any SchemaModule.Type] = [], progress: SearchFileProgress? = nil) async throws -> SearchStore {
         let root = try TestScratch.newFolder(named: name)
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         _ = try await StoreTemplates.createAccountStore(location, modules: try modules(extra: extra), creator: .app)
-        return try await open(root: root, extra: extra)
-    }
-
-    /// The store in `root`, opened again with `stages` as its only projections (the search file's store stage, without
-    /// the blind index), every commit told to a feed nobody reads.
-    static func open(root: URL, stages: [any Projection]) async throws -> SearchStore {
-        let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
-        let keys = FixedKeys()
-        let registry = try ProjectionRegistry(stages)
-        let lease = try await FileLeaseAcquirer(modules: try modules(), build: BuildIdentity.buildNumber).acquire(location, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: .standard)
-        let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
-        return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: TestPlaintext())
+        return try await open(root: root, extra: extra, progress: progress)
     }
 
     /// The store in `root`, opened again with a new writer and readers (a relaunch); `checkpoints` is the writer's
     /// background checkpointing (a crash world passes `.manual`, so nothing writes the files between its boundaries).
     static func open(
-        root: URL, plaintext: TestPlaintext = TestPlaintext(), checkpoints: CheckpointPolicy = .standard, extra: [any SchemaModule.Type] = []
+        root: URL, plaintext: TestPlaintext = TestPlaintext(), checkpoints: CheckpointPolicy = .standard, extra: [any SchemaModule.Type] = [],
+        progress: SearchFileProgress? = nil, limit: ServerInstant = receiveLimit
     ) async throws -> SearchStore {
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let keys = FixedKeys()
         let registry = try ProjectionRegistry([
-            SearchIndex(ownUser: alice, plaintext: plaintext, clock: FixedSearchReceiveClock(receiveLimit))
+            SearchIndex(ownUser: alice, plaintext: plaintext, clock: FixedSearchReceiveClock(limit), progress: progress)
         ])
         let lease = try await FileLeaseAcquirer(modules: try modules(extra: extra), build: BuildIdentity.buildNumber)
             .acquire(location, as: .app, wait: .immediate)
@@ -81,14 +70,9 @@ struct SearchStore {
         return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
     }
 
-    /// The deferred jobs of FabricSearch, the back-fill taking `chunk` documents a chunk; the verification job samples
-    /// from a fixed seed, so a verification run checks the same documents on every run.
-    func jobs(
-        sampler: any VerificationSampler = SeededVerificationSampler(seed: 14_8), chunk: SearchIndexChunk = .standard
-    ) throws -> DeferredJobRegistry {
+    func jobs(chunk: SearchIndexChunk = .standard) throws -> DeferredJobRegistry {
         var jobs = DeferredJobRegistry()
         try jobs.register(SearchIndexJob(plaintext: plaintext, clock: FixedSearchReceiveClock(Self.receiveLimit), chunk: chunk))
-        try jobs.register(SearchVerificationJob(sampler: sampler))
         return jobs
     }
 
@@ -107,6 +91,9 @@ struct SearchStore {
     func store(_ events: [TestEvent], in room: RoomId) async throws {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
+            if try txn.query(metaExists, roomNid).isEmpty {
+                try txn.execute(TestTimelineSQL.writeMeta, Parameters(roomNid, OwnMembership.joined.rawValue), effect: .bookkeeping)
+            }
             for event in events {
                 try Self.insert(event, room: room, roomNid: roomNid, in: &txn)
             }
@@ -351,7 +338,7 @@ struct SearchStore {
 
     /// The first page of `text` in `scope`.
     func search(_ text: String, scope: SearchScope = .account, sequence: UInt64 = 1) async throws -> SearchPage {
-        let session = SearchSession(readers: readers, damage: RecordingDamage())
+        let session = SearchSession(readers: readers, plaintext: plaintext)
         guard case .page(let page) = try await session.firstPage(SearchQuery(text: UserText(text), scope: scope, sequence: sequence)) else {
             throw SearchStoreError.superseded
         }
@@ -359,8 +346,8 @@ struct SearchStore {
     }
 
     /// Every hit of `text` in `scope`, page after page.
-    func searchAll(_ text: String, scope: SearchScope = .account) async throws -> [SearchHit] {
-        let session = SearchSession(readers: readers, damage: RecordingDamage())
+    func searchAll(_ text: String, scope: SearchScope = .account) async throws -> [MessagePageHit] {
+        let session = SearchSession(readers: readers, plaintext: plaintext)
         let query = SearchQuery(text: UserText(text), scope: scope, sequence: 1)
         guard case .page(var page) = try await session.firstPage(query) else {
             throw SearchStoreError.superseded
@@ -552,24 +539,8 @@ final class RequestingDamage: SearchDamageSink {
     func damaged(_ target: SearchRebuildTarget) async {
         reports.withLock { $0.append(target) }
         _ = try? await store.write { txn throws(StoreFailure) in
-            try SearchVerificationJob.requestRebuild(of: target, in: &txn)
+            try SearchIndexJob.requestRebuild(of: target, in: &txn)
         }
-    }
-}
-
-/// A verification sampler drawing from a fixed seed, so every run of a test samples the same documents.
-final class SeededVerificationSampler: VerificationSampler {
-    /// The generator, advanced by every draw.
-    private let generator: Mutex<SplitMix64>
-
-    /// A sampler starting at `seed`.
-    init(seed: UInt64) {
-        generator = Mutex(SplitMix64(seed: seed))
-    }
-
-    /// The next seeded value in `range`.
-    func position(in range: ClosedRange<Int64>) -> Int64 {
-        generator.withLock { Int64.random(in: range, using: &$0) }
     }
 }
 
@@ -586,3 +557,5 @@ final class FixedKeys: SealingKeyProvider {
         key.map(SealingKeyRead.available) ?? .unavailable(.locked)
     }
 }
+
+private let metaExists: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT 1 FROM room_meta WHERE room_nid = ?")

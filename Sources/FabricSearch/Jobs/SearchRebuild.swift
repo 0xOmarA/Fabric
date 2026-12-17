@@ -1,27 +1,9 @@
 internal import FabricCore
 internal import FabricStore
-internal import os
 
-/// The local rebuilds of the search index (DC 14.8): nothing is fetched, the event store is the source. The
-/// diagnostic `integrity-check` runs inside a savepoint, so a damaged index's failure rolls back only that
-/// statement and the rebuild goes on; a room rebuild degrades to pending rows on damage (`rebuildRoom`).
+/// Rebuild coverage from authoritative events after damage or an audit discrepancy.
 enum SearchRebuild {
-    /// Rebuilds the whole index in one transaction (a failed verification sample, or `SQLITE_CORRUPT_VTAB` from
-    /// any search statement, D15): runs FTS5's full `integrity-check` as a diagnostic, empties the FTS5 table
-    /// with `delete-all` (`rebuild` is refused on contentless tables, D15), deletes every document and pending
-    /// row, queues every candidate event as `search_pending(retry)` for the `searchIndex` job, and resets the
-    /// coverage counters to match, marking `searchCoverage` at account scope. Queries meanwhile report the
-    /// `indexing` count (C95, S11).
     static func rebuildAll(in txn: inout WriteTransaction) throws(StoreFailure) {
-        do throws(StoreFailure) {
-            try txn.isolated(.account) { inner throws(StoreFailure) in
-                try inner.execute(IndexMaintenance.integrityCheck, NoBindings(), effect: .bookkeeping)
-            }
-            Log.search.error("search index rebuild requested; FTS5 integrity-check found no damage")
-        } catch {
-            Log.search.error("search index rebuild: FTS5 integrity-check failed (\(error.name.caseName, privacy: .public))")
-        }
-        try txn.execute(IndexMaintenance.deleteAll, NoBindings(), effect: .bookkeeping)
         try txn.execute(RebuildStatement.deleteDocuments, NoBindings(), effect: .bookkeeping)
         try txn.execute(RebuildStatement.deletePending, NoBindings(), effect: .bookkeeping)
         try txn.execute(RebuildStatement.queueCandidates, NoBindings(), effect: .bookkeeping)
@@ -30,76 +12,29 @@ enum SearchRebuild {
         try txn.execute(rebuildCoverageStatement, commit, effect: .changes([.searchCoverage: [.account]]))
     }
 
-    /// Rebuilds one room in the writer's transaction (repair and the audit): its documents, FTS5 rows and pending
-    /// rows are removed, then every candidate event is classified and written as a fresh event would be, with
-    /// indexable ones queued as `search_pending(retry)` for the job, and the coverage row is recomputed from zero.
-    ///
-    /// The rewrite runs inside a savepoint. When a statement on `search_fts` fails with `SQLITE_CORRUPT_VTAB`
-    /// (D15), the savepoint rolls back, the room is rewritten again without touching FTS5 (its documents' FTS5
-    /// rows are left for the full rebuild's `delete-all`), and the message-index rebuild is requested in this
-    /// transaction. So a damaged index degrades search only: the room repair that called this still commits and
-    /// clears its room's health, and an audit repair goes on to the projections after this one.
-    static func rebuildRoom(_ room: RoomNid, id: RoomId, classifier: SearchClassifier, in txn: inout WriteTransaction)
+    static func rebuildRoom(_ room: RoomNid, id: RoomId, classifier: SearchClassifier, progress: SearchFileProgress?, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        do throws(StoreFailure) {
-            try txn.isolated(.room(id)) { inner throws(StoreFailure) in
-                try rewriteRoom(room, id: id, classifier: classifier, fullText: .intact, in: &inner)
-            }
-        } catch .corruptProjection(SearchIndex.name) {
-            Log.search.error("search index damaged while rebuilding a room; its events left pending and a rebuild requested")
-            try rewriteRoom(room, id: id, classifier: classifier, fullText: .damaged, in: &txn)
-            try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn)
-        }
-    }
-
-    /// Removes `room`'s rows and writes every candidate event again as `search_pending(retry)` (or its document,
-    /// for an unindexable event), recomputing the coverage row; with `fullText` `damaged` no statement touches
-    /// `search_fts`.
-    private static func rewriteRoom(
-        _ room: RoomNid, id: RoomId, classifier: SearchClassifier, fullText: FullTextCondition, in txn: inout WriteTransaction
-    ) throws(StoreFailure) {
-        for document in try txn.query(SearchRebuildSQL.documentsByRoom, room) {
-            let standing = try StoredStanding.read(document.event, in: txn)
-            if case .document(_, true) = standing, case .intact = fullText {
-                try txn.execute(SearchTableSQL.deleteIndexRow, document.key.rawValue, effect: .bookkeeping)
-            }
-            try txn.execute(SearchTableSQL.deleteDocument, document.key.rawValue, effect: .bookkeeping)
-        }
+        try txn.execute(roomDocumentDelete, room, effect: .bookkeeping)
         try txn.execute(roomPendingDelete, room, effect: .bookkeeping)
         try txn.execute(SearchCoverageSQL.delete, room, effect: .changes([.searchCoverage: [.room(id)]]))
         var deltas: [RoomNid: CoverageCounts] = [:]
+        let commit = try txn.query(PendingCommitQuery.next, NoBindings()).first ?? 0
         for event in try txn.query(SearchRebuildSQL.candidatesByRoom, room) {
-            let classification = try classifier.classify(event, in: txn)
-            try IndexTransition(event: event, container: room, old: .none, fullText: fullText).apply(
+            guard let stored = try txn.query(StoredSearchEventQuery.byNid, event).first else { continue }
+            if let progress, case .interned(let message) = try txn.identifier(of: event) {
+                try progress.enqueue(message, in: id, stored: stored, commit: commit, txn: &txn)
+            }
+            let classification = try classifier.classify(event, stored: stored, content: stored.cleartext, in: txn).classification
+            try IndexTransition(event: event, container: room, old: .none).apply(
                 classification, decision: .deferred(.retry), receiveLimit: ServerInstant(milliseconds: 0), deltas: &deltas, in: &txn)
         }
         try CoverageUpdate.apply(deltas, reachRooms: [room], in: &txn)
     }
 }
 
-/// FTS5's special inserts on the message index.
-enum IndexMaintenance: SearchStatement {
-    /// The full integrity check (diagnostic only; holds the write lock about a second per 400,000 rows, X3).
-    case integrityCheck
-    /// Removes every row of the contentless table (D15).
-    case deleteAll
-    /// One automerge step of the idle compaction (DC 14.4 "FTS merge").
-    case merge
+private let roomDocumentDelete: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_doc WHERE room_nid = ?")
 
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    var sql: StaticString {
-        switch self {
-        case .integrityCheck: "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 0)"
-        case .deleteAll: "INSERT INTO search_fts (search_fts) VALUES ('delete-all')"
-        case .merge: "INSERT INTO search_fts (search_fts, rank) VALUES ('merge', 500)"
-        }
-    }
-}
-
-/// The table-wide statements of a rebuild.
 enum RebuildStatement: SearchStatement {
     /// Every document.
     case deleteDocuments
@@ -154,11 +89,11 @@ private let roomPendingDelete: some StoreStatement<RoomNid> = SearchModule.state
 
 /// Documents and candidates for rebuilding a room's search index.
 enum SearchRebuildSQL {
-    /// The documents of one room.
+    /// The coverage rows of one room.
     /// Binds the room.
     /// `search_doc_room` holds `(room_nid, doc_id)`.
     static let documentsByRoom: some StoreQuery<RoomNid, StoredDocument> = SearchModule.query(
-        "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE room_nid = ? ORDER BY doc_id"
+        "SELECT doc_id, event_nid, room_nid, content_version, hint, legacy_kind FROM search_doc WHERE room_nid = ? ORDER BY doc_id"
     )
 
     /// The candidate events of one room: the types of DC 14.2 (encrypted included), timeline-entered, not state,

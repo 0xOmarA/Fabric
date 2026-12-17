@@ -4,7 +4,7 @@ package import FabricStore
 internal import os
 
 /// The account runtime's search damage sink (DC 14.8, CR-W6-3): FTS5 damage a message, room or people query met is
-/// written as `SearchVerificationJob.requestRebuild(of: target)` by the account's owner, so the rebuild of the table
+/// written as `SearchIndexJob.requestRebuild(of: target)` by the account's owner, so the rebuild of the table
 /// family the query read runs on the next drain. Every search the window builds reports here (`AccountSearches`).
 ///
 /// A window's queries run on query-only readers, which cannot write the request; the owner can, and the app owns

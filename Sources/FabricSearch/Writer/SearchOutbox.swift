@@ -8,7 +8,7 @@ internal import Synchronization
 ///
 /// The search file commits separately from the store (its own connection now, its own WAL once attached), so a crash
 /// can land between the store's commit and the search file's. The order is fixed: the store's transaction writes the
-/// outbox rows (`SearchFileStage`), then the drain (`SearchOutboxDrain`) reads them from a snapshot, writes the search
+/// outbox rows (`SearchIndex`), then the drain (`SearchOutboxDrain`) reads them from a snapshot, writes the search
 /// file and records in the same search-file transaction the highest store commit it applied (`appliedCommit`). A row is
 /// deleted only once a checkpoint pass has made its commit durable in the search file's database file
 /// (`checkpointedCommit`), so the file may commit with `synchronous = NORMAL`: at the next open the drain redoes exactly
@@ -273,142 +273,41 @@ enum StoreSeenApplied: SearchStatement {
     static let key = SearchStateKey.appliedCommit.rawValue
 }
 
-/// The live path's first half, run inside the store's transaction (search engine options 4.4): for every message the
-/// transaction changed, an outbox row saying whether the search file must write or remove it, one row for every
-/// conversation forgotten in it, and the deletion of the rows the search file's database file holds.
-///
-/// It reads the event's row only (no decryption, no text): the drain classifies and analyses from a snapshot after the
-/// commit. A message that became readable (in clear, decrypted on arrival or later, from the backup), was edited or
-/// had its edit removed gets an upsert at its new content version. Redaction removes
-/// the message. Forgetting removes the whole conversation. Leaving keeps history.
-package struct SearchFileStage: Projection {
-    /// `SearchFile`.
-    package static let name = ProjectionName("SearchFile")
-    /// After the per-event and per-room projections, with the blind index.
-    package static let stage = ProjectionStage.deferredMarks
-    /// What changes a message's text, its readability or its existence, and a conversation's membership.
-    package static let inputs: Set<InputKind> = [.timeline, .decryption, .relations, .redactions, .membership]
-    /// Search coverage, as the blind index; nothing reads it as an input.
-    package static let output = InputKind.searchCoverage
-
-    /// The input kinds whose `.event` scopes name messages to look at again.
-    static let eventKinds: [InputKind] = [.timeline, .decryption, .relations, .redactions]
-    /// The input kinds whose room scopes may name a forgotten conversation.
-    static let roomKinds: [InputKind] = [.membership, .timeline]
-
-    let progress: SearchFileProgress
-
-    /// A stage sharing `progress` with the drain.
-    package init(progress: SearchFileProgress) {
-        self.progress = progress
-    }
-
-    /// Deletes the durable rows and writes one row per changed message and forgotten conversation (O(changed rows)).
-    package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
-        if let deletable = progress.deletable {
+extension SearchFileProgress {
+    /// A checkpointed file can release its durable outbox rows. A forget mark takes
+    /// effect even when the transaction changed no individual messages.
+    func prepare(_ dirty: DirtySet, commit: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
+        if let deletable {
             try txn.execute(OutboxWrite.deleteDurable, .through(deletable), effect: .bookkeeping)
             try txn.execute(StoreSeenApplied.raise, Parameters(StoreSeenApplied.key, deletable), effect: .bookkeeping)
         }
-        var seen = Set<EventId>()
-        var rows: [(EventId, RoomId, OutboxDecision)] = []
-        for kind in Self.eventKinds {
-            for case .event(let room, let event) in dirty.scopes(of: kind) where seen.insert(event).inserted {
-                guard case .interned(let reference) = try txn.lookup(event) else { continue }
-                let decision = try Self.decision(for: reference.nid, in: txn)
-                if decision != .none { rows.append((event, room, decision)) }
-            }
-        }
-        var forgotten: [RoomId] = []
         var checked = Set<RoomId>()
-        for kind in Self.roomKinds {
+        for kind in [InputKind.membership, .timeline] {
             for scope in dirty.scopes(of: kind) {
                 guard case .inside(let room) = scope.room, checked.insert(room).inserted,
                     try !txn.query(forgottenConversationQuery, Parameters("compaction", Array(room.rawValue.utf8))).isEmpty
-                else {
-                    continue
-                }
-                forgotten.append(room)
+                else { continue }
+                try txn.execute(OutboxWrite.conversation, .conversation(room, commit: commit), effect: .bookkeeping)
             }
         }
-        guard !rows.isEmpty || !forgotten.isEmpty else {
-            return
-        }
-        let commit = try txn.query(PendingCommitQuery.next, NoBindings()).first ?? 0
-        for (event, room, decision) in rows {
-            switch decision {
-            case .upsert(let version):
-                try txn.execute(OutboxWrite.message, .message(.upsert, event, room, version, commit: commit), effect: .bookkeeping)
-            case .removal:
-                try txn.execute(OutboxWrite.message, .message(.removal, event, room, [], commit: commit), effect: .bookkeeping)
-            case .none:
-                continue
-            }
-        }
-        for room in forgotten {
-            try txn.execute(OutboxWrite.conversation, .conversation(room, commit: commit), effect: .bookkeeping)
-        }
     }
 
-    /// Writes an upsert row for every message of the scope's room this store holds, so the drain compares each with
-    /// the search file (repair; O(room), as every rebuild).
-    package func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard case .inside(let roomId) = scope.room, case .interned(let room) = try txn.lookup(roomId) else {
-            return
+    /// Use the same effective version as the coverage projection. The drain
+    /// checks it again before writing any text into the separate file.
+    func enqueue(
+        _ event: EventId, in room: RoomId, stored: StoredSearchEvent, commit: Int64, txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        guard !stored.isState else { return }
+        let change: OutboxBindings
+        if stored.redaction != .none {
+            change = .message(.removal, event, room, [], commit: commit)
+        } else {
+            guard SearchClassifier.indexableTypes.contains(stored.type) || stored.type == SearchClassifier.encryptedType,
+                case .present(let version, _) = stored.effective else { return }
+            change = .message(.upsert, event, room, version, commit: commit)
         }
-        let commit = try txn.query(PendingCommitQuery.next, NoBindings()).first ?? 0
-        for raw in try txn.query(roomMessageEventsQuery, room) {
-            guard let nid = try? EventNid(raw), case .interned(let event) = try txn.identifier(of: nid),
-                case .upsert(let version) = try Self.decision(for: nid, in: txn)
-            else {
-                continue
-            }
-            try txn.execute(OutboxWrite.message, .message(.upsert, event, roomId, version, commit: commit), effect: .bookkeeping)
-        }
+        try txn.execute(OutboxWrite.message, change, effect: .bookkeeping)
     }
-
-    /// No digest: the search file is compared with the store by the drain and the search file's own checks, not by the
-    /// store's projection audit, which cannot read the other file.
-    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        SearchDigest.empty
-    }
-
-    /// No stored digest (see `digest`).
-    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ProjectionDigest
-    {
-        SearchDigest.empty
-    }
-
-    /// What the outbox must say about `event` from its row alone.
-    static func decision<Store: SearchReading & ~Copyable>(for event: EventNid, in store: borrowing Store) throws(StoreFailure)
-        -> OutboxDecision
-    {
-        guard let stored = try store.query(StoredSearchEventQuery.byNid, event).first else {
-            return .none
-        }
-        guard !stored.isState else {
-            return .none
-        }
-        guard stored.redaction == .none else {
-            return .removal
-        }
-        guard SearchClassifier.indexableTypes.contains(stored.type) || stored.type == SearchClassifier.encryptedType,
-            case .present(let version, _) = stored.effective
-        else {
-            return .none
-        }
-        return .upsert(version)
-    }
-}
-
-/// What the stage writes for one event.
-enum OutboxDecision: Equatable {
-    /// Nothing: not a message, or not placed by the relations index yet.
-    case none
-    /// Write the message at this content version.
-    case upsert([UInt8])
-    /// Remove the message.
-    case removal
 }
 
 /// Whether a conversation waits for the forgotten-room deletion: FabricWork's `job_mark` of the compaction job keyed by
@@ -418,14 +317,4 @@ enum OutboxDecision: Equatable {
 /// Binds the job's name and the room ID's bytes.
 private let forgottenConversationQuery: some StoreQuery<Parameters<String, [UInt8]>, Int64> = SearchModule.query(
     "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
-)
-
-/// The message events of one room, for the stage's rebuild.
-/// Binds the room.
-/// The types `SearchClassifier` indexes, through `event_room_type`.
-private let roomMessageEventsQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-    """
-    SELECT event_nid FROM event WHERE room_nid = ?1 AND type IN
-      ('m.room.message', 'm.sticker', 'm.poll.start', 'org.matrix.msc3381.poll.start', 'm.room.encrypted')
-    """
 )

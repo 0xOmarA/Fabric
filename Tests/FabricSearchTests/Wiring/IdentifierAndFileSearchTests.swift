@@ -6,7 +6,6 @@ import FabricStore
 import FabricTestScratchTesting
 import Testing
 
-
 /// Query rules over the real writer and the reader of the same sealed file.
 @Suite(.scratchDirectory)
 struct IdentifierAndFileSearchTests {
@@ -131,7 +130,7 @@ struct IdentifierAndFileSearchTests {
         let file = try await OpenedSearchFile.make()
         try await file.store.setRoom(room, own: .joined)
         try await file.store.store(events, in: room)
-        let live = SearchFileWriterParts().liveIndex(
+        let live = SearchFileProgress().liveIndex(
             readers: file.store.readers, file: try file.handle.writerConnection(), ownUser: SearchStore.alice, plaintext: file.store.plaintext,
             analyzer: SearchAnalyzer(forms: SystemWordForms()), clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
         _ = try await live.recover()

@@ -87,8 +87,3 @@ struct PendingCount: SQLRowDecodable, Sendable {
 private let pendingCountQuery: some StoreQuery<NoBindings, PendingCount> = SearchModule.query(
     "SELECT reason, count(*) FROM search_pending GROUP BY reason ORDER BY reason"
 )
-
-/// Counts the `search_fts` rows an FTS5 query matches as it is written: a plain word matches only an index that holds the
-/// word itself rather than its blind token.
-/// One FTS5 query string.
-let plainMatchQuery: some StoreQuery<String, Int64> = SearchModule.query("SELECT count(*) FROM search_fts WHERE search_fts MATCH ?")

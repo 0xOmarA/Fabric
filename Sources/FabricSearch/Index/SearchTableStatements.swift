@@ -2,20 +2,17 @@ internal import FabricStore
 
 /// One `search_doc` row.
 struct StoredDocument: SQLRowDecodable, Sendable {
-    /// The document key (FTS5 rowid).
+    /// The key used for newest-first paging.
     let key: SearchDocKey
     let event: EventNid
     /// The room it was indexed for.
     let room: RoomNid
     /// The content version indexed.
     let version: [UInt8]
-    /// The sealed effective plain text; empty for an unindexable event.
-    let text: SealedBlob
-    /// What the event is, for the query's visibility rules (an `m.server_notice` message is hidden outside the
-    /// server-notices room, DC 14.2).
-    let kind: SearchDocumentKind
+    let hint: [UInt8]
+    let legacy: Bool
 
-    /// Decodes `doc_id, event_nid, room_nid, content_version, text, kind`.
+    /// Decodes `doc_id, event_nid, room_nid, content_version, hint, legacy_kind`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         key = SearchDocKey(rawValue: try row.int64(0))
         do {
@@ -25,8 +22,8 @@ struct StoredDocument: SQLRowDecodable, Sendable {
             throw row.failure(1, .outOfRange)
         }
         version = try row.blob(3)
-        text = try row.sealed(4)
-        kind = try row.code(SearchDocumentKind.self, 5)
+        hint = try row.blob(4)
+        legacy = try row.int64(5) != 0
     }
 }
 
@@ -37,14 +34,11 @@ enum SearchTableSQL {
     /// Binds the event.
     /// `event_nid` is `UNIQUE`, so this seeks its index.
     static let documentByEvent: some StoreQuery<EventNid, StoredDocument> = SearchModule.query(
-        "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE event_nid = ?"
+        "SELECT doc_id, event_nid, room_nid, content_version, hint, legacy_kind FROM search_doc WHERE event_nid = ?"
     )
 
-    /// Reads the document at one key.
-    /// Once per query candidate.
-    /// Binds the key.
-    static let documentByKey: some StoreQuery<Int64, StoredDocument> = SearchModule.query(
-        "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id = ?"
+    static let nextUpgrade: some StoreQuery<Int64, StoredDocument> = SearchModule.query(
+        "SELECT doc_id, event_nid, room_nid, content_version, hint, legacy_kind FROM search_doc WHERE legacy_kind <> 0 ORDER BY doc_id DESC LIMIT ?"
     )
 
     /// Reads the pending row of one event.
@@ -65,35 +59,21 @@ enum SearchTableSQL {
     /// A new document.
     /// Bindings of `insert`.
     static let insertDocument: some StoreStatement<
-        Parameters<Int64, EventNid, RoomNid, [UInt8], SealedBlob, SearchDocumentKind>
+        Parameters<Int64, EventNid, RoomNid, [UInt8], [UInt8]>
     > = SearchModule.statement(
-        "INSERT INTO search_doc (doc_id, event_nid, room_nid, content_version, text, kind) VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT INTO search_doc (doc_id, event_nid, room_nid, content_version, hint, legacy_kind) VALUES (?, ?, ?, ?, ?, 0)"
     )
 
     /// Rewrites a document in place, keeping its key (re-indexing reuses the key, DC 14.3).
-    /// room, version, text, kind, key.
-    static let updateDocument: some StoreStatement<Parameters<RoomNid, [UInt8], SealedBlob, SearchDocumentKind, Int64>> = SearchModule.statement(
-        "UPDATE search_doc SET room_nid = ?, content_version = ?, text = ?, kind = ? WHERE doc_id = ?"
+    /// room, version, hint, key.
+    static let updateDocument: some StoreStatement<Parameters<RoomNid, [UInt8], [UInt8], Int64>> = SearchModule.statement(
+        "UPDATE search_doc SET room_nid = ?, content_version = ?, hint = ?, legacy_kind = 0 WHERE doc_id = ?"
     )
 
     /// Deletes one document row.
     /// Binds the key.
     static let deleteDocument: some StoreStatement<Int64> = SearchModule.statement("DELETE FROM search_doc WHERE doc_id = ?")
 
-    /// Writes of the contentless FTS5 table.
-    /// Adds a document's tokens.
-    /// key, space-separated blind tokens.
-    static let insertIndexRow: some StoreStatement<Parameters<Int64, String>> = SearchModule.statement(
-        "INSERT INTO search_fts (rowid, tokens) VALUES (?, ?)"
-    )
-
-    /// Deletes a document's tokens (`contentless_delete=1`).
-    /// Binds the key.
-    static let deleteIndexRow: some StoreStatement<Int64> = SearchModule.statement("DELETE FROM search_fts WHERE rowid = ?")
-
-    /// Writes of `search_pending`.
-    /// Inserts or re-reasons a row, keeping its attempt count.
-    /// event, reason.
     static let upsertPending: some StoreStatement<Parameters<EventNid, SearchPendingReason>> = SearchModule.statement(
         """
         INSERT INTO search_pending (event_nid, reason, attempts) VALUES (?1, ?2, 0)

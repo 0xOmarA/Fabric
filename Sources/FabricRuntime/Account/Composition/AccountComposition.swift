@@ -3,7 +3,7 @@ package import FabricCore
 package import FabricE2EE
 package import FabricNotify
 package import FabricRichText
-internal import FabricSearch
+package import FabricSearch
 package import FabricStore
 package import FabricSync
 package import FabricVoIP
@@ -32,12 +32,10 @@ package struct AccountComposition: Sendable {
     /// The notification ledger as registered.
     package let ledger: NotificationLedger
 
-    /// The composition of `context`'s account. `searchStage`, the search file writer's stage
-    /// (`SearchFileOwner.stage`), joins the projections when the engine switch chose the search file.
-    package init(context: AccountContext, searchStage: (any Projection)? = nil) throws(CompositionFailure) {
+    package init(context: AccountContext, searchProgress: SearchFileProgress? = nil) throws(CompositionFailure) {
         try self.init(
             device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access,
-            posting: context.posting, arrivals: context.arrivals, searchStage: searchStage)
+            posting: context.posting, arrivals: context.arrivals, searchProgress: searchProgress)
     }
 
     /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
@@ -46,7 +44,7 @@ package struct AccountComposition: Sendable {
     package init(
         device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile,
         posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(),
-        searchStage: (any Projection)? = nil
+        searchProgress: SearchFileProgress? = nil
     ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
@@ -60,7 +58,7 @@ package struct AccountComposition: Sendable {
                 homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access,
                 incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals), projectsActivity: true)
         self.ledger = ledger
-        var projections: [any Projection] = [
+        let projections: [any Projection] = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),
             RoomSummary(ownUser: device.user, plaintext: plaintext, previewWords: vocabulary),
             UnreadCounts(account: device.user, plaintext: plaintext),
@@ -69,12 +67,11 @@ package struct AccountComposition: Sendable {
             NotificationAlertSources(ledger: ledger, device: device),
             RoomListOrder(),
             SpaceGraph(),
-            SearchIndex(ownUser: device.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: homeserverClock)),
+            SearchIndex(
+                ownUser: device.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: homeserverClock),
+                progress: searchProgress),
             ArrivalProjection(journal: arrivals),
         ]
-        if let searchStage {
-            projections.insert(searchStage, at: projections.count - 1)
-        }
         self.projections = projections
         do {
             registry = try ProjectionRegistry(projections)

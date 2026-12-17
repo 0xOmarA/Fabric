@@ -134,7 +134,7 @@ package struct RuntimeEnvironment: Sendable {
     /// When the launch's sweep of ended processes' decrypted files starts: at once in every composition root; a test
     /// holds it open to show that nothing of an account's ownership waits for it.
     package let plaintextSweep: PlaintextSweepStart
-    /// When absent the process uses only the blind index.
+    /// When absent the store can still answer plain Newest queries.
     package let search: SearchFileConfiguration?
     /// Whether each owned account's history is synced: the launch's choice (`HistoryFetchChoice.shipped`, on, in
     /// production); off in an environment a test builds unless it chose otherwise.
@@ -151,8 +151,7 @@ package struct RuntimeEnvironment: Sendable {
     /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
     /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own,
     /// `process` is this process unless a test host rig names a member of its own, and nobody hears the accounts'
-    /// freshness unless the root draws a window (the app passes its board). Message search uses the engine every
-    /// production build ships (`SearchEngineChoice.shipped`) unless the root read another choice at launch. The app's
+    /// freshness unless the root draws a window (the app passes its board). The app's
     /// presence attendance follows the Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in
     /// person decides. The history fetch for search stays off unless `historyFetch` turns it on.
     package init(

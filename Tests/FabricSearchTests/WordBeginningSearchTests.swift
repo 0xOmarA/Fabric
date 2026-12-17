@@ -67,7 +67,7 @@ struct WordBeginningSearchTests {
             events.append(TestEvent.text(name, body, at: Int64(1_000 + index)))
         }
         try await store.store(events, in: room, perTransaction: 50)
-        let session = SearchSession(readers: store.readers, damage: RecordingDamage())
+        let session = SearchSession(readers: store.readers, plaintext: store.plaintext)
         let query = SearchQuery(text: UserText("deploy"), scope: .account, sequence: 1)
 
         var pages: [[EventId]] = []

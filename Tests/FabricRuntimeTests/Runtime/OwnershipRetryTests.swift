@@ -110,8 +110,6 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "after the second backoff: \(owned)")
     }
 
-    /// Acquisition leaves no search file when using the blind index or when the selected search file engine is
-    /// unavailable. In either case there is no search owner to use the file.
     @Test func acquisitionWithoutASearchFileOwnerLeavesNoSearchFile() async throws {
         let rig = try await RetryRig.start(role: .app, search: .blindIndex)
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
@@ -121,21 +119,15 @@ struct OwnershipRetryTests {
         let owned = await rig.state()
         let runtime = try #require(await rig.runtime.coordinator.runtime(of: rig.account))
         let handed = runtime.searchFile
-        let registered = runtime.projectionNames.contains(SearchFileStage.name)
         await rig.quit()
         let present = files.filter { FileManager.default.fileExists(atPath: $0) }
 
         #expect(owned.isOwning, "\(owned)")
         #expect(present.isEmpty, "\(present)")
         #expect(handed == nil)
-        #expect(!registered)
     }
 
-    /// A first launch with the search file chosen (`SearchEngineChoice.searchFile`) creates it beside the store once
-    /// the account is owned, and the store gains none of its tables. The owner hands the search side the file
-    /// (`AccountRuntime.searchFile`): a writer connection with it attached for writing at version 1, and its readers.
-    /// Fails if acquisition did not open the file, created any of its tables in the account store, or the runtime
-    /// handed out no file.
+    /// First ownership creates the separate file and makes it available to the window.
     @Test
     func theFirstOwnedLaunchOnTheSearchFileCreatesItBesideTheStore() async throws {
         let rig = try await RetryRig.start(role: .app, search: .searchFile)
@@ -145,7 +137,6 @@ struct OwnershipRetryTests {
         let owned = await rig.state()
         let runtime = try #require(await rig.runtime.coordinator.runtime(of: rig.account))
         let handed = runtime.searchFile
-        let registered = runtime.projectionNames.contains(SearchFileStage.name)
         var handedVersion: Int64?
         var readyForLiveMessages = false
         if let handed {
@@ -169,7 +160,6 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "\(owned)")
         #expect(created)
         #expect(searchTablesInTheStore == .integer(0))
-        #expect(registered)
         #expect(handedVersion == 1)
         #expect(readyForLiveMessages)
     }

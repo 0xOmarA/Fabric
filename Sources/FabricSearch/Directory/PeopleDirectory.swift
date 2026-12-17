@@ -84,7 +84,7 @@ enum DirectoryMaintenance {
             try txn.isolated(.account, body)
         } catch .corruptProjection(SearchIndex.name) {
             Log.search.error("search directories damaged; their writes skipped and a rebuild requested")
-            try SearchVerificationJob.requestRebuild(of: .directories, in: &txn)
+            try SearchIndexJob.requestRebuild(of: .directories, in: &txn)
         }
     }
 

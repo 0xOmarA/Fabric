@@ -1,32 +1,9 @@
 package import FabricCore
 package import FabricStore
 
-/// The search projection (DC 14.4, backbone 2.3 table): the blind message index, its coverage counters, and the
-/// plaintext room and people directories, maintained in the same transactions as their inputs (C95).
-///
-/// It runs at the `deferredMarks` stage on `timeline`, `decryption`, `relations`, `redactions`, `summary`,
-/// `membership` and `roomState`, and marks `searchCoverage`. `apply` re-examines only the events its `.event`
-/// scopes name: an event whose document already holds its current `content_version` costs two indexed reads;
-/// any other is classified (`SearchClassifier`) and written by `IndexTransition`. Indexable events are indexed
-/// inline, newest first, while the transaction's budget lasts (64 events of at most 4 KB of text each,
-/// `InlineIndexBudget`); the rest become `search_pending(overBudget)` for the `searchIndex` job, and events
-/// without plaintext `search_pending(awaitingPlaintext)` until EI's `decryption` mark brings them back (C96).
-/// Deletions (redaction, eviction, forget) are always inline (SEARCH-04).
-///
-/// A `.room` scope of `relations` with no `.event` scope of that room (a relations rebuild after repair) leaves
-/// a reconcile mark for the job, which compares the room's events with their documents in chunks; `apply` never
-/// walks a room.
-///
-/// FTS5 damage (D15) degrades search only: the message rows and the directory rows are each written inside
-/// their own savepoint, and damage met by either rolls back that part alone and requests the rebuild of its
-/// tables (`SearchRebuildTarget`), so the transaction carrying the marks commits.
-///
-/// BB 10.5 change (W6.3): `roomState` joins the inputs of the backbone table, because the room directory holds
-/// topics and aliases, which the summary does not carry, so no summary mark follows their change.
-///
-/// ```swift
-/// let registry = try ProjectionRegistry([RelationsIndex(...), RoomSummary(...), SearchIndex(ownUser: me, plaintext: source, clock: clock)])
-/// ```
+/// Maintains coverage and the room and people directories in the transaction that changed them.
+/// Changes too large for the inline budget go to the coverage job. A missing decryption key
+/// waits for the decryption projection. Redactions and forgetting always take effect inline.
 package struct SearchIndex: Projection {
     /// `SearchIndex` (also the name `corruptProjection` carries for FTS5 damage, D15).
     package static let name = ProjectionName.searchIndex
@@ -44,9 +21,11 @@ package struct SearchIndex: Projection {
     let clock: any SearchReceiveClock
     /// The per-transaction inline budget.
     let budget: InlineIndexBudget
+    let progress: SearchFileProgress?
 
     /// The projection for `ownUser`'s store.
-    package init(ownUser: UserId, plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock) {
+    package init(ownUser: UserId, plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock, progress: SearchFileProgress? = nil) {
+        self.progress = progress
         self.ownUser = ownUser
         classifier = SearchClassifier(plaintext: plaintext)
         self.clock = clock
@@ -56,20 +35,16 @@ package struct SearchIndex: Projection {
     /// Indexes, re-indexes or removes the dirty events, updates coverage and the directories (O(changed rows)).
     package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         let run = SearchIndexRun(classifier: classifier, receiveLimit: clock.receiveLimit(), budget: budget)
-        try run.apply(dirty, in: &txn)
+        try run.apply(dirty, progress: progress, in: &txn)
         try DirectoryMaintenance.apply(dirty, ownUser: ownUser, in: &txn)
     }
 
-    /// Rewrites the scope's room from primary data: its documents and pending rows are replaced by one pending
-    /// row per candidate event, which the `searchIndex` job indexes, and its coverage and directory rows are
-    /// recomputed (repair and the audit; DC 14.8 is the account-wide form). It also runs in `sync.repairRoom`'s
-    /// rebuild step, so FTS5 damage met here degrades like `apply`: either part rolls back alone, writes what it
-    /// can without the damaged tables and requests their rebuild, and the repair transaction commits.
+    /// Recompute coverage and directory entries from the room's events and state.
     package func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .inside(let roomId) = scope.room, case .interned(let room) = try txn.lookup(roomId) else {
             return
         }
-        try SearchRebuild.rebuildRoom(room, id: roomId, classifier: classifier, in: &txn)
+        try SearchRebuild.rebuildRoom(room, id: roomId, classifier: classifier, progress: progress, in: &txn)
         try DirectoryMaintenance.refreshRoom(room, in: &txn)
     }
 

@@ -106,8 +106,7 @@ struct HandoverRounds {
     /// which its merge policy shrinks by five over these ten documents (one merge of the segments the first half left). No table grows with the handovers themselves.
     static let rowsOfHalfTheRounds = [
         "decrypted_event": 10, "event": 10, "event_effective": 10, "event_ref": 10, "event_thread": 10, "event_txn": 5, "megolm_index_use": 10,
-        "notify_candidate": 5, "notify_history": 5, "notify_presented": 5, "search_doc": 10, "search_fts": 10, "search_fts_data": -5,
-        "search_fts_docsize": 10, "search_fts_idx": -5, "timeline_item": 10,
+        "notify_candidate": 5, "notify_history": 5, "notify_presented": 5, "search_doc": 10, "timeline_item": 10,
     ]
 
     /// The agent's armed timers once it owns the account again after a round, each as `label on clock in distance` (in

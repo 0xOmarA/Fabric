@@ -15,7 +15,4 @@ package protocol CompactionServices: Sendable {
 
     /// Trim notification records and suppressed rings, returning the number removed.
     func trimHistory(budget: StoreBytes, limit: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> Int
-
-    /// Perform one bounded search index merge and report whether it wrote anything.
-    func mergeSearchIndex(in txn: inout WriteTransaction) throws(StoreFailure) -> Bool
 }

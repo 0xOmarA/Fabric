@@ -22,7 +22,6 @@ struct SearchGateTests {
         #expect(sizes == [1, 1, 30, 50, 50])
     }
 
-
     /// One list never mixes the engines: a list whose first page today's engine answered is continued by today's engine
     /// to its end, page after page, after its scope turned to the search file, with every hit once; the next search
     /// asks the file.
@@ -306,7 +305,7 @@ struct SearchGateTests {
     }
 
     static func parts(of store: SearchStore) -> AccountSearchParts {
-        AccountSearchParts(user: SearchStore.alice, readers: store.readers, damage: RecordingDamage())
+        AccountSearchParts(user: SearchStore.alice, readers: store.readers, plaintext: store.plaintext)
     }
 }
 

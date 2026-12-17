@@ -1,33 +1,7 @@
 package import FabricCore
 package import FabricStore
 
-/// The search file writer as the owner runs it (search engine options 4.4): the store stage that writes the outbox in
-/// the store's own transactions, and the live index that drains it into the file. Both halves share one
-/// `SearchFileProgress`, so they are only ever made here: the stage first, registered with the store's projections
-/// before the store's writer opens, then the live index once the search file is open
-/// (`SearchFileHandle.writerConnection()`).
-///
-/// ```swift
-/// let parts = SearchFileWriterParts()
-/// projections.append(parts.stage)                                   // before the store's writer opens
-/// let live = parts.liveIndex(readers: readers, file: try handle.writerConnection(), ownUser: me,
-///                            plaintext: plaintext, analyzer: analyzer, clock: clock)
-/// _ = try await live.recover()                                      // once, before the first drain and the move
-/// // after each store commit: _ = try await live.drain()
-/// ```
-package struct SearchFileWriterParts: Sendable {
-    /// What the file holds, as the stage and the live index share it.
-    package let progress: SearchFileProgress
-    /// The store stage.
-    package let stage: SearchFileStage
-
-    /// New parts; nothing is known of the file until the live index recovers.
-    package init() {
-        let progress = SearchFileProgress()
-        self.progress = progress
-        stage = SearchFileStage(progress: progress)
-    }
-
+extension SearchFileProgress {
     /// The live index over `file`, sharing the stage's progress: plans from `readers` (the account store's), analyses
     /// with `analyzer`, writes the bridge's token columns (`FabricTextEncoding`).
     package func liveIndex(
@@ -37,7 +11,7 @@ package struct SearchFileWriterParts: Sendable {
         SearchFileLiveIndex(
             readers: readers, file: file,
             drainer: SearchOutboxDrain(ownUser: ownUser, plaintext: plaintext, analyzer: analyzer, clock: clock),
-            progress: progress, shape: .standard,
+            progress: self, shape: .standard,
             activity: activity)
     }
 }

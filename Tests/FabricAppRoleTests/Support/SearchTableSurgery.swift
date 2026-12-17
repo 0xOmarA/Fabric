@@ -15,13 +15,13 @@ enum SearchTableSurgery {
     /// Checkpoints the WAL of `account`'s store into its file, then inverts the header bytes of `table`'s first leaf;
     /// no process may have the store open.
     @MainActor
-    static func corruptFirstLeaf(of table: SearchTable, account: AccountKey, in scene: AppScene) async throws {
+    static func corruptFirstLeaf(account: AccountKey, in scene: AppScene) async throws {
         let location = StoreLocation(root: scene.paths, account: account)
         let readers = try scene.readers(of: account)
         let layout = try await readers.read { snapshot throws(StoreFailure) in
             LeafLayout(
-                block: try snapshot.query(FirstLeafQuery.of(table), NoBindings()).first ?? [],
-                rootPage: try snapshot.query(LeafRootPageQuery.of(table), NoBindings()).first ?? 0,
+                block: try snapshot.query(firstLeaf, NoBindings()).first ?? [],
+                rootPage: try snapshot.query(leafRoot, NoBindings()).first ?? 0,
                 pageSize: try snapshot.query(leafPageSizeQuery, NoBindings()).first ?? 0)
         }.value
         let file = location.paths.store
@@ -32,7 +32,7 @@ enum SearchTableSurgery {
         surgeon.close()
         var bytes = [UInt8](try Data(contentsOf: file))
         guard let position = layout.position(in: bytes) else {
-            throw SearchTableSurgeryError.leafNotFound(table, length: layout.block.count, occurrences: bytes.ranges(of: layout.block).count, rootPage: layout.rootPage)
+            throw SearchTableSurgeryError.leafNotFound(length: layout.block.count, occurrences: bytes.ranges(of: layout.block).count, rootPage: layout.rootPage)
         }
         for offset in 0..<4 {
             bytes[position + offset] ^= 0xFF
@@ -41,21 +41,10 @@ enum SearchTableSurgery {
     }
 }
 
-/// The FTS5 tables the surgery damages: the two people search reads (the word table for any query of an alphabet, the
-/// trigram table for three or more characters of a script without spaces, DC 14.6), and the message index.
-enum SearchTable: Sendable, Equatable {
-    /// `people_tri`.
-    case peopleTrigram
-    /// `people_word`.
-    case peopleWord
-    /// `search_fts`.
-    case messages
-}
-
 /// Why the surgery could not run.
 enum SearchTableSurgeryError: Error {
     /// The table's first leaf is not found exactly once in the file or in its `_data` table's root page.
-    case leafNotFound(SearchTable, length: Int, occurrences: Int, rootPage: Int64)
+    case leafNotFound(length: Int, occurrences: Int, rootPage: Int64)
 }
 
 /// Where the first leaf lies.
@@ -86,36 +75,10 @@ private struct LeafLayout {
     }
 }
 
-/// Reads a table's first leaf: the lowest `_data` row ID of a segment leaf (at least 2^37).
-private enum FirstLeafQuery: StoreQuery, SearchStatement {
-    case of(SearchTable)
-    /// No parameters.
-    typealias Bindings = NoBindings
-    typealias Row = [UInt8]
-    var sql: StaticString {
-        switch self {
-        case .of(.peopleTrigram): "SELECT block FROM people_tri_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
-        case .of(.peopleWord): "SELECT block FROM people_word_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
-        case .of(.messages): "SELECT block FROM search_fts_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
-        }
-    }
-}
-
-/// Reads the root page of a table's `_data` table.
-private enum LeafRootPageQuery: StoreQuery, SearchStatement {
-    case of(SearchTable)
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The page number.
-    typealias Row = Int64
-    var sql: StaticString {
-        switch self {
-        case .of(.peopleTrigram): "SELECT rootpage FROM sqlite_schema WHERE name = 'people_tri_data'"
-        case .of(.peopleWord): "SELECT rootpage FROM sqlite_schema WHERE name = 'people_word_data'"
-        case .of(.messages): "SELECT rootpage FROM sqlite_schema WHERE name = 'search_fts_data'"
-        }
-    }
-}
+private let firstLeaf: some StoreQuery<NoBindings, [UInt8]> = SearchModule.query(
+    "SELECT block FROM people_word_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
+)
+private let leafRoot: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT rootpage FROM sqlite_schema WHERE name = 'people_word_data'")
 
 /// Reads the database page size.
 /// The pragma.

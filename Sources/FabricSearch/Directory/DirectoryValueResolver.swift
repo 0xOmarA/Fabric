@@ -458,7 +458,7 @@ struct TypoQuery {
         guard !parsed.isEmpty,
             parsed.allSatisfy({ term in
                 term.form == .word && term.matching != .sequence
-                    && SearchTokenizer.wordRuns(of: Array(term.normalized.unicodeScalars)).map { String(String.UnicodeScalarView($0)) } == [term.normalized]
+                    && SearchNormalizer.words(term.normalized) == [term.normalized]
             }),
             parsed.contains(where: { $0.normalized.unicodeScalars.count > NameTypos.exactLetters })
         else {
@@ -475,7 +475,7 @@ struct TypoQuery {
     /// Whether every typed word begins a word of `names` exactly or within one typing mistake.
     func matches(_ names: [String]) -> Bool {
         let words = names.flatMap { name in
-            SearchTokenizer.wordRuns(of: Array(SearchNormalizer.normalize(name).unicodeScalars)).map { String(String.UnicodeScalarView($0)) }
+            SearchNormalizer.words(SearchNormalizer.normalize(name))
         }
         return terms.allSatisfy { term in words.contains { $0.hasPrefix(term) || NameTypos.begins($0, within: term) } }
     }

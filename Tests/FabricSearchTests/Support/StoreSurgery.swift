@@ -14,7 +14,7 @@ import Testing
 enum StoreSurgery {
     /// Flips one byte of `table`'s FTS5 structure record (row 10 of its `_data` table), so the next statement that
     /// writes `table` fails with `SQLITE_CORRUPT_VTAB`.
-    static func flipStructureByte(root: URL, of table: FullTextTable = .messages) async throws {
+    static func flipStructureByte(root: URL, of table: FullTextTable) async throws {
         try flip(.structure, of: table, root: root)
     }
 
@@ -60,7 +60,9 @@ enum StoreSurgery {
         for table in ["search_outbox", "search_state"] {
             try connection.execute("DROP TABLE IF EXISTS \(table)")
         }
-        try connection.execute("ALTER TABLE search_doc DROP COLUMN kind")
+        try connection.execute("DROP INDEX search_upgrade")
+        try connection.execute("ALTER TABLE search_doc DROP COLUMN legacy_kind")
+        try connection.execute("ALTER TABLE search_doc RENAME COLUMN hint TO text")
         try connection.execute("UPDATE schema_module SET version = 1 WHERE module = 'search'")
         try connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     }
@@ -93,8 +95,6 @@ enum DataBlock: Sendable {
 
 /// An FTS5 table of the search module.
 enum FullTextTable: Sendable, CaseIterable, CustomTestStringConvertible {
-    /// `search_fts`.
-    case messages
     /// `room_directory_tri`.
     case roomTrigram
     /// `room_directory_word`.
@@ -104,12 +104,8 @@ enum FullTextTable: Sendable, CaseIterable, CustomTestStringConvertible {
     /// `people_word`.
     case peopleWord
 
-    /// The four directory tables.
-    static let directories: [FullTextTable] = [.roomTrigram, .roomWord, .peopleTrigram, .peopleWord]
-
     var testDescription: String {
         switch self {
-        case .messages: "search_fts"
         case .roomTrigram: "room_directory_tri"
         case .roomWord: "room_directory_word"
         case .peopleTrigram: "people_tri"

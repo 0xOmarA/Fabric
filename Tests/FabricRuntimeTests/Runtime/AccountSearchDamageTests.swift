@@ -9,7 +9,7 @@ import Testing
 
 /// The account runtime's search damage sink (DC 14.8, CR-W6-3): damage a window's query met is written by the account's
 /// owner as the rebuild request of the table family the query read, and nothing is written while this process does
-/// not own the account. The runs use the agent role, whose drain never runs the app-only `searchVerification` job, so
+/// not own the account. The runs use the agent role, whose drain never runs the app-only `searchIndex` job, so
 /// the request stays in the store for the assertion.
 @Suite(.scratchDirectory)
 struct AccountSearchDamageTests {
@@ -56,7 +56,7 @@ struct AccountSearchDamageTests {
     /// The rebuilds `owner`'s store has waiting.
     private static func requestedRebuilds(in owner: AccountRuntime) async throws -> Set<SearchRebuildTarget> {
         try await owner.readers.read { snapshot throws(StoreFailure) in
-            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+            try SearchIndexJob.requestedRebuilds(in: snapshot)
         }.value
     }
 }

@@ -19,7 +19,7 @@ struct SearchFileEnginesTests {
         try await file.store.setRoom(room, own: .joined)
         try await file.store.store([TestEvent.text("word", "the observatory opens tonight", at: 1_000)], in: room)
         let connection = try file.handle.writerConnection()
-        let live = SearchFileWriterParts().liveIndex(
+        let live = SearchFileProgress().liveIndex(
             readers: file.store.readers, file: connection, ownUser: SearchStore.alice, plaintext: file.store.plaintext,
             analyzer: SearchAnalyzer(forms: SystemWordForms()), clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
         _ = try await live.recover()
@@ -134,7 +134,7 @@ struct SearchFileEnginesTests {
         let events = (0..<40).map { TestEvent.text("moved-\($0)", $0 % 2 == 0 ? "pricing plan \($0)" : "lunch at noon \($0)", at: Int64(1_000 + $0)) }
         try await file.store.setRoom(room, own: .joined)
         try await file.store.store(events, in: room, perTransaction: 40)
-        let live = SearchFileWriterParts().liveIndex(
+        let live = SearchFileProgress().liveIndex(
             readers: file.store.readers, file: try file.handle.writerConnection(), ownUser: SearchStore.alice, plaintext: file.store.plaintext,
             analyzer: SearchAnalyzer(forms: SystemWordForms()), clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
         _ = try await live.recover()
@@ -184,7 +184,7 @@ struct SearchFileEnginesTests {
     @Test func aSearchWaitsForTheWritesTheStoreAlreadyHolds() async throws {
         let configuration = SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 })
         let owner = SearchFileOwner(user: SearchStore.alice, configuration: configuration)
-        let file = try await OpenedSearchFile.make(stages: [owner.stage])
+        let file = try await OpenedSearchFile.make(store: SearchStore.make(progress: owner.progress))
         let room = TestIDs.room("arriving")
         try await file.store.setRoom(room, own: .joined)
         let work = SearchFileOwnerWork(
@@ -264,14 +264,6 @@ struct OpenedSearchFile {
         return { attachment throws(StoreFailure) in try SearchFileScratch.writer(main, search: attachment) }
     }
 
-    /// A fresh store with its file created, its commits run through `stages` alone.
-    static func make(stages: [any Projection]) async throws -> OpenedSearchFile {
-        let created = try await SearchStore.make()
-        let root = created.root
-        await created.close()
-        return try await make(store: try await SearchStore.open(root: root, stages: stages))
-    }
-
     /// A fresh store with its file created.
     static func make(extra: [any SchemaModule.Type] = []) async throws -> OpenedSearchFile {
         try await make(store: try await SearchStore.make(extra: extra))
@@ -300,7 +292,7 @@ struct OpenedSearchFile {
     func parts(withFile: Bool = true, user: UserId = SearchStore.alice) -> AccountSearchParts {
         let handle = withFile ? handle : nil
         return AccountSearchParts(
-            user: user, readers: store.readers, damage: RecordingDamage(), searchFile: { handle })
+            user: user, readers: store.readers, plaintext: store.plaintext, searchFile: { handle })
     }
 
     var parts: AccountSearchParts { parts(withFile: true) }

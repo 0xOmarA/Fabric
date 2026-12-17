@@ -101,7 +101,7 @@ struct HistoryFetchIntegrationTests {
     }
 
     private static func threadSearch(in room: RoomId, _ fixture: HistoryFixture) async throws -> SearchPage {
-        let session = SearchSession(readers: fixture.readers, damage: IgnoredDamage())
+        let session = SearchSession(readers: fixture.readers, plaintext: DecryptedPayloadSearchSource())
         let query = SearchQuery(text: UserText("threadcoverageoldreply"), scope: .rooms(SearchRooms(single: room)), sequence: 1)
         guard case .page(let page) = try await session.firstPage(query) else { throw HistoryFetchTestFailure.superseded }
         return page

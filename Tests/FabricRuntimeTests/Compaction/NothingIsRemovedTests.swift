@@ -41,7 +41,7 @@ struct NothingIsRemovedTests {
         let after = (
             events: try await store.count(.events), search: try await store.count(.searchRows), boundaries: try await store.count(.boundaries),
             plain: try await store.main(of: plain), secret: try await store.main(of: secret))
-        let session = SearchSession(readers: store.readers, damage: IgnoredSearchDamage())
+        let session = SearchSession(readers: store.readers, plaintext: DecryptedPayloadSearchSource())
         let found = try await session.firstPage(SearchQuery(text: UserText("zanzibar"), scope: .account, sequence: 1))
 
         #expect(!outcomes.isEmpty)
@@ -52,12 +52,6 @@ struct NothingIsRemovedTests {
         #expect(after.plain.filter { $0.kind == 1 }.count == Self.plainMessages && after.secret.filter { $0.kind == 1 }.count == 60)
         #expect(found.hitCount == 1, "\(found)")
     }
-}
-
-/// A search damage sink for a test that expects none.
-private struct IgnoredSearchDamage: SearchDamageSink {
-    /// Nothing.
-    func damaged(_ target: SearchRebuildTarget) async {}
 }
 
 extension SearchOutcome {

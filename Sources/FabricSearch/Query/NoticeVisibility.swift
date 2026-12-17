@@ -12,7 +12,7 @@ internal import FabricStore
 ///
 /// ```swift
 /// var notices = NoticeVisibility()
-/// if try notices.hides(document.kind, in: document.room, store: snapshot) { continue }
+/// if try notices.hides(kind, in: document.room, store: snapshot) { continue }
 /// ```
 struct NoticeVisibility {
     /// The standing of each room met so far.

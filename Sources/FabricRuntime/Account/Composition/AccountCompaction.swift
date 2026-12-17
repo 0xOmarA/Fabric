@@ -27,7 +27,7 @@ package struct AccountCompaction: CompactionServices {
     /// Run all four cleanups before sync releases the event IDs.
     package func eventsForgotten(_ events: [EventNid], room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         try LedgerCompaction.eventsForgotten(events, room: room, roomNid: roomNid, in: &txn)
-        try SearchCompaction.eventsForgotten(events, room: room, roomNid: roomNid, in: &txn)
+        try SearchCompaction.eventsForgotten(events, roomNid: roomNid, in: &txn)
         try decryption.eventsForgotten(events, in: &txn)
         for event in events {
             for statement in CallEventDelete.allCases {
@@ -43,11 +43,6 @@ package struct AccountCompaction: CompactionServices {
     /// Trim only history records and suppressed rings.
     package func trimHistory(budget: StoreBytes, limit: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
         try LedgerCompaction.trimHistory(budget: budget, limit: limit, in: &txn)
-    }
-
-    /// One merge of the account's full-text index.
-    package func mergeSearchIndex(in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        try SearchCompaction.mergeStep(in: &txn)
     }
 }
 

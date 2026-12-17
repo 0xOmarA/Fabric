@@ -14,7 +14,7 @@ internal import Synchronization
 package struct SearchOutboxDrain: Sendable {
     /// The account's own user (`own`).
     let ownUser: UserId
-    /// The classifier the blind index uses, for the effective text.
+    /// The same effective text used for coverage and recovery.
     let classifier: SearchClassifier
     /// The analyser.
     let analyzer: any SearchAnalyzing
@@ -407,7 +407,7 @@ package actor SearchFileLiveIndex {
     /// Where the analysis lanes are counted (tests' manual clocks; `.untracked` in the app).
     let activity: Activity
 
-    /// A live index over `file`, sharing `progress` with the `SearchFileStage` of the store `readers` read.
+    /// A live index over `file`, sharing `progress` with the `SearchIndex` of the store `readers` read.
     package init(
         readers: ReaderPool, file: SearchFileConnection, drainer: SearchOutboxDrain, progress: SearchFileProgress,
         shape: SearchDrainShape = .standard, counters: SearchWriterCounters = SearchWriterCounters(), activity: Activity = .untracked

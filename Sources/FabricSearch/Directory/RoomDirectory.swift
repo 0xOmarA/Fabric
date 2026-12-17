@@ -7,7 +7,7 @@ internal import FabricStore
 /// alternative aliases, its topic, and for DMs and rooms of up to 10 members the members' display names and IDs,
 /// so the quick switcher finds an unnamed DM by its member, offline (SEARCH-06).
 ///
-/// These are names already plaintext in room state; only message text goes through the blind index.
+/// Only names already present in plaintext room state go here.
 struct RoomDirectoryRow: Sendable, Equatable {
     /// The most members a room may have for their names to be listed.
     static let memberLimit = 10

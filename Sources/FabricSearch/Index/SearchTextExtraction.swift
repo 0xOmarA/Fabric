@@ -2,7 +2,11 @@ internal import FabricCore
 package import FabricJSON
 internal import FabricProtocol
 package import FabricRichText
-package import FabricStore
+
+package enum SearchDocumentKind: Sendable, Equatable {
+    case message
+    case serverNotice
+}
 
 /// The effective plain text of one readable message content (DC 14.2), through the one rich-text pipeline
 /// every surface uses (`RichContent`, then `PlainProjection` with the `.searchIndex` purpose: spoiler and code

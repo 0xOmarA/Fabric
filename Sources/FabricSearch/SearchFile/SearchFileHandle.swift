@@ -51,6 +51,7 @@ package final class SearchFileHandle: Sendable {
 
     /// What the handle holds now.
     private let state: Mutex<State>
+    let recovery = Mutex<RecoveryRanges?>(nil)
     /// Opens the search side's writing connection to a file (`FencedWriter.searchFileConnection`).
     private let connect: @Sendable (SearchFileAttachment, (@Sendable (Int64) -> Void)?) throws(StoreFailure) -> SearchFileConnection
     /// Throws the file away and creates a new one with its readers (`SearchFileOpening.replace`).

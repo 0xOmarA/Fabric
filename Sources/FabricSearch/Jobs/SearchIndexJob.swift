@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricStore
 package import FabricWork
 internal import os
@@ -64,66 +64,70 @@ package struct SearchIndexJob: DeferredJob {
         try JobMarks.add(job: name, item: SearchWorkMark.directoryRooms(after: after).item, priority: MarkPriority(0), in: &txn)
     }
 
-    /// The next pending rows with their classification, else the next work marks; nothing while a rebuild request
-    /// waits, so the verification job's rebuild runs before any further write into the damaged FTS5 table.
+    /// Repairs have priority over normal marks so a broken directory cannot block its own rebuild.
+    package static func requestRebuild(of target: SearchRebuildTarget, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try JobMarks.add(job: name, item: [target.rawValue], priority: MarkPriority(-1), in: &txn)
+    }
+
+    package static func requestedRebuilds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<SearchRebuildTarget> {
+        let marks = try JobMarks.next(job: name, limit: 2, in: snapshot)
+        return Set(marks.compactMap { $0.item.count == 1 ? SearchRebuildTarget(rawValue: $0.item[0]) : nil })
+    }
+
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<SearchIndexPlan> {
-        guard try SearchVerificationJob.requestedRebuilds(in: snapshot).isEmpty else {
-            return .drained
+        let repairs = try Self.requestedRebuilds(in: snapshot)
+        if !repairs.isEmpty {
+            return .chunk(SearchIndexPlan(work: .repair(repairs)))
         }
-        let pending = try snapshot.query(SearchTableSQL.nextPending, Int64(chunk.documents))
+        let limit = Int64(chunk.documents)
+        let pending = try snapshot.query(SearchTableSQL.nextPending, limit).map(\.event)
         if !pending.isEmpty {
-            let key = try snapshot.derivedKey(.searchIndex)
-            var items: [PlannedDocument] = []
-            for row in pending {
-                let classification = try classifier.classify(row.event, in: snapshot)
-                let room: RoomId? =
-                    switch try classification.counted.map({ counted throws(StoreFailure) in try snapshot.identifier(of: counted.room) }) {
-                    case .interned(let id)?: id
-                    case .notInterned?, nil: nil
-                    }
-                items.append(
-                    PlannedDocument(
-                        event: row.event, version: try snapshot.query(EventSQL.contentVersion, row.event).first,
-                        classification: classification, room: room, tokens: nil))
-            }
-            return .chunk(SearchIndexPlan(work: .documents(key: key, items: items)))
+            return .chunk(try plan(pending, in: snapshot))
         }
         let marks = try JobMarks.next(job: Self.name, limit: Self.marksPerChunk, in: snapshot)
-        guard !marks.isEmpty else {
-            return .drained
+        if !marks.isEmpty {
+            return .chunk(SearchIndexPlan(work: .marks(marks.map(\.item))))
         }
-        return .chunk(SearchIndexPlan(work: .marks(marks.map(\.item))))
+        let upgrade = try snapshot.query(SearchTableSQL.nextUpgrade, limit).map(\.event)
+        return upgrade.isEmpty ? .drained : .chunk(try plan(upgrade, in: snapshot))
     }
 
-    /// Tokenises and hashes the chunk's indexable documents off the writer.
+    private func plan(_ events: [EventNid], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchIndexPlan {
+        var items: [PlannedDocument] = []
+        for event in events {
+            items.append(PlannedDocument(
+                event: event, version: try snapshot.query(EventSQL.contentVersion, event).first,
+                classification: try classifier.classify(event, in: snapshot)))
+        }
+        return SearchIndexPlan(work: .documents(key: try snapshot.derivedKey(.searchIndex), items: items))
+    }
+
+    @concurrent
     package func compute(_ plan: SearchIndexPlan) async throws(JobFailure) -> SearchIndexPlan {
-        await Self.tokenize(plan)
+        guard case .documents(let key, var items) = plan.work else { return plan }
+        for index in items.indices {
+            if case .indexable(_, let text, _) = items[index].classification {
+                items[index].decision = .hint(RecoveryHint.make(text, key: key))
+            }
+        }
+        return SearchIndexPlan(work: .documents(key: key, items: items))
     }
 
-    /// Commits the rows still current, or works through the marks.
-    ///
-    /// A document chunk is written inside a savepoint, and so is each mark. When a statement on an FTS5 table
-    /// fails with `SQLITE_CORRUPT_VTAB` (D15), the savepoint rolls back, the rows or the mark stay as they were,
-    /// and the rebuild of the tables that work writes is requested in this transaction (DC 14.8): the message
-    /// index for documents and reconciles, the directories for people and room-row marks. `prepareChunk` then
-    /// yields to the rebuild, so the job neither fails into a backoff nor retries the damaged table, and damage
-    /// in one family never rebuilds the other.
-    ///
-    /// The `search.inIndexChunk(k)` crash point (DC 20.3) is reached after the chunk's writes and before its
-    /// commit, so a kill there leaves an interrupted write for SQLite to roll back.
+    /// A broken directory mark rolls back on its own and queues a repair for the next chunk.
     package func commit(_ output: SearchIndexPlan, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         let outcome: JobOutcome
         switch output.work {
-        case .documents(_, let items):
-            do throws(StoreFailure) {
-                outcome = try txn.isolated(.account) { inner throws(StoreFailure) in
-                    try commitDocuments(items, in: &inner)
+        case .repair(let targets):
+            for target in targets {
+                try JobMarks.remove(job: Self.name, item: [target.rawValue], in: &txn)
+                switch target {
+                case .directories: try DirectoryRebuild.rebuildAll(in: &txn)
+                case .messageIndex: try SearchRebuild.rebuildAll(in: &txn)
                 }
-            } catch .corruptProjection(SearchIndex.name) {
-                Log.search.error("search index damaged while back-filling; rebuild requested")
-                try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn)
-                outcome = .progressed(processed: 0)
             }
+            outcome = .progressed(processed: targets.count)
+        case .documents(_, let items):
+            outcome = try commitDocuments(items, in: &txn)
         case .marks(let items):
             outcome = try commitMarks(items, in: &txn)
         }
@@ -150,7 +154,7 @@ package struct SearchIndexJob: DeferredJob {
                 }
             } catch .corruptProjection(SearchIndex.name) {
                 Log.search.error("search tables damaged while working through marks; rebuild requested")
-                try SearchVerificationJob.requestRebuild(of: mark.rebuildTarget, in: &txn)
+                try Self.requestRebuild(of: mark.rebuildTarget, in: &txn)
                 return .progressed(processed: done)
             }
             done += 1
@@ -158,49 +162,36 @@ package struct SearchIndexJob: DeferredJob {
         return .progressed(processed: done)
     }
 
-    /// The tokens of every indexable item, computed on the global concurrent executor.
-    @concurrent private static func tokenize(_ plan: SearchIndexPlan) async -> SearchIndexPlan {
-        guard case .documents(let key, let items) = plan.work else {
-            return plan
-        }
-        let blind = BlindTokenizer(key: key)
-        let tokenized = items.map { item in
-            guard case .indexable(_, let text, _) = item.classification, let room = item.room else {
-                return item
-            }
-            return item.with(tokens: DocumentTokens.column(of: text, room: room, blind: blind))
-        }
-        return SearchIndexPlan(work: .documents(key: key, items: tokenized))
-    }
-
-    /// Applies each planned document whose content version is unchanged and whose pending row still exists.
     private func commitDocuments(_ items: [PlannedDocument], in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         var deltas: [RoomNid: CoverageCounts] = [:]
         var applied = 0
         let limit = clock.receiveLimit()
         for item in items {
             let old = try StoredStanding.read(item.event, in: txn)
-            guard case .pending = old else {
+            switch old {
+            case .pending: break
+            case .document(let document, _) where document.legacy: break
+            default:
                 applied += 1
                 continue
             }
             guard try txn.query(EventSQL.contentVersion, item.event).first == item.version else {
                 continue
             }
-            let decision: IndexingDecision =
-                switch (item.classification, item.tokens) {
-                case (.indexable, .some(let tokens)): .tokens(tokens)
-                case (.indexable, .none): .deferred(.retry)
-                case (.notCounted, _), (.unindexable, _), (.waiting, _): .deferred(.retry)
-                }
-            let fallback = try ContainerRoom.of(item.event, in: txn)
-            guard let container = item.classification.counted?.room ?? fallback else {
+            let container: RoomNid
+            if let counted = item.classification.counted {
+                container = counted.room
+            } else if case .document(let document, _) = old {
+                container = document.room
+            } else if let room = try ContainerRoom.of(item.event, in: txn) {
+                container = room
+            } else {
                 try txn.execute(SearchTableSQL.deletePending, item.event, effect: .bookkeeping)
                 applied += 1
                 continue
             }
-            let standing = try IndexTransition(event: item.event, container: container, old: old, fullText: .intact).apply(
-                item.classification, decision: decision, receiveLimit: limit, deltas: &deltas, in: &txn)
+            let standing = try IndexTransition(event: item.event, container: container, old: old).apply(
+                item.classification, decision: item.decision, receiveLimit: limit, deltas: &deltas, in: &txn)
             if standing == .pending {
                 try txn.execute(SearchTableSQL.recordAttempt, item.event, effect: .bookkeeping)
             }
@@ -236,9 +227,15 @@ package struct SearchIndexPlan: Sendable {
     let work: PlannedWork
 }
 
-/// The two kinds of chunk.
+/// Single-byte repair marks retain priority over directory and reconciliation marks after restart.
+package enum SearchRebuildTarget: UInt8, Sendable {
+    case messageIndex = 5
+    case directories = 6
+}
+
 enum PlannedWork: Sendable {
-    /// Pending documents, with the key their tokens are hashed under.
+    case repair(Set<SearchRebuildTarget>)
+    /// Pending and pre-upgrade coverage rows, with their account key.
     case documents(key: DerivedKey, items: [PlannedDocument])
     /// Work marks, as stored.
     case marks([[UInt8]])
@@ -251,15 +248,7 @@ struct PlannedDocument: Sendable {
     let version: [UInt8]?
     /// The classification the snapshot computed.
     let classification: SearchClassification
-    /// The event's room ID, for the room token of an indexable document.
-    let room: RoomId?
-    /// The computed `tokens` column of an indexable document.
-    let tokens: String?
-
-    /// The same item with its tokens.
-    func with(tokens: String) -> PlannedDocument {
-        PlannedDocument(event: event, version: version, classification: classification, room: room, tokens: tokens)
-    }
+    var decision: IndexingDecision = .deferred(.retry)
 }
 
 /// Reads the container room of an event whose classification names none.

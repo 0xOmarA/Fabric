@@ -21,7 +21,7 @@ struct DirectoryDamageTests {
     /// the directory rebuild, and after the drain the room is found by name (and not by the new member: a named room
     /// is offered by its own name only, DC 14.6), both members are found as people, and the message index holds the
     /// same rows.
-    @Test(arguments: FullTextTable.directories)
+    @Test(arguments: FullTextTable.allCases)
     func membershipChangeAfterFlippedDirectoryByteCommitsAndRebuildsDirectoriesOnly(table: FullTextTable) async throws {
         let damaged = try await Self.damagedStore(table)
         let search = DirectorySearch(readers: damaged.readers, damage: RecordingDamage())
@@ -29,7 +29,7 @@ struct DirectoryDamageTests {
         try await damaged.setRoom(
             Self.team, own: .joined, members: [TestMember(user: Self.erin, membership: "join", displayName: "Erin Quill")])
         let requested = try await damaged.read { snapshot throws(StoreFailure) in
-            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+            try SearchIndexJob.requestedRebuilds(in: snapshot)
         }
         let rows = try await IndexRows.read(damaged, room: Self.team)
         let report = try await damaged.drain()
@@ -43,7 +43,7 @@ struct DirectoryDamageTests {
         #expect(requested == [.directories])
         #expect(rows.documents == 3)
         #expect(rows.pending.isEmpty)
-        #expect(report.filter { $0 == SearchVerificationJob.name }.count == 1)
+        #expect(report.contains(SearchIndexJob.name))
         #expect(byName == [Self.team])
         #expect(byNewMember.isEmpty)
         #expect(newPerson.map(\.user) == [Self.erin])
@@ -73,7 +73,7 @@ struct DirectoryDamageTests {
         let dave = try await search.people(matching: UserText("orsted"), limit: 10)
         let after = try await IndexRows.read(damaged, room: Self.team)
 
-        #expect(report.filter { $0 == SearchVerificationJob.name }.count == 1)
+        #expect(report.contains(SearchIndexJob.name))
         #expect(frank.map(\.user) == [TestIDs.user("@frank:fabric.test")])
         #expect(dave.map(\.user) == [Self.dave])
         #expect(after == before)
@@ -85,7 +85,7 @@ struct DirectoryDamageTests {
     /// requests nothing, the first room or people query that reads the leaf fails, its report requests the
     /// directory rebuild alone (people search reporting through `DirectorySearch`), and after the drain the same
     /// query finds the room or the person again (DC 14.8).
-    @Test(arguments: FullTextTable.directories)
+    @Test(arguments: FullTextTable.allCases)
     func leafDamageOnlyQueriesSeeIsReportedAndRebuilt(table: FullTextTable) async throws {
         let damaged = try await Self.damagedStore(table, block: .firstLeaf)
         let sink = RequestingDamage(store: damaged)
@@ -94,11 +94,11 @@ struct DirectoryDamageTests {
         try await damaged.setRoom(
             Self.team, own: .joined, members: [TestMember(user: Self.erin, membership: "join", displayName: "Erin Quill")])
         let afterWrite = try await damaged.read { snapshot throws(StoreFailure) in
-            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+            try SearchIndexJob.requestedRebuilds(in: snapshot)
         }
         let broken = await Self.probe(table, in: search)
         let afterQuery = try await damaged.read { snapshot throws(StoreFailure) in
-            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+            try SearchIndexJob.requestedRebuilds(in: snapshot)
         }
         let report = try await damaged.drain()
         let repaired = await Self.probe(table, in: search)
@@ -107,7 +107,7 @@ struct DirectoryDamageTests {
         #expect(broken == .damaged)
         #expect(sink.targets == [.directories])
         #expect(afterQuery == [.directories])
-        #expect(report.filter { $0 == SearchVerificationJob.name }.count == 1)
+        #expect(report.contains(SearchIndexJob.name))
         #expect(repaired == Self.expected(table))
         await damaged.close()
     }
@@ -150,7 +150,6 @@ struct DirectoryDamageTests {
             case .roomWord: return .found(try await search.rooms(matching: UserText("qu"), limit: 10).map(\.rawValue))
             case .peopleTrigram: return .found(try await people.people(matching: UserText("戴夫斯")).people.map(\.user.rawValue))
             case .peopleWord: return .found(try await people.people(matching: UserText("da")).people.map(\.user.rawValue))
-            case .messages: return .found([])
             }
         } catch .corruptProjection(SearchIndex.name) {
             return .damaged
@@ -164,7 +163,6 @@ struct DirectoryDamageTests {
         switch table {
         case .roomTrigram, .roomWord: .found([team.rawValue])
         case .peopleTrigram, .peopleWord: .found([dave.rawValue])
-        case .messages: .found([])
         }
     }
 }

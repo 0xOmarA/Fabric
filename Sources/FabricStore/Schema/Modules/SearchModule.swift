@@ -1,21 +1,11 @@
-/// FabricSearch's schema module `search` (DC 3.6): the blind message index, its pending and coverage rows,
-/// the plaintext room and people directories, and from version 3 the account store's side of the search file
-/// (`SearchFileModule`): the outbox that redoes a search-file commit lost in a crash, and the state of the move from
-/// the blind index to the search file (search engine options 4.3, 4.4, 4.6).
-///
-/// Declared in FabricStore beside `SyncModule` so FabricSearch can register it without a FabricSync
-/// dependency (DC 1.3). Only message text goes through the blind index (`search_fts`, whose rowid is
-/// `search_doc.doc_id`); room and people names are already plaintext in room state and use FTS5's built-in
-/// trigram and word tokenizers (D16).
+/// The account-side outbox, coverage, and directories. Message full-text search lives in the
+/// sealed search file. Coverage rows also let Newest skip unrelated events while that file rebuilds.
 package enum SearchModule: SchemaModule {
     /// `search`.
     package static let id = SchemaModuleID.search
-    /// Only a live event may authorize a message result. The old eviction
-    /// table has had no writer in any released version.
-    package static let currentVersion = SchemaVersion.fourth
+    package static let currentVersion = SchemaVersion.fifth
     package static let minReaderBuild = BuildFloor.anyBuild
     package static let minWriterBuild = BuildFloor.anyBuild
-    /// The blind index and directories followed by the same search file tables a version 2 store adds.
     package static let creation: [StaticString] = [
         """
         CREATE TABLE search_doc (
@@ -23,16 +13,12 @@ package enum SearchModule: SchemaModule {
           event_nid       INTEGER NOT NULL UNIQUE,
           room_nid        INTEGER NOT NULL,
           content_version BLOB    NOT NULL,
-          text            BLOB    NOT NULL,
-          kind            INTEGER NOT NULL DEFAULT 1    -- SearchDocumentKind
+          hint            BLOB    NOT NULL,
+          legacy_kind     INTEGER NOT NULL DEFAULT 1
         ) STRICT
         """,
         "CREATE INDEX search_doc_room ON search_doc (room_nid, doc_id)",
-        """
-        CREATE VIRTUAL TABLE search_fts USING fts5(
-          tokens, content='', contentless_delete=1, detail=none, tokenize='ascii'
-        )
-        """,
+        upgradeQueue,
         """
         CREATE TABLE search_pending (
           event_nid   INTEGER PRIMARY KEY,
@@ -117,10 +103,10 @@ package enum SearchModule: SchemaModule {
         "CREATE INDEX search_kept_room ON search_kept (room_nid)",
     ]
 
-    /// Version 1 to 2: `search_doc.kind`, every existing document taking `message`, and a request for the message
-    /// index's rebuild (the `searchVerification` job's mark `rebuild(messageIndex)`, item `0x02`), which classifies
-    /// every stored event again so the server notices among them get their kind (DC 14.2, 14.8; CR-W6-15). Both
-    /// statements are constant time, so the step stays within backbone 3.8's budget on any store.
+    /// Old rows hold sealed text. They remain candidates until the existing coverage job replaces
+    /// them in bounded chunks. Keep the upgrade lookup cheap even once that queue is empty.
+    private static let upgradeQueue: StaticString = "CREATE INDEX search_upgrade ON search_doc(doc_id) WHERE legacy_kind <> 0"
+
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -130,6 +116,18 @@ package enum SearchModule: SchemaModule {
             ]),
         MigrationStep(from: .second, statements: versionThree + evictionTables),
         MigrationStep(from: .third, statements: ["DROP TABLE IF EXISTS search_kept"]),
+        MigrationStep(
+            from: .fourth,
+            statements: [
+                "ALTER TABLE search_doc RENAME COLUMN text TO hint",
+                // Both previous kinds were positive. Zero identifies a converted row.
+                "ALTER TABLE search_doc RENAME COLUMN kind TO legacy_kind",
+                upgradeQueue,
+                "DROP TABLE IF EXISTS search_fts",
+                "INSERT OR IGNORE INTO job_mark SELECT 'searchIndex', x'05', -1 FROM job_mark WHERE job = 'searchVerification' AND item = x'02'",
+                "INSERT OR IGNORE INTO job_mark SELECT 'searchIndex', x'06', -1 FROM job_mark WHERE job = 'searchVerification' AND item = x'03'",
+                "DELETE FROM job_mark WHERE job = 'searchVerification'",
+            ]),
     ]
 }
 

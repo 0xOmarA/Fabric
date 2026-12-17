@@ -76,7 +76,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
     init(table: String) {
         if let known = Self.tables[table] {
             self = known
-        } else if table.hasPrefix("search_fts") || table.hasPrefix("room_directory_") || table.hasPrefix("people_") {
+        } else if table.hasPrefix("room_directory_") || table.hasPrefix("people_") {
             self = .search
         } else if table.hasPrefix("notify_") {
             self = .notifications

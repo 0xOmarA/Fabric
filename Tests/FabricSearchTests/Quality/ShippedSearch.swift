@@ -27,7 +27,7 @@ struct ShippedSearch {
             let handle = try await open(store)
             let me = try UserId(corpus.viewer.userID)
             try await move(store, into: handle, me: me, now: corpus.now)
-            let parts = AccountSearchParts(user: me, readers: store.readers, damage: ShippedSearchDamage(), searchFile: { handle })
+            let parts = AccountSearchParts(user: me, readers: store.readers, plaintext: ShippedSearchPlaintext(), searchFile: { handle })
             let search = AccountMessageSearch(parts, configuration: configuration)
             guard await search.answering(.account, visible: .everything) == .searchFile else {
                 throw ShippedSearchFailure.fellBack
@@ -119,7 +119,7 @@ struct ShippedSearch {
     private static func move(_ store: CorpusEventStore, into handle: SearchFileHandle, me: UserId, now: Int64) async throws {
         let connection = try handle.writerConnection()
         do {
-            let live = SearchFileWriterParts().liveIndex(
+            let live = SearchFileProgress().liveIndex(
                 readers: store.readers, file: connection, ownUser: me, plaintext: ShippedSearchPlaintext(), analyzer: SearchAnalyzer(forms: SystemWordForms()),
                 clock: ShippedSearchClock(now: now))
             _ = try await live.recover()
@@ -148,10 +148,6 @@ private enum ShippedSearchFailure: Error {
     case unexpectedEvent(EventId)
     case unexpectedMarks
     case moveDidNotFinish
-}
-
-private struct ShippedSearchDamage: SearchDamageSink {
-    func damaged(_ target: SearchRebuildTarget) async {}
 }
 
 private struct ShippedSearchPlaintext: SearchPlaintextSource {

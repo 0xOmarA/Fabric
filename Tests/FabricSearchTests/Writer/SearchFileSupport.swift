@@ -70,7 +70,7 @@ private let searchFileMatch: some StoreQuery<String, Int64> = SearchFileModule.q
 /// Binds the key.
 private let searchFileMeta: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search_meta WHERE key = ?")
 
-/// An account store whose registry runs `SearchFileStage`, with a sealed search file beside it and the live index over
+/// An account store whose registry runs `SearchIndex`, with a sealed search file beside it and the live index over
 /// both, opened and recovered as the account runtime would.
 struct SearchFileHarness {
     let store: SearchStore
@@ -106,16 +106,8 @@ struct SearchFileHarness {
         receiveLimit: ServerInstant = SearchStore.receiveLimit, checkpoints: CheckpointPolicy = .standard, faults: Bool = false,
         shape: SearchDrainShape = .standard, fileCheckpoints: CheckpointPolicy = .manual
     ) async throws -> SearchFileHarness {
-        let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let progress = SearchFileProgress()
-        let registry = try ProjectionRegistry([SearchFileStage(progress: progress)])
-        let lease = try await FileLeaseAcquirer(modules: try SearchStore.modules(), build: BuildIdentity.buildNumber)
-            .acquire(location, as: .app, wait: .immediate)
-        let keys = FixedKeys()
-        let writer = try FencedWriter(
-            store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
-        let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
-        let store = SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
+        let store = try await SearchStore.open(root: root, plaintext: plaintext, checkpoints: checkpoints, progress: progress, limit: receiveLimit)
         let folder = root.appending(path: "search-file")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let searchWorld = faults ? try TestStorage.world(at: folder) : nil
@@ -125,7 +117,7 @@ struct SearchFileHarness {
         let drainer = SearchOutboxDrain(
             ownUser: SearchStore.alice, plaintext: plaintext, analyzer: analyzer, clock: FixedSearchReceiveClock(receiveLimit))
         let live = SearchFileLiveIndex(
-            readers: readers, file: file, drainer: drainer,
+            readers: store.readers, file: file, drainer: drainer,
             progress: progress, shape: shape)
         let recovery = try await live.recover()
         _ = await file.checkpointer.settled()
@@ -279,7 +271,7 @@ struct SearchFileHarness {
     }
 
     /// Stores `events` (each with its room) in one transaction as `SearchStore.store` does, runs the projections inside
-    /// it and returns their statement steps: with only `SearchFileStage` registered, the writer's cost of the search
+    /// it and returns their statement steps: with only `SearchIndex` registered, the writer's cost of the search
     /// file per transaction.
     func storeCountingStage(_ events: [(TestEvent, RoomId)]) async throws -> Int64 {
         try await store.write { txn throws(StoreFailure) in
