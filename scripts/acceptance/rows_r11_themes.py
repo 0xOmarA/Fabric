@@ -2,10 +2,10 @@
 
 With a conversation open, Settings › Appearance › Import Theme… brings in the made-up example theme Harbour
 (`Tests/FabricDesignTests/Fixtures/harbour.json`, answered by the row's chooser folder, so no panel shows). Then, without a
-relaunch: Appearance's Theme pop-up reads Harbour; the main window is the same window at the same frame, still showing
+relaunch: Appearance shows the Harbour card and its Remove button; the main window is the same window at the same frame, still showing
 the conversation; and the rail's chosen tab tile draws Harbour's `railTileSelected` (read in the app from its layer,
 never from the screen), where it drew Aubergine's white before. After a quit and a relaunch, before anything is
-touched, the tile draws Harbour's colour again and the pop-up still reads Harbour. Remove takes the theme out and the
+touched, the tile draws Harbour's colour again and the Harbour card and Remove button remain available. Remove takes the theme out and the
 tile draws Aubergine's white again, at once.
 
 What it cannot see, which the design suite's `aChosenThemeRedrawsEveryOpenWindowInPlace` does: every other pixel, and
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 import kit
-import rows_k6_settings as k6
+from rows_d7 import close_settings
 import rows_owner_1116 as owner
 import steps
 from kit import Fail, Row, row
@@ -28,7 +28,6 @@ HARBOUR = Path(__file__).resolve().parents[2] / "Tests/FabricDesignTests/Fixture
 # Harbour's `railTileSelected`: #9ECBEA at 30 % in light and 25 % in dark.
 HARBOUR_FILL = (0x9E / 255, 0xCB / 255, 0xEA / 255)
 HARBOUR_ALPHAS = (0x4D / 255, 0x40 / 255)
-POP_UP = "Theme"
 
 
 def is_harbour_fill(colour: Any) -> bool:
@@ -55,24 +54,22 @@ def open_appearance(t: Row, app: kit.App) -> None:
     """Opens Settings from the app menu and presses Appearance in its sidebar."""
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
-    target = t.wait("the Settings sidebar's Appearance row", lambda: next(
-        (r["element"] for r in (k6.sidebar(app) or {"rows": []})["rows"]
-         if r["element"] and k6.name_of(r["element"]).startswith("Appearance")), None), 30)
-    app.press(f"path={target['path']};role={target['role']}")
-    t.wait("the Appearance pane's Theme pop-up", lambda: app.find(role="AXPopUpButton", label=POP_UP), 20)
+    steps.select_settings_row(t, app, "Appearance")
+    tools = app.wait_for("the Theme Tools disclosure", 20, role="AXDisclosureTriangle", exact="Theme Tools")
+    if not app.find(role="AXButton", exact="Import Theme…"):
+        app.press(f"path={tools['path']}")
+        app.wait_for("Import Theme in the expanded tools", 15, role="AXButton", exact="Import Theme…")
 
 
-def pop_up_value(app: kit.App) -> str:
-    """What Appearance's Theme pop-up reads."""
-    node = app.find(role="AXPopUpButton", label=POP_UP)
-    return str((node or {}).get("value") or "")
+def harbour_chosen(app: kit.App) -> bool:
+    """Only imported themes offer Remove. The Home tile verifies the active palette."""
+    tree = app.tree()
+    return bool(kit.find_named(tree, "AXButton", "Harbour") and kit.find_named(tree, "AXButton", "Remove"))
 
 
 def close_appearance(t: Row, app: kit.App) -> None:
     """Preferences makes the rail inaccessible until its sheet has closed."""
-    settings = t.wait("the Preferences sheet is available", lambda: (k6.sidebar(app) or {}).get("window"), 10)
-    close = t.wait("the Preferences Close button", lambda: app.find(role="AXButton", exact="Close", within=settings["path"]), 10)
-    app.press(f"path={close['path']}")
+    close_settings(t, app)
     t.wait("the rail is accessible after Preferences closes", lambda: "Home" in owner.rail_tiles(app, []), 10)
 
 
@@ -98,9 +95,9 @@ def r11t(t: Row) -> None:
     frame_before: Optional[Tuple[float, ...]] = owner.frame(window)
 
     open_appearance(t, app)
-    t.check(pop_up_value(app).startswith("Aubergine"), f"Appearance's Theme reads Aubergine first ({pop_up_value(app)!r})")
+    t.check(bool(app.find(role="AXButton", exact="Aubergine")) and not harbour_chosen(app), "Appearance starts on Aubergine")
     app.press("role=AXButton;label=Import Theme…")
-    t.wait("Appearance's Theme to read Harbour", lambda: pop_up_value(app).startswith("Harbour"), 20)
+    t.wait("the Harbour card and Remove action", lambda: harbour_chosen(app), 20)
     close_appearance(t, app)
     after = t.wait("the Home tile to draw Harbour's chosen fill", lambda: (lambda f: f if is_harbour_fill(f) else None)(home_fill(app)), 10)
     window_after = main_window(app)
@@ -114,10 +111,9 @@ def r11t(t: Row) -> None:
     relaunched = t.wait("after the relaunch, the Home tile drawn", lambda: (lambda f: f if f is not None else None)(home_fill(app)), 60)
     t.check(is_harbour_fill(relaunched), f"after the relaunch the Home tile draws Harbour's fill before anything is touched ({relaunched})")
     open_appearance(t, app)
-    t.check(pop_up_value(app).startswith("Harbour"), f"after the relaunch Appearance's Theme reads Harbour ({pop_up_value(app)!r})")
-
+    t.wait("the Harbour card and Remove action after relaunch", lambda: harbour_chosen(app), 20)
     app.press("role=AXButton;label=Remove")
-    t.wait("Appearance's Theme to read Aubergine again", lambda: pop_up_value(app).startswith("Aubergine"), 20)
+    t.wait("the Harbour card to disappear", lambda: not app.find(role="AXButton", exact="Harbour"), 20)
     close_appearance(t, app)
     back = t.wait("the Home tile to draw Aubergine's white again", lambda: (lambda f: f if owner.is_selected_fill(f) else None)(home_fill(app)), 10)
     t.note(f"after Remove the Home tile draws {back}")
