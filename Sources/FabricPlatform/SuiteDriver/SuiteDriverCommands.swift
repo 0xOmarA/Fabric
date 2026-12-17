@@ -35,7 +35,6 @@ internal import Foundation
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
 /// | `quit-event <pid> [logout]` | in-app only: the copy sends its own process the quit Apple event (with loginwindow's log-out reason for `logout`), the event `tell application … to quit`, the Dock's Quit and a log out send, after the answer (`SuiteQuitEvent`); the sender is the app itself, so no Automation consent is involved, and the event is sent with `kAEDoNotPromptForUserConsent`, so it can never prompt |
 /// | `pointer <pid> <query\|off> [x,y]` | in-app only: a stand-in pointer moves to a point of the element (its middle, or x,y from its top left) and the window's tracking areas are entered, exited and moved over as the window server would (`SuitePointer`); the window's and `NSEvent`'s pointer location read the stand-in; `off` exits every area; the real pointer never moves |
-/// | `inventory <pid>` | in-app only: the first normal-level window drawn once while its string drawing is recorded (`SuiteInventory`): one JSON line per drawn text (text, frame in window points from the top left, each run's font, size, weight and colour) and per shown view (class, frame, layer background, corner radius, border, role, label, a text field's font and colour) |
 /// | `key-look <pid> on\|off` | in-app only: the first normal-level window reads as the key and main window of an active app, and the notifications that announce it are posted, so views draw their active look; nothing is activated and the keyboard focus stays where it is (`SuitePointer.keyLook`) |
 /// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
 ///
@@ -293,8 +292,6 @@ package enum SuiteDriverCommands {
         case "pointer":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: hover(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
-        case "inventory":
-            return Outcome(answer: SuiteInventory.take(of: application), then: nil)
         case "key-look":
             guard rest.count == 1, ["on", "off"].contains(rest[0]) else { return usage(command) }
             if rest[0] == "off" {

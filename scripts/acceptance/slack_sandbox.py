@@ -19,7 +19,7 @@ Commands:
                       the same server, data root and session (rooms, messages, drafts survive); prints "ready" with the
                       new pid and build, or "failed" with the build errors. Much faster than stop and start
   stop, status        stop the runner (it cleans up everything), or print the instance's state
-  picture, record, flicker, request, and the driver commands tree, look, press, keys, rows, pointer, key-look, inventory
+  picture, record, flicker, request, and the driver commands tree, look, press, keys, rows, pointer, key-look
 
 `request` accepts a JSON object, or @FILE. Operations: send (body, optional
 user, room, mentions, thread, reply_to and formatted_body), edit (body,
@@ -154,7 +154,7 @@ def main():
     recording.add_argument('--panels', action='store_true', help="also capture the app's panels and menus over the window")
     flicker = sub.add_parser('flicker', parents=[common])
     flicker.add_argument('folder')
-    for name in ('tree', 'look', 'press', 'keys', 'rows', 'pointer', 'key-look', 'inventory'):
+    for name in ('tree', 'look', 'press', 'keys', 'rows', 'pointer', 'key-look'):
         p = sub.add_parser(name, parents=[common])
         p.add_argument('args', nargs='*')
     args = parser.parse_args()

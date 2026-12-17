@@ -227,12 +227,10 @@ def perform(req, app, users, rooms):
         Path(shot['path']).unlink(missing_ok=True)
         tree = target / (name + '.tree.json')
         tree.write_text(json.dumps(app.walk(60, backends.IN_APP), ensure_ascii=False, indent=2) + '\n')
-        inventory = target / (name + '.inventory.jsonl')
-        inventory.write_text(app.ax('inventory', backend=backends.IN_APP).stdout)
-        return {'picture': str(png), 'tree': str(tree), 'inventory': str(inventory), 'metadata': shot}
+        return {'picture': str(png), 'tree': str(tree), 'metadata': shot}
     if op == 'driver':
         command = req['command']
-        if command not in ('tree', 'look', 'press', 'keys', 'rows', 'focus', 'select', 'menu', 'action', 'set', 'press-pick', 'popup-pick', 'pressed-menu', 'pointer', 'key-look', 'inventory', 'rows-record', 'text-input', 'body-selection'):
+        if command not in ('tree', 'look', 'press', 'keys', 'rows', 'focus', 'select', 'menu', 'action', 'set', 'press-pick', 'popup-pick', 'pressed-menu', 'pointer', 'key-look', 'rows-record', 'text-input', 'body-selection'):
             raise ValueError('unsupported driver command')
         result = app.ax(command, *req.get('args', []), backend=backends.IN_APP)
         return {'stdout': result.stdout, 'stderr': result.stderr}
