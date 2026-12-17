@@ -17,8 +17,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case ignoredUsers(IgnorePatch)
     /// `m.recent_emoji`.
     case recentEmoji(RecentEmojiPatch)
-    /// `m.invite_permission_config`.
-    case invitePermission(InvitePermissionPatch)
     /// `m.image_pack.rooms`.
     case imagePackRooms(ImagePackRoomsPatch)
     /// `m.key_backup`.
@@ -38,8 +36,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case powerLevels(RoomId, PowerLevelPatch, ElevatedCreators)
     /// `m.room.pinned_events` of a room.
     case pinnedEvents(RoomId, PinnedPatch)
-    /// The `m.room.image_pack` event of a room under a state key: one image pack.
-    case imagePack(RoomId, StateKey, ImagePackPatch)
     /// `m.room.server_acl` of a room, refused when its result would shut out the server the guard keeps (DC 13.3).
     case serverACL(RoomId, ServerACLPatch, ServerACLGuard)
     /// `m.room.canonical_alias` of a room.
@@ -62,19 +58,11 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     /// One room's `app.fabric.activity_lines`: the conversation's overrides.
     case roomActivityLines(RoomId, RoomActivityLinesPatch)
 
-    /// The lowest payload version of the edit command and of its intent that expresses this edit, which the new build
-    /// writes it at (backbone 4.2): every edit version 1 knew is still written at 1, so an older build keeps running
-    /// it; version 2 added the activity-line edits (DESIGN 3.8.8.6) and version 3 an image's description
-    /// (`ImagePackPatch.describeImage`). An older build holds a row of a version it does not read as foreign: it is
-    /// neither run nor lost, and only that document's lane waits behind it.
+    /// Write the oldest supported encoding for this edit so an older owner can still import it.
     package var minimumPayloadVersion: Int64 {
         switch self {
-        case .imagePack(_, _, .describeImage): 3
         case .activityLines, .roomActivityLines: 2
-        case .direct, .ignoredUsers, .recentEmoji, .invitePermission, .imagePackRooms, .keyBackup, .secretStorageKey, .secret, .defaultKey,
-            .rollbackMarker, .retiredRollbackMarker, .powerLevels, .pinnedEvents, .imagePack, .serverACL, .canonicalAlias, .spaceChild, .spaceParent,
-            .topic, .pushRule, .roomTags, .identityServer, .acceptedTerms:
-            1
+        default: 1
         }
     }
 
@@ -85,7 +73,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .direct: .globalAccountData(try EventType("m.direct"))
         case .ignoredUsers: .globalAccountData(try EventType("m.ignored_user_list"))
         case .recentEmoji: .globalAccountData(try EventType("m.recent_emoji"))
-        case .invitePermission: .globalAccountData(try EventType("m.invite_permission_config"))
         case .imagePackRooms: .globalAccountData(try EventType("m.image_pack.rooms"))
         case .keyBackup: .globalAccountData(try EventType("m.key_backup"))
         case .secretStorageKey(let id, _): .globalAccountData(try EventType("m.secret_storage.key.\(id.rawValue)"))
@@ -95,7 +82,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .retiredRollbackMarker(let device): .globalAccountData(try EventType(RollbackMarkerDocument.legacyTypePrefix + device.rawValue))
         case .powerLevels(let room, _, _): .state(room, try EventType(StateTypes.powerLevels), StateKey(""))
         case .pinnedEvents(let room, _): .state(room, try EventType("m.room.pinned_events"), StateKey(""))
-        case .imagePack(let room, let key, _): .state(room, try EventType("m.room.image_pack"), key)
         case .serverACL(let room, _, _): .state(room, try EventType("m.room.server_acl"), StateKey(""))
         case .canonicalAlias(let room, _): .state(room, try EventType("m.room.canonical_alias"), StateKey(""))
         case .spaceChild(let space, let child, _): .state(space, try EventType("m.space.child"), StateKey(child.rawValue))
@@ -132,7 +118,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case ("direct", 1): self = .direct(try DirectPatch(json: parts[0]))
         case ("ignoredUsers", 1): self = .ignoredUsers(try IgnorePatch(json: parts[0]))
         case ("recentEmoji", 1): self = .recentEmoji(try RecentEmojiPatch(json: parts[0]))
-        case ("invitePermission", 1): self = .invitePermission(try InvitePermissionPatch(json: parts[0]))
         case ("imagePackRooms", 1): self = .imagePackRooms(try ImagePackRoomsPatch(json: parts[0]))
         case ("keyBackup", 1): self = .keyBackup(try KeyBackupPatch(json: parts[0]))
         case ("secretStorageKey", 2):
@@ -144,7 +129,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case ("powerLevels", 3):
             self = .powerLevels(try RoomId(json: parts[0]), try PowerLevelPatch(json: parts[1]), try ElevatedCreators(json: parts[2]))
         case ("pinnedEvents", 2): self = .pinnedEvents(try RoomId(json: parts[0]), try PinnedPatch(json: parts[1]))
-        case ("imagePack", 3): self = .imagePack(try RoomId(json: parts[0]), try StateKey(json: parts[1]), try ImagePackPatch(json: parts[2]))
         case ("serverACL", 3):
             self = .serverACL(try RoomId(json: parts[0]), try ServerACLPatch(json: parts[1]), ServerACLGuard(keeping: try ServerName(json: parts[2])))
         case ("canonicalAlias", 2): self = .canonicalAlias(try RoomId(json: parts[0]), try CanonicalAliasPatch(json: parts[1]))
@@ -169,7 +153,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .direct(let patch): ["direct", patch.jsonValue()]
         case .ignoredUsers(let patch): ["ignoredUsers", patch.jsonValue()]
         case .recentEmoji(let patch): ["recentEmoji", patch.jsonValue()]
-        case .invitePermission(let patch): ["invitePermission", patch.jsonValue()]
         case .imagePackRooms(let patch): ["imagePackRooms", patch.jsonValue()]
         case .keyBackup(let patch): ["keyBackup", patch.jsonValue()]
         case .secretStorageKey(let id, let patch): ["secretStorageKey", id.jsonValue(), patch.jsonValue()]
@@ -179,7 +162,6 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .retiredRollbackMarker(let device): ["retiredRollbackMarker", device.jsonValue()]
         case .powerLevels(let room, let patch, let creators): ["powerLevels", room.jsonValue(), patch.jsonValue(), creators.jsonValue()]
         case .pinnedEvents(let room, let patch): ["pinnedEvents", room.jsonValue(), patch.jsonValue()]
-        case .imagePack(let room, let key, let patch): ["imagePack", room.jsonValue(), key.jsonValue(), patch.jsonValue()]
         case .serverACL(let room, let patch, let guarding): ["serverACL", room.jsonValue(), patch.jsonValue(), guarding.server.jsonValue()]
         case .canonicalAlias(let room, let patch): ["canonicalAlias", room.jsonValue(), patch.jsonValue()]
         case .spaceChild(let space, let child, let patch): ["spaceChild", space.jsonValue(), child.jsonValue(), patch.jsonValue()]

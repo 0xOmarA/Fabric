@@ -75,7 +75,7 @@ nonisolated extension AccountAction {
             .removeDisplayName, .listDevices, .renameDevice, .exportKeys, .importKeys, .showOnline, .verifyOtherDevice, .setProfilePhoto,
             .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere, .deactivate, .crossSigning,
             .recoveryAndBackup, .integrations, .localNotificationSettings, .localSettings, .receiptsAndTyping, .linkPreviews, .pushRules,
-            .invitationPermissions, .chooseActivityLines, .editImagePack, .sendInEncryptedRoom: false
+            .chooseActivityLines, .sendInEncryptedRoom: false
         }
     }
 }

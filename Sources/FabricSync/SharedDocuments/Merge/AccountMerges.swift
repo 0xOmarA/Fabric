@@ -214,36 +214,6 @@ extension RecentEmojiPatch: DocumentRule {
     private static let listKey: JSONKey = "recent_emoji"
 }
 
-/// `m.invite_permission_config`: writes the spec's shape, unknown keys kept (DC 13.3).
-extension InvitePermissionPatch: DocumentRule {
-    /// Blocking: `default_action` is `"block"`. Allowing: there is no `default_action`.
-    func isApplied(in document: LatestDocument) -> Bool {
-        switch (action, document.object.stringMember(Self.actionKey)) {
-        case (.block, .present(let text)): text == "block"
-        case (.block, .absent), (.block, .undecodable): false
-        case (.allow, .absent): true
-        case (.allow, .present), (.allow, .undecodable): false
-        }
-    }
-
-    /// Sets or removes `default_action`.
-    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
-        switch action {
-        case .block: .changed(document.object.setting(Self.actionKey, "block"))
-        case .allow: .changed(document.object.setting(Self.actionKey, nil))
-        }
-    }
-
-    private var action: InviteDefaultAction {
-        switch self {
-        case .setDefaultAction(let action): action
-        }
-    }
-
-    /// `default_action`.
-    private static let actionKey: JSONKey = "default_action"
-}
-
 /// `m.image_pack.rooms`: nested objects kept (DC 13.3).
 extension ImagePackRoomsPatch: DocumentRule {
     /// Enabled: `rooms[room][stateKey]` exists. Disabled: it does not.

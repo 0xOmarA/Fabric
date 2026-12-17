@@ -4,9 +4,7 @@ package import FabricProtocol
 package import FabricStore
 
 /// What the account's `m.invite_permission_config` says about invitations (`invite_permission.md`).
-///
-/// The server enforces it (an invitation of a blocking user is refused with `M_INVITE_BLOCKED`); the client only
-/// shows and edits it, so the settings form needs the setting and `SharedDocumentEdit.invitePermission` to change it.
+/// A block set by another client also hides invitations in Fabric.
 package enum InvitePermissionSetting: Sendable, Equatable {
     /// No `default_action`: invitations are allowed (other rules, such as ignoring users, still apply).
     case allowAll

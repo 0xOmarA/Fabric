@@ -268,14 +268,9 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case linkPreviews
     /// Keywords and every push-rule choice.
     case pushRules
-    /// Invitation permissions.
-    case invitationPermissions
     /// Which activity lines show, in Settings and per conversation: the account's `app.fabric.activity_lines` account
     /// data (DESIGN 3.8.8), which a guest's token cannot write.
     case chooseActivityLines
-    /// Removing or renaming a room pack's emoji and stickers, an edit that adds no image (a state write; an edit that adds
-    /// an image is an upload, `sendAttachment`).
-    case editImagePack
     /// Any message event in an encrypted room, text included: the server receives `m.room.encrypted`, which a guest may
     /// send only from v1.2 (`availability(of:in:)` applies it to the room's sends).
     case sendInEncryptedRoom
@@ -288,7 +283,7 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
             .exportKeys, .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings:
             .offered
         case .react, .poll, .sticker, .placeCall, .sendInEncryptedRoom, .invite, .removeMember, .ban, .unban, .changeRoomSettings,
-            .removeRoomPhoto, .setRoomNickname, .editImagePack:
+            .removeRoomPhoto, .setRoomNickname:
             .fromVersion(MatrixVersion(major: 1, minor: 2))
         case .redact:
             .fromVersion(MatrixVersion(major: 1, minor: 18))
@@ -298,7 +293,7 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
             .setRoomNotificationLevel, .ignoreUser, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses,
             .signOutEverywhere, .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews,
-            .pushRules, .invitationPermissions, .chooseActivityLines:
+            .pushRules, .chooseActivityLines:
             .needsFullAccount
         }
     }

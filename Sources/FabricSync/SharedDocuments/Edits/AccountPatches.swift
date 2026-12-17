@@ -75,41 +75,6 @@ package enum RecentEmojiPatch: Sendable, Hashable, JSONCodable {
     }
 }
 
-/// An edit of `m.invite_permission_config` (spec `invite_permission.md`, DC 13.3).
-package enum InvitePermissionPatch: Sendable, Hashable, JSONCodable {
-    /// Sets what happens to invites by default.
-    case setDefaultAction(InviteDefaultAction)
-
-    /// Decodes `["setDefaultAction", "block" | "allow"]`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        let tagged = try TaggedJSON(json, rule: "invitePermissionPatch")
-        switch (tagged.tag, tagged.parts.count) {
-        case ("setDefaultAction", 1):
-            guard let action = InviteDefaultAction(rawValue: try tagged.parts[0].string()) else {
-                throw tagged.unknown()
-            }
-            self = .setDefaultAction(action)
-        default:
-            throw tagged.unknown()
-        }
-    }
-
-    /// Encodes `["setDefaultAction", "block" | "allow"]`.
-    package func jsonValue() -> JSONValue {
-        switch self {
-        case .setDefaultAction(let action): ["setDefaultAction", .string(action.rawValue)]
-        }
-    }
-}
-
-/// The default handling of invites `m.invite_permission_config` states.
-package enum InviteDefaultAction: String, Sendable, Hashable {
-    /// `default_action: "block"`: every invite is rejected.
-    case block
-    /// No `default_action`: invites are allowed (the spec writes the event without the property).
-    case allow
-}
-
 /// An edit of `m.image_pack.rooms` (spec `image_packs.md`, DC 13.3): one pack of one room.
 package enum ImagePackRoomsPatch: Sendable, Hashable, JSONCodable {
     /// Enables the room's pack under `stateKey` globally (`rooms[room][stateKey] = {}`, an existing object

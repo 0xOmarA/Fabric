@@ -228,9 +228,6 @@ struct OfferedActionFixture: Sendable {
         case .setRoomNickname:
             try await setState("m.room.member", key: world.guest.userId.rawValue, ["membership": "join", "displayname": "Nick"])
             return .sends(.put, "/state/m.room.member/")
-        case .editImagePack:
-            try await setState("im.ponies.room_emotes", key: "", ["images": [:]])
-            return .sends(.put, "/state/im.ponies.room_emotes")
         case .markRead:
             try await launch.submit(
                 MarkRoomReadCommand(room: room, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)), lane: .independent)
@@ -277,7 +274,7 @@ struct OfferedActionFixture: Sendable {
             .setRoomNotificationLevel, .ignoreUser, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere,
             .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
-            .invitationPermissions, .chooseActivityLines:
+            .chooseActivityLines:
             throw OfferedActionError.notOffered(action)
         }
     }

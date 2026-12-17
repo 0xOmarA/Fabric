@@ -44,7 +44,6 @@ nonisolated package enum BannerCopy {
     package static func name(of setting: RefusedSetting) -> String {
         switch setting {
         case .blockedPeople: L10n.refusedSettingBlockedPeople()
-        case .invitations: L10n.refusedSettingInvitations()
         case .emojiAndStickerPacks: L10n.refusedSettingPacks()
         case .conversationSection: L10n.refusedSettingConversationSection()
         case .identityServer: L10n.refusedSettingIdentityServer()

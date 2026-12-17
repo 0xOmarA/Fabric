@@ -3642,9 +3642,6 @@
 /* The setting named in the line of a refused change: the people the account blocks. */
 "refusedSettingBlockedPeople" = "Blocked people";
 
-/* The setting named in the line of a refused change: whether others may invite the account. */
-"refusedSettingInvitations" = "Invitations";
-
 /* The setting named in the line of a refused change: the emoji and sticker packs the account uses everywhere. */
 "refusedSettingPacks" = "Emoji and sticker packs";
 

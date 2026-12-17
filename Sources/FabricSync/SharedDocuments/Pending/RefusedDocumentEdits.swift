@@ -52,8 +52,6 @@ nonisolated package struct RefusedDocumentEdit: Sendable, Hashable {
 nonisolated package enum RefusedSetting: Sendable, Hashable {
     /// The people the account ignores (`m.ignored_user_list`).
     case blockedPeople
-    /// Who may invite the account (`m.invite_permission_config`).
-    case invitations
     /// The emoji and sticker packs the account uses everywhere (`m.image_pack.rooms`).
     case emojiAndStickerPacks
     /// A conversation's section in the list: Favourites, Low Priority (`m.tag`).
@@ -71,7 +69,6 @@ nonisolated package enum RefusedSetting: Sendable, Hashable {
     package init?(_ edit: SharedDocumentEdit) {
         switch edit {
         case .ignoredUsers: self = .blockedPeople
-        case .invitePermission: self = .invitations
         case .imagePackRooms: self = .emojiAndStickerPacks
         case .roomTags(let room, _): self = .conversationSection(room)
         case .identityServer: self = .identityServer
@@ -79,7 +76,7 @@ nonisolated package enum RefusedSetting: Sendable, Hashable {
         case .roomActivityLines(let room, _): self = .conversationActivityLines(room)
         case .pushRule: self = .notifications
         case .direct, .recentEmoji, .acceptedTerms, .keyBackup, .secretStorageKey, .secret, .defaultKey, .rollbackMarker, .retiredRollbackMarker,
-            .powerLevels, .pinnedEvents, .imagePack, .serverACL, .canonicalAlias, .spaceChild, .spaceParent, .topic:
+            .powerLevels, .pinnedEvents, .serverACL, .canonicalAlias, .spaceChild, .spaceParent, .topic:
             return nil
         }
     }
@@ -93,8 +90,8 @@ extension SharedDocumentEdit {
     package var isFabricsOwn: Bool {
         switch self {
         case .direct, .recentEmoji, .acceptedTerms: true
-        case .ignoredUsers, .invitePermission, .imagePackRooms, .roomTags, .identityServer, .activityLines, .roomActivityLines, .pushRule,
-            .keyBackup, .secretStorageKey, .secret, .defaultKey, .rollbackMarker, .retiredRollbackMarker, .powerLevels, .pinnedEvents, .imagePack,
+        case .ignoredUsers, .imagePackRooms, .roomTags, .identityServer, .activityLines, .roomActivityLines, .pushRule,
+            .keyBackup, .secretStorageKey, .secret, .defaultKey, .rollbackMarker, .retiredRollbackMarker, .powerLevels, .pinnedEvents,
             .serverACL, .canonicalAlias, .spaceChild, .spaceParent, .topic:
             false
         }

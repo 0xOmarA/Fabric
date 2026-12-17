@@ -188,9 +188,7 @@ package enum UserDocuments: SharedDocumentClass {
     package static var kindID: IntentKindID { IntentKindID("sync.sharedDocumentEdit") }
     /// `userVisible`.
     package static var profile: RetryProfile { .userVisible }
-    /// Version 2 adds the `activityLines` and `roomActivityLines` edits (DESIGN 3.8.8.6), version 3 an image's
-    /// description (`ImagePackPatch.describeImage`); earlier versions' payloads decode unchanged, and each row is written
-    /// at the lowest version that expresses its edit (`SharedDocumentEditPayload.writtenPayloadVersion`).
+    /// Use the same published range as the command importing this edit.
     package static var payloadVersions: DeclaredPayloadVersions { DeclaredPayloadVersions(oldestReadable: 1, current: 3) }
 }
 
@@ -220,7 +218,7 @@ extension SharedDocumentEdit {
         switch self {
         case .keyBackup, .secretStorageKey, .secret, .defaultKey, .rollbackMarker, .retiredRollbackMarker:
             .identity
-        case .direct, .ignoredUsers, .recentEmoji, .invitePermission, .imagePackRooms, .powerLevels, .pinnedEvents, .imagePack, .serverACL, .canonicalAlias,
+        case .direct, .ignoredUsers, .recentEmoji, .imagePackRooms, .powerLevels, .pinnedEvents, .serverACL, .canonicalAlias,
             .spaceChild, .spaceParent, .topic, .pushRule, .roomTags, .identityServer, .acceptedTerms, .activityLines, .roomActivityLines:
             .user
         }

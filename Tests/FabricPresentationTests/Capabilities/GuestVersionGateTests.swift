@@ -12,7 +12,7 @@ import Testing
 struct GuestVersionGateTests {
     /// Every action a guest sends through `PUT /rooms/{roomId}/state` or as an event type other than `m.room.message`.
     static let fromVersionOnePointTwo: [AccountAction] = [
-        .invite, .removeMember, .ban, .unban, .changeRoomSettings, .removeRoomPhoto, .setRoomNickname, .editImagePack, .react, .poll, .sticker,
+        .invite, .removeMember, .ban, .unban, .changeRoomSettings, .removeRoomPhoto, .setRoomNickname, .react, .poll, .sticker,
         .placeCall, .sendInEncryptedRoom,
     ]
     /// The `m.room.message` sends, offered on every version in an unencrypted room.

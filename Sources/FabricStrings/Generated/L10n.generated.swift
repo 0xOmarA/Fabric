@@ -971,7 +971,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case bannerRefusalGaveUp
     case bannerRefusalUnknown
     case refusedSettingBlockedPeople
-    case refusedSettingInvitations
     case refusedSettingPacks
     case refusedSettingConversationSection
     case refusedSettingIdentityServer
@@ -3452,7 +3451,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .bannerRefusalGaveUp: return .literal("Fabric got no answer it could use.")
         case .bannerRefusalUnknown: return .literal("It gave no reason Fabric can read.")
         case .refusedSettingBlockedPeople: return .literal("Blocked people")
-        case .refusedSettingInvitations: return .literal("Invitations")
         case .refusedSettingPacks: return .literal("Emoji and sticker packs")
         case .refusedSettingConversationSection: return .literal("a conversation's section")
         case .refusedSettingIdentityServer: return .literal("Identity server")

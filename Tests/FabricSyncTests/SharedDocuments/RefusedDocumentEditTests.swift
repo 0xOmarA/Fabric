@@ -30,7 +30,6 @@ struct RefusedDocumentEditTests {
     /// One edit of each of the person's settings, with the setting the window names.
     static let persons: [(SharedDocumentEdit, RefusedSetting)] = [
         (.ignoredUsers(.add(bob)), .blockedPeople),
-        (.invitePermission(.setDefaultAction(.block)), .invitations),
         (.imagePackRooms(.enable(room, StateKey(""))), .emojiAndStickerPacks),
         (.roomTags(room, .add(TagName(wireValue: "m.favourite"), nil)), .conversationSection(room)),
         (.identityServer(.use(try! IdentityServerURL(validating: "https://identity.example.org"))), .identityServer),

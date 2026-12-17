@@ -23,7 +23,7 @@ struct GuestCapabilityTests {
     ]
     /// The actions offered to a guest only from a version that the table's rows do not name: redaction, removing the
     /// display name, a pack edit without an image and any send in an encrypted room (v1.2, N03).
-    static let versioned: Set<AccountAction> = [.redact, .removeDisplayName, .editImagePack, .sendInEncryptedRoom]
+    static let versioned: Set<AccountAction> = [.redact, .removeDisplayName, .sendInEncryptedRoom]
 
     /// On a server advertising v1.19 a guest is offered exactly the table's "Offered" column and the versioned entries,
     /// and every other action needs a full account; an unknown access code is a guest's; a member is offered everything.

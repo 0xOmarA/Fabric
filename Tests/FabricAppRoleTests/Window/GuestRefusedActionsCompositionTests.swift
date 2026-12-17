@@ -155,7 +155,7 @@ struct GuestRefusedAttempts {
         .setRoomNotificationLevel, .ignoreUser, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
         .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere,
         .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
-        .invitationPermissions, .chooseActivityLines,
+        .chooseActivityLines,
     ]
 
     /// The capabilities the scene's server answers: every account change the operations need is enabled, so the
@@ -238,7 +238,7 @@ struct GuestRefusedAttempts {
         case .sendText, .reply, .replyInThread, .react, .edit, .poll, .location, .sticker, .redact, .joinRoom, .acceptInvite, .joinSuccessor, .preview,
             .leave, .declineInvite, .invite, .removeMember, .ban, .unban, .changeRoomSettings, .removeRoomPhoto, .markRead, .markUnread, .localSearch,
             .browseDirectory, .viewProfile, .jumpToEvent, .placeCall, .setDisplayName, .removeDisplayName, .listDevices, .renameDevice, .exportKeys,
-            .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings, .setRoomNickname, .editImagePack,
+            .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings, .setRoomNickname,
             .sendInEncryptedRoom:
             throw GuestRefusedAttemptError.offered(action)
         case .sendAttachment:
@@ -384,8 +384,6 @@ struct GuestRefusedAttempts {
             }
         case .pushRules:
             return try edit(.pushRule(PushRuleTarget(kind: .override, rule: SharedDocumentKey.RuleID(".m.rule.master")), .setEnabled(.enabled)))
-        case .invitationPermissions:
-            return try edit(.invitePermission(.setDefaultAction(.block)))
         case .chooseActivityLines:
             return try edit(.activityLines(.set(.joinsAndLeaves, .hide)))
         }

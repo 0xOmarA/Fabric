@@ -219,7 +219,6 @@ extension SharedDocumentEdit {
         case .direct(let patch): patch
         case .ignoredUsers(let patch): patch
         case .recentEmoji(let patch): patch
-        case .invitePermission(let patch): patch
         case .imagePackRooms(let patch): patch
         case .keyBackup(let patch): patch
         case .secretStorageKey(_, let patch): patch
@@ -229,7 +228,6 @@ extension SharedDocumentEdit {
         case .retiredRollbackMarker: RetiredMarkerRule()
         case .powerLevels(_, let patch, let creators): PowerLevelRule(patch: patch, creators: creators)
         case .pinnedEvents(_, let patch): patch
-        case .imagePack(_, _, let patch): patch
         case .serverACL(_, let patch, let guarding): ServerACLRule(patch: patch, guarding: guarding)
         case .canonicalAlias(_, let patch): patch
         case .spaceChild(_, _, let patch): patch

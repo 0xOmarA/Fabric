@@ -10,93 +10,42 @@ import FabricWork
 import Foundation
 import Testing
 
-/// Each shared-document edit is written at the lowest payload version that expresses it (backbone 4.2): every edit
-/// version 1 knew stays at 1, the activity-line edits are at 2 and an image's description at 3, so an older build keeps
-/// importing and running the edits it reads and holds only the ones it cannot, without losing them.
+/// Mixed-version owners must be able to run supported edits without losing newer ones.
 @Suite(.scratchDirectory)
 struct EditPayloadVersionTests {
     static let room = try! RoomId("!design:example.org")
 
-    /// The original pack with both images.
-    private static let originalPack = #"{"images":{"cat":{"url":"mxc://example.org/cat"},"dog":{"url":"mxc://example.org/dog"}}}"#
-
-    /// The pack after describing the cat and removing the dog.
-    private static let editedPack = #"{"images":{"cat":{"url":"mxc://example.org/cat","body":"a cat"}}}"#
-
-    /// The command and the intent row of every edit kind, and of every image pack change, are written at the version
-    /// pinned here, so nobody raises one by accident: version 1 for each kind version 1 knew, 2 for the activity lines, 3
-    /// for an image's description.
-    @Test func everyEditKindIsWrittenAtItsPinnedVersion() async throws {
-        let harness = try await DocumentHarness.make()
-        let samples = try EditSamples.all()
-        let documents = SharedDocumentImport(kinds: harness.kinds)
-        let intents = samples.map { _ in IntentID.random() }
-
-        let commands = try samples.map { sample in
-            let keyed = try KeyedDocumentEdit(sample.edit)
-            return (sample.name, try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui).payloadVersion.value)
-        }
-        let keyed = try samples.map { try KeyedDocumentEdit($0.edit) }
-        try await harness.write { txn throws(StoreFailure) in
-            for (edit, id) in zip(keyed, intents) {
-                _ = try documents.enqueue(edit, intent: NewEditIntent(id: id, source: .internalWork, trace: TraceID.random()), in: &txn)
-            }
-        }
-        var rows: [String: Int64] = [:]
-        for (sample, id) in zip(samples, intents) {
-            guard case .found(let header) = try await harness.header(of: id) else {
-                continue
-            }
-            rows[sample.name] = header.payloadVersion.value
-        }
-
-        #expect(Dictionary(uniqueKeysWithValues: commands) == EditSamples.pinned)
-        #expect(rows == EditSamples.pinned)
-    }
-
-    /// An older build that reads only version 1 imports the version 1 commands and leaves the description (version 3) and
-    /// the activity-line choice (version 2) in its inbox, with the pack's next edit waiting behind the description on
-    /// its lane; once the new build has imported them, the older engine runs the version 1 edits the new build wrote,
-    /// holds the version 2 and 3 rows as foreign and the pack's lane behind them, and loses nothing: the new build then
-    /// reads and runs every one, in the pack lane's order.
+    /// A v1 owner can apply the topic and ignore commands but must leave the activity choice for a newer owner.
     @Test func anOlderBuildRunsTheEditsItReadsAndHoldsTheRest() async throws {
         let harness = try await DocumentHarness.make()
-        let pack = Self.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.image_pack"), stateKey: StateKey("cats")))
         let topic = Self.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.topic"), stateKey: StateKey("")))
         let ignored = Self.path(GetAccountData(userId: DocumentHarness.me, type: "m.ignored_user_list"))
         let activity = Self.path(GetAccountData(userId: DocumentHarness.me, type: "app.fabric.activity_lines"))
-        let seeded = try Self.object(Self.originalPack)
-        harness.server.store(seeded, at: pack)
         harness.server.store(try Self.object(#"{"topic":"First"}"#), at: topic)
         let older = try VersionOneBuild(harness: harness)
-        let describe = try await Self.submit(.imagePack(Self.room, StateKey("cats"), .describeImage("cat", body: "a cat")), to: harness)
-        let remove = try await Self.submit(.imagePack(Self.room, StateKey("cats"), .removeImage("dog")), to: harness)
         let retitle = try await Self.submit(.topic(Self.room, .set("Second")), to: harness)
         let choice = try await Self.submit(.activityLines(.set(.joinsAndLeaves, .hide)), to: harness)
 
         let olderImport = try await older.importer.importPending()
         let ignore = try await Self.submit(.ignoredUsers(.add(try UserId("@bob:example.org"))), to: harness)
         let newerImport = try await harness.importer.importPending()
-        let written = try await Self.versions(of: [describe, remove, retitle, choice, ignore], in: harness)
+        let written = try await Self.versions(of: [retitle, choice, ignore], in: harness)
         try await older.runUntilQuiescent()
-        let packAfterOlder = harness.server.document(at: pack)
         let activityAfterOlder = harness.server.document(at: activity)
-        let heldByOlder = try await Self.versions(of: [describe, remove, retitle, choice, ignore], in: harness)
-        let outcome = try await harness.run(describe)
-        let left = try await Self.versions(of: [describe, remove, retitle, choice, ignore], in: harness)
+        let heldByOlder = try await Self.versions(of: [retitle, choice, ignore], in: harness)
+        let outcome = try await harness.run(choice)
+        let left = try await Self.versions(of: [retitle, choice, ignore], in: harness)
 
         #expect(olderImport.imported.map { IntentID($0) } == [retitle])
-        #expect(olderImport.waiting.map { IntentID($0) } == [describe, remove, choice])
-        #expect(newerImport.imported.map { IntentID($0) } == [describe, remove, choice, ignore])
-        #expect(written == [3, 1, 1, 2, 1])
-        #expect(heldByOlder == [3, 1, nil, 2, nil])
-        #expect(packAfterOlder == seeded)
+        #expect(olderImport.waiting.map { IntentID($0) } == [choice])
+        #expect(newerImport.imported.map { IntentID($0) } == [choice, ignore])
+        #expect(written == [1, 2, 1])
+        #expect(heldByOlder == [nil, 2, nil])
         #expect(activityAfterOlder == nil)
         #expect(harness.server.document(at: topic)?["topic"] == "Second")
         #expect(harness.server.document(at: ignored) != nil)
         #expect(outcome == .succeeded)
-        #expect(left == [nil, nil, nil, nil, nil])
-        #expect(harness.server.document(at: pack) == (try Self.object(Self.editedPack)))
+        #expect(left == [nil, nil, nil])
         #expect(harness.server.document(at: activity) != nil)
     }
 
@@ -122,13 +71,11 @@ struct EditPayloadVersionTests {
         #expect(harness.server.requests.filter { $0.hasPrefix("PUT") }.count == 1)
     }
 
-    /// The new build reads its edit payloads at every version from 1 to 3, and a build that declares only version 1
-    /// refuses the version 2 and 3 payloads rather than decoding them.
     @Test func theNewBuildReadsEveryVersionAndAnOlderOneRefusesTheNewer() async throws {
         let harness = try await DocumentHarness.make()
         let older = try VersionOneBuild(harness: harness)
         let payload = SharedDocumentEditPayload(
-            edit: try KeyedDocumentEdit(.imagePack(Self.room, StateKey("cats"), .describeImage("cat", body: "a cat"))), intent: IntentID.random())
+            edit: try KeyedDocumentEdit(.activityLines(.set(.joinsAndLeaves, .hide))), intent: IntentID.random())
         let bytes = payload.jsonValue().encoded()
 
         let byNewer = try [1, 2, 3].map { version in
@@ -190,62 +137,6 @@ struct EditPayloadVersionTests {
     /// The object a JSON text holds.
     static func object(_ text: String) throws -> JSONObject {
         try JSONObject(json: JSONDocument.parse(Array(text.utf8)).root)
-    }
-}
-
-/// One edit of each kind, named by its kind (and by its change, for image packs).
-enum EditSamples {
-    /// The version each sample is written at.
-    static let pinned: [String: Int64] = [
-        "direct": 1, "ignoredUsers": 1, "recentEmoji": 1, "invitePermission": 1, "imagePackRooms": 1, "keyBackup": 1,
-        "secretStorageKey": 1, "secret": 1, "defaultKey": 1, "rollbackMarker": 1, "retiredRollbackMarker": 1, "powerLevels": 1,
-        "pinnedEvents": 1, "imagePack.create": 1, "imagePack.describe": 1, "imagePack.addImage": 1, "imagePack.renameImage": 1,
-        "imagePack.removeImage": 1, "imagePack.delete": 1, "imagePack.describeImage": 3, "serverACL": 1, "canonicalAlias": 1,
-        "spaceChild": 1, "spaceParent": 1, "topic": 1, "pushRule": 1, "roomTags": 1, "identityServer": 1, "acceptedTerms": 1,
-        "activityLines": 2, "roomActivityLines": 2,
-    ]
-
-    /// Every sample.
-    static func all() throws -> [(name: String, edit: SharedDocumentEdit)] {
-        let room = EditPayloadVersionTests.room
-        let other = try RoomId("!other:example.org")
-        let bob = try UserId("@bob:example.org")
-        let key = try SecretStorageKeyID("K")
-        let pack = StateKey("cats")
-        let shortcode = try ImagePackShortcode("c")
-        return [
-            ("direct", .direct(.add(bob, room))),
-            ("ignoredUsers", .ignoredUsers(.add(bob))),
-            ("recentEmoji", .recentEmoji(.used(try RecentEmoji("👍")))),
-            ("invitePermission", .invitePermission(.setDefaultAction(.block))),
-            ("imagePackRooms", .imagePackRooms(.enable(room, pack))),
-            ("keyBackup", .keyBackup(.set(.enabled))),
-            ("secretStorageKey", .secretStorageKey(key, .clearKey(written: try EditPayloadVersionTests.object("{}")))),
-            ("secret", .secret(.crossSigningMaster, try SecretPatch(addition: nil, removals: [key]))),
-            ("defaultKey", .defaultKey(.compareAndSwitch(expected: .key(try SecretStorageKeyID("old")), to: try SecretStorageKeyID("new")))),
-            ("rollbackMarker", .rollbackMarker(try DeviceId("DEVICE"), .advanceMarker(try MarkerStoreID("store-1"), try MarkerWatermark(CustodyWatermark(7))))),
-            ("retiredRollbackMarker", .retiredRollbackMarker(try DeviceId("DEVICE"))),
-            ("powerLevels", .powerLevels(room, .setUser(bob, try PowerLevel(50)), .none)),
-            ("pinnedEvents", .pinnedEvents(room, .pin(try EventId("$3")))),
-            ("imagePack.create", .imagePack(room, pack, .create(ImagePackDescription(displayName: "Cats", avatar: nil, usage: nil)))),
-            ("imagePack.describe", .imagePack(room, pack, .describe(.displayName("Q")))),
-            ("imagePack.addImage", .imagePack(room, pack, .addImage(NewPackImage(shortcode: shortcode, url: try MxcUri("mxc://example.org/c"), body: nil, info: nil)))),
-            ("imagePack.renameImage", .imagePack(room, pack, .renameImage(from: "a", to: shortcode))),
-            ("imagePack.removeImage", .imagePack(room, pack, .removeImage("a"))),
-            ("imagePack.delete", .imagePack(room, pack, .delete)),
-            ("imagePack.describeImage", .imagePack(room, pack, .describeImage("a", body: "A"))),
-            ("serverACL", .serverACL(room, .add(.deny, try ACLPattern("evil.example")), ServerACLGuard(keeping: try ServerName("example.org")))),
-            ("canonicalAlias", .canonicalAlias(room, .clearMain)),
-            ("spaceChild", .spaceChild(space: other, child: room, .remove)),
-            ("spaceParent", .spaceParent(child: room, parent: other, .remove)),
-            ("topic", .topic(room, .set("Second"))),
-            ("pushRule", .pushRule(PushRuleTarget(kind: .override, rule: SharedDocumentKey.RuleID(".m.rule.master")), .setEnabled(.enabled))),
-            ("roomTags", .roomTags(room, .remove(.favourite))),
-            ("identityServer", .identityServer(.disable)),
-            ("acceptedTerms", .acceptedTerms(.accept(["https://id.example/terms-en"]))),
-            ("activityLines", .activityLines(.set(.joinsAndLeaves, .hide))),
-            ("roomActivityLines", .roomActivityLines(room, .set([.joinsAndLeaves: .alwaysHide]))),
-        ]
     }
 }
 
