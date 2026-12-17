@@ -1,6 +1,7 @@
 internal import FabricCore
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricSync
 package import Foundation
 
 /// The words that say who reacted with a reaction (DESIGN.md C49, Slack's who-reacted tooltip): "Ava Chen and Ben Ortiz

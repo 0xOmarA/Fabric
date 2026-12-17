@@ -172,8 +172,8 @@ nonisolated package struct ReactionGating: Sendable, Hashable {
     /// sending, which can always be cancelled), another key while adding is allowed.
     package func pillIsButton(_ reaction: ReactionItem) -> Bool {
         switch reaction.own {
-        case .sending: true
-        case .reacted: takingBack == .allowed
+        case .outgoing: true
+        case .confirmed: takingBack == .allowed
         case .none: adding == .allowed
         }
     }

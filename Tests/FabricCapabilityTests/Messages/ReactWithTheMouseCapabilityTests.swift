@@ -92,7 +92,7 @@ struct ReactWithTheMouseCapabilityTests {
     }
 
     /// Whether the account's reaction has the event the server gave it.
-    static func isPlaced(_ own: OwnReactionMark) -> Bool {
+    static func isPlaced(_ own: OwnReaction) -> Bool {
         ReactCapabilityTests.isPlaced(own)
     }
 }

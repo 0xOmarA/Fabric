@@ -13,7 +13,7 @@ import Testing
 struct OwnReactionMarkTests {
     nonisolated static let room = try! RoomId("!reactions:example.org")
 
-    /// A synced own 👍 reads `reacted` with its annotation event, a 🎉 still in the queue reads `sending` with its
+    /// A synced own 👍 reads `confirmed` with its annotation event, a 🎉 still in the queue reads `outgoing` with its
     /// transaction, and a reaction of alice's alone reads `none`.
     @Test func ownReactionMarksCarryTheAnnotationOrTheOutgoingItem() async throws {
         let store = try await PresentationStore.make()
@@ -38,7 +38,7 @@ struct OwnReactionMarkTests {
 
         #expect(reactions?.map(\.key) == ["❤", "👍", "🎉"])
         #expect(reactions?.map(\.count) == [1, 1, 1])
-        #expect(reactions?.map(\.own) == [.none, .reacted(try EventId("$thumb-me")), .sending(party)])
+        #expect(reactions?.map(\.own) == [.none, .confirmed(try EventId("$thumb-me")), .outgoing(party)])
         await store.release()
     }
 

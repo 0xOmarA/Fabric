@@ -4,6 +4,7 @@ import FabricUI
 import Testing
 
 @testable import FabricPresentation
+import FabricSync
 
 /// The pills under a search result's text: Slack shows the replies, then one reaction, the account's own first.
 @MainActor
@@ -12,7 +13,7 @@ struct SearchResultPillsTests {
     /// Mistake: a reply pill for a message without replies, the replies after the reaction, or another person's
     /// reaction shown while the account reacted with another.
     @Test func repliesComeFirstThenTheAccountsOwnReaction() throws {
-        let mine = ReactionItem(key: "🎉", count: 1, own: .reacted(try EventId("$own:fabric.test")))
+        let mine = ReactionItem(key: "🎉", count: 1, own: .confirmed(try EventId("$own:fabric.test")))
         let theirs = ReactionItem(key: "👍", count: 3, own: .none)
 
         let both = SearchPageCardView.pills(replies: 2, reactions: [theirs, mine])

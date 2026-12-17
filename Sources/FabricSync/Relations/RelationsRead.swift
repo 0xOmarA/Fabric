@@ -42,6 +42,22 @@ package enum RelationsRead {
             EffectiveContent(edit: edit, queuedEdit: pending, editCount: row.editCount, contentVersion: row.contentVersion))
     }
 
+    /// The action needs only the account's own annotation. It never needs display keys,
+    /// visible counts, or a sort of everyone else's reactions.
+    package static func ownReaction(on event: EventId, grouping: String, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnReaction {
+        guard case .interned(let reference) = try snapshot.lookup(event),
+              let group = try snapshot.query(RelationsSQL.aggregate, reference.nid).first(where: { $0.key.text == grouping }) else {
+            return .none
+        }
+        return try ownReaction(group, in: snapshot)
+    }
+
+    private static func ownReaction(_ group: ReactionAggregateValue, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnReaction {
+        if let nid = group.ownRelating { return .confirmed(try eventID(nid, in: snapshot)) }
+        if let transaction = group.ownOutgoing { return .outgoing(transaction) }
+        return .none
+    }
+
     /// The reaction groups of `event`, in the order their keys first appeared.
     ///
     /// Annotations by senders in `ignored_user` are left out at read time (DC 9.9 "Ignored users"): each group's
@@ -70,12 +86,7 @@ package enum RelationsRead {
             uniquingKeysWith: +)
         var groups: [ReactionGroup] = []
         for row in rows {
-            let own: OwnReaction =
-                switch (row.ownRelating, row.ownOutgoing) {
-                case (.some(let nid), _): .confirmed(try eventID(nid, in: snapshot))
-                case (.none, .some(let transaction)): .outgoing(transaction)
-                case (.none, .none): .none
-                }
+            let own = try ownReaction(row, in: snapshot)
             let count = row.count - min(hidden[row.key.text] ?? 0, row.count)
             guard count > 0 || own != .none else {
                 continue
@@ -262,7 +273,7 @@ package struct ReactionGroup: Sendable, Equatable {
 }
 
 /// The user's reaction with one key.
-package enum OwnReaction: Sendable, Equatable {
+package enum OwnReaction: Sendable, Hashable {
     case none
     /// A confirmed reaction; removing it redacts this event.
     case confirmed(EventId)

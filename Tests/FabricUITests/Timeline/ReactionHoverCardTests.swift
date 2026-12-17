@@ -6,6 +6,7 @@ import Foundation
 import Testing
 
 @testable import FabricPresentation
+import FabricSync
 @testable import FabricUI
 
 /// Slack's hover on reactions (owner report R5 of 2026-11-17; DESIGN.md C49, `message-actions/062`, `066`, `010`): the
@@ -154,7 +155,7 @@ struct ReactionHoverCardTests {
         let last = try #require(scene.pills.last)
         let initialKeys = first.animationKeys
         let updated = ReactionItem(
-            key: first.reaction.key, count: first.reaction.count + 1, own: .reacted(try EventId("$reaction:example.org")),
+            key: first.reaction.key, count: first.reaction.count + 1, own: .confirmed(try EventId("$reaction:example.org")),
             reactors: first.reaction.reactors)
         let changed = [updated] + reactions.dropFirst()
 

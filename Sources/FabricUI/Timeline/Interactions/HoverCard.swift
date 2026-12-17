@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricSync
 internal import FabricTextLayout
 package import Foundation
 
@@ -16,8 +17,8 @@ extension MessageHoverCardContent {
         let note: String? =
             switch reaction.own {
             case .none: nil
-            case .sending: L10n.actionsClickToRemove()
-            case .reacted:
+            case .outgoing: L10n.actionsClickToRemove()
+            case .confirmed:
                 switch gating.takingBack {
                 case .allowed: L10n.actionsClickToRemove()
                 case .denied: L10n.actionsCantRemoveReactions()

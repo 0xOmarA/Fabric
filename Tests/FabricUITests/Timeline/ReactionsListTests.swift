@@ -201,7 +201,7 @@ struct ReactionsListTests {
     /// Every row is a VoiceOver element that reads as it shows: a header its reaction and count, a person their name and
     /// when; the labels inside are not read twice.
     @Test func everyRowIsAVoiceOverElement() throws {
-        let reaction = ReactionItem(key: "🎉", count: 1, own: .reacted(try EventId("$own")))
+        let reaction = ReactionItem(key: "🎉", count: 1, own: .confirmed(try EventId("$own")))
         let list = ReactionsListController(reactions: [reaction], times: .current)
         let person = ReactionListPerson(user: ListsStore.me, label: .named(UserText("Me")), isAccount: true, time: ServerInstant(milliseconds: 1_700_000_000_000))
 

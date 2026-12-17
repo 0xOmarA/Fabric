@@ -2,6 +2,7 @@ import FabricTestViews
 import AppKit
 import FabricComponents
 @testable import FabricPresentation
+import FabricSync
 import FabricUI
 import Testing
 

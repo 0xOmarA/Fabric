@@ -90,7 +90,7 @@ nonisolated package enum HoverBarCells {
         let actions = barActions(of: item, in: context)
         if actions.contains(.react), gating.adding != .denied {
             let leftOut = Set(reactions.filter { reaction in
-                if case .reacted = reaction.own, gating.takingBack != .allowed { true } else { false }
+                if case .confirmed = reaction.own, gating.takingBack != .allowed { true } else { false }
             }.map { ReactionKey.grouping($0.key) })
             // Slack's thread pane offers no quick reactions, only Add Reaction.
             let quick = context.thread == .main ? 3 : 0

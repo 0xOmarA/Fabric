@@ -580,7 +580,7 @@ nonisolated package struct ReactionItem: Sendable, Hashable {
     /// How many reacted.
     package let count: Int64
     /// Whether the account reacted with it.
-    package let own: OwnReactionMark
+    package let own: OwnReaction
     /// Who else reacted with it, as the timeline names them (DESIGN.md C49's tooltip).
     package var reactors: ReactorNames = .notRead
 }
@@ -596,16 +596,6 @@ nonisolated package enum ReactorNames: Sendable, Hashable {
 
     /// The most reactors a pill names.
     package static let shownLimit = 3
-}
-
-/// Whether the account reacted, with what taking the reaction back acts on (DC 8.4).
-nonisolated package enum OwnReactionMark: Sendable, Hashable {
-    /// It did not.
-    case none
-    /// It did with this annotation event; taking the reaction back redacts it.
-    case reacted(EventId)
-    /// Its reaction is on its way as this outgoing item; taking it back cancels the item, which never reaches the server.
-    case sending(TransactionId)
 }
 
 /// The thread an event roots.

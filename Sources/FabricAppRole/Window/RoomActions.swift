@@ -325,15 +325,13 @@ nonisolated package struct RoomActions: Sendable {
         let stored: OwnReaction
         do {
             stored = try await readers.read { snapshot throws(StoreFailure) -> OwnReaction in
-                guard let group = try RelationsRead.reactions(on: event, in: snapshot).first(where: { $0.groupKey == grouping }) else {
-                    return .none
-                }
-                if case .confirmed(let annotation) = group.own,
+                let own = try RelationsRead.ownReaction(on: event, grouping: grouping, in: snapshot)
+                if case .confirmed(let annotation) = own,
                     try OutgoingRedactions.pending(in: room, account: user, in: snapshot)[annotation] != nil
                 {
                     return .none
                 }
-                return group.own
+                return own
             }.value
         } catch {
             throw .storage(error)

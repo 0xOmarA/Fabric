@@ -190,8 +190,8 @@ struct MessageActionsTests {
     /// each matched as the relations index groups keys: the account's "❤" leaves out the recents' "❤️", and its "👍" on
     /// its way draws the recents' qualified thumbs up pressed.
     @Test func hoverBarMatchesTheAccountsReactionsAsTheIndexGroupsKeys() throws {
-        let heart = ReactionItem(key: "❤", count: 1, own: .reacted(try EventId("$heart:example.org")))
-        let thumbs = ReactionItem(key: "👍", count: 1, own: .sending(try TransactionId("txn-thumbs")))
+        let heart = ReactionItem(key: "❤", count: 1, own: .confirmed(try EventId("$heart:example.org")))
+        let thumbs = ReactionItem(key: "👍", count: 1, own: .outgoing(try TransactionId("txn-thumbs")))
         let item = Self.row(try Self.header(reactions: [heart, thumbs]))
         let recents = RecentReactions.list(of: ["❤️", "👍", "😂", "👀"])
 
@@ -245,8 +245,8 @@ struct MessageActionsTests {
     /// allowed; a pill still sending can always be cancelled.
     @Test func pillsAreButtonsOnlyWhereTheReactionFactsAllow() throws {
         let others = ReactionItem(key: "🔥", count: 2, own: .none)
-        let own = ReactionItem(key: "👍", count: 1, own: .reacted(try EventId("$annotation:example.org")))
-        let sending = ReactionItem(key: "🎉", count: 1, own: .sending(try TransactionId("txn")))
+        let own = ReactionItem(key: "👍", count: 1, own: .confirmed(try EventId("$annotation:example.org")))
+        let sending = ReactionItem(key: "🎉", count: 1, own: .outgoing(try TransactionId("txn")))
         let addingOnly = ReactionGating(adding: .allowed, takingBack: .denied)
         let unknown = ReactionGating(adding: .unknown, takingBack: .unknown)
 

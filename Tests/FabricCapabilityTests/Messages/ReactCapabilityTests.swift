@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -43,7 +44,7 @@ struct ReactCapabilityTests {
             #expect(atNio.map(\.event) == atTuwunel.map(\.event))
             #expect(atNio.map(\.relation) == atTuwunel.map(\.relation))
             let reaction = try #require(atTuwunel.first).event
-            #expect(Self.reactions(on: message, in: app) == [ShownReaction(key: key, count: 1, own: .reacted(reaction))])
+            #expect(Self.reactions(on: message, in: app) == [ShownReaction(key: key, count: 1, own: .confirmed(reaction))])
         }
     }
 
@@ -78,8 +79,8 @@ struct ReactCapabilityTests {
     }
 
     /// Whether the account's reaction has the event the server gave it.
-    static func isPlaced(_ own: OwnReactionMark) -> Bool {
-        if case .reacted = own { true } else { false }
+    static func isPlaced(_ own: OwnReaction) -> Bool {
+        if case .confirmed = own { true } else { false }
     }
 }
 
@@ -89,5 +90,5 @@ struct ShownReaction: Equatable {
     /// How many reacted.
     let count: Int64
     /// Whether the account reacted, and with which event.
-    let own: OwnReactionMark
+    let own: OwnReaction
 }

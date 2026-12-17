@@ -2,6 +2,7 @@ import AppKit
 import Testing
 
 @testable import FabricPresentation
+import FabricSync
 @testable import FabricUI
 
 /// C49 reactions activate on an enabled uninterrupted release in the same capsule, or on VoiceOver press.

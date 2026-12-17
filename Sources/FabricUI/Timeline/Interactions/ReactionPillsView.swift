@@ -3,6 +3,7 @@ package import FabricComponents
 internal import FabricPlatform
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricSync
 package import Foundation
 
 /// The reaction pills under a message (DESIGN.md C49, Slack's reactions row): one 24 pt capsule per key in the order the

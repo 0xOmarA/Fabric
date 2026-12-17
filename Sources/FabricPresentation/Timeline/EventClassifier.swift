@@ -450,13 +450,7 @@ nonisolated struct EventClassifier {
 
     /// One reaction group as shown, with its first reactors other than the account when the row read them.
     private static func reaction(_ group: ReactionGroup, reactors: [SenderLabel]?) -> ReactionItem {
-        let own: OwnReactionMark =
-            switch group.own {
-            case .none: .none
-            case .confirmed(let annotation): .reacted(annotation)
-            case .outgoing(let transaction): .sending(transaction)
-            }
-        return ReactionItem(key: group.key, count: group.count, own: own, reactors: reactors.map(ReactorNames.named) ?? .notRead)
+        ReactionItem(key: group.key, count: group.count, own: group.own, reactors: reactors.map(ReactorNames.named) ?? .notRead)
     }
 
     /// The replacement content of a confirmed edit, when it carries a valid `m.new_content`. It replaces the

@@ -37,8 +37,8 @@ struct WhoReactedTests {
     }
 
     /// The account's confirmed reaction.
-    static func own() throws -> OwnReactionMark {
-        .reacted(try EventId("$own:example.org"))
+    static func own() throws -> OwnReaction {
+        .confirmed(try EventId("$own:example.org"))
     }
 
     /// The account's rules in a room version 11 room Alice created, `levels` its power levels' content.
@@ -178,7 +178,7 @@ struct WhoReactedTests {
     @Test func whoReactedTooltipSaysWhetherTheReactionCanBeTakenBack() throws {
         let denied = try Self.capabilities(levels: #"{"events":{"m.room.redaction":100}}"#)
         let own = ReactionItem(key: "🎉", count: 2, own: try Self.own(), reactors: .named([Self.named("Ava Chen")]))
-        let sending = ReactionItem(key: "👀", count: 1, own: .sending(try TransactionId("txn")), reactors: .named([]))
+        let sending = ReactionItem(key: "👀", count: 1, own: .outgoing(try TransactionId("txn")), reactors: .named([]))
         let unread = ReactionItem(key: "🔥", count: 3, own: .none)
         let shown = RowWindow(Self.item([own, sending, unread]), context: try Self.context(room: .read(denied)))
         defer { shown.close() }
