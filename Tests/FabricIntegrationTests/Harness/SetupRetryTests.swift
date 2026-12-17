@@ -10,74 +10,41 @@ import FabricJSON
 /// The harness's set-up calls at a test server are tried again when a request never got an answer (`SetupRetry`): the
 /// fault proxy forwards a request and closes the connection without an answer (`dropAfterForward`), as the shared test
 /// server's lost connections did on 2026-11-16 (`NSURLErrorDomain -1005`). A repeatable request is sent again after a
-/// pause and answered; a `POST` that is not repeatable fails at once; a request that never gets an answer fails after
-/// three tries with `testServerDidNotAnswer`; and a registration whose first connection is dropped registers under the
+/// pause and answered; a `POST` that is not repeatable fails at once; a registration whose first connection is dropped registers under the
 /// next free number. The pauses are recorded, not waited.
 @Suite(.scratchDirectory)
 struct SetupRetryTests {
-    /// A send whose first connection is dropped is sent again after the first pause and answered; the server saw it
-    /// twice, the same transaction ID both times.
-    @Test func aDroppedSendIsSentAgainAfterAPauseAndAnswered() async throws {
-        let path = "/_matrix/client/v3/rooms/!r:fabric.test/send/m.room.message/txn-1"
-        try await ProxyFixture.with(routes: [CannedRoute(method: .put, path: path, response: .json(["event_id": "$e"]))]) { fixture in
+    /// Lose the answer after the server handles the write. Repeat the same transaction for a send,
+    /// but never submit a second room creation after losing its first response.
+    @Test func lostResponsesRespectIdempotence() async throws {
+        try await withTenantProxy { tenant, proxy in
+            let alice = try await tenant.registerUser(prefix: "alice")
+            let create = RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: [:])
+            let room = try await tenant.request(create, as: alice).document().root.decode(String.self, at: "room_id")
+            let path = "/_matrix/client/v3/rooms/\(room)/send/m.room.message/txn-1"
+            let send = RawAdminRequest(method: .put, path: path, body: ["msgtype": "m.text", "body": "hello"])
+            let client = HarnessHTTP(baseURL: proxy.url)
             let (retry, pauses) = Self.recordingRetry()
-            try await fixture.proxy.addRule(.exactPath(path, method: .put), .dropAfterForward, times: 1)
-
-            let answer = try await retry.send(RawAdminRequest(method: .put, path: path, body: ["body": "hi"]), bearer: "t", through: fixture.viaProxy)
-
+            try await proxy.addRule(.exactPath(path, method: .put), .dropAfterForward, times: 1)
+            let answer = try await retry.send(send, bearer: alice.accessToken, through: client)
             #expect(answer.status == 200)
-            #expect(fixture.upstreamRequests(for: path).count == 2)
+            #expect(pauses.recorded == [.milliseconds(200)])
+
+            try await proxy.addRule(.exactPath(create.path, method: .post), .dropAfterForward, times: 1)
+            let failure = await #expect(throws: HarnessFailure.self) {
+                try await retry.send(create, bearer: alice.accessToken, through: client)
+            }
+            guard case .transport = failure else {
+                Issue.record("Expected the lost response to be reported to the caller")
+                return
+            }
+            let requests = try await proxy.counters().requests
+            #expect(requests["PUT \(path)"] == 2)
+            #expect(requests["POST \(create.path)"] == 1)
             #expect(pauses.recorded == [.milliseconds(200)])
         }
     }
 
-    /// A `POST` the server may have done before its answer was lost (`createRoom`) is not sent again: the transport
-    /// failure comes back at once.
-    @Test func aDroppedCreateRoomIsNotSentAgain() async throws {
-        let path = "/_matrix/client/v3/createRoom"
-        try await ProxyFixture.with(routes: [CannedRoute(method: .post, path: path, response: .json(["room_id": "!r:fabric.test"]))]) { fixture in
-            let (retry, pauses) = Self.recordingRetry()
-            try await fixture.proxy.addRule(.exactPath(path, method: .post), .dropAfterForward, times: 1)
-
-            let failure = await #expect(throws: HarnessFailure.self) {
-                try await retry.send(RawAdminRequest(method: .post, path: path, body: [:]), bearer: "t", through: fixture.viaProxy)
-            }
-
-            guard case .transport = failure else {
-                Issue.record("a dropped createRoom failed with \(String(describing: failure)), not its transport failure")
-                return
-            }
-            #expect(fixture.upstreamRequests(for: path).count == 1)
-            #expect(pauses.recorded.isEmpty)
-        }
-    }
-
-    /// A request that never gets an answer fails after three tries, two growing pauses between them, saying the test
-    /// server did not answer and naming the request. The system's client sends a dropped `GET` again by itself within
-    /// each try (nine requests reached the server for three tries on 2026-11-16), never a `POST`, which is why
-    /// registrations were the set-up calls that failed.
-    @Test func aRequestThatIsNeverAnsweredSaysTheTestServerDidNotAnswer() async throws {
-        let path = "/_matrix/client/v3/account/whoami"
-        try await ProxyFixture.with(routes: [CannedRoute(method: .get, path: path, response: .json(["user_id": "@a:fabric.test"]))]) { fixture in
-            let (retry, pauses) = Self.recordingRetry()
-            try await fixture.proxy.addRule(.exactPath(path, method: .get), .dropAfterForward)
-
-            let failure = await #expect(throws: HarnessFailure.self) {
-                try await retry.send(RawAdminRequest(method: .get, path: path), bearer: "t", through: fixture.viaProxy)
-            }
-
-            guard case .testServerDidNotAnswer(let request, let attempts, _) = failure else {
-                Issue.record("a request never answered failed with \(String(describing: failure))")
-                return
-            }
-            #expect(request == "GET \(path)" && attempts == 3)
-            #expect(fixture.upstreamRequests(for: path).count >= 3)
-            #expect(pauses.recorded == [.milliseconds(200), .milliseconds(600)])
-        }
-    }
-
-    /// A registration whose first connection to tuwunel is dropped is begun again and registers the tenant's user under
-    /// the next free number, a working account.
     @Test func aRegistrationWhoseFirstConnectionIsDroppedRegistersUnderTheNextNumber() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "setup-retry"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in

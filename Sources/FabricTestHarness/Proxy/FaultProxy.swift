@@ -527,7 +527,7 @@ package struct ProxyRuleID: Sendable, Equatable, Hashable {
 /// virtual long poll depends only on the test's events and its advances.
 package enum LongPollMode: Sendable, Equatable {
     /// Forwarded as they are and ended by the server, and counted: for an upstream no other test reaches (an exclusive
-    /// `TuwunelInstance`, a `CannedUpstream`), where only the test's own events end one.
+    /// `TuwunelInstance`), where only the test's own events end one.
     case upstream
     /// Ended on the listener's clock: the server is asked first with `timeout=0`, and an answer with news goes to the
     /// client at once; after an empty one it is asked with a long timeout, an answer with news goes to the client at
