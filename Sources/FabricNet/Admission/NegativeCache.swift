@@ -11,18 +11,10 @@ import FabricCore
 /// used leaving first; nothing is persisted, so a restart is a fresh start. A network epoch drops the server
 /// errors, so images that failed on a dead network re-arm on wake (MEDIA-03).
 struct NegativeCache: Sendable {
-    /// Entries by key; every change goes through `changeEntries`, which keeps the census count equal to its size.
+    /// Entries by key.
     private var entries: [NegativeCacheKey: NegativeEntry] = [:]
     /// The use counter that orders entries for eviction.
     private var useCounter = 0
-    /// The keys held, in the composition's census (`net.negativeCache`, backbone 6.4).
-    private let held: LiveCounter
-
-    /// An empty cache counting its keys in `census`.
-    init(census: ResourceCensus = .standalone()) {
-        held = census.counter(CensusName("net.negativeCache"))
-    }
-
     /// The most keys held.
     static let capacity = 4_096
     /// The first backoff.
@@ -37,7 +29,7 @@ struct NegativeCache: Sendable {
         }
         useCounter += 1
         entry.lastUse = useCounter
-        changeEntries { $0[key] = entry }
+        entries[key] = entry
         return entry.failure
     }
 
@@ -45,7 +37,7 @@ struct NegativeCache: Sendable {
     mutating func record(_ outcome: NegativeOutcome, for key: NegativeCacheKey, now: ClockReading) {
         switch outcome {
         case .succeeded:
-            changeEntries { $0[key] = nil }
+            entries[key] = nil
         case .failed(let failure):
             guard Self.isCacheable(failure) else {
                 return
@@ -53,31 +45,19 @@ struct NegativeCache: Sendable {
             let backoff = entries[key].map { min($0.backoff * 2, Self.maximumBackoff) } ?? Self.initialBackoff
             useCounter += 1
             let entry = NegativeEntry(failure: failure, until: now.advanced(by: backoff), backoff: backoff, lastUse: useCounter)
-            changeEntries { $0[key] = entry }
+            entries[key] = entry
             evictIfFull()
         }
     }
 
     /// A network epoch: server errors are forgotten, definitive rejections stay.
     mutating func networkEpochAdvanced() {
-        changeEntries { entries in
-            entries = entries.filter { _, entry in
-                if case .serverUnavailable = entry.failure {
-                    return false
-                }
-                return true
-            }
+        entries = entries.filter { _, entry in
+            if case .serverUnavailable = entry.failure { return false }
+            return true
         }
     }
 
-    /// Applies `change` to the entries and moves the census count with their number.
-    private mutating func changeEntries(_ change: (inout [NegativeCacheKey: NegativeEntry]) -> Void) {
-        let before = entries.count
-        change(&entries)
-        held.moved(from: before, to: entries.count)
-    }
-
-    /// The number of keys held.
     var count: Int { entries.count }
 
     /// Whether `failure` may be cached (ES 1.3.5).
@@ -103,7 +83,7 @@ struct NegativeCache: Sendable {
         else {
             return
         }
-        changeEntries { $0[oldest] = nil }
+        entries[oldest] = nil
     }
 }
 

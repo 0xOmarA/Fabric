@@ -170,7 +170,7 @@ nonisolated package struct AppSystem: Sendable {
         let events = WorkspaceSystemEvents(sources: SystemEventSources.system.adding(options.systemEvents))
         var system = AppSystem(
             paths: paths, namespace: options.namespace, keychain: keychain,
-            transport: systemTransport(appVersion: version, census: census, trust: options.trust),
+            transport: systemTransport(appVersion: version, trust: options.trust),
             presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace),
             systemEvents: events,
             inputIdle: attention.inputIdle(observed: SystemInputIdle()),

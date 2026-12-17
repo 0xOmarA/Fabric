@@ -1,4 +1,5 @@
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
 import FabricTestDoubles
 import Synchronization
@@ -24,15 +25,15 @@ struct HostRestRule: Sendable {
     /// The lines that settle the host, after whose `ok` answer the host is at rest.
     static let settlingLines: Set<String> = ["settle", "advanceClock"]
 
-    /// The coordinator's exchanges on the wire (`net.inFlight` of the host's census).
-    private let onTheWire: LiveCounter
+    /// The coordinator's exchanges on the wire.
+    private let onTheWire: any ExchangeCount
     /// The host's in-process wire to the homeserver.
     private let wire: MemoryTransport
     /// Where a breach found after a line or a quit goes.
     private let reporting: RestBreachReporting
 
     /// The rule over `onTheWire` and `wire`, reporting the breaches `enforce` finds as `reporting` says.
-    init(onTheWire: LiveCounter, wire: MemoryTransport, reporting: RestBreachReporting) {
+    init(onTheWire: any ExchangeCount, wire: MemoryTransport, reporting: RestBreachReporting) {
         self.onTheWire = onTheWire
         self.wire = wire
         self.reporting = reporting

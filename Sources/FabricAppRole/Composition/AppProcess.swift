@@ -175,8 +175,7 @@ nonisolated package struct AppProcess: Sendable {
         return RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryHomeservers(registry: registry), credentials: credentials, transport: system.transport, time: system.time,
-                receipts: system.time, jitter: JitterSource { jitter.next() }, backstops: .following(system.time), spill: .accounts(system.paths),
-                census: system.census))
+                receipts: system.time, jitter: JitterSource { jitter.next() }, backstops: .following(system.time), spill: .accounts(system.paths)))
     }
 
     /// The runtime's environment in role `.app` over `coordinator` and the `credentials` it reads: the same

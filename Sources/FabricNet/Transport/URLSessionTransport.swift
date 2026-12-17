@@ -1,5 +1,5 @@
 import FabricAPI
-package import FabricCore
+internal import FabricCore
 package import Foundation
 internal import Synchronization
 
@@ -21,18 +21,10 @@ package final class URLSessionTransport: HTTPTransport {
     private let transfer = Mutex<SessionPair?>(nil)
     /// The `User-Agent` both sessions send.
     private let userAgent: String
-    /// The meters each response collector counts the body bytes it holds and the body files it has open in (backbone
-    /// 6.4), taken from the census when the transport is built.
-    private let meters: CollectorMeters
     /// Which certificate authorities both sessions trust: the system's in every production process.
     private let trust: ServerTrust
 
-    /// A transport whose sessions identify as `Fabric/<version> (macOS <version>)`, counting in `census`, where its
-    /// `net.responseBody` and `files.open` meters are made now, so they show at zero before the first request, and
-    /// trusting servers' certificates as `trust` says (the system's settings alone unless a test copy was given an
-    /// authority of its own, `ServerTrust`).
-    package init(appVersion: String, census: ResourceCensus = .standalone(), trust: ServerTrust = .system) {
-        meters = CollectorMeters(in: census)
+    package init(appVersion: String, trust: ServerTrust = .system) {
         self.trust = trust
         let system = ProcessInfo.processInfo.operatingSystemVersion
         userAgent = "Fabric/\(appVersion) (macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion))"
@@ -66,7 +58,7 @@ package final class URLSessionTransport: HTTPTransport {
             urlRequest.setValue(String(file.byteCount), forHTTPHeaderField: "Content-Length")
             task = pair.session.uploadTask(with: urlRequest, fromFile: file.url)
         }
-        pair.delegate.register(ResponseCollector(observer: observer, destination: request.destination, meters: meters), for: task)
+        pair.delegate.register(ResponseCollector(observer: observer, destination: request.destination), for: task)
         task.resume()
         return URLTaskHandle(task: task)
     }

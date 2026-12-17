@@ -133,7 +133,7 @@ final class HostRig: Sendable {
         do throws(HostStartFailure) {
             member = try await CrashPoints.withScope(scope) { () async throws(HostStartFailure) -> HostMember in
                 try await HostMember.start(
-                    options, platform: platform, output: output, wire: { census in transport(RigMemberWire(wire: wire, member: name, census: census)) })
+                    options, platform: platform, output: output, wire: { transport(RigMemberWire(wire: wire, member: name)) })
             }
         } catch {
             signals.remove(identity.pid)

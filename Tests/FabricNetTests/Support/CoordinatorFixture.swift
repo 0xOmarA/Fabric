@@ -24,8 +24,6 @@ struct CoordinatorFixture: Sendable {
     /// The account every account-scoped request uses.
     let account: AccountKey
     let homeserver: HomeserverURL
-    /// The census the coordinator counts in, over the time source's activity (backbone 6.4).
-    let census: ResourceCensus
     /// The registry the coordinator reads the account's homeserver from: readable unless a test says otherwise.
     let registry: ScriptedRegistry
 
@@ -40,7 +38,6 @@ struct CoordinatorFixture: Sendable {
         responder: @escaping @Sendable (TransportRequest) -> ScriptedReply? = { _ in nil }
     ) throws {
         time = ManualTimeSource()
-        census = ResourceCensus(activity: time.activity)
         transport = ScriptedTransport(cancellation: cancellation, responder: responder)
         self.credentials = credentials
         account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -51,7 +48,7 @@ struct CoordinatorFixture: Sendable {
             configuration: CoordinatorConfiguration(
                 accounts: registry, credentials: credentials,
                 transport: transport, time: source, receipts: source, jitter: jitter, backstops: .following(source),
-                spill: spill, census: census))
+                spill: spill))
     }
 
     var scope: RequestScope { .account(account) }

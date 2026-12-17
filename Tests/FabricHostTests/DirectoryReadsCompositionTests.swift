@@ -151,7 +151,7 @@ private struct NonOwningProcess {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: base.registry, choice: host.options.homeserver), credentials: credentials,
-                transport: MemoryTransport(servers: ["hs.fabric.test": server]), time: base.time, spill: .accounts(base.paths), census: census))
+                transport: MemoryTransport(servers: ["hs.fabric.test": server]), time: base.time, spill: .accounts(base.paths)))
         return RuntimeEnvironment(
             role: base.role, paths: base.paths, network: RuntimeNetwork(coordinator: coordinator), registry: base.registry, credentials: credentials,
             custodian: base.custodian, host: base.host, bindings: base.bindings,

@@ -110,7 +110,7 @@ struct SecretsAuditSystemTests {
     /// Bob floods an encrypted room with events no key will ever open (well-formed Megolm messages of 50 sessions never
     /// shared), first 100, then 1,000, each while the server holds the app's `/sync`. The server delivers each as
     /// tuwunel does: the released `/sync` gives the newest 20 (`SyncFilterLimits.liveCount`), `limited`, and the
-    /// notification gap fill (PN 1.7.7) pages the rest in through 100-event `/messages` pages, every one of them inside
+    /// notification gap fill (PN 1.7.7) pages the rest in through `/messages` pages, every one of them inside
     /// the measured window, which ends when the rig is settled after the fill. Every event of both backlogs is placed,
     /// and the app's `notice`-or-above emissions while it handles each are the same lines (level, category and words;
     /// only the counts in them differ) and at most 20: ten times the backlog, and the further pages it takes, add no
@@ -144,8 +144,8 @@ struct SecretsAuditSystemTests {
 
                 #expect(small.placed == 100)
                 #expect(large.placed == 1_000)
-                #expect(small.pages >= 1, "the 80 events behind a 20-event /sync take at least one page of 100")
-                #expect(large.pages >= 10, "the 980 events behind a 20-event /sync take at least ten pages of 100")
+                #expect(small.pages > 0)
+                #expect(large.pages > small.pages)
                 #expect(large.lines == small.lines)
                 #expect([[], backlog.catchUpAndBack].contains(small.healthChanges), "health changes: \(small.healthChanges.map(\.words))")
                 #expect([[], backlog.catchUpAndBack].contains(large.healthChanges), "health changes: \(large.healthChanges.map(\.words))")

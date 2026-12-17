@@ -53,7 +53,7 @@ struct MemberRig {
             signals: HostSignals(root: options.paths, process: identity, yieldRequests: options.yieldRequests, channel: options.signals.channel(output: output)),
             probe: NoHolderProbe(), lifeline: .inProcess, accessListening: accessListening)
         let transport = MemoryTransport(servers: ["hs.fabric.test": server])
-        let member = try await HostMember.start(options, platform: platform, output: output, wire: { _ in handOff(transport) })
+        let member = try await HostMember.start(options, platform: platform, output: output, wire: { handOff(transport) })
         guard case .manual(let time, _) = member.environment.time else {
             throw .root("the member runs on the system clocks")
         }

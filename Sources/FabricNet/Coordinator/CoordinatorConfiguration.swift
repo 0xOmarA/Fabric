@@ -22,19 +22,15 @@ package struct CoordinatorConfiguration: Sendable {
     package let jitter: JitterSource
     /// Whether requests carry the transport's real-time backstop behind the coordinator's deadlines (ES 1.3.3).
     package let backstops: CoordinatorBackstops
-    /// The composition's census (backbone 6.4, CR-W13-70): the coordinator counts its exchanges in flight
-    /// (`net.inFlight`), shareable reads (`net.singleFlight`), negative-cache entries (`net.negativeCache`), requests
-    /// waiting at admission (`net.admissionWaiters`), deadline watches (`net.deadlineWatches`) and its clock's sleepers.
-    package let census: ResourceCensus
 
     /// A configuration whose receipts are stamped on the clocks of its deadlines, with the production retry jitter and
     /// the backstops `time` calls for.
     package init(
         accounts: any AccountEndpoints, credentials: any CredentialSource, transport: any HTTPTransport,
-        time: TimeSource, spill: SpillLocation, census: ResourceCensus = .standalone()
+        time: TimeSource, spill: SpillLocation
     ) {
         self.init(
-            accounts: accounts, credentials: credentials, transport: transport, time: time, receipts: time, spill: spill, census: census)
+            accounts: accounts, credentials: credentials, transport: transport, time: time, receipts: time, spill: spill)
     }
 
     /// A configuration whose deadlines run on `time` and whose receipts are stamped on the process's `receipts`, with the
@@ -42,18 +38,17 @@ package struct CoordinatorConfiguration: Sendable {
     /// (`CoordinatorBackstops.following(_:)`): what every composition root over the system clocks wants.
     package init(
         accounts: any AccountEndpoints, credentials: any CredentialSource, transport: any HTTPTransport,
-        time: TimeSource, receipts: TimeSource, spill: SpillLocation, census: ResourceCensus = .standalone()
+        time: TimeSource, receipts: TimeSource, spill: SpillLocation
     ) {
         self.init(
             accounts: accounts, credentials: credentials, transport: transport, time: time, receipts: receipts,
-            jitter: .random, backstops: .following(time), spill: spill, census: census)
+            jitter: .random, backstops: .following(time), spill: spill)
     }
 
     /// A configuration with every part stated: a test fixes `jitter` so a retry waits an exact delay.
     package init(
         accounts: any AccountEndpoints, credentials: any CredentialSource, transport: any HTTPTransport,
-        time: TimeSource, receipts: TimeSource, jitter: JitterSource, backstops: CoordinatorBackstops, spill: SpillLocation,
-        census: ResourceCensus = .standalone()
+        time: TimeSource, receipts: TimeSource, jitter: JitterSource, backstops: CoordinatorBackstops, spill: SpillLocation
     ) {
         self.accounts = accounts
         self.credentials = credentials
@@ -63,7 +58,6 @@ package struct CoordinatorConfiguration: Sendable {
         self.jitter = jitter
         self.backstops = backstops
         self.spill = spill
-        self.census = census
     }
 }
 

@@ -8,16 +8,9 @@ import Testing
 
 @testable import FabricNet
 
-/// How a response body is held while it arrives (backbone 2.1, 9.1; BB-A22, MEM-05), as exact counts: the bytes the
-/// collector holds (`net.responseBody`) and the separate buffers holding them. An unlengthed body is kept as the chunks
-/// URLSession delivered until it passes the spill threshold, then every later chunk goes straight to the file; a
-/// download's body goes to its file as it arrives; and a delivery of several network regions reaches the collector as
-/// those regions, never joined into one block. The footprint children these replace measured the same properties as
-/// the growth of a whole process, which the allocator's mode decided.
+/// Inspect the buffers actually retained across deliveries, file contents and open file handles.
 @Suite(.scratchDirectory)
 struct ResponseCollectorHoldingTests {
-    /// The collector's held bytes.
-    private static let held = CensusName("net.responseBody")
     /// The size of one delivered chunk.
     private static let chunk = 16 * 1_024
     /// The spill threshold of these tests.
@@ -25,34 +18,28 @@ struct ResponseCollectorHoldingTests {
 
     /// 64 and 512 chunks of 16 KiB without `Content-Length`, against a 256 KiB threshold: the first 16 chunks are held
     /// as 16 buffers of 16 KiB, the seventeenth passes the threshold and the held chunks are written to the spill file,
-    /// and the peak is the threshold plus one chunk for both bodies; the body completes as its 1 MiB or 8 MiB file with
-    /// nothing held. A collector that grew one buffer would hold one block; one that never spilled would peak at the
-    /// body's size.
+    /// and the entire body must reach the file.
     @Test func unlengthedBodyIsHeldAsItsChunksUntilItSpillsWhateverItsSize() throws {
         let bodies = [64, 512]
 
         let runs = try bodies.map { count in try Self.deliverUnlengthed(chunks: count) }
 
         let sixteenChunks = Array(repeating: Self.chunk, count: 16)
-        let peak = HeldReading(current: 0, peak: Self.threshold + Self.chunk, imbalances: 0)
         #expect(runs.map(\.buffersAtThreshold) == [sixteenChunks, sixteenChunks])
         #expect(runs.map(\.buffersAfterSpill) == [[], []])
-        #expect(runs.map(\.reading) == [peak, peak])
         #expect(runs.map(\.spilledBytes) == bodies.map { $0 * Self.chunk })
         #expect(runs.map(\.intact) == [true, true])
     }
 
     /// A download of 8 and of 64 chunks of 16 KiB with no length goes to its file chunk by chunk: no buffer is held
-    /// between deliveries, each delivery is held only while it is written, so both peak at one chunk, the file holds
+    /// between deliveries, the file holds
     /// every byte and no file stays open.
     @Test func downloadBodyGoesToItsFileAsItArrivesWhateverItsSize() throws {
         let bodies = [8, 64]
 
         let runs = try bodies.map { count in try Self.download(chunks: count) }
 
-        let peak = HeldReading(current: 0, peak: Self.chunk, imbalances: 0)
         #expect(runs.map(\.buffersBetweenDeliveries) == [0, 0])
-        #expect(runs.map(\.reading) == [peak, peak])
         #expect(runs.map(\.fileBytes) == bodies.map { $0 * Self.chunk })
         #expect(runs.map(\.openFiles) == [0, 0])
     }
@@ -124,10 +111,9 @@ struct ResponseCollectorHoldingTests {
     /// Delivers `chunks` chunks of 16 KiB, each filled with its index, without `Content-Length` to a collector spilling
     /// over the 256 KiB threshold, and reports what it held.
     private static func deliverUnlengthed(chunks count: Int) throws -> UnlengthedRun {
-        let census = ResourceCensus.standalone()
         let plan = SpillPlan(threshold: threshold, folder: AccountFolder(["spill"], in: try TestScratch.newFolder(named: "account")), name: .sync)
         let observer = RecordingObserver()
-        let collector = ResponseCollector(observer: observer, destination: .spill(plan), meters: CollectorMeters(in: census))
+        let collector = ResponseCollector(observer: observer, destination: .spill(plan))
         collector.received(head: try CollectorWorkload.response(fields: [:]))
         var atThreshold: [Int] = []
         var afterSpill: [Int] = []
@@ -152,16 +138,15 @@ struct ResponseCollectorHoldingTests {
         }
         let intact = spilled == (0..<count).flatMap { Array(repeating: UInt8(truncatingIfNeeded: $0), count: chunk) }
         return UnlengthedRun(
-            buffersAtThreshold: atThreshold, buffersAfterSpill: afterSpill, reading: census.heldBytes(held).reading,
+            buffersAtThreshold: atThreshold, buffersAfterSpill: afterSpill,
             spilledBytes: spilled.count, intact: intact)
     }
 
     /// Downloads `chunks` chunks of 16 KiB with a 200 and no length into a file, and reports what the collector held.
     private static func download(chunks count: Int) throws -> DownloadRun {
-        let census = ResourceCensus.standalone()
         let file = try TestScratch.newFolder(named: "download").appending(path: "media.bin")
         let plan = FileBodyPlan(url: file, start: .wholeBody, head: ResponseHeadRecord())
-        let collector = ResponseCollector(observer: RecordingObserver(), destination: .file(plan), meters: CollectorMeters(in: census))
+        let collector = ResponseCollector(observer: RecordingObserver(), destination: .file(plan))
         collector.received(head: try CollectorWorkload.response(fields: [:]))
         var buffers = 0
         for index in 0..<count {
@@ -171,8 +156,7 @@ struct ResponseCollectorHoldingTests {
         collector.finished(error: nil)
         let size = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size] as? Int
         return DownloadRun(
-            buffersBetweenDeliveries: buffers, reading: census.heldBytes(held).reading, fileBytes: size ?? 0,
-            openFiles: census.snapshot()[.live(CensusName("files.open"))])
+            buffersBetweenDeliveries: buffers, fileBytes: size ?? 0, openFiles: try HeldDescriptors.held(on: file).modes.count)
     }
 }
 
@@ -182,8 +166,6 @@ private struct UnlengthedRun {
     let buffersAtThreshold: [Int]
     /// The buffers held after the seventeenth chunk passed it.
     let buffersAfterSpill: [Int]
-    /// The held bytes at the end.
-    let reading: HeldReading
     /// The bytes of the completed spill file.
     let spilledBytes: Int
     /// Whether the file holds the chunks in order.
@@ -194,8 +176,6 @@ private struct UnlengthedRun {
 private struct DownloadRun {
     /// The buffers held after each delivery, summed.
     let buffersBetweenDeliveries: Int
-    /// The held bytes at the end.
-    let reading: HeldReading
     /// The size of the downloaded file.
     let fileBytes: Int
     /// The body files still open.

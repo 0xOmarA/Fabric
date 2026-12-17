@@ -24,7 +24,7 @@ struct HostSettleTests {
 
     /// A provisioned account is acquired, its first pass reconciles and its requests go out, all without the clock
     /// moving: `settle` answers once that is done, so the reconciler it reports right after is settled with its safety
-    /// pass the full interval away, and its `exchangesInFlight` and the census's in-flight count are the requests the
+    /// pass the full interval away, and its `exchangesInFlight` counts the requests the
     /// homeserver holds.
     @Test func settleAnswersOnceTheProvisionedAccountIsOwnedAndItsReconcilerSettled() async throws {
         let host = try await ComposedHost.build(named: "settle-owned", Self.manualApp)
@@ -33,7 +33,6 @@ struct HostSettleTests {
 
         let settled = await running.send("settle")
         let reconciler = await running.send("reconciler", ["account": account])
-        let census = await running.send("census")
         let parked = host.server.parked.map(\.request.path)
         await running.quit()
 
@@ -42,7 +41,6 @@ struct HostSettleTests {
         #expect(reconciler[member: "result"][member: "timedPassInMilliseconds"] == 300_000)
         #expect(parked.contains("/_matrix/client/v3/sync"))
         #expect(settled[member: "result"][member: "exchangesInFlight"] == .number(JSONNumber(Int64(parked.count))))
-        #expect(census[member: "result"][member: "counts"][member: "live(net.inFlight)"] == .number(JSONNumber(Int64(parked.count))))
         #expect(settled[member: "result"][member: "running"] == [])
         #expect(settled[member: "result"][member: "continuous"] == 0)
     }
@@ -329,13 +327,13 @@ struct HostSettleTests {
 /// response arrives exactly while `settle` waits for it, as a server's answer arrives while a host waits.
 private final class DeliveringExchanges: ExchangeCount {
     /// The coordinator's count.
-    private let exchanges: LiveCounter
+    private let exchanges: any ExchangeCount
     private let deliver: @Sendable () -> Void
     /// The waits so far.
     private let waited = Mutex(0)
 
     /// A count over `exchanges` that runs `deliver` at its first wait.
-    init(exchanges: LiveCounter, deliver: @escaping @Sendable () -> Void) {
+    init(exchanges: any ExchangeCount, deliver: @escaping @Sendable () -> Void) {
         self.exchanges = exchanges
         self.deliver = deliver
     }
@@ -368,13 +366,13 @@ private final class DeliveringExchanges: ExchangeCount {
 /// a URLSession delegate queue at any moment.
 private final class CountReadDelivery: ExchangeCount {
     /// The coordinator's count.
-    private let exchanges: LiveCounter
+    private let exchanges: any ExchangeCount
     private let deliver: @Sendable () -> Void
     /// The deliveries so far.
     private let delivered = Mutex(0)
 
     /// A count over `exchanges` that runs `deliver` at its first read.
-    init(exchanges: LiveCounter, deliver: @escaping @Sendable () -> Void) {
+    init(exchanges: any ExchangeCount, deliver: @escaping @Sendable () -> Void) {
         self.exchanges = exchanges
         self.deliver = deliver
     }

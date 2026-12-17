@@ -63,24 +63,10 @@ package final class ResourceCensus: Sendable {
         }
     }
 
-    /// The run tally named `name`, made at the first call: every site that names the same kind of work shares one tally.
-    /// It records only between a test's `RunTally.start()` and `stop()`, and is never part of a snapshot, so a leak check
-    /// is unchanged by it (CR-W13-145).
-    package func tally(_ name: CensusName) -> RunTally {
-        registry.withLock { registry in
-            if let existing = registry.tallies[name] {
-                return existing
-            }
-            let made = RunTally(name: name)
-            registry.tallies[name] = made
-            return made
-        }
-    }
-
     /// Every count now. Each counter is read on its own, so the snapshot is exact once the work it counts has settled
     /// (after `quiescent()`, or after the operations under test returned).
     package func snapshot() -> CensusSnapshot {
-        let listed = registry.withLock { CensusRegistry(counters: $0.counters, meters: $0.meters, tallies: [:]) }
+        let listed = registry.withLock { $0 }
         var counts: [CensusMeasure: Int] = [:]
         var peaks: [CensusName: Int] = [:]
         if let tasks = activity.snapshot {
@@ -272,6 +258,4 @@ private struct CensusRegistry {
     var counters: [CensusName: LiveCounter] = [:]
     /// The held-byte meters.
     var meters: [CensusName: HeldBytes] = [:]
-    /// The run tallies, which a snapshot never lists.
-    var tallies: [CensusName: RunTally] = [:]
 }

@@ -181,6 +181,7 @@ final class CapabilityApp {
         let paths = mac.paths
         let build = mac.build
         let census = ResourceCensus(activity: time.activity)
+        let requests = RequestCount()
         let input = SessionInput()
         self.input = input
         let events: PostedSystemEvents? =
@@ -191,7 +192,7 @@ final class CapabilityApp {
         self.events = events
         let system = AppSystem(
             paths: paths, namespace: mac.namespace, keychain: mac.keychain,
-            transport: wire(systemTransport(appVersion: "capability", census: census), listener),
+            transport: requests.observing(wire(systemTransport(appVersion: "capability"), listener)),
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: events.map { $0 as any SystemEvents } ?? NoSystemEvents(), inputIdle: input, host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, time: time.timeSource, syncJitter: .none,
@@ -225,7 +226,7 @@ final class CapabilityApp {
         let termination = RecordedTermination()
         self.termination = termination
         host = ComposedAppHost(
-            name: "app", root: root, time: time, exchanges: census.counter(CensusName("net.inFlight")), frames: frames, beside: mac.agentExchanges)
+            name: "app", root: root, time: time, exchanges: { requests.current }, frames: frames, beside: mac.agentExchanges)
         interface.delegate.applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
         let ran = RunEnd()
         self.ran = ran
@@ -444,7 +445,7 @@ final class CapabilityApp {
                 // clock moves: the timeline settles the app with its listener first, as at any rest, so a bounded wait
                 // of the quit ends by the answer when the server gives one, not by the clock moving under it.
                 // Once per rest: a request the listener holds parked (a long poll) is not answered by settling again.
-                if host.exchanges.current > 0, !settledWithServer {
+                if host.exchanges() > 0, !settledWithServer {
                     do {
                         try await server.timeline.settle()
                     } catch {

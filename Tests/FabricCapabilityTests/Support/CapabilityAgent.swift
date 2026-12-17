@@ -44,7 +44,7 @@ final class CapabilityAgent: Sendable {
     /// The loopback port agent access listens on.
     let port: UInt16
     /// The wire each episode sent over, counted.
-    private let wire: CountedEpisodeWire
+    private let wire: RequestCount
     private let listener: HostAccessListener
     /// The composition's starts of the listener.
     private let starts: ListenerStarts
@@ -67,7 +67,7 @@ final class CapabilityAgent: Sendable {
         let listener = try HostAccessListener(port: .anyFree)
         let port = try await listener.bind()
         let starts = ListenerStarts()
-        let wire = CountedEpisodeWire()
+        let wire = RequestCount()
         let launches = RecordedLaunches()
         let responses = KeptResponseDelegate()
         let options = AgentLaunchOptions(time: mac.time.timeSource, root: .folder(mac.root), keychain: .testRun(mac.run), dataJob: .released)
@@ -75,7 +75,7 @@ final class CapabilityAgent: Sendable {
             options: options, builds: InstalledBuild(mac.build), own: mac.bundle, appVersion: "capability",
             presenter: RecordingPresenter(center: mac.notifications, build: mac.build, label: "agent"), responses: responses,
             platformSignals: mac.signals.agent, systemEvents: NoSystemEvents(),
-            episodes: AgentEpisodeSystem(keychain: mac.keychain, transport: wire, inputIdle: RecentInput(), host: FixedHost(), activity: NoActivityAssertions()),
+            episodes: AgentEpisodeSystem(keychain: mac.keychain, transport: { wire.observing(systemTransport(appVersion: "capability")) }, inputIdle: RecentInput(), host: FixedHost(), activity: NoActivityAssertions()),
             registration: mac.launchd ?? CapabilityLaunchd(), launcher: launches,
             access: AgentAccessEndpoint(listener: listener) {
                 listener.accept()
@@ -90,7 +90,7 @@ final class CapabilityAgent: Sendable {
 
     /// The agent's parts.
     private init(
-        composition: AgentComposition, system: AgentSystem, time: ManualTimeSource, port: UInt16, wire: CountedEpisodeWire, listener: HostAccessListener,
+        composition: AgentComposition, system: AgentSystem, time: ManualTimeSource, port: UInt16, wire: RequestCount, listener: HostAccessListener,
         starts: ListenerStarts, launches: RecordedLaunches, responses: KeptResponseDelegate
     ) {
         self.composition = composition
@@ -146,7 +146,7 @@ final class CapabilityAgent: Sendable {
 
     /// The requests the agent's episodes have on the wire.
     func exchanges() -> Int {
-        wire.inFlight()
+        wire.current
     }
 
     /// The tool calls the agent is answering now: every call runs beside its deadline's timer on the Mac's clock
@@ -202,27 +202,6 @@ private struct AgentRun {
     var task: Task<Int32, Never>?
     /// Whether the run returned.
     var ended = false
-}
-
-/// Each episode's wire: the production URL loading system over the episode's census, whose coordinator's exchanges on
-/// the wire (`net.inFlight`) the Mac's host reads, summed over every episode the agent ran.
-final class CountedEpisodeWire: EpisodeTransportMaking {
-    /// The episodes' censuses, in order.
-    private let censuses = Mutex<[ResourceCensus]>([])
-
-    /// No episode yet.
-    init() {}
-
-    /// `systemTransport` over `census`, which is kept.
-    func transport(census: ResourceCensus) -> any HTTPTransport {
-        censuses.withLock { $0.append(census) }
-        return systemTransport(appVersion: "capability", census: census)
-    }
-
-    /// The requests on the wire now, over every episode.
-    func inFlight() -> Int {
-        censuses.withLock { $0 }.reduce(0) { $0 + $1.counter(CensusName("net.inFlight")).current }
-    }
 }
 
 /// The installed bundle's build, which nothing changes on disk during a test.

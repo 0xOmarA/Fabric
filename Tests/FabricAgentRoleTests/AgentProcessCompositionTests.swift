@@ -3,6 +3,7 @@ import FabricAgentAccess
 @testable import FabricAgentRole
 import FabricCore
 import FabricMCP
+import FabricNet
 import FabricNotify
 import FabricPlatform
 import FabricRuntime
@@ -76,7 +77,7 @@ enum TestAgentSystem {
             presenter: FixedPermissionPresenter(.alertsOff), responses: IgnoredResponses(), platformSignals: platformSignals,
             systemEvents: QuietSystemEvents(),
             episodes: AgentEpisodeSystem(
-                keychain: OneItemKeychain(), transport: SystemEpisodeTransport(appVersion: "test"), inputIdle: IdleForAMinute(), host: StillHost(),
+                keychain: OneItemKeychain(), transport: { systemTransport(appVersion: "test") }, inputIdle: IdleForAMinute(), host: StillHost(),
                 activity: NoActivityAssertions()),
             registration: RecordingRegistration(), launcher: NoLaunches(), access: AgentAccessEndpoint(listener: SilentListener()) { starts.started() },
             exit: CountingExit(), logs: logs)

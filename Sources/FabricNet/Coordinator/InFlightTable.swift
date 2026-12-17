@@ -11,19 +11,9 @@ internal import Synchronization
 /// completion's thread, so the table is `Mutex`-guarded and entries die with their requests (C80).
 final class InFlightTable: Sendable {
     private let state = Mutex(TableState())
-    /// Exchanges in the table (`net.inFlight`, backbone 6.4).
-    private let exchanges: LiveCounter
-    /// Shareable exchanges listed by key (`net.singleFlight`, backbone 6.4).
-    private let shared: LiveCounter
     /// Moves each time an exchange is added or removed, for a test's settle that waits for the table to change
     /// (`RequestCoordinator.exchangeChange(since:)`) instead of reading it again in a loop.
     let changes = WakeSignal()
-
-    /// An empty table counting its entries in `census`.
-    init(census: ResourceCensus = .standalone()) {
-        exchanges = census.counter(CensusName("net.inFlight"))
-        shared = census.counter(CensusName("net.singleFlight"))
-    }
 
     /// Joins the shareable exchange of `key`, if one is in flight and still takes callers; `nil` sends the
     /// caller to start its own exchange. An exchange whose cancellation is decided stays listed until the
@@ -39,13 +29,11 @@ final class InFlightTable: Sendable {
     /// Adds an exchange, shareable under `key` when given.
     func insert(_ exchange: Exchange, sharedAs key: SingleFlightKey?) {
         state.withLock { state in
-            let counts = state.counts
             state.exchanges[exchange.id] = exchange
             if let key {
                 state.byKey[key] = exchange.id
                 state.keyOf[exchange.id] = key
             }
-            follow(from: counts, to: state.counts)
         }
         changes.notify()
     }
@@ -53,21 +41,15 @@ final class InFlightTable: Sendable {
     /// Removes a completed exchange.
     func remove(_ exchange: Exchange) {
         state.withLock { state in
-            let counts = state.counts
             state.exchanges[exchange.id] = nil
             if let key = state.keyOf.removeValue(forKey: exchange.id), state.byKey[key] == exchange.id {
                 state.byKey[key] = nil
             }
-            follow(from: counts, to: state.counts)
         }
         changes.notify()
     }
 
-    /// Moves the census counters with the table's sizes.
-    private func follow(from before: TableCounts, to after: TableCounts) {
-        exchanges.moved(from: before.exchanges, to: after.exchanges)
-        shared.moved(from: before.shared, to: after.shared)
-    }
+    var count: Int { state.withLock { $0.exchanges.count } }
 
     /// Every exchange in flight.
     var all: [Exchange] {
@@ -138,17 +120,4 @@ private struct TableState {
     var keyOf: [Int: SingleFlightKey] = [:]
     /// The last identity issued.
     var lastID = 0
-
-    /// The sizes the census follows.
-    var counts: TableCounts {
-        TableCounts(exchanges: exchanges.count, shared: byKey.count)
-    }
-}
-
-/// The sizes of the table the census counts.
-private struct TableCounts {
-    /// Exchanges in flight.
-    let exchanges: Int
-    /// Shareable exchanges by key.
-    let shared: Int
 }

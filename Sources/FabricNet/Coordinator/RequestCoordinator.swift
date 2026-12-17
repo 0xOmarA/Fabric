@@ -42,14 +42,6 @@ package actor RequestCoordinator {
     var negativeCache: NegativeCache
     /// The app's own requests per scope, which the history fetch steps aside for (`untilForegroundQuiet(_:)`).
     let foreground = ForegroundRequests()
-    /// Requests parked at an admission gate now (`net.admissionWaiters`, backbone 6.4).
-    let admissionWaiters: LiveCounter
-    /// Deadline watches running now, one per exchange being waited for (`net.deadlineWatches`, backbone 6.4).
-    let deadlineWatches: LiveCounter
-    /// The guest-token requests refused before any exchange because their operation is not on the guest list, by
-    /// operation (`net.guestRefusals`, a run tally of the census, CR-W13-145): each is a defect of a guest profile (PN
-    /// 1.3.7), which a test that records the tally sees by name.
-    let guestRefusals: RunTally
     /// Reachability per homeserver.
     var connectivityModel = ConnectivityModel()
     /// The path and the epoch debounce.
@@ -65,12 +57,9 @@ package actor RequestCoordinator {
 
     package init(configuration: CoordinatorConfiguration) {
         self.configuration = configuration
-        clock = OpenedClock.continuous(of: configuration.time).counted(in: configuration.census)
-        inFlight = InFlightTable(census: configuration.census)
-        negativeCache = NegativeCache(census: configuration.census)
-        admissionWaiters = configuration.census.counter(CensusName("net.admissionWaiters"))
-        deadlineWatches = configuration.census.counter(CensusName("net.deadlineWatches"))
-        guestRefusals = configuration.census.tally(CensusName("net.guestRefusals"))
+        clock = OpenedClock.continuous(of: configuration.time)
+        inFlight = InFlightTable()
+        negativeCache = NegativeCache()
         breakers = RemoteServerBreakers(clock: clock)
         progress = TransferProgressBoard(clock: clock)
     }
@@ -99,7 +88,7 @@ package actor RequestCoordinator {
 
     /// The number of exchanges on the wire, for tests and the idle budget (ES 1.3.9).
     package nonisolated var exchangesInFlight: Int {
-        inFlight.all.count
+        inFlight.count
     }
 
     /// Moves each time an exchange goes on or comes off the wire: read it before `exchangesInFlight`, then

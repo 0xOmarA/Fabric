@@ -79,7 +79,7 @@ final class HostMember: Sendable {
     /// writes `ready`. Throws when the root, a store, the lock or the runtime cannot be had; nothing is left held then.
     static func start(
         _ options: HostOptions, platform: HostPlatform, output: HostOutput,
-        wire: @Sendable (ResourceCensus) -> any HTTPTransport = { systemTransport(appVersion: "fabric-host", census: $0) }
+        wire: @Sendable () -> any HTTPTransport = { systemTransport(appVersion: "fabric-host") }
     ) async throws(HostStartFailure) -> HostMember {
         let environment = try await HostEnvironment.build(options, platform: platform, output: output, wire: wire)
         let roleLock = try await takeRoleLock(options.role, paths: options.paths, time: environment.time)

@@ -129,12 +129,11 @@ package struct AgentSystem: Sendable {
 }
 
 /// The parts of one episode's runtime that reach the system (backbone 10.3; PN 1.2.5): the Keychain the custodian and
-/// agent access's grant anchor read, the wire each episode's request coordinator sends over (built per episode over the
-/// episode's census), the system-wide input idle, this Mac's host identity and the App Nap assertions.
+/// agent access's grant anchor read, the wire each episode's request coordinator sends over, the system-wide input idle, this Mac's host identity and the App Nap assertions.
 package struct AgentEpisodeSystem: Sendable {
     package let keychain: any KeychainBackend
-    /// Builds an episode's wire over its census.
-    package let transport: any EpisodeTransportMaking
+    /// Builds a fresh transport for each episode.
+    package let transport: @Sendable () -> any HTTPTransport
     /// System-wide input idle time.
     package let inputIdle: any InputIdleSource
     /// This Mac's host UUID and boot session.
@@ -144,7 +143,7 @@ package struct AgentEpisodeSystem: Sendable {
 
     /// Parts from their values.
     package init(
-        keychain: any KeychainBackend, transport: any EpisodeTransportMaking, inputIdle: any InputIdleSource, host: any HostIdentitySource,
+        keychain: any KeychainBackend, transport: @escaping @Sendable () -> any HTTPTransport, inputIdle: any InputIdleSource, host: any HostIdentitySource,
         activity: any ActivityAssertions
     ) {
         self.keychain = keychain
@@ -158,34 +157,11 @@ package struct AgentEpisodeSystem: Sendable {
     /// loading system reporting `appVersion`, the HID idle time, this Mac's identity and `ProcessInfo`'s activities.
     package static func production(appVersion: String, keychain: any KeychainBackend = SystemKeychain()) -> AgentEpisodeSystem {
         AgentEpisodeSystem(
-            keychain: keychain, transport: SystemEpisodeTransport(appVersion: appVersion), inputIdle: SystemInputIdle(), host: HostIdentity(),
+            keychain: keychain, transport: { systemTransport(appVersion: appVersion) }, inputIdle: SystemInputIdle(), host: HostIdentity(),
             activity: ProcessActivityAssertions())
     }
 }
 
-/// Builds the wire of one episode's request coordinator over the episode's own census (backbone 6.4, CR-W13-70).
-package protocol EpisodeTransportMaking: Sendable {
-    /// A wire whose response bodies count in `census`.
-    func transport(census: ResourceCensus) -> any HTTPTransport
-}
-
-/// The URL loading system (`systemTransport`).
-package struct SystemEpisodeTransport: EpisodeTransportMaking {
-    /// The version the user agent reports.
-    private let appVersion: String
-
-    /// The URL loading system reporting `appVersion`.
-    package init(appVersion: String) {
-        self.appVersion = appVersion
-    }
-
-    /// A URL session over `census`.
-    package func transport(census: ResourceCensus) -> any HTTPTransport {
-        systemTransport(appVersion: appVersion, census: census)
-    }
-}
-
-/// The running build, the build on disk and its changes (PN 1.4).
 package protocol AgentBundleSource: AgentBuildSource {
     /// Every change of the bundle's `Info.plist` on disk.
     func changes() -> TrackedStream<DiskBuildChange>

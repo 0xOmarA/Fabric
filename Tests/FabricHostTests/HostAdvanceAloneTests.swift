@@ -56,21 +56,17 @@ import Testing
 }
 
 /// A host's clocks with one tracked task that wakes every `pollEvery`, `polls` times, and at chosen wakes puts an
-/// exchange on the wire (the census's `net.inFlight` opened) or posts a signal.
+/// exchange on the wire or posts a signal.
 private final class PollingHost: Sendable {
     /// The host's manual clocks.
     let time = ManualTimeSource()
     /// The quiescence over them and the exchange count.
     let quiescence: HostQuiescence
-    /// The exchanges on the wire.
-    private let exchanges: LiveCounter
-    /// Wakes and posts so far.
     private let counts = PollCounter()
 
     /// The host with its poller parked at its first sleep.
     init(pollEvery interval: Duration, polls: Int, exchangeAtPoll: Int? = nil, postAtPoll: Int? = nil) {
-        let exchanges = ResourceCensus.standalone().counter(CensusName("net.inFlight"))
-        self.exchanges = exchanges
+        let exchanges = PollExchange()
         quiescence = HostQuiescence(time: time, exchanges: exchanges)
         let clock = OpenedClock.continuous(of: time.timeSource)
         let counts = counts
@@ -129,4 +125,13 @@ private struct PollCounts {
     var wakes = 0
     /// Posts so far.
     var posts = 0
+}
+
+private final class PollExchange: ExchangeCount {
+    private let sent = Mutex(false)
+    func opened() { sent.withLock { $0 = true } }
+    var current: Int { sent.withLock { $0 ? 1 : 0 } }
+    func untilLive(atMost limit: Int) async -> ActivityWaitEnd {
+        current <= limit ? .reached : .cancelled
+    }
 }

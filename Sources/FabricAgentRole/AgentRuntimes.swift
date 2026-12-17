@@ -18,7 +18,7 @@ internal import FabricSync
 /// | Part | Value |
 /// |---|---|
 /// | Clocks | `AgentLaunchOptions.time`, for every part (coordinator, custodian, permission monitor, attention, safety pass) |
-/// | Keychain, wire, input idle, host | `AgentEpisodeSystem`: `SystemKeychain` under the channel's namespace (or a test run's, `AgentLaunchOptions`), `systemTransport` over the episode's census, `SystemInputIdle`, `HostIdentity` |
+/// | Keychain, wire, input idle, host | `AgentEpisodeSystem`: `SystemKeychain` under the channel's namespace (or a test run's, `AgentLaunchOptions`), `systemTransport`, `SystemInputIdle`, `HostIdentity` |
 /// | Signals | `LoopbackSignals` over `DistributedProcessSignals` |
 /// | Presenter | `UserNotificationPresenter` |
 /// | Attention | none (the agent has no attention source, C5) |
@@ -66,8 +66,8 @@ package struct AgentRuntimes: AgentRuntimeFactory {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryEndpoints(registry: parts.registry), credentials: credentials,
-                transport: parts.system.transport.transport(census: census), time: time, receipts: time,
-                spill: .accounts(parts.paths), census: census))
+                transport: parts.system.transport(), time: time, receipts: time,
+                spill: .accounts(parts.paths)))
         let board = HealthBoard()
         let idle = parts.system.inputIdle
         return RuntimeEnvironment(

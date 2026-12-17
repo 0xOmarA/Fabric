@@ -137,8 +137,8 @@ final class AppScene {
     /// How often a wait of the scene parked for its next event (a milestone, a request, a frame, rest): a test that runs a
     /// wait in a task of its own learns from it that the wait parked instead of returning.
     let parkedWaits = CountWaiters()
-    /// The exchanges the process's coordinator has on the wire (`net.inFlight` of `system.census`).
-    private let inFlight: LiveCounter
+    /// The exchanges the process's coordinator has on the wire.
+    private let inFlight = RequestCount()
     /// The requests the scene's wire holds unanswered now: the held wire's held requests, or those the homeserver
     /// received and has not answered back.
     private let heldByWire: @Sendable () -> Int
@@ -205,14 +205,13 @@ final class AppScene {
         }
         testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
         var system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
+            paths: paths, namespace: namespace, keychain: keychain, transport: inFlight.observing(handOff(transport)), presenter: presenter,
             platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: SceneHostIdentity(),
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, fixtureMigration: fixtureMigration, time: time.timeSource,
             syncJitter: syncJitter, location: location, temporary: temporary)
         system.plaintextSweep = plaintextSweep
         system.search = search
         self.system = system
-        inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()
         self.menuTracking = menuTracking
         parts = InterfaceParts(
@@ -717,7 +716,6 @@ final class AppScene {
         testEndedWaits.remove(FileLeaseAcquirer.holderWaitSource)
         holder.release()
     }
-
 
     /// The probe the process asks before it escalates a yield: it confirms no process, so nothing is ever signalled.
     let probe: RecordedHolderProbe

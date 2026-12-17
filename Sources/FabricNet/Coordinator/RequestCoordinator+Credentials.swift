@@ -107,7 +107,6 @@ extension RequestCoordinator {
     /// counted in `guestRefusals` by operation, because a guest profile that reaches it is a defect (PN 1.3.7).
     private func refusedForGuest(_ request: PreparedRequest) -> NetworkFailure {
         Log.network.fault("guest token: \(request.operation.rawValue, privacy: .public) is not on guest_access.md's list; refused before sending")
-        guestRefusals.started { request.operation.rawValue }
         return .rejected(.guestAccessForbidden, status: 403)
     }
 

@@ -9,7 +9,7 @@ import Synchronization
 
 /// The app composed in this process as one host of the capability server's `Timeline` (docs/TESTING.md 2 "Processes";
 /// ES 1.13.8): the same settle and advance a `FabricHost` on `--clock manual` answers over its control lines, read from
-/// the composition's own clock, activity, frames and census instead.
+/// the composition's own clock, activity, frames and requests instead.
 ///
 /// A settle returns once no tracked task of the composition is busy, every external wait it parks at is one only
 /// something outside the process ends (`outsideWaits`), the window's scheduler wants no frame (the host runs each one it
@@ -31,8 +31,8 @@ final class ComposedAppHost: TimelineHost {
     let signalScope: String
     /// The composition's clocks and the activity its tasks are counted in.
     let time: ManualTimeSource
-    /// The coordinator's exchanges on the wire (the census's `net.inFlight`).
-    let exchanges: LiveCounter
+    /// Requests the test transport has sent and has yet to finish.
+    let exchanges: @Sendable () -> Int
     let frames: HandFrames
     /// The external waits only something outside the process ends.
     let outsideWaits: Set<String>
@@ -67,7 +67,7 @@ final class ComposedAppHost: TimelineHost {
     /// exchanges of the compositions `beside` it on the same clock and listener added; a settle fails after `churnLimit`
     /// hops the main queue moved the composition in, each hop made through `mainQueueHop`.
     init(
-        name: String, root: URL, time: ManualTimeSource, exchanges: LiveCounter, frames: HandFrames, outsideWaits: Set<String> = appOutsideWaits,
+        name: String, root: URL, time: ManualTimeSource, exchanges: @escaping @Sendable () -> Int = { 0 }, frames: HandFrames, outsideWaits: Set<String> = appOutsideWaits,
         beside: @escaping @Sendable () -> Int = { 0 }, churnLimit: Int = churnAtRest,
         mainQueueHop: @escaping @Sendable () async -> Void = { await ComposedAppHost.hopToMainQueue() }
     ) {
@@ -191,7 +191,7 @@ final class ComposedAppHost: TimelineHost {
     /// before and after it show no busy task, only outside waits and the same number of quiescences.
     private func steadyCount() -> SteadyRead {
         let before = time.activity.snapshot
-        let count = exchanges.current + beside()
+        let count = exchanges() + beside()
         let after = time.activity.snapshot
         guard let before, let after else {
             return .read(count)

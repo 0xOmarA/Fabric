@@ -55,9 +55,9 @@ struct HostEnvironment: Sendable {
     /// The pending server logouts.
     let logouts: PendingServerLogouts
     let coordinator: RequestCoordinator
-    /// The coordinator's exchanges on the wire (`net.inFlight` of the host's census), which every answer states and
+    /// The coordinator's exchanges on the wire, which every answer states and
     /// `settle` awaits.
-    let exchanges: LiveCounter
+    var exchanges: RequestCoordinator { coordinator }
     /// The root's one notification center.
     let center: SharedNotificationCenter
     let presenter: RecordingPresenter
@@ -79,12 +79,11 @@ struct HostEnvironment: Sendable {
     let runtime: RuntimeEnvironment
 
     /// Builds the environment of `options` on `platform` (`HostPlatform.process` in a `FabricHost` process, a rig's for
-    /// a member), reporting presenter calls to `output`, its requests going out through the transport `wire` makes over
-    /// the host's census: the system's URL loading in the process, an in-process homeserver's transport in
+    /// a member), reporting presenter calls to `output`, its requests going out through the transport `wire` makes, the system's URL loading in the process, an in-process homeserver's transport in
     /// FabricHostTests.
     static func build(
         _ options: HostOptions, platform: HostPlatform, output: HostOutput,
-        wire: @Sendable (ResourceCensus) -> any HTTPTransport = { systemTransport(appVersion: "fabric-host", census: $0) }
+        wire: @Sendable () -> any HTTPTransport = { systemTransport(appVersion: "fabric-host") }
     ) async throws(HostStartFailure) -> HostEnvironment {
         let paths = options.paths
         do {
@@ -132,7 +131,7 @@ struct HostEnvironment: Sendable {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,
-                transport: wire(census), time: time.source, spill: .accounts(paths), census: census))
+                transport: wire(), time: time.source, spill: .accounts(paths)))
         let idle = HostInputIdle(clock: OpenedClock.suspending(of: time.source))
         let machine = HostMachine(system: HostIdentity(), boot: options.bootSession)
         let events = HostSystemEvents()
@@ -165,7 +164,6 @@ struct HostEnvironment: Sendable {
         return HostEnvironment(
             options: options, platform: platform, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
-            exchanges: census.counter(CensusName("net.inFlight")),
             center: center, presenter: presenter, reportedPresenter: reported, time: time, idle: idle, events: events, attention: attention,
             agentStore: agentStore, uiState: uiState, runtime: runtime)
     }

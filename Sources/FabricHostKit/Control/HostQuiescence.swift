@@ -205,8 +205,7 @@ private enum SteadyCount {
     case moved
 }
 
-/// The exchanges a coordinator has on the wire, as `settle` reads and awaits them: the census's `net.inFlight`
-/// counter, which the coordinator's in-flight table keeps equal to its size.
+/// A consistent view of in-flight requests, including a way to wait for them to finish.
 protocol ExchangeCount: Sendable {
     /// The exchanges on the wire now.
     var current: Int { get }
@@ -215,6 +214,15 @@ protocol ExchangeCount: Sendable {
     func untilLive(atMost limit: Int) async -> ActivityWaitEnd
 }
 
-/// The census counter `net.inFlight` is the host's exchange count: its count is the in-flight table's size and its
-/// wait is resumed by the completion that lowers it.
-extension LiveCounter: ExchangeCount {}
+extension RequestCoordinator: ExchangeCount {
+    nonisolated var current: Int { exchangesInFlight }
+
+    nonisolated func untilLive(atMost limit: Int) async -> ActivityWaitEnd {
+        while !Task.isCancelled {
+            let generation = exchangeChanges
+            if exchangesInFlight <= limit { return .reached }
+            await exchangeChange(since: generation)
+        }
+        return .cancelled
+    }
+}

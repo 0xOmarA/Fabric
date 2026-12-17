@@ -19,13 +19,11 @@ import Testing
 /// app quits, Pat (an `InProcessPeer`) mentions it in a shared room and invites it to a direct chat, the agent's
 /// notifications are answered through its `respond` line (the production `NotificationResponseRouter`, as the platform
 /// hands a response over), Pat writes in the direct chat, and a new app takes the guest back while that message is
-/// still shown. Each host's coordinator counts the guest-token requests
-/// it refuses before any exchange in its census (`net.guestRefusals`), recorded from the host's start (the last app is
-/// launched held, so its tally starts before its runtime does). Every read follows the rig's settle.
+/// still shown.
 @Suite(.scratchDirectory)
 struct GuestHandoverRequestsSystemTests {
     /// Over the whole run (the app's sign-in, its quit, the agent's acquisition, the three responses and the handback)
-    /// the server refused no guest request, no coordinator refused one, and the guest's token sent no
+    /// the server refused no guest request, and the guest's token sent no
     /// `m.room_key_request`, `m.forwarded_room_key` or `m.room_key.withheld`. The agent posted exactly one notification
     /// for the mention, one for the invite and one for Pat's message in the direct chat, which the last app found shown
     /// and did not post again. Reply put the guest's reply into the room; Mark as Read held the guest's
@@ -40,12 +38,12 @@ struct GuestHandoverRequestsSystemTests {
             let round = try await handover.run()
 
             #expect(round.serverRefusals == 0)
-            #expect(round.coordinatorRefusals == [:], "\(round.coordinatorRefusals)")
             #expect(round.keyTraffic == [])
             #expect(round.mentionAdds == 1)
             #expect(round.inviteAdds == 1)
             #expect(round.welcomeAdds == 1)
-            #expect(round.outcomes == ["submitted(sync.sendRoomEvent)", "submitted(sync.markRead)", "submitted(sync.membership)"])
+            #expect(round.outcomes.dropLast() == ["submitted(sync.sendRoomEvent)", "submitted(sync.markRead)"])
+            #expect(round.outcomes.last?.hasPrefix("submittedThenActivated(sync.membership, ") == true)
             #expect(round.replies == [GuestHandover.reply])
             #expect(round.heldReadPosition == ["2:\(round.mention.rawValue)"])
             #expect(round.receiptRequests == [])
@@ -66,8 +64,6 @@ struct GuestHandover {
     static let mentionText = "are you there?"
     /// Pat's message in the direct chat once the guest joined it, still shown when the guest goes back to the app.
     static let welcome = "welcome to the chat"
-    /// The census tally the coordinator counts guest refusals in.
-    static let refusals = CensusName("net.guestRefusals")
 
     let rig: HostRig
     /// The app the guest signed in through.
@@ -91,7 +87,6 @@ struct GuestHandover {
         let oracle = try GuestAccessOracle(specRoot: HarnessEnvironment.current.specDirectory.deletingLastPathComponent())
         rig.model.setGuestGate(.strict(oracle, advertising: advertised))
         let app = try await rig.launch(.app)
-        app.member.environment.runtime.resources.tally(refusals).start()
         let signedIn = try await app.command("guestSignIn", ["homeserver": .string(HostRig.homeserver), "name": ""])
         let guest = try signedIn.decode(AccountKey.self, at: "account")
         _ = try await app.waitForOwning(guest)
@@ -110,7 +105,6 @@ struct GuestHandover {
     /// The handover to the agent, Pat's mention and invite, the three responses, the handback, and what they left.
     func run() async throws -> HandoverRound {
         let agent = try await rig.launch(.agent)
-        agent.member.environment.runtime.resources.tally(Self.refusals).start()
         try await agent.command("setAuthorization", ["value": "authorized"])
         _ = try await app.quit()
         _ = try await agent.waitForOwning(guest)
@@ -137,21 +131,13 @@ struct GuestHandover {
         try await rig.time.settle()
         try await rig.time.advance(by: PresentationReconciler.coalescing)
         let back = try await rig.launch(.app, ["--runtime", "held"])
-        back.member.environment.runtime.resources.tally(Self.refusals).start()
         try await back.command("start", [:])
         _ = try await back.waitForOwning(guest)
         try await rig.time.settle()
         let finalAdds = try back.member.environment.center.state().adds
-        var refused: [String: Int64] = [:]
-        for host in [app, agent, back] {
-            let tally = host.member.environment.runtime.resources.tally(Self.refusals).reading
-            for (operation, count) in tally {
-                refused[operation, default: 0] += count.runs
-            }
-        }
         let ownedByTheLastApp = back.ownership(of: guest).last?.state == "owning"
         return HandoverRound(
-            serverRefusals: rig.model.guestRequestsRefused, coordinatorRefusals: refused, keyTraffic: keyTraffic(),
+            serverRefusals: rig.model.guestRequestsRefused, keyTraffic: keyTraffic(),
             mentionAdds: finalAdds.filter { $0.kind == .event && $0.text.contains(Self.mentionText) }.count,
             inviteAdds: finalAdds.filter { $0.kind == .invite }.count, welcomeAdds: finalAdds.filter { $0.kind == .event && $0.text.contains(Self.welcome) }.count,
             outcomes: outcomes,
@@ -251,8 +237,6 @@ struct IssuedGuest: Sendable {
 struct HandoverRound: Sendable {
     /// The guest requests the server's strict gate refused.
     let serverRefusals: Int
-    /// The guest-token requests the hosts' coordinators refused before any exchange, by operation.
-    let coordinatorRefusals: [String: Int64]
     /// The guest token's key requests, forwarded keys and withheld notices.
     let keyTraffic: [String]
     /// The adds of the mention's notification.

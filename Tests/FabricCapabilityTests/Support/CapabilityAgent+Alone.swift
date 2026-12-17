@@ -76,9 +76,8 @@ extension CapabilityAgent {
     @MainActor
     func alone(after app: CapabilityApp) async throws -> AgentAlone {
         let server = app.server
-        let census = ResourceCensus(activity: time.activity)
         let host = ComposedAppHost(
-            name: "agent", root: try system.options.paths().root, time: time, exchanges: census.counter(CensusName("net.inFlight")), frames: HandFrames(),
+            name: "agent", root: try system.options.paths().root, time: time, frames: HandFrames(),
             beside: { [weak self] in self?.exchanges() ?? 0 })
         joined(host)
         try await server.join(host, through: app.listener)

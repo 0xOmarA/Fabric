@@ -202,10 +202,9 @@ struct CapabilityHarnessTests {
     /// the bound returns at the twenty-first hop instead of hanging.
     @Test func hostSettleFailsWhenTheMainQueueKeepsMovingTheComposition() async throws {
         let time = ManualTimeSource()
-        let census = ResourceCensus(activity: time.activity)
         let queue = ChurningMainQueue(activity: time.activity, turns: 60, turnsPerHop: 3)
         let host = ComposedAppHost(
-            name: "churning", root: try TestScratch.newFolder(named: "churn"), time: time, exchanges: census.counter(CensusName("net.inFlight")),
+            name: "churning", root: try TestScratch.newFolder(named: "churn"), time: time,
             frames: HandFrames(), churnLimit: 10, mainQueueHop: { await queue.hop() })
 
         let failure: HarnessFailure?

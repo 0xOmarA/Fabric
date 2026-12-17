@@ -10,9 +10,8 @@ import Synchronization
 /// socket; a request for any other host fails as a name that does not resolve and is counted as unrouted, which a test
 /// can assert is zero. Each member reaches it through a `RigMemberWire` of its own, so the rig's self-check
 /// (`RigTime.checkRequest(_:from:)`) sees every request, and which member sent it, before it leaves; the member's wire
-/// collects every answer as URL loading does, counted in the member's census (`MemoryCollection.urlLoading`, CR-W13-133),
-/// so a `/sync` body above the spill threshold spills to the account's file and `files.open` and `net.responseBody`
-/// move as they do in the shipped process.
+/// uses the production response collector, including spill files for large sync responses.
+///
 ///
 /// It also knows, per member, how many of the member's requests the server holds unanswered (`heldByServer(of:)`,
 /// the member's `MemoryTransport.heldByServers`): the world's side of the rig's rest rule, which compares it with the
@@ -21,7 +20,7 @@ import Synchronization
 /// ```swift
 /// let wire = RigWire(servers: ["hs.fabric.test": server], timeline: time)
 /// let member = try await HostMember.start(
-///     options, platform: platform, output: output, wire: { RigMemberWire(wire: wire, member: "app-1", census: $0) })
+///     options, platform: platform, output: output, wire: { RigMemberWire(wire: wire, member: "app-1") })
 /// #expect(wire.counts.unrouted == 0)
 /// #expect(wire.heldByServer(of: "app-1") == 1)   // the member's parked long poll
 /// ```
@@ -77,18 +76,18 @@ final class RigWire: Sendable {
 }
 
 /// One member's transport (`HostMember.start(wire:)`): the rig's wire, with the member's name on every request, over an
-/// in-process wire of its own that collects answers as URL loading does in the member's census.
+/// in-process wire of its own that collects answers through the same collector as URLSession.
 struct RigMemberWire: HTTPTransport {
     let wire: RigWire
     let member: String
     /// The member's in-process wire to the rig's servers.
     private let memory: MemoryTransport
 
-    /// The wire of `member`, whose composition counts in `census`; the rig's wire reads its servers' held count.
-    init(wire: RigWire, member: String, census: ResourceCensus) {
+    /// The wire of `member`. The rig reads its servers' held count.
+    init(wire: RigWire, member: String) {
         self.wire = wire
         self.member = member
-        memory = MemoryTransport(servers: wire.servers, collection: .urlLoading(AnswerCollection(census: census)))
+        memory = MemoryTransport(servers: wire.servers)
         wire.register(memory, of: member)
     }
 

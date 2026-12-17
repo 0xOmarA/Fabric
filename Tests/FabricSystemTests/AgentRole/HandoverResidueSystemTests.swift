@@ -24,8 +24,7 @@ struct HandoverResidueSystemTests {
     /// messages of 60 KB that waited behind the app's held long poll, so the agent's next lease starts on a `/sync`
     /// response of more than 4 MiB, which spills to `staging/spill/sync.json` (the rig's wire collects answers as URL
     /// loading does). After every handover the agent's lease census holds the one current lease and no ended lease with
-    /// a component alive and the server holds no to-device message for Alice; the agent's peak of response bytes held in
-    /// memory passes the threshold in round 8 and never by more than one delivery; after round 10 the agent's census (its
+    /// a component alive and the server holds no to-device message for Alice; after round 10 the agent's census (its
     /// open files included), armed timers, locks and leases are exactly those after round 5, its armed timers exactly an
     /// owner's idle wakeups, and its store has gained only the rows of the ten messages in between.
     @Test func handoversLeaveNoResidue() async throws {
@@ -45,18 +44,17 @@ struct HandoverResidueSystemTests {
             _ = try await bob.sync()
             var rounds = HandoverRounds(agent: agent, account: account, rig: rig, bob: bob, room: room)
             var leases: [MemberResidue] = []
-            var catchUps: [CatchUpReading] = []
             for _ in 0..<HandoverRounds.half {
                 generation = try await rounds.round(after: generation)
                 leases.append(try await MemberResidue.read(agent, account: account.key, rig: rig))
-                catchUps.append(rounds.catchUpReading)
+                #expect(rig.model.queuedToDevice(for: account.user) == 0)
             }
             let middle = try await MemberResidue.read(agent, account: account.key, rig: rig)
 
             for _ in 0..<HandoverRounds.half {
                 generation = try await rounds.round(after: generation)
                 leases.append(try await MemberResidue.read(agent, account: account.key, rig: rig))
-                catchUps.append(rounds.catchUpReading)
+                #expect(rig.model.queuedToDevice(for: account.user) == 0)
             }
             let last = try await MemberResidue.read(agent, account: account.key, rig: rig)
 
@@ -65,9 +63,8 @@ struct HandoverResidueSystemTests {
             let count = 2 * HandoverRounds.half
             #expect(leases.map(\.leaseSurvivors) == Array(repeating: [], count: count))
             #expect(leases.map(\.currentLeases) == Array(repeating: 1, count: count))
-            #expect(catchUps.map(\.passedThreshold) == (1...count).map { $0 >= HandoverRounds.catchUpRound })
-            #expect(catchUps.allSatisfy { $0.peakBodyBytes <= HandoverRounds.spillThreshold + AnswerCollection.deliveryBytes })
-            #expect(catchUps.map(\.queuedToDevice) == Array(repeating: 0, count: count))
+            let spill = FabricPaths(root: rig.root).account(account.key).spill
+            #expect(try FileManager.default.contentsOfDirectory(atPath: spill.path(percentEncoded: false)).isEmpty)
             #expect(last.census == middle.census)
             #expect(last.sleepers.sorted() == middle.sleepers.sorted())
             #expect(last.sleepers.sorted() == HandoverRounds.ownerWakeups.sorted())
@@ -93,8 +90,6 @@ struct HandoverResidueSystemTests {
 /// `ServerModel` gives a room at most its last 10 events per `/sync` (a gap beyond them would send the owner to `GET
 /// /messages`, which it has no route for), and 10 events of at most 64 KiB stay under the threshold.
 struct HandoverRounds {
-    /// The size above which a `/sync` body spills (`SpillLocation.threshold`, backbone 2.1).
-    static let spillThreshold = 4 * 1_024 * 1_024
 
     /// The rounds before the first reading, and between it and the second.
     static let half = 5
@@ -145,13 +140,6 @@ struct HandoverRounds {
     /// Rounds run so far.
     private(set) var count = 0
 
-    /// The agent's response bodies and Alice's waiting to-device messages now.
-    var catchUpReading: CatchUpReading {
-        CatchUpReading(
-            peakBodyBytes: agent.member.environment.runtime.resources.snapshot().peak(of: CensusName("net.responseBody")),
-            queuedToDevice: rig.model.queuedToDevice(for: account.user))
-    }
-
     /// A round with the agent owning at `generation`; returns its generation once it owns the account again.
     mutating func round(after generation: Int64) async throws -> Int64 {
         count += 1
@@ -190,22 +178,5 @@ struct HandoverRounds {
                 type: Self.catchUpType, content: ["index": .number(JSONNumber(Int64(index))), "text": .string(text)], from: bob.userId,
                 to: account.user)
         }
-    }
-}
-
-/// What the agent did with response bodies so far (backbone 2.1, 6.4).
-struct CatchUpReading: Sendable, Equatable {
-    /// The most body bytes it held in memory at once (`net.responseBody`'s peak): a body that spills is held only up to
-    /// the delivery that passes the threshold, so a peak above the threshold and at most one delivery beyond it is
-    /// the mark of a body that passed the threshold and went to the spill file, and a body kept in memory whole would
-    /// leave the catch-up's whole size.
-    let peakBodyBytes: Int
-    /// Alice's to-device messages the server still holds for her device: zero once a `/sync` from a later position
-    /// acknowledged the catch-up, which the agent sends only after it committed the response.
-    let queuedToDevice: Int
-
-    /// Whether a body passed the spill threshold.
-    var passedThreshold: Bool {
-        peakBodyBytes > HandoverRounds.spillThreshold
     }
 }

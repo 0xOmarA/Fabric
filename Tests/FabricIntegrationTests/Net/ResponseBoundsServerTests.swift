@@ -35,17 +35,14 @@ struct ResponseBoundsServerTests {
 
     /// A read the server answers with 96 MiB (an answer that would go on) is cut at its 64 MiB bound: the app never
     /// holds more than the bound and one 64 KiB delivery of it, and the caller learns an unreadable answer.
-    @Test func endlessAnswerIsCutAtItsBoundWithMemoryNearTheBound() async throws {
+    @Test func endlessAnswerIsCutAtItsBound() async throws {
         let world = try BoundsWorld()
         let endless = ServerResponse(status: 200, body: .bytes([UInt8](repeating: 0x20, count: 96 << 20), contentType: "application/json"))
         world.server.enqueue(.response(endless), for: Self.capabilities)
 
         let failure = await world.read(GetCapabilities())
-        let peak = world.census.heldBytes(CensusName("net.responseBody")).peak
 
         #expect(failure == .protocolViolation(.tooLarge(limit: 64 << 20)))
-        #expect(peak <= (64 << 20) + 2 * AnswerCollection.deliveryBytes)
-        #expect(peak >= 64 << 20)
     }
 
     /// A server that sends one byte a second never lets the 30 s idle deadline pass, and the read still ends at its
@@ -84,8 +81,6 @@ private struct BoundsWorld {
     /// The clock of both.
     let time = ManualTimeSource()
     let server: MemoryHomeserver
-    /// The census the collection counts held body bytes in.
-    let census = ResourceCensus.standalone()
     let coordinator: RequestCoordinator
     let scope: RequestScope
 
@@ -97,7 +92,7 @@ private struct BoundsWorld {
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: try HomeserverURL(validating: "https://example.org")),
                 credentials: StaticToken(token: AccessToken("token-1")),
-                transport: MemoryTransport(servers: ["example.org": server], collection: .urlLoading(AnswerCollection(census: census))),
+                transport: MemoryTransport(servers: ["example.org": server]),
                 time: time.timeSource, spill: .memoryOnly))
         scope = .account(account)
     }

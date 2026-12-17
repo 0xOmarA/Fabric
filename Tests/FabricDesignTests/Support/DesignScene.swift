@@ -52,8 +52,8 @@ final class DesignScene {
     let worlds: DesignWorlds
     /// Fabric's wire to the worlds.
     let wire: DesignWire
-    /// The exchanges FabricNet has on the wire (`net.inFlight` of `system.census`).
-    private let inFlight: LiveCounter
+    /// The exchanges FabricNet has on the wire.
+    private let inFlight = RequestCount()
     /// The data root.
     let paths: FabricPaths
     /// The data root's folder.
@@ -172,11 +172,10 @@ final class DesignScene {
             case .held(let presenter): presenter
             }
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: handOff(wire), presenter: notifications,
+            paths: paths, namespace: namespace, keychain: keychain, transport: inFlight.observing(handOff(wire)), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: SceneHostIdentity(),
             build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, time: time.timeSource,
             syncJitter: .none)
-        inFlight = system.census.counter(CensusName("net.inFlight"))
         var interface = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
@@ -956,7 +955,6 @@ final class DesignScene {
         }
         return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)
     }
-
 }
 
 /// The lines of a scene's rest report that name a form's state: short enough to read in a failure, long enough to say

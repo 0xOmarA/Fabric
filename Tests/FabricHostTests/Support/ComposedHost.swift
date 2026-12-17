@@ -58,7 +58,7 @@ struct ComposedHost {
             process: .current,
             signals: HostSignals(root: options.paths, process: .current, yieldRequests: options.yieldRequests, channel: options.signals.channel(output: output)),
             probe: options.role.holderProbe(output: output), lifeline: .inProcess)
-        let environment = try await HostEnvironment.build(options, platform: platform, output: output, wire: { _ in handOff(transport) })
+        let environment = try await HostEnvironment.build(options, platform: platform, output: output, wire: { handOff(transport) })
         return ComposedHost(
             environment: environment, server: server, lines: lines,
             rule: HostRestRule(onTheWire: environment.exchanges, wire: transport, reporting: reporting))
