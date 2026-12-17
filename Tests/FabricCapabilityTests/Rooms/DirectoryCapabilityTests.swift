@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricProtocol
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -52,7 +53,7 @@ struct DirectoryCapabilityTests {
             #expect(listed.map(\.id) == entry.map(\.room))
             #expect(listedNames == entry.map(\.name))
             #expect(listedTopics == entry.map(\.topic))
-            #expect(listed.map(\.memberCount) == [1])
+            #expect(listed.map(\.joinedMembers) == [1])
             #expect(listed.map(\.joinRule) == [.public])
             #expect(entry.map(\.joinRule) == ["public"])
             #expect(member?.string("membership") == "join")
