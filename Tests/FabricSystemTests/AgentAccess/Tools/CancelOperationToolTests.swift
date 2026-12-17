@@ -6,10 +6,7 @@ import Testing
 
 /// `cancel_operation` (agent access 15.16) through the production composition and the shipped relay: for an approved
 /// client, a well-formed handle nothing names is `operation_not_found`, as another client's would be, while text that
-/// is no handle is refused by the input schema as `invalid_argument`, so a guessed or mistyped handle withdraws nothing
-/// and reveals nothing. A pending Fabric-side step is withdrawn, so a later Allow sends nothing; a sent message's
-/// operation returns its final report unchanged. Until W12.8's `send_message` and `message_person`, the operation is
-/// a `fixture_step`'s.
+/// is no handle is refused by the input schema as `invalid_argument`, so a guessed or mistyped handle withdraws nothing.
 @Suite(.scratchDirectory, .serialized)
 struct CancelOperationToolTests {
     /// A well-formed handle nothing names answers `operation_not_found`, and text that is no handle `invalid_argument`.
@@ -29,67 +26,66 @@ struct CancelOperationToolTests {
 }
 
 extension CancelOperationToolTests {
-    /// `cancel_operation` of an operation waiting for its Fabric-side step answers `cancelled` and withdraws the step:
-    /// the app's Allow afterwards (the card can still show the ask) records nothing and says the app withdrew it, the
-    /// operation stays cancelled and the server never sees the message.
     @Test func cancelWithdrawsAPendingStep() async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
+        try await MCPScenario.with { kit in
             let client = try await kit.client(.readAndSend)
-            let run = try await FixtureStepRun.start(kit, through: client)
+            let room = try kit.scratchRoom()
+            let before = try await kit.nameEvent(in: room)
+            let run = try await kit.pendingRename(in: room, through: client)
 
             let cancelled = try await client.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]).member("structured")
             let answered = try await kit.answerStep(run.step, allow: true)
-            let after = try await run.read(through: client).member("structured")
-            let sent = try await FixtureStepRun.messages(kit)
+            let after = try await client.callTool("get_operation", arguments: ["operation": .string(run.operation)]).member("structured")
+            let event = try await kit.nameEvent(in: room)
             try await client.disconnect()
             await client.stop()
 
             #expect(try cancelled.decode(String.self, at: "state") == "cancelled")
             #expect(answered == "withdrawn")
             #expect(try after.decode(String.self, at: "state") == "cancelled")
-            #expect(sent.isEmpty)
+            #expect(event == before)
         }
     }
 
-    /// `cancel_operation` of an allowed send still in the inbox, while the app that owns the account is stopped before it
-    /// imports it, submits its withdrawal (`work.withdrawCommand`), waits for the owner's import as long as the gateway
-    /// does and answers the report as committed data shows it, still `queued`; once the app runs again it imports the
-    /// withdrawal first, the report reads `cancelled` and the server never sees the message.
-    @Test func cancelWithdrawsAQueuedSendBeforeItLeaves() async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
+    /// Stop the owner after approval. Its next import must honor the withdrawal before the rename.
+    @Test func cancelWithdrawsAnApprovedRenameBeforeImport() async throws {
+        try await MCPScenario.with { kit in
             let client = try await kit.client(.readAndSend)
-            let run = try await FixtureStepRun.start(kit, through: client)
+            let room = try kit.scratchRoom()
+            let before = try await kit.nameEvent(in: room)
+            let run = try await kit.pendingRename(in: room, through: client)
             let app = try await kit.recordStepAnswer(run.step, allow: true)
             try await kit.rig.stop(app)
             try await kit.settle()
-            let queued = try await run.read(through: client).member("structured")
+            let queued = try await client.callTool("get_operation", arguments: ["operation": .string(run.operation)]).member("structured")
 
             let cancelAnswer = try await kit.cancelCarryingImports(run.operation, through: client, outwaiting: MCPScenario.longerThanTheImportWait)
             try await kit.rig.resume(app)
             try await kit.settle()
-            let after = try await run.read(through: client).member("structured")
-            let sent = try await FixtureStepRun.messages(kit)
+            let after = try await client.callTool("get_operation", arguments: ["operation": .string(run.operation)]).member("structured")
+            let event = try await kit.nameEvent(in: room)
             try await client.disconnect()
             await client.stop()
 
             #expect(try queued.decode(String.self, at: "state") == "queued")
             #expect(try cancelAnswer.member("structured").decode(String.self, at: "state") == "queued")
             #expect(try after.decode(String.self, at: "state") == "cancelled")
-            #expect(sent.isEmpty)
+            #expect(event == before)
         }
     }
 
     /// `cancel_operation` of a message already sent returns the operation's final report unchanged: `succeeded`, with
     /// the event the server holds, and the message stays.
     @Test func cancelOfASentMessageReturnsItsFinalReport() async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
+        try await MCPScenario.with { kit in
             let client = try await kit.client(.readAndSend)
-            let run = try await FixtureStepRun.start(kit, through: client)
-            try await kit.answerStep(run.step, allow: true)
+            let room = kit.world.plainRoom
+            let call = try await kit.callReadingItsNews("send_message", ["conversation": .string(room.rawValue), "markdown": "Already sent"], through: client)
+            let operation = try call.decode(String.self, at: "operation")
 
-            let answer = try await client.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]).member("structured")
+            let answer = try await client.callTool("cancel_operation", arguments: ["operation": .string(operation)]).member("structured")
             try await kit.settle()
-            let sent = try await FixtureStepRun.messages(kit)
+            let sent = try await kit.rig.messages(in: room, as: kit.world.bob).filter { $0.body == "Already sent" }.map(\.event)
             try await client.disconnect()
             await client.stop()
 
@@ -100,20 +96,18 @@ extension CancelOperationToolTests {
 }
 
 extension CancelOperationToolTests {
-    /// Another client's handle is `operation_not_found` both while the operation waits for its Fabric-side step and once
-    /// its message was sent, and withdraws nothing: the owner's Allow afterwards sends the message once, and the owner's
-    /// report reads `succeeded`.
     @Test func cancelOfAnotherClientsHandleIsNotFound() async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
+        try await MCPScenario.with { kit in
             let owner = try await kit.client(.readAndSend)
             let other = try await kit.client(.readAndSend)
-            let run = try await FixtureStepRun.start(kit, through: owner)
+            let room = try kit.scratchRoom()
+            let run = try await kit.pendingRename(in: room, through: owner)
 
             let whileWaiting = ToolCallAnswer(try await other.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]))
-            try await kit.answerStep(run.step, allow: true)
+            try await kit.answerStepAndReadItsNews(run.step)
             let afterSending = ToolCallAnswer(try await other.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]))
-            let report = try await run.read(through: owner).member("structured")
-            let sent = try await FixtureStepRun.messages(kit)
+            let report = try await owner.callTool("get_operation", arguments: ["operation": .string(run.operation)]).member("structured")
+            let event = try await kit.nameEvent(in: room)
             for client in [owner, other] {
                 try await client.disconnect()
                 await client.stop()
@@ -122,26 +116,18 @@ extension CancelOperationToolTests {
             #expect(whileWaiting == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
             #expect(afterSending == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
             #expect(try report.decode(String.self, at: "state") == "succeeded")
-            #expect(sent.count == 1)
+            #expect(try report.member("outcome").decode(String.self, at: "event_id") == event)
         }
     }
 
-    /// An imported operation of a kind with no cancel rule after import (`sync.membership`'s `beforeImportOnly`, here a
-    /// `fixture_moderate` kick the app is sending while the server has not yet seen the request) is `not_cancellable`
-    /// and stays as it was: still `running`, and once the request reaches the server the kick holds and the operation
-    /// reads `succeeded`.
     @Test func cancelOfAnImportedOperationWithoutACancelRuleIsNotCancellable() async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
+        try await MCPScenario.with { kit in
             let client = try await kit.client(.readAndSend)
-            let room = try kit.scratchRoom()
-            let bob = kit.world.bob.userID
             let app = try #require(kit.runningApp)
             _ = try await app.listener.addRule(
-                ProxyMatch(method: .post, path: "^/_matrix/client/v3/rooms/[^/]+/kick$"), .delay(.seconds(1), at: .request), times: 1)
-            let arguments: JSONObject = ["conversation": .string(room.rawValue), "person": .string(bob.rawValue), "action": "kick", "wait_seconds": 0]
-            let operation = try await client.callTool("fixture_moderate", arguments: arguments).member("structured").decode(String.self, at: "operation")
-            try await kit.settle()
-            let step = try #require(try kit.postedSteps().first)
+                ProxyMatch(method: .put, path: "^/_matrix/client/v3/rooms/[^/]+/state/m\\.room\\.name/?$"), .delay(.seconds(1), at: .request), times: 1)
+            let room = try kit.scratchRoom()
+            let (operation, step) = try await kit.pendingRename(in: room, through: client)
             try await kit.answerStep(step, allow: true)
             let before = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
 
@@ -150,7 +136,7 @@ extension CancelOperationToolTests {
             try await kit.rig.advance(by: .seconds(1))
             try await kit.settle()
             let after = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
-            let membership = try await kit.membership(of: bob, in: room)
+            let event = try await kit.nameEvent(in: room)
             try await client.disconnect()
             await client.stop()
 
@@ -158,7 +144,7 @@ extension CancelOperationToolTests {
             #expect(cancel == ToolCallAnswer(isError: true, leadingCode: "not_cancellable"))
             #expect(try unchanged.decode(String.self, at: "state") == "running")
             #expect(try after.decode(String.self, at: "state") == "succeeded")
-            #expect(membership == "leave")
+            #expect(try after.member("outcome").decode(String.self, at: "event_id") == event)
         }
     }
 }

@@ -87,7 +87,7 @@ struct AgentAccessConnectionCountTests {
 
     /// After the demand expires, the background process must give up the account lease.
     @Test func connectedClientsOwnNoAccountWithDeliveryOff() async throws {
-        try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
+        try await MCPScenario.with(owner: .app) { kit in
             let identities = try await kit.approvedIdentities(4)
             try await kit.writeBackgroundDelivery(.off)
             try await kit.restartAgentAlone()
@@ -95,7 +95,7 @@ struct AgentAccessConnectionCountTests {
             for identity in identities {
                 clients.append(try await kit.connect(as: identity))
             }
-            _ = try await clients[0].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
+            _ = try await clients[0].callTool("list_accounts", arguments: [:])
             try await kit.settle()
             try await kit.quitApp()
             _ = try await kit.agent.waitForOwning(kit.world.alice.key)
@@ -104,7 +104,7 @@ struct AgentAccessConnectionCountTests {
             try await kit.rig.advance(by: .seconds(300))
             _ = try await kit.idleStretch()
             let ownsNone = try await kit.leaseCount()
-            _ = try await clients[1].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
+            _ = try await clients[1].callTool("list_accounts", arguments: [:])
             try await kit.settle()
             let whileCalled = try await kit.servingPlan()
             let whileOwning = try await kit.leaseCount()

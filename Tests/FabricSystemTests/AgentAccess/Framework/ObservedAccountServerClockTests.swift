@@ -13,25 +13,21 @@ import Testing
 /// time.
 @Suite(.scratchDirectory, .serialized)
 struct ObservedAccountServerClockTests {
-    /// `fixture_step` (the `send` class, 1,000 a day) into a scratch room while the app owns alice's account: the call
-    /// answers its waiting operation, the agent stored one step, the call's activity row (`asked`: it waits for the
-    /// user's approval) is dated, and the step expires exactly 24 hours after that time on the same clock (4.7), with
-    /// the agent never having owned the account.
     @Test func quotaChargedCommandRunsWhileTheAppOwnsTheAccount() async throws {
-        try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
+        try await MCPScenario.with(owner: .app) { kit in
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let alice = kit.world.alice.key
 
             let answer = try await client.callTool(
-                "fixture_step",
+                "rename_conversation",
                 arguments: [
-                    "conversation": .string(room.rawValue), "person": .string(kit.world.bob.userID.rawValue), "preview": false, "wait_seconds": 0,
+                    "conversation": .string(room.rawValue), "name": "A new name", "wait_seconds": 0,
                 ])
             try await kit.settle()
             let steps = try await kit.agent.command("probe", ["probe": "accessSteps", "account": .string(alice.rawValue)]).member("steps").elements()
             let rows = try await kit.agent.command("probe", ["probe": "agentActivity"]).member("rows").elements().filter { row in
-                (try? row.decode(String.self, at: "tool")) == "fixture_step"
+                (try? row.decode(String.self, at: "tool")) == "rename_conversation"
             }
             try await client.disconnect()
             await client.stop()

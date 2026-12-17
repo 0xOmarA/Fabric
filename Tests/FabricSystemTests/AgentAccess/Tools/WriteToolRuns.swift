@@ -1,12 +1,30 @@
 import FabricCore
 import FabricJSON
 import FabricTestHarness
+import Testing
 
 /// What the writing tools' scenario files share (agent access 15.6 to 15.14): a call whose command makes news at the
 /// server, returned once the app host consumed that news, so the operation's report reads the state the store reached
 /// with no wait on time; the report `get_operation` reads; and the reads of another Matrix client (bob or carol at the
 /// server) that show what the call changed.
 extension MCPScenario {
+    /// A real operation that waits for approval before the owner can import it.
+    func pendingRename(in room: RoomId, through client: MCPClientPeer) async throws -> (operation: String, step: String) {
+        let answer = try await client.callTool(
+            "rename_conversation",
+            arguments: ["conversation": .string(room.rawValue), "name": "Approved rename", "wait_seconds": 0])
+        let report = try answer.member("structured")
+        #expect(try report.decode(String.self, at: "state") == "waiting")
+        try await settle()
+        let steps = try postedSteps()
+        #expect(steps.count == 1)
+        return (try report.decode(String.self, at: "operation"), try #require(steps.first))
+    }
+
+    func nameEvent(in room: RoomId) async throws -> String? {
+        try await rig.state(of: room, as: world.bob).first { $0.type == "m.room.name" }?.event
+    }
+
     /// Calls `tool` with `arguments` and `wait_seconds: 0` through `client` and returns the call's structured report once
     /// the app host read the news the command made (`atServer`). A call refused, or answered with nothing to send,
     /// throws at once instead of waiting on news that cannot come.
