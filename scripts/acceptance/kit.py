@@ -2478,14 +2478,8 @@ class App:
         return ["--pointer", "real", "--may-come-forward", "yes", "--away-marker", str(OWNER_AWAY)]
 
     def resize(self, width: int, height: int) -> str:
-        """Sets the app's standard window to `width` by `height` points through Accessibility, inside the built-in
-        display's visible area; returns the driver's line (the size it took)."""
-        if self.row.driver == backends.IN_APP:
-            raise WindowsUnreachable()
-        result = drive(["resize", str(self.pid), str(int(width)), str(int(height))], timeout=30)
-        if result.returncode != 0:
-            raise Fail(f"axdrive resize {width} {height}: {result.stderr.strip()}")
-        return result.stdout.strip()
+        """Resize the copy inside its display and report the size AppKit accepted."""
+        return self.ax("resize", str(int(width)), str(int(height))).stdout.strip()
 
     def drawn(self, query: str, what: str) -> Dict[str, Any]:
         """What the view of the element `query` finds draws, read in the app from its layers, never from pixels: its

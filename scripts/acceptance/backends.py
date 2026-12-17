@@ -23,7 +23,7 @@ AUTO, OUTSIDE, IN_APP = "auto", "outside", "in-app"
 CHOICES = (AUTO, OUTSIDE, IN_APP)
 # The commands the in-app backend answers; every other command (launch, place, area, windows of every process, trusted,
 # locked) always runs outside.
-IN_APP_COMMANDS = ("tree", "find", "press", "action", "set", "focus", "select", "menu", "onscreen")
+IN_APP_COMMANDS = ("tree", "find", "press", "action", "set", "focus", "select", "menu", "onscreen", "resize")
 # The fields of a tree line that the comparison checks.
 FIELDS = ("role", "subrole", "title", "description", "value", "placeholder", "identifier", "enabled", "focused",
           "actions", "valueSettable", "children")

@@ -26,7 +26,7 @@ def h30(t: Row) -> None:
     app.resize(472, 800)
     t.wait("all three excerpts", cards, 30)
     sort = app.wait_for("the selected sort", 15, label="Sorted by")
-    t.check(sort.get("value") == "Most relevant", f"closed sort value {sort.get('value')!r}")
+    t.check(sort.get("value") == "Most relevant (default)", f"closed sort value {sort.get('value')!r}")
     app.in_app_picture("compact-search-sort", "the closed sort and fifth-paragraph matches at minimum width")
     menu = app.in_app_built_menu(search.named_selector(sort), "Oldest", "result sort")
     titles = [title.translate(kit.NAME_MARKS) for title in menu["items"]]
@@ -36,7 +36,7 @@ def h30(t: Row) -> None:
     rows = t.wait("three resolved matches", cards, 10)
     heights = [item["frame"][3] for item in rows]
     tree = app.tree()
-    buttons = [node for node in tree if kit.named(node, "Show full message")]
+    buttons = [node for node in tree if node["role"] == "AXButton" and kit.named(node, "... Show more")]
     buttons.sort(key=lambda node: node["frame"][1])
     t.check(len(buttons) == 3, f"the page offers one expansion for each of its {len(rows)} messages")
     app.in_app_picture("three-folded", "three messages folded around the word in their fifth paragraph")

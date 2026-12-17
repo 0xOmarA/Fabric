@@ -77,7 +77,7 @@ package enum SuiteDriverCommands {
         _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, pictures: URL? = nil, application app: () -> NSApplication
     ) -> Outcome {
         guard let command = argv.first else {
-            return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|windows ..."), then: nil)
+            return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|resize|windows ..."), then: nil)
         }
         if command == "windows" {
             return Outcome(answer: windows(of: app(), pid: pid), then: nil)
@@ -269,6 +269,22 @@ package enum SuiteDriverCommands {
         case "clicks":
             // The presses and releases this copy received (`SuiteClicks`), for the driver to know its click arrived.
             return Outcome(answer: .done(SuiteClicks.counts.line), then: nil)
+        case "resize":
+            guard rest.count == 2, let width = Int(rest[0]), let height = Int(rest[1]),
+                  width >= 100, height >= 100 else { return usage(command) }
+            guard let window = windows(of: application).compactMap({ $0.object as? NSWindow }).first(where: {
+                $0.level == .normal && $0.styleMask.contains(.resizable) && !$0.isSheet
+            }), let screen = window.screen else {
+                return Outcome(answer: .failed(2, "no resizable window"), then: nil)
+            }
+            let area = screen.visibleFrame
+            let w = min(CGFloat(width), area.width)
+            let h = min(CGFloat(height), area.height)
+            let x = min(max(area.minX, window.frame.minX), area.maxX - w)
+            let y = min(max(area.minY, window.frame.maxY - h), area.maxY - h)
+            window.setFrame(NSRect(x: x, y: y, width: w, height: h), display: true)
+            let size = window.frame.size
+            return Outcome(answer: .done("resize: \(Int(size.width)) by \(Int(size.height))\n"), then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
