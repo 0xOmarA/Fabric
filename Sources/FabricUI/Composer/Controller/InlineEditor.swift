@@ -1,7 +1,7 @@
-internal import AppKit
+package import AppKit
 package import FabricCore
-internal import FabricPresentation
-internal import FabricSync
+package import FabricPresentation
+package import FabricSync
 
 /// One message edited in place (DESIGN.md C61), as Slack edits (`message-actions/033`): an edit composer of its own, built from
 /// the conversation's (`ComposerController.makeEditor(for:)`), drawn by an `InlineEditorView` in the message's row. The
@@ -15,12 +15,6 @@ internal import FabricSync
 /// the save (`TimelineViewController.hideInlineEditorOnceSaved()`). Return on an emptied edit asks the host to delete
 /// the message (`onDeleteRequested`), as Slack does. A host that takes the editor away for any other reason calls
 /// `close()`, which takes the suggestions panel with it.
-///
-/// ```swift
-/// let editor = InlineEditor(message: message, from: composer, formatting: formatting, in: timeline.key)
-/// editor.onEnd = { editor.saved ? timeline.hideInlineEditorOnceSaved(then: focusComposer) : timeline.hideInlineEditor() }
-/// timeline.showInlineEditor(editor.view, for: message.event)
-/// ```
 package final class InlineEditor {
     /// The message edited.
     package let message: EditableMessage
@@ -32,8 +26,6 @@ package final class InlineEditor {
     package let view: InlineEditorView
     /// Called once when the edit ends, saved or cancelled.
     package var onEnd: @MainActor () -> Void = {}
-    /// Called when the view's height changed (the text took or gave back a line).
-    package var onHeightChanged: @MainActor () -> Void = {}
     /// Called with the message when Return would send the edit with its text emptied: the host asks whether to delete it.
     package var onDeleteRequested: @MainActor (EventId) -> Void = { _ in }
     /// Whether `onEnd` was called.
@@ -41,8 +33,6 @@ package final class InlineEditor {
     /// Whether the edit ended with its save recorded: the box still shows the saved text, which its row shows a moment
     /// later.
     package private(set) var saved = false
-    /// The relay the edit composer reports to.
-    private let relay = InlineEditorRelay()
 
     /// An edit of `message` of `timeline` beside `origin`, the composer of the conversation or thread that shows it.
     package init(message: EditableMessage, from origin: ComposerController, formatting: ComposerFormattingPreference, in timeline: TimelineKey) {
@@ -50,17 +40,13 @@ package final class InlineEditor {
         self.timeline = timeline
         composer = origin.makeEditor(for: message)
         view = InlineEditorView(composer: composer, formatting: formatting)
-        relay.editor = self
-        composer.host = relay
-        composer.observer = relay
+        composer.host = self
+        composer.observer = self
         view.onSave = { [weak self] in
             self?.save()
         }
         view.onCancel = { [weak self] in
             self?.cancel()
-        }
-        view.heightChanged = { [weak self] in
-            self?.onHeightChanged()
         }
         composer.emptiedEdit = { [weak self] in
             guard let self else {
@@ -114,7 +100,7 @@ package final class InlineEditor {
     /// The edit composer changed: the view redraws, and once the composer is back at rest (the edit recorded, an
     /// unchanged text, or a cancel) the edit ends. A recorded save keeps the view exactly as it is from then on (the
     /// focus moving on dims nothing), since it stays over its row until the row shows the save.
-    fileprivate func composerChanged() {
+    package func composerStateChanged(_ composer: ComposerController) {
         view.refresh()
         guard !ended, case .editing = composer.model.phase else {
             return
@@ -127,71 +113,55 @@ package final class InlineEditor {
         view.holdsLook = saved
         onEnd()
     }
-
-    /// What the edit hands on to the conversation's host.
-    fileprivate var originHost: (any ComposerHost)? {
-        composer.editOrigin?.host
-    }
 }
 
-/// The edit composer's host and observer: an edit carries no files, runs no room command and edits nothing further;
-/// focus moves and full-account explanations go to the conversation's host.
-@MainActor
-private final class InlineEditorRelay: ComposerHost, ComposerStateObserving {
-    /// The edit.
-    weak var editor: InlineEditor?
-
+extension InlineEditor: ComposerHost, ComposerStateObserving {
     /// Up edits nothing further inside an edit.
-    func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+    package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
         .none
     }
 
     /// An edit carries out no room command: its text is the message's new text, never a command.
-    func composer(_ composer: ComposerController, perform action: SlashAction) {}
+    package func composer(_ composer: ComposerController, perform action: SlashAction) {}
 
     /// Escape with nothing to cancel ends the edit.
-    func composerReturnFocus(_ composer: ComposerController) {
-        editor?.cancel()
+    package func composerReturnFocus(_ composer: ComposerController) {
+        cancel()
     }
 
     /// Tab moves along the window's key-view loop.
-    func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
-        editor?.originHost?.composer(composer, moveFocus: direction)
+    package func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        composer.editOrigin?.host?.composer(composer, moveFocus: direction)
     }
 
     /// An edit sends no file.
-    func composer(_ composer: ComposerController, sendAsFile text: String) {}
+    package func composer(_ composer: ComposerController, sendAsFile text: String) {}
 
     /// An edit holds no chips.
-    func composerAttachmentsChanged(_ composer: ComposerController) {}
+    package func composerAttachmentsChanged(_ composer: ComposerController) {}
 
     /// An edit sends no file.
-    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {}
+    package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {}
 
     /// The explanation goes to the conversation's host.
-    func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
-        editor?.originHost?.composer(composer, needsFullAccountFor: action)
+    package func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        composer.editOrigin?.host?.composer(composer, needsFullAccountFor: action)
     }
 
     /// An edit edits nothing further.
-    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {}
-
-    /// The edit composer changed.
-    func composerStateChanged(_ composer: ComposerController) {
-        editor?.composerChanged()
-    }
+    package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {}
 
     /// The autocomplete panel sits above the edit's box.
-    func composerFrameOnScreen() -> NSRect? {
-        guard let view = editor?.view, let window = editor?.composer.window, !view.isHiddenOrHasHiddenAncestor else {
+    package func composerFrameOnScreen() -> NSRect? {
+        guard let window = composer.window, !view.isHiddenOrHasHiddenAncestor else {
             return nil
         }
         return window.convertToScreen(view.convert(view.bounds, to: nil))
     }
 
     /// The edit's first text line on screen while its formatting bar shows.
-    func composerTextTopOnScreen() -> CGFloat? {
-        guard let view = editor?.view, let window = editor?.composer.window, !view.isHiddenOrHasHiddenAncestor, view.formatting.shown else {
+    package func composerTextTopOnScreen() -> CGFloat? {
+        guard let window = composer.window, !view.isHiddenOrHasHiddenAncestor, view.formatting.shown else {
             return nil
         }
         return window.convertToScreen(CGRect(origin: view.convert(CGPoint(x: 0, y: view.textTopInView), to: nil), size: .zero)).minY

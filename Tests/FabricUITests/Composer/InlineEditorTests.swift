@@ -43,6 +43,41 @@ struct InlineEditorTests {
             mentions: DocumentMentions(users: [], room: .absent))
     }
 
+    /// An edit taken away while its save is still being recorded is kept (whether the save lands is not known yet); once
+    /// the save lands, the edit no longer edits and is dropped when its room shows again, so no empty editor comes back
+    /// over the message. Once a save fails instead, the edit comes back with its text, still editing.
+    @Test func leavingDuringSavePreservesTheFailedEditOnly() async throws {
+        let landingGate = ComposerGate()
+        let failingGate = ComposerGate()
+        let landing = ComposerControllerFixture(sendGate: landingGate, openSends: false)
+        let failing = ComposerControllerFixture(failing: .diskFull, sendGate: failingGate, openSends: false)
+        func changed(_ fixture: ComposerControllerFixture) throws -> InlineEditor {
+            let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
+            let text = editor.composer.textView
+            text.insertText(" sharp", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+            return editor
+        }
+        let landed = try changed(landing)
+        let failed = try changed(failing)
+        landed.save()
+        failed.save()
+        await landingGate.untilWaiting(1)
+        await failingGate.untilWaiting(1)
+        let keptWhileSaving = (landed.hasChanges, failed.hasChanges)
+        landed.close()
+        failed.close()
+
+        landingGate.open()
+        failingGate.open()
+        await landed.composer.sendsSettled()
+        await failed.composer.sendsSettled()
+        failed.reattach(to: failing.controller)
+
+        #expect(keptWhileSaving == (true, true))
+        #expect(landing.sender.sent.count == 1 && !landed.isEditing)
+        #expect(failed.isEditing && failed.composer.textView.string == "see you at nine sharp")
+    }
+
     /// Up in the empty box hands the newest own message to the host to edit in place; the box stays a new message.
     @Test func upInTheEmptyBoxHandsTheEditToTheHost() throws {
         let fixture = ComposerControllerFixture()

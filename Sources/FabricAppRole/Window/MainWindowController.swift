@@ -1746,8 +1746,8 @@ extension MainWindowController: DestinationNavigating {
             departedShownAccount = account
         }
         // After the status took the room and the thread away, which keeps an edit with typed changes.
-        pane.parkedEdits.drop(account: account)
-        threadCard.parkedEdits.drop(account: account)
+        timeline.forgetEdits(of: account)
+        threadCard.timeline.forgetEdits(of: account)
     }
 
     /// The window's parts that still hold something of a session other than the shown one (tests and diagnostics): each

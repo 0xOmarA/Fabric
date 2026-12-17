@@ -312,8 +312,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     package var fitViewportToRows: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
-    /// The end of a saved edit's wait for its row to show the save (`hideInlineEditorOnceSaved()`).
-    var inlineSaveDeadline: ModelTask?
+    /// An unfinished edit belongs only to its account, room and thread. Never discard a typed edit for capacity.
+    package internal(set) var parkedEdits: [TimelineKey: InlineEditor] = [:]
     /// The table height and footer geometry of each shown row.
     var rowMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
     /// The people and rooms whose name the pills learned since the rows were last applied: the rows naming them read anew.

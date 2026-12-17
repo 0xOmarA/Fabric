@@ -46,11 +46,7 @@ package final class ThreadCardController: ProgrammaticViewController {
     package var onClose: () -> Void = {}
     /// Called when ⋯ is pressed, with the button to anchor the root's menu to.
     package var onMore: (NSView) -> Void = { _ in }
-    /// The reply edited in place in the card, if any (DESIGN.md C61).
-    package private(set) var inlineEditor: InlineEditor?
-    /// Edits with typed changes kept while their thread is not shown, so opening another thread or closing the card
-    /// never throws them away.
-    package let parkedEdits = ParkedInlineEdits()
+    package var inlineEditor: InlineEditor? { timeline.activeEditor }
     /// Keeps the box's upload pill on the uploads sent from this card (DESIGN.md 3.11.8): its composer's files and Send
     /// as File on its rows, never the files the conversation's box sends into the thread.
     private let uploads: ComposerUploadsFollower
@@ -86,7 +82,9 @@ package final class ThreadCardController: ProgrammaticViewController {
             self?.followReplyCount()
             self?.composerSurface.replyPreviewMayHaveChanged()
             self?.view.needsLayout = true
-            self?.inlineEditRowsChanged()
+            if let self, let composer = self.composer {
+                self.timeline.refreshInlineEditor(for: composer)
+            }
         }
         timeline.topInset = ThreadCardTokens.rowsTop
         timeline.rowHeightsChanged = { [weak self] in
@@ -172,7 +170,7 @@ package final class ThreadCardController: ProgrammaticViewController {
         _ content: ThreadCardContent, root: TimelineItem?, model: TimelineModel, history: any PaginationRequesting, composer: ComposerController
     ) {
         loadViewIfNeeded()
-        leaveInlineEdit()
+        timeline.leaveInlineEdit()
         rootState.show(nil)
         rootState.isHidden = true
         timeline.view.isHidden = false
@@ -193,7 +191,7 @@ package final class ThreadCardController: ProgrammaticViewController {
         uploads.follow(model)
         view.setAccessibilityLabel(L10n.threadCardLabel(replies: self.content?.repliesWords ?? content.repliesWords))
         view.needsLayout = true
-        restoreParkedEdit()
+        timeline.refreshInlineEditor(for: composer)
     }
 
     /// Read the same count as the divider, including after a reply, retry or history refresh.
@@ -281,103 +279,16 @@ package final class ThreadCardController: ProgrammaticViewController {
         composerSurface.show(subject: updated.composerSubject)
     }
 
-    /// Edits `message` in place in its row of the card (DESIGN.md C61), with focus in the editor; the card's box keeps
-    /// its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
-        guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {
-            return
-        }
-        if let current = inlineEditor, current.timeline == key, current.message.event == message.event {
-            hostWindow?.makeFirstResponder(current.composer.textView)
-            return
-        }
-        endInlineEdit()
-        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
-        guard install(editor) else {
-            editor.close()
-            return
-        }
-        editor.view.focusNewEdit(in: hostWindow)
-    }
-
-    /// Shows `editor` in its reply's row and follows it until it ends; whether the row is shown.
-    private func install(_ editor: InlineEditor) -> Bool {
-        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
-            return false
-        }
-        inlineEditor = editor
-        editor.composer.window = hostWindow
-        editor.onEnd = { [weak self, weak editor] in
-            guard let self, let editor, self.inlineEditor === editor else {
-                return
-            }
-            self.endInlineEdit { [weak self] in
-                self?.focusComposer()
-            }
-        }
-        editor.onHeightChanged = { [weak self] in
-            self?.timeline.inlineEditorHeightChanged()
-            self?.view.needsLayout = true
-        }
-        editor.onDeleteRequested = { [weak self] event in
-            guard let self, let model = self.timeline.model, let item = TimelineItem.row(.item(.event(event)), in: self.timeline.displayed) else {
-                return
-            }
-            self.pane?.perform(.delete, on: item, in: model.key)
-        }
-        return true
-    }
-
-    /// Takes the edit in place away, if one is open, with its suggestions panel; a saved edit's editor stays over its row
-    /// until the row shows the save; `then` runs once the editor is gone.
-    private func endInlineEdit(then: @escaping @MainActor () -> Void = {}) {
-        guard let editor = inlineEditor else {
-            return
-        }
-        inlineEditor = nil
-        editor.close()
-        if editor.saved {
-            timeline.hideInlineEditorOnceSaved(then: then)
-        } else {
-            timeline.hideInlineEditor()
-            then()
-        }
-    }
-
-    /// The edit leaves with its thread: kept when it holds typed changes, ended otherwise.
-    private func leaveInlineEdit() {
-        guard let editor = inlineEditor, editor.hasChanges else {
-            endInlineEdit()
-            return
-        }
-        inlineEditor = nil
-        timeline.hideInlineEditor()
-        parkedEdits.park(editor)
-    }
-
-    /// The rows changed: an edit of a reply that went away ends, and an edit kept for the shown thread comes back once
-    /// its row shows.
-    private func inlineEditRowsChanged() {
-        if inlineEditor != nil, timeline.inlineEditedMessageIsGone {
-            endInlineEdit()
-        }
-        restoreParkedEdit()
-    }
-
-    /// Shows the edit kept for the shown thread again, beside its composer, once its row shows.
-    private func restoreParkedEdit() {
-        guard inlineEditor == nil, let composer, let key = timeline.model?.key, let editor = parkedEdits.take(at: key, for: composer, in: timeline.displayed) else {
-            return
-        }
-        if !install(editor) {
-            editor.close()
+        if let composer {
+            timeline.editInPlace(message, from: composer, formatting: composerSurface.formatting)
         }
     }
 
     /// Takes the thread away: the timeline lets go of its model and the composer of its view; an edit with typed
     /// changes is kept for when the thread shows again.
     package func clear() {
-        leaveInlineEdit()
+        timeline.leaveInlineEdit()
         timeline.threadRoot = nil
         timeline.hide()
         uploads.follow(nil)

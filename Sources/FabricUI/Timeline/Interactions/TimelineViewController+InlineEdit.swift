@@ -24,23 +24,97 @@ extension TimelineViewController {
     /// timeline reads it, an update after the save; past the wait the row shows its message as the store has it.
     package static let inlineSaveWait = Duration.seconds(1)
 
-    /// Shows `editor` in the row of `event`, replacing an editor shown before, and scrolls the row into view; whether the
-    /// row is shown.
-    @discardableResult
-    package func showInlineEditor(_ editor: InlineEditorView, for event: EventId) -> Bool {
-        guard let index = TimelineItem.index(ofRow: .item(.event(event)), in: displayed) else {
-            return false
+    /// A saved edit can stay drawn until its echo arrives, but it accepts no more input.
+    package var activeEditor: InlineEditor? {
+        guard let editor = inlineEdit?.editor, !editor.saved else { return nil }
+        return editor
+    }
+
+    package func editInPlace(_ message: EditableMessage, from composer: ComposerController, formatting: ComposerFormattingPreference) {
+        guard let key = model?.key, key == composer.draftKey else { return }
+        if let editor = activeEditor, editor.timeline == key, editor.message.event == message.event {
+            composer.window?.makeFirstResponder(editor.composer.textView)
+            return
+        }
+        closeActiveEdit()
+        guard let item = TimelineItem.row(.item(.event(message.event)), in: displayed) else { return }
+        let editor = InlineEditor(message: message, from: composer, formatting: formatting, in: key)
+        install(editor, in: item)
+        editor.view.focusNewEdit(in: composer.window)
+    }
+
+    /// Leaving a room or thread preserves typed changes, including a save still in flight.
+    package func leaveInlineEdit() {
+        guard let editor = activeEditor else { return }
+        if editor.hasChanges { parkedEdits[editor.timeline] = editor }
+        closeActiveEdit()
+    }
+
+    /// The composer was replaced by a standing bar. The account can no longer send here.
+    package func discardInlineEdit(for composer: ComposerController?) {
+        closeActiveEdit()
+        if let key = composer?.draftKey {
+            parkedEdits[key] = nil
+        }
+    }
+
+    package func forgetEdits(of account: AccountKey) {
+        parkedEdits = parkedEdits.filter { $0.key.account != account }
+    }
+
+    /// Removal ends an active edit. A parked edit waits for its own timeline and message to return.
+    package func refreshInlineEditor(for composer: ComposerController) {
+        // A model can deliver its first rows before the pane replaces the previous composer.
+        guard let key = model?.key, key == composer.draftKey else { return }
+        if activeEditor?.timeline == key, inlineEditedMessageIsGone { closeActiveEdit() }
+        guard inlineEdit == nil,
+            let editor = parkedEdits[key], let item = TimelineItem.row(.item(.event(editor.message.event)), in: displayed)
+        else { return }
+        parkedEdits[key] = nil
+        guard editor.isEditing, case .message(let message) = item.content, message.header.authorship == .own,
+            message.header.pendingRedaction == .none, model?.hidesRemovedMessage(editor.message.event) != true
+        else { return }
+        editor.reattach(to: composer)
+        install(editor, in: item)
+    }
+
+    private func closeActiveEdit() {
+        guard let editor = activeEditor else { return }
+        editor.close()
+        hideInlineEditor()
+    }
+
+    private func install(_ editor: InlineEditor, in row: TimelineItem) {
+        editor.onEnd = { [weak self, weak editor] in
+            guard let self, let editor, self.inlineEdit?.editor === editor else { return }
+            editor.close()
+            if editor.saved {
+                self.hideInlineEditorOnceSaved()
+            } else {
+                self.hideInlineEditor()
+                self.focusOrigin(of: editor)
+            }
+        }
+        editor.view.heightChanged = { [weak self, weak editor] in
+            guard let self, let editor, self.inlineEdit?.editor === editor else { return }
+            self.inlineEditorHeightChanged()
+            self.rowHeightsChanged()
+        }
+        editor.onDeleteRequested = { [weak self, weak editor] event in
+            guard let self, let editor, self.activeEditor === editor, self.model?.key == editor.timeline,
+                let item = TimelineItem.row(.item(.event(event)), in: self.displayed)
+            else { return }
+            self.actions?.perform(.delete, on: item, in: editor.timeline)
         }
         let pinned = isPinnedToLiveEdge
         let cover = InlineEditCover(
-            editor: editor, textColumn: TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2,
+            editor: editor.view, textColumn: TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2,
             background: FabricColor.color(.cardBackground), highlight: FabricColor.color(.composerEditRow))
-        let item = displayed[index].id
+        let item = row.id
         let previous = inlineEdit?.item
-        inlineSaveDeadline?.cancel()
-        inlineSaveDeadline = nil
+        inlineEdit?.deadline?.cancel()
         inlineEdit?.cover.removeFromSuperview()
-        inlineEdit = InlineEditPlacement(item: item, cover: cover, opened: displayed[index].content)
+        inlineEdit = InlineEditPlacement(editor: editor, item: item, cover: cover, opened: row.content)
         scrollView.contentView.addSubview(cover, positioned: .below, relativeTo: readMarkerLabel)
         listEditorInItsRow()
         table.onTile = { [weak self] in
@@ -51,12 +125,11 @@ extension TimelineViewController {
             remeasure(previous)
         }
         applyInlineEditHeight(pinned: pinned)
-        return true
     }
 
     /// Takes the editor away; its row takes its message's height again, and a list following the newest message keeps
     /// following it.
-    package func hideInlineEditor() {
+    private func hideInlineEditor() {
         guard let inlineEdit else {
             return
         }
@@ -68,46 +141,32 @@ extension TimelineViewController {
         }
     }
 
-    /// Takes a saved edit's editor away once its row shows the save just recorded: until the server's echo of the edit
-    /// reaches the rows, the editor stays over the row exactly as it was, its text as saved, and takes no clicks; the
-    /// update that brings the saved message takes it away (`releaseSavedInlineEdit(arriving:)`), so the row goes from
-    /// the editor to the saved text in one frame, as Slack's edit closes, never back to the old text first. A row that
-    /// already shows a change, or shows none within `inlineSaveWait`, gets its message back at once, as it is. `then`
-    /// runs as the editor goes, in that same update, unless something else took the focus from the editor meanwhile.
-    package func hideInlineEditorOnceSaved(then: @escaping @MainActor () -> Void = {}) {
-        guard var placement = inlineEdit, !placement.awaitsSave,
-            let row = displayed.first(where: { $0.id == placement.item }), Self.showsSameEdit(row.content, as: placement.opened)
-        else {
+    /// Keep the editor in place until the local echo can replace it in one frame. Only return focus
+    /// to the original composer if the user has not moved it elsewhere.
+    private func hideInlineEditorOnceSaved() {
+        guard let placement = inlineEdit else { return }
+        guard let row = displayed.first(where: { $0.id == placement.item }), Self.showsSameEdit(row.content, as: placement.opened) else {
             hideInlineEditor()
-            then()
             return
         }
-        placement.awaitsSave = true
-        placement.afterSave = then
         placement.cover.takesInput = false
-        inlineEdit = placement
         let clock = environment.clock
         let deadline = clock.now().advanced(by: Self.inlineSaveWait)
-        inlineSaveDeadline = tasks.spawnCancellable { [weak self] in
+        inlineEdit?.deadline = tasks.spawnCancellable { [weak self, weak editor = placement.editor] in
             do {
                 try await clock.sleep(until: deadline)
             } catch {
                 return
             }
-            guard let self, !Task.isCancelled else {
-                return
-            }
-            self.inlineSaveDeadline = nil
-            if self.inlineEdit?.awaitsSave == true {
-                self.hideInlineEditor()
-            }
+            guard let self, let editor, self.inlineEdit?.editor === editor, !Task.isCancelled else { return }
+            self.hideInlineEditor()
         }
     }
 
     /// Called by `apply` with the rows it is about to show, before it measures them: a saved edit's editor whose row now
     /// shows the save, or is no longer among them, goes, so the row takes its new text and height in that same update.
     func releaseSavedInlineEdit(arriving target: [TimelineItem]) {
-        guard let placement = inlineEdit, placement.awaitsSave else {
+        guard let placement = inlineEdit, placement.editor.saved else {
             return
         }
         if let row = target.first(where: { $0.id == placement.item }), Self.showsSameEdit(row.content, as: placement.opened) {
@@ -118,7 +177,7 @@ extension TimelineViewController {
 
     /// Takes away a saved edit's editor still waiting for its row: the rows it waited on go (another timeline, or none).
     func dropSavedInlineEdit() {
-        if inlineEdit?.awaitsSave == true {
+        if inlineEdit?.editor.saved == true {
             removeInlineEditor()
         }
     }
@@ -128,17 +187,19 @@ extension TimelineViewController {
         guard let inlineEdit else {
             return
         }
-        inlineSaveDeadline?.cancel()
-        inlineSaveDeadline = nil
-        let composer = inlineEdit.cover.editor.composer
+        inlineEdit.deadline?.cancel()
+        let composer = inlineEdit.editor.composer
         let focused = composer.window.map { $0.firstResponder === composer.textView || $0.firstResponder === $0 } ?? false
         self.inlineEdit = nil
         inlineEdit.cover.removeFromSuperview()
         table.onTile = {}
         listEditorInItsRow()
-        if focused {
-            inlineEdit.afterSave?()
-        }
+        if focused, inlineEdit.editor.saved { focusOrigin(of: inlineEdit.editor) }
+    }
+
+    private func focusOrigin(of editor: InlineEditor) {
+        guard model?.key == editor.timeline, let origin = editor.composer.editOrigin, !origin.textView.isHiddenOrHasHiddenAncestor else { return }
+        origin.window?.makeFirstResponder(origin.textView)
     }
 
     /// Whether `content` shows what `opened` showed, as far as an edit's save changes a row: a message's text, its author's
@@ -169,9 +230,9 @@ extension TimelineViewController {
     /// Whether the edited message is going away: its row shows a removed message, a removal of it is on its way, or it
     /// is no message any more. An edit of it would send an `m.replace` of a removed event, so its host ends the edit. A row
     /// that is merely out of the loaded window is not going away.
-    package var inlineEditedMessageIsGone: Bool {
+    private var inlineEditedMessageIsGone: Bool {
         guard let inlineEdit else { return false }
-        if case .item(.event(let event)) = inlineEdit.item, model?.hidesRemovedMessage(event) == true { return true }
+        if model?.hidesRemovedMessage(inlineEdit.editor.message.event) == true { return true }
         guard let item = displayed.first(where: { $0.id == inlineEdit.item }) else { return false }
         switch item.content {
         case .message(let message): return message.header.pendingRedaction != .none
@@ -320,12 +381,10 @@ extension TimelineViewController {
 
 /// The edited row and the view over it.
 struct InlineEditPlacement {
+    let editor: InlineEditor
     let item: TimelineRowID
     let cover: InlineEditCover<InlineEditorView>
     /// What the row showed when the editor opened over it, which a saved edit's row changes.
     let opened: TimelineItemContent
-    /// Whether the edit was saved and its editor waits for the row to show the save.
-    var awaitsSave = false
-    /// What runs as a saved edit's editor goes: the host's focus move to its composer.
-    var afterSave: (@MainActor () -> Void)?
+    var deadline: ModelTask?
 }

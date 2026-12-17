@@ -194,10 +194,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     private let linkReads = ModelTasks()
     /// Keeps the composer's upload pill on the uploads sent from this card (DESIGN.md 3.11.8).
     private let uploads: ComposerUploadsFollower
-    /// The message edited in place in the conversation, if any (DESIGN.md C61).
-    package private(set) var inlineEditor: InlineEditor?
-    /// Edits with typed changes kept while their room is not shown, so a room switch never throws them away.
-    package let parkedEdits = ParkedInlineEdits()
+    package var inlineEditor: InlineEditor? { timeline.activeEditor }
 
     /// A pane over the window's timeline controller whose message box and edits follow `formatting`, the window's one
     /// formatting bar choice.
@@ -248,7 +245,7 @@ package final class RoomPaneController: ProgrammaticViewController {
                 self.uploads.follow(self.timeline.model)
             }
             self.composerSurface.replyPreviewMayHaveChanged()
-            self.inlineEditRowsChanged()
+            self.refreshInlineEditor()
             if self.trustFollowed !== self.timeline.model {
                 self.followTrust(of: self.timeline.model)
             }
@@ -380,10 +377,7 @@ package final class RoomPaneController: ProgrammaticViewController {
             }
             standingBar?.show(content)
             showsBar = true
-            endInlineEdit()
-            if let composer, let key = timeline.model?.key, key.room == composer.model.room {
-                parkedEdits.drop(at: key)
-            }
+            timeline.discardInlineEdit(for: composer)
         }
         standingBar?.isHidden = !showsBar
         composerSurface.showReplacement(showsBar ? standingBar : nil)
@@ -600,7 +594,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     /// again when it holds typed changes, ended otherwise; an edit kept for the room shown now comes back once its row
     /// shows.
     private func apply(_ content: PaneContent) {
-        leaveInlineEdit()
+        timeline.leaveInlineEdit()
         self.content = content
         guard isViewLoaded else {
             return
@@ -638,7 +632,7 @@ package final class RoomPaneController: ProgrammaticViewController {
             status.show(tabCovers ? nil : text)
         }
         view.needsLayout = true
-        restoreParkedEdit()
+        refreshInlineEditor()
     }
 }
 
@@ -964,110 +958,15 @@ extension RoomPaneController: TimelineActionHandling {
         }
     }
 
-    /// Edits `message` in place in its row (DESIGN.md C61, Slack's `message-actions/033`), with focus in the editor; the
-    /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
-        guard let composer else {
-            Log.ui.notice("Edit opened nothing: the pane has no composer")
-            return
-        }
-        guard let key = timeline.model?.key else {
-            Log.ui.notice("Edit opened nothing: the timeline shows no conversation")
-            return
-        }
-        guard key.room == composer.model.room else {
-            Log.ui.notice("Edit opened nothing: the composer belongs to another conversation than the timeline")
-            return
-        }
-        if let current = inlineEditor, current.timeline == key, current.message.event == message.event {
-            hostWindow?.makeFirstResponder(current.composer.textView)
-            return
-        }
-        endInlineEdit()
-        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
-        guard install(editor) else {
-            Log.ui.notice("Edit opened nothing: the timeline does not show the message's row")
-            editor.close()
-            return
-        }
-        Log.ui.notice("Edit opened the message's editor in its row")
-        editor.view.focusNewEdit(in: hostWindow)
-    }
-
-    /// Shows `editor` in its message's row and follows it until it ends; whether the row is shown.
-    private func install(_ editor: InlineEditor) -> Bool {
-        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
-            return false
-        }
-        inlineEditor = editor
-        editor.composer.window = hostWindow
-        editor.onEnd = { [weak self, weak editor] in
-            guard let self, let editor, self.inlineEditor === editor else {
-                return
-            }
-            self.endInlineEdit { [weak self] in
-                self?.focusComposer()
-            }
-        }
-        editor.onHeightChanged = { [weak self] in
-            self?.timeline.inlineEditorHeightChanged()
-        }
-        editor.onDeleteRequested = { [weak self] event in
-            guard let self, let key = self.timeline.model?.key else {
-                return
-            }
-            self.delete(event, key)
-        }
-        return true
-    }
-
-    /// Takes the edit in place away, if one is open, with its suggestions panel; a saved edit's editor stays over its row
-    /// until the row shows the save; `then` runs once the editor is gone.
-    private func endInlineEdit(then: @escaping @MainActor () -> Void = {}) {
-        guard let editor = inlineEditor else {
-            return
-        }
-        inlineEditor = nil
-        editor.close()
-        if editor.saved {
-            timeline.hideInlineEditorOnceSaved(then: then)
-        } else {
-            timeline.hideInlineEditor()
-            then()
+        if let composer {
+            timeline.editInPlace(message, from: composer, formatting: composerSurface.formatting)
         }
     }
 
-    /// The edit leaves with its room: kept when it holds typed changes, ended otherwise.
-    private func leaveInlineEdit() {
-        guard let editor = inlineEditor, editor.hasChanges else {
-            endInlineEdit()
-            return
-        }
-        inlineEditor = nil
-        timeline.hideInlineEditor()
-        parkedEdits.park(editor)
-    }
-
-    /// The rows changed: an edit of a message that went away ends, and an edit kept for the shown room comes back once
-    /// its row shows.
-    private func inlineEditRowsChanged() {
-        if inlineEditor != nil, timeline.inlineEditedMessageIsGone {
-            endInlineEdit()
-        }
-        restoreParkedEdit()
-    }
-
-    /// Shows the edit kept for the shown room again, beside its composer, once its row shows and while the room's
-    /// composer is shown.
-    private func restoreParkedEdit() {
-        guard inlineEditor == nil, isViewLoaded, case .composer = standing, let composer, let key = timeline.model?.key, key.room == composer.model.room,
-            let editor = parkedEdits.take(at: key, for: composer, in: timeline.displayed)
-        else {
-            return
-        }
-        if !install(editor) {
-            editor.close()
-        }
+    private func refreshInlineEditor() {
+        guard isViewLoaded, case .composer = standing, let composer else { return }
+        timeline.refreshInlineEditor(for: composer)
     }
 
     /// Moves keyboard focus into the composer.

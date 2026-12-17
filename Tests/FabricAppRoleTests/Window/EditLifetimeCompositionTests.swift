@@ -83,7 +83,7 @@ struct EditLifetimeCompositionTests {
         typed.composer.textView.insertText(" sharp", replacementRange: NSRange(location: typed.composer.textView.string.utf16.count, length: 0))
 
         try await bench.open.showRoomWithRows(rooms[1])
-        let away = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: key))
+        let away = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.timeline.parkedEdits[key] != nil)
         try await bench.open.showRoomWithRows(rooms[0])
         await bench.scene.settle { pane.inlineEditor != nil }
         let back = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, text: pane.inlineEditor?.composer.textView.string)
@@ -91,7 +91,7 @@ struct EditLifetimeCompositionTests {
         pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
         try await bench.open.showRoomWithRows(rooms[1])
         try await bench.open.showRoomWithRows(rooms[0])
-        let untouched = (editor: pane.inlineEditor, kept: pane.parkedEdits.holds(at: key))
+        let untouched = (editor: pane.inlineEditor, kept: pane.timeline.parkedEdits[key] != nil)
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
         await bench.close()
@@ -114,7 +114,7 @@ struct EditLifetimeCompositionTests {
         editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
 
         pane.showStanding(RoomStandingBar.content(of: .invited(.open(nil))))
-        let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: bench.open.timelineKey))
+        let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.timeline.parkedEdits[bench.open.timelineKey] != nil)
         await bench.close()
 
         #expect(ended.editor == nil && ended.drawn == nil && ended.kept == false)
@@ -447,11 +447,11 @@ struct EditLifetimeCompositionTests {
         await open.scene.settle { window.timeline.displayed.contains { $0.id == .item(.event(Self.secondOwn[1])) } }
         let openKey = open.timelineKey
         _ = try Self.editWithChanges(Self.secondOwn[1], in: open)
-        let before = (first: pane.parkedEdits.holds(at: firstKey), kept: pane.parkedEdits.holds(at: keptKey))
+        let before = (first: pane.timeline.parkedEdits[firstKey] != nil, kept: pane.timeline.parkedEdits[keptKey] != nil)
 
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         await open.scene.settle { window.session?.surface.key == open.account.key }
-        let after = (kept: pane.parkedEdits.holds(at: keptKey), open: pane.parkedEdits.holds(at: openKey))
+        let after = (kept: pane.timeline.parkedEdits[keptKey] != nil, open: pane.timeline.parkedEdits[openKey] != nil)
         try await open.showRoomWithRows(open.rooms[0])
         await open.scene.settle { pane.inlineEditor != nil }
         let back = pane.inlineEditor
