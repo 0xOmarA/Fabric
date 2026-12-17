@@ -573,7 +573,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     private var rooms: [ForwardRecipient] = []
     var onRoom: ((RoomId) -> Void)?
     private let newMessage: Bool
-    private let hover = HoverTracker<Int>(container: .searchSuggestions, clock: TimeSourceInstantClock(.system))
+    private let hover = HoverTracker<Int>()
     private let cursor = PointerCursor()
     package private(set) var highlighted = 0
     /// The default follows the first match. A deliberate choice follows the person.
@@ -607,7 +607,6 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
             guard let self, !isHiddenOrHasHiddenAncestor else { return nil }
             return rows.firstIndex { $0.bounds.intersection($0.visibleRect).contains($0.convert(point, from: nil)) }
         }
-        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] _, row in
             if row == nil { self?.cursor.leave() } else { self?.cursor.follow(.pointingHand) }
         }

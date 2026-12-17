@@ -2,7 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 package import FabricPresentation
-package import FabricRuntime
+internal import FabricRuntime
 package import FabricSearch
 internal import FabricStrings
 internal import FabricTextLayout
@@ -59,7 +59,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
         }
     }
     /// The panel's hover: the row under the pointer.
-    package let hover: HoverTracker<ObjectIdentifier>
+    package let hover = HoverTracker<ObjectIdentifier>()
     /// The pointer's shape over the panel: the pointing hand over a row or a chip.
     package let pointerCursor = PointerCursor()
 
@@ -106,9 +106,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
     /// Follows the rows' scrolling.
     private var scrollObservation: NotificationObservation?
 
-    /// An empty panel whose hover counts on `clock`.
-    package init(clock: any InstantClock = TimeSourceInstantClock(.system)) {
-        hover = HoverTracker(container: .searchSuggestions, clock: clock)
+    package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: 100))
         identifier = SearchIdentifier.suggestions
         clipsToBounds = false
@@ -118,13 +116,12 @@ package final class SearchPanelView: FlippedProgrammaticView {
         setAccessibilityRole(.list)
         setAccessibilityLabel(L10n.searchSuggestionsLabel())
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] _, target in self?.hoverChanged(to: target) }
         scroller.contentView.postsBoundsChangedNotifications = true
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroller.contentView, delivery: .duringPost
         ) { [weak self] in
-            self?.hover.recompute(.scroll)
+            self?.hover.recompute()
         }
     }
 
@@ -280,7 +277,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
     /// selection.
     private func rebuilt() {
         rebuilding = true
-        hover.recompute(.layout)
+        hover.recompute()
         rebuilding = false
     }
 

@@ -132,7 +132,7 @@ package final class SettingsCardView: FormSurfaceView {
     }
 
     /// The card's one hover: the row with an action under the pointer, lit whole as Slack's.
-    private let hover = HoverTracker<Int>(container: .detailsCard, clock: TimeSourceInstantClock(.system))
+    private let hover = HoverTracker<Int>()
     /// The pointing hand over the hovered row.
     private let cursor = PointerCursor()
     /// The rows a click presses whole.
@@ -156,7 +156,6 @@ package final class SettingsCardView: FormSurfaceView {
         }
         actionRows = Self.rows(in: self).filter { $0.rowAction != nil }
         hover.element = { [weak self] point in self?.row(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] old, new in self?.showHover(from: old, to: new) }
         hover.install(on: self)
     }
@@ -199,7 +198,7 @@ package final class SettingsCardView: FormSurfaceView {
         guard let clip else { return }
         clip.postsBoundsChangedNotifications = true
         scrolling = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost) {
-            [weak self] in self?.hover.recompute(.scroll)
+            [weak self] in self?.hover.recompute()
         }
     }
 

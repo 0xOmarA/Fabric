@@ -418,7 +418,7 @@ package final class RoomRowsHover {
         case group(String)
     }
 
-    package let tracker: HoverTracker<Element>
+    package let tracker = HoverTracker<Element>()
     /// The page's scroll view, the container.
     private weak var scroll: NSScrollView?
     /// The views the rows' draw last made, by element.
@@ -426,17 +426,8 @@ package final class RoomRowsHover {
     /// Follows the scroll view's clip view scrolling.
     private var scrollObservation: NotificationObservation?
 
-    /// The hover of the space browser; its trace counts lines on the system's clock, which only paces the log.
     package init() {
-        tracker = HoverTracker(container: .spaceBrowser, clock: TimeSourceInstantClock(.system))
         tracker.element = { [weak self] point in self?.element(at: point) }
-        tracker.elementKind = { element in
-            switch element {
-            case .room: .row
-            case .group: .header
-            case nil: .none
-            }
-        }
         tracker.changed = { [weak self] old, new in
             guard let self else {
                 return
@@ -462,7 +453,7 @@ package final class RoomRowsHover {
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
         ) { [weak self] in
-            self?.tracker.recompute(.scroll)
+            self?.tracker.recompute()
         }
     }
 
@@ -478,7 +469,7 @@ package final class RoomRowsHover {
         if let scroll {
             tracker.install(on: scroll)
         }
-        tracker.recompute(.layout)
+        tracker.recompute()
     }
 
     /// The row or group header under `point` (window coordinates): where the window's hit test lands inside the scroll

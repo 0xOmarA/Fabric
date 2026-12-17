@@ -143,7 +143,7 @@ struct SearchResultsPointerWindowTests {
         page.hover.recompute(.move)
         #expect(card.hovered)
         page.step(1)
-        page.hover.recompute(.scroll)
+        page.hover.recompute()
         page.hover.recompute(.move)
         #expect(page.cards.allSatisfy { !$0.hovered })
         resting.x += 4

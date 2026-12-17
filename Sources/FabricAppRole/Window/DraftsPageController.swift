@@ -736,7 +736,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     private var choosing = false
     private var chosen: (DraftsPageCard) -> Bool = { _ in false }
     /// The rows' one hover.
-    private let hover = HoverTracker<String>(container: .draftsAndSent, clock: TimeSourceInstantClock(.system))
+    private let hover = HoverTracker<String>()
     /// The scrolls the hover follows.
     private var scrolled: NotificationObservation?
 
@@ -753,11 +753,10 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         scroll.show(table)
         scroll.isHidden = true
         hover.element = { [weak self] point in self?.card(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] old, new in self?.showHover(old, new) }
         scroll.contentView.postsBoundsChangedNotifications = true
         scrolled = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost) {
-            [weak self] in self?.hover.recompute(.scroll)
+            [weak self] in self?.hover.recompute()
         }
     }
 
@@ -769,7 +768,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     /// Puts the hover on the list's scroll view, in its window.
     func installHover() {
         hover.install(on: scroll)
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// Shows `rows`; `more` says the store holds more.
@@ -793,7 +792,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             anchor?.restore(table: table, scroll: scroll) { key in rows.firstIndex { $0.id == key } }
         }
         hover.install(on: scroll)
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// Shows the checkboxes while `choosing`, ticked where `chosen` says, or drops them.
@@ -1454,7 +1453,6 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
-
 }
 
 /// Slack's framed Draft actions on a hovered draft card: Delete, Edit and Send in a ringed box at the card's top trailing

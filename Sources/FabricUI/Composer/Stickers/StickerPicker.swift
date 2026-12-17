@@ -815,7 +815,7 @@ package final class StickerGridView: ComposerFlippedView {
     /// Called on Escape.
     var onCancel: @MainActor () -> Void = {}
     /// Tracks hover across the visible grid, including scrolls under a stationary pointer.
-    package let hover = HoverTracker<Int>(container: .stickerPicker, clock: TimeSourceInstantClock(.system))
+    package let hover = HoverTracker<Int>()
 
     /// Keyboard navigation keeps the preview until the pointer actually moves again.
     private var previewFollowsPointer = true
@@ -829,7 +829,6 @@ package final class StickerGridView: ComposerFlippedView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         hover.element = { [weak self] point in self?.stickerIndex(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] previous, next in self?.showHover(previous: previous, current: next) }
         hover.pointerMoved = { [weak self] current in
             guard let self, !previewFollowsPointer else { return }
@@ -884,7 +883,7 @@ package final class StickerGridView: ComposerFlippedView {
             let column = CGFloat(index % columns), row = CGFloat(index / columns)
             cell.frame = CGRect(x: gap + column * (Self.cell + gap), y: row * Self.cell, width: Self.cell, height: Self.cell)
         }
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// One tracking area follows the visible part of the document.
@@ -895,7 +894,7 @@ package final class StickerGridView: ComposerFlippedView {
 
     /// Follows changes to the clip rectangle under a stationary pointer.
     package func viewportDidScroll() {
-        hover.recompute(.scroll)
+        hover.recompute()
     }
 
     /// Identifies the button hit by the real window after overlay and clip-view checks.

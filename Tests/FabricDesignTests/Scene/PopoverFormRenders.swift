@@ -91,7 +91,7 @@ struct PopoverFormRenders {
     @Test func actionCardGrowsBelowTheToolbar() throws {
         let folder = try DesignRenders.folder(named: "forms")
         let size = CGSize(width: 1280, height: 800)
-        let window = ShellWindow(size: size, movementLog: nil)
+        let window = ShellWindow(size: size)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = FixtureWindows.swatch(frame: CGRect(origin: .zero, size: size), colour: FabricColor.color(.cardBackground))

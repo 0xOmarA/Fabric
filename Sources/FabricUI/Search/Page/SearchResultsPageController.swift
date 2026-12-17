@@ -91,7 +91,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package let scroll = NSScrollView()
     /// The cards' hover: the one card under the pointer draws `rowHover` (B-125), decided from where the pointer is on
     /// every move, scroll and layout, none under the facet popover or another view over the page.
-    package let hover = HoverTracker<EventId>(container: .searchResults, clock: TimeSourceInstantClock(.system))
+    package let hover = HoverTracker<EventId>()
     /// The page's content.
     package let document = SearchPageDocumentView()
     /// The title.
@@ -231,7 +231,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             self?.scrolled()
         }
         hover.element = { [weak self] point in self?.hoveredCard(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] previous, event in
             guard let self else { return }
             if let previous { built[previous]?.hovered = false }
@@ -335,7 +334,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         }
         positionFacet()
         startTextLayout()
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// The card under `point` (window coordinates), when the window's hit there lands in the page and not on a view over
@@ -1431,7 +1430,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// The page scrolled: near the end, the next page is asked for.
     private func scrolled() {
         positionFacet()
-        hover.recompute(.scroll)
+        hover.recompute()
         document.noteFocusRingMaskChanged()
         let visible = scroll.contentView.bounds
         if visible.maxY > document.frame.height - 400 {

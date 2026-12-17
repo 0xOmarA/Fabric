@@ -297,7 +297,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     private var tracking: NSTrackingArea?
     /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
     /// layout (`HoverTracker`); exactly one row shows the hover look, or none.
-    package let hover: HoverTracker<SidebarRowID>
+    package let hover = HoverTracker<SidebarRowID>()
     /// The pointer's shape over the list: the pointing hand over the hovered row or header, which a click acts on, as
     /// Slack shows it over its rows.
     package let pointerCursor = PointerCursor()
@@ -316,7 +316,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     package init(environment: RoomListEnvironment) {
         self.environment = environment
         density = environment.density
-        hover = HoverTracker(container: .sidebar, clock: environment.clock)
         super.init()
         let apply: (DisplayOptions) -> Void = { [weak capsule = mentionsCapsule] options in
             capsule?.showDisplayOptions(
@@ -355,13 +354,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Builds the header, the scroll view and the table.
     package override func loadView() {
         hover.element = { [weak self] point in self?.hoverRow(at: point) }
-        hover.elementKind = { row in
-            switch row {
-            case .header?: .header
-            case .room?, .add?, .link?: .row
-            case .divider?, .hint?, nil: .none
-            }
-        }
         hover.changed = { [weak self] _, row in
             guard let self else { return }
             updateRowCursor()
@@ -555,7 +547,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             tracking = area
             hover.install(on: scrollView)
         }
-        hover.recompute(.layout)
+        hover.recompute()
         updateMentionsCapsule()
         revealJoinedRoomIfReady()
         loadMoreIfNeeded()
@@ -2013,7 +2005,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// The rows were laid out again or reloaded under a pointer that may not have moved: the hover is decided again, and
     /// every loaded row shows it or not (a row view reused for another row drops a look it had).
     private func rowsMovedUnderThePointer() {
-        hover.recompute(.layout)
+        hover.recompute()
         showHover()
     }
 
@@ -2568,7 +2560,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         let card = MenuCard.show(menu, from: view.menuAnchor, placement: .flushBelowTrailing, least: SidebarRowMetrics.addMenuWidth) {
             [weak self, weak view] _ in
             view?.menuShown = false
-            self?.hover.recompute(.layout)
+            self?.hover.recompute()
         }
         view.menuShown = card != nil
         return card != nil
@@ -2641,7 +2633,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     private func scrolled() {
         swipe.close("the list scrolled")
         placeLoadingRows()
-        hover.recompute(.scroll)
+        hover.recompute()
         updateMentionsCapsule()
         loadMoreIfNeeded()
     }
@@ -2849,7 +2841,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return
         }
         let card = MenuCard.show(menu, from: button, placement: .belowBar(bar)) { [weak self, weak view] _ in
-            self?.hover.recompute(.layout)
+            self?.hover.recompute()
             view?.holdsActions = false
         }
         view.holdsActions = card != nil

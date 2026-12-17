@@ -2,7 +2,7 @@ package import AppKit
 package import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
-package import FabricRuntime
+internal import FabricRuntime
 internal import FabricStrings
 internal import FabricTextLayout
 
@@ -51,7 +51,7 @@ package final class DetailsCardView: DetailsSection {
     /// The card's one hover, on the shared tracker (`HoverTracker`, one per container): the pressable row (a disclosure,
     /// an action, a conversation row) or the label row's trailing link a click at the pointer would reach, or none where
     /// anything else takes the click (another control in a row, another card, a sheet or a menu over it).
-    package let hover: HoverTracker<DetailsCardHover>
+    package let hover = HoverTracker<DetailsCardHover>()
     /// The pointing hand over the hovered row, through the system cursor or a test's recorder.
     package let cursor = PointerCursor()
     /// Schedules the departure of a confirmation a row shows ("Link copied") on the window's clock.
@@ -63,13 +63,7 @@ package final class DetailsCardView: DetailsSection {
     /// The clip view followed.
     private weak var clip: NSClipView?
 
-    /// A card view of `card`, its controls sending `command`; `clock` paces the hover's trace (the
-    /// system's continuous clock unless a caller holds the window's).
-    package init(
-        card: DetailsCard, clock: any InstantClock = TimeSourceInstantClock(.system),
-        command: @escaping @MainActor (DetailsCommand) -> Void
-    ) {
-        hover = HoverTracker(container: .detailsCard, clock: clock)
+    package init(card: DetailsCard, command: @escaping @MainActor (DetailsCommand) -> Void) {
         self.card = card
         self.command = command
         let rowViews = card.rows.map { DetailsRowView(row: $0, command: command) }
@@ -81,13 +75,6 @@ package final class DetailsCardView: DetailsSection {
             edge.place(in: rect, radius: radius, width: width, colour: colour)
         }
         hover.element = { [weak self] point in self?.target(at: point) }
-        hover.elementKind = { target in
-            switch target {
-            case .row?: .row
-            case .link?: .link
-            case nil: .none
-            }
-        }
         hover.changed = { [weak self] old, new in self?.showHover(from: old, to: new) }
         hover.install(on: self)
     }
@@ -164,7 +151,7 @@ package final class DetailsCardView: DetailsSection {
         layoutSection(fill: FabricColor.resolved(.cardBackground, in: appearance).color,
                       rule: FabricColor.resolved(.hairline, in: appearance).color,
                       captionInk: FabricColor.resolved(framed ? .metaText : .bodyText, in: appearance).color)
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// The hover follows the clip view the card scrolls in, so a row moving under a still pointer takes the hover.
@@ -186,7 +173,7 @@ package final class DetailsCardView: DetailsSection {
         clip.postsBoundsChangedNotifications = true
         scrolling = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost) {
             [weak self] in
-            self?.hover.recompute(.scroll)
+            self?.hover.recompute()
         }
     }
 

@@ -735,7 +735,7 @@ struct SearchPanelWindowTests {
         await open.scene.settled {}
         let selection = panel.selection
         field.driver.move(by: -1)
-        panel.hover.recompute(.layout)
+        panel.hover.recompute()
         panel.hover.recompute(.move)
         #expect(panel.selection == .row(3))
         point.x += 3

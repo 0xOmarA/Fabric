@@ -131,9 +131,6 @@ package enum AppRole {
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
-        WindowMovementLog.startForProcess(
-            environmentSet: ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"] != nil,
-            screenWatch: WindowScreenWatch.isInstalled, time: time)
         TooltipDelay.register(in: .standard)
         Tooltips.shared.start()
         MainWindowController.installTimelineHoverPreviews()

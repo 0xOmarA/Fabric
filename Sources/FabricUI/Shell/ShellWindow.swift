@@ -63,8 +63,6 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// Whether the window's sheet holder shows a sheet: the window's controller hands over where its sheets begin
     /// (AppKit's own attached sheet in the running app, a test's stand-in queue otherwise).
     package var holdsSheet: @MainActor () -> Bool = { false }
-    /// The main window's diagnostic observations, installed by the app role or supplied by a test.
-    private var movementLog: WindowMovementLog?
 
     /// The conversation picture currently covering interactive controls.
     package weak var conversationCover: ConversationTransitionCover?
@@ -175,14 +173,9 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     private var keepsFrameDuringLayout = false
 
     /// A window of content size `size`, with 3.3.1's chrome.
-    package init(
-        size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow(),
-        shortcuts: ShortcutDispatcher = ShortcutDispatcher()
-    ) {
+    package init(size: NSSize, shortcuts: ShortcutDispatcher = ShortcutDispatcher()) {
         self.shortcuts = shortcuts
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: Self.style, backing: .buffered, defer: false)
-        self.movementLog = movementLog
-        movementLog?.observe(self)
         titleVisibility = .hidden
         toolbarStyle = .unifiedCompact
         titlebarSeparatorStyle = .none
@@ -205,17 +198,14 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         }
     }
 
-    /// Records the requested frame before handing it to AppKit.
+    /// Keep AppKit from resizing the window as panes are exchanged.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool) {
         guard !keepsFrameDuringLayout || frameRect == frame else { return }
-        movementLog?.frameRequest(.setFrame, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag)
     }
 
-    /// Records the animation-capable frame request before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
         guard !keepsFrameDuringLayout || frameRect == frame else { return }
-        movementLog?.frameRequest(.setFrameAnimate, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag, animate: animateFlag)
     }
 
@@ -252,18 +242,6 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         }
         content.needsLayout = true
         frameView.layoutSubtreeIfNeeded()
-    }
-
-    /// Records the frame implied by the requested bottom-left origin.
-    override package func setFrameOrigin(_ point: NSPoint) {
-        movementLog?.frameRequest(.setFrameOrigin, from: frame, to: NSRect(origin: point, size: frame.size))
-        super.setFrameOrigin(point)
-    }
-
-    /// Records the frame implied by the requested top-left point.
-    override package func setFrameTopLeftPoint(_ point: NSPoint) {
-        movementLog?.frameRequest(.setFrameTopLeftPoint, from: frame, to: NSRect(x: point.x, y: point.y - frame.height, width: frame.width, height: frame.height))
-        super.setFrameTopLeftPoint(point)
     }
 
     /// Links the key-view loop in 3.32.5's order over the views the window draws now: the toolbar's items, the regions

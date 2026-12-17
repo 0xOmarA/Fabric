@@ -1046,7 +1046,7 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
     /// Whether the server holds more rooms.
     private var more = false
     /// The rows' one hover.
-    private let hover = HoverTracker<String>(container: .directory, clock: TimeSourceInstantClock(.system))
+    private let hover = HoverTracker<String>()
     /// The scrolls the hover follows.
     private var scrolled: NotificationObservation?
 
@@ -1062,18 +1062,17 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         table.setAccessibilityLabel(L10n.directoriesPageRooms())
         scroll.show(document)
         hover.element = { [weak self] point in self?.row(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] old, new in self?.showHover(old, new) }
         scroll.contentView.postsBoundsChangedNotifications = true
         scrolled = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost) {
-            [weak self] in self?.hover.recompute(.scroll)
+            [weak self] in self?.hover.recompute()
         }
     }
 
     /// Puts the hover on the list's scroll view, in its window.
     func installHover() {
         hover.install(on: scroll)
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// Shows `rows`; `more` says the server holds more.
@@ -1093,7 +1092,7 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         }
         document.fit()
         hover.install(on: scroll)
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// A new search or menu choice starts at the first result, not the old scroll offset or row number.

@@ -418,7 +418,7 @@ struct ShortcutRegistryTests {
 
     /// A real AppKit window kept off-screen.
     private func window(dispatching dispatcher: ShortcutDispatcher) -> ShellWindow {
-        ShellWindow(size: ShellWindow.minimumSize, movementLog: nil, shortcuts: dispatcher)
+        ShellWindow(size: ShellWindow.minimumSize, shortcuts: dispatcher)
     }
 
     /// A test editor that records keys reaching AppKit's marked-text client.

@@ -42,7 +42,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// What the items' actions do in the window.
     private let actions: FilesTabActions
     /// The grid's hover: the one item, or the one action of its bar, under the pointer.
-    package let hover: HoverTracker<FilesHoverTarget>
+    package let hover = HoverTracker<FilesHoverTarget>()
     /// The pointing hand while the hover is on an item.
     package let pointerCursor = PointerCursor()
     /// Follows the clip view's scrolling, to decide the hover again under a resting pointer.
@@ -118,7 +118,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     static let rowHeight = FileEntryMetrics.documentHeight
 
     /// A tab over `model`; `files` serves thumbnails (an original only up to `limit`), `formatter` writes the rows'
-    /// days, `clock` times the loading wait and the hover's trace, and `actions` does what the items ask in the window.
+    /// days, `clock` times the loading wait, and `actions` does what the items ask in the window.
     package init(
         model: GalleryModel, files: any MediaFiles, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(), formatter: TimeFormatter,
         clock: any InstantClock, actions: FilesTabActions, originals: OriginalMediaActivity? = nil
@@ -130,7 +130,6 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         self.clock = clock
         self.actions = actions
         self.originals = originals
-        hover = HoverTracker(container: .filesGrid, clock: clock)
         super.init()
     }
 
@@ -178,7 +177,6 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         grid.onFocus = { [weak self] focused in self?.showFocus(focused) }
         gridArea.itemElements = { [weak self] in self?.itemElements() ?? [] }
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .fileItem }
         hover.changed = { [weak self] _, _ in self?.showHover() }
         // The area is the group VoiceOver reads; the scroll view and the collection view would only hand an outside client
         // AppKit's own section of the loaded items, so they stand aside and their items read as the area's.
@@ -209,7 +207,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
         ) { [weak self] in
             guard let self else { return }
-            hover.recompute(.scroll)
+            hover.recompute()
         }
         scroll.frame = gridArea.bounds
         scroll.autoresizingMask = [.width, .height]
@@ -326,7 +324,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         olderButton.isHidden = !canLoadOlder || visibleState == .earlier
         showState(visibleState, content: content)
         view.needsLayout = true
-        hover.recompute(.layout)
+        hover.recompute()
     }
 
     /// Gives a configured item the bar's answer, the focus, and what its bar, its menu and its VoiceOver actions do.

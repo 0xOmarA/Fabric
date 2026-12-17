@@ -25,7 +25,7 @@ struct FormHostingTests {
 
     /// A key reaches the visible form that owns it, and the menu can still target the window.
     @Test func hostedKeysReachTheVisibleFormThatOwnsTheirBinding() throws {
-        let window = ShellWindow(size: ShellWindow.minimumSize, movementLog: nil)
+        let window = ShellWindow(size: ShellWindow.minimumSize)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let bindings = ShortcutBindings()

@@ -122,7 +122,7 @@ struct MessageMenuCardTests {
 
     /// In the minimum window the real cards fit under the toolbar at opening and after receipt growth.
     @Test func messageMenuAndSeenByStayBelowTheToolbar() throws {
-        let window = ShellWindow(size: CGSize(width: 760, height: 480), movementLog: nil)
+        let window = ShellWindow(size: CGSize(width: 760, height: 480))
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 760, height: 480))

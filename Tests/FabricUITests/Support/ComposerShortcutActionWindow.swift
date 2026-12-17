@@ -19,7 +19,7 @@ struct ComposerShortcutActionWindow {
             dispatcher.register(command, isInScope: isInScope, isEnabled: { action(command) != nil }, perform: { action(command)?() })
         }
         self.bindings = localBindings
-        window = ShellWindow(size: ShellWindow.minimumSize, movementLog: nil, shortcuts: dispatcher)
+        window = ShellWindow(size: ShellWindow.minimumSize, shortcuts: dispatcher)
         window.isReleasedWhenClosed = false
         window.contentView = view
     }

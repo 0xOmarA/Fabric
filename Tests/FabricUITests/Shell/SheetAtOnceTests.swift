@@ -15,7 +15,7 @@ struct SheetAtOnceTests {
     /// step never showed).
     /// Mistake: the inner sheet handed to AppKit's sheet; the outer sheet not reading it as attached; or its end lost.
     @Test func aSheetOverASheetComesAndGoesInTheTurnItIsAskedFor() throws {
-        let shell = ShellWindow(size: NSSize(width: 1_000, height: 700), movementLog: nil)
+        let shell = ShellWindow(size: NSSize(width: 1_000, height: 700))
         shell.isReleasedWhenClosed = false
         let details = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         details.isReleasedWhenClosed = false
@@ -54,7 +54,7 @@ struct SheetAtOnceTests {
     /// A sheet that does not present at once stays AppKit's: it never becomes the window's child.
     /// Mistake: every sheet shown as a child window, so confirmations lose AppKit's sheet behaviour.
     @Test func anOrdinarySheetStaysAppKits() throws {
-        let shell = ShellWindow(size: NSSize(width: 800, height: 600), movementLog: nil)
+        let shell = ShellWindow(size: NSSize(width: 800, height: 600))
         shell.isReleasedWhenClosed = false
         let sheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         sheet.isReleasedWhenClosed = false
