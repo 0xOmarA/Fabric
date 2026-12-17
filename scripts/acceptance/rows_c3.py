@@ -897,7 +897,7 @@ def check_refused(t: Row, app: kit.App, name: str, problems: List[str]) -> None:
 
 # MARK: Kinds of file and what becomes of them
 
-FFMPEG = next((Path(p) for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if Path(p).exists()), None)
+FFMPEG = c2.FFMPEG if c2.FFMPEG.exists() else None
 NOT_SENT = "so it wasn't sent."
 
 

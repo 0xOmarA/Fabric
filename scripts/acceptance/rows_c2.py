@@ -17,6 +17,7 @@ import os
 import random
 import re
 import secrets
+import shutil
 import struct
 import subprocess
 import sys
@@ -39,7 +40,7 @@ from kit import App, Fail, Row, act_on_message, row
 
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
               "transfer-encoding", "upgrade", "host", "content-length"}
-FFMPEG = Path("/opt/homebrew/bin/ffmpeg")
+FFMPEG = Path(shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg")
 AFCONVERT = Path("/usr/bin/afconvert")
 
 

@@ -20,7 +20,6 @@ import json
 import mmap
 import re
 import secrets
-import shutil
 import socket
 import struct
 import subprocess
@@ -37,6 +36,7 @@ import kit
 import nio_peers
 import matrix
 import steps
+from rows_c2 import FFMPEG
 from kit import Fail, Row, Server, row
 
 # The suite-only environment setting of the file-panel stand-in (`FilePanels.folder`, `AppLaunchOptions`): a folder
@@ -283,11 +283,10 @@ def make_files(folder: Path) -> Dict[str, Path]:
              "audio": folder / "tone.m4a"}
     png(files["image"], 1024, 768)
     files["file"].write_text("".join(f"line {i} {secrets.token_hex(16)}\n" for i in range(400)))
-    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
-    if not Path(ffmpeg).exists():
+    if not FFMPEG.exists():
         raise Fail("the row makes its video with ffmpeg, and there is none on this Mac")
     for codec in ("h264_videotoolbox", "mpeg4"):
-        made = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i",
+        made = subprocess.run([str(FFMPEG), "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i",
                                "testsrc=size=320x240:rate=25", "-t", "2", "-c:v", codec, "-pix_fmt", "yuv420p",
                                "-movflags", "+faststart", "-y", str(files["video"])], capture_output=True, timeout=120)
         if made.returncode == 0:
@@ -444,14 +443,18 @@ def plain(text: Optional[str]) -> str:
     return ISOLATES.sub("", text or "")
 
 
-def pill(app: Any, name: str) -> Optional[Dict[str, Any]]:
-    """The composer's upload pill while `name` uploads: a progress indicator labelled "Uploading <name>"."""
-    return next((n for n in app.tree() if n["role"] == "AXProgressIndicator"
-                 and f"Uploading {name}" in plain(n.get("description", "") + n.get("title", ""))), None)
+def uploading(app: Any, name: str) -> Optional[str]:
+    """On-screen files show progress in the timeline. Off-screen transfers use the composer summary."""
+    for node in app.tree():
+        if node["role"] in ("AXCell", "AXProgressIndicator"):
+            line = plain(" ".join(str(node.get(k) or "") for k in ("description", "title", "value")))
+            if name in line and "Uploading" in line:
+                return line
+    return None
 
 
-def percent(node: Dict[str, Any]) -> Optional[int]:
-    found = re.search(r"(\d+)\s*%", node.get("value", ""))
+def percent(line: str) -> Optional[int]:
+    found = re.search(r"(\d+)\s*%", line)
     return int(found.group(1)) if found else None
 
 
@@ -725,18 +728,17 @@ def check_event(t: Row, server: Server, viewer: matrix.User, nio: NioPeer, room:
 
 def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
              files: Dict[str, Path], proxy: UploadProxy) -> None:
-    """A large file through the slowed proxy: the composer's pill names it and its percentage rises while it uploads;
-    the server then holds it byte for byte."""
+    """Check rising progress on a throttled upload and compare the stored file byte for byte."""
     source = files["progress.bin"]
     proxy.rate = SLOW
     try:
         choose(t, app, steps.ADD_FILE, [source])
         send(app)
-        first = t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
+        first = t.wait(f"the upload progress for {source.name}", lambda: uploading(app, source.name), 60)
         seen = [percent(first)]
         deadline = time.monotonic() + LARGE / SLOW + 60
         while time.monotonic() < deadline:
-            node = pill(app, source.name)
+            node = uploading(app, source.name)
             if node is None:
                 break
             value = percent(node)
@@ -745,7 +747,7 @@ def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.U
             time.sleep(0.5)
         values = [v for v in seen if v is not None]
         t.check(len(values) >= 3 and values == sorted(values),
-                f"the pill “Uploading {source.name}” showed the percentages {values} (rising, at least three)")
+                f"the upload of {source.name} showed the percentages {values} (rising, at least three)")
     finally:
         proxy.rate = None
     event = t.wait(f"{source.name} on the server", lambda: named(bob, room, alice.user_id, source.name), 120)[0]
@@ -868,7 +870,7 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
     try:
         choose(t, app, steps.ADD_FILE, [source])
         send(app)
-        t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
+        t.wait(f"the upload progress for {source.name}", lambda: uploading(app, source.name), 60)
         t.wait(f"{source.name} flowing through the proxy",
                lambda: [u for u in proxy.since(first_upload) if u.forwarded >= 256 * 1024], 60)
         controls = cancel_controls(app)
@@ -896,8 +898,8 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
             pressed = time.monotonic()
             t.note(f"pressed “{control.get('title') or control.get('description')}”")
         pressed_wall = time.time() - (time.monotonic() - pressed)
-        t.wait(f"{source.name}'s upload pill to leave the window", lambda: pill(app, source.name) is None, 30)
-        t.note(f"the upload pill went {time.monotonic() - pressed:.1f} s after the press")
+        t.wait(f"{source.name}'s upload progress to leave the window", lambda: uploading(app, source.name) is None, 30)
+        t.note(f"the upload progress disappeared {time.monotonic() - pressed:.1f} s after the press")
         remaining = LARGE / (SLOW // 2) + 30
         deadline = time.monotonic() + remaining
         while time.monotonic() < deadline and not named(bob, room, alice.user_id, source.name):
