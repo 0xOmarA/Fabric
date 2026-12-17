@@ -66,7 +66,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     }
 
     /// The rail's items.
-    package func build(_ page: [SpaceRailEntry], parameters: SpacesRailParameters, prior: Prior<SpacesRailOutput>) -> SpacesRailOutput {
+    package func build(_ page: [SpaceRailEntry], parameters: SpacesRailParameters, prior: SpacesRailOutput?) -> SpacesRailOutput {
         let items = page.map { entry in
             SpaceRailItem(id: entry.space, title: RoomTitle(entry.name, locale: parameters.locale), avatar: entry.avatar, mark: entry.mark)
         }

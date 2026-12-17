@@ -75,7 +75,7 @@ struct DrawnRowWindowTests {
         guard case .loaded(let loaded) = model.content else {
             throw DrawnRowWindowError.notLoaded
         }
-        return loaded.output.cursors
+        return loaded.value.cursors
     }
 }
 

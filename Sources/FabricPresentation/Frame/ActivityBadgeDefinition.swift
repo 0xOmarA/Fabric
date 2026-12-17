@@ -14,10 +14,6 @@ nonisolated package struct ActivityBadgeDefinition: LiveQueryDefinition {
     package func read(_ parameters: ActivityBadgeParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityBadge {
         try ActivityInbox.badge(in: snapshot)
     }
-
-    package func build(_ page: ActivityBadge, parameters: ActivityBadgeParameters, prior: Prior<ActivityBadge>) -> ActivityBadge {
-        page
-    }
 }
 
 nonisolated package struct ActivityBadgeParameters: Sendable, Equatable {

@@ -167,7 +167,7 @@ package final class ThreadListModel: Observable {
     }
 
     /// The store version the shown threads were read at (tests wait for the read a commit asked for).
-    package var shownVersion: ShownVersion {
+    package var shownVersion: StoreVersion? {
         query.shownVersion
     }
 
@@ -224,13 +224,7 @@ package final class ThreadListModel: Observable {
 
     /// Takes one application.
     private func applied(_ application: QueryApplication<ThreadListOutput>) {
-        let next: ThreadListContent =
-            switch (application, storedThreads) {
-            case (.output(let output, _), _): .loaded(output)
-            case (.failure(let failure), .loaded(let output)), (.failure(let failure), .failedKeeping(let output, _)):
-                .failedKeeping(output, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
+        let next = storedThreads.applying(application)
         registrar.withMutation(of: self, keyPath: \.content) {
             storedThreads = next
         }
@@ -428,7 +422,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
     }
 
     /// The items.
-    package func build(_ page: ThreadListPage, parameters: ThreadListParameters, prior: Prior<ThreadListOutput>) -> ThreadListOutput {
+    package func build(_ page: ThreadListPage, parameters: ThreadListParameters, prior: ThreadListOutput?) -> ThreadListOutput {
         let items = page.roots.map { root -> ThreadListItem in
             let classifier = EventClassifier(account: account, thread: .main, serverNotices: root.serverNotices, formatter: parameters.formatter)
             return ThreadListItem(
@@ -443,7 +437,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             guard let thread = page.threads[item.id] else {
                 return ThreadsTabCard(thread: item, root: nil, replies: [])
             }
-            let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id, in: item.room), prior: .nothingShown)
+            let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id, in: item.room), prior: nil)
             var replies = output.items.filter(ThreadsTabCard.showsInCard)
             var ordered = true
             if !output.storedThreadReplies.isEmpty {
@@ -702,15 +696,9 @@ package enum ThreadFetch: Sendable, Equatable {
     case stopped(ThreadHistoryResult)
 }
 
-package enum ThreadListContent {
-    /// The first read has not finished.
-    case loading
-    case loaded(ThreadListOutput)
-    /// The last read failed; the threads before stay shown.
-    case failedKeeping(ThreadListOutput, StoreFailure)
-    /// The first read failed.
-    case failed(StoreFailure)
+package typealias ThreadListContent = QueryContent<ThreadListOutput>
 
+extension QueryContent where Value == ThreadListOutput {
     /// Whether the failed local read can be repeated under the store's failure policy.
     package var canRetryRead: Bool {
         let failure: StoreFailure
@@ -723,9 +711,6 @@ package enum ThreadListContent {
 
     /// The Threads tab's cards shown now; none while nothing is shown.
     package var cards: [ThreadsTabCard] {
-        switch self {
-        case .loaded(let output), .failedKeeping(let output, _): output.cards
-        case .loading, .failed: []
-        }
+        displayed?.cards ?? []
     }
 }

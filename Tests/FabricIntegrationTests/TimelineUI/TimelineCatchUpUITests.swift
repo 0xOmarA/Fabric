@@ -135,7 +135,7 @@ enum CatchUpUIRun {
             }
         }
         let reachesStart: Bool =
-            if case .loaded(let loaded) = harness.model.content, case .boundary = loaded.output.older { true } else { false }
+            if case .loaded(let loaded) = harness.model.content, case .boundary = loaded.value.older { true } else { false }
         let showsGap = harness.timeline.displayed.contains { if case .gap = $0.content { true } else { false } }
         return ShownWindow(runs: runs.filter { !$0.isEmpty }, atLiveEdge: harness.isAtBottom, reachesStart: reachesStart, showsGap: showsGap)
     }

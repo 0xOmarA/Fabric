@@ -56,25 +56,30 @@ struct RoomListUpdateTests {
         }
         let reader = CountingReader(store.readers)
         let frames = TestFrames()
-        let model = RoomListModel(
-            own: PresentationStore.own, reader: reader, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
-            locale: Locale(identifier: "en_US_POSIX"))
-        await frames.run { model.statistics.applications == 1 }
+        func parameters(_ filter: RoomListFilter) -> RoomListParameters {
+            RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: Locale(identifier: "en_US_POSIX"))
+        }
+        let query = LiveQuery(
+            definition: RoomListDefinition(own: PresentationStore.own), parameters: parameters(.all),
+            reader: reader, feed: store.feed, scheduler: frames)
+        var published: [Set<RoomId>] = []
+        query.start { result in
+            if case .output(let list, _) = result { published.append(Set(list.items.map(\.id))) }
+        }
+        await frames.run { published.count == 1 }
         reader.holdNextRead()
-        model.setFilter(.people)
+        query.update(parameters(.people))
         frames.tick()
         await reader.untilHeld()
 
-        model.setFilter(.all)
-        await frames.run { model.statistics.applications == 2 }
+        query.update(parameters(.all))
+        await frames.run { published.count == 2 }
         reader.releaseHeld()
-        await frames.run { model.statistics.applications + model.statistics.discardedResults == 3 }
+        // Only the feed listener should remain. A discarded result needs no display refresh.
+        await query.untilRunning(atMost: 1)
         frames.tick()
 
-        #expect(model.filter == .all)
-        #expect(model.statistics.applications == 2)
-        #expect(model.statistics.discardedResults == 1)
-        #expect(Set(model.content.items.map(\.id)) == Set(Self.rooms.prefix(5)))
+        #expect(published == Array(repeating: Set(Self.rooms.prefix(5)), count: 2))
         await store.release()
     }
 }

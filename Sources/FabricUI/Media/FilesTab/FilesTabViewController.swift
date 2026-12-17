@@ -671,11 +671,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// Shows `state` in place of the grid.
     private func showState(_ state: FilesTabState, content: GalleryContent) {
-        let scanned: Int
-        switch content {
-        case .loaded(let output, _), .failedKeeping(let output, _, _): scanned = output.scannedRows
-        case .loading, .failed: scanned = 0
-        }
+        let scanned = content.displayed?.scannedRows ?? 0
         if state == .earlier, earlierRows == scanned { return }
         earlierRows = state == .earlier ? scanned : nil
         let appearance = DesignAppearance(view.effectiveAppearance)
@@ -1298,7 +1294,7 @@ struct FilesTabFooter {
         switch content {
         case .loading, .failed:
             (text, offersOlder, moreMayCome) = ("", false, true)
-        case .loaded(let output, _), .failedKeeping(let output, _, _):
+        case .loaded(let output), .failedKeeping(let output, _):
             switch (backward, output.older) {
             case (.loading, _): (text, offersOlder, moreMayCome) = (MediaStrings.loadingHistory, false, true)
             case (.unavailable, _): (text, offersOlder, moreMayCome) = (MediaStrings.historyUnavailable, true, false)
@@ -1332,7 +1328,7 @@ enum FilesTabState: Equatable {
         switch content {
         case .loading: self = loadingShown ? .loading : .waiting
         case .failed: self = .failed
-        case .loaded(let output, _), .failedKeeping(let output, _, _):
+        case .loaded(let output), .failedKeeping(let output, _):
             if !content.entries.isEmpty || hasLinks { self = .grid }
             else if footer.moreMayCome { self = .loading }
             else if footer.offersOlder, case .stored = output.older { self = .earlier }

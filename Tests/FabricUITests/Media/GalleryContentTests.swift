@@ -191,7 +191,7 @@ struct GalleryContentTests {
         await gallery.run("the recent file is listed") { model.content.entries.count == 1 }
         await gallery.run("the history is reported unavailable") { model.backward.isUnavailable }
 
-        guard case .loaded(let output, _) = model.content, case .gap(let gap) = output.older else {
+        guard case .loaded(let output) = model.content, case .gap(let gap) = output.older else {
             Issue.record("expected a gallery that still ends at a gap, got \(model.content)")
             return
         }

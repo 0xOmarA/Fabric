@@ -34,7 +34,7 @@ struct TimelineFocusTests {
         model.focus(on: try EventId("$old"))
         await frames.run { model.statistics.applications == 2 }
         let shown = Self.events(in: model.rows)
-        let edge: LiveEdgeState? = if case .loaded(let loaded) = model.content { loaded.output.liveEdge } else { nil }
+        let edge: LiveEdgeState? = if case .loaded(let loaded) = model.content { loaded.value.liveEdge } else { nil }
 
         #expect(shown == [try EventId("$before"), try EventId("$old"), try EventId("$after")])
         #expect(edge == .notAtLiveEnd)

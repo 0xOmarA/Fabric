@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 @testable import FabricAppRole
 import FabricCore
+import FabricStore
 import FabricPlatform
 import FabricPresentation
 import FabricStrings
@@ -194,7 +195,7 @@ struct ThreadCardFramesCompositionTests {
         open.scene.transport.answerOnce(.get, relations, status: 200, body: history)
         await open.scene.settle {
             guard case .loaded(let loaded)? = card.model?.content else { return false }
-            return loaded.output.storedThreadReplies.isEmpty && loaded.output.items.contains { $0.shownEvent == reply }
+            return loaded.value.storedThreadReplies.isEmpty && loaded.value.items.contains { $0.shownEvent == reply }
         }
         #expect(card.displayed.compactMap(\.shownEvent) == [root, reply])
         card.onApplied = applied

@@ -368,7 +368,7 @@ package final class DraftsPageController: ProgrammaticViewController {
         switch content {
         case .loading: return
         case .failed: sent.show([], failed: true)
-        case .loaded(let output): sent.show(sentRows(output), failed: false, more: output.more == .available)
+        case .loaded(let output), .failedKeeping(let output, _): sent.show(sentRows(output), failed: false, more: output.more == .available)
         }
         updateShown()
         let ready = sentReady

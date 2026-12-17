@@ -315,10 +315,6 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
         }
         return .joined
     }
-
-    package func build(_ page: RoomStanding, parameters: RoomStandingParameters, prior: Prior<RoomStanding>) -> RoomStanding {
-        page
-    }
 }
 
 /// Which room's standing, for which account.

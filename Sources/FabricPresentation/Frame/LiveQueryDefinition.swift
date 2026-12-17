@@ -13,7 +13,7 @@ package import FabricStore
 ///     var interest: Set<InputKind> { [.summary, .unreadCounts, .roomListOrder] }
 ///     func touches(_ changes: DirtySet, parameters: RoomListParameters) -> Bool { ... }
 ///     func read(_ parameters: RoomListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomListPage { ... }
-///     func build(_ page: RoomListPage, parameters: RoomListParameters, prior: Prior<RoomListOutput>) -> RoomListOutput { ... }
+///     func build(_ page: RoomListPage, parameters: RoomListParameters, prior: RoomListOutput?) -> RoomListOutput { ... }
 /// }
 /// ```
 nonisolated package protocol LiveQueryDefinition: Sendable {
@@ -23,7 +23,7 @@ nonisolated package protocol LiveQueryDefinition: Sendable {
     /// What one snapshot read returns.
     associatedtype Page: Sendable
     /// What the builder produces for the view.
-    associatedtype Output: Sendable
+    associatedtype Output: Sendable = Page
 
     /// The input kinds whose commits may concern the query (its change-feed subscription).
     var interest: Set<InputKind> { get }
@@ -36,25 +36,21 @@ nonisolated package protocol LiveQueryDefinition: Sendable {
 
     /// A query that can extend the same snapshot may consult what is shown. It must
     /// verify the version and the parameters before reusing any data from it.
-    func read(_ parameters: Parameters, prior: Prior<Output>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page
+    func read(_ parameters: Parameters, prior: Output?, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page
 
     /// The view's output for this page.
-    func build(_ page: Page, parameters: Parameters, prior: Prior<Output>) -> Output
+    func build(_ page: Page, parameters: Parameters, prior: Output?) -> Output
 }
 
 extension LiveQueryDefinition {
     /// Most queries read a whole new page even when they have previous output.
-    nonisolated package func read(_ parameters: Parameters, prior: Prior<Output>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page {
+    nonisolated package func read(_ parameters: Parameters, prior: Output?, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page {
         try read(parameters, in: snapshot)
     }
 }
 
-/// The last published output, when available.
-nonisolated package enum Prior<Output: Sendable>: Sendable {
-    /// Nothing has been shown yet: the first build inserts everything.
-    case nothingShown
-    /// The output the view shows now.
-    case shown(Output)
+extension LiveQueryDefinition where Page == Output {
+    nonisolated package func build(_ page: Page, parameters: Parameters, prior: Output?) -> Output { page }
 }
 
 /// Which commits concern a query: the marks of its kinds inside one room, or anywhere, with the coarse record of

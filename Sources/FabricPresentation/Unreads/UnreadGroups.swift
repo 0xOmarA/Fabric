@@ -52,11 +52,6 @@ package final class UnreadGroupsModel: Observable {
         return storedCollapsed
     }
 
-    /// The store version the groups were read at (tests wait for the read a commit asked for).
-    package var shownVersion: ShownVersion {
-        query.shownVersion
-    }
-
     /// The tasks the model owns (tests check none outlives it).
     package var runningTasks: Int {
         query.runningTasks
@@ -83,13 +78,7 @@ package final class UnreadGroupsModel: Observable {
 
     /// Takes one application, forgetting the collapse of groups that left.
     private func applied(_ application: QueryApplication<UnreadGroupsOutput>) {
-        let next: UnreadGroupsContent =
-            switch (application, storedContent) {
-            case (.output(let output, _), _): .loaded(output)
-            case (.failure(let failure), .loaded(let output)), (.failure(let failure), .failedKeeping(let output, _)):
-                .failedKeeping(output, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
+        let next = storedContent.applying(application)
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
         }
@@ -151,7 +140,7 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
     }
 
     /// The groups, each message classified as its conversation shows it; a group whose messages all left keeps none.
-    package func build(_ page: UnreadGroupsPage, parameters: UnreadGroupsParameters, prior: Prior<UnreadGroupsOutput>) -> UnreadGroupsOutput {
+    package func build(_ page: UnreadGroupsPage, parameters: UnreadGroupsParameters, prior: UnreadGroupsOutput?) -> UnreadGroupsOutput {
         let groups = page.groups.compactMap { group -> UnreadGroup? in
             let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: group.serverNotices, formatter: parameters.formatter)
             let rows = group.messages.compactMap { message -> UnreadMessageRow? in
@@ -252,12 +241,4 @@ nonisolated package struct UnreadGroupsOutput: Sendable, Equatable {
 }
 
 /// What the Unreads view shows.
-package enum UnreadGroupsContent {
-    /// The first read has not finished.
-    case loading
-    case loaded(UnreadGroupsOutput)
-    /// The last read failed; the groups before stay shown.
-    case failedKeeping(UnreadGroupsOutput, StoreFailure)
-    /// The first read failed.
-    case failed(StoreFailure)
-}
+package typealias UnreadGroupsContent = QueryContent<UnreadGroupsOutput>

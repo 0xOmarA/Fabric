@@ -64,7 +64,7 @@ struct TimelineScrollToTopTests {
         guard case .loaded(let loaded) = model.content else {
             return nil
         }
-        return loaded.output.older
+        return loaded.value.older
     }
 
     /// The numbers of the messages in the window's rows, oldest first.

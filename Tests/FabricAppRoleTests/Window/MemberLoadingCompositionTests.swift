@@ -61,7 +61,7 @@ struct MemberLoadingCompositionTests {
         await open.scene.settle { (model?.runningTasks ?? 0) == 0 }
         let end = try await Self.loadingEnd(in: open)
         model?.refresh()
-        await open.scene.settle { model.map { Self.shows(end.version, $0.shownVersion) } ?? true }
+        await open.scene.settle { model == nil || model?.shownVersion.map { $0 >= end.version } == true }
         let shown = Set(members?.displayed.map(\.id) ?? [])
         let status = members?.statusText
         let requests = open.scene.transport.count(.get, Self.membersPath)
@@ -123,14 +123,6 @@ struct MemberLoadingCompositionTests {
             throw MemberLoadingWaitError.sceneRested
         }
         return end
-    }
-
-    /// Whether a list read at `shown` shows the commit at `version`.
-    static func shows(_ version: StoreVersion, _ shown: ShownVersion) -> Bool {
-        guard case .read(let read) = shown else {
-            return false
-        }
-        return read >= version
     }
 }
 

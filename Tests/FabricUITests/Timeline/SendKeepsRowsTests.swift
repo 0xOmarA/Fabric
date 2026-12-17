@@ -341,7 +341,7 @@ final class SendRig {
     /// Whether the window the model read holds a row named `row`.
     func windowHolds(_ row: TimelineRowID) -> Bool {
         switch model.content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items.contains { $0.id == row }
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.value.items.contains { $0.id == row }
         case .loading, .failed: false
         }
     }

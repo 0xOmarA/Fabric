@@ -139,10 +139,6 @@ nonisolated package struct ForwardReachDefinition: LiveQueryDefinition {
     package func read(_ parameters: ForwardReachParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ForwardReach {
         try ForwardDestinations.reach(of: parameters.own, in: snapshot)
     }
-
-    package func build(_ page: ForwardReach, parameters: ForwardReachParameters, prior: Prior<ForwardReach>) -> ForwardReach {
-        page
-    }
 }
 
 /// Whose reach.

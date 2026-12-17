@@ -41,7 +41,7 @@ package final class SentMessagesModel: Observable {
     /// A return to Sent can reuse the displayed data without retaining its table,
     /// pictures, or draft observers. Leave deep history to the normal restoration path.
     package func holdForReopening() -> Bool {
-        guard case .loaded = stored, requestedRows.value <= 2 * Self.pageRows, statistics.failedReads == 0 else { return false }
+        guard case .loaded = stored, requestedRows.value <= 2 * Self.pageRows else { return false }
         return query.holdCurrentOutput()
     }
 
@@ -67,7 +67,7 @@ package final class SentMessagesModel: Observable {
 
     /// The list's end is near: the next page, while the store holds more.
     package func loadMore() {
-        guard case .loaded(let output) = stored, output.more == .available else {
+        guard let output = stored.displayed, output.more == .available else {
             return
         }
         let current = query.parameters
@@ -81,12 +81,7 @@ package final class SentMessagesModel: Observable {
 
     /// Takes one application, keeping the messages shown when a later read fails.
     private func applied(_ application: QueryApplication<SentMessagesOutput>) {
-        let next: SentMessagesContent =
-            switch (application, stored) {
-            case (.output(let output, _), _): .loaded(output)
-            case (.failure, .loaded(let output)): .loaded(output)
-            case (.failure(let failure), _): .failed(failure)
-            }
+        let next = stored.applying(application)
         registrar.withMutation(of: self, keyPath: \.content) {
             stored = next
         }
@@ -94,13 +89,7 @@ package final class SentMessagesModel: Observable {
 }
 
 /// What the Sent tab shows.
-package enum SentMessagesContent {
-    /// The first read has not finished.
-    case loading
-    case loaded(SentMessagesOutput)
-    /// The first read failed.
-    case failed(StoreFailure)
-}
+package typealias SentMessagesContent = QueryContent<SentMessagesOutput>
 
 /// The page of messages and the formatter of their times.
 nonisolated package struct SentMessagesParameters: Sendable, Equatable {
@@ -302,7 +291,7 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
     }
 
     /// The rows, each message classified as its conversation shows it; one the conversation does not show is left out.
-    func build(_ page: SentMessagesPage, parameters: SentMessagesParameters, prior: Prior<SentMessagesOutput>) -> SentMessagesOutput {
+    func build(_ page: SentMessagesPage, parameters: SentMessagesParameters, prior: SentMessagesOutput?) -> SentMessagesOutput {
         let formatter = parameters.formatter
         let items = page.rows.compactMap { row -> SentMessage? in
             let classifier = EventClassifier(

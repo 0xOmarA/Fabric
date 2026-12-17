@@ -109,7 +109,7 @@ enum EncryptedGapRead {
                     if case .loaded(let loaded) = harness.model.content { loaded.version >= latest } else { false }
                 }
             }
-            if case .loaded(let loaded) = harness.model.content, case .boundary = loaded.output.older, harness.shownGaps == 0 {
+            if case .loaded(let loaded) = harness.model.content, case .boundary = loaded.value.older, harness.shownGaps == 0 {
                 break
             }
             harness.scrollUpOneScreen()

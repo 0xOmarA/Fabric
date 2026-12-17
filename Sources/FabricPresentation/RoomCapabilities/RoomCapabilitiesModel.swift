@@ -101,10 +101,6 @@ nonisolated package struct RoomCapabilitiesDefinition: LiveQueryDefinition {
     package func read(_ parameters: RoomCapabilitiesParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomCapabilities {
         try RoomFacts(account: parameters.own).capabilities(of: parameters.room, in: snapshot, memo: memo)
     }
-
-    package func build(_ page: RoomCapabilities, parameters: RoomCapabilitiesParameters, prior: Prior<RoomCapabilities>) -> RoomCapabilities {
-        page
-    }
 }
 
 /// Which room's capabilities, for which account.

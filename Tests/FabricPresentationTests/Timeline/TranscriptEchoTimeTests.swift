@@ -244,7 +244,12 @@ struct TranscriptEchoTimeTests {
 
         reader.failing(true)
         store.feed.publish(CommitRecord(commitSeq: try CommitSeq(900), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: .everything))
-        await frames.run { thread.statistics.failedReads >= 1 }
+        await frames.run {
+            switch thread.content {
+            case .failed, .failedKeeping: true
+            case .loading, .loaded: false
+            }
+        }
         let failing = thread.content
         let during = Self.transactions(in: thread.rows)
         let kept = thread.rows.contains { $0.id == .item(.event(try! EventId("$theirs"))) }

@@ -167,7 +167,7 @@ struct GalleryTests {
             #expect(cachedRedacted == 0)
             #expect(cachedKept == 4)
             #expect(gaps == 0)
-            if case .loaded(let output, _) = model.content {
+            if case .loaded(let output) = model.content {
                 #expect(output.older == .boundary(.roomStart))
             } else {
                 Issue.record("the gallery is not loaded: \(model.content)")
@@ -194,7 +194,7 @@ struct GalleryTests {
         let scan = try await store.readers.read { snapshot throws(StoreFailure) in
             try definition.read(parameters, in: snapshot)
         }
-        let result = definition.build(scan.value, parameters: parameters, prior: .nothingShown)
+        let result = definition.build(scan.value, parameters: parameters, prior: nil)
         await store.release()
 
         #expect(result.scannedRows == messages.count + 1)
@@ -217,26 +217,26 @@ struct GalleryTests {
         let scan = try await store.readers.read { snapshot throws(StoreFailure) in
             try definition.read(parameters, in: snapshot)
         }
-        let walked = definition.build(scan.value, parameters: parameters, prior: .nothingShown)
+        let walked = definition.build(scan.value, parameters: parameters, prior: nil)
         let walkEndedAtTheGap = if case .gap = walked.older { true } else { false }
         let shallow = GalleryParameters(room: Self.room, filter: .all, depth: GalleryDepth(pages: 1), formatter: Self.formatter)
         let recent = try await store.readers.read { snapshot throws(StoreFailure) in
             try definition.read(shallow, in: snapshot)
         }
-        let first = definition.build(recent.value, parameters: shallow, prior: .nothingShown)
+        let first = definition.build(recent.value, parameters: shallow, prior: nil)
         let continued = try await store.readers.read { snapshot throws(StoreFailure) in
-            try definition.read(parameters, prior: .shown(first), in: snapshot)
+            try definition.read(parameters, prior: first, in: snapshot)
         }
-        let combined = definition.build(continued.value, parameters: parameters, prior: .shown(first))
+        let combined = definition.build(continued.value, parameters: parameters, prior: first)
         let documents = GalleryParameters(room: Self.room, filter: .documents, depth: .initial, formatter: Self.formatter)
         let filtered = try await store.readers.read { snapshot throws(StoreFailure) in
-            try definition.read(documents, prior: .shown(first), in: snapshot)
+            try definition.read(documents, prior: first, in: snapshot)
         }
         try await store.sync([.redaction("removed", of: "file-225", at: GalleryHistory.start + 1000)], in: Self.room)
         let refreshed = try await store.readers.read { snapshot throws(StoreFailure) in
-            try definition.read(parameters, prior: .shown(first), in: snapshot)
+            try definition.read(parameters, prior: first, in: snapshot)
         }
-        let latest = definition.build(refreshed.value, parameters: parameters, prior: .shown(first))
+        let latest = definition.build(refreshed.value, parameters: parameters, prior: first)
         await store.release()
 
         #expect(history.files == ["file-0", "file-225"])

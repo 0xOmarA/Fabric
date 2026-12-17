@@ -168,20 +168,20 @@ struct MemberListTests {
 
         let prior = try await store.readers.read { snapshot throws(StoreFailure) in
             let page = try definition.read(initial, in: snapshot)
-            return definition.build(page, parameters: initial, prior: .nothingShown)
+            return definition.build(page, parameters: initial, prior: nil)
         }.value
         let reads = try await store.readers.read { snapshot throws(StoreFailure) in
             let start = snapshot.statementSteps
-            let reused = try definition.read(next, prior: .shown(prior), in: snapshot)
+            let reused = try definition.read(next, prior: prior, in: snapshot)
             let middle = snapshot.statementSteps
             let fresh = try definition.read(next, in: snapshot)
             let end = snapshot.statementSteps
-            let otherRoom = try definition.read(elsewhere, prior: .shown(prior), in: snapshot)
+            let otherRoom = try definition.read(elsewhere, prior: prior, in: snapshot)
             return (reused.members, fresh.members, otherRoom.members, middle - start, end - middle)
         }.value
         try await store.join(room, name: "Seen", members: crowd + [new])
         let after = try await store.readers.read { snapshot throws(StoreFailure) in
-            try definition.read(next, prior: .shown(prior), in: snapshot).members
+            try definition.read(next, prior: prior, in: snapshot).members
         }.value
         await store.release()
 

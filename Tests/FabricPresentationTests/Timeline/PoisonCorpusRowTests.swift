@@ -66,7 +66,7 @@ struct PoisonCorpusRowTests {
         guard case .loaded(let loaded) = model.content else {
             return nil
         }
-        return loaded.output.older
+        return loaded.value.older
     }
 
     /// Records the content of every event row of `rows` and returns how many of the window's event rows repeat an event

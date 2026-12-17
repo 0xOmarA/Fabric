@@ -110,7 +110,7 @@ struct DirectMessageDatesTests {
         let definition = RoomListDefinition(own: ListsStore.own)
         let parameters = RoomListParameters(filter: .people, rows: PageRows(clamping: limit), locale: Locale(identifier: "en_US_POSIX"))
         let page = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
-        return definition.build(page, parameters: parameters, prior: .nothingShown).items
+        return definition.build(page, parameters: parameters, prior: nil).items
     }
 
     /// Records that `event` is waiting and delivers its session in a later transaction.

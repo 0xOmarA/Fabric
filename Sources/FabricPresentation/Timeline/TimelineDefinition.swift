@@ -79,7 +79,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     }
 
     /// Build the rows before the view applies visibility and local echoes.
-    package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
+    package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: TimelineOutput?) -> TimelineOutput {
         let builder = TimelineBuilder(
             classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter, documents: documents),
             formatter: parameters.formatter, visibility: parameters.visibility)
@@ -120,8 +120,8 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
 
     /// Typeset small arrivals and edits before the first display frame. A large catch-up
     /// uses viewport layout, so stop as soon as a ninth row needs work.
-    private static func rowsToPrepare(_ items: [TimelineItem], after prior: Prior<TimelineOutput>) -> [Int] {
-        guard case .shown(let last) = prior else {
+    private static func rowsToPrepare(_ items: [TimelineItem], after prior: TimelineOutput?) -> [Int] {
+        guard let last = prior else {
             return items.count <= 8 ? Array(items.indices) : []
         }
         guard items.count <= last.items.count + 8 else { return [] }

@@ -31,30 +31,31 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// The owner of the listener and job tasks.
     private let tasks: ModelTasks
     /// Where applications go, once started.
-    private var delivery = Delivery<Definition.Output>.unconnected
+    private var delivery: ((QueryApplication<Definition.Output>) -> Void)?
     /// The parameters of the current generation.
     package private(set) var parameters: Definition.Parameters
     /// The current generation, raised by every parameter change.
     private var generation: UInt64 = 0
-    /// The number of the last job started.
-    private var lastJob: UInt64 = 0
-    /// Whether the shown output may be out of date.
-    private var demand = ReadDemand.needed
+    /// Changes that arrive during a read request one follow-up, after publication.
+    private var needsRead = true
     /// A covered tab needs one local result and at most one pending invalidation.
     private var preparing = false
     private var listenerStarted = false
     private var readOnWake = false
-    /// The job of the current generation that is running, if any.
-    private var running = JobSlot.idle
-    private var runningTask: ModelTask?
-    /// The finished result waiting for the next frame.
-    private var ready = ReadySlot<Definition.Output>.empty
-    /// What was applied last.
-    private var applied = AppliedMark.nothing
-    /// The output the view shows, which builders diff against.
-    private var shown: Prior<Definition.Output>
-    /// Whether a frame has been asked for and not run yet.
-    private var frameRequest = FrameRequest.idle
+    /// A generation can be reading or waiting to publish, never both.
+    private enum Phase {
+        case idle
+        case reading(ModelTask)
+        case ready(QueryApplication<Definition.Output>)
+    }
+
+    private var phase = Phase.idle
+    private var framePending = false
+    private var applied: (generation: UInt64, version: StoreVersion)?
+    package var shownVersion: StoreVersion? { applied?.version }
+
+    /// Only incremental queries need a prior page. Borrow the model's current output at read time.
+    package var previousOutput: (() -> Definition.Output?)?
     /// Counts for tests and diagnostics.
     package private(set) var statistics = LiveQueryStatistics()
     /// Optional cache preparation on the read job. It cannot publish the result. Delivery
@@ -62,11 +63,10 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     var prepareForDisplay: (@MainActor (Definition.Output) async -> Void)?
 
     /// A query over `feed` that reads through `reader` and asks `scheduler` for frames. It subscribes at once, so
-    /// no commit between construction and `start` is missed, and reads nothing until `start`. `shown` is what the view
-    /// already shows (a warm room's last window), which the first build diffs against.
+    /// no commit between construction and `start` is missed.
     package init(
         definition: Definition, parameters: Definition.Parameters, reader: any SnapshotReading, feed: ChangeFeed,
-        scheduler: any FrameScheduling, shown: Prior<Definition.Output> = .nothingShown
+        scheduler: any FrameScheduling
     ) {
         tasks = ModelTasks(taskActivity: feed.taskActivity)
         self.definition = definition
@@ -74,7 +74,6 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         self.reader = reader
         self.feed = feed
         self.scheduler = scheduler
-        self.shown = shown
         subscription = feed.subscribe(definition.interest)
     }
 
@@ -82,9 +81,9 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     package func prepare(_ parameters: Definition.Parameters) async -> (Versioned<Definition.Output>, CommitLatch)? {
         let definition = definition
         let dirty = feed.latch { definition.touches($0.changes, parameters: parameters) }
-        let result = await Self.execute(definition: definition, parameters: parameters, prior: .nothingShown, reader: reader)
-        guard case .built(let value)? = result, !dirty.isSet, !Task.isCancelled else { return nil }
-        return (value, dirty)
+        let result = await Self.execute(definition: definition, parameters: parameters, prior: nil, reader: reader)
+        guard case .output(let value, let version)? = result, !dirty.isSet, !Task.isCancelled else { return nil }
+        return (Versioned(value: value, version: version), dirty)
     }
 
     /// Connects the owner. A user-initiated opening can start its read before the next display refresh.
@@ -96,14 +95,12 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         verifying opening: Versioned<Definition.Output>? = nil,
         _ deliver: @escaping (QueryApplication<Definition.Output>) -> Void
     ) {
-        guard case .unconnected = delivery else {
-            return
-        }
-        delivery = .connected(deliver)
+        guard delivery == nil else { return }
+        delivery = deliver
         self.readOnWake = readOnWake
         if preparing { holdUpdates() } else { listen() }
         if readImmediately {
-            startJob(verifying: opening)
+            startJob(prior: previousOutput?(), verifying: opening)
         } else {
             requestFrame()
         }
@@ -119,7 +116,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
                 guard let self else { return }
                 if self.preparing {
                     self.collectChanges()
-                } else if self.readOnWake, case .idle = self.frameRequest, case .idle = self.running, case .empty = self.ready {
+                } else if self.readOnWake, !self.framePending, case .idle = self.phase {
                     self.readChanges()
                 } else {
                     self.requestFrame()
@@ -138,9 +135,8 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
 
     /// Whether the last application was in this generation with no new read or result pending.
     private var settled: Bool {
-        guard case .satisfied = demand, case .idle = running, case .empty = ready,
-            case .version(let current, _) = applied, current == generation else { return false }
-        return true
+        guard case .idle = phase else { return false }
+        return !needsRead && applied?.generation == generation
     }
 
     /// A commit can already be queued before the listener requests its read.
@@ -166,11 +162,9 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// must drop its old content. A clean read in progress can finish normally.
     package func refreshPrepared() -> Bool {
         collectChanges()
-        guard case .needed = demand else { return true }
-        generation &+= 1
-        runningTask?.cancel()
-        shown = .nothingShown
-        startJob()
+        guard needsRead else { return true }
+        supersede()
+        startJob(prior: nil)
         return false
     }
 
@@ -182,19 +176,30 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         }
         self.parameters = parameters
         if preparing { holdUpdates() }
-        generation &+= 1
-        demand = .needed
-        runningTask?.cancel()
+        supersede()
         if readImmediately {
-            startJob()
+            startJob(prior: previousOutput?())
         } else {
             requestFrame()
         }
     }
 
+    /// End the old generation before cancelling its read. A result already waiting for a
+    /// frame is stale too. Never let a late completion clear the new generation's work.
+    private func supersede() {
+        generation &+= 1
+        needsRead = true
+        switch phase {
+        case .reading(let task): task.cancel()
+        case .ready: statistics.discardedResults += 1
+        case .idle: break
+        }
+        phase = .idle
+    }
+
     /// Reads again at the next frame though no commit asked for it (after a failure, on activation).
     package func refresh() {
-        demand = .needed
+        needsRead = true
         requestFrame()
     }
 
@@ -202,9 +207,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// when it ends, so the next application reflects every commit made before the call (an owner that must know what
     /// a commit it was told of brought, not what an earlier read still in flight saw).
     package func rereadFromNow() {
-        generation &+= 1
-        demand = .needed
-        runningTask?.cancel()
+        supersede()
         requestFrame()
     }
 
@@ -221,37 +224,20 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         await tasks.untilRunning(atMost: limit)
     }
 
-    /// The store version the shown output was read at, so a caller can tell whether what is shown reflects a commit
-    /// it knows of (a test waiting for the read a commit asked for, rather than for any application).
-    package var shownVersion: ShownVersion {
-        switch applied {
-        case .nothing: .nothing
-        case .version(_, let version): .read(version)
-        }
-    }
-
-    /// One frame: apply the ready result, drain the mailbox, start a read when something concerns the query.
+    /// Publish before draining, so a burst cannot overwrite a page before it is displayed.
     package func frame(_ tick: FrameTick) {
-        frameRequest = .idle
-        statistics.frames += 1
-        if case .result(let result) = ready {
-            ready = .empty
-            if accepts(result) {
-                apply(result, at: tick)
-            } else {
-                statistics.discardedResults += 1
-            }
+        framePending = false
+        if case .ready(let result) = phase {
+            phase = .idle
+            apply(result)
         }
         readChanges()
     }
 
-    /// A busy query leaves the work to its frame, so a burst cannot keep launching reads
-    /// or overwrite a pending diff before it has been displayed.
     private func readChanges() {
         collectChanges()
-        if case .needed = demand, mayStartJob, !preparing || lastJob == 0 {
-            startJob()
-        }
+        guard needsRead, case .idle = phase, !preparing || statistics.readsStarted == 0 else { return }
+        startJob(prior: previousOutput?())
     }
 
     /// A held subscription hands back at most one matching record.
@@ -259,121 +245,76 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         let records = subscription.drain()
         statistics.recordsDrained += records.count
         if records.contains(where: { definition.touches($0.changes, parameters: parameters) }) {
-            demand = .needed
+            needsRead = true
         }
     }
 
-    /// Whether a job of the current generation may start: none of it runs (an older generation's may).
-    private var mayStartJob: Bool {
-        switch running {
-        case .idle: true
-        case .running(let ticket): ticket.generation != generation
-        }
-    }
-
-    /// Whether `result` may replace what is shown: it belongs to the current generation and was not read at an
-    /// older store version than the output it replaces.
-    private func accepts(_ result: QueryResult<Definition.Output>) -> Bool {
-        guard result.ticket.generation == generation else {
-            return false
-        }
-        guard case .built(let built) = result.outcome, case .version(let appliedGeneration, let version) = applied,
-            appliedGeneration == generation
-        else {
-            return true
-        }
-        return built.version >= version
-    }
-
-    /// Hands `result` to the owner: one application of this frame.
-    private func apply(_ result: QueryResult<Definition.Output>, at tick: FrameTick) {
+    private func apply(_ result: QueryApplication<Definition.Output>) {
         let interval = Signposts.begin(.uiApply)
         defer { interval.end() }
-        statistics.applications += 1
-        statistics.lastApplication = .frame(tick)
-        switch result.outcome {
-        case .built(let built):
-            applied = .version(result.ticket.generation, built.version)
-            shown = .shown(built.value)
-            hand(.output(built.value, version: built.version))
-        case .failed(let failure):
-            statistics.failedReads += 1
-            Log.ui.error("a view-model read failed: \(cases: failure)")
-            hand(.failure(failure))
-        }
-    }
-
-    /// Gives an application to the connected owner.
-    private func hand(_ application: QueryApplication<Definition.Output>) {
-        switch delivery {
-        case .connected(let deliver): deliver(application)
-        case .unconnected: break
-        }
-    }
-
-    /// Starts one off-main read and build of the current generation.
-    private func startJob(verifying opening: Versioned<Definition.Output>? = nil) {
-        lastJob &+= 1
-        let ticket = JobTicket(generation: generation, number: lastJob)
-        running = .running(ticket)
-        demand = .satisfied
-        statistics.readsStarted += 1
-        let definition = definition
-        let parameters = parameters
-        let prior = shown
-        let reader = reader
-        runningTask = tasks.spawnCancellable { [weak self] in
-            guard !Task.isCancelled else { return }
-            let outcome = await Self.execute(definition: definition, parameters: parameters, prior: prior, reader: reader, verifying: opening)
-            if case .built(let result)? = outcome, self?.generation == ticket.generation, !Task.isCancelled {
-                await self?.prepareForDisplay?(result.value)
+        switch result {
+        case .output(_, let version):
+            if let applied, applied.generation == generation, applied.version > version {
+                statistics.discardedResults += 1
+                return
             }
-            self?.finish(ticket, outcome)
+            applied = (generation, version)
+        case .failure(let failure):
+            Log.ui.error("a view-model read failed: \(cases: failure)")
         }
+        statistics.applications += 1
+        delivery?(result)
     }
 
-    /// Takes a job's outcome: a result of the current generation waits for the next frame, an older one is
-    /// discarded at once. Either way a frame is asked for, so a read the finished job held back starts there.
-    private func finish(_ ticket: JobTicket, _ outcome: QueryOutcome<Definition.Output>?) {
-        if case .running(let current) = running, current == ticket {
-            running = .idle
-            runningTask = nil
-        }
-        guard ticket.generation == generation, let outcome else {
-            statistics.discardedResults += 1
+    /// One read and build at a time. Changing parameters supersedes the entire generation.
+    private func startJob(prior: Definition.Output?, verifying opening: Versioned<Definition.Output>? = nil) {
+        needsRead = false
+        statistics.readsStarted += 1
+        let current = generation
+        phase = .reading(tasks.spawnCancellable { [weak self, definition, parameters, reader] in
+            let result = await Self.execute(definition: definition, parameters: parameters, prior: prior, reader: reader, verifying: opening)
+            if case .output(let output, _)? = result, self?.generation == current, !Task.isCancelled {
+                await self?.prepareForDisplay?(output)
+            }
+            guard let self else { return }
+            guard generation == current else {
+                statistics.discardedResults += 1
+                return
+            }
+            if let result {
+                phase = .ready(result)
+            } else {
+                phase = .idle
+                statistics.discardedResults += 1
+            }
             requestFrame()
-            return
-        }
-        ready = .result(QueryResult(ticket: ticket, outcome: outcome))
-        requestFrame()
+        })
     }
 
-    /// Asks the scheduler for one frame unless one is already asked for.
     private func requestFrame() {
-        guard case .idle = frameRequest else {
-            return
-        }
-        frameRequest = .pending
+        guard !framePending else { return }
+        framePending = true
         scheduler.requestFrame(for: self)
     }
 
     /// One reader hop and the build, on the global concurrent executor, never on the main actor (backbone 6.2).
     @concurrent private nonisolated static func execute(
-        definition: Definition, parameters: Definition.Parameters, prior: Prior<Definition.Output>, reader: any SnapshotReading,
+        definition: Definition, parameters: Definition.Parameters, prior: Definition.Output?, reader: any SnapshotReading,
         verifying opening: Versioned<Definition.Output>? = nil
-    ) async -> QueryOutcome<Definition.Output>? {
+    ) async -> QueryApplication<Definition.Output>? {
+        guard !Task.isCancelled else { return nil }
         do throws(StoreFailure) {
             let page = try await reader.read { snapshot throws(StoreFailure) -> Definition.Page? in
                 guard !Task.isCancelled, opening?.version != snapshot.version else { return nil }
                 return try definition.read(parameters, prior: prior, in: snapshot)
             }
             guard !Task.isCancelled else { return nil }
-            if let opening, opening.version == page.version { return .built(opening) }
+            if let opening, opening.version == page.version { return .output(opening.value, version: opening.version) }
             guard let value = page.value else { return nil }
             let output = definition.build(value, parameters: parameters, prior: prior)
-            return .built(Versioned(value: output, version: page.version))
+            return .output(output, version: page.version)
         } catch {
-            return .failed(error)
+            return .failure(error)
         }
     }
 }
@@ -386,105 +327,41 @@ nonisolated package enum QueryApplication<Output: Sendable>: Sendable {
     case failure(StoreFailure)
 }
 
+/// The last usable page stays on screen after a failed refresh. A first failure
+/// has no page and must be shown as an error instead of an empty list.
+package enum QueryContent<Value> {
+    case loading
+    case loaded(Value)
+    case failedKeeping(Value, StoreFailure)
+    case failed(StoreFailure)
+
+    package var displayed: Value? {
+        switch self {
+        case .loaded(let value), .failedKeeping(let value, _): value
+        case .loading, .failed: nil
+        }
+    }
+
+    package func applying(_ result: QueryApplication<Value>) -> Self where Value: Sendable {
+        applying(result) { output, _ in output }
+    }
+
+    func applying<Output>(_ result: QueryApplication<Output>, load: (Output, StoreVersion) -> Value) -> Self {
+        switch result {
+        case .output(let output, let version): .loaded(load(output, version))
+        case .failure(let failure): displayed.map { .failedKeeping($0, failure) } ?? .failed(failure)
+        }
+    }
+}
+
 /// Counts of one live query, so tests check the per-frame rules with numbers (BB-A8, PERF-07, Law 19).
 nonisolated package struct LiveQueryStatistics: Sendable, Equatable {
-    /// Frames the query ran.
-    package var frames = 0
     /// Results applied (at most one per frame by construction).
     package var applications = 0
-    /// Applications that reported a failed read.
-    package var failedReads = 0
     /// Reader hops started.
     package var readsStarted = 0
     /// Results dropped because a newer generation or store version was already current.
     package var discardedResults = 0
     /// Commit records drained from the mailbox.
     package var recordsDrained = 0
-    /// The frame of the last application.
-    package var lastApplication = LastApplication.never
-}
-
-/// The store version a query's shown output was read at.
-nonisolated package enum ShownVersion: Sendable, Equatable {
-    /// No output was applied yet.
-    case nothing
-    /// The shown output was read at this version.
-    case read(StoreVersion)
-}
-
-/// When a query last applied a result.
-nonisolated package enum LastApplication: Sendable, Equatable {
-    /// Never.
-    case never
-    case frame(FrameTick)
-}
-
-/// Whether an owner is connected.
-private enum Delivery<Output: Sendable> {
-    /// `start` has not been called; no frame has been asked for.
-    case unconnected
-    /// Applications go to this closure.
-    case connected((QueryApplication<Output>) -> Void)
-}
-
-/// Whether the shown output may be out of date.
-private enum ReadDemand {
-    /// Nothing happened since the last read started.
-    case satisfied
-    /// A commit, a parameter change or a refresh asks for a read.
-    case needed
-}
-
-/// The job of the current generation.
-private enum JobSlot {
-    /// None runs.
-    case idle
-    /// This one runs.
-    case running(JobTicket)
-}
-
-/// A result waiting for its frame.
-private enum ReadySlot<Output: Sendable> {
-    /// Nothing waits.
-    case empty
-    /// This result waits.
-    case result(QueryResult<Output>)
-}
-
-/// What was applied last.
-private enum AppliedMark {
-    /// Nothing yet.
-    case nothing
-    /// An output of this generation read at this version.
-    case version(UInt64, StoreVersion)
-}
-
-/// Whether a frame is asked for.
-private enum FrameRequest {
-    /// No frame is pending.
-    case idle
-    /// A frame was asked for and has not run.
-    case pending
-}
-
-/// Names one job: its generation and its number.
-nonisolated private struct JobTicket: Sendable, Equatable {
-    let generation: UInt64
-    /// Its number among all jobs of the query.
-    let number: UInt64
-}
-
-/// A finished job.
-nonisolated private struct QueryResult<Output: Sendable>: Sendable {
-    /// Which job.
-    let ticket: JobTicket
-    /// What it produced.
-    let outcome: QueryOutcome<Output>
-}
-
-/// What one job produced.
-nonisolated private enum QueryOutcome<Output: Sendable>: Sendable {
-    /// An output read at a version.
-    case built(Versioned<Output>)
-    case failed(StoreFailure)
 }

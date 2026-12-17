@@ -68,13 +68,7 @@ package final class SecurityModel: Observable {
 
     /// Takes one application.
     private func applied(_ application: QueryApplication<SecurityOverview>) {
-        let next: SecurityContent =
-            switch (application, storedContent) {
-            case (.output(let overview, _), _): .loaded(bounded(overview))
-            case (.failure(let failure), .loaded(let overview)), (.failure(let failure), .failedKeeping(let overview, _)):
-                .failedKeeping(overview, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
+        let next = storedContent.applying(application, load: { overview, _ in bounded(overview) })
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
         }
@@ -200,11 +194,6 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             return .thisMac
         }
         return KeyBackupWriterMark.isMarked(object, by: device.device) ? .thisMac : .anotherDevice
-    }
-
-    /// The overview as read; there is nothing to diff.
-    package func build(_ page: SecurityOverview, parameters: SecurityParameters, prior: Prior<SecurityOverview>) -> SecurityOverview {
-        page
     }
 
     /// Whether secret storage is configured: `notLoaded` until the skeleton committed and the stream carries a token
@@ -339,15 +328,7 @@ nonisolated package enum ServerKeyBackup: Sendable, Equatable {
 }
 
 /// What the security pane shows.
-package enum SecurityContent {
-    /// The first read has not finished.
-    case loading
-    case loaded(SecurityOverview)
-    /// The last read failed; the overview before stays shown.
-    case failedKeeping(SecurityOverview, StoreFailure)
-    /// The first read failed.
-    case failed(StoreFailure)
-}
+package typealias SecurityContent = QueryContent<SecurityOverview>
 
 /// One global account-data document's content by type (`account_data` primary key).
 /// Runs per security-pane update.

@@ -709,10 +709,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// Applies a prepared sidebar page in the turn of the rail click.
     package func drawPreparedScope() -> Bool {
-        guard let model, case .loaded(let page) = model.content, !Self.sameView(page.output.scope, scope),
+        guard let model, case .loaded(let page) = model.content, !Self.sameView(page.value.scope, scope),
               !table.isTrackingPress, dragSource == nil else { return false }
         draw()
-        return Self.sameView(page.output.scope, scope)
+        return Self.sameView(page.value.scope, scope)
     }
 
     private func draw() {
@@ -1348,7 +1348,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         case .loading: rows.isEmpty || model.freshness == .neverLoaded
         case .loaded(let loaded):
             model.freshness == .neverLoaded
-                || (rows.isEmpty && model.freshness != .live && loaded.output.more == .complete && scope == .account && !filter.isOn
+                || (rows.isEmpty && model.freshness != .live && loaded.value.more == .complete && scope == .account && !filter.isOn
                     && findText.isEmpty && model.filter == .all)
         case .failedKeeping, .failed: false
         }
@@ -1441,7 +1441,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             showEmptyView(status, as: .failed)
             return
         }
-        guard isViewLoaded, rows.isEmpty, let model, case .loaded(let loaded) = model.content, loaded.output.more == .complete else {
+        guard isViewLoaded, rows.isEmpty, let model, case .loaded(let loaded) = model.content, loaded.value.more == .complete else {
             showEmptyView(nil, as: nil)
             return
         }
@@ -1473,7 +1473,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             showEmptyView(state, as: kind)
             return
         }
-        let command = emptyFilterCommand(unjoined: loaded.output.sections.unjoined, appearance: appearance)
+        let command = emptyFilterCommand(unjoined: loaded.value.sections.unjoined, appearance: appearance)
         let line = emptyFilterLine
         let kind = EmptyListState.filtered(scope, line: line, actionTitle: command?.title.string)
         guard emptyState != kind else { return }
@@ -1740,7 +1740,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             _ = model.freshness
             _ = model.failedSpace
             switch content {
-            case .loaded(let loaded), .failedKeeping(let loaded, _): return (model.presentedItems, loaded.output.scope, loaded.output.sections)
+            case .loaded(let loaded), .failedKeeping(let loaded, _): return (model.presentedItems, loaded.value.scope, loaded.value.sections)
             case .loading, .failed: return (content.items, .account, .none)
             }
         } onChange: { [weak self] in

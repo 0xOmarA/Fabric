@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricStore
 import FabricPresentation
 import FabricTestScratchTesting
 import Testing
@@ -37,7 +38,7 @@ struct LeftOutShortOfLiveEndTests {
     /// The left-out event the model's loaded window names; nil while nothing is loaded.
     static func leftOut(of model: TimelineModel) -> EventId?? {
         switch model.content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.newestLeftOutEvent
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.value.newestLeftOutEvent
         case .loading, .failed: nil
         }
     }

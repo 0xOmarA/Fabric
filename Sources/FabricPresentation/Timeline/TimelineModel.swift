@@ -243,15 +243,15 @@ package final class TimelineModel: Observable {
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own, documents: context.warm.documents, createdRoom: justCreated ? room : nil),
             parameters: parameters,
-            reader: context.reader, feed: context.feed, scheduler: context.scheduler,
-            shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
+            reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         // This exact opening is already on screen. Validate its store version once after
         // subscribing. A different version takes the ordinary read and prepares changed text.
         let verifying = opening.map { page in
-            var confirmed = page.window.output
+            var confirmed = page.window.value
             confirmed.prewarm = []
             return Versioned(value: confirmed, version: page.window.version)
         }
+        query.previousOutput = { [weak self] in self?.storedContent.displayed?.value }
         query.start(readImmediately: startImmediately, readOnWake: true, verifying: verifying) { [weak self] application in
             self?.applied(application)
         }
@@ -272,7 +272,7 @@ package final class TimelineModel: Observable {
             self?.showEchoes()
         }
         if let opening {
-            placeFocusedEvent(in: opening.window.output)
+            placeFocusedEvent(in: opening.window.value)
         }
     }
 
@@ -304,9 +304,9 @@ package final class TimelineModel: Observable {
                 || (key.thread == .main && ChangeMatch.touches($0.changes, kinds: [.roomState], room: key.room))
         } : nil
         guard let (window, intro) = await readOpening(definition, parameters: parameters, reader: context.reader),
-            dirty?.isSet != true, !Task.isCancelled, !window.output.items.isEmpty
+            dirty?.isSet != true, !Task.isCancelled, !window.value.items.isEmpty
         else { return nil }
-        if let placement = window.output.openingPlacement {
+        if let placement = window.value.openingPlacement {
             parameters.opening?.apply(placement)
         }
         return PreparedTimelineOpening(key: key, parameters: parameters, window: window, intro: intro, dirty: dirty)
@@ -325,8 +325,8 @@ package final class TimelineModel: Observable {
             guard case .known(let intro) = try? facts.read(in: snapshot) else { return (page, nil) }
             return (page, intro)
         }), let (value, intro) = page.value, !Task.isCancelled else { return nil }
-        let output = definition.build(value, parameters: parameters, prior: .nothingShown)
-        return (LoadedTimeline(output: output, version: page.version), intro)
+        let output = definition.build(value, parameters: parameters, prior: nil)
+        return (LoadedTimeline(value: output, version: page.version), intro)
     }
 
     /// The window a timeline opened at `anchor` shows while its first read runs: its warm window (the conversation's last
@@ -346,7 +346,7 @@ package final class TimelineModel: Observable {
         case .liveEnd:
             return warm.window(for: key)
         case .around(let event):
-            guard case .main = key.thread, let window = warm.window(for: key), window.output.items.contains(where: { $0.shownEvent == event }) else {
+            guard case .main = key.thread, let window = warm.window(for: key), window.value.items.contains(where: { $0.shownEvent == event }) else {
                 return nil
             }
             return window
@@ -361,7 +361,7 @@ package final class TimelineModel: Observable {
     /// and grew back, the messages before it gone for two updates each time it was opened (2026-11-17).
     private static func firstRows(of warm: LoadedTimeline?, cap: Int, opening: Bool) -> TimelineRows {
         if let warm {
-            return TimelineRows(reading: min(max(warm.output.cursors.count, TimelineRows.page.value), cap))
+            return TimelineRows(reading: min(max(warm.value.cursors.count, TimelineRows.page.value), cap))
         }
         // Start an interactive open with enough rows for the first screen. The viewport asks for full pages as needed.
         return opening ? TimelineRows(reading: 28) : .page
@@ -436,7 +436,7 @@ package final class TimelineModel: Observable {
         }
         switch content {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
-            let output = loaded.output
+            let output = loaded.value
             guard holdsNewest(output) else {
                 let edges = windowEdges
                 let items =
@@ -473,8 +473,8 @@ package final class TimelineModel: Observable {
         let own: OwnSender?
         switch content {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
-            stored = loaded.output.items
-            own = loaded.output.own
+            stored = loaded.value.items
+            own = loaded.value.own
         case .loading, .failed:
             stored = []
             own = nil
@@ -526,7 +526,7 @@ package final class TimelineModel: Observable {
     /// The output the window shows, if any.
     private var shownOutput: TimelineOutput? {
         switch content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.value
         case .loading, .failed: nil
         }
     }
@@ -568,7 +568,7 @@ package final class TimelineModel: Observable {
     /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.
     package var holdsNewestRows: Bool {
         switch content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): holdsNewest(loaded.output)
+        case .loaded(let loaded), .failedKeeping(let loaded, _): holdsNewest(loaded.value)
         case .loading, .failed: false
         }
     }
@@ -629,7 +629,7 @@ package final class TimelineModel: Observable {
     /// counts them) rather than came with a page of history loaded forward.
     package var reachesLiveEnd: Bool {
         switch content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): Self.reachesLiveEnd(loaded.output.liveEdge)
+        case .loaded(let loaded), .failedKeeping(let loaded, _): Self.reachesLiveEnd(loaded.value.liveEdge)
         case .loading, .failed: false
         }
     }
@@ -724,7 +724,7 @@ package final class TimelineModel: Observable {
     package var threadRoot: ThreadRootRead {
         switch content {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
-            let output = loaded.output
+            let output = loaded.value
             guard let root = output.threadRoot, holdsNewest(output), !echoes.isEmpty else {
                 return .read(output.threadRoot)
             }
@@ -936,15 +936,15 @@ package final class TimelineModel: Observable {
             return
         }
         let parameters = query.parameters
-        switch loaded.output.older {
+        switch loaded.value.older {
         case .gap(let gap):
             requestHistory(gap)
         case .stored:
             guard case .main = thread else {
-                loadOlderThread(loaded.output, parameters: parameters)
+                loadOlderThread(loaded.value, parameters: parameters)
                 return
             }
-            if let next = olderWindow(of: loaded.output, parameters: parameters) {
+            if let next = olderWindow(of: loaded.value, parameters: parameters) {
                 olderMovedAt = windowReads
                 query.update(next)
             }
@@ -1005,7 +1005,7 @@ package final class TimelineModel: Observable {
         case .loaded(let window):
             loaded = window
         }
-        switch loaded.output.older {
+        switch loaded.value.older {
         case .gap(let gap):
             if Self.stalled(storedBackward, at: gap) {
                 setBackward(.idle)
@@ -1033,7 +1033,7 @@ package final class TimelineModel: Observable {
         guard case .main = thread, case .loaded(let loaded) = storedContent, !query.parameters.visibility.hidden.isEmpty else {
             return false
         }
-        let output = loaded.output
+        let output = loaded.value
         return output.items.isEmpty && !output.cursors.isEmpty && output.older == .nothingStored && holdsNewest(output)
     }
 
@@ -1058,18 +1058,18 @@ package final class TimelineModel: Observable {
         case .failed, .failedKeeping: return failedReadRetry == .asked ? .coming : .failed
         case .loaded(let window): loaded = window
         }
-        switch loaded.output.older {
+        switch loaded.value.older {
         case .gap(let gap):
             return Self.stalled(storedBackward, at: gap) ? .failed : .coming
-        case .stored where query.parameters.rows != .maximum && (anchor == .liveEnd || (thread != .main && loaded.output.holdsThreadNewest)):
+        case .stored where query.parameters.rows != .maximum && (anchor == .liveEnd || (thread != .main && loaded.value.holdsThreadNewest)):
             return .coming
         case .stored:
-            return Self.olderAnchor(in: loaded.output.cursors, at: TimelineRows.kept) != nil ? .coming : .none
+            return Self.olderAnchor(in: loaded.value.cursors, at: TimelineRows.kept) != nil ? .coming : .none
         case .nothingStored:
             if threadStart == .failed {
                 return .failed
             }
-            return threadStartPending(loaded.output) ? .coming : .none
+            return threadStartPending(loaded.value) ? .coming : .none
         case .boundary:
             return .none
         }
@@ -1084,14 +1084,14 @@ package final class TimelineModel: Observable {
     /// `TimelineRows.kept` rows moves, keeping its newest `kept` drawn rows and reading a page of stored rows after them;
     /// one that draws fewer grows from its own first row, dropping nothing, until it draws enough or reaches the live end.
     package func loadNewer() {
-        guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.output.liveEdge, !holdsNewest(loaded.output) else {
+        guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.value.liveEdge, !holdsNewest(loaded.value) else {
             return
         }
         guard case .main = thread else {
             // A thread window that is not its newest was moved back holding `kept` drawn rows: it moves on keeping its
             // newest `kept` drawn rows, and its read gives the newest rows once fewer than a window follow.
-            let cursors = loaded.output.cursors
-            let starts = Self.drawnRowStarts(of: loaded.output)
+            let cursors = loaded.value.cursors
+            let starts = Self.drawnRowStarts(of: loaded.value)
             guard cursors.count >= query.parameters.rows.value else {
                 return
             }
@@ -1111,11 +1111,11 @@ package final class TimelineModel: Observable {
         // its start must, to end in "Newer messages" (B29, 2026-11-18). Nothing is asked either until the older move the
         // list just asked for is read.
         let jumpUnderAGap =
-            if case .around = query.parameters.anchor, case .gap = loaded.output.older { true } else { false }
-        guard !(jumpUnderAGap && loaded.output.cursors.count < query.parameters.rows.value), olderMovedAt != windowReads else {
+            if case .around = query.parameters.anchor, case .gap = loaded.value.older { true } else { false }
+        guard !(jumpUnderAGap && loaded.value.cursors.count < query.parameters.rows.value), olderMovedAt != windowReads else {
             return
         }
-        if let next = newerWindow(of: loaded.output, parameters: query.parameters) {
+        if let next = newerWindow(of: loaded.value, parameters: query.parameters) {
             query.update(next)
         }
     }
@@ -1190,7 +1190,7 @@ package final class TimelineModel: Observable {
         guard case .main = thread, case .loaded(let loaded) = content else {
             return WindowEdges(older: false, newer: false)
         }
-        let output = loaded.output
+        let output = loaded.value
         let parameters = query.parameters
         let older = output.older == .stored && olderWindow(of: output, parameters: parameters) == nil
         let newer: Bool =
@@ -1216,8 +1216,8 @@ package final class TimelineModel: Observable {
         guard case .main = thread, case .loaded(let loaded) = storedContent else {
             return
         }
-        let cursors = loaded.output.cursors
-        let starts = Self.drawnRowStarts(of: loaded.output)
+        let cursors = loaded.value.cursors
+        let starts = Self.drawnRowStarts(of: loaded.value)
         let keep = TimelineRows.kept - TimelineRows.page.value
         let anchor: TimelineAnchor
         let overlap: Int
@@ -1244,7 +1244,7 @@ package final class TimelineModel: Observable {
     /// while the reader reads older history, which the list counts for its new-messages pill.
     package var newestBeyond: [TimelineItem] {
         switch content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.newestBeyond
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.value.newestBeyond
         case .loading, .failed: []
         }
     }
@@ -1278,7 +1278,7 @@ package final class TimelineModel: Observable {
     package func followLiveEndAfterOpening() {
         let parameters = query.parameters
         guard placedOpeningUnread, parameters.opening?.applied == .unread,
-            case .loaded(let loaded) = content, Self.reachesLiveEnd(loaded.output.liveEdge)
+            case .loaded(let loaded) = content, Self.reachesLiveEnd(loaded.value.liveEdge)
         else {
             return
         }
@@ -1603,7 +1603,7 @@ package final class TimelineModel: Observable {
     /// the panel's first frame has the replies (ledger B-11).
     package var waitsForThreadStart: Bool {
         switch content {
-        case .loaded(let loaded): threadStartPending(loaded.output)
+        case .loaded(let loaded): threadStartPending(loaded.value)
         case .loading, .failed, .failedKeeping: false
         }
     }
@@ -1684,17 +1684,11 @@ package final class TimelineModel: Observable {
             threadStart = .settled
         }
         failedReadRetry = .notAsked
-        let next: TimelineContent =
-            switch (application, storedContent) {
-            case (.output(let output, let version), _): .loaded(LoadedTimeline(output: output, version: version))
-            case (.failure(let failure), .loaded(let loaded)): .failedKeeping(loaded, failure)
-            case (.failure(let failure), .failedKeeping(let loaded, _)): .failedKeeping(loaded, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
-        if case .loaded(let loaded) = next, let placement = loaded.output.openingPlacement {
+        let next = storedContent.applying(application, load: LoadedTimeline.init)
+        if case .loaded(let loaded) = next, let placement = loaded.value.openingPlacement {
             query.parameters.opening?.apply(placement)
         }
-        if case .failing = storedBackward, case .loaded(let loaded) = next, case .gap = loaded.output.older {
+        if case .failing = storedBackward, case .loaded(let loaded) = next, case .gap = loaded.value.older {
             setBackward(.idle)
         }
         registrar.withMutation(of: self, keyPath: \.content) {
@@ -1706,11 +1700,11 @@ package final class TimelineModel: Observable {
             warm.remember(loaded, for: key)
         }
         if case .loaded(let loaded) = next {
-            let output = loaded.output
+            let output = loaded.value
             fetchMissingTargets(of: output.items + output.storedThreadReplies)
-            resolveMentioned(loaded.output.unknownMentioned)
-            placeFocusedEvent(in: loaded.output)
-            startThread(of: loaded.output)
+            resolveMentioned(loaded.value.unknownMentioned)
+            placeFocusedEvent(in: loaded.value)
+            startThread(of: loaded.value)
         }
         refreshFreshness()
     }
@@ -2023,7 +2017,7 @@ package final class TimelineModel: Observable {
     /// notification banner, a message a connected program sends) leaves the person reading where they are.
     private func moveToLatestForSend(gaining rows: [TimelineItem]) {
         defer { echoesRead = true }
-        guard echoesRead, case .main = thread, case .loaded(let loaded) = storedContent, !holdsNewest(loaded.output) else {
+        guard echoesRead, case .main = thread, case .loaded(let loaded) = storedContent, !holdsNewest(loaded.value) else {
             return
         }
         let before = Set(storedEchoes.map(\.id))
@@ -2494,40 +2488,24 @@ nonisolated package struct SystemEchoClock: EchoClock {
     }
 }
 
-package enum TimelineContent {
-    /// The first read has not finished.
-    case loading
-    /// A window.
-    case loaded(LoadedTimeline)
-    /// The last read failed; the window before it stays shown.
-    case failedKeeping(LoadedTimeline, StoreFailure)
-    /// The first read failed: a visible error state (C81).
-    case failed(StoreFailure)
+package typealias TimelineContent = QueryContent<LoadedTimeline>
 
+extension QueryContent where Value == LoadedTimeline {
     /// The names of the people the window's messages mention (`TimelineOutput.mentionedNames`), none while loading or
     /// after a first failure.
     package var mentionedNames: [UserId: UserText] {
-        switch self {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.mentionedNames
-        case .loading, .failed: [:]
-        }
+        displayed?.value.mentionedNames ?? [:]
     }
 
     /// The rooms behind the aliases the window's messages link to (`TimelineOutput.mentionedRooms`), none while loading
     /// or after a first failure.
     package var mentionedRooms: [RoomAlias: RoomId] {
-        switch self {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.mentionedRooms
-        case .loading, .failed: [:]
-        }
+        displayed?.value.mentionedRooms ?? [:]
     }
 
     /// The window's rows, empty while loading or after a first failure.
     package var items: [TimelineItem] {
-        switch self {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items
-        case .loading, .failed: []
-        }
+        displayed?.value.items ?? []
     }
 }
 
@@ -2569,12 +2547,7 @@ package struct PreparedTimelineOpening {
 }
 
 /// A window with the store version it reflects.
-nonisolated package struct LoadedTimeline: Sendable {
-    /// The rows, the live end and what lies before.
-    package let output: TimelineOutput
-    /// The store version the window was read at.
-    package let version: StoreVersion
-}
+package typealias LoadedTimeline = Versioned<TimelineOutput>
 
 /// Where a history request stands (the gap row's "Load missing messages" with progress, ES 1.8.5).
 package enum PaginationActivity: Equatable {
@@ -2637,7 +2610,7 @@ nonisolated private struct PlacedEcho {
             guard loaded.version < version else {
                 return true
             }
-            return loaded.output.items.contains { $0.id == .item(.outgoing(echo.transaction)) }
+            return loaded.value.items.contains { $0.id == .item(.outgoing(echo.transaction)) }
         case .loading, .failed:
             return false
         }

@@ -119,7 +119,6 @@ struct PinsTabCompositionTests {
         try Self.press(L10n.headerTabPins(), in: window)
         await open.scene.settle { window.pinsTab?.shownCards.count == 1 }
 
-
         Self.sync([Self.pinnedList("[]", id: "$pins-empty:fabric.test")], state: [Self.moderatorEvent], in: open)
         await open.scene.settle { (window.pinsTab?.stateView as? TextStateView) != nil }
         let state = window.pinsTab?.stateView as? TextStateView
@@ -151,11 +150,11 @@ struct PinsTabCompositionTests {
         await open.waitUntilOwned()
         try Self.press(L10n.headerTabPins(), in: open.window)
         await open.scene.settle {
-            guard let tab = open.window.pinsTab, let output = tab.model.content.output else { return false }
+            guard let tab = open.window.pinsTab, let output = tab.model.content.displayed else { return false }
             return !tab.showsNothingYet && tab.shownCards.count == output.count && output.count == (hasPin ? 1 : 0)
         }
         let tab = try #require(open.window.pinsTab)
-        let output = try #require(tab.model.content.output)
+        let output = try #require(tab.model.content.displayed)
         let pane = try #require(tab.view as? PinnedMessagesPane)
         pane.layoutSubtreeIfNeeded()
         let before = tab.shownCards.first

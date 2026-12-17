@@ -374,7 +374,7 @@ final class GapReader {
     func readUp() async {
         for _ in 0..<60 {
             await rest()
-            if case .loaded(let loaded) = harness.model.content, case .boundary = loaded.output.older, harness.shownGaps == 0 {
+            if case .loaded(let loaded) = harness.model.content, case .boundary = loaded.value.older, harness.shownGaps == 0 {
                 return
             }
             harness.scrollUpOneScreen()

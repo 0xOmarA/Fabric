@@ -66,7 +66,7 @@ struct UnreadGroupsTests {
         let definition = UnreadGroupsDefinition(own: own)
         let parameters = UnreadGroupsParameters(account: PresentationStore.account, groups: 50, messages: messages, formatter: Self.formatter)
         let page = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
-        return definition.build(page, parameters: parameters, prior: .nothingShown)
+        return definition.build(page, parameters: parameters, prior: nil)
     }
 
     /// The three conversations: the lounge read up to `$l1`, the garden read to its newest, the attic never read.

@@ -84,7 +84,7 @@ struct TimelineJumpUITests {
         let landed = harness.offset(ofEvent: first)
         await harness.run { reader.reports.held > 0 }
         await harness.run {
-            guard case .loaded(let loaded) = harness.model.content, case .boundary = loaded.output.older else {
+            guard case .loaded(let loaded) = harness.model.content, case .boundary = loaded.value.older else {
                 return false
             }
             return harness.model.queryTasks <= 1 && !harness.timeline.isPreparingRows && harness.scheduler.state == .paused

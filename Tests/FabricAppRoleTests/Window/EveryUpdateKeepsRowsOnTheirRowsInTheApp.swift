@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricStore
 import FabricJSON
 import FabricPresentation
 import FabricRuntime
@@ -123,7 +124,7 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
             }
             let window: [TimelineItem] =
                 switch model.content {
-                case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items
+                case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.value.items
                 case .loading, .failed: []
                 }
             let rows = model.rows

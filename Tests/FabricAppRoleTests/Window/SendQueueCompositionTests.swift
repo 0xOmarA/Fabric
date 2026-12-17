@@ -51,7 +51,7 @@ struct SendQueueCompositionTests {
         let parameters = RoomListParameters(filter: .people, rows: PageRows(clamping: 5), locale: Locale(identifier: "en_US_POSIX"))
         func readDM() async throws -> RoomListItem {
             let page = try await surface.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
-            return try #require(definition.build(page, parameters: parameters, prior: .nothingShown).items.first)
+            return try #require(definition.build(page, parameters: parameters, prior: nil).items.first)
         }
         let original = try await readDM()
         let date = try #require(original.directMessageDate?.preview)
@@ -559,7 +559,7 @@ struct SendQueueCompositionTests {
         else {
             return nil
         }
-        let items = definition.build(page, parameters: parameters, prior: .nothingShown).items
+        let items = definition.build(page, parameters: parameters, prior: nil).items
         for item in items {
             switch item.content {
             case .message(let message) where message.header.event == event: return OwnRow(redacted: false, pending: message.header.pendingRedaction)
@@ -604,7 +604,7 @@ struct SendQueueCompositionTests {
 
     /// Whether `threads` shows its model's threads as read at `version` or later.
     static func shows(_ threads: ThreadListViewController, readAtOrAfter version: StoreVersion) -> Bool {
-        guard let model = threads.model, case .read(let shown) = model.shownVersion, shown >= version else {
+        guard let model = threads.model, let shown = model.shownVersion, shown >= version else {
             return false
         }
         switch model.content {

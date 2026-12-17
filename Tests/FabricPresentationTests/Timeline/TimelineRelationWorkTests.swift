@@ -45,7 +45,7 @@ struct TimelineRelationWorkTests {
         for row in next.value.rows {
             if case .event(let event) = row.content { events[event.id.rawValue] = event }
         }
-        let shown = definition.build(next.value, parameters: query, prior: .nothingShown)
+        let shown = definition.build(next.value, parameters: query, prior: nil)
         let edited = shown.items.first { $0.shownEvent?.rawValue == "$post91" }
         guard edited?.content.messageItem?.header.edit == .edited else {
             Issue.record("The effective edit was missing from the next page")

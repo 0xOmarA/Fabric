@@ -1036,7 +1036,7 @@ package final class AccountSession {
             rooms = list.displayed.count
         } else {
             switch listModel.content {
-            case .loaded(let loaded) where loaded.output.items.isEmpty: rooms = 0
+            case .loaded(let loaded) where loaded.value.items.isEmpty: rooms = 0
             case .failed: rooms = 0
             case .loading, .loaded, .failedKeeping: return .waiting
             }
@@ -1493,7 +1493,7 @@ package final class AccountSession {
         let warm = listModel.hasCurrentPage && visibility == .everything ? services.warm.window(for: key) : nil
         let hasWarmWindow: Bool = switch anchor {
         case .liveEnd: warm != nil
-        case .around(let event): warm?.output.items.contains(where: { $0.shownEvent == event }) == true
+        case .around(let event): warm?.value.items.contains(where: { $0.shownEvent == event }) == true
         default: false
         }
         guard prepared == nil, !hasWarmWindow, shownRoom != room,
@@ -1572,8 +1572,8 @@ package final class AccountSession {
         // Only resume a row actually present locally. A missing row must never start a remote jump
         // or show a "message unavailable" notice for an ordinary room selection.
         if let stop, let event = stop.event, let window,
-            window.output.items.contains(where: { $0.shownEvent == event }),
-            prepared == nil || window.output.unreadStart == .nothingUnread {
+            window.value.items.contains(where: { $0.shownEvent == event }),
+            prepared == nil || window.value.unreadStart == .nothingUnread {
             show(room, anchor: prepared?.anchor ?? .liveEnd, thread: .main, interactive: true, prepared: prepared, resuming: stop)
         } else if case .around? = prepared?.anchor {
             show(room, anchor: .readPosition, thread: .main, interactive: true)

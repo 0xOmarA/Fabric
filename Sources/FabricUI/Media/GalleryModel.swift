@@ -100,6 +100,7 @@ package final class GalleryModel {
             definition: GalleryDefinition(own: context.own),
             parameters: GalleryParameters(room: room, filter: filter, depth: .initial, formatter: context.formatter, includesLinks: includesLinks),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler)
+        query.previousOutput = { [weak self] in self?.storedContent.displayed }
         query.start(readImmediately: startImmediately, preparing: defersHistory) { [weak self] application in
             self?.applied(application)
         }
@@ -133,8 +134,8 @@ package final class GalleryModel {
     package var content: GalleryContent {
         guard localFilter != .all else { return storedContent }
         switch storedContent {
-        case .loaded(let output, let version): return .loaded(output.filtered(by: localFilter), version)
-        case .failedKeeping(let output, let version, let failure): return .failedKeeping(output.filtered(by: localFilter), version, failure)
+        case .loaded(let output): return .loaded(output.filtered(by: localFilter))
+        case .failedKeeping(let output, let failure): return .failedKeeping(output.filtered(by: localFilter), failure)
         case .loading, .failed: return storedContent
         }
     }
@@ -186,7 +187,7 @@ package final class GalleryModel {
     /// Continues the search through older messages: fills the gap at the top, or lets the next read walk deeper
     /// when the scan budget ended first.
     package func loadOlder() {
-        guard !scanningOlder, case .loaded(let output, let version) = storedContent else {
+        guard !scanningOlder, case .loaded(let output) = storedContent, let version = query.shownVersion else {
             return
         }
         switch output.older {
@@ -229,7 +230,7 @@ package final class GalleryModel {
     /// a read newer than the one the last request was issued at has arrived, which means the request placed
     /// something.
     private func continueHistory() {
-        guard !defersHistory, case .idle = storedBackward, case .loaded(let output, let version) = storedContent, case .gap = output.older else {
+        guard !defersHistory, case .idle = storedBackward, case .loaded(let output) = storedContent, let version = query.shownVersion, case .gap = output.older else {
             return
         }
         if let issuedAt, version <= issuedAt {
@@ -247,14 +248,7 @@ package final class GalleryModel {
     /// Takes one application of the query: shows it, and evicts the files it reports redacted.
     private func applied(_ application: FabricPresentation.QueryApplication<GalleryOutput>) {
         scanningOlder = false
-        let next: GalleryContent =
-            switch (application, storedContent) {
-            case (.output(let output, let version), _): .loaded(output, version)
-            case (.failure(let failure), .loaded(let output, let version)): .failedKeeping(output, version, failure)
-            case (.failure(let failure), .failedKeeping(let output, let version, _)): .failedKeeping(output, version, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
-        storedContent = next
+        storedContent = storedContent.applying(application)
         answers += 1
         onUpdate?()
         guard case .output(let output, _) = application else {
@@ -277,29 +271,9 @@ package final class GalleryModel {
     }
 }
 
-package enum GalleryContent {
-    /// The first read has not finished.
-    case loading
-    /// The files, read at a store version.
-    case loaded(GalleryOutput, StoreVersion)
-    /// The last read failed; the files before it stay shown.
-    case failedKeeping(GalleryOutput, StoreVersion, StoreFailure)
-    /// The first read failed: a visible error state.
-    case failed(StoreFailure)
+package typealias GalleryContent = QueryContent<GalleryOutput>
 
-    /// The entries shown, empty while loading or after a first failure.
-    package var entries: [MediaItem] {
-        switch self {
-        case .loaded(let output, _), .failedKeeping(let output, _, _): output.entries
-        case .loading, .failed: []
-        }
-    }
-
-    /// The website links in the current scan.
-    package var links: [GalleryLink] {
-        switch self {
-        case .loaded(let output, _), .failedKeeping(let output, _, _): output.links
-        case .loading, .failed: []
-        }
-    }
+extension QueryContent where Value == GalleryOutput {
+    package var entries: [MediaItem] { displayed?.entries ?? [] }
+    package var links: [GalleryLink] { displayed?.links ?? [] }
 }

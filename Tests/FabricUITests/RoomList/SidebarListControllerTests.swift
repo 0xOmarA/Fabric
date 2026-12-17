@@ -160,7 +160,7 @@ struct SidebarListControllerTests {
         let definition = RoomListDefinition(own: ListsStore.own)
         let parameters = RoomListParameters(filter: .people, rows: PageRows(clamping: 1), locale: Locale(identifier: "en_US_POSIX"))
         let first = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
-        #expect(definition.build(first, parameters: parameters, prior: .nothingShown).items.map(\.id) == [direct])
+        #expect(definition.build(first, parameters: parameters, prior: nil).items.map(\.id) == [direct])
         window.close()
         await store.release()
     }
@@ -227,7 +227,7 @@ struct SidebarListControllerTests {
         #expect(roomsStayedRooms)
         #expect(archivedPeer == ListsStore.alice)
         #expect(shown == [active, archived])
-        #expect(definition.build(first, parameters: parameters, prior: .nothingShown).items.map(\.id) == [active])
+        #expect(definition.build(first, parameters: parameters, prior: nil).items.map(\.id) == [active])
         #expect(first.more == .available)
     }
 

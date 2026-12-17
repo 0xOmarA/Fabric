@@ -101,7 +101,7 @@ package final class RoomListModel: Observable {
         case .loaded(let loaded), .failedKeeping(let loaded, _): page = loaded
         case .loading, .failed: return nil
         }
-        guard let item = page.output.items.first(where: { $0.id == room }), item.standing == .member,
+        guard let item = page.value.items.first(where: { $0.id == room }), item.standing == .member,
               item.badge != .none, item.badge != .notCounted, openingsRead[room]?.matches(item) != true else { return nil }
         let commit = page.version.commitSeq
         registrar.withMutation(of: self, keyPath: \.content) { openingsRead[room] = OpeningRead(row: item, commit: commit) }
@@ -117,7 +117,7 @@ package final class RoomListModel: Observable {
     /// Tag choices for the account, even while a space or a filtered list has no matching rooms.
     package var accountTags: [UserTag] {
         switch content {
-        case .loaded(let read), .failedKeeping(let read, _): read.output.accountTags
+        case .loaded(let read), .failedKeeping(let read, _): read.value.accountTags
         case .loading, .failed: []
         }
     }
@@ -213,12 +213,12 @@ package final class RoomListModel: Observable {
         let (next, cached) = destination(filter)
         // A cached page can paint the list but can't vouch for a room's read position. Use the
         // time before selection to get a checked snapshot, including changes since the last visit.
-        if let entry = preparedPage, entry.0 == next, !entry.2.isSet { return entry.1.output }
+        if let entry = preparedPage, entry.0 == next, !entry.2.isSet { return entry.1.value }
         preparingPage = next
         defer { preparingPage = nil }
-        guard let (snapshot, dirty) = await query.prepare(next) else { return cached?.output }
+        guard let (snapshot, dirty) = await query.prepare(next) else { return cached?.value }
         guard query.parameters.filter != filter else { return nil }
-        preparedPage = (next, LoadedRoomList(output: snapshot.value, version: snapshot.version), dirty)
+        preparedPage = (next, snapshot, dirty)
         return snapshot.value
     }
 
@@ -249,7 +249,7 @@ package final class RoomListModel: Observable {
     /// Grows the page by `pageRows` when more rows exist.
     package func loadMore() {
         let current = query.parameters
-        guard loadedParameters == current, case .loaded(let loaded) = storedContent, case .available = loaded.output.more else {
+        guard loadedParameters == current, case .loaded(let loaded) = storedContent, case .available = loaded.value.more else {
             return
         }
         query.update(
@@ -264,13 +264,7 @@ package final class RoomListModel: Observable {
 
     /// Takes one application of the query.
     private func applied(_ application: QueryApplication<RoomListOutput>) {
-        let next: RoomListContent =
-            switch (application, storedContent) {
-            case (.output(let output, let version), _): .loaded(LoadedRoomList(output: output, version: version))
-            case (.failure(let failure), .loaded(let loaded)): .failedKeeping(loaded, failure)
-            case (.failure(let failure), .failedKeeping(let loaded, _)): .failedKeeping(loaded, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
+        let next = storedContent.applying(application, load: LoadedRoomList.init)
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
             selectedPageChanges = nil
@@ -284,7 +278,7 @@ package final class RoomListModel: Observable {
                 }
                 let parameters = query.parameters
                 loadedParameters = parameters
-                recentPages.set((parameters, LoadedRoomList(output: output, version: version)), for: parameters.filter)
+                recentPages.set((parameters, LoadedRoomList(value: output, version: version)), for: parameters.filter)
             }
             switch next {
             case .failed, .failedKeeping: failedFilter = query.parameters.filter
@@ -329,29 +323,14 @@ private struct OpeningRead {
     }
 }
 
-package enum RoomListContent {
-    /// The first read has not finished.
-    case loading
-    /// A page.
-    case loaded(LoadedRoomList)
-    /// The last read failed; the page before it stays shown.
-    case failedKeeping(LoadedRoomList, StoreFailure)
-    /// The first read failed: a visible error state, never an empty list (C81).
-    case failed(StoreFailure)
+package typealias RoomListContent = QueryContent<LoadedRoomList>
 
+extension QueryContent where Value == LoadedRoomList {
     /// The items shown, empty while loading or after a first failure.
     package var items: [RoomListItem] {
-        switch self {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items
-        case .loading, .failed: []
-        }
+        displayed?.value.items ?? []
     }
 }
 
 /// A page of the room list with the store version it reflects.
-package struct LoadedRoomList {
-    /// The items, their diff from the page before, and whether more follow.
-    package let output: RoomListOutput
-    /// The store version the page was read at.
-    package let version: StoreVersion
-}
+package typealias LoadedRoomList = Versioned<RoomListOutput>

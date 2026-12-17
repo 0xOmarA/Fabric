@@ -47,6 +47,7 @@ package final class MemberListModel: Observable {
         query = LiveQuery(
             definition: MemberListDefinition(own: own), parameters: MemberListParameters(room: room, rows: PageRows(clamping: Self.pageRows)),
             reader: reader, feed: feed, scheduler: scheduler)
+        query.previousOutput = { [weak self] in self?.storedContent.displayed }
         query.start { [weak self] application in
             self?.applied(application)
         }
@@ -83,7 +84,7 @@ package final class MemberListModel: Observable {
 
     /// The store version the shown list was read at (tests and diagnostics), so a driver can tell whether the list
     /// shows a commit it knows of.
-    package var shownVersion: ShownVersion {
+    package var shownVersion: StoreVersion? {
         query.shownVersion
     }
 
@@ -138,13 +139,7 @@ package final class MemberListModel: Observable {
 
     /// Takes one application of the query.
     private func applied(_ application: QueryApplication<MemberListOutput>) {
-        let next: MemberListContent =
-            switch (application, storedContent) {
-            case (.output(let output, _), _): .loaded(output)
-            case (.failure(let failure), .loaded(let output)), (.failure(let failure), .failedKeeping(let output, _)):
-                .failedKeeping(output, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
+        let next = storedContent.applying(application)
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
         }
@@ -204,12 +199,12 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
 
     /// The page and the coverage.
     package func read(_ parameters: MemberListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberListPage {
-        try read(parameters, prior: .nothingShown, in: snapshot)
+        try read(parameters, prior: nil, in: snapshot)
     }
 
     /// Pass along only the previous search in this live list. Reuse is checked against the current read below.
     package func read(
-        _ parameters: MemberListParameters, prior: Prior<MemberListOutput>, in snapshot: borrowing ReadTransaction
+        _ parameters: MemberListParameters, prior: MemberListOutput?, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> MemberListPage {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room),
             let coverage = try snapshot.query(MemberListSQL.roomCoverage, nid.value).first
@@ -257,11 +252,11 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
     /// (the index seek on the room's memberships, as an `@` completion reads its members) and matched here, every group
     /// counted by its matches.
     private func found(
-        _ parameters: MemberListParameters, prior: Prior<MemberListOutput>, limit: Int, room: Int64, completeness: Completeness, in snapshot: borrowing ReadTransaction
+        _ parameters: MemberListParameters, prior: MemberListOutput?, limit: Int, room: Int64, completeness: Completeness, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> MemberListPage {
         let filter = parameters.filter
         let rows: [MemberPageRow]
-        if case .shown(let previous) = prior, let source = previous.searchRows,
+        if let previous = prior, let source = previous.searchRows,
             source.room == parameters.room, source.version == snapshot.version
         {
             rows = source.members
@@ -292,7 +287,7 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
     }
 
     /// The items.
-    package func build(_ page: MemberListPage, parameters: MemberListParameters, prior: Prior<MemberListOutput>) -> MemberListOutput {
+    package func build(_ page: MemberListPage, parameters: MemberListParameters, prior: MemberListOutput?) -> MemberListOutput {
         let coverage: MemberListCoverage =
             switch page.completeness {
             case .complete: .complete
@@ -491,13 +486,4 @@ nonisolated package enum MemberListCoverage: Sendable, Equatable {
     case partial(UnknownReason)
 }
 
-package enum MemberListContent {
-    /// The first read has not finished.
-    case loading
-    /// A page.
-    case loaded(MemberListOutput)
-    /// The last read failed; the page before stays shown.
-    case failedKeeping(MemberListOutput, StoreFailure)
-    /// The first read failed.
-    case failed(StoreFailure)
-}
+package typealias MemberListContent = QueryContent<MemberListOutput>

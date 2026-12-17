@@ -109,7 +109,7 @@ struct PoisonCorpusRenderTests {
         guard case .loaded(let loaded) = model.content else {
             return nil
         }
-        return loaded.output.older
+        return loaded.value.older
     }
 
     /// Scrolls from the viewport's position to the table's top a screen at a time, recording every loaded event row

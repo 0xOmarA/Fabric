@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+internal import FabricStore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricStrings
@@ -868,7 +869,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let openingWidth = if let cardWidth { layoutWidth(for: cardWidth) } else { layoutWidth }
         guard let width = openingWidth else { return }
         let layout = environment.textLayout
-        let output = opening.window.output
+        let output = opening.window.value
         let items = output.threadRoot.map { [$0] + output.items } ?? output.items
         renamedPending.formUnion(
             layout.names.learn(people: Self.senderNames(in: items).merging(output.mentionedNames) { sender, _ in sender }).map(PillName.person))
@@ -1266,7 +1267,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         case .loading:
             return
         case .loaded(let loaded), .failedKeeping(let loaded, _):
-            if case .stored = loaded.output.older, table.rowsHeight < scrollView.contentView.bounds.height {
+            if case .stored = loaded.value.older, table.rowsHeight < scrollView.contentView.bounds.height {
                 return
             }
         case .failed:

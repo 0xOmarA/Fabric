@@ -1,4 +1,6 @@
 package import FabricCore
+internal import FabricStore
+
 /// The last window of the most recently shown rooms, so switching back to one of them shows its rows at once while
 /// the fresh read runs (ES 1.8.5: "a warm room (items and layouts for 5 rooms, heights for 10) shows at once").
 ///
@@ -45,6 +47,6 @@ package final class WarmTimelines {
 
     /// The rows held across rooms.
     package var itemCount: Int {
-        store.values.reduce(0) { $0 + $1.output.items.count }
+        store.values.reduce(0) { $0 + $1.value.items.count }
     }
 }

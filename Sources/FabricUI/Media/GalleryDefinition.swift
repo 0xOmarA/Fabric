@@ -45,20 +45,20 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
     /// The windows of the room's main sequence from the live end back to the first gap, the start of history or the
     /// scan budget, read in one snapshot.
     package func read(_ parameters: GalleryParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GalleryScan {
-        try read(parameters, prior: .nothingShown, in: snapshot)
+        try read(parameters, prior: nil, in: snapshot)
     }
 
     /// Extend a listing from its oldest cursor only if it belongs to this exact snapshot.
     /// Any intervening write, including an edit or removal, requires a walk from the live end.
     package func read(
-        _ parameters: GalleryParameters, prior: Prior<GalleryOutput>, in snapshot: borrowing ReadTransaction
+        _ parameters: GalleryParameters, prior: GalleryOutput?, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> GalleryScan {
         let timeline = TimelineDefinition(own: own)
         var pages: [TimelinePage] = []
         var anchor = TimelineAnchor.liveEnd
         var remaining = parameters.depth.pages
         var prefix: GalleryOutput?
-        if case .shown(let output) = prior, let continuation = output.continuation, continuation.version == snapshot.version,
+        if let output = prior, let continuation = output.continuation, continuation.version == snapshot.version,
             continuation.parameters.depth.pages < remaining, continuation.parameters.scanning(parameters.depth) == parameters
         {
             prefix = output
@@ -77,7 +77,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
     }
 
     /// The entries and redactions of the scan, newest first, and what lies before the oldest window.
-    package func build(_ scan: GalleryScan, parameters: GalleryParameters, prior: Prior<GalleryOutput>) -> GalleryOutput {
+    package func build(_ scan: GalleryScan, parameters: GalleryParameters, prior: GalleryOutput?) -> GalleryOutput {
         let timeline = TimelineDefinition(own: own)
         var entries = scan.prefix?.entries ?? []
         var links = scan.prefix?.links ?? []
@@ -86,7 +86,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
         var older = OlderHistory.nothingStored
         var rows = scan.prefix?.scannedRows ?? 0
         for page in scan.pages {
-            let window = timeline.build(page, parameters: parameters.window(at: .liveEnd), prior: .nothingShown)
+            let window = timeline.build(page, parameters: parameters.window(at: .liveEnd), prior: nil)
             rows += page.scannedRows
             older = window.older
             for item in window.items.reversed() {

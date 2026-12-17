@@ -80,7 +80,7 @@ extension TimelineViewController {
         let atLiveEnd: Bool =
             switch model.content {
             case .loaded(let loaded), .failedKeeping(let loaded, _):
-                switch loaded.output.liveEdge {
+                switch loaded.value.liveEdge {
                 case .continuous, .gapAtEnd, .sealed: true
                 case .notAtLiveEnd: false
                 }

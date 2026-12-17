@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricComponents
 package import FabricCore
+internal import FabricStore
 package import FabricPresentation
 internal import FabricRuntime
 internal import FabricSync
@@ -114,13 +115,13 @@ extension TimelineViewController {
     package func centerLoadedPreview(on event: EventId) -> Bool {
         guard let model, case .loaded(let page) = model.content, inlineEdit == nil,
             isViewLoaded, !view.isHiddenOrHasHiddenAncestor, let row = jumpRow(of: event),
-            table.numberOfRows == displayed.count, page.output.items.contains(where: { Self.shows(event, $0) })
+            table.numberOfRows == displayed.count, page.value.items.contains(where: { Self.shows(event, $0) })
         else { return false }
         let height = scrollView.contentView.bounds.height
         guard height > 0 else { return false }
         let origin = table.rect(ofRow: row).midY - height / 2
-        if origin < 0, case .stored = page.output.older { return false }
-        if origin + height > table.rowsHeight, page.output.storedAfter { return false }
+        if origin < 0, case .stored = page.value.older { return false }
+        if origin + height > table.rowsHeight, page.value.storedAfter { return false }
         cancelMessageLanding()
         table.deselectAll(nil)
         focus = .none

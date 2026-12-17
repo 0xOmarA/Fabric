@@ -24,7 +24,7 @@ internal import Observation
 /// ```swift
 /// let pins = PinnedListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter,
 ///     events: surface.events)
-/// header.pinCount = pins.content.output?.count
+/// header.pinCount = pins.content.displayed?.count
 /// ```
 package final class PinnedListModel: Observable {
     package let room: RoomId
@@ -61,11 +61,6 @@ package final class PinnedListModel: Observable {
         fetches.runningTasks + query.runningTasks
     }
 
-    /// The store version the shown list was read at (tests wait for the read a commit asked for).
-    package var shownVersion: ShownVersion {
-        query.shownVersion
-    }
-
     /// Reads the list again (the tab's Try Again after a failed read).
     package func refresh() {
         query.refresh()
@@ -73,13 +68,7 @@ package final class PinnedListModel: Observable {
 
     /// Takes one application.
     private func applied(_ application: QueryApplication<PinnedListOutput>) {
-        let next: PinnedListContent =
-            switch (application, stored) {
-            case (.output(let output, _), _): .loaded(output)
-            case (.failure(let failure), .loaded(let output)), (.failure(let failure), .failedKeeping(let output, _)):
-                .failedKeeping(output, failure)
-            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
-            }
+        let next = stored.applying(application)
         registrar.withMutation(of: self, keyPath: \.content) {
             stored = next
         }
@@ -103,24 +92,7 @@ package final class PinnedListModel: Observable {
 }
 
 /// What the Pins tab shows.
-package enum PinnedListContent {
-    /// The first read has not finished.
-    case loading
-    /// The pins.
-    case loaded(PinnedListOutput)
-    /// The last read failed; the pins before stay shown.
-    case failedKeeping(PinnedListOutput, StoreFailure)
-    /// The first read failed.
-    case failed(StoreFailure)
-
-    /// The pins shown, once a read finished.
-    package var output: PinnedListOutput? {
-        switch self {
-        case .loaded(let output), .failedKeeping(let output, _): output
-        case .loading, .failed: nil
-        }
-    }
-}
+package typealias PinnedListContent = QueryContent<PinnedListOutput>
 
 /// One read of a room's pinned list.
 nonisolated package struct PinnedListOutput: Sendable, Equatable {
@@ -209,7 +181,7 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
     /// The listed pins: each stored one as a timeline row shows it, unless it shows nothing a pin can (a redaction or a
     /// state change that raced the classification, a hidden or blocked event); each missing one resolving while its
     /// fetch may still bring it, and left out once the server refused it or does not have it.
-    package func build(_ page: PinnedListPage, parameters: PinnedListParameters, prior: Prior<PinnedListOutput>) -> PinnedListOutput {
+    package func build(_ page: PinnedListPage, parameters: PinnedListParameters, prior: PinnedListOutput?) -> PinnedListOutput {
         let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: page.serverNotices, formatter: parameters.formatter)
         var pins: [PinnedListItem] = []
         for entry in page.entries {

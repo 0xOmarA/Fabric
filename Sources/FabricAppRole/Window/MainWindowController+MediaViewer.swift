@@ -229,17 +229,7 @@ final class WindowMediaViewerSource: MediaViewerSource {
 
     /// The gallery read again: its pictures, oldest first, replace the viewer's.
     private func galleryChanged() {
-        guard let gallery else {
-            return
-        }
-        let entries: [MediaItem]
-        switch gallery.content {
-        case .loaded(let output, _), .failedKeeping(let output, _, _): entries = output.entries
-        case .loading, .failed: return
-        }
-        guard let viewer else {
-            return
-        }
+        guard let entries = gallery?.content.displayed?.entries, let viewer else { return }
         var items = MediaViewerSequence.gallery(newestFirst: entries)
         // Keep the opening reply with the room's pictures while it remains in the viewer.
         if let openingThreadReply, let reply = viewer.sequence.items.first(where: { $0.id == openingThreadReply }) {

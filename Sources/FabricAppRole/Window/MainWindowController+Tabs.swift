@@ -370,7 +370,7 @@ extension MainWindowController {
     /// Gives the header the count of `model`'s displayable pins, and again at each change while it is the shown one.
     private func followPinCount(of model: PinnedListModel) {
         let count = withObservationTracking {
-            model.content.output?.count
+            model.content.displayed?.count
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self, weak model] in

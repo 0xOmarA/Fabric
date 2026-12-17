@@ -13,8 +13,6 @@ nonisolated package struct ThreadHighlightBadgeDefinition: LiveQueryDefinition {
     package func read(_ parameters: ThreadHighlightBadgeParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int {
         Int(clamping: try snapshot.query(threadHighlightBadgeQuery, NoBindings()).first ?? 0)
     }
-
-    package func build(_ page: Int, parameters: ThreadHighlightBadgeParameters, prior: Prior<Int>) -> Int { page }
 }
 
 nonisolated package struct ThreadHighlightBadgeParameters: Sendable, Equatable {

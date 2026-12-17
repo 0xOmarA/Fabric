@@ -194,7 +194,7 @@ struct ActivityLineFilterTests {
         let model = TimelineModel(context: store.timelineContext(frames: frames, events: RecordingFetches()), room: room, thread: .main, visibility: visibility)
         await frames.run { model.statistics.applications == 1 }
         switch model.content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): return loaded.output
+        case .loaded(let loaded), .failedKeeping(let loaded, _): return loaded.value
         case .loading, .failed: return nil
         }
     }

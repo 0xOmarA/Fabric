@@ -110,7 +110,7 @@ struct TimelineModelWindowTests {
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
         if case .loaded(let snapshot) = model.content {
-            switch snapshot.output.older {
+            switch snapshot.value.older {
             case .boundary(.roomStart): #expect(stateKey.isEmpty)
             case .gap: #expect(!stateKey.isEmpty)
             default: Issue.record("Missing history edge")
@@ -357,7 +357,7 @@ struct TimelineModelWindowTests {
         let frames = TestFrames()
         let live = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         await frames.run { live.statistics.applications == 1 }
-        let cursors: [RowCursorPosition] = if case .loaded(let loaded) = live.content { loaded.output.cursors } else { [] }
+        let cursors: [RowCursorPosition] = if case .loaded(let loaded) = live.content { loaded.value.cursors } else { [] }
         guard case .main(let oldest) = cursors.first, case .main(let newest) = cursors.last else {
             Issue.record("the live window has no main-sequence cursors: \(cursors)")
             return
@@ -449,7 +449,7 @@ struct TimelineModelWindowTests {
         guard case .loaded(let loaded) = model.content else {
             return nil
         }
-        return loaded.output.liveEdge
+        return loaded.value.liveEdge
     }
 
     /// The message rows of the model's window with their reaction counts.

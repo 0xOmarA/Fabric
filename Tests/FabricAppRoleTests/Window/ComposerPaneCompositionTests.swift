@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricStore
 import FabricMedia
 import FabricPresentation
 import FabricSync
@@ -295,6 +296,6 @@ struct ComposerPaneCompositionTests {
         guard let model = open.window.timeline.model, model.focus == .placed(far), case .loaded(let loaded) = model.content else {
             return false
         }
-        return loaded.output.liveEdge == .notAtLiveEnd && open.window.timeline.displayed.contains { $0.id == .item(.event(far)) }
+        return loaded.value.liveEdge == .notAtLiveEnd && open.window.timeline.displayed.contains { $0.id == .item(.event(far)) }
     }
 }
