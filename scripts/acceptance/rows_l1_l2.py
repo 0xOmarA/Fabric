@@ -422,15 +422,14 @@ def open_room(t: Row, app: kit.App, name: str) -> None:
     steps.wait_listed(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
+    # A hidden relaunch returns before the driver socket accepts connections. Mark each process
+    # once the room opens, including the temporary copies that only verify a recovered send.
+    t.leak_scan.mark()
 
 
 def send(app: kit.App, text: str) -> None:
     app.set("role=AXTextArea;label=Message", text)
     app.press("role=AXButton;exact=Send")
-
-
-def kill9(t: Row, app: kit.App) -> None:
-    app.kill()
 
 
 def poll(predicate: Callable[[], Any], timeout: float, interval: float = 0.5) -> Any:
@@ -506,7 +505,7 @@ def l1(t: Row) -> None:
                         t.note(f"NOT RUN {case}: the sends of {pending} never reached the server")
                         continue
                 if app is not None and app.alive():
-                    kill9(t, app)  # the previous case's checker, with nothing left to send
+                    app.kill()  # the previous case's checker, with nothing left to send
                 app = t.launch(extra_env=env)
                 apps[app.pid] = f"the app killed {point}" + (" (launched with the crash point)" if env else "")
             else:
@@ -515,7 +514,6 @@ def l1(t: Row) -> None:
                 device = steps.sign_in(t, app, proxy.url, alice)
                 t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 90)
                 signed_in = True
-            t.leak_scan.mark()
             try:
                 text = f"L1 {case} {secrets.token_hex(4)}"
                 typed.append((case, room, text))
@@ -594,7 +592,7 @@ def l1_case(t: Row, app: kit.App, proxy: HoldingProxy, agents: AgentWatch, apps:
         else:
             if [e for e in events_from(bob, room, alice.user_id) if e["event_id"] not in before]:
                 raise Fail("the server already held the event while the proxy held the request")
-        kill9(t, app)
+        app.kill()
         hold.release(point == "in flight")
 
     # The background agent may take the account over and finish the send while the app is gone.
@@ -657,7 +655,6 @@ def l2(t: Row) -> None:
     app = t.launch()
     apps = {app.pid: "the app"}
     steps.sign_in(t, app, proxy.url, alice)
-    t.leak_scan.mark()
     open_room(t, app, name)
     t.wait("the window to show no out-of-reach line while the server answers", lambda: offline_said(app) is None, 60)
 
