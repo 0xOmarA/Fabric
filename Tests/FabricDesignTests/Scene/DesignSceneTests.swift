@@ -146,7 +146,7 @@ struct DesignSceneTests {
             try await scene.settleMethods(of: surface.model, "example.net's sign-in methods")
             let directory = try await scene.presentDirectory()
             await scene.rest()
-            directory.model.search(text: "", server: nil)
+            directory.model.search(text: "")
             let searching = scene.busyTasks()
             try await scene.settle("the directory's first page") { directory.model.state.activity == .idle }
             return FormWork(signingIn: signingIn, searching: searching)

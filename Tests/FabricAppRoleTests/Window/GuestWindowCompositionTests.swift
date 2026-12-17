@@ -223,11 +223,11 @@ struct GuestWindowCompositionTests {
 
         let opened = model.state.notice
         let listedAtOpen = open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")
-        model.search(text: "swift", server: nil)
+        model.search(text: "swift")
         let terms = model.state.notice
         let asked =
             open.scene.transport.count(.post, "/_matrix/client/v3/publicRooms") + open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms") - listedAtOpen
-        model.search(text: "", server: nil)
+        model.search(text: "")
         await open.scene.settle { model.state.activity == .idle }
         let listed = model.state.notice
         let credentials = open.scene.transport.requests(.get, "/_matrix/client/v3/publicRooms").map(\.authorization)

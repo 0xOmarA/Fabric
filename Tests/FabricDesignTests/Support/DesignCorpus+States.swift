@@ -111,9 +111,7 @@ extension DesignCorpus {
         }
     }
 
-    /// Row 18's directory of `example.net`, which fails to connect (`DesignRoutes.unreachableDirectory`): the window's
-    /// directory form, asked for that server's rooms, says it could not list them; `before` sees the form as it opened,
-    /// which draws the same fields and the same empty results without the notice (the search fields keep their own text).
+    /// The homeserver refuses the room listing. Keep the entered search visible.
     private func enterRemoteDirectory(before: StateBaseline) async throws -> CorpusStateEntry {
         let world = scene.worlds.org
         /* An empty search lists the directory with GET, a search with terms with POST: both name the server. */
@@ -124,8 +122,8 @@ extension DesignCorpus {
         for match in matches {
             world.server.answerAlways(match, with: .response(DesignRoutes.unreachableDirectory))
         }
-        model.search(text: "", server: try ServerName(DesignWorlds.other))
-        try await scene.settleOnClock("the directory form saying example.net's directory failed", within: DirectoryModel.limit) {
+        model.search(text: "")
+        try await scene.settleOnClock("the failed directory read", within: DirectoryModel.limit) {
             model.state.activity == .idle && model.state.notice != nil
         }
         let notice = model.state.notice.map(RoomCopy.notice) ?? ""

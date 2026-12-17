@@ -17,8 +17,6 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
     package let spaceName: String
     /// The space's topic or main address, when it has one.
     package let topic: String?
-    /// How the page sits.
-    package let placement: DirectoryPlacement
     package var close: (() -> Void)?
     /// Opens a joined child's conversation: Return on its row (3.16.6, a click on the row in 3.16.1); nil while the
     /// window has no way to, and Return on a joined row does nothing.
@@ -33,12 +31,6 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
     private var stepStops: [NSView] = []
     /// The rows drawn, top to bottom: ↑ and ↓ move keyboard focus between the header and them (3.16.6).
     package private(set) var roomRows: [RoomRowView] = []
-    /// The stops the page linked last, in a window of its own.
-    private var linkedStops: [NSView] = []
-    /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
-    private var documentWatches: [NotificationObservation] = []
-    /// Extra layout passes asked for because the loop was linked over a stop not laid out yet (at most two in a row).
-    private var unsizedRelinks = 0
     /// Takes a child out of the space (3.16.5): each row's context menu offers Remove from Space while it is set, which
     /// the window does only for people whose power allows `m.space.child` in the space.
     package var remove: ((SpaceChild) -> Void)? {
@@ -81,7 +73,7 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
     /// The state last drawn.
     private var drawn: SpaceExplorerState?
     /// The rows' and the group header's one hover (3.16.3: the directory's rows, and [C33]'s pill on the header).
-    package let hover = RoomRowsHover(container: .spaceBrowser)
+    package let hover = RoomRowsHover()
     /// The header's second row: the space's topic, or its main address when it has no topic.
     private let subtitle = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
     /// Join All's question over the page while it is asked or its pages load.
@@ -96,11 +88,10 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
     private var scrim: ModalScrimView?
 
     /// A page browsing `model`'s space named `spaceName` with `topic`.
-    package init(model: SpaceExplorerModel, spaceName: String, topic: String?, placement: DirectoryPlacement = .page) {
+    package init(model: SpaceExplorerModel, spaceName: String, topic: String?) {
         self.model = model
         self.spaceName = spaceName
         self.topic = topic
-        self.placement = placement
         super.init()
     }
 
@@ -110,10 +101,9 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(spaceName))
-        root.translatesAutoresizingMaskIntoConstraints = placement == .page
+        root.translatesAutoresizingMaskIntoConstraints = true
         joinAll.target = self
         joinAll.action = #selector(joinAllPressed)
-        let size: CGSize? = if case .window(let size) = placement { size } else { nil }
         joiningProgress.isHidden = true
         let add = FormKit.dialogButton(L10n.detailsAddConversations(), style: .outlined)
         add.target = self
@@ -122,12 +112,12 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
         addConversationsButton = add
         let footer = FormKit.row([add, FormKit.row([joinAll, joiningProgress], spacing: 0)], spacing: SpaceBrowserLayout.footerActionGap)
         let scroll = SpaceBrowserLayout.install(
-            in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: footer, windowSize: size)
+            in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: footer)
         hover.follow(scroll)
         view = root
     }
 
-    /// Follows the model, and as a page loads the first page (in a sheet of its own its presenter loads it).
+    /// Subscribe before starting the first read.
     override package func viewDidLoad() {
         super.viewDidLoad()
         follower = FormFollower(host: view) { [weak self] in
@@ -137,7 +127,7 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
             self.draw(self.model.state)
         }
         follower?.update()
-        if placement == .page, case .idle = model.state.activity {
+        if case .idle = model.state.activity {
             model.load()
         }
     }
@@ -148,27 +138,35 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
         super.updateViewConstraints()
     }
 
-    /// Decides the rows' hover again for the laid-out rows and, in a window of its own, links the key-view loop over
-    /// the views the page now draws.
     override package func viewDidLayout() {
         super.viewDidLayout()
         hover.laidOut()
         if let question, questionFocus == nil {
             focusQuestion(question)
         }
-        if placement != .page {
-            if documentWatches.isEmpty {
-                documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
+    }
+
+    /// One bordered container of `rows`, hairlines between them ([C67] radius 10, `hairline` edge).
+    private static func container(rows: [NSView]) -> NSView {
+        let box = FormSurfaceView(fill: .cardBackground, edge: .hairline, radius: 10)
+        box.setAccessibilityElement(true)
+        box.setAccessibilityRole(.list)
+        let stack = FormKit.column([], spacing: 0)
+        for (index, row) in rows.enumerated() {
+            if index > 0 {
+                stack.addArrangedSubview(HairlineView())
             }
-            linkedStops = PageKeyViews.link(view, replacing: linkedStops)
-            // A row built in this pass may not have its frame yet; its place in reading order comes from the next pass.
-            if linkedStops.contains(where: { $0.frame.isEmpty }), unsizedRelinks < 2 {
-                unsizedRelinks += 1
-                view.needsLayout = true
-            } else {
-                unsizedRelinks = 0
-            }
+            stack.addArrangedSubview(row)
         }
+        FormKit.fillWidth(stack)
+        box.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: box.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+        ])
+        return box
     }
 
     /// ↑ or ↓ from the group header or a row: between the header and the rows, top to bottom.
@@ -236,7 +234,7 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
         roomRows = []
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
-            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
+            views.append(Self.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if state.children.isEmpty, state.notice == nil {
             let empty = SpaceBrowserLayout.empty([
                 FormKit.label(FormsCopy.noConversations, font: FabricFont.font(.emptyTitle), ink: .bodyText),
@@ -278,7 +276,7 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
                 if state.activity == .loading, !state.rereadsShownRows, index == groups.count - 1 {
                     rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
                 }
-                views.append(DirectoryPageController.container(rows: rows))
+                views.append(Self.container(rows: rows))
             }
             if state.hasMore, state.activity == .idle {
                 views.append(loadMoreButton())

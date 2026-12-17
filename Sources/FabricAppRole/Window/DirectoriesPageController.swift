@@ -198,7 +198,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         super.viewDidLoad()
         follower = FormFollower(host: view) { [weak self] in self?.drawRooms() }
         if model.state.query == nil {
-            model.search(text: "", server: nil)
+            model.search(text: "")
         }
         follower?.update()
         // The people read as the session started fill the grid in the first frame; skeleton cards stand in until a read ends.
@@ -393,7 +393,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         (view as? DirectoriesPageView)?.filtering = !typed.isEmpty || roomFilter.narrows
         let directory = roomMatches.results(from: state, typed: typedRooms)
-        let joined = DirectoriesRoomText.filtered(membership.joined, by: typedRooms ?? state.query?.text ?? "")
+        let joined = DirectoriesRoomText.filtered(membership.joined, by: typedRooms ?? state.query ?? "")
         var items: [DirectoriesRoomRow.Kind] = []
         if let link = DirectoryAddress.link(typed) {
             items.append(.address(link, typed))
@@ -404,8 +404,8 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             items.append(.notice(notice.text, retries: notice.retries))
         }
         let rows = items.enumerated().map { index, kind in row(kind, place: .of(index, in: items.count), state: state) }
-        let current = typedRooms == nil || typedRooms == state.query?.text
-        rooms.show(rows, more: current && state.hasMore && state.activity == .idle && state.listingRetry == nil)
+        let current = typedRooms == nil || typedRooms == state.query
+        rooms.show(rows, more: current && state.nextBatch != nil && state.activity == .idle && state.listingRetry == nil)
         let empty = rows.isEmpty ? roomsEmptyState(state, typed: typed) : nil
         if empty?.key != roomsEmptyKey {
             roomsEmptyKey = empty?.key
@@ -416,7 +416,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// What the directory failed to list, said after the rooms that do show.
     private func listingNotice(_ state: DirectoryState) -> (text: String, retries: Bool)? {
         if case .hiddenFromGuests(let server)? = state.notice { return (GuestCopy.directoryHidden(server), false) }
-        if let retry = state.listingRetry { return (RoomCopy.notice(retry.notice), state.activity == .idle) }
+        if let retry = state.listingRetry { return (RoomCopy.notice(retry), state.activity == .idle) }
         if let notice = state.notice, state.noticeRoom == nil { return (RoomCopy.notice(notice), false) }
         return nil
     }
@@ -441,7 +441,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
                 }
             return DirectoriesRoomRow(
                 id: room.id.rawValue, kind: kind, name: room.displayName, locked: JoinRuleGlyph.of(room.joinRule) != .number,
-                joined: joined, detail: refusal ?? DirectoriesRoomText.detail(of: room, caption: DirectoryRowsText.caption(offer)), action: action,
+                joined: joined, detail: refusal ?? DirectoriesRoomText.detail(of: room, caption: offer.caption), action: action,
                 place: place)
         }
     }
@@ -455,11 +455,11 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             title = GuestCopy.directoryHidden(server)
             button = actions.createAccount == nil ? nil : (FormsCopy.createAccount, #selector(createAccountPressed(_:)))
         } else if let retry = state.listingRetry {
-            title = RoomCopy.notice(retry.notice)
+            title = RoomCopy.notice(retry)
             button = state.activity == .idle ? (FormsCopy.tryAgain, #selector(retryPressed(_:))) : nil
         } else if let notice = state.notice {
             title = RoomCopy.notice(notice)
-        } else if state.query != nil, state.activity == .idle, typedRooms == nil || typedRooms == state.query?.text {
+        } else if state.query != nil, state.activity == .idle, typedRooms == nil || typedRooms == state.query {
             title = FormsCopy.noResults
             detail = typed.isEmpty && !roomFilter.narrows ? nil : FormsCopy.noResultsBody
         } else {
@@ -482,8 +482,8 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let typed = roomsField.text
         if let link = DirectoryAddress.link(typed) {
             actions.openRoom(link)
-        } else if model.state.activity != .searching || model.state.query?.text != typed.trimmingCharacters(in: .whitespacesAndNewlines) {
-            model.search(text: typed, server: model.state.query?.server)
+        } else if model.state.activity != .searching || model.state.query != typed.trimmingCharacters(in: .whitespacesAndNewlines) {
+            model.search(text: typed)
         }
     }
 
@@ -787,23 +787,22 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 private struct DirectoriesRoomMatches {
     private var full: [PublicRoomSummary] = []
     private var last: [PublicRoomSummary] = []
-    private var query: DirectoryQuery?
+    private var query: String?
 
     mutating func results(from state: DirectoryState, typed: String?) -> [PublicRoomSummary] {
         guard let scope = state.query else { return [] }
-        if query?.server != scope.server { self = Self() }
         if state.activity != .searching {
             if state.listingRetry != nil || (state.notice != nil && state.noticeRoom == nil) {
                 self = Self()
-                return typed == nil || typed == scope.text ? state.rooms : DirectoriesRoomText.filtered(state.rooms, by: typed ?? "")
+                return typed == nil || typed == scope ? state.rooms : DirectoriesRoomText.filtered(state.rooms, by: typed ?? "")
             }
             query = scope
             last = state.rooms
-            if scope.text.isEmpty { full = state.rooms }
-            if typed == nil || typed == scope.text { return state.rooms }
+            if scope.isEmpty { full = state.rooms }
+            if typed == nil || typed == scope { return state.rooms }
         }
-        let text = typed ?? scope.text
-        let refining = query.map { text.hasPrefix($0.text) } ?? false
+        let text = typed ?? scope
+        let refining = query.map { text.hasPrefix($0) } ?? false
         let candidates = refining ? last : DirectoriesRoomText.refresh(full, with: last)
         return DirectoriesRoomText.filtered(candidates, by: text)
     }

@@ -15,108 +15,9 @@ import FabricWork
 import Foundation
 import Testing
 
-/// File › Join Room's backend through the app's production composition against tuwunel (`_index.md` "Room
-/// directory", "Knocking on rooms", "Join rules"; `knocking.yaml`; DESIGN 3.16): a room's directory row carries its join
-/// rule, and the join the user asks for follows it, so a knock room is knocked on with the user's message, an
-/// invite-only room is asked nothing, and a `knock_restricted` room whose allowed rooms the user is in none of is
-/// refused the join and offered the knock. The backend is the one `AccountSurface.forms` hands the window; the proxy's
-/// log is what the server was sent, and Alice reads Bob's member event back from the server.
-///
-/// Nothing here waits on a clock: the backend's bound on following a join (`DirectoryRooms.outcomeWait`) runs on a
-/// clock the tests never move, so each answer is the server's, reached through the account feed's commits; the
-/// directory is read once, as tuwunel publishes the room before `createRoom` answers; and the store is read once, after the
-/// answer that already saw the membership there.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DirectoryJoinRuleIntegrationTests {
-    /// Alice publishes a `knock` room in the directory. Bob finds it through the production directory backend, whose
-    /// row says knock, and joins it with a message: the server is sent one `POST /knock/{roomId}` and no join, Bob's
-    /// member event on the server is `knock` with the message as its reason, and Bob's store holds the room as knocked.
-    @Test func directoryKnockRoomIsKnockedOnWithTheMessage() async throws {
-        try await AppSurfaceScenario.with(user: "bob") { scenario in
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await PublishedRooms.publish(name: "Knock Club", rule: ["join_rule": "knock"], by: alice, in: scenario)
-            let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
-            let row = try await PublishedRooms.row(of: room, in: directory)
-            let mark = try await scenario.proxy.logMark()
-
-            let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .stated("Hi, I'm Bob"))
-            let stored = try await PublishedRooms.ownMembership(in: room.id, of: scenario)
-            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
-            let sent = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
-
-            #expect(row.joinRule == .knock)
-            #expect(row.joinAction == .knock)
-            #expect(answer == .knocked)
-            #expect(sent == ["knock"])
-            #expect(member.membership == "knock")
-            #expect(member.reason == "Hi, I'm Bob")
-            #expect(stored == .known(.knocked))
-        }
-    }
-
-    /// Alice publishes an invite-only room in the directory. Bob's row for it says it needs an invitation, and asking
-    /// to join it sends nothing and answers so. A knock queued afterwards on the room's lane, which runs only after
-    /// whatever was queued there before it, is the only membership request the server sees (and refuses).
-    @Test func directoryInviteOnlyRoomSendsNothing() async throws {
-        try await AppSurfaceScenario.with(user: "bob") { scenario in
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await PublishedRooms.publish(name: "Members Only", rule: ["join_rule": "invite"], by: alice, in: scenario)
-            let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
-            let row = try await PublishedRooms.row(of: room, in: directory)
-            let mark = try await scenario.proxy.logMark()
-
-            let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
-            let barrier = await directory.join(row, as: .knock, via: nil, reason: .none)
-            let sent = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
-            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
-
-            #expect(row.joinRule == .invite)
-            #expect(row.joinAction == .needsInvitation)
-            #expect(answer == .needsInvitation)
-            guard case .refused = barrier else {
-                Issue.record("the knock on an invite-only room answered \(barrier)")
-                return
-            }
-            #expect(sent == ["knock"])
-            #expect(member.membership == "none")
-        }
-    }
-
-    /// Alice publishes a `knock_restricted` room (version 10) whose allow list names a room Bob is not in. Bob's join
-    /// through the directory applies the `restricted` rule: the server refuses it with `M_FORBIDDEN`, and the answer
-    /// offers the knock. The knock Bob then sends is accepted: his member event is `knock`.
-    @Test func directoryKnockRestrictedRoomOffersTheKnockOnceTheJoinIsRefused() async throws {
-        try await AppSurfaceScenario.with(user: "bob") { scenario in
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let allowed = try await PublishedRooms.create(["preset": "private_chat", "name": "Inner Circle"], by: alice, in: scenario)
-            let rule: JSONValue = [
-                "join_rule": "knock_restricted", "allow": [["type": "m.room_membership", "room_id": .string(allowed.rawValue)]],
-            ]
-            let room = try await PublishedRooms.publish(name: "Either Way", rule: rule, by: alice, in: scenario)
-            let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
-            let row = try await PublishedRooms.row(of: room, in: directory)
-            let mark = try await scenario.proxy.logMark()
-
-            let joined = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
-            let afterJoin = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
-            let knocked = await directory.join(row, as: .knock, via: nil, reason: .stated("Let me in"))
-            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
-
-            #expect(row.joinRule == .knockRestricted)
-            #expect(row.joinAction == .joinRestrictedOrKnock(allowedRooms: []))
-            guard case .knockOffered(let refusal) = joined else {
-                Issue.record("the refused restricted join answered \(joined)")
-                return
-            }
-            #expect(refusal.reason == .rejected(try ErrorCode("M_FORBIDDEN")))
-            #expect(afterJoin == ["join"])
-            #expect(knocked == .knocked)
-            #expect(member.membership == "knock")
-            #expect(member.reason == "Let me in")
-        }
-    }
-
     /// Alice publishes a public room, and the proxy swallows every join, so the server never answers Bob's. The backend
     /// follows the join for its 10 s bound on the clock it was given, a clock that moves only by what its sleepers ask:
     /// the answer is queued, and the bound slept is exactly 10 s of that clock, none of the machine's.
@@ -129,7 +30,7 @@ struct DirectoryJoinRuleIntegrationTests {
             let row = try await PublishedRooms.row(of: room, in: directory)
             _ = try await scenario.proxy.addRule(ProxyMatch(method: .post, path: "/join"), .blackHole)
 
-            let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
+            let answer = await directory.join(row)
             let slept = clock.slept
 
             #expect(row.joinAction == .join)
@@ -166,7 +67,7 @@ enum PublishedRooms {
     /// so a room the directory leaves out is a failure, not something to wait for. The search names the room because
     /// the first page of an unfiltered directory on a shared server is other tenants' rooms as often as not.
     static func row(of room: PublishedRoom, in directory: any RoomDirectorySearching) async throws -> PublicRoomSummary {
-        let answer = await directory.search(DirectoryQuery(text: room.name, server: nil), since: nil)
+        let answer = await directory.search(room.name, since: nil)
         guard case .page(let page) = answer else {
             throw PublishedRoomsError.directory("\(answer)")
         }

@@ -238,8 +238,7 @@ extension MainWindowController {
             },
             previewRoom: mayPreview(in: session) ? { [weak self, weak session] room in
                 guard let self, let session, let page, directoryPage === page else { return }
-                let via = page.model.state.query?.server.map { [$0] } ?? []
-                presentRoomPreview(.room(room.id), via: via, in: session, listed: room)
+                presentRoomPreview(.room(room.id), via: [], in: session, listed: room)
             } : nil,
             openPerson: { [weak self, weak session] person in
                 guard let self, let session, let page, directoryPage === page, self.session === session else { return }

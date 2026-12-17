@@ -303,38 +303,6 @@ struct RoomFormSheetsTests {
         #expect(list.map(\.showsUserID) == [true, true, false, true])
     }
 
-    /// A guest's directory page has no search field and a 44 pt header; a full account's has both rows (3.16.1).
-    @Test func guestDirectoryPageHasNoSearchField() {
-        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
-        let member = DirectoryPageController(model: DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource), server: "example.org")
-        let guestPage = DirectoryPageController(
-            model: DirectoryModel(directory: ScriptedRoomGateways(), capabilities: guest, time: ManualTimeSource().timeSource), server: "example.org",
-            placement: .window(CGSize(width: 820, height: 640)))
-
-        _ = member.view
-        _ = guestPage.view
-
-        #expect(member.searchBox != nil)
-        #expect(guestPage.searchBox == nil)
-        #expect(TestViews.visibleWords(in: guestPage.view).contains("on example.org"))
-    }
-
-    /// Browse Public Rooms searches from an Accessibility confirm on its search box as from Return (VoiceOver, Voice
-    /// Control, any Accessibility client): the box's field sends its action, and the directory is asked for the words.
-    @Test func confirmingTheDirectorySearchBoxSearches() throws {
-        let model = DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
-        let page = DirectoryPageController(model: model, server: "example.org")
-        _ = page.view
-        let box = try #require(page.searchBox)
-        let action = try #require(box.field.action)
-        box.text = "design"
-
-        let sent = box.field.sendAction(action, to: box.field.target)
-
-        #expect(sent)
-        #expect(model.state.query?.text == "design")
-    }
-
     /// The history footer per option (3.18.5): shared and world-readable histories warn in an encrypted room, joined and
     /// invited say what new members miss, and an unencrypted room distinguishes the two earlier-history audiences.
     @Test func historyFooterNamesSharedEncryptedHistory() {

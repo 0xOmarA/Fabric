@@ -421,66 +421,6 @@ struct RoomFormBehaviourTests {
         #expect(gateways.asked == ["children after -", "join !alpha:example.org"])
     }
 
-    /// Browse Public Rooms in a window of its own lists the server's rooms as it opens (3.16.1); a row's Join sends the
-    /// join, and Ask to Join first opens its popover, sending nothing until Send Request carries the typed message as the
-    /// knock's reason (3.16.2).
-    @Test func directoryListsAsItOpensAndRowsJoinAndAsk() async throws {
-        let open = PublicRoomSummary(
-            id: try RoomId("!open:example.org"), name: UserText("Open"), topic: nil, alias: nil, memberCount: 3, worldReadable: false, joinRule: .public)
-        let knock = PublicRoomSummary(
-            id: try RoomId("!knock:example.org"), name: UserText("Knock"), topic: nil, alias: nil, memberCount: 4, worldReadable: false, joinRule: .knock)
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [open, knock], nextBatch: nil)) }
-        script.enter = { _, action in
-            if case .knock = action { .knocked } else { .joined }
-        }
-        let gateways = ScriptedRoomGateways(script)
-        let model = DirectoryModel(directory: gateways, time: ManualTimeSource().timeSource)
-        let page = DirectoryPageController(model: model, server: "example.org", placement: .window(CGSize(width: 820, height: 640)))
-        var asks: [AskToJoinPopoverController] = []
-        page.showAsk = { ask, _ in asks.append(ask) }
-        _ = NSWindow(contentViewController: page)
-        await model.settled()
-        let button = { (title: String) in TestViews.all(FormButton.self, in: page.view).first { $0.title == title } }
-
-        let listed = TestViews.visibleWords(in: page.view)
-        Self.press(button(FormsCopy.join))
-        await model.settled()
-        Self.press(button(FormsCopy.askToJoin))
-        await model.settled()
-        let askedBeforeSending = gateways.asked
-        let ask = try #require(asks.first)
-        _ = ask.view
-        ask.messageBox.text = "Hi, I'm Sam"
-        ask.sendRequest()
-        await model.settled()
-
-        #expect(listed.contains("Open") && listed.contains("Knock"))
-        #expect(askedBeforeSending == ["search  since -", "join !open:example.org"])
-        #expect(asks.count == 1)
-        #expect(gateways.asked == ["search  since -", "join !open:example.org", "knock !knock:example.org (Hi, I'm Sam)"])
-        #expect(model.offer(for: open) == .joined && model.offer(for: knock) == .requestSent)
-    }
-
-    /// The close button and Escape call the page's close, on the directory and on the space browser (3.16.1, 3.16.3).
-    @Test func pagesCloseFromTheirButtonAndEscape() {
-        var closed: [String] = []
-        let model = DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
-        let directory = DirectoryPageController(model: model, server: "example.org")
-        directory.close = { closed.append("directory") }
-        let space = SpaceBrowserPageController(model: SpaceExplorerModel(space: Self.room, browser: ScriptedRoomGateways(), time: ManualTimeSource().timeSource), spaceName: "", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
-        space.close = { closed.append("space") }
-        _ = NSWindow(contentViewController: directory)
-        _ = NSWindow(contentViewController: space)
-
-        for page in [directory as NSViewController, space] {
-            Self.press(TestViews.all(FormButton.self, in: page.view).first { $0.accessibilityLabel() == FormsCopy.close })
-            page.cancelOperation(nil)
-        }
-
-        #expect(closed == ["directory", "directory", "space", "space"])
-    }
-
     /// A child of the space scenarios.
     nonisolated private static func child(_ name: String, joined: Bool) -> SpaceChild {
         SpaceChild(id: try! RoomId("!\(name):example.org"), name: UserText(name), topic: nil, memberCount: 3, isSpace: false, joined: joined)

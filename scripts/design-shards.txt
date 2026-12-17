@@ -1,6 +1,6 @@
 # Named subsets for design-renders.sh and test.sh design --shard NAME.
 # An unfiltered run discovers all compiled tests automatically.
-harness HostedFormRenderTests,RenderAuditTests,RowNameReadingTests,TextFitAuditTests,TextViewRunsTests
+harness RenderAuditTests,RowNameReadingTests,TextFitAuditTests,TextViewRunsTests
 scene DesignSceneTests,DesignCorpusTests
 actions ActionsRenders,DockMenuRenders,HeldSendRenders,SendStatesRenders,SmallestTileRenders
 corpus EndedPollRenders,NarrowLocationRenders,CorpusSceneRenders,FilesTabRenders,MainWindowRenders,PinsTabRenders,ThreadsTabRenders,ShellRenders

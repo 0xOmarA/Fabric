@@ -9,73 +9,8 @@ import Testing
 
 @testable import FabricUI
 
-/// Browse Public Rooms' and the space browser's rows under the pointer (hover batch B23, DESIGN 3.16.1, 3.16.3, C33):
-/// each page is laid out in a window of its own as the app opens it, and the pointer moves through it as AppKit tracks
-/// it (`PointerPath`); the page's one tracker reads the same pointer when the list scrolls under it. What each row,
-/// button and header draws is read from its layer after it drew; nothing reaches the screen or the real pointer.
 @MainActor
 struct DirectoryPointerTests {
-    /// Only the row under the pointer fills `rowHover`, and only its Join turns green (with `onPrimary` text); the pointer
-    /// on that Join keeps the row lit and darkens the green a step; moving to another row moves both; the list scrolled
-    /// under a resting pointer lights the row then under it and no other; the pointer over the header, or over a view lying
-    /// over the list, lights nothing. A move costs at most a few window hit tests and redraws only the rows that changed.
-    /// Both orders of AppKit's exits and enters.
-    @Test(arguments: PointerPath.Order.allCases)
-    func onlyTheRowUnderThePointerLightsAndItsJoinTurnsGreen(order: PointerPath.Order) async throws {
-        let rooms = (0..<30).map { Self.room("room\($0)") }
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: rooms, nextBatch: nil)) }
-        let model = DirectoryModel(directory: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
-        let page = DirectoryPageController(model: model, server: "example.org", placement: .window(CGSize(width: 820, height: 640)))
-        let window = Self.window(for: page)
-        await model.settled()
-        Self.apply(page, in: window)
-        let pointer = PointerPath(window: window, order: order)
-        page.hover.tracker.pointerSource = { pointer.location }
-        let rows = TestViews.all(RoomRowView.self, in: page.view)
-        let scroll = try #require(TestViews.all(NSScrollView.self, in: page.view).first)
-        let joins = rows.map { $0.litWithRow.first }
-        let bare = { (row: RoomRowView) in Self.point(in: row, x: 80) }
-
-        HoverWork.reset()
-        pointer.move(to: bare(rows[2]))
-        let overThird = Self.lit(rows)
-        let thirdJoin = try #require(joins[2])
-        let greenAtRest = (Self.look(of: thirdJoin), thirdJoin.contentTintColor)
-        pointer.move(to: Self.middle(of: thirdJoin))
-        let overJoin = (Self.lit(rows), Self.look(of: thirdJoin), thirdJoin.pointerHand.shape(at: Self.middle(of: thirdJoin)))
-        pointer.move(to: bare(rows[3]))
-        let overFourth = (Self.lit(rows), joins.map { $0.flatMap(Self.look) })
-        let cost = (HoverWork.hitTests, HoverWork.lookChanges)
-        let resting = bare(rows[3])
-        scroll.contentView.scroll(to: CGPoint(x: 0, y: 64 * 4))
-        scroll.reflectScrolledClipView(scroll.contentView)
-        Self.apply(page, in: window)
-        let afterScroll = Self.lit(rows)
-        let underPointer = rows.indices.filter { rows[$0].convert(rows[$0].bounds, to: nil).contains(resting) }
-        pointer.move(to: CGPoint(x: 400, y: window.frame.height - 20))
-        let overHeader = Self.lit(rows)
-        let cover = NSView(frame: page.view.convert(rows[underPointer.first ?? 0].bounds, from: rows[underPointer.first ?? 0]))
-        page.view.addSubview(cover, positioned: .above, relativeTo: nil)
-        pointer.move(to: resting)
-        let underCover = Self.lit(rows)
-        window.close()
-
-        #expect(rows.count == 30)
-        #expect(overThird == [2], "\(overThird)")
-        #expect(greenAtRest.0 == .green(.rest))
-        #expect(greenAtRest.1 == FabricColor.resolved(.onPrimary, in: DesignAppearance(thirdJoin.effectiveAppearance)).color)
-        #expect(overJoin.0 == [2] && overJoin.1 == .green(.hovered) && overJoin.2 == .pointingHand, "\(overJoin)")
-        #expect(overFourth.0 == [3], "\(overFourth.0)")
-        #expect(overFourth.1.enumerated().allSatisfy { $0.offset == 3 ? $0.element == .green(.rest) : $0.element == .outlined(.rest) }, "\(overFourth.1)")
-        #expect(cost.0 <= 10, "\(cost.0) window hit tests for three moves")
-        #expect(cost.1 == 3, "\(cost.1) rows redrawn: the third lit, the third dropped, the fourth lit")
-        #expect(underPointer.count == 1 && underPointer != [3])
-        #expect(afterScroll == underPointer, "\(afterScroll) lit after the scroll; \(underPointer) under the pointer")
-        #expect(overHeader.isEmpty)
-        #expect(underCover.isEmpty, "\(underCover)")
-    }
-
     /// The space browser: the group header shows its pill and the hand while the pointer is on it, and drops the pill when
     /// the pointer moves to a row, which then lights with its Join green; leaving the list drops everything. A row's
     /// joined state offers no Join, so nothing turns green there.
@@ -83,9 +18,9 @@ struct DirectoryPointerTests {
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("alpha", joined: false), Self.child("beta", joined: true)], nextBatch: nil)) }
         let model = SpaceExplorerModel(space: try RoomId("!lobby:example.org"), browser: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
-        let page = SpaceBrowserPageController(model: model, spaceName: "Fabric", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
+        let page = SpaceBrowserPageController(model: model, spaceName: "Fabric", topic: nil)
+        page.view.frame.size = CGSize(width: 820, height: 640)
         let window = Self.window(for: page)
-        model.load()
         await model.settled()
         Self.apply(page, in: window)
         let pointer = PointerPath(window: window)
@@ -113,11 +48,6 @@ struct DirectoryPointerTests {
     }
 
     // MARK: - Helpers
-
-    /// A public room of the scenarios.
-    nonisolated static func room(_ name: String) -> PublicRoomSummary {
-        PublicRoomSummary(id: try! RoomId("!\(name):example.org"), name: UserText(name), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: .public)
-    }
 
     /// A child of the space scenarios.
     nonisolated static func child(_ name: String, joined: Bool) -> SpaceChild {
@@ -168,12 +98,6 @@ struct DirectoryPointerTests {
             }
         }
         return nil
-    }
-
-    /// The middle of `view`, in its window's coordinates.
-    static func middle(of view: NSView) -> CGPoint {
-        let frame = view.convert(view.bounds, to: nil)
-        return CGPoint(x: frame.midX, y: frame.midY)
     }
 
     /// A point `x` in from `view`'s leading edge, half way down, in its window's coordinates.

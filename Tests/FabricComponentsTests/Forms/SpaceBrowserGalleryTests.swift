@@ -129,7 +129,7 @@ struct SpaceBrowserGalleryTests {
             } else {
                 action = Self.button("Join All")
             }
-            _ = SpaceBrowserLayout.install(in: page, header: heading, column: column, band: band, rule: Self.rule(), action: action, windowSize: nil)
+            _ = SpaceBrowserLayout.install(in: page, header: heading, column: column, band: band, rule: Self.rule(), action: action)
 
             let card = NSView()
             card.translatesAutoresizingMaskIntoConstraints = false

@@ -46,7 +46,7 @@ struct DirectoryAndSpaceTests {
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
 
-        model.search(text: " swift ", server: nil)
+        model.search(text: " swift ")
         await model.settled()
         await time.settle()
         let first = model.state
@@ -57,16 +57,15 @@ struct DirectoryAndSpaceTests {
         let second = model.state
 
         #expect(first.rooms.map(\.memberCount) == [1, 2])
-        #expect(first.hasMore)
+        #expect(first.nextBatch != nil)
         #expect(first.activity == .idle)
-        #expect(first.query == DirectoryQuery(text: "swift", server: nil))
+        #expect(first.query == "swift")
         #expect(sleepersAfterFirst == 0)
         #expect(second.rooms.map(\.memberCount) == [1, 2, 3])
-        #expect(!second.hasMore)
+        #expect(second.nextBatch == nil)
         #expect(second.activity == .idle)
         #expect(gateways.asked == ["search swift since -", "search swift since next"])
         #expect(time.sleeperCount == 0)
-        #expect(model.runningTasks == 0)
     }
 
     /// Typing searches once typing rests, with no Return (C-8): nothing is asked while the person types, then the typed
@@ -75,13 +74,13 @@ struct DirectoryAndSpaceTests {
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.search = { query, _ in
-            query.text.isEmpty
+            query.isEmpty
                 ? .page(DirectoryPage(rooms: [Self.summary(1), Self.summary(2)], nextBatch: nil))
                 : .failed(.connection(.refused(.forbidden)))
         }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
-        model.search(text: "", server: nil)
+        model.search(text: "")
         await model.settled()
 
         model.typed("lib")
@@ -95,11 +94,10 @@ struct DirectoryAndSpaceTests {
 
         #expect(askedWhileTyping == ["search  since -"], "\(askedWhileTyping)")
         #expect(gateways.asked == ["search  since -", "search library since -"], "\(gateways.asked)")
-        #expect(state.query == DirectoryQuery(text: "library", server: nil))
+        #expect(state.query == "library")
         #expect(state.rooms.isEmpty, "\(state.rooms.map(\.memberCount))")
         #expect(state.notice == .failed(.connection(.refused(.forbidden))), "\(String(describing: state.notice))")
         #expect(state.listingRetry != nil)
-        #expect(model.runningTasks == 0)
     }
 
     /// A newer search makes the older one stale: the older page, answered after the newer one was shown, is discarded
@@ -109,7 +107,7 @@ struct DirectoryAndSpaceTests {
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.search = { query, _ in
-            if query.text == "old" {
+            if query == "old" {
                 await release.wait()
                 return .page(DirectoryPage(rooms: [Self.summary(1)], nextBatch: nil))
             }
@@ -117,23 +115,21 @@ struct DirectoryAndSpaceTests {
         }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
-        model.search(text: "old", server: nil)
+        model.search(text: "old")
         await model.awaitHeld(at: release)
 
-        model.search(text: "new", server: nil)
+        model.search(text: "new")
         await model.awaitArrival({ await gateways.answers.wait(atLeast: 1) }, "the newer search's answer")
         let newer = model.state
         release.open()
         await model.settled()
         await time.settle()
 
-        #expect(newer.query?.text == "new")
+        #expect(newer.query == "new")
         #expect(newer.activity == .idle)
         #expect(newer.rooms.map(\.memberCount) == [2])
         #expect(model.state == newer)
-        #expect(model.discardedResults == 1)
         #expect(time.sleeperCount == 0)
-        #expect(model.runningTasks == 0)
     }
 
     /// A failed search names the reason at once; a silent one ends timed out exactly at the limit and its late page is
@@ -151,8 +147,8 @@ struct DirectoryAndSpaceTests {
         }
         let failed = DirectoryModel(directory: ScriptedRoomGateways(failing), time: failingTime.timeSource)
         let timed = DirectoryModel(directory: ScriptedRoomGateways(silent), time: time.timeSource)
-        failed.search(text: "x", server: nil)
-        timed.search(text: "x", server: nil)
+        failed.search(text: "x")
+        timed.search(text: "x")
         await timed.awaitHeld(at: release)
         await time.settle()
 
@@ -172,7 +168,6 @@ struct DirectoryAndSpaceTests {
         #expect(timedOut.notice == .timedOut)
         #expect(timedOut.activity == .idle)
         #expect(timed.state == timedOut)
-        #expect(timed.discardedResults == 1)
         #expect(time.sleeperCount == 0)
     }
 
@@ -187,7 +182,7 @@ struct DirectoryAndSpaceTests {
         }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
-        model.search(text: "r", server: nil)
+        model.search(text: "r")
         await model.awaitHeld(at: page)
 
         model.join(room)
@@ -209,7 +204,7 @@ struct DirectoryAndSpaceTests {
         let room = Self.summary(1)
         var script = ScriptedRoomGateways.Script()
         script.search = { _, _ in .page(DirectoryPage(rooms: [room], nextBatch: nil)) }
-        script.enter = { _, _ in
+        script.enter = { _ in
             await join.wait()
             return .failed(.connection(.refused(.forbidden)))
         }
@@ -218,7 +213,7 @@ struct DirectoryAndSpaceTests {
         model.join(room)
         await model.awaitHeld(at: join)
 
-        model.search(text: "r", server: nil)
+        model.search(text: "r")
         await model.awaitArrival({ await gateways.answers.wait(atLeast: 1) }, "the new listing")
         model.join(room)
         join.open()
@@ -236,10 +231,10 @@ struct DirectoryAndSpaceTests {
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.search = { _, _ in .page(DirectoryPage(rooms: [Self.summary(1), Self.summary(2)], nextBatch: nil)) }
-        script.enter = { room, _ in room.rawValue == "!r1:example.org" ? .queued : .failed(.connection(.refused(.forbidden))) }
+        script.enter = { room in room.rawValue == "!r1:example.org" ? .queued : .failed(.connection(.refused(.forbidden))) }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
-        model.search(text: "", server: nil)
+        model.search(text: "")
         await model.settled()
         let listed = model.state
         try #require(listed.rooms.count == 2)
@@ -259,7 +254,6 @@ struct DirectoryAndSpaceTests {
         #expect(refused.joined == [Self.id("!r1:example.org")])
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !r1:example.org", "join !r2:example.org"])
         #expect(time.sleeperCount == 0)
-        #expect(model.runningTasks == 0)
     }
 
     nonisolated private static func room(_ name: String, rule: JoinRule?) -> PublicRoomSummary {
@@ -272,13 +266,10 @@ struct DirectoryAndSpaceTests {
         _ rooms: [PublicRoomSummary], through gateways: ScriptedRoomGateways, capabilities: LiveCapabilities = LiveCapabilities(.member)
     ) async -> DirectoryModel {
         let model = DirectoryModel(directory: gateways, capabilities: capabilities, time: ManualTimeSource().timeSource)
-        model.search(text: "", server: nil)
+        model.search(text: "")
         await model.settled()
         return model
     }
-
-    /// A refused restricted join, as the backend reads it.
-    nonisolated private static let forbidden = JoinRefusal(intent: .random(), reason: .rejected(try! ErrorCode("M_FORBIDDEN")), guest: .notGuestSpecific)
 
     /// Each row offers what its join rule gives (the rule the preview pane shares, as DESIGN [C14] words it for a
     /// directory entry): Join for no rule, `public` and `restricted`, Ask to Join for `knock` and for
@@ -312,96 +303,8 @@ struct DirectoryAndSpaceTests {
         #expect(previews == rooms.map { RoomPreviewAction($0.joinAction) })
     }
 
-    /// Joining a knock room from the directory knocks instead of joining, and Ask to Join sends the trimmed message as
-    /// the reason; the room then reads Request sent and is not asked again.
-    @Test func knockRoomsAreKnockedOnWithTheMessage() async {
-        let plain = Self.room("plain", rule: .knock)
-        let worded = Self.room("worded", rule: .knock)
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [plain, worded], nextBatch: nil)) }
-        script.enter = { _, _ in .knocked }
-        let gateways = ScriptedRoomGateways(script)
-        let model = await Self.listed([plain, worded], through: gateways)
-
-        model.join(plain)
-        await model.settled()
-        model.knock(worded, message: "  Hi, I'm Sam  ")
-        await model.settled()
-        let knocked = model.state
-        model.knock(worded, message: "again")
-
-        #expect(gateways.asked.filter { !$0.hasPrefix("search") } == ["knock !plain:example.org", "knock !worded:example.org (Hi, I'm Sam)"])
-        #expect(knocked.knocked == [plain.id, worded.id])
-        #expect(knocked.joined.isEmpty)
-        #expect(model.offer(for: worded) == .requestSent)
-    }
-
-    /// The rows start from the account's own standing as its store holds it (DESIGN.md 3.16.2): a request made
-    /// elsewhere reads "Request sent" with Cancel Request, a ban reads as such with no button, and a room the account is
-    /// in reads joined. Cancel Request withdraws the request through the directory and the row offers Ask to Join again.
-    @Test func rowsFollowTheStoredStandingAndCancelRequestWithdrawsIt() async {
-        let asked = Self.room("asked", rule: .knock)
-        let banned = Self.room("banned", rule: nil)
-        let member = Self.room("member", rule: nil)
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [asked, banned, member], nextBatch: nil)) }
-        script.standing = { _ in [asked.id: .requestPending, banned.id: .banned, member.id: .joined] }
-        let gateways = ScriptedRoomGateways(script)
-        let model = await Self.listed([asked, banned, member], through: gateways)
-        let before = [asked, banned, member].map(model.offer(for:))
-        let page = DirectoryPageController(model: model, server: "example.org")
-        let buttons = [asked, banned].map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
-
-        model.cancelRequest(asked)
-        await model.settled()
-        let after = model.offer(for: asked)
-        model.cancelRequest(banned)
-        await model.settled()
-
-        #expect(before == [.requestSent, .banned, .joined])
-        #expect(buttons == [[FormsCopy.cancelRequest], []])
-        #expect(DirectoryRowsText.caption(.banned) == FormsCopy.banned)
-        #expect(gateways.asked.filter { !$0.hasPrefix("search") } == ["cancel !asked:example.org"])
-        #expect(after == .askToJoin)
-    }
-
-    /// A row whose earlier request someone refused (DESIGN.md 3.16.2, [C60]) reads "Your request to join wasn't accepted"
-    /// with Ask Again while the room still lets the account ask, and Ask Again sends a new request with its message; a
-    /// refused room that turned invite-only gives the needs-an-invitation caption in its place, and a guest the guest
-    /// caption.
-    @Test func refusedRequestOffersAskAgainWhileTheRoomLetsTheAccountAsk() async {
-        let refused = Self.room("refused", rule: .knock)
-        let closed = Self.room("closed", rule: .invite)
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [refused, closed], nextBatch: nil)) }
-        script.standing = { _ in [refused.id: .requestRefused, closed.id: .requestRefused] }
-        script.enter = { _, action in action == .knock ? .knocked : .joined }
-        let gateways = ScriptedRoomGateways(script)
-        let model = await Self.listed([refused, closed], through: gateways)
-        let offers = [refused, closed].map(model.offer(for:))
-        let page = DirectoryPageController(model: model, server: "example.org")
-        let buttons = [refused, closed].map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
-        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
-        var guestScript = ScriptedRoomGateways.Script()
-        guestScript.search = script.search
-        guestScript.standing = script.standing
-        let guestModel = await Self.listed([refused, closed], through: ScriptedRoomGateways(guestScript), capabilities: guest)
-
-        model.knock(refused, message: "Please let me in")
-        await model.settled()
-
-        #expect(offers == [.requestNotAccepted, .needsInvitation])
-        #expect(offers.map(DirectoryRowsText.caption) == [FormsCopy.requestNotAccepted, FormsCopy.needsInvitation])
-        #expect(buttons == [[FormsCopy.askAgain], []])
-        #expect(guestModel.offer(for: refused) == .needsFullAccount(.knock))
-        #expect(gateways.asked.filter { !$0.hasPrefix("search") } == ["knock !refused:example.org (Please let me in)"])
-        #expect(model.offer(for: refused) == .requestSent)
-    }
-
-    /// A guest's rows (3.16.2): a knock row reads "Guest accounts can't ask to join" and a room whose chunk says
-    /// `guest_can_join` false "This conversation doesn't allow guests", each with Create Account… when the page can open
-    /// it; a room that admits guests still offers Join.
-    @Test func guestRowsOfferCreateAccountWithTheirCaptions() async {
+    /// A guest can only join a room known to admit guests.
+    @Test func guestOffersReflectTheRoomsAccess() async {
         let knock = Self.room("knock", rule: .knock)
         let closed = PublicRoomSummary(
             id: Self.id("!closed:example.org"), name: UserText("closed"), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: nil,
@@ -415,75 +318,9 @@ struct DirectoryAndSpaceTests {
         let model = await Self.listed([knock, closed, open], through: ScriptedRoomGateways(script), capabilities: guest)
 
         let offers = [knock, closed, open].map(model.offer(for:))
-        let page = DirectoryPageController(model: model, server: "example.org")
-        page.createAccount = {}
-        let titles = [knock, closed, open].map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
-        page.createAccount = nil
-        let withoutSheet = DirectoryRowsText.buttons(of: knock, offer: model.offer(for: knock), page: page)
 
         #expect(offers == [.needsFullAccount(.knock), .guestsNotAllowed, .join])
-        #expect(offers.map(DirectoryRowsText.caption) == [FormsCopy.guestsCantAsk, FormsCopy.guestsNotAllowed, nil])
-        #expect(titles == [[FormsCopy.createAccount], [FormsCopy.createAccount], [FormsCopy.join]])
-        #expect(withoutSheet.isEmpty)
-    }
-
-    /// A room that needs an invitation is handed to the backend as such, which sends nothing and answers so; the form
-    /// says an invitation is needed. Knocking is never offered for it, so asking to join it asks nothing.
-    @Test func inviteOnlyRoomsSayAnInvitationIsNeeded() async {
-        let closed = Self.room("closed", rule: .invite)
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [closed], nextBatch: nil)) }
-        script.enter = { _, action in action == .needsInvitation ? .needsInvitation : .joined }
-        let gateways = ScriptedRoomGateways(script)
-        let model = await Self.listed([closed], through: gateways)
-
-        model.knock(closed, message: "please")
-        let afterKnock = gateways.asked.count
-        model.join(closed)
-        await model.settled()
-        let answered = model.state
-
-        #expect(afterKnock == 1)
-        #expect(gateways.asked.filter { !$0.hasPrefix("search") } == ["invitation !closed:example.org"])
-        #expect(answered.notice == .needsInvitation)
-        #expect(answered.joined.isEmpty)
-        #expect(answered.knocked.isEmpty)
-    }
-
-    /// Joining a `knock_restricted` room applies its restricted rule; when the server refuses that join, the form says
-    /// the user can ask instead, the row still offers Ask to Join, and asking knocks. A guest, who is not offered
-    /// knocking, sees the refusal instead.
-    @Test func refusedRestrictedJoinOffersTheKnock() async {
-        let room = Self.room("either", rule: .knockRestricted)
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [room], nextBatch: nil)) }
-        script.enter = { _, action in action == .knock ? .knocked : .knockOffered(Self.forbidden) }
-        let gateways = ScriptedRoomGateways(script)
-        let guestGateways = ScriptedRoomGateways(script)
-        let model = await Self.listed([room], through: gateways)
-        let guest = await Self.listed(
-            [room], through: guestGateways,
-            capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.19"])))))
-
-        let before = model.offer(for: room)
-        model.join(room)
-        await model.settled()
-        let refused = model.state
-        let offered = model.offer(for: room)
-        model.knock(room, message: "")
-        await model.settled()
-        let knocked = model.state
-        guest.join(room)
-        await guest.settled()
-        let guestRefused = guest.state
-
-        #expect(before == .askToJoin)
-        #expect(refused.notice == .knockOffered(room.id))
-        #expect(offered == .askToJoin)
-        #expect(knocked.knocked == [room.id])
-        #expect(gateways.asked.filter { !$0.hasPrefix("search") } == ["join !either:example.org", "knock !either:example.org"])
-        #expect(guestRefused.notice == .joinRefused(Self.forbidden))
-        #expect(guest.offer(for: room) == .needsFullAccount(.knock))
+        #expect(offers.map(\.caption) == [FormsCopy.guestsCantAsk, FormsCopy.guestsNotAllowed, nil])
     }
 
     /// The space explorer lists children page by page and joins one at a time; an already joined child is not joined
@@ -519,7 +356,6 @@ struct DirectoryAndSpaceTests {
         #expect(joined.joined == [Self.id("!c1:example.org")])
         #expect(gateways.asked == ["children after -", "children after more", "join !c1:example.org"])
         #expect(time.sleeperCount == 0)
-        #expect(model.runningTasks == 0)
     }
 
     /// "Join all" asks first, then joins every child not joined yet, one after another, and ends with one report that

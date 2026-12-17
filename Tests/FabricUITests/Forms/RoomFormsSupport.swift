@@ -21,21 +21,16 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         /// Changing a setting.
         var setting: @Sendable (RoomSettingChange) async -> RoomSettingOutcome = { _ in .applied }
         /// Searching the directory.
-        var search: @Sendable (DirectoryQuery, String?) async -> DirectoryAnswer = { _, _ in .page(DirectoryPage(rooms: [], nextBatch: nil)) }
+        var search: @Sendable (String, String?) async -> DirectoryAnswer = { _, _ in .page(DirectoryPage(rooms: [], nextBatch: nil)) }
         /// Joining a space child.
         var join: @Sendable (RoomId) async -> JoinAnswer = { _ in .joined }
-        /// Joining or knocking on a directory room.
-        var enter: @Sendable (RoomId, DirectoryJoinAction) async -> DirectoryJoinAnswer = { _, _ in .joined }
+        var enter: @Sendable (RoomId) async -> JoinAnswer = { _ in .joined }
         /// Loading children of a space.
         var children: @Sendable (String?) async -> SpaceChildrenAnswer = { _ in .page(SpaceChildrenPage(children: [], nextBatch: nil)) }
         /// How a recorded report ends, once followed.
         var report: @Sendable (ReportTarget, String) async -> ReportOutcome = { _, _ in .sent }
         /// Taking a report back.
         var withdrawReport: @Sendable () async -> ReportWithdrawal = { .withdrawn }
-        /// Withdrawing a request to join a directory room.
-        var cancel: @Sendable (RoomId) async -> DirectoryJoinAnswer = { _ in .queued }
-        /// The account's standing in listed rooms.
-        var standing: @Sendable ([RoomId]) async -> [RoomId: DirectoryStanding] = { _ in [:] }
 
         /// A script answering every call by its default.
         init() {}
@@ -105,41 +100,18 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     }
 
     /// Searches the directory.
-    func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
-        record("search \(query.text) since \(since ?? "-")")
+    func search(_ query: String, since: String?) async -> DirectoryAnswer {
+        record("search \(query) since \(since ?? "-")")
         let answer = await script.search(query, since)
         answers.increment()
         return answer
     }
 
-    /// Joins or knocks on a directory room as `action` says.
-    func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
-        record("\(Self.word(action)) \(room.id.rawValue)\(Self.suffix(reason))")
-        let answer = await script.enter(room.id, action)
+    func join(_ room: PublicRoomSummary) async -> JoinAnswer {
+        record("join \(room.id.rawValue)")
+        let answer = await script.enter(room.id)
         answers.increment()
         return answer
-    }
-
-    /// Withdraws a request to join a directory room.
-    func cancelRequest(_ room: PublicRoomSummary) async -> DirectoryJoinAnswer {
-        record("cancel \(room.id.rawValue)")
-        let answer = await script.cancel(room.id)
-        answers.increment()
-        return answer
-    }
-
-    /// The account's standing in `rooms`, as the script says.
-    func standing(in rooms: [RoomId]) async -> [RoomId: DirectoryStanding] {
-        await script.standing(rooms)
-    }
-
-    /// The word the log uses for a directory action.
-    private static func word(_ action: DirectoryJoinAction) -> String {
-        switch action {
-        case .join, .joinRestricted, .joinRestrictedOrKnock: "join"
-        case .knock: "knock"
-        case .needsInvitation: "invitation"
-        }
     }
 
     /// The log's text for a stated reason.

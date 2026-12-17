@@ -15,18 +15,11 @@ import FabricWork
 import Foundation
 import Testing
 
-/// Room upgrades and the server names of joins and knocks through the app's production composition against tuwunel
-/// (DC 9.8 and 12.1, CR-W14-43; `room_upgrades.md` lines 11 to 23, `room_upgrades.yaml` `additional_creators`,
-/// `joining.yaml` and `knocking.yaml` `via` from v1.12; the A31 repairs R039 and R057, the A32 repairs R040 and R085,
-/// and N05 of CR-W14-24). Every backend is the one `AccountSurface` hands the window (`upgrades`, `admin.upgrader`,
-/// `forms`); the proxy's log is what the server was sent, and the server's own state is read back as another user.
+/// Upgrade rooms against Tuwunel and verify the successor, routing and state visible to another account.
 ///
 /// A server advertising nothing from v1.12 is tuwunel behind a proxy that answers `/versions` with `["v1.11"]` from
 /// the app's first request, so the sign-in records it; otherwise the app records tuwunel's own versions.
 ///
-/// Nothing waits on a clock: each wait is for a commit after which the store holds what the step needs and keeps
-/// holding (`CommitWait`), or for the backend's own answer, which ends with the commit that made it; the directory
-/// backend's bound on following a join runs on a clock the tests never move.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomUpgradeCapabilityTests {
@@ -103,32 +96,6 @@ struct RoomUpgradeCapabilityTests {
             #expect(second == .open(.successor(successor)))
             #expect(back == .open(.predecessor(old, at: expectedTarget)))
             #expect(later.isEmpty)
-        }
-    }
-
-    /// Bob publishes a public room and a knock room. Alice joins the first and knocks on the second through the
-    /// directory backend, naming Bob's server: each request carries that server once, under the name her server's
-    /// versions call for, and never under the other.
-    @Test(arguments: routingCases)
-    func directoryJoinAndKnockSendTheServerUnderTheAdvertisedName(_ routing: RoutingCase) async throws {
-        try await AppSurfaceScenario.with(user: "alice", rules: routing.rules) { scenario in
-            let bob = try await scenario.server.registerUser(prefix: "bob")
-            let open = try await PublishedRooms.publish(name: "Open Hall", rule: ["join_rule": "public"], by: bob, in: scenario)
-            let knock = try await PublishedRooms.publish(name: "Knock Club", rule: ["join_rule": "knock"], by: bob, in: scenario)
-            let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
-            let openRow = try await PublishedRooms.row(of: open, in: directory)
-            let knockRow = try await PublishedRooms.row(of: knock, in: directory)
-            let server = bob.userID.server
-            let mark = try await scenario.proxy.logMark()
-
-            let joined = await directory.join(openRow, as: .join, via: server, reason: .none)
-            let knocked = await directory.join(knockRow, as: .knock, via: server, reason: .none)
-            let sent = try await scenario.proxy.log(since: mark).filter { $0.method == "POST" && ($0.path.contains("/join/") || $0.path.contains("/knock/")) }
-
-            #expect(joined == .joined)
-            #expect(knocked == .knocked)
-            #expect(sent.map { $0.path.contains("/knock/") ? "knock" : "join" } == ["join", "knock"])
-            #expect(sent.map(\.query) == [[routing.parameter: server.rawValue], [routing.parameter: server.rawValue]])
         }
     }
 

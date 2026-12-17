@@ -59,13 +59,13 @@ struct GuestFormTests {
         let guest = DirectoryModel(directory: directory, capabilities: Self.guest(), time: ManualTimeSource().timeSource)
         let member = DirectoryModel(directory: directory, time: ManualTimeSource().timeSource)
 
-        guest.search(text: "swift", server: nil)
+        guest.search(text: "swift")
         let refused = guest.state.notice
         let askedForTerms = directory.queries
-        guest.search(text: "  ", server: nil)
+        guest.search(text: "  ")
         await guest.settled()
         let browsed = guest.state
-        member.search(text: "swift", server: nil)
+        member.search(text: "swift")
         await member.settled()
         let searched = member.state
 
@@ -75,28 +75,28 @@ struct GuestFormTests {
         #expect(browsed.activity == .idle)
         #expect(searched.notice == nil)
         #expect(searched.activity == .idle)
-        #expect(directory.queries == [DirectoryQuery(text: "", server: nil), DirectoryQuery(text: "swift", server: nil)])
+        #expect(directory.queries == ["", "swift"])
     }
 }
 
 /// A directory that records the queries it was asked and answers each with an empty page.
 private final class RecordingDirectory: RoomDirectorySearching {
     /// The queries asked so far, in order, behind a lock, since the model may ask from any thread.
-    private let asked = Mutex<[DirectoryQuery]>([])
+    private let asked = Mutex<[String]>([])
 
     /// The queries asked, in order.
-    var queries: [DirectoryQuery] {
+    var queries: [String] {
         asked.withLock { $0 }
     }
 
     /// Records the query and answers an empty page.
-    func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
+    func search(_ query: String, since: String?) async -> DirectoryAnswer {
         asked.withLock { $0.append(query) }
         return .page(DirectoryPage(rooms: [], nextBatch: nil))
     }
 
     /// Never asked here.
-    func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
+    func join(_ room: PublicRoomSummary) async -> JoinAnswer {
         .queued
     }
 }

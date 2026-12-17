@@ -44,7 +44,7 @@ package enum SpaceBrowserLayout {
 
     /// Installs the supplied page parts and returns the scroll view to the page's hover tracker.
     package static func install(
-        in root: NSView, header: NSView, column: NSStackView, band: NSView, rule: NSView, action: NSView, windowSize: CGSize?
+        in root: NSView, header: NSView, column: NSStackView, band: NSView, rule: NSView, action: NSView
     ) -> NSScrollView {
         let scroll = install(in: root, header: header, column: column, band: band)
         band.addSubview(rule)
@@ -57,10 +57,6 @@ package enum SpaceBrowserLayout {
             action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
             action.leadingAnchor.constraint(greaterThanOrEqualTo: column.leadingAnchor),
         ])
-        if let windowSize {
-            root.widthAnchor.constraint(equalToConstant: windowSize.width).isActive = true
-            root.heightAnchor.constraint(equalToConstant: windowSize.height).isActive = true
-        }
         return scroll
     }
 

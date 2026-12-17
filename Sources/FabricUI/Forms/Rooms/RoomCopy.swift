@@ -213,10 +213,6 @@ nonisolated package enum RoomCopy {
     package static let askToJoinButton = "Ask to Join"
     /// Shown for a room the user asked to join from the list (DESIGN [C14]).
     package static let requestSent = "Request sent"
-    /// Shown for a room only an invitation lets the user into (DESIGN [C14]).
-    package static let needsInvitation = "You need an invitation to join this conversation"
-    /// Shown when a `knock_restricted` room refused the restricted join and the user can still ask to join.
-    package static let knockOffered = "You can't join this conversation directly, but you can ask to join."
     package static let moreButton = "Show More"
     /// Shown when nothing matches.
     package static let nothingFound = "No public rooms found."
@@ -232,8 +228,6 @@ nonisolated package enum RoomCopy {
         case .timedOut: timedOut
         case .hiddenFromGuests(let server): GuestCopy.directoryHidden(server)
         case .joinRefused(let refusal): GuestCopy.joinRefusal(refusal)
-        case .knockOffered: knockOffered
-        case .needsInvitation: needsInvitation
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }

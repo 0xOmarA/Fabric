@@ -305,7 +305,7 @@ extension CapabilityApp {
             Self.type(text, into: box)
             box.onReturn?()
         }
-        try await settle("the directory's search for \(text)") { page.model.state.query?.text == text && page.model.state.activity == .idle }
+        try await settle("the directory's search for \(text)") { page.model.state.query == text && page.model.state.activity == .idle }
     }
 
     /// Types `address` into the directory's Rooms field and presses Return, which opens the room it names.

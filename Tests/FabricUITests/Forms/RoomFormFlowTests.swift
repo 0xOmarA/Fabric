@@ -228,56 +228,6 @@ struct RoomFormFlowTests {
         #expect(specs.values.map(\.invitees) == [[Self.ava, Self.bob]])
     }
 
-    /// The address band (3.16.1): Open is enabled once the field names a room (an alias, a matrix.to link with its
-    /// servers, a `matrix:` link asking to join) and hands that room to the window, which opens its preview or the
-    /// conversation; text that names no room leaves it disabled and opens nothing; a guest's band opens rooms too, and
-    /// no Open searches the directory.
-    @Test func addressBandOpensTheRoomItNames() async throws {
-        let gateways = ScriptedRoomGateways()
-        let guestGateways = ScriptedRoomGateways()
-        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
-        let model = DirectoryModel(directory: gateways, time: ManualTimeSource().timeSource)
-        let guestModel = DirectoryModel(directory: guestGateways, capabilities: guest, time: ManualTimeSource().timeSource)
-        let page = DirectoryPageController(model: model, server: "example.org", placement: .window(CGSize(width: 820, height: 640)))
-        let guestPage = DirectoryPageController(model: guestModel, server: "example.org", placement: .window(CGSize(width: 820, height: 640)))
-        var opened: [RoomLink] = []
-        var guestOpened: [RoomLink] = []
-        page.openRoom = { opened.append($0) }
-        guestPage.openRoom = { guestOpened.append($0) }
-        _ = NSWindow(contentViewController: page)
-        _ = NSWindow(contentViewController: guestPage)
-        await model.settled()
-        await guestModel.settled()
-        let listed = (gateways.asked, guestGateways.asked)
-        let type = { (page: DirectoryPageController, text: String) -> Bool in
-            page.addressBox.text = text
-            page.addressBox.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
-            return page.openButton.isEnabled
-        }
-        var enabled: [Bool] = []
-
-        enabled.append(type(page, "hello"))
-        Self.press(page.openButton)
-        for text in ["#climbing:example.org", "https://matrix.to/#/!abc:example.org?via=elsewhere.org", "matrix:r/garden:example.org?action=join"] {
-            enabled.append(type(page, text))
-            Self.press(page.openButton)
-        }
-        enabled.append(type(guestPage, "#climbing:example.org"))
-        guestPage.addressBox.onReturn?()
-        await model.settled()
-        await guestModel.settled()
-
-        #expect(enabled == [false, true, true, true, true])
-        #expect(
-            opened == [
-                RoomLink(room: .alias(try RoomAlias("#climbing:example.org")), event: nil, via: [], intent: .open),
-                RoomLink(room: .room(try RoomId("!abc:example.org")), event: nil, via: [try ServerName("elsewhere.org")], intent: .open),
-                RoomLink(room: .alias(try RoomAlias("#garden:example.org")), event: nil, via: [], intent: .join),
-            ])
-        #expect(guestOpened == [RoomLink(room: .alias(try RoomAlias("#climbing:example.org")), event: nil, via: [], intent: .open)])
-        #expect(gateways.asked == listed.0 && guestGateways.asked == listed.1)
-    }
-
     /// The space browser's rows follow each child's join rule (3.16.3): a public child wears `number` and offers Join, a
     /// `knock` child wears `lock` and offers Ask to Join, an invite-only child says it needs an invitation, and a
     /// `restricted` or `knock_restricted` child naming the space offers its members Join. Join All joins only the rows

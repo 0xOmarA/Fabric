@@ -336,7 +336,7 @@ struct RoomFormsCompositionTests {
         page.view.updateConstraintsForSubtreeIfNeeded()
         let rooms = model.state.rooms.sorted { $0.id.rawValue < $1.id.rawValue }
         let offers = rooms.map(model.offer(for:))
-        let captions = offers.map(DirectoryRowsText.caption)
+        let captions = offers.map(\.caption)
         let rows = rooms.map { room in page.rooms.rows.first { $0.id == room.id.rawValue } }
         let standing = model.state.standing
         await open.close()

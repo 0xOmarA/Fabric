@@ -838,7 +838,7 @@ final class DesignScene {
     func presentDirectory(searching term: String, until room: RoomId) async throws -> PresentedDirectory {
         let presented = try await presentDirectory()
         let model = presented.model
-        model.search(text: term, server: nil)
+        model.search(text: term)
         try await settle("the directory's results listing \(room.rawValue)") {
             model.state.activity == .idle && model.state.rooms.contains { $0.id == room }
         }
