@@ -69,19 +69,20 @@ nonisolated struct EventClassifier {
             if event.removedRelation == .changedAnother {
                 return .hidden
             }
-            if let target = Self.policyTarget(event.type), Self.isRoomState(event) {
+            guard let type = event.payload.type else { return .hidden }
+            if let target = Self.policyTarget(type), Self.isRoomState(event) {
                 return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, .removed))))
             }
-            return Self.isMessageLike(event.type.rawValue) ? .visible(.redacted(header)) : .hidden
+            return Self.isMessageLike(type.rawValue) ? .visible(.redacted(header)) : .hidden
         }
-        switch event.decryption {
-        case .notEncrypted:
-            return classify(type: event.type, raw: Self.contentOf(event.raw), event: event, header: header)
-        case .decrypted(let contents):
-            return classify(type: contents.type, raw: .content(contents.content.bytes), event: event, header: header)
+        switch event.payload {
+        case .clear(let type, let content):
+            return classify(type: type, content: content, event: event, header: header)
+        case .decrypted(let type, let content, _):
+            return classify(type: type, content: content, event: event, header: header)
         case .undecryptable(let reason):
             return Self.foldsUnreadable(event) ? .hidden : .visible(.undecryptable(header, reason))
-        case .pending, .defective:
+        case .pending:
             return Self.foldsUnreadable(event) ? .hidden : .visible(.awaitingDecryption(header))
         }
     }
@@ -89,7 +90,7 @@ nonisolated struct EventClassifier {
     /// How content of `type` shows. A moderation policy rule shows as a state tile whatever its content: one that
     /// names no entity, or does not decode, is a removed rule (`moderation_policies.md`). The policy server and a
     /// third-party invitation read their content leniently too: a wiped one is a removal (`LenientState`).
-    private func classify(type: EventType, raw: ContentBytes, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+    private func classify(type: EventType, content: JSONView?, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
         // A reaction, a poll's answer or end and a verification step fold into what they relate to (`FoldedEvents`, the
         // list the unread count reads too).
         if FoldedEvents.folds(type: type.rawValue) {
@@ -102,21 +103,16 @@ nonisolated struct EventClassifier {
             return .hidden
         }
         if let target = Self.policyTarget(type), Self.isRoomState(event) {
-            let outcome: ModerationPolicyOutcome
-            if case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) {
-                outcome = ModerationPolicyTile.of(target, content: document.root)
-            } else {
-                outcome = .removed
-            }
+            let outcome = content.map { ModerationPolicyTile.of(target, content: $0) } ?? .removed
             return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, outcome))))
         }
-        if Self.isRoomState(event), let change = LenientState.change(of: type, envelope: event.raw) {
+        if Self.isRoomState(event), let change = LenientState.change(of: type, envelope: event.envelope) {
             return .visible(.stateChange(StateChangeItem(header: header, change: change)))
         }
-        guard case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) else {
+        guard let content else {
             return Self.isStateLike(event) ? .hidden : .visible(.unsupported(header, .malformed))
         }
-        switch EventContent.decode(type: type, from: document.root) {
+        switch EventContent.decode(type: type, from: content) {
         case .valid(let content, _):
             return classify(content, event: event, header: header)
         case .unrecognized:
@@ -213,7 +209,7 @@ nonisolated struct EventClassifier {
         case .policyRule(let target, let rule):
             return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, ModerationPolicyTile.of(target, rule: rule)))))
         case .serverACL(let acl):
-            return .visible(.stateChange(StateChangeItem(header: header, change: .serverACL(ServerACLDiff.change(to: acl, envelope: event.raw)))))
+            return .visible(.stateChange(StateChangeItem(header: header, change: .serverACL(ServerACLDiff.change(to: acl, envelope: event.envelope)))))
         case .reaction, .redaction, .callCandidates, .callNegotiate, .callSelectAnswer, .callStreamMetadataChanged, .pollResponse, .pollEnd,
             .encrypted, .guestAccess, .thirdPartyInvite, .imagePack, .spaceChild, .spaceParent, .direct,
             .fullyRead, .ignoredUserList, .markedUnread, .tag, .pushRules, .receipt, .typing, .presence, .recentEmoji, .imagePackRooms,
@@ -260,16 +256,8 @@ nonisolated struct EventClassifier {
     /// Whether a search excerpt should already use the notice style, before its message row is prepared.
     func showsNotice(_ event: SourceEvent) -> Bool {
         guard event.redaction == .none else { return false }
-        let raw: JSONView?
-        switch event.decryption {
-        case .notEncrypted where event.type.rawValue == "m.room.message":
-            raw = (try? JSONDocument.parse(event.raw))?.root["content"]
-        case .decrypted(let message) where message.type.rawValue == "m.room.message":
-            raw = (try? JSONDocument.parse(message.content.bytes))?.root
-        default:
-            return false
-        }
-        guard let raw, let message = try? RoomMessageContent(json: raw) else { return false }
+        guard event.payload.type?.rawValue == "m.room.message", let content = event.payload.content,
+            let message = try? RoomMessageContent(json: content) else { return false }
         if case .notice = shownMessage(message, editedBy: event.edit).kind { return true }
         return false
     }
@@ -399,7 +387,7 @@ nonisolated struct EventClassifier {
         let edit: EditMark =
             switch event.edit {
             case .unedited: .unedited
-            case .edited(.notDecrypted): .editNotDecrypted
+            case .notDecrypted: .editNotDecrypted
             case .edited: .edited
             }
         let thread: ThreadMark =
@@ -431,7 +419,7 @@ nonisolated struct EventClassifier {
     /// The authenticity of the content the row shows: a decrypted edit's when its replacement applies, the event's
     /// own otherwise.
     private static func authenticity(of event: SourceEvent) -> AuthenticityMark {
-        if case .edited(.decrypted(_, let authenticity)) = event.edit, replacement(of: event.edit) != nil {
+        if case .edited(_, let authenticity?) = event.edit, replacement(of: event.edit) != nil {
             return .decrypted(authenticity)
         }
         return event.authenticity
@@ -441,7 +429,7 @@ nonisolated struct EventClassifier {
     /// (`FoldedEvents`: a reaction, an edit, a reference): it draws no row, so no "waiting for the key" row appears for
     /// it and then vanishes when the key comes; decrypted, it shows as what it is.
     private static func foldsUnreadable(_ event: SourceEvent) -> Bool {
-        guard let document = try? JSONDocument.parse(event.raw), let relation = document.root["content"]?["m.relates_to"] else {
+        guard let relation = event.envelope.rawContent?["m.relates_to"] else {
             return false
         }
         return FoldedEvents.foldsUnreadable(relation: try? relation.decode(String.self, at: "rel_type"))
@@ -457,11 +445,7 @@ nonisolated struct EventClassifier {
         guard case .folded = event.replacement else {
             return false
         }
-        switch event.decryption {
-        case .notEncrypted: return editableTypes.contains(event.type.rawValue)
-        case .decrypted(let contents): return editableTypes.contains(contents.type.rawValue)
-        case .pending, .defective, .undecryptable: return true
-        }
+        return event.payload.type.map { editableTypes.contains($0.rawValue) } ?? true
     }
 
     /// One reaction group as shown, with its first reactors other than the account when the row read them.
@@ -478,17 +462,7 @@ nonisolated struct EventClassifier {
     /// The replacement content of a confirmed edit, when it carries a valid `m.new_content`. It replaces the
     /// original's content entirely (`event_replacements.md` 130 to 134): nothing of the original merges into it.
     private static func replacement(of edit: EditSource) -> RoomMessageContent? {
-        let bytes: [UInt8]
-        switch edit {
-        case .unedited, .edited(.notDecrypted): return nil
-        case .edited(.clear(let envelope)):
-            guard case .content(let content) = contentOf(envelope.raw) else {
-                return nil
-            }
-            bytes = content
-        case .edited(.decrypted(let contents, _)): bytes = contents.content.bytes
-        }
-        guard let document = try? JSONDocument.parse(bytes), case .valid(let message, _) = Decoded<RoomMessageContent>.decode(from: document.root),
+        guard let content = edit.content, case .valid(let message, _) = Decoded<RoomMessageContent>.decode(from: content),
             case .valid(let replacement, _)? = message.replacementContent()
         else {
             return nil
@@ -498,17 +472,7 @@ nonisolated struct EventClassifier {
 
     /// The poll of a confirmed edit of a poll start, when its `m.new_content` is a readable poll start.
     private static func pollReplacement(of edit: EditSource) -> PollDefinition? {
-        let bytes: [UInt8]
-        switch edit {
-        case .unedited, .edited(.notDecrypted): return nil
-        case .edited(.clear(let envelope)):
-            guard case .content(let content) = contentOf(envelope.raw) else {
-                return nil
-            }
-            bytes = content
-        case .edited(.decrypted(let contents, _)): bytes = contents.content.bytes
-        }
-        guard let document = try? JSONDocument.parse(bytes), let replacement = try? document.root.member("m.new_content"),
+        guard let replacement = edit.content?["m.new_content"],
             let start = try? PollStartContent(json: replacement)
         else {
             return nil
@@ -536,14 +500,6 @@ nonisolated struct EventClassifier {
         return worded
     }
 
-    /// The `content` member of a stored envelope.
-    private static func contentOf(_ raw: [UInt8]) -> ContentBytes {
-        guard let document = try? JSONDocument.parse(raw), let content = try? document.root.member("content") else {
-            return .missing
-        }
-        return .content(content.raw.bytes)
-    }
-
     /// The kind of entity a moderation policy rule type is about, `nil` for any other type.
     private static func policyTarget(_ type: EventType) -> PolicyRuleTarget? {
         switch type.rawValue {
@@ -561,14 +517,14 @@ nonisolated struct EventClassifier {
 
     /// Whether the event is a state event (its envelope has a state key).
     private static func isStateLike(_ event: SourceEvent) -> Bool {
-        StateEnvelope(event.raw).stateKey != nil
+        event.envelope.stateKey != nil
     }
 
     /// Whether the event really is a change of the room's state: its envelope has a state key and it came in clear, so
     /// the server applied it under the room's rules. A message event (no state key) of a state type is a message anyone
     /// may send, and an encrypted payload is never state, whatever type it names.
     static func isRoomState(_ event: SourceEvent) -> Bool {
-        guard case .notEncrypted = event.decryption else {
+        guard case .clear = event.payload else {
             return false
         }
         return isStateLike(event)
@@ -607,12 +563,4 @@ nonisolated private enum KeywordMarks {
     case drawnText
     /// None: the row draws no text of the event's document (a media row shows the file, not its caption).
     case nothing
-}
-
-/// The `content` member of an envelope.
-nonisolated private enum ContentBytes {
-    /// Its bytes.
-    case content([UInt8])
-    /// The envelope has no readable `content`.
-    case missing
 }

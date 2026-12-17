@@ -89,12 +89,12 @@ nonisolated package enum VerificationRequestLines {
 
     /// The `to` of an in-room request's content (`m.key.verification.request`), when `content` is one; nil for any
     /// other content and for one that does not parse.
-    static func requestTarget(of content: [UInt8]) -> RequestContent {
-        guard let document = try? JSONDocument.parse(content), (try? document.root.decode(String.self, at: "msgtype")) == "m.key.verification.request"
+    static func requestTarget(of content: JSONView?) -> RequestContent {
+        guard let content, (try? content.decode(String.self, at: "msgtype")) == "m.key.verification.request"
         else {
             return .notARequest
         }
-        return .request(to: try? document.root.decode(UserId.self, at: "to"))
+        return .request(to: try? content.decode(UserId.self, at: "to"))
     }
 
     /// Whether content is an in-room verification request, and whom it asks.

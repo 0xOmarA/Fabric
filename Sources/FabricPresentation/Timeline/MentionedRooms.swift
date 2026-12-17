@@ -32,10 +32,7 @@ nonisolated enum MentionedRooms {
     }
 
     /// The aliases the room links of one content's `formatted_body` name, and of its `m.new_content`.
-    static func aliases(inContent bytes: [UInt8]) -> [RoomAlias] {
-        guard let root = try? JSONDocument.parse(bytes).root else {
-            return []
-        }
+    static func aliases(inContent root: JSONView) -> [RoomAlias] {
         return [root, root["m.new_content"]].compactMap { $0 }.flatMap { content in
             (try? content["formatted_body"]?.string()).map(linkedAliases(in:)) ?? []
         }

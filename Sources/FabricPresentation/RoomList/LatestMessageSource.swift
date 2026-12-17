@@ -72,7 +72,7 @@ nonisolated struct LatestMessageReader {
             switch try DecryptedPayloadReader().read(reference.nid, in: snapshot) {
             case .decrypted(let decrypted):
                 if let contents = try? decrypted.payload.contents(), contents.type.rawValue == "m.room.message",
-                    case .request(let to) = VerificationRequestLines.requestTarget(of: contents.content.bytes)
+                    case .request(let to) = VerificationRequestLines.requestTarget(of: try? contents.content.document().root)
                 {
                     return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
                 }

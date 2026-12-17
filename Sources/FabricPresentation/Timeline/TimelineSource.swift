@@ -118,20 +118,14 @@ nonisolated package struct SourceEvent: Sendable {
     package let sender: UserId
     /// The sender's name in the room alone (`PersonName`), when the summary projection named the member.
     package let senderName: MemberNameLookup
-    /// The outer type.
-    package let type: EventType
     /// `origin_server_ts`, display only.
     package let timestamp: ServerInstant
-    /// How far the envelope decoded.
-    package let decode: DecodeOutcome
     /// Whether the stored bytes are the redacted form.
     package let redaction: RedactionState
-    /// The stored bytes.
-    package let raw: [UInt8]
-    /// The decrypted payload of an encrypted event.
-    package let decryption: DecryptionSource
-    /// The confirmed edit that replaces the content, with its bytes.
-    package let edit: EditSource
+    /// Relations and state always come from the outer event, even after decryption.
+    let envelope: StateEnvelope
+    let payload: TimelinePayload
+    let edit: EditSource
     package let reactions: [ReactionGroup]
     /// The thread the event roots, when it has replies.
     package let thread: ThreadSummaryRead
@@ -240,42 +234,38 @@ nonisolated package indirect enum ReferencedSource: Sendable {
     case blocked
 }
 
-/// The decryption of one event, without what it is computed from.
-nonisolated package enum DecryptionSource: Sendable {
-    /// The event is not encrypted.
-    case notEncrypted
-    /// The payload's inner type and content.
-    case decrypted(DecryptedContents)
-    /// Undecryptable for this reason (EI 1.20).
+/// The content a row can use. These views live only between the snapshot read and the item build.
+nonisolated enum TimelinePayload: Sendable {
+    case clear(EventType, JSONView?)
+    case decrypted(EventType, JSONView, MessageAuthenticity)
     case undecryptable(UndecryptableReason)
-    /// Encrypted, and no decryption record exists yet.
     case pending
-    /// The stored payload could not be read back.
-    case defective
+
+    var type: EventType? {
+        switch self {
+        case .clear(let type, _), .decrypted(let type, _, _): type
+        case .undecryptable, .pending: nil
+        }
+    }
+
+    var content: JSONView? {
+        switch self {
+        case .clear(_, let content): content
+        case .decrypted(_, let content, _): content
+        case .undecryptable, .pending: nil
+        }
+    }
 }
 
-/// The edit that replaces an event's content (DC 8.3).
-nonisolated package enum EditSource: Sendable {
-    /// Not edited.
+nonisolated enum EditSource: Sendable {
     case unedited
-    /// Edited; the content of the edit's `m.new_content`, decrypted when the edit was encrypted.
-    case edited(EditContent)
-}
-
-/// The content an edit carries.
-nonisolated package enum EditContent: Sendable {
-    /// The edit's stored envelope bytes, clear.
-    case clear(EditEnvelope)
-    /// The edit's decrypted payload, with the authenticity of its session.
-    case decrypted(DecryptedContents, MessageAuthenticity)
-    /// The edit is encrypted and not decrypted (yet): the original content stays shown, marked edited.
+    case edited(JSONView?, authenticity: MessageAuthenticity?)
     case notDecrypted
-}
 
-/// The stored bytes of a clear edit.
-nonisolated package struct EditEnvelope: Sendable {
-    /// The envelope's bytes; its `content` carries `m.new_content`.
-    package let raw: [UInt8]
+    var content: JSONView? {
+        guard case .edited(let content, _) = self else { return nil }
+        return content
+    }
 }
 
 /// Where the read marker goes.
@@ -749,7 +739,8 @@ nonisolated struct TimelineSnapshot {
         // event. Interpret only that pair as the room start, keeping the cursor a repair would use.
         if !storedBefore, rows.count >= 2, case .gap = rows[0].content,
             case .main(let cursor) = rows[0].cursor, cursor.sequence == main.sequence, cursor == examinedStart,
-            case .event(let first) = rows[1].content, first.type.rawValue == "m.room.create", StateEnvelope(first.raw).stateKey == ""
+            case .event(let first) = rows[1].content, case .clear(let type, _) = first.payload,
+            type.rawValue == "m.room.create", first.envelope.stateKey == ""
         {
             rows[0] = SourceRow(
                 id: .boundary(cursor.sequence, .roomStart, cursor.order), cursor: .main(cursor), content: .boundary(.roomStart))
@@ -1059,7 +1050,6 @@ nonisolated struct TimelineSnapshot {
         }
         return false
     }
-
 }
 
 /// The columns of an event row, from a main window or a thread.
@@ -1185,17 +1175,20 @@ nonisolated struct SourceEventReader {
         _ columns: EventColumns, nid: EventNid, depth: ReadDepth, plainMain: Bool = false, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SourceEvent {
         let senderName = try names.name(of: columns.sender, snapshot: snapshot)
-        let decryption = try decryption(of: columns, nid: nid, in: snapshot)
-        let relational = Self.carriesRelations(columns, decryption: decryption.source)
-        let (relation, rooting) = Self.cleartextRelation(of: columns)
+        let envelope = StateEnvelope(columns.raw)
+        let payload = try payload(of: columns, envelope: envelope, nid: nid, in: snapshot)
+        let type = payload.type?.rawValue
+        // An unreadable event may still have a thread and reactions.
+        let relational = columns.redaction == .none && (type.map(Self.relationalTypes.contains) ?? true)
+        let (relation, rooting) = Self.cleartextRelation(in: envelope)
         var reply = ReplySource.none
-        if case .row = depth, relational, Self.isReadable(decryption.source), let target = relation.flatMap(Self.replyTarget) {
+        if case .row = depth, relational, type != nil, let target = relation.flatMap(Self.replyTarget) {
             reply = .to(target, try referenced(target, in: snapshot))
         }
-        let memberSubject = try memberSubject(of: columns, in: snapshot)
+        let memberSubject = try memberSubject(of: columns, envelope: envelope, in: snapshot)
         let replacement = try Self.replacement(of: columns, relation: relation, in: snapshot)
-        let authenticity = try clearAuthenticity(
-            of: columns, nid: nid, decryption: decryption, relation: relation, replacement: replacement, in: snapshot)
+        let authenticity = try authenticity(
+            of: columns, nid: nid, payload: payload, envelope: envelope, relation: relation, replacement: replacement, in: snapshot)
         let rowRelations = relational && depth.isRow
         let highlight: PushHighlight
         switch depth {
@@ -1207,7 +1200,7 @@ nonisolated struct SourceEventReader {
             highlight = .notHighlighted
         }
         var ignoredRing: IgnoredRingReason?
-        if Self.isCallInvite(columns, decryption: decryption.source) {
+        if columns.redaction == .none, type == "m.call.invite" {
             ignoredRing = try IgnoredRings.reason(of: nid, in: snapshot)
         }
         // A removed root keeps its thread: its removal row keeps the replies bar, the only way into the replies the
@@ -1221,9 +1214,8 @@ nonisolated struct SourceEventReader {
         let edited = !plainMain && relational ? try edit(of: nid, in: snapshot) : (source: EditSource.unedited, at: nil)
         let readReactions = !plainMain && (rowRelations || (relational && depth.readsReactions))
         var event = SourceEvent(
-            id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
-            decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
-            edit: edited.source,
+            id: columns.id, sender: columns.sender, senderName: senderName, timestamp: columns.timestamp,
+            redaction: columns.redaction, envelope: envelope, payload: payload, edit: edited.source,
             reactions: readReactions ? try RelationsRead.reactions(on: nid, in: snapshot) : [],
             thread: thread,
             assignment: plainMain ? .main : try RelationsRead.threadAssignment(of: nid, in: snapshot), reply: reply,
@@ -1243,14 +1235,16 @@ nonisolated struct SourceEventReader {
         if rowRelations, !event.reactions.isEmpty {
             event.reactors = try names.reactors(of: nid.value, snapshot: snapshot)
         }
-        if depth.isRow, columns.redaction == .none, Self.isPollStart(columns, decryption: decryption.source) {
+        if depth.isRow, columns.redaction == .none, type == "m.poll.start" || type == "org.matrix.msc3381.poll.start" {
             let power = try RoomFacts(account: own.user).capabilities(of: room, in: snapshot).powerReading
             event.poll = try PollFold(ownUser: own.user, plaintext: DecryptedRelationPlaintext()).tally(of: columns.id, in: snapshot, power: power)
             if case .tally(let tally)? = event.poll {
                 event.pollFaces = try names.voterFaces(of: tally, snapshot: snapshot)
             }
         }
-        if depth.isRow, columns.redaction == .none, case .request(let to) = Self.verificationRequest(of: columns, decryption: decryption.source) {
+        if depth.isRow, columns.redaction == .none, type == "m.room.message",
+            case .request(let to) = VerificationRequestLines.requestTarget(of: payload.content)
+        {
             let read = try VerificationRequestLines.read(of: columns.id, sender: columns.sender, to: to, own: own, in: snapshot)
             let peer = try names.displayName(of: read.peer, in: snapshot) ?? UserText(read.peer.rawValue)
             event.verification = VerificationRequestLine(direction: read.direction, peer: peer, outcome: read.outcome)
@@ -1258,66 +1252,22 @@ nonisolated struct SourceEventReader {
         return event
     }
 
-    /// Whether the event is a poll start, in either spelling (MSC3381), in the clear or decrypted.
-    private static func isPollStart(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
-        let type: String
-        switch decryption {
-        case .notEncrypted: type = columns.type.rawValue
-        case .decrypted(let contents): type = contents.type.rawValue
-        case .undecryptable, .pending, .defective: return false
-        }
-        return type == "m.poll.start" || type == "org.matrix.msc3381.poll.start"
-    }
-
-    /// Whether the event is an in-room verification request (an `m.room.message` of `msgtype`
-    /// `m.key.verification.request`, in the clear or decrypted), and whom it asks.
-    private static func verificationRequest(of columns: EventColumns, decryption: DecryptionSource) -> VerificationRequestLines.RequestContent {
-        switch decryption {
-        case .notEncrypted:
-            guard columns.type.rawValue == "m.room.message", let document = try? JSONDocument.parse(columns.raw),
-                let content = try? document.root.member("content")
-            else {
-                return .notARequest
-            }
-            return VerificationRequestLines.requestTarget(of: content.raw.bytes)
-        case .decrypted(let contents):
-            guard contents.type.rawValue == "m.room.message" else {
-                return .notARequest
-            }
-            return VerificationRequestLines.requestTarget(of: contents.content.bytes)
-        case .undecryptable, .pending, .defective:
-            return .notARequest
-        }
-    }
-
-    /// Whether the event is an `m.call.invite`, clear or decrypted, that is not redacted.
-    private static func isCallInvite(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
-        guard columns.redaction == .none else {
-            return false
-        }
-        switch decryption {
-        case .notEncrypted: return columns.type.rawValue == "m.call.invite"
-        case .decrypted(let contents): return contents.type.rawValue == "m.call.invite"
-        case .undecryptable, .pending, .defective: return false
-        }
-    }
-
     /// The authenticity of the event of `columns`, with the "Not encrypted" mark when it is a message that arrived in clear
     /// in a room this Mac knows to be encrypted (`ClearArrival`): after the room's encryption event, where this Mac cannot
     /// tell, or as a reply or an edit to an encrypted message wherever it stands. An edit the relations index refused
     /// (an edit in clear of an encrypted message never applies: its type differs) says the edit was ignored.
-    private func clearAuthenticity(
-        of columns: EventColumns, nid: EventNid, decryption: DecryptionRead, relation: RelatesToContent?, replacement: ReplacementRelation,
+    private func authenticity(
+        of columns: EventColumns, nid: EventNid, payload: TimelinePayload, envelope: StateEnvelope,
+        relation: RelatesToContent?, replacement: ReplacementRelation,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> AuthenticityMark {
-        guard case .notEncrypted = decryption.source, columns.redaction == .none, clear.isEncrypted else {
-            return decryption.authenticity
-        }
-        let stateKey: ClearArrivalStateKey = StateEnvelope(columns.raw).stateKey == nil ? .absent : .present
+        if case .decrypted(_, _, let authenticity) = payload { return .decrypted(authenticity) }
+        guard case .clear = payload, columns.redaction == .none, clear.isEncrypted else { return .notEncrypted }
+        let stateKey: ClearArrivalStateKey = envelope.stateKey == nil ? .absent : .present
         let target = relation?.relationType == .replace ? relation?.eventId : relation.flatMap(Self.replyTarget)
         let related = try ClearArrival.relation(to: target, in: snapshot)
         guard try clear.marks(nid, type: columns.type.rawValue, stateKey: stateKey, relation: related, in: snapshot) else {
-            return decryption.authenticity
+            return .notEncrypted
         }
         if case .ignored = replacement {
             return .sentInClear(.ignoredEdit)
@@ -1330,8 +1280,8 @@ nonisolated struct SourceEventReader {
     /// stored payload).
     /// Read thread eligibility from that same JSON tree. Any rel_type, even one we cannot decode,
     /// excludes a root. A rich reply alone can root a thread (`threading.md` 14 to 18).
-    private static func cleartextRelation(of columns: EventColumns) -> (RelatesToContent?, ThreadRooting) {
-        guard let document = try? JSONDocument.parse(columns.raw), let content = try? document.root.member("content") else {
+    private static func cleartextRelation(in envelope: StateEnvelope) -> (RelatesToContent?, ThreadRooting) {
+        guard let content = envelope.rawContent else {
             return (nil, .related)
         }
         guard let relation = try? content.member("m.relates_to") else {
@@ -1360,21 +1310,12 @@ nonisolated struct SourceEventReader {
     }
 
     /// The member an `m.room.member` event is about, with the room's name for them.
-    private func memberSubject(of columns: EventColumns, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberSubject {
-        guard columns.type.rawValue == "m.room.member", let document = try? JSONDocument.parse(columns.raw),
-            let key = try? document.root.member("state_key"), let text = try? key.string(), let subject = try? UserId(text)
+    private func memberSubject(of columns: EventColumns, envelope: StateEnvelope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberSubject {
+        guard columns.type.rawValue == "m.room.member", let text = envelope.stateKey, let subject = try? UserId(text)
         else {
             return .notMembership
         }
         return .member(subject, try names.name(of: subject, snapshot: snapshot))
-    }
-
-    /// Whether the event's content can be read, so its row can show a quote: a placeholder row never does.
-    private static func isReadable(_ decryption: DecryptionSource) -> Bool {
-        switch decryption {
-        case .notEncrypted, .decrypted: true
-        case .undecryptable, .pending, .defective: false
-        }
     }
 
     /// The reply target a relation names, unless it is a thread's fallback for clients without threads: a thread
@@ -1390,37 +1331,24 @@ nonisolated struct SourceEventReader {
     /// spellings (MSC3381; most clients, Fabric too, send the unstable one).
     private static let relationalTypes: Set<String> = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
 
-    /// Whether an event can carry edits, reactions and a thread: a message-like event that is not redacted.
-
-    private static func carriesRelations(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
-        guard columns.redaction == .none else {
-            return false
-        }
-        switch decryption {
-        case .notEncrypted: return relationalTypes.contains(columns.type.rawValue)
-        case .decrypted(let contents): return relationalTypes.contains(contents.type.rawValue)
-        case .undecryptable, .pending, .defective: return true
-        }
-    }
-
     /// The decryption of an encrypted event and the authenticity of its session.
-    private func decryption(of columns: EventColumns, nid: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> DecryptionRead
+    private func payload(of columns: EventColumns, envelope: StateEnvelope, nid: EventNid, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> TimelinePayload
     {
         guard columns.type.rawValue == "m.room.encrypted", columns.redaction == .none else {
-            return DecryptionRead(source: .notEncrypted, authenticity: .notEncrypted)
+            return .clear(columns.type, envelope.rawContent)
         }
         switch try DecryptedPayloadReader().read(nid, in: snapshot) {
         case .decrypted(let decrypted):
-            guard let contents = try? decrypted.payload.contents() else {
-                return DecryptionRead(source: .defective, authenticity: .notEncrypted)
+            guard let contents = try? decrypted.payload.contents(), let content = try? contents.content.document().root else {
+                return .pending
             }
             let authenticity = try TrustReader(device: own).authenticity(of: decrypted, sentBy: columns.sender, in: snapshot)
-            return DecryptionRead(source: .decrypted(contents), authenticity: .decrypted(authenticity))
+            return .decrypted(contents.type, content, authenticity)
         case .undecryptable(let reason):
-            return DecryptionRead(source: .undecryptable(reason), authenticity: .notEncrypted)
+            return .undecryptable(reason)
         case .noRecord:
-            return DecryptionRead(source: .pending, authenticity: .notEncrypted)
+            return .pending
         }
     }
 
@@ -1430,7 +1358,7 @@ nonisolated struct SourceEventReader {
             return (.unedited, nil)
         }
         if case .queued(let transaction) = effective.queuedEdit, let content = try OutgoingEditEcho.content(of: transaction, in: snapshot) {
-            return (.edited(.clear(EditEnvelope(raw: Array(#"{"content":"#.utf8) + content + Array("}".utf8)))), nil)
+            return (.edited(try? JSONDocument.parse(content).root, authenticity: nil), nil)
         }
         guard case .edited(let editing) = effective.edit, case .interned(let reference) = try snapshot.lookup(editing),
             let envelope = try snapshot.query(TimelineSQL.referencedEvent, reference.nid.value).first
@@ -1438,25 +1366,16 @@ nonisolated struct SourceEventReader {
             return (.unedited, nil)
         }
         guard envelope.envelope.type.rawValue == "m.room.encrypted" else {
-            return (.edited(.clear(EditEnvelope(raw: envelope.envelope.raw))), envelope.timestamp)
+            return (.edited(StateEnvelope(envelope.envelope.raw).rawContent, authenticity: nil), envelope.timestamp)
         }
         guard case .decrypted(let decrypted) = try DecryptedPayloadReader().read(reference.nid, in: snapshot),
             let contents = try? decrypted.payload.contents()
         else {
-            return (.edited(.notDecrypted), envelope.timestamp)
+            return (.notDecrypted, envelope.timestamp)
         }
         let authenticity = try TrustReader(device: own).authenticity(of: decrypted, sentBy: envelope.sender, in: snapshot)
-        return (.edited(.decrypted(contents, authenticity)), envelope.timestamp)
+        return (.edited(try? contents.content.document().root, authenticity: authenticity), envelope.timestamp)
     }
-}
-
-/// An event's decryption with the authenticity of its session.
-nonisolated private struct DecryptionRead {
-    /// The decryption.
-    let source: DecryptionSource
-    /// The authenticity: `notEncrypted` for a clear event and for one with no readable payload, whose row shows no
-    /// content to trust.
-    let authenticity: AuthenticityMark
 }
 
 /// How far a read follows an event's references.

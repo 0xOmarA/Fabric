@@ -30,8 +30,10 @@ nonisolated struct StateEnvelope {
         return previous
     }
 
+    var rawContent: JSONView? { root?["content"] }
+
     var content: JSONView? {
-        guard let content = root?["content"], content.kind == .object else {
+        guard let content = rawContent, content.kind == .object else {
             return nil
         }
         return content
@@ -48,7 +50,7 @@ nonisolated struct StateEnvelope {
 nonisolated enum MembershipTable {
     /// The change `member` states, or `nil` for a cell with no line.
     static func change(_ member: MemberContent, event: SourceEvent) -> MembershipChange? {
-        let envelope = StateEnvelope(event.raw)
+        let envelope = event.envelope
         let subject: UserId
         let lookedUp: MemberNameLookup
         switch event.memberSubject {
@@ -147,11 +149,11 @@ nonisolated enum MembershipTable {
 /// clients should describe changes to the server ACLs to the user).
 nonisolated enum ServerACLDiff {
     /// The change `acl` makes, read against the envelope's `unsigned.prev_content`.
-    static func change(to acl: ServerACLContent, envelope raw: [UInt8]) -> ServerACLChange {
+    static func change(to acl: ServerACLContent, envelope: StateEnvelope) -> ServerACLChange {
         let deny = unique(acl.deny ?? [])
         let allow = unique(acl.allow ?? [])
         let literals = acl.allowIPLiterals ?? true
-        guard let previous = StateEnvelope(raw).previousContent.flatMap({ try? ServerACLContent(json: $0) }) else {
+        guard let previous = envelope.previousContent.flatMap({ try? ServerACLContent(json: $0) }) else {
             return ServerACLChange(
                 baseline: .noPreviousRules, notAllowed: deny.map(UserText.init), allowedAgain: [], ipLiterals: literals ? .unchanged : .notAllowed)
         }
@@ -189,16 +191,14 @@ nonisolated enum LenientState {
     /// - `m.room.third_party_invite` (`third_party_invites.md`): with a `display_name` it is the invitation, by that name
     ///   and never by its address; without one (revoked, its content emptied) it is the revocation, named from the
     ///   previous content when the server sent it.
-    static func change(of type: EventType, envelope raw: [UInt8]) -> StateChange? {
+    static func change(of type: EventType, envelope: StateEnvelope) -> StateChange? {
         switch type.rawValue {
         case "m.room.policy":
-            let envelope = StateEnvelope(raw)
             guard let content = envelope.content, case .valid = EventContent.decode(type: type, from: content) else {
                 return .policyServer(nil)
             }
             return nil
         case "m.room.third_party_invite":
-            let envelope = StateEnvelope(raw)
             if let name = displayName(in: envelope.content) {
                 return .thirdPartyInvite(UserText(name))
             }

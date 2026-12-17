@@ -59,41 +59,14 @@ nonisolated enum MentionedPeople {
         contents(of: event).flatMap(users(inContent:))
     }
 
-    /// The bytes of `event`'s shown contents: its original's and its edit's; none when redacted or unreadable.
-    static func contents(of event: SourceEvent) -> [[UInt8]] {
-        guard event.redaction == .none else {
-            return []
-        }
-        var contents: [[UInt8]] = []
-        switch event.decryption {
-        case .notEncrypted:
-            if let content = try? JSONDocument.parse(event.raw).root.member("content") {
-                contents.append(content.raw.bytes)
-            }
-        case .decrypted(let decrypted):
-            contents.append(decrypted.content.bytes)
-        case .undecryptable, .pending, .defective:
-            break
-        }
-        switch event.edit {
-        case .unedited, .edited(.notDecrypted):
-            break
-        case .edited(.clear(let envelope)):
-            if let content = try? JSONDocument.parse(envelope.raw).root.member("content") {
-                contents.append(content.raw.bytes)
-            }
-        case .edited(.decrypted(let decrypted, _)):
-            contents.append(decrypted.content.bytes)
-        }
-        return contents
+    static func contents(of event: SourceEvent) -> [JSONView] {
+        guard event.redaction == .none else { return [] }
+        return [event.payload.content, event.edit.content].compactMap { $0 }
     }
 
     /// The people one content names: its `m.mentions.user_ids`, then the person links of its `formatted_body`, and the
     /// same of its `m.new_content` when it is an edit's.
-    static func users(inContent bytes: [UInt8]) -> [UserId] {
-        guard let root = try? JSONDocument.parse(bytes).root else {
-            return []
-        }
+    static func users(inContent root: JSONView) -> [UserId] {
         var found: [UserId] = []
         for content in [root, root["m.new_content"]].compactMap({ $0 }) {
             if let ids = try? content["m.mentions"]?["user_ids"]?.elements() {
