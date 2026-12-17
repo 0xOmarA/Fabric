@@ -31,30 +31,6 @@ package func withTrackedTaskGroup<ChildTaskResult: Sendable, GroupResult>(
     }
 }
 
-/// `withTrackedTaskGroup` for children that throw. A body that throws `Failure` cancels the remaining children,
-/// awaits them and rethrows; on a normal return the remaining children are awaited and their results and errors
-/// dropped, as the standard group does.
-package func withTrackedThrowingTaskGroup<ChildTaskResult: Sendable, GroupResult, Failure: Error>(
-    in activity: Activity, of childTaskResultType: ChildTaskResult.Type,
-    returning returnType: GroupResult.Type = GroupResult.self,
-    body: (inout TrackedThrowingTaskGroup<ChildTaskResult>) async throws(Failure) -> GroupResult
-) async throws(Failure) -> GroupResult {
-    let outcome = await withThrowingTaskGroup(of: ChildTaskResult.self, returning: Result<GroupResult, Failure>.self) {
-        group in
-        var tracked = TrackedThrowingTaskGroup(group: group, tracking: GroupTracking(activity, keeping: .untilTaken))
-        let outcome: Result<GroupResult, Failure>
-        do throws(Failure) {
-            outcome = .success(try await body(&tracked))
-        } catch {
-            tracked.cancelAll()
-            outcome = .failure(error)
-        }
-        await tracked.drain()
-        return outcome
-    }
-    return try outcome.get()
-}
-
 /// A discarding group whose children are tracked tasks: the parent parks at the end of the scope until the last
 /// child has ended.
 package func withTrackedDiscardingTaskGroup<GroupResult>(
@@ -67,27 +43,6 @@ package func withTrackedDiscardingTaskGroup<GroupResult>(
         let result = await body(&tracked)
         tracked.tracking.willAwaitAll()
         return result
-    }
-}
-
-/// `withTrackedDiscardingTaskGroup` for children that throw: the first child error cancels the group and is thrown
-/// once every child has ended, as the standard group does.
-package func withTrackedThrowingDiscardingTaskGroup<GroupResult>(
-    in activity: Activity, returning returnType: GroupResult.Type = GroupResult.self,
-    body: (inout TrackedThrowingDiscardingTaskGroup) async throws -> GroupResult
-) async throws -> GroupResult {
-    try await withThrowingDiscardingTaskGroup(returning: GroupResult.self) { group in
-        let tracking = GroupTracking(activity, keeping: .freedAtOnce)
-        var tracked = TrackedThrowingDiscardingTaskGroup(group: group, tracking: tracking)
-        do {
-            let result = try await body(&tracked)
-            tracked.tracking.willAwaitAll()
-            return result
-        } catch {
-            tracked.cancelAll()
-            tracked.tracking.willAwaitAll()
-            throw error
-        }
     }
 }
 
@@ -109,31 +64,20 @@ package struct TrackedTaskGroup<ChildTaskResult: Sendable> {
         _ label: String, priority: TaskPriority? = nil,
         operation: sending @escaping @isolated(any) () async -> ChildTaskResult
     ) {
-        switch tracking.child(label) {
+        switch tracking {
         case .plain:
             group.addTask(name: label, priority: priority, operation: operation)
         case .clearingMark:
             group.addTask(name: label, priority: priority) {
                 await TrackedTaskMark.$current.withValue(nil) { await operation() }
             }
-        case .tracked(let mark, let book):
+        case .tracked(let book):
+            let mark = book.added(label)
             group.addTask(name: label, priority: priority) {
                 defer { book.finished(mark.slot) }
                 return await TrackedTaskMark.$current.withValue(mark) { await operation() }
             }
         }
-    }
-
-    /// Adds a child unless the group is cancelled; whether it was added.
-    package mutating func addTaskUnlessCancelled(
-        _ label: String, priority: TaskPriority? = nil,
-        operation: sending @escaping @isolated(any) () async -> ChildTaskResult
-    ) -> Bool {
-        guard !group.isCancelled else {
-            return false
-        }
-        addTask(label, priority: priority, operation: operation)
-        return true
     }
 
     /// The next child result, `nil` when no child is left. The parent parks while it waits for a child that has not
@@ -151,100 +95,6 @@ package struct TrackedTaskGroup<ChildTaskResult: Sendable> {
     /// Cancels every child.
     package func cancelAll() {
         group.cancelAll()
-    }
-
-    /// Whether the group was cancelled.
-    package var isCancelled: Bool {
-        group.isCancelled
-    }
-
-    /// Whether no child is left to await.
-    package var isEmpty: Bool {
-        group.isEmpty
-    }
-}
-
-/// The group handed to a `withTrackedThrowingTaskGroup` body.
-package struct TrackedThrowingTaskGroup<ChildTaskResult: Sendable> {
-    /// The standard group, used only within the body's scope.
-    private var group: ThrowingTaskGroup<ChildTaskResult, any Error>
-    /// How children and the parent are counted.
-    private let tracking: GroupTracking
-
-    /// Wraps the group of one scope.
-    init(group: ThrowingTaskGroup<ChildTaskResult, any Error>, tracking: GroupTracking) {
-        self.group = group
-        self.tracking = tracking
-    }
-
-    /// Adds a child labelled `label`, busy from now until `operation` returns or throws.
-    package mutating func addTask(
-        _ label: String, priority: TaskPriority? = nil,
-        operation: sending @escaping @isolated(any) () async throws -> ChildTaskResult
-    ) {
-        switch tracking.child(label) {
-        case .plain:
-            group.addTask(name: label, priority: priority, operation: operation)
-        case .clearingMark:
-            group.addTask(name: label, priority: priority) {
-                try await TrackedTaskMark.$current.withValue(nil) { try await operation() }
-            }
-        case .tracked(let mark, let book):
-            group.addTask(name: label, priority: priority) {
-                defer { book.finished(mark.slot) }
-                return try await TrackedTaskMark.$current.withValue(mark) { try await operation() }
-            }
-        }
-    }
-
-    /// Adds a child unless the group is cancelled; whether it was added.
-    package mutating func addTaskUnlessCancelled(
-        _ label: String, priority: TaskPriority? = nil,
-        operation: sending @escaping @isolated(any) () async throws -> ChildTaskResult
-    ) -> Bool {
-        guard !group.isCancelled else {
-            return false
-        }
-        addTask(label, priority: priority, operation: operation)
-        return true
-    }
-
-    /// The next child result, `nil` when no child is left; rethrows a child's error.
-    package mutating func next() async throws -> ChildTaskResult? {
-        tracking.willAwaitNext()
-        return try await group.next()
-    }
-
-    /// Awaits every remaining child and throws the first child error once all have ended.
-    package mutating func waitForAll() async throws {
-        var firstError: (any Error)?
-        while !group.isEmpty {
-            do {
-                while try await next() != nil {}
-            } catch {
-                firstError = firstError ?? error
-            }
-        }
-        if let firstError {
-            throw firstError
-        }
-    }
-
-    /// Awaits every remaining child, dropping results and errors.
-    mutating func drain() async {
-        while !group.isEmpty {
-            _ = try? await next()
-        }
-    }
-
-    /// Cancels every child.
-    package func cancelAll() {
-        group.cancelAll()
-    }
-
-    /// Whether the group was cancelled.
-    package var isCancelled: Bool {
-        group.isCancelled
     }
 
     /// Whether no child is left to await.
@@ -270,14 +120,15 @@ package struct TrackedDiscardingTaskGroup {
     package mutating func addTask(
         _ label: String, priority: TaskPriority? = nil, operation: sending @escaping @isolated(any) () async -> Void
     ) {
-        switch tracking.child(label) {
+        switch tracking {
         case .plain:
             group.addTask(name: label, priority: priority, operation: operation)
         case .clearingMark:
             group.addTask(name: label, priority: priority) {
                 await TrackedTaskMark.$current.withValue(nil) { await operation() }
             }
-        case .tracked(let mark, let book):
+        case .tracked(let book):
+            let mark = book.added(label)
             group.addTask(name: label, priority: priority) {
                 defer { book.finished(mark.slot) }
                 await TrackedTaskMark.$current.withValue(mark) { await operation() }
@@ -289,63 +140,14 @@ package struct TrackedDiscardingTaskGroup {
     package func cancelAll() {
         group.cancelAll()
     }
-
-    /// Whether the group was cancelled.
-    package var isCancelled: Bool {
-        group.isCancelled
-    }
-}
-
-/// The group handed to a `withTrackedThrowingDiscardingTaskGroup` body.
-package struct TrackedThrowingDiscardingTaskGroup {
-    /// The standard group, used only within the body's scope.
-    private var group: ThrowingDiscardingTaskGroup<any Error>
-    /// How children and the parent are counted.
-    fileprivate let tracking: GroupTracking
-
-    /// Wraps the group of one scope.
-    fileprivate init(group: ThrowingDiscardingTaskGroup<any Error>, tracking: GroupTracking) {
-        self.group = group
-        self.tracking = tracking
-    }
-
-    /// Adds a child labelled `label`, busy from now until `operation` returns or throws.
-    package mutating func addTask(
-        _ label: String, priority: TaskPriority? = nil,
-        operation: sending @escaping @isolated(any) () async throws -> Void
-    ) {
-        switch tracking.child(label) {
-        case .plain:
-            group.addTask(name: label, priority: priority, operation: operation)
-        case .clearingMark:
-            group.addTask(name: label, priority: priority) {
-                try await TrackedTaskMark.$current.withValue(nil) { try await operation() }
-            }
-        case .tracked(let mark, let book):
-            group.addTask(name: label, priority: priority) {
-                defer { book.finished(mark.slot) }
-                try await TrackedTaskMark.$current.withValue(mark) { try await operation() }
-            }
-        }
-    }
-
-    /// Cancels every child.
-    package func cancelAll() {
-        group.cancelAll()
-    }
-
-    /// Whether the group was cancelled.
-    package var isCancelled: Bool {
-        group.isCancelled
-    }
 }
 
 /// What the standard group under a tracked group does with a child whose operation returned.
 enum EndedChildren: Sendable, Equatable {
-    /// Holds it, with its result, until a `next()` takes it (`TaskGroup`, `ThrowingTaskGroup`): the ledger counts it as
+    /// Holds it, with its result, until a `next()` takes it (`TaskGroup`): the ledger counts it as
     /// retained meanwhile.
     case untilTaken
-    /// Frees it at once (`DiscardingTaskGroup`, `ThrowingDiscardingTaskGroup`).
+    /// Frees it at once (`DiscardingTaskGroup`).
     case freedAtOnce
 }
 
@@ -371,18 +173,6 @@ enum GroupTracking: Sendable {
         }
     }
 
-    /// How a child labelled `label` starts; counts it busy when tracked.
-    func child(_ label: String) -> ChildStart {
-        switch self {
-        case .plain:
-            .plain
-        case .clearingMark:
-            .clearingMark
-        case .tracked(let book):
-            .tracked(book.added(label), book)
-        }
-    }
-
     /// The parent is about to await `next()`.
     func willAwaitNext() {
         guard case .tracked(let book) = self else {
@@ -398,16 +188,6 @@ enum GroupTracking: Sendable {
         }
         book.willAwaitAll()
     }
-}
-
-/// How one child of a group starts.
-enum ChildStart {
-    /// As a standard child.
-    case plain
-    /// As a standard child that clears the tracked mark it inherits.
-    case clearingMark
-    /// As a tracked task with its mark, reporting its end to the book.
-    case tracked(TrackedTaskMark, GroupBook)
 }
 
 /// The counts one tracked group's parent and children share.

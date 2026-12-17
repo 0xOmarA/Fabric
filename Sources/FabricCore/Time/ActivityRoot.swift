@@ -12,6 +12,9 @@ extension Activity {
     ) -> Task<Success, Never> {
         switch self {
         case .untracked:
+            guard TrackedTaskMark.current != nil else {
+                return Task(name: label, priority: priority, operation: operation)
+            }
             return Task(name: label, priority: priority) {
                 await TrackedTaskMark.$current.withValue(nil) {
                     await operation()
@@ -36,6 +39,9 @@ extension Activity {
     ) -> Task<Success, any Error> {
         switch self {
         case .untracked:
+            guard TrackedTaskMark.current != nil else {
+                return Task(name: label, priority: priority, operation: operation)
+            }
             return Task(name: label, priority: priority) {
                 try await TrackedTaskMark.$current.withValue(nil) {
                     try await operation()

@@ -269,12 +269,12 @@ package final class ActivityLedger: Sendable {
 
     /// Waits until the busy count is zero and every external wait is on one of `sources`.
     func quiescent(waitingOnlyOn sources: Set<String>) async -> ActivityWaitEnd {
-        await wait(for: .externalOnlyOn(sources))
+        await wait(for: .quiescentWaitingOnlyOn(sources))
     }
 
     /// Registers a waiter for `condition` unless it holds already or the calling task is cancelled, and parks it
     /// until it holds or the task is cancelled.
-    private func wait(for condition: LedgerCondition) async -> ActivityWaitEnd {
+    private func wait(for condition: ActivityCondition) async -> ActivityWaitEnd {
         let ticket = state.withLock { state -> Int in
             state.nextWaiter += 1
             return state.nextWaiter
@@ -303,9 +303,8 @@ package final class ActivityLedger: Sendable {
 
     /// The quiescence count and the state of `condition` now.
     func reading(_ condition: ActivityCondition) -> ActivityReading {
-        let ledgerCondition = LedgerCondition(condition)
         return state.withLock { state in
-            ActivityReading(quiescences: state.quiescences, condition: state.holds(ledgerCondition) ? .holds : .unmet)
+            ActivityReading(quiescences: state.quiescences, condition: state.holds(condition) ? .holds : .unmet)
         }
     }
 
@@ -343,11 +342,11 @@ private struct LedgerState {
     var nextWaiter = 0
 
     /// Whether `condition` holds now.
-    func holds(_ condition: LedgerCondition) -> Bool {
+    func holds(_ condition: ActivityCondition) -> Bool {
         switch condition {
         case .quiescent: busy == 0
         case .idle: busy == 0 && !slots.values.contains { $0.external != nil }
-        case .externalOnlyOn(let sources): busy == 0 && slots.values.allSatisfy { $0.external.map(sources.contains) ?? true }
+        case .quiescentWaitingOnlyOn(let sources): busy == 0 && slots.values.allSatisfy { $0.external.map(sources.contains) ?? true }
         }
     }
 
@@ -374,30 +373,10 @@ private struct LedgerState {
     }
 }
 
-/// What a ledger waiter waits for.
-private enum LedgerCondition: Equatable {
-    /// No tracked task is busy (`Activity.quiescent()`).
-    case quiescent
-    /// No tracked task is busy and none is parked at an external wait (`Activity.idle()`).
-    case idle
-    /// No tracked task is busy and every external wait is on one of these sources
-    /// (`Activity.quiescent(waitingOnlyOn:)`).
-    case externalOnlyOn(Set<String>)
-
-    /// The ledger's form of `condition`.
-    init(_ condition: ActivityCondition) {
-        switch condition {
-        case .quiescent: self = .quiescent
-        case .idle: self = .idle
-        case .quiescentWaitingOnlyOn(let sources): self = .externalOnlyOn(sources)
-        }
-    }
-}
-
 /// One task waiting in `Activity.quiescent()` or `Activity.idle()`.
 private struct LedgerWaiter {
     /// What it waits for.
-    let condition: LedgerCondition
+    let condition: ActivityCondition
     let continuation: CheckedContinuation<ActivityWaitEnd, Never>
 }
 

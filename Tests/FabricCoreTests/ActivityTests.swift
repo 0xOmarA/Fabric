@@ -265,33 +265,6 @@ struct ActivityTests {
         #expect(activity.snapshot?.imbalances == 0)
     }
 
-    /// A throwing body cancels its tracked children and drains them before rethrowing its typed error; the parent is
-    /// busy throughout, so the count reaches zero once, at the end.
-    @Test func throwingBodyCancelsAndDrainsItsTrackedChildren() async {
-        let activity = Activity.tracked()
-        let signal = WakeSignal()
-
-        let root = activity.root("parent") {
-            do throws(GroupStop) {
-                try await withTrackedThrowingTaskGroup(in: activity, of: Void.self) { group throws(GroupStop) in
-                    group.addTask("child") { await signal.wait(since: 0) }
-                    throw GroupStop.requested
-                }
-                return false
-            } catch {
-                return error == .requested
-            }
-        }
-        let threw = await root.value
-
-        #expect(threw)
-        let ended = activity.snapshot
-        #expect(ended?.live == 0)
-        #expect(ended?.quiescences == 1)
-        #expect(ended?.imbalances == 0)
-        #expect(signal.waiterCount == 0)
-    }
-
     /// The acceptance case: a tracked consumer parked on an empty `TrackedStream` leaves the activity at zero, and each
     /// `yield` counts it busy until it has handled the element and parked again.
     @Test func streamConsumerParkedWithNoElementIsIdleAndEachYieldCountsItUntilItParksAgain() async {
@@ -600,7 +573,7 @@ struct BufferingCase: Sendable, CustomTestStringConvertible {
     }
 }
 
-/// The error the group and continuation tests throw.
+/// The typed error the continuation test throws.
 enum GroupStop: Error, Equatable {
     /// The body asked to stop.
     case requested
