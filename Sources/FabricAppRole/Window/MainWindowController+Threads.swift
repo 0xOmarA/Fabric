@@ -69,7 +69,7 @@ extension MainWindowController {
                 self.refreshNavigation()
             }
         }
-        threadCard.fallback = pane
+        threadCard.pane = pane
         pane.drawsThread = { [weak self] key in
             guard let self, self.lockedSlots.state == .active,
                 let card = self.threadCard.timeline.model?.key, card == key, self.split.isRightCardShown
@@ -78,17 +78,8 @@ extension MainWindowController {
             }
             return !self.threadCard.timeline.view.isHiddenOrHasHiddenAncestor
         }
-        threadCard.composerHost = pane
-        threadCard.composerPrompts = pane
         threadCard.onClose = { [weak self] in
             self?.closeThread()
-        }
-        threadCard.newestOwnMessage = { timeline in
-            guard let model = timeline.model else {
-                return .none
-            }
-            return NewestOwnMessage.lookup(
-                in: timeline.displayed, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
         }
         threadCard.onMore = { [weak self] anchor in
             self?.showThreadRootMenu(from: anchor)

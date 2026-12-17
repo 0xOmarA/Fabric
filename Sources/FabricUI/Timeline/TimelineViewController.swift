@@ -32,6 +32,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     /// The window-wide services.
     package let environment: TimelineEnvironment
+    /// The room pane or thread card hosts this timeline. It owns the controller.
+    package weak var actions: (any TimelineActionHandling)?
+    package var typing: (NSEvent) -> TypingDisposition = { _ in .notHandled }
     /// What the rows' animated pictures play by. Tests can supply fixed surroundings before making rows.
     package lazy var tileAnimations = environment.animationTime.map { time in
         TileAnimationContext(time: time, options: environment.options, surroundings: .system)
@@ -597,7 +600,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         rotorSet = rotors
         table.setAccessibilityCustomRotors(rotors.rotors)
         table.onTyping = { [weak self] event in
-            self?.environment.typing(event) ?? .notHandled
+            self?.typing(event) ?? .notHandled
         }
         table.onSelectionKey = { [weak self] key in
             self?.selectionKey(key) ?? false
@@ -1979,7 +1982,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let unread = model.anythingUnread
         model.markedRead()
         if unread {
-            environment.actions.markRead(model.key)
+            actions?.markRead(model.key)
         }
     }
 
@@ -2542,8 +2545,6 @@ package struct TimelineEnvironment {
     package let announcer: NewMessageAnnouncer
     /// Accessibility notifications.
     package let poster: any AccessibilityPosting
-    /// Where row actions and link activations go.
-    package let actions: any TimelineActionHandling
     /// Media interest of the viewport, when media is shown.
     package let media: TimelineMediaInterest?
     /// The inline pictures and custom emotes of the rows' text, when media is shown; without it their slots keep the
@@ -2551,8 +2552,6 @@ package struct TimelineEnvironment {
     package let inlineImages: TimelineInlineImages?
     /// The locale lists are formatted in.
     package let locale: Locale
-    /// Where typing in the timeline goes (the focus coordinator's forwarding to the composer).
-    package let typing: (NSEvent) -> TypingDisposition
     /// Task tracking for the timeline and its previews.
     package let taskActivity: Activity
     /// Where day dividers read the current local day from (DESIGN C45).
@@ -2573,8 +2572,8 @@ package struct TimelineEnvironment {
 
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
-        announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
-        inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
+        announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, media: TimelineMediaInterest?,
+        inlineImages: TimelineInlineImages? = nil, locale: Locale,
         taskActivity: Activity = .current, today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
         options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation, previews: TimelineLinkPreviews? = nil,
@@ -2594,11 +2593,9 @@ package struct TimelineEnvironment {
         self.clock = clock
         self.announcer = announcer
         self.poster = poster
-        self.actions = actions
         self.media = media
         self.inlineImages = inlineImages
         self.locale = locale
-        self.typing = typing
     }
 }
 

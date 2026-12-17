@@ -499,9 +499,8 @@ extension TimelineViewController {
         guard let item = row.item, let root = item.shownEvent, let key = model?.key else {
             return false
         }
-        let actions = environment.actions
         tasks.spawn { [weak self, weak row, weak anchor] in
-            let follow = await actions.repliesNotificationItem(root: root, in: key)
+            let follow = await self?.actions?.repliesNotificationItem(root: root, in: key)
             guard let self, let row, let anchor, row.item?.id == item.id, self.model?.key == key else {
                 return
             }
@@ -714,9 +713,8 @@ extension TimelineViewController {
         }
         if section.delivery != nil, let sent = item.shownEvent, let model {
             openReceipts = section
-            let actions = environment.actions
             let key = model.key
-            let verify = { actions.perform(.verifyThisMac, on: item, in: key) }
+            let verify: () -> Void = { [weak self] in self?.actions?.perform(.verifyThisMac, on: item, in: key) }
             tasks.spawn {
                 section.showUnreadable(await model.unreadable(of: sent), verifyThisMac: verify)
             }
@@ -862,7 +860,7 @@ extension TimelineViewController {
                 return true
             }
             if case .media(let media) = item.content, media.kind == .image || media.kind == .video {
-                environment.actions.openRow(item, in: model.key)
+                actions?.openRow(item, in: model.key)
                 return true
             }
             guard let header = TimelineRowHeader.header(of: item.content), case .root = header.thread,
@@ -870,7 +868,7 @@ extension TimelineViewController {
             else {
                 return false
             }
-            environment.actions.interact(.openThread, on: item, in: model.key, anchor: nil)
+            actions?.interact(.openThread, on: item, in: model.key, anchor: nil)
             return true
         case .space:
             if let row = table.rowView(atRow: table.selectedRow, makeIfNecessary: false) as? TimelineRowView, row.textView.hasCoveredSpoiler {
@@ -881,7 +879,7 @@ extension TimelineViewController {
             guard case .media = item.content else {
                 return false
             }
-            environment.actions.openRow(item, in: model.key)
+            actions?.openRow(item, in: model.key)
             return true
         }
     }
@@ -897,7 +895,7 @@ extension TimelineViewController {
             jumpToReplyOriginal(event, row: row, select: anchor == nil && table.selectedRow >= 0)
             return
         }
-        environment.actions.interact(interaction, on: item, in: model.key, anchor: anchor)
+        actions?.interact(interaction, on: item, in: model.key, anchor: anchor)
     }
 }
 

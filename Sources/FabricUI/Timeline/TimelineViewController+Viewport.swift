@@ -347,7 +347,7 @@ extension TimelineViewController: TimelineRowHandling {
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .chooseSmallerFile, .learnMore,
             .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
             .markUnreadFromHere:
-            environment.actions.perform(action, on: item, in: model.key)
+            actions?.perform(action, on: item, in: model.key)
         }
     }
 
@@ -386,7 +386,7 @@ extension TimelineViewController: TimelineRowHandling {
         guard let model else {
             return
         }
-        environment.actions.open(target, in: model.key)
+        actions?.open(target, in: model.key)
     }
 
     /// The root's time in its own thread card is Slack's "Open in channel": a link to the root in the conversation.

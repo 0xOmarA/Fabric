@@ -2,8 +2,8 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 package import FabricPresentation
-internal import FabricSync
-internal import FabricTextLayout
+package import FabricSync
+package import FabricTextLayout
 internal import FabricStrings
 
 /// The thread card (DESIGN.md C54, Slack's thread pane): a second card beside the conversation, holding one thread: its
@@ -13,10 +13,10 @@ internal import FabricStrings
 ///
 /// Rows of the card act on the card's composer: Reply answers within the thread (an `m.thread` relation with
 /// `m.in_reply_to` naming the message, `is_falling_back` false) and Edit loads the message here; every other action and
-/// interaction goes to the window's handler (`fallback`), which treats them as it treats the conversation's.
+/// interaction goes to the window’s pane, which treats them as it treats the conversation's.
 ///
 /// ```swift
-/// let card = ThreadCardController(makeTimeline: { actions, typing in TimelineViewController(environment: environment(actions, typing)) })
+/// let card = ThreadCardController(timeline: timeline)
 /// let content = ThreadCardContent(room: room, root: root, roomName: name, kind: .channel, notEncrypted: false, repliesWords: words)
 /// card.show(content, root: nil, model: model, history: pagination, composer: composer)
 /// ```
@@ -38,22 +38,14 @@ package final class ThreadCardController: ProgrammaticViewController {
     private let rootState = ThreadPanelState(inset: FabricMetric.messageMargin)
     /// Whether this thread is waiting for its root instead of showing its timeline.
     package var awaitsRoot: Bool { isViewLoaded && !rootState.isHidden }
-    /// Where actions the card does not take itself go: the window's timeline handler.
-    package weak var fallback: (any TimelineActionHandling)?
-    /// Where the composer's host calls go, other than the card's own (the window's pane).
-    package weak var composerHost: (any ComposerHost)?
-    /// Where the composer's questions go.
-    package weak var composerPrompts: (any ComposerPrompting)?
+    /// The room pane handles window actions, commands and prompts for both composers.
+    package weak var pane: (any TimelineActionHandling & ComposerHost & ComposerPrompting)?
     /// The window the card is in, set by the window controller.
     package weak var hostWindow: NSWindow?
     /// Called when the close button is pressed or Escape is pressed with focus in the card.
     package var onClose: () -> Void = {}
     /// Called when ⋯ is pressed, with the button to anchor the root's menu to.
     package var onMore: (NSView) -> Void = { _ in }
-    /// The newest own message a timeline shows, which Up in an empty composer edits (the window's rule).
-    package var newestOwnMessage: (TimelineViewController) -> EditableMessageLookup = { _ in .none }
-    /// The relay the timeline sends its actions through.
-    private let relay: ThreadActionRelay
     /// The reply edited in place in the card, if any (DESIGN.md C61).
     package private(set) var inlineEditor: InlineEditor?
     /// Edits with typed changes kept while their thread is not shown, so opening another thread or closing the card
@@ -63,23 +55,14 @@ package final class ThreadCardController: ProgrammaticViewController {
     /// as File on its rows, never the files the conversation's box sends into the thread.
     private let uploads: ComposerUploadsFollower
 
-    /// A card whose timeline `makeTimeline` builds over the action handler and the typing handler it is given: keys
-    /// typed while the card's timeline has focus go to the card's composer, never the conversation's. Its box and edits
-    /// follow `formatting`, the window's one formatting bar choice.
-    package init(
-        formatting: ComposerFormattingPreference = ComposerFormattingPreference(),
-        makeTimeline: (_ actions: any TimelineActionHandling, _ typing: @escaping (NSEvent) -> TypingDisposition) -> TimelineViewController
-    ) {
-        let relay = ThreadActionRelay()
-        self.relay = relay
+    package init(timeline: TimelineViewController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
+        self.timeline = timeline
         composerSurface = ComposerSurfaceView(formatting: formatting)
         composerSurface.sideInset = ThreadCardTokens.composerInset
-        timeline = makeTimeline(relay) { [weak relay] event in
-            relay?.card?.forwardTyping(event) ?? .notHandled
-        }
         uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
         super.init()
-        relay.card = self
+        timeline.actions = self
+        timeline.typing = { [weak self] event in self?.forwardTyping(event) ?? .notHandled }
     }
 
     /// The header, the timeline and the composer area.
@@ -199,8 +182,8 @@ package final class ThreadCardController: ProgrammaticViewController {
         timeline.show(model, history: history)
         self.composer = composer
         composerTimeline = model
-        composer.host = relay
-        composer.prompts = composerPrompts
+        composer.host = self
+        composer.prompts = pane
         composer.window = hostWindow
         composer.textView.scrollTranscriptPage = { [weak timeline] direction in
             timeline?.scrollPage(direction) ?? false
@@ -340,7 +323,7 @@ package final class ThreadCardController: ProgrammaticViewController {
             guard let self, let model = self.timeline.model, let item = TimelineItem.row(.item(.event(event)), in: self.timeline.displayed) else {
                 return
             }
-            self.fallback?.perform(.delete, on: item, in: model.key)
+            self.pane?.perform(.delete, on: item, in: model.key)
         }
         return true
     }
@@ -424,12 +407,14 @@ package final class ThreadCardController: ProgrammaticViewController {
         }
         hostWindow?.makeFirstResponder(composer.textView)
     }
+}
 
+extension ThreadCardController: TimelineActionHandling {
     /// A row action of the card's timeline: Reply and Reply in Thread answer within the thread in the card's composer,
     /// Edit loads the message there; the rest go to the window.
-    fileprivate func perform(_ action: TimelineRowAction, on item: TimelineItem, in key: TimelineKey) {
+    package func perform(_ action: TimelineRowAction, on item: TimelineItem, in key: TimelineKey) {
         guard let composer, let content, let event = item.shownEvent else {
-            fallback?.perform(action, on: item, in: key)
+            pane?.perform(action, on: item, in: key)
             return
         }
         switch action {
@@ -441,37 +426,23 @@ package final class ThreadCardController: ProgrammaticViewController {
                 return
             }
             editInPlace(EditableMessage(message))
-        case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .chooseSmallerFile, .learnMore, .contactAdministrator, .contactServerSupport,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
-            .viewReactions, .pollDetails, .markUnreadFromHere:
-            fallback?.perform(action, on: item, in: key)
+        default:
+            pane?.perform(action, on: item, in: key)
         }
     }
 
-    /// The composer's Up in an empty field: the newest own message of the thread.
-    fileprivate func lastOwnMessage() -> EditableMessageLookup {
-        newestOwnMessage(timeline)
-    }
-
-    /// Escape with nothing to cancel gives focus to the card's timeline.
-    fileprivate func returnFocus() {
-        hostWindow?.makeFirstResponder(timeline.table)
+    package func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        perform(.open, on: item, in: timeline)
     }
 
     /// Relays an interaction of a card row to the window.
-    fileprivate func interact(_ interaction: RowInteraction, on item: TimelineItem, in key: TimelineKey, anchor: NSView?) {
-        fallback?.interact(interaction, on: item, in: key, anchor: anchor)
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, in key: TimelineKey, anchor: NSView?) {
+        pane?.interact(interaction, on: item, in: key, anchor: anchor)
     }
 
     /// Relays a link activation of a card row to the window.
-    fileprivate func open(_ target: RegionTarget, in key: TimelineKey) {
-        fallback?.open(target, in: key)
-    }
-
-    /// Relays a composer host call the card does not answer itself.
-    fileprivate var host: (any ComposerHost)? {
-        composerHost
+    package func open(_ target: RegionTarget, in key: TimelineKey) {
+        pane?.open(target, in: key)
     }
 }
 
@@ -525,72 +496,49 @@ nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     case unknown
 }
 
-/// The timeline's and the composer's handler, built before the card it forwards to.
-private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
-    /// The card, once built.
-    weak var card: ThreadCardController?
-
-    func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
-        card?.perform(action, on: item, in: timeline)
-    }
-
-    /// A link activation.
-    func open(_ target: RegionTarget, in timeline: TimelineKey) {
-        card?.open(target, in: timeline)
-    }
-
-    /// Return or Space on a selected picture, video or file: the row's Open, which the window takes (the media viewer for
-    /// a picture or a video, DESIGN.md C71), as a click on it does.
-    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
-        card?.perform(.open, on: item, in: timeline)
-    }
-
-    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
-        card?.interact(interaction, on: item, in: timeline, anchor: anchor)
-    }
-
+extension ThreadCardController: ComposerHost {
     /// Up in an empty composer: the thread's newest own message.
-    func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
-        card?.lastOwnMessage() ?? .none
+    package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        timeline.newestOwnMessage
     }
 
     /// A slash command goes to the window.
-    func composer(_ composer: ComposerController, perform action: SlashAction) {
-        card?.host?.composer(composer, perform: action)
+    package func composer(_ composer: ComposerController, perform action: SlashAction) {
+        pane?.composer(composer, perform: action)
     }
 
     /// Escape with nothing to cancel gives focus to the card's timeline.
-    func composerReturnFocus(_ composer: ComposerController) {
-        card?.returnFocus()
+    package func composerReturnFocus(_ composer: ComposerController) {
+        hostWindow?.makeFirstResponder(timeline.table)
     }
 
     /// Tab moves along the window's key-view loop.
-    func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
-        card?.host?.composer(composer, moveFocus: direction)
+    package func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        pane?.composer(composer, moveFocus: direction)
     }
 
     /// Pasted text sent as a file goes to the window, placed in the thread.
-    func composer(_ composer: ComposerController, sendAsFile text: String) {
-        card?.host?.composer(composer, sendAsFile: text)
+    package func composer(_ composer: ComposerController, sendAsFile text: String) {
+        pane?.composer(composer, sendAsFile: text)
     }
 
     /// Attachment chips changed.
-    func composerAttachmentsChanged(_ composer: ComposerController) {
-        card?.view.needsLayout = true
+    package func composerAttachmentsChanged(_ composer: ComposerController) {
+        view.needsLayout = true
     }
 
     /// Attachments go to the window, placed in the thread.
-    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
-        card?.host?.composer(composer, sendAttachments: attachments, placement: placement)
+    package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
+        pane?.composer(composer, sendAttachments: attachments, placement: placement)
     }
 
     /// A guest reached for an upload.
-    func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
-        card?.host?.composer(composer, needsFullAccountFor: action)
+    package func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        pane?.composer(composer, needsFullAccountFor: action)
     }
 
     /// Up in the card's empty box: the reply is edited in place in the card.
-    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
-        card?.editInPlace(message)
+    package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        editInPlace(message)
     }
 }

@@ -206,6 +206,7 @@ package final class RoomPaneController: ProgrammaticViewController {
         composerSurface = ComposerSurfaceView(formatting: formatting)
         uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
         super.init()
+        timeline.actions = self
     }
 
     /// The composer of the shown room, if a room is shown.
@@ -1090,11 +1091,7 @@ extension RoomPaneController: ComposerHost {
 
     /// Up in an empty composer: the newest own text message the timeline shows, loaded for editing.
     package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
-        guard let model = timeline.model else {
-            return .none
-        }
-        return NewestOwnMessage.lookup(
-            in: timeline.displayed, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
+        timeline.newestOwnMessage
     }
 
     /// A slash command that is not a message goes to the window, for the room of the composer it was typed in.

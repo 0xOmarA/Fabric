@@ -431,16 +431,11 @@ extension MainWindowController: MenuCommandHandling {
         guard !target.view.isHiddenOrHasHiddenAncestor else {
             return nil
         }
-        if target === threadCard.timeline {
-            guard threadCard.composer != nil, case .message(let message) = threadCard.newestOwnMessage(target) else {
-                return nil
-            }
-            return (message, true)
-        }
-        guard let composer = pane.composer, case .message(let message) = pane.composerLastOwnMessage(composer) else {
+        let inThread = target === threadCard.timeline
+        guard (inThread ? threadCard.composer : pane.composer) != nil, case .message(let message) = target.newestOwnMessage else {
             return nil
         }
-        return (message, false)
+        return (message, inThread)
     }
 
     /// Room › React (and the row's React action): asks for the reaction with Slack's emoji picker, anchored to `anchor`

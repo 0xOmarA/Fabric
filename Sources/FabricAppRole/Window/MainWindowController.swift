@@ -459,7 +459,6 @@ package final class MainWindowController: NSWindowController {
             style: .transcript(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance),
             alignmentDirection: content.userInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight)
         textLayout = layout
-        let actions = TimelineActionRelay()
         let media = mediaInterest
         let people = peoplePhotos
         let reactions = recentReactions
@@ -467,44 +466,33 @@ package final class MainWindowController: NSWindowController {
         let previewSource = linkPreviewSource
         let previewSettings = linkPreviewSettings
         let hiddenPreviews = hiddenLinkPreviews
-        timeline = TimelineViewController(
-            environment: TimelineEnvironment(
-                scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
+        let frameScheduler = scheduler
+        let attentionPublisher = publisher
+        let pictures = inlineImages
+        // Each timeline owns its viewport requests. Seen rows go to separate receipt slots.
+        func makeTimeline(_ slot: TimelineSlot) -> TimelineViewController {
+            let environment = TimelineEnvironment(
+                scheduler: frameScheduler, textLayout: layout, publisher: attentionPublisher, clock: parts.clock,
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
-                actions: actions, media: TimelineMediaInterest(source: media),
-                inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
-                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, taskActivity: taskActivity,
-                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
+                media: TimelineMediaInterest(source: media), inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor),
+                locale: parts.locale, taskActivity: taskActivity, today: ClockTranscriptDay(clock: parts.echoClock),
+                people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions, slot: slot,
                 previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, taskActivity: taskActivity),
-                animationTime: parts.time))
+                animationTime: parts.time)
+            let controller = TimelineViewController(environment: environment)
+            controller.showsMessageReceipts = parts.preferences.showsMessageReceipts
+            return controller
+        }
+        timeline = makeTimeline(.conversation)
+        timeline.typing = { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
         pane = RoomPaneController(timeline: timeline, formatting: formatting)
         let panels = parts.panels
         pane.composerSurface.choose = { visual, window, chosen in panels.choose(.openFiles(visual: visual), on: window, chosen: chosen) }
-        let threadScheduler = scheduler
-        // The card's rows go to the window's publisher in the thread's own slot: the conversation's read state still
-        // follows the conversation card alone, and the thread's rows mark the thread read (threaded receipts).
-        let threadAttention = publisher
-        let pictures = inlineImages
-        // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
-        // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
-        threadCard = ThreadCardController(formatting: formatting) { threadActions, threadTyping in
-            TimelineViewController(
-                environment: TimelineEnvironment(
-                    scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
-                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
-                    actions: threadActions, media: TimelineMediaInterest(source: media),
-                    inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
-                    typing: threadTyping, taskActivity: taskActivity, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
-                    reactions: reactions, options: parts.displayOptions, slot: .thread,
-                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, taskActivity: taskActivity),
-                    animationTime: parts.time))
-        }
+        threadCard = ThreadCardController(timeline: makeTimeline(.thread), formatting: formatting)
         threadCard.composerSurface.choose = pane.composerSurface.choose
-        timeline.showsMessageReceipts = parts.preferences.showsMessageReceipts
-        threadCard.timeline.showsMessageReceipts = parts.preferences.showsMessageReceipts
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: parts.displayOptions)
@@ -517,7 +505,6 @@ package final class MainWindowController: NSWindowController {
         inspector.contentChanged = { [weak docking] in docking?.rightCardDocks = $0 == .shortcuts }
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, taskActivity: taskActivity)
-        actions.target = pane
         super.init(window: window)
         // Slack's menus close when the right pane changes.
         inspector.contentWillChange = { [weak window] in MenuCard.showing(in: window)?.close(.cancelled) }
@@ -2024,42 +2011,6 @@ package final class AttentionForwarder: AttentionSink {
             return
         }
         targets.forEach { $0.publish(facts) }
-    }
-}
-
-/// The timeline's action handler, created before the pane it forwards to.
-private final class TimelineActionRelay: TimelineActionHandling {
-    /// The pane, once built.
-    weak var target: (any TimelineActionHandling)?
-
-    /// Forwards an action.
-    func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
-        target?.perform(action, on: item, in: timeline)
-    }
-
-    /// Forwards an activation.
-    func open(_ target: RegionTarget, in timeline: TimelineKey) {
-        self.target?.open(target, in: timeline)
-    }
-
-    /// Forwards an interaction.
-    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
-        target?.interact(interaction, on: item, in: timeline, anchor: anchor)
-    }
-
-    /// Forwards a media row's opening.
-    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
-        target?.openRow(item, in: timeline)
-    }
-
-    /// Forwards a conversation's Mark as Read.
-    func markRead(_ timeline: TimelineKey) {
-        target?.markRead(timeline)
-    }
-
-    /// Forwards the read of a thread's notification choice.
-    func repliesNotificationItem(root: EventId, in timeline: TimelineKey) async -> NSMenuItem? {
-        await target?.repliesNotificationItem(root: root, in: timeline)
     }
 }
 

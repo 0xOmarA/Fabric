@@ -45,7 +45,7 @@ final class TimelineUIHarness {
             textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard),
             publisher: publisher, clock: instants,
             announcer: NewMessageAnnouncer(clock: instants, screenReader: TimelineUINoScreenReader(), poster: poster), poster: poster,
-            actions: TimelineUIActions(), media: nil, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
+            media: nil, locale: Locale(identifier: "en_US_POSIX"))
         timeline = TimelineViewController(environment: environment)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
@@ -372,19 +372,6 @@ final class TimelineUIAttentionSink: AttentionSink {
 
     /// Discards.
     func publish(_ facts: AttentionFacts) {}
-}
-
-/// Row actions, ignored.
-@MainActor
-final class TimelineUIActions: TimelineActionHandling {
-    /// A handler.
-    init() {}
-
-    /// Ignored.
-    func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {}
-
-    /// Ignored.
-    func open(_ target: RegionTarget, in timeline: TimelineKey) {}
 }
 
 /// A loader stand-in for histories whose rows quote no missing event: a fetch stores nothing and answers that the

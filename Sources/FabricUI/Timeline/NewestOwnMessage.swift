@@ -1,7 +1,6 @@
 package import FabricAccount
 package import FabricCore
 package import FabricPresentation
-package import FabricUI
 
 /// Up in an empty composer (ES 1.8.6): which message it loads for editing, a pure reading of the rows the timeline
 /// shows, so the rule is tested over plain rows and the pane only hands it the shown timeline.
@@ -23,5 +22,14 @@ nonisolated package enum NewestOwnMessage {
             return .message(EditableMessage(message))
         }
         return .none
+    }
+}
+
+extension TimelineViewController {
+    /// Up and Edit Last Message use the rows and permissions of this timeline.
+    package var newestOwnMessage: EditableMessageLookup {
+        guard let model else { return .none }
+        return NewestOwnMessage.lookup(
+            in: displayed, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
     }
 }

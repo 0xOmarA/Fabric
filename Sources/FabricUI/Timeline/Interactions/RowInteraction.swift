@@ -29,11 +29,6 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     case pollDetails
 }
 
-extension TimelineActionHandling {
-    /// An interaction on `item` of `timeline`; a handler that has no interactions ignores it.
-    package func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {}
-}
-
 extension TimelineRowHandling {
     /// A handler that shows no timeline of its own has none.
     package var shownTimeline: TimelineKey? { nil }

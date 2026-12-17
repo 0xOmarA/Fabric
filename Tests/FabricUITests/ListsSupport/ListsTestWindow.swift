@@ -74,27 +74,21 @@ final class TimelineWindow {
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
         let layout = TimelineTextLayout(heights: heights, prepared: prepared, style: .standard, meter: meter)
         textLayout = layout
-        let publisher = publisher
-        let announcer = announcer
-        let poster = poster
-        let scheduler = scheduler
-        let timelineActivity = manualMotion ? time.activity : taskActivity
-        let environment = { (actions: any TimelineActionHandling, typing: @escaping (NSEvent) -> TypingDisposition) in
-            TimelineEnvironment(
-                scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-                actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: typing,
-                taskActivity: timelineActivity, today: today, options: options, previews: previews, animationTime: manualMotion ? time.timeSource : nil)
-        }
+        let environment = TimelineEnvironment(
+            scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
+            media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"),
+            taskActivity: manualMotion ? time.activity : taskActivity, today: today, options: options,
+            previews: previews, animationTime: manualMotion ? time.timeSource : nil)
+        timeline = TimelineViewController(environment: environment)
         window = host ?? NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         switch holding {
         case .timeline:
-            timeline = TimelineViewController(environment: environment(actions) { _ in .notHandled })
+            timeline.actions = actions
             card = nil
             window.contentViewController = timeline
         case .threadCard:
-            let card = ThreadCardController { actions, typing in TimelineViewController(environment: environment(actions, typing)) }
-            timeline = card.timeline
+            let card = ThreadCardController(timeline: timeline)
             self.card = card
             card.hostWindow = window
             window.contentViewController = card
