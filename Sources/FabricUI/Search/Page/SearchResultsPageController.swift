@@ -480,8 +480,16 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         refreshConversationBadges()
         followItems(model.items)
         relayout(keeping: previousRequest == displayedRequest ? position : nil)
+        // A callback queued by a loading frame can see an answer before its cards
+        // are mounted. Consume navigation only from the frame that built them.
         if pendingStep != nil {
-            tasks.onNextTurn { [weak self] in self?.applyPendingStep() }
+            switch state {
+            case .loading: break
+            case .shown(let shown):
+                let request = shown.request
+                tasks.onNextTurn { [weak self] in self?.applyPendingStep(for: request) }
+            case .idle, .failed: cancelPendingStep()
+            }
         }
     }
 
@@ -1357,12 +1365,11 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         pendingStep = nil
     }
 
-    private func applyPendingStep() {
-        guard let pendingStep else { return }
-        if case .loading(let request, _) = model.state, request == pendingStep.request { return }
+    private func applyPendingStep(for request: SearchPageRequest) {
+        guard let pendingStep, displayedRequest == request,
+            case .shown(let shown) = model.state, shown.request == request else { return }
         cancelPendingStep()
-        guard case .shown(let shown) = model.state, shown.request == pendingStep.request,
-            displayedRequest == shown.request, !cards.isEmpty,
+        guard pendingStep.request == request, !cards.isEmpty,
             FormKit.window(of: document)?.firstResponder === document, !document.isHiddenOrHasHiddenAncestor
         else { return }
         let card = cards[min(pendingStep.index, cards.count - 1)]
