@@ -120,7 +120,9 @@ final class FakeTransfers: TransferSender, Sendable {
             return (state.answers[path] ?? state.answers[pathOnly] ?? .failure(.rejected(.notFound, status: 404)), woken)
         }
         woken.forEach { $0.continuation.resume() }
-        request.opening?.whenOpened { [weak self] in self?.state.withLock { $0.openings += 1 } }
+        request.opening?.whenPromoted { [weak self] priority in
+            if priority == .userInitiated { self?.state.withLock { $0.openings += 1 } }
+        }
         var resolved = answer
         if case .gated(let gate) = answer {
             resolved = .bytes(await gate.bytes())
