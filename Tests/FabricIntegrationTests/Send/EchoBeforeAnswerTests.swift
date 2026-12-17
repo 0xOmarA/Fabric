@@ -26,7 +26,7 @@ struct EchoBeforeAnswerTests {
             let send = try SendRoomEventCommand.text("its echo comes first", in: room)
             let proxy = fixture.net.proxy
             _ = try await proxy.addRule(
-                ProxyMatch(method: .put, path: "^/_matrix/client/v3/rooms/[^/]+/send/m.room.encrypted/"), .hold(name: "answer", until: .release), times: 1)
+                ProxyMatch(method: .put, path: "^/_matrix/client/v3/rooms/[^/]+/send/m.room.encrypted/"), .hold(name: "answer"), times: 1)
 
             let found = try await owner.running { _ in
                 try await owner.submit(send)

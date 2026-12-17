@@ -75,7 +75,7 @@ struct RoomUpgradeCapabilityTests {
                 return links.successor != nil && favourite ? true : nil
             }
             let upgrades = scenario.surface.upgrades
-            try await scenario.proxy.addRule(UpgradeSteps.tagsRead(of: successor), .hold(name: UpgradeSteps.tagsHold, until: .release))
+            try await scenario.proxy.addRule(UpgradeSteps.tagsRead(of: successor), .hold(name: UpgradeSteps.tagsHold))
             let mark = try await scenario.proxy.logMark()
 
             let first = await upgrades.goToSuccessor(from: old, access: .member, mayJoin: true)

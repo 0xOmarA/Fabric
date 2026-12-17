@@ -129,11 +129,11 @@ class TokenExpiryTests(unittest.TestCase):
         whoami = "/_matrix/client/v3/account/whoami"
 
         # Act
-        before = expiries.rejection("GET", whoami, "soft", b"", 999)
-        soft = expiries.rejection("GET", whoami, "soft", b"", 1_000)
-        hard = expiries.rejection("GET", whoami, "hard", b"", 5_000)
-        other = expiries.rejection("GET", whoami, "other", b"", 5_000)
-        anonymous = expiries.rejection("GET", whoami, None, b"", 5_000)
+        before = expiries.rejection(whoami, "soft", 999)
+        soft = expiries.rejection(whoami, "soft", 1_000)
+        hard = expiries.rejection(whoami, "hard", 5_000)
+        other = expiries.rejection(whoami, "other", 5_000)
+        anonymous = expiries.rejection(whoami, None, 5_000)
 
         # Assert
         self.assertIsNone(before)
@@ -153,10 +153,10 @@ class TokenExpiryTests(unittest.TestCase):
         expiries.issued(200, json.dumps({"access_token": "first", "refresh_token": "r"}).encode(), 1_000)
         expiries.issued(401, json.dumps({"access_token": "refused"}).encode(), 1_000)
         expiries.issued(200, b"not json", 1_000)
-        alive = expiries.rejection("GET", whoami, "first", b"", 60_999)
-        expired = expiries.rejection("GET", whoami, "first", b"", 61_000)
-        earlier = expiries.rejection("GET", whoami, "before", b"", 99_000)
-        refused = expiries.rejection("GET", whoami, "refused", b"", 99_000)
+        alive = expiries.rejection(whoami, "first", 60_999)
+        expired = expiries.rejection(whoami, "first", 61_000)
+        earlier = expiries.rejection(whoami, "before", 99_000)
+        refused = expiries.rejection(whoami, "refused", 99_000)
 
         # Assert
         self.assertIsNone(alive)
@@ -166,24 +166,10 @@ class TokenExpiryTests(unittest.TestCase):
         with self.assertRaises(RuleError):
             expiries.expire_issued(0, True)
 
-    def test_refresh_passes_with_an_expired_access_token_and_fails_with_an_expired_refresh_token(self):
-        # Arrange
+    def test_refresh_passes_with_an_expired_access_token(self):
         expiries = TokenExpiries()
         expiries.expire_access("access", 0, True)
-        expiries.expire_refresh("refresh", 2_000, False)
-        path = "/_matrix/client/v3/refresh"
-
-        # Act
-        fresh = expiries.rejection("POST", path, "access", json.dumps({"refresh_token": "refresh"}).encode(), 1_999)
-        expired = expiries.rejection("POST", path, "access", json.dumps({"refresh_token": "refresh"}).encode(), 2_000)
-        another = expiries.rejection("POST", path, None, json.dumps({"refresh_token": "another"}).encode(), 9_000)
-        malformed = expiries.rejection("POST", path, None, b"not json", 9_000)
-
-        # Assert
-        self.assertIsNone(fresh)
-        self.assertEqual((expired["errcode"], expired["soft_logout"]), ("M_UNKNOWN_TOKEN", False))
-        self.assertIsNone(another)
-        self.assertIsNone(malformed)
+        self.assertIsNone(expiries.rejection("/_matrix/client/v3/refresh", "access", 1_999))
 
     def test_expiry_needs_a_token_and_a_boolean_logout(self):
         # Arrange
@@ -193,7 +179,7 @@ class TokenExpiryTests(unittest.TestCase):
         with self.assertRaises(RuleError) as no_token:
             expiries.expire_access("", 0, True)
         with self.assertRaises(RuleError) as no_flag:
-            expiries.expire_refresh("refresh", 0, "yes")
+            expiries.expire_access("access", 0, "yes")
 
         # Assert
         self.assertIn("token", str(no_token.exception))

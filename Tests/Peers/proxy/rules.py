@@ -15,8 +15,7 @@ Faults (``kind`` plus its parameters):
     drop_after_forward the request reaches the server, then the connection closes without an answer
     replace            status, body (text or JSON), content_type, headers, forward = "never" | "after"
     throttle           bytes_per_second
-    duplicate          answers with the previous response body of the same path
-    hold               name, until = null (release command) | {"path", "token", "status", "interval_seconds"}
+    hold               name (wait for explicit release)
     rewrite            rules (see jsonrewrite.py)
     truncate           at_byte
     drop_after_bytes   bytes: sends this many body bytes (of the ranged body when serve_ranges applies), then
@@ -47,7 +46,6 @@ KINDS = {
     "drop_after_forward": set(),
     "replace": set(),
     "throttle": {"bytes_per_second"},
-    "duplicate": set(),
     "hold": set(),
     "rewrite": {"rules"},
     "truncate": {"at_byte"},

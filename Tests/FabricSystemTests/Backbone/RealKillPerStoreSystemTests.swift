@@ -48,7 +48,7 @@ struct RealKillPerStoreSystemTests {
                 .agent, crashPoints: [CrashPointRule(name: "sync.afterSegment", index: .exactly(1), action: .terminate)],
                 arguments: ["--ignore-yields", "true"])
             _ = try await agent.listener.addRule(
-                ProxyMatch(path: SystemSync.any.path, since: .absent), .hold(name: "catch-up", until: .release))
+                ProxyMatch(path: SystemSync.any.path, since: .absent), .hold(name: "catch-up"))
             try await agent.listener.setServerTime(age: .asServed, date: .fromVirtualClock)
             try await rig.advance(by: .seconds(2))
             let account = try await rig.signIn(alice, through: agent)

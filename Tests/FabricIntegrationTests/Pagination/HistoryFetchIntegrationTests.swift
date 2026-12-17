@@ -223,7 +223,7 @@ struct HistoryFetchIntegrationTests {
             let room = try await fixture.sharedRoom(name: "Waiting")
             try await fixture.bobSends(30, prefix: "w", in: room)
             try await fixture.syncer.sync(limit: 5)
-            try await fixture.net.proxy.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/joined_rooms$"), .hold(name: "joined", until: .release))
+            try await fixture.net.proxy.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/joined_rooms$"), .hold(name: "joined"))
             let held = fixture.time.activity.root("test.visible") {
                 try? await fixture.net.coordinator.send(GetJoinedRooms(), scope: fixture.net.scope, options: fixture.net.options(.visible))
             }

@@ -31,11 +31,8 @@ IDLE_TURNS = 1_000
 
 async def loop_turns(count):
     """Returns after ``count`` turns of the running event loop: each turn runs every callback that was ready."""
-    loop = asyncio.get_running_loop()
     for _ in range(count):
-        turn = loop.create_future()
-        loop.call_soon(turn.set_result, None)
-        await turn
+        await asyncio.sleep(0)
 
 
 class ScriptedWall:

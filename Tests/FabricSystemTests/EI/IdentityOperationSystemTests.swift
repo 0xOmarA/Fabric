@@ -163,7 +163,7 @@ struct IdentityOperationSystemTests {
                 try await rig.settle()
                 let oldPublic = try await BackupVersions.publicKey(of: account.user, on: rig.tenant)
                 let oldSessions = try await BackupVersions.sessions(of: account.user, in: room, on: rig.tenant)
-                let held = try await app.listener.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/room_keys/keys"), .hold(name: "c71", until: .release))
+                let held = try await app.listener.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/room_keys/keys"), .hold(name: "c71"))
 
                 async let reset = app.identity("resetBackup", account: account)
                 _ = try await app.listener.awaitPending(.holdsNamed("c71"), .atLeast(1))

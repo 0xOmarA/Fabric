@@ -34,7 +34,7 @@ struct EncryptionChangeUploadTests {
                 room: room, eventType: try EventType("m.room.encryption"), stateKey: StateKey(""),
                 content: JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.megolm.v1.aes-sha2")]))
             let proxy = fixture.net.proxy
-            _ = try await proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload", until: .release), times: 1)
+            _ = try await proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload"), times: 1)
 
             try await owner.running { _ in
                 try await owner.submit(send)

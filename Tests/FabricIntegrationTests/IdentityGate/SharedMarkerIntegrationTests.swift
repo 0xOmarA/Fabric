@@ -104,7 +104,7 @@ struct SharedMarkerIntegrationTests {
             try await scenario.device.owner.settle()
             let second = try await GateSecondDevice.start(in: scenario)
             let firstRead = ProxyMatch(method: .get, path: "/account_data/app\\.fabric\\.rollback_markers$", token: scenario.alice.accessToken)
-            try await scenario.proxy.addRule(firstRead, .hold(name: "first-read", until: .release), times: 1)
+            try await scenario.proxy.addRule(firstRead, .hold(name: "first-read"), times: 1)
             await scenario.device.release()
             scenario.device.host.reboot()
             guard case .owned(.bootSessionChanged(let change)) = try await scenario.device.acquire() else {

@@ -17,7 +17,7 @@ struct EncryptionScenarioSettleTests {
     func settleWaitsForAChangeWhileTheProxyAndTheCoordinatorDisagree() async throws {
         try await EncryptionScenario.with { scenario in
             _ = try await scenario.proxy.addRule(
-                ProxyMatch(method: .get, path: "^/_matrix/client/versions$"), .hold(name: "stranger", until: .release))
+                ProxyMatch(method: .get, path: "^/_matrix/client/versions$"), .hold(name: "stranger"))
             let url = scenario.proxy.url.appending(path: "_matrix/client/versions")
             let stranger = Task { try await URLSession.shared.data(from: url) }
             _ = try await scenario.proxy.awaitPending(.holdsNamed("stranger"), .atLeast(1))

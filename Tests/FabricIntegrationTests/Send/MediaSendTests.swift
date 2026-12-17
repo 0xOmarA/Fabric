@@ -91,7 +91,7 @@ struct MediaSendTests {
             let video = MediaCases.file(size: 2_000_000, marker: "C91-VIDEO")
             let staged = try MediaCases.stage(video, mimeType: "video/mp4", into: first.staging, scratch: scratch)
             let send = try MediaCases.send(staged, msgtype: "m.video", name: "clip.mp4", in: room)
-            _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload", until: .release), times: 1)
+            _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload"), times: 1)
 
             let proxy = fixture.net.proxy
             try await first.running { _ in

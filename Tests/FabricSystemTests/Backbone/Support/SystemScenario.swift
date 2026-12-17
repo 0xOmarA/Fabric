@@ -171,7 +171,7 @@ final class SystemScenario: Sendable {
         var since = 0
         while true {
             let rule = try await proxy.addRule(
-                ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/upload$", token: user.accessToken), .hold(name: hold, until: .release), times: 1)
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/upload$", token: user.accessToken), .hold(name: hold), times: 1)
             let logged = try await proxy.log(since: since).filter(isUpload)
             if !logged.isEmpty, !logged.contains(where: { $0.faults.contains("hold") }) {
                 try await proxy.removeRule(rule)

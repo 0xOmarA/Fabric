@@ -70,7 +70,7 @@ struct RepairedChannelSharesIntegrationTests {
             _ = try await nio.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
             try await nio.sendText("after the loss", to: room)
             _ = try await scenario.proxy.addRule(
-                ProxyMatch(method: .put, path: "^/_matrix/client/v3/sendToDevice/m.room.encrypted/"), .hold(name: "dummy", until: .release),
+                ProxyMatch(method: .put, path: "^/_matrix/client/v3/sendToDevice/m.room.encrypted/"), .hold(name: "dummy"),
                 times: 1)
             try await device.sync()
 

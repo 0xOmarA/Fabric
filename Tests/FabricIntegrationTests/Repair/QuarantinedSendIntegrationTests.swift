@@ -42,7 +42,7 @@ struct QuarantinedSendIntegrationTests {
             let fault = try await proxy.addRule(
                 ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$"), .rewrite([.set(path: "rooms/join/\(dm.rawValue)/timeline", value: "fault")]))
             _ = try await proxy.addRule(
-                ProxyMatch(method: .get, path: "^/_matrix/client/v3/rooms/[^/]+/state$"), .hold(name: "repair", until: .release), times: 1)
+                ProxyMatch(method: .get, path: "^/_matrix/client/v3/rooms/[^/]+/state$"), .hold(name: "repair"), times: 1)
             try await fixture.join(dm)
             let committed = try await fixture.send("still committed", to: other)
             let send = try SendRoomEventCommand.text("before the repair", in: dm)

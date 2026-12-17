@@ -11,9 +11,6 @@ travel over the JSON-line control protocol:
     {"op": "append", "path": "rooms/join/*/timeline/events", "values": [{...}]}
     {"op": "append", "path": "rooms/join/!r:x/state/events", "values": [{...}], "create": true}
     {"op": "insert", "path": "rooms/invite/!r:x", "value": {...}}
-    {"op": "move_key", "path": "rooms/join/*", "to": "rooms/leave"}
-    {"op": "copy_key", "path": "rooms/join/*", "to": "rooms/invite", "value": {...}}
-    {"op": "strip_empty"}
     {"op": "keys_first", "keys": ["rooms"]}
 
 An ``append`` with ``"create": true`` (a path without ``*`` only) creates the array and the object holding it when
@@ -45,8 +42,6 @@ def apply_rules(document, rules):
 
 def apply_rule(document, rule):
     operation = rule.get("op")
-    if operation == "strip_empty":
-        return strip_empty(document)
     if operation == "keys_first":
         return keys_first(document, rule.get("keys", []))
     path = rule.get("path")
@@ -78,17 +73,6 @@ def apply_rule(document, rule):
         for parent, key in targets:
             if isinstance(parent[key], list):
                 parent[key].extend(copy.deepcopy(rule.get("values", [])))
-    elif operation in ("move_key", "copy_key"):
-        destinations = [parent[key] for parent, key in resolve(document, rule.get("to", ""))]
-        for parent, key in targets:
-            if not isinstance(parent, dict):
-                continue
-            payload = copy.deepcopy(rule["value"]) if "value" in rule else copy.deepcopy(parent[key])
-            for destination in destinations:
-                if isinstance(destination, dict):
-                    destination[key] = payload
-            if operation == "move_key":
-                del parent[key]
     else:
         raise RewriteError(f"unknown operation {operation!r}")
     return document
@@ -167,16 +151,3 @@ def keys_first(document, keys):
     ordered = {key: document[key] for key in keys if key in document}
     ordered.update((key, value) for key, value in document.items() if key not in ordered)
     return ordered
-
-
-def strip_empty(node):
-    """Removes empty arrays from objects, at every depth."""
-    if isinstance(node, dict):
-        return {
-            key: strip_empty(value)
-            for key, value in node.items()
-            if not (isinstance(value, list) and len(value) == 0)
-        }
-    if isinstance(node, list):
-        return [strip_empty(item) for item in node]
-    return node

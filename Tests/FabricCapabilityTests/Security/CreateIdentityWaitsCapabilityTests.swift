@@ -27,7 +27,7 @@ struct CreateIdentityWaitsCapabilityTests {
         try await CapabilityScenario.run { scenario in
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
+            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload"))
             let mark = try await app.listener.logMark()
             _ = try await app.signIn(alice)
             try await app.settle("the silent bootstrap's upload held at the proxy", untilAsync: {
@@ -65,7 +65,7 @@ struct CreateIdentityWaitsCapabilityTests {
         try await CapabilityScenario.run { scenario in
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
+            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload"))
             let mark = try await app.listener.logMark()
             _ = try await app.signIn(alice)
             try await app.settle("the silent bootstrap's upload held at the proxy", untilAsync: {
@@ -136,7 +136,7 @@ struct CreateIdentityWaitsCapabilityTests {
         try await CapabilityScenario.run { scenario in
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
+            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload"))
             let mark = try await app.listener.logMark()
             _ = try await app.signIn(alice)
             try await app.settle("the silent bootstrap's upload held at the proxy", untilAsync: {

@@ -30,8 +30,8 @@ package actor TestTenant {
     private var claimed: Set<String> = []
     /// Requests this tenant sent to the server.
     private var requestCount = 0
-    /// The proxy hosts this tenant opened listeners on, each told the token of every user the tenant registers.
-    private var proxyHosts: [ProxyHost] = []
+    /// Register new credentials with the process serving the tenant's listeners.
+    private var proxyHost: ProxyHost?
 
     /// The address for this tenant, including a test's proxy when requested.
     package nonisolated let serverURL: URL
@@ -94,9 +94,7 @@ package actor TestTenant {
             }
         }
         registered.append(account)
-        for host in proxyHosts {
-            try await host.claim(tokens: [account.accessToken], forTenant: naming.tag)
-        }
+        try await proxyHost?.claim(tokens: [account.accessToken], forTenant: naming.tag)
         return account
     }
 
@@ -113,9 +111,7 @@ package actor TestTenant {
         clock: ProxyClock, longPoll: TenantLongPoll = .virtual, logLimit: Int = FaultProxy.defaultLogLimit
     ) async throws(HarnessFailure) -> FaultProxy {
         let host = try await ProxyHost.shared()
-        if !proxyHosts.contains(where: { $0 === host }) {
-            proxyHosts.append(host)
-        }
+        proxyHost = host
         return try await host.open(
             upstream: serverURL, clock: clock, logLimit: logLimit,
             owner: .tenant(tag: naming.tag, tokens: registered.map(\.accessToken)), longPoll: longPoll.mode)

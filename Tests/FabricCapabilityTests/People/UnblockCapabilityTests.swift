@@ -126,7 +126,7 @@ struct UnblockCapabilityTests {
             let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
             let app = try await scenario.launchApp()
             let initialSyncs = ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent)
-            let held = try await app.listener.addRule(initialSyncs, .hold(name: Self.skeleton, until: .release))
+            let held = try await app.listener.addRule(initialSyncs, .hold(name: Self.skeleton))
             _ = try await app.signIn(world.alice)
             try await app.listener.removeRule(held)
             let refusedSnapshots = try await app.listener.addRule(initialSyncs, Self.unavailable)

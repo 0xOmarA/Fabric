@@ -42,7 +42,7 @@ struct EncryptionTurnedOnCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(anchor)) != nil }
             let tab = try await app.openSettings()
-            let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: Self.echo, until: .release))
+            let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: Self.echo))
             _ = try await bob.sendText("the long poll in flight returns with this", to: room)
             try await scenario.server.timeline.advance(by: .seconds(31))
             _ = try await app.listener.awaitPending(.holdsNamed(Self.echo), .atLeast(1))

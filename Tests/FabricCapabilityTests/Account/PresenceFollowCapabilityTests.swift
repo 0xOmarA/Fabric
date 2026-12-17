@@ -34,7 +34,7 @@ struct PresenceFollowCapabilityTests {
             _ = try await app.listener.addRule(
                 .exactPath("/_matrix/client/v3/sync", method: .get), .rewrite([.delete(path: "presence")]))
             let firstSync = try await app.listener.addRule(
-                ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent), .hold(name: Self.firstSync, until: .release))
+                ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent), .hold(name: Self.firstSync))
             let session = try await app.signIn(alice)
             let presence = session.settings.presence
             let reads = try await app.presenceReads()

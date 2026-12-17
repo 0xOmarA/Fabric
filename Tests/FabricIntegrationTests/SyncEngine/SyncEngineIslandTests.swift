@@ -29,7 +29,7 @@ struct SyncEngineIslandTests {
                 fresh.append(try await bob.sendText("fresh \(index)", to: room))
             }
             let newest = try #require(fresh.last)
-            try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: "held", until: .release), times: 1)
+            try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: "held"), times: 1)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(), stop: stop)
             try await fixture.net.proxy.reached(.holdsNamed("held"), 1)

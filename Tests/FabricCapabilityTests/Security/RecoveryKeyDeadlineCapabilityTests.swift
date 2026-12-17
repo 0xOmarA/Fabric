@@ -77,7 +77,7 @@ struct RecoveryKeyDeadlineCapabilityTests {
             }
             let actions = try app.session.settings.securityActions
             let mark = try await app.listener.logMark()
-            let write = try await app.listener.addRule(RecoveryKeyLaterCapabilityTests.defaultKeyWrite, .hold(name: "default", until: .release))
+            let write = try await app.listener.addRule(RecoveryKeyLaterCapabilityTests.defaultKeyWrite, .hold(name: "default"))
 
             await app.act { actions.begin(made.action) }
             if case .confirming = actions.state {
@@ -94,7 +94,7 @@ struct RecoveryKeyDeadlineCapabilityTests {
                     headers: ["Retry-After": "75"])
                 _ = try await app.listener.addRule(readBack, .replace(limited, forward: .never), times: 1)
             }
-            let rest = try await app.listener.addRule(Self.accountData, .hold(name: "default", until: .release))
+            let rest = try await app.listener.addRule(Self.accountData, .hold(name: "default"))
             let deadline = try #require(app.time.sleepers.first { $0.label == "form.securityActionDeadline" }?.deadline)
             let untilDeadline = deadline - app.time.continuous.now.offset
             switch arrival {

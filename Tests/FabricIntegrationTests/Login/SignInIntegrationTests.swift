@@ -81,7 +81,7 @@ struct SignInIntegrationTests {
                 server: try HomeserverURL(validating: env.server.serverURL.absoluteString))
         }
         let fallback = try await LoginEnvironment.with(configuration: unpublished, proxyClock: .virtual) { env in
-            _ = try await env.proxy.addRule(.exactPath("/_matrix/client/versions"), .hold(name: "versions", until: .release), times: 1)
+            _ = try await env.proxy.addRule(.exactPath("/_matrix/client/versions"), .hold(name: "versions"), times: 1)
             let discovering = env.clocks.activity.root("test.discover") { await env.flows.discover(.serverName(name)) }
             try await env.proxy.awaitPending(.holdsNamed("versions"), .exactly(1))
             await env.clocks.settle()

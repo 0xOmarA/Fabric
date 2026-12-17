@@ -28,7 +28,7 @@ struct ParkedSecurityHeadSystemTests {
             let deletion = "bba26-delete-devices"
             let deletionRule = try await scenario.proxy.addRule(
                 ProxyMatch(method: .post, path: "^/_matrix/client/v3/delete_devices$", token: account.user.accessToken),
-                .hold(name: deletion, until: .release), times: 1)
+                .hold(name: deletion), times: 1)
             let beforeDeletion = try await scenario.logMark()
             try await app.command(
                 "submit",

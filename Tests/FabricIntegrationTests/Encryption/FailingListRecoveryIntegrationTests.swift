@@ -108,7 +108,7 @@ struct FailingListRecoveryIntegrationTests {
                 try await scenario.settle()
                 try await scenario.proxy.clearRules()
                 _ = try await scenario.proxy.addRule(
-                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .hold(name: "query", until: .release))
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .hold(name: "query"))
 
                 let driver = SendDriver(device: device, engine: engine)
                 let first = driver.start(try .text("first while asked again"), to: room)

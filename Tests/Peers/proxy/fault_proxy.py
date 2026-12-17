@@ -12,10 +12,10 @@ process exits when standard input closes, so a crashed test process leaves no pr
     -> {"id": 2, "cmd": "add_rule", "args": {"listener": 1, "match": {...}, "fault": {...}, "times": 1}}
     <- {"id": 2, "ok": true, "result": {"rule": 1}}
 
-Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
+Host commands: open_listener, close_listener, claim_tokens. Listener commands (each takes ``listener``):
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
 await_parked, await_change, await_finished, note_write, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
-guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_issued_access_tokens, expire_refresh_token,
+guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_issued_access_tokens,
 set_server_time,
 emulate_threepid, threepid_follow_link, threepid_state, capture_wire, wire. Commands run concurrently, so one test's
 ``await_*`` never delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py``
@@ -24,10 +24,9 @@ for the guest rules, ``threepid.py`` for the emulated password reset, ``wire.py`
 
 **Server timers on the listener's clock.** No test waits for a timer of the server (docs/TESTING.md 2): a listener
 emulates them on its clock. ``long_poll`` (an ``open_listener`` argument) says how ``/sync`` long polls end:
-``upstream`` forwards them and the server ends them (an upstream no other test reaches: an exclusive server, a canned
-upstream); ``virtual`` ends them on the listener's clock (``longpoll.py``), the mode of every tenant's listener on a
+``upstream`` forwards them and the server ends them (an upstream no other test reaches: an exclusive server); ``virtual`` ends them on the listener's clock (``longpoll.py``), the mode of every tenant's listener on a
 shared server; ``real`` forwards them to a shared server, whose other tenants could then end one, so the listener
-refuses its ``counters`` (``SyncCountsRefused``). ``expire_access_token`` and ``expire_refresh_token`` make tokens
+refuses its ``counters`` (``SyncCountsRefused``). ``expire_access_token`` makes tokens
 expire at an instant of the clock (``tokens.py``); ``set_server_time`` answers ``unsigned.age`` and the ``Date``
 header from the virtual clock (``clock.py``, ``profiles.virtual_ages``); the ``rate_limit`` fault is a token bucket
 on the clock (``rules.py``).
@@ -108,7 +107,7 @@ DELIVERY_GRACE_SECONDS = 0.3
 THROTTLE_STEP_SECONDS = 0.1
 TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
 FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
-PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "abandoned", "finishing")
+PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "abandoned")
 # A stray request (not the test's own) is answered 421 and its connection closed.
 MISDIRECTED_HEADERS = {"Connection": "close"}
 # How a listener's /sync long polls end (see the module documentation).
@@ -238,13 +237,9 @@ class Listener:
         self._connections = {}
         # The parks other than clock sleeps, each with the test that tells whether it still holds its request.
         self._parks = {}
-        # ``await_finished`` commands waiting for entries still in flight: a test makes an entry finish only once the
-        # proxy waits for it, which proves the command waits instead of answering with the entry in flight.
-        self.finishing = 0
         self.foreign_token = 0
         # Stray requests answered 421 per ``METHOD path``; kept apart from the counters, which a test may reset.
         self.strays = {}
-        self.previous = {}
         # The presence each access token last set, as the server applied it, shared with the tenant's other listeners
         # (``longpoll.PresenceChoices``): the asks a listener makes after a ``/sync`` request began carry it instead of
         # the request's own ``set_presence``.
@@ -418,8 +413,6 @@ class Listener:
             return self.parked
         if measure == "abandoned":
             return self.abandoned
-        if measure == "finishing":
-            return self.finishing
         raise RuleError(f"unknown pending measure {measure!r}; known: {', '.join(PENDING_MEASURES)}")
 
     def pending(self):
@@ -432,7 +425,6 @@ class Listener:
             "abandoned": self.abandoned,
             "next_deadline_milliseconds": self.clock.next_deadline(),
             "frozen": self.frozen is not None,
-            "finishing": self.finishing,
             "received": self.counters.next_index(),
             "version": self.changes.version,
         }
@@ -532,7 +524,7 @@ class Listener:
             self.foreign_token += 1
             entry.faults.append("foreign_token")
             return await self._write(request, entry, WritePlan(), 500, json_headers, json.dumps(FOREIGN_TOKEN).encode())
-        expired = self.expiries.rejection(context.method, context.path, context.token, body, self.now_milliseconds())
+        expired = self.expiries.rejection(context.path, context.token, self.now_milliseconds())
         if expired is not None:
             entry.faults.append("token_expired")
             return await self._write(request, entry, WritePlan(), 401, json_headers, json.dumps(expired).encode("utf-8"))
@@ -599,8 +591,6 @@ class Listener:
             elif kind == "replace":
                 status, replaced_headers, payload = _replacement(fault)
                 headers.update(replaced_headers)
-            elif kind == "duplicate":
-                payload = self.previous.get((context.method, context.path), payload)
             elif kind == "delay" and fault.get("at") == "body":
                 plan.body_delay = fault["milliseconds"] / 1000
             elif kind == "throttle":
@@ -614,7 +604,6 @@ class Listener:
                 self.recorded.append(
                     {"path": context.path, "status": status, "body": payload.decode("utf-8", errors="replace")}
                 )
-        self.previous[(context.method, context.path)] = payload
         self.guests.observe(context, status, payload)
         return await self._write(request, entry, plan, status, headers, payload)
 
@@ -830,7 +819,7 @@ class Listener:
         return payload
 
     async def _hold(self, fault, context):
-        hold = Hold(fault.get("name"), fault.get("until"), context)
+        hold = Hold(fault.get("name"), context)
         self.holds[hold.id] = hold
         self.changes.notify()
         try:
@@ -959,15 +948,14 @@ class WritePlan:
 
 
 class Hold:
-    """A response waiting for a release command or an upstream condition."""
+    """A response waiting for a release command."""
 
     _next = 1
 
-    def __init__(self, name, until, context):
+    def __init__(self, name, context):
         self.id = Hold._next
         Hold._next += 1
         self.name = name
-        self.until = until
         self.context = context
         self._event = asyncio.Event()
 
@@ -975,29 +963,8 @@ class Hold:
         self._event.set()
 
     async def wait(self, listener):
-        """Waits for a release, parked; a hold ``until`` a server condition asks the server, then waits its interval
-        on the listener's clock (or until a release), and asks again."""
-        condition = self.until
-        if not condition:
-            with listener.parking(lambda: not self._event.is_set()):
-                await self._event.wait()
-            return
-        while not self._event.is_set():
-            headers = {"Authorization": f"Bearer {condition['token']}"} if condition.get("token") else {}
-            async with listener.session.get(listener.upstream + condition["path"], headers=headers) as response:
-                if response.status == condition.get("status", 200):
-                    return
-            await self._pause(listener, condition.get("interval_seconds", 0.1))
-
-    async def _pause(self, listener, seconds):
-        released = asyncio.ensure_future(self._event.wait())
-        ticked = asyncio.ensure_future(listener.sleep(seconds))
-        try:
-            await asyncio.wait({released, ticked}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for waiter in (released, ticked):
-                waiter.cancel()
-            await asyncio.gather(released, ticked, return_exceptions=True)
+        with listener.parking(lambda: not self._event.is_set()):
+            await self._event.wait()
 
     def describe(self):
         described = {"id": self.id, "path": self.context.path}
@@ -1137,14 +1104,11 @@ class ProxyHost:
             self.token_owners[token] = listener.tenant
 
     async def stop(self):
-        """Closes every listener; returns how many requests that cancelled."""
-        cancelled = 0
         for identifier in list(self.listeners):
-            cancelled += await self.close_listener(identifier)
+            await self.close_listener(identifier)
         if self.session is not None:
             await self.session.close()
             self.session = None
-        return cancelled
 
 
 def _share_key(tenant, upstream):
@@ -1220,9 +1184,6 @@ class ControlLoop:
         self.host.claim(tenant, args.get("tokens", []))
         return {}
 
-    async def host_shutdown(self, args):
-        return {"cancelled": await self.host.stop()}
-
     # Listener commands.
 
     async def cmd_add_rule(self, listener, args):
@@ -1291,7 +1252,7 @@ class ControlLoop:
 
     async def cmd_await_pending(self, listener, args):
         """Answers the pending state once ``measure`` (holds, optionally of one ``name``; waiting; black_holes; open;
-        parked; abandoned; finishing) is ``at_least`` or ``equals`` a count."""
+        parked; abandoned) is ``at_least`` or ``equals`` a count."""
         measure = args.get("measure")
         name = args.get("name")
         listener.measure(measure, name)
@@ -1327,17 +1288,8 @@ class ControlLoop:
         return listener.pending()
 
     async def cmd_await_finished(self, listener, args):
-        """Answers the log entries of ``indices`` once the listener finished every one of them; while some are still in
-        flight the command counts as ``finishing`` in the pending state."""
         indices = args.get("indices", [])
-        if listener.counters.unfinished(indices):
-            listener.finishing += 1
-            listener.changes.notify()
-            try:
-                await listener.wait_until(lambda: not listener.counters.unfinished(indices))
-            finally:
-                listener.finishing -= 1
-                listener.changes.notify()
+        await listener.wait_until(lambda: not listener.counters.unfinished(indices))
         return {"entries": listener.counters.entries_at(indices)}
 
     async def cmd_note_write(self, listener, args):
@@ -1414,12 +1366,6 @@ class ControlLoop:
         """Expires every access token an answer through the listener issues from now on, ``after_milliseconds`` after it."""
         listener.expiries.expire_issued(args.get("after_milliseconds"), args.get("soft_logout"))
         return {}
-
-    async def cmd_expire_refresh_token(self, listener, args):
-        """Expires the refresh token ``token`` once the listener's clock passed ``after_milliseconds`` from now."""
-        at = listener.now_milliseconds() + _delay(args)
-        listener.expiries.expire_refresh(args.get("token"), at, args.get("soft_logout"))
-        return {"at_milliseconds": at}
 
     async def cmd_set_server_time(self, listener, args):
         """Sets where ``unsigned.age`` (``age``) and the ``Date`` header (``date``) come from: ``server`` or

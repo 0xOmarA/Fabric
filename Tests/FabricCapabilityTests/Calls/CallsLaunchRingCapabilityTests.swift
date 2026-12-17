@@ -46,7 +46,7 @@ struct CallsLaunchRingCapabilityTests {
     @Test func inviteStillValidAtLaunchRingsOnceAndIsAnswerable() async throws {
         try await CapabilityScenario.run { scenario in
             let quit = try await Self.agentRinging(in: scenario)
-            _ = try await quit.app.listener.addRule(ProxyMatch(method: .get, path: "/voip/turnServer$"), .hold(name: Self.heldTurn, until: .release))
+            _ = try await quit.app.listener.addRule(ProxyMatch(method: .get, path: "/voip/turnServer$"), .hold(name: Self.heldTurn))
             let media = AnsweringCallMedia()
             let app = try await Self.relaunchWithFreshSync(quit, in: scenario, media: media)
             try await app.pressInRing(.answer, of: quit.room)

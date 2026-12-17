@@ -74,7 +74,7 @@ struct SyncEngineIntegrityTests {
             let next = try await fixture.nextToken(after: since)
             let body = PoisonBody.text(room: room, alice: fixture.alice, nextBatch: next)
             try await fixture.net.proxy.addRule(
-                ProxyMatch(path: "^/_matrix/client/v3/sync$", query: ["since": next.rawValue]), .hold(name: "after the poison", until: .release))
+                ProxyMatch(path: "^/_matrix/client/v3/sync$", query: ["since": next.rawValue]), .hold(name: "after the poison"))
             try await fixture.net.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .replace(ReplacementResponse(status: 200, body: .text(body)), forward: .never), times: 1)
 

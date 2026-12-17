@@ -118,7 +118,7 @@ struct LedgerQuarantineIntegrationTests {
             try await fixture.syncer.sync(limit: 5)
             let queuedCoalesced = try await fixture.storedOrder(of: queued)
             let queuedAfter = try await fixture.gapWork(of: queued)
-            try await fixture.net.proxy.addRule(Self.messages(of: inFlight), .hold(name: "page", until: .release), times: 1)
+            try await fixture.net.proxy.addRule(Self.messages(of: inFlight), .hold(name: "page"), times: 1)
             let running = fixture.startIntents()
             try await fixture.net.proxy.awaitPending(.holdsNamed("page"), .atLeast(1))
             try await fixture.bobSends(20, prefix: "later", in: inFlight)

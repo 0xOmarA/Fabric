@@ -75,10 +75,8 @@ package enum ProxyFault: Sendable, Equatable {
     case replace(ReplacementResponse, forward: ForwardPolicy)
     /// Sends the body at this many bytes per second.
     case throttle(bytesPerSecond: Int)
-    /// Answers with the previous response body of the same path again.
-    case duplicate
-    /// Holds the answer until the condition is met.
-    case hold(name: String, until: HoldCondition)
+    /// Hold the response until the test releases it by name.
+    case hold(name: String)
     /// Rewrites the JSON body of the answer.
     case rewrite([JSONRewrite])
     /// Cuts the body after this many bytes and closes the connection.
@@ -122,10 +120,8 @@ package enum ProxyFault: Sendable, Equatable {
                     ] + response.members))
         case .throttle(let bytesPerSecond):
             ["kind": "throttle", "bytes_per_second": .number(JSONNumber(bytesPerSecond))]
-        case .duplicate:
-            ["kind": "duplicate"]
-        case .hold(let name, let condition):
-            ["kind": "hold", "name": .string(name), "until": condition.json]
+        case .hold(let name):
+            ["kind": "hold", "name": .string(name)]
         case .rewrite(let rules):
             ["kind": "rewrite", "rules": .array(rules.map(\.json))]
         case .truncate(let byte):
@@ -253,30 +249,6 @@ package enum ReplacementBody: Sendable, Equatable {
     }
 }
 
-/// The condition that releases a held response.
-package enum HoldCondition: Sendable, Equatable {
-    /// An explicit `release` call of the test.
-    case release
-    /// The proxy polls `path` on the server (as `token`) until it answers 200, such as the event a nio peer is
-    /// about to store.
-    case serverAnswers(path: String, token: String?)
-
-    /// The wire form.
-    fileprivate var json: JSONValue {
-        switch self {
-        case .release:
-            .null
-        case .serverAnswers(let path, let token):
-            .object(
-                JSONObject(
-                    members: [
-                        JSONObject.Member(key: "path", value: .string(path)),
-                        JSONObject.Member(key: "status", value: .number(JSONNumber(200))),
-                    ] + (token.map { [JSONObject.Member(key: "token", value: .string($0))] } ?? [])))
-        }
-    }
-}
-
 /// One change to a JSON response body. Paths are `/` separated keys with `*` for every member or item, so
 /// keys that contain dots (`m.relates_to`) stay unambiguous.
 package enum JSONRewrite: Sendable, Equatable {
@@ -298,12 +270,6 @@ package enum JSONRewrite: Sendable, Equatable {
     /// change that makes up what the server never sent, such as an invitation to a room the server does not know (a
     /// hostile server's room ID, AA-G17).
     case insert(path: String, value: JSONValue)
-    /// Moves the matched member into the object at `to`, such as a joined room into `rooms/leave`.
-    case moveKey(path: String, to: String)
-    /// Copies the matched member (or `value`) into the object at `to`.
-    case copyKey(path: String, to: String, value: JSONValue?)
-    /// Removes every empty array.
-    case stripEmptyArrays
     /// Moves these top-level keys of the document to its front, in this order (the others keep theirs), so a reader
     /// that streams the body meets them first: `["rooms"]` puts the rooms before `to_device` and `account_data` (BB-A22).
     case keysFirst([String])
@@ -318,16 +284,6 @@ package enum JSONRewrite: Sendable, Equatable {
         case .append(let path, let values): ["op": "append", "path": .string(path), "values": .array(values)]
         case .appendCreating(let path, let values): ["op": "append", "path": .string(path), "values": .array(values), "create": true]
         case .insert(let path, let value): ["op": "insert", "path": .string(path), "value": value]
-        case .moveKey(let path, let to): ["op": "move_key", "path": .string(path), "to": .string(to)]
-        case .copyKey(let path, let to, let value):
-            .object(
-                JSONObject(
-                    members: [
-                        JSONObject.Member(key: "op", value: "copy_key"),
-                        JSONObject.Member(key: "path", value: .string(path)),
-                        JSONObject.Member(key: "to", value: .string(to)),
-                    ] + (value.map { [JSONObject.Member(key: "value", value: $0)] } ?? [])))
-        case .stripEmptyArrays: ["op": "strip_empty"]
         case .keysFirst(let keys): ["op": "keys_first", "keys": .array(keys.map(JSONValue.string))]
         }
     }

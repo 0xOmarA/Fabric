@@ -40,7 +40,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 try await device.sync()
                 try await scenario.settle()
                 _ = try await scenario.proxy.addRule(
-                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim", until: .release))
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim"))
 
                 let firstSending = driver.start(try .text("owed to carol"), to: room)
                 try await scenario.proxy.awaitPending(.holdsNamed("claim"), .atLeast(1))
@@ -115,7 +115,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 try await device.sync()
                 try await scenario.settle()
                 _ = try await scenario.proxy.addRule(
-                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim", until: .release))
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim"))
                 let send: (String) async throws -> SentEvent = { text in
                     let sending = driver.start(try .text(text), to: room)
                     try await scenario.settle()
@@ -174,7 +174,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 let driver = SendDriver(device: device, engine: engine)
                 _ = try await driver.send(try .text("before carol"), to: room).sent()
                 _ = try await scenario.proxy.addRule(
-                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .hold(name: "query", until: .release))
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .hold(name: "query"))
                 try await nio.invite(carol.userID, to: room)
                 try await carolsNio.syncOnce()
                 try await carolsNio.join(room)

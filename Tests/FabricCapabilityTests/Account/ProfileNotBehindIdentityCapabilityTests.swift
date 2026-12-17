@@ -88,7 +88,7 @@ struct ProfileNotBehindIdentityCapabilityTests {
         try await CapabilityScenario.run { scenario in
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "identity", until: .release))
+            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "identity"))
             let mark = try await app.listener.logMark()
             _ = try await app.signIn(alice)
             try await app.settle("this Mac's identity upload held at the proxy", untilAsync: {

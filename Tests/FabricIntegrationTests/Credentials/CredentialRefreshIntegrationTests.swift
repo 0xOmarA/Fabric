@@ -69,8 +69,8 @@ struct CredentialRefreshIntegrationTests {
             let whoami = ProxyMatch(method: .get, path: "^/_matrix/client/v3/account/whoami$", token: old)
             let rejected = ReplacementResponse(
                 status: 401, body: .json(["errcode": "M_UNKNOWN_TOKEN", "error": "Token expired", "soft_logout": true]))
-            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh", until: .release), times: 1)
-            _ = try await fixture.proxy.addRule(whoami, .hold(name: "old", until: .release), times: 1)
+            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh"), times: 1)
+            _ = try await fixture.proxy.addRule(whoami, .hold(name: "old"), times: 1)
             _ = try await fixture.proxy.addRule(whoami, .replace(rejected, forward: .after), times: 1)
             let mark = try await fixture.logMark()
             let refresher = try fixture.owner.refresher
@@ -141,7 +141,7 @@ struct CredentialRefreshIntegrationTests {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             let before = try await fixture.proxy.counters().requests["POST /_tuwunel/oidc/token"] ?? 0
-            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh", until: .release), times: 1)
+            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh"), times: 1)
             let refresher = try fixture.owner.refresher
 
             let finish = try await withThrowingTaskGroup(of: InFlightFinish?.self) { group -> InFlightFinish? in

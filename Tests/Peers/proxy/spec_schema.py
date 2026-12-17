@@ -1,11 +1,6 @@
 """Response schemas of the Matrix client-server API, read from the spec's OpenAPI YAML.
 
-The spec checkout lives at ``.tools/matrix-spec`` (``data/api/client-server/*.yaml``). Two consumers:
-
-* the ``spec-minimum`` profile walks a schema next to a response to decide which optional fields a
-  server could have omitted (``spec_minimum.py``);
-* the tests validate responses against the very same schema with ``jsonschema`` (``check_spec.py``),
-  which is the independent oracle: a response the profile produced must still be a valid response.
+The spec-minimum profile uses these schemas to omit optional response fields.
 
 References (``$ref: definitions/x.yaml``) resolve relative to the file that contains them.
 """
@@ -56,7 +51,6 @@ class SpecIndex:
                         file=file,
                         method=method.upper(),
                         template=base + template,
-                        pointer=f"#/paths/{_escape(template)}/{method}",
                         operation=operation,
                     )
 
@@ -81,11 +75,10 @@ class SpecIndex:
 class Operation:
     """One method and path template of the spec."""
 
-    def __init__(self, file, method, template, pointer, operation):
+    def __init__(self, file, method, template, operation):
         self.file = file
         self.method = method
         self.template = template
-        self.pointer = pointer
         self.operation = operation
         self._pattern = re.compile("^" + re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(template)) + "$")
 
@@ -99,9 +92,6 @@ class Operation:
             return None
         schema = response.get("content", {}).get("application/json", {}).get("schema")
         return None if schema is None else Node(schema, self.file)
-
-    def schema_pointer(self, status="200"):
-        return f"{self.pointer}/responses/{status}/content/application~1json/schema"
 
 
 class Node:
@@ -169,7 +159,3 @@ def _base_path(document):
     if servers:
         return servers[0].get("variables", {}).get("basePath", {}).get("default", "")
     return ""
-
-
-def _escape(path):
-    return path.replace("~", "~0").replace("/", "~1")

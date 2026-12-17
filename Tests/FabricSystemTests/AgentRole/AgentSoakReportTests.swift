@@ -180,7 +180,7 @@ enum SoakCatchUp {
 
     /// Grows the state while `app` owns the account and quits `app`; the agent's next `/sync` carries the growth.
     static func handBack(from app: SystemHost, traffic: SoakTraffic, plan: SoakPlan, scenario: SystemScenario) async throws {
-        let rule = try await scenario.proxy.addRule(SystemSync.longPoll, .hold(name: hold, until: .release))
+        let rule = try await scenario.proxy.addRule(SystemSync.longPoll, .hold(name: hold))
         try await soakWithin("the app's long poll is held", .seconds(90)) {
             try await scenario.proxy.awaitPending(.holdsNamed(hold), .atLeast(1))
         }

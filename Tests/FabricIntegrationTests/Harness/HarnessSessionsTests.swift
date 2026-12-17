@@ -83,7 +83,7 @@ extension HarnessSessionsTests {
             let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
             let http = HarnessHTTP(baseURL: proxy.url, sessions: sessions)
             let request = RawAdminRequest(method: .post, path: path, body: ["search_term": "session-probe"])
-            try await proxy.addRule(.exactPath(path, method: .post), .hold(name: "writes", until: .release), times: sessions.connectionsPerServer)
+            try await proxy.addRule(.exactPath(path, method: .post), .hold(name: "writes"), times: sessions.connectionsPerServer)
 
             let (probeStatus, heldCount, statuses) = try await withThrowingTaskGroup(of: Int.self) { group in
                 for _ in 0..<sessions.connectionsPerServer {

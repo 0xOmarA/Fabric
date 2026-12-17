@@ -42,7 +42,7 @@ struct RegistrationProbeIntegrationTests {
     /// Account… with that flow, and going back and continuing with the same server sends no second probe.
     @Test func registrationProbeFollowsTheLoginAnswerAndOffersTuwunelsTokenFlowOnce() async throws {
         try await LoginEnvironment.with { @MainActor env in
-            try await env.proxy.addRule(.exactPath("/_matrix/client/v3/login", method: .get), .hold(name: "login", until: .release), times: 1)
+            try await env.proxy.addRule(.exactPath("/_matrix/client/v3/login", method: .get), .hold(name: "login"), times: 1)
             let mark = try await env.proxy.logMark()
             let model = SignInModel(backend: env.flows, accounts: RefusingCompletion(), deviceName: nil, time: ManualTimeSource().timeSource)
 

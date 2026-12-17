@@ -96,7 +96,7 @@ enum WakeToLive {
     ) async throws -> WakeToLiveRun {
         try await agent.command("sleep")
         let nightMark = try await agent.listener.logMark()
-        let hold = try await agent.listener.addRule(SystemSync.any, .hold(name: nightHold, until: .release))
+        let hold = try await agent.listener.addRule(SystemSync.any, .hold(name: nightHold))
         try await rig.settle()
         try await LargeAccountPeer.backlog(manifest, nio: nio, rig: rig)
         try await rig.sleepMachine(for: night)

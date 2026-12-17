@@ -146,7 +146,7 @@ struct OperationStatusHolds: Sendable {
     static func add(at host: ProcessRigHost) async throws -> OperationStatusHolds {
         var rules: [ProxyRuleID] = []
         for match in [puts, posts] {
-            rules.append(try await host.listener.addRule(match, .hold(name: name, until: .release), times: 1))
+            rules.append(try await host.listener.addRule(match, .hold(name: name), times: 1))
         }
         return OperationStatusHolds(listener: host.listener, rules: rules)
     }

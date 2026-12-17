@@ -72,7 +72,7 @@ struct RecoveryKeyLaterCapabilityTests {
             let app = try await scenario.launchApp()
             let pages = try await Self.keepSafe(app, alice)
             let mark = try await app.listener.logMark()
-            _ = try await app.listener.addRule(Self.defaultKeyWrite, .hold(name: "default", until: .release))
+            _ = try await app.listener.addRule(Self.defaultKeyWrite, .hold(name: "default"))
             await app.act { pages.perform(.makeRecoveryKey) }
             try await Self.settleWritten(app, since: mark)
 
@@ -99,7 +99,7 @@ struct RecoveryKeyLaterCapabilityTests {
             let pages = try await Self.keepSafe(app, alice)
             let firstRun = try #require(try app.window.firstRun)
             let mark = try await app.listener.logMark()
-            _ = try await app.listener.addRule(Self.defaultKeyWrite, .hold(name: "default", until: .release))
+            _ = try await app.listener.addRule(Self.defaultKeyWrite, .hold(name: "default"))
             await app.act { pages.perform(.makeRecoveryKey) }
             try await Self.settleWritten(app, since: mark)
 

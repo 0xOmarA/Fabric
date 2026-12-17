@@ -62,7 +62,7 @@ struct InvitedEncryptedCapabilityTests {
     ) async throws -> [CapabilityStoredEvent] {
         let bar = try await app.openInvite(room)
         let server = scenario.server
-        let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: heldSyncs, until: .release))
+        let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: heldSyncs))
         _ = try await server.createRoom(as: reader, CapabilityRoomSetup(name: "Wakes the long poll in flight", invite: [alice.userID]))
         try await server.timeline.advance(by: .seconds(31))
         _ = try await app.listener.awaitPending(.holdsNamed(heldSyncs), .atLeast(1))

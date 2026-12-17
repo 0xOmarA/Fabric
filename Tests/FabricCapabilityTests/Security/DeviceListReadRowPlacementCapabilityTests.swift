@@ -110,7 +110,7 @@ struct DeviceListReadRowPlacementCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             try await app.settle("Bob's laptop listed by the Mac", untilAsync: { await app.lists(laptop.device, of: laptop.user) })
-            let lists = try await app.listener.addRule(ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .hold(name: "lists", until: .release))
+            let lists = try await app.listener.addRule(ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .hold(name: "lists"))
             let tablet = try await peers.anotherDevice(of: laptop.account)
             _ = try await laptop.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(tablet.device.rawValue)])
             try await tablet.sync()

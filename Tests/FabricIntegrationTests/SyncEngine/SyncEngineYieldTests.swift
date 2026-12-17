@@ -156,7 +156,7 @@ struct SyncEngineYieldTests {
     private static func holdLateLongPolls(_ fixture: EngineFixture) async throws {
         try await fixture.net.proxy.addRule(
             ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "30000"]),
-            .hold(name: lateLongPollHold, until: .release))
+            .hold(name: lateLongPollHold))
     }
 
     /// Black-holes the next `/sync` continuation that asks the server not to wait: the first request of a fresh

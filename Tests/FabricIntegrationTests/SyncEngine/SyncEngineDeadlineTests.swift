@@ -163,7 +163,7 @@ struct SyncEngineDeadlineTests {
             let event = try await fixture.send("computed", to: room)
             try await fixture.net.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "0"]),
-                .hold(name: "computed", until: .release), times: 1)
+                .hold(name: "computed"), times: 1)
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let observer = RecordingSyncObserver()
             let stop = SyncStopSwitch()

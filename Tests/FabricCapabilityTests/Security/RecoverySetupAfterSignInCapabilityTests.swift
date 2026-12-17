@@ -27,7 +27,7 @@ struct RecoverySetupAfterSignInCapabilityTests {
         try await CapabilityScenario.run { scenario in
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            _ = try await app.listener.addRule(.exactPath(Self.keysUpload, method: .post), .hold(name: "keys", until: .release))
+            _ = try await app.listener.addRule(.exactPath(Self.keysUpload, method: .post), .hold(name: "keys"))
             let mark = try await app.listener.logMark()
             _ = try await app.signIn(alice)
             try await Self.settleHeld(app, since: mark)
@@ -55,7 +55,7 @@ struct RecoverySetupAfterSignInCapabilityTests {
         try await CapabilityScenario.run { scenario in
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            _ = try await app.listener.addRule(.exactPath(Self.keysUpload, method: .post), .hold(name: "keys", until: .release))
+            _ = try await app.listener.addRule(.exactPath(Self.keysUpload, method: .post), .hold(name: "keys"))
             let mark = try await app.listener.logMark()
             _ = try await app.signIn(alice)
             try await Self.settleHeld(app, since: mark)

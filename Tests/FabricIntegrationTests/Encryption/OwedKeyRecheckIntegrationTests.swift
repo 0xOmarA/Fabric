@@ -148,7 +148,7 @@ struct OwedKeyRecheckIntegrationTests {
                 _ = try await driver.send(try .text("before carol"), to: room).sent()
                 try await OwedKeyClaimIntegrationTests.join(carol, carolsNio, to: room, invitedBy: nio, in: scenario)
                 _ = try await scenario.proxy.addRule(
-                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim", until: .release))
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim"))
                 if replacedWhilePending {
                     let sending = driver.start(try .text("owed while pending"), to: room)
                     try await scenario.settle()

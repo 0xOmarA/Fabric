@@ -7,7 +7,7 @@ package import Foundation
 /// listeners of every test of the test process, each with its own port, upstream, rules, profiles, counters, request
 /// log, guest rules and clock. Fabric talks to `url`, the listener forwards to the server and applies the rules and
 /// profiles set here. Rules delay (including the first byte of an answer), swallow, drop after forwarding, replace,
-/// throttle, duplicate, hold, rewrite, truncate and route a path to another address; profiles make the whole server
+/// throttle, hold, rewrite, truncate and route a path to another address; profiles make the whole server
 /// lazy, hostile, skewed or minimal. Answers pass through as they came, redirects included, so a browser behind the
 /// proxy follows them itself and keeps their cookies. Counters tell what the client did, per path and per token.
 ///
@@ -15,10 +15,8 @@ package import Foundation
 /// can show that an answer is withheld for 90 seconds in a fraction of a second. Nothing here polls: a test waits for
 /// the listener's state with `awaitPending`, `awaitParked` and `finishedLog`, which the proxy answers when it holds.
 ///
-/// The server's timers run on the listener's clock too, so no test waits for one: `/sync` long polls end on it
-/// (`LongPollMode.virtual`, every tenant's listener unless it opts out), tokens expire on it (`expireAccessToken`,
-/// `expireRefreshToken`), `unsigned.age` and the `Date` header can come from it (`setServerTime`) and a rate limit
-/// refills on it (`ProxyFault.rateLimit`).
+/// The listener clock controls sync timeouts, access token expiry, event ages,
+/// HTTP dates and rate limit refills.
 ///
 /// ```swift
 /// let proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: .virtual)
@@ -30,47 +28,31 @@ package struct FaultProxy: Sendable {
     /// Which clock delays wait on.
     package let clock: ProxyClock
     /// The process serving the listener.
-    package let host: ProxyHost
+    let host: ProxyHost
     /// The host's identifier of this listener.
-    package let listener: ProxyListenerID
-    /// Whether `stop()` also ends the host.
-    private let hosting: ProxyHosting
+    let listener: ProxyListenerID
 
     /// How many requests the log holds by default: the oldest entry goes once a new one would exceed it, so a run of
     /// thousands of rounds keeps a bounded log while a test reads the requests of its last few.
     package static let defaultLogLimit = 20_000
 
     /// The handle of listener `listener` of `host`, at `url`.
-    init(url: URL, clock: ProxyClock, host: ProxyHost, listener: ProxyListenerID, hosting: ProxyHosting = .shared) {
+    init(url: URL, clock: ProxyClock, host: ProxyHost, listener: ProxyListenerID) {
         self.url = url
         self.clock = clock
         self.host = host
         self.listener = listener
-        self.hosting = hosting
     }
 
     /// Opens a listener in front of `upstream` whose request log holds the last `logLimit` requests and whose long
     /// polls end as `longPoll` says, listening on `port` (an ephemeral port when `nil`, the only reason a caller gives
-    /// one being an address a server must advertise before the proxy exists), on the host `hosting` names.
+    /// one being an address a server must advertise before the proxy exists).
     package static func start(
         upstream: URL, clock: ProxyClock = .real, port: UInt16? = nil, logLimit: Int = defaultLogLimit,
-        longPoll: LongPollMode = .upstream, hosting: ProxyHosting = .shared
+        longPoll: LongPollMode = .upstream
     ) async throws(HarnessFailure) -> FaultProxy {
-        switch hosting {
-        case .shared:
-            return try await ProxyHost.shared().open(
-                upstream: upstream, clock: clock, port: port, logLimit: logLimit, longPoll: longPoll)
-        case .own:
-            let host = try await ProxyHost.launch()
-            do throws(HarnessFailure) {
-                let opened = try await host.open(
-                    upstream: upstream, clock: clock, port: port, logLimit: logLimit, longPoll: longPoll)
-                return FaultProxy(url: opened.url, clock: opened.clock, host: host, listener: opened.listener, hosting: .own)
-            } catch {
-                _ = try? await host.stop()
-                throw error
-            }
-        }
+        try await ProxyHost.shared().open(
+            upstream: upstream, clock: clock, port: port, logLimit: logLimit, longPoll: longPoll)
     }
 
     /// Adds a rule and returns its identifier; `times` limits how many requests it affects.
@@ -300,13 +282,6 @@ package struct FaultProxy: Sendable {
             ["after_milliseconds": .number(JSONNumber(lifetime.wholeMilliseconds)), "soft_logout": .bool(logout == .soft)])
     }
 
-    /// Makes the refresh token `token` expire once the listener's clock has moved `delay` past now: every later
-    /// `POST /refresh` naming it is answered 401 `M_UNKNOWN_TOKEN` with `soft_logout` as `logout` says, without reaching
-    /// the server (a refresh token past `refresh_token_ttl`; `.hard` is `refresh_token_hard_logout`).
-    package func expireRefreshToken(_ token: String, after delay: Duration = .zero, logout: LogoutKind) async throws(HarnessFailure) {
-        _ = try await host.send("expire_refresh_token", to: listener, Self.expiry(of: token, after: delay, logout: logout))
-    }
-
     /// Sets where the `unsigned.age` of every event in the listener's answers (`age`) and their `Date` header (`date`)
     /// come from (`ServerTimeSource`); `.fromVirtualClock` needs a listener on the virtual clock.
     package func setServerTime(age: ServerTimeSource, date: ServerTimeSource) async throws(HarnessFailure) {
@@ -339,36 +314,18 @@ package struct FaultProxy: Sendable {
 
     /// Closes the listener: its port stops listening and every request it still handles (held, black-holed, delayed
     /// or waiting for the server) is cancelled and its connection closed without an answer. Returns how many requests
-    /// that cancelled. A listener on its own host also ends the host.
+    /// that cancelled.
     package func close() async throws(HarnessFailure) -> Int {
         let result = try await host.send("close_listener", to: listener)
         host.closed(listener, at: url)
-        let cancelled = try ProxyHost.decoded("close_listener result") { () throws(JSONDecodingError) in
+        return try ProxyHost.decoded("close_listener result") { () throws(JSONDecodingError) in
             try result.decode(Int.self, at: "cancelled")
         }
-        switch hosting {
-        case .shared:
-            break
-        case .own:
-            _ = try await host.stop()
-        }
-        return cancelled
     }
 
-    /// Closes the listener as `close()` does and returns once it is closed; a listener whose host already died is
-    /// closed with it, and a listener on its own host returns once the host process is gone.
+    /// A listener whose host has already exited is already closed.
     package func stop() async {
-        do throws(HarnessFailure) {
-            _ = try await close()
-        } catch {
-            /* The host died (its exit closed every listener) or failed to answer; an own host is still ended. */
-            switch hosting {
-            case .shared:
-                break
-            case .own:
-                _ = try? await host.stop()
-            }
-        }
+        _ = try? await close()
     }
 
     /// The arguments of an expiry command.
@@ -395,7 +352,6 @@ package struct FaultProxy: Sendable {
                 abandoned: try result.decode(Int.self, at: "abandoned"),
                 nextDeadline: try nullable(Int.self, at: "next_deadline_milliseconds", in: result).map { .milliseconds($0) },
                 frozen: try result.decode(Bool.self, at: "frozen") ? .frozen : .serving,
-                finishing: try result.decode(Int.self, at: "finishing"),
                 received: try result.decode(Int.self, at: "received"))
         }
     }
@@ -440,14 +396,6 @@ package struct FaultProxy: Sendable {
     }
 }
 
-/// Which host a `FaultProxy.start` listener lives on.
-package enum ProxyHosting: Sendable, Equatable {
-    /// The host the test process shares (`ProxyHost.shared()`): opening and closing the listener costs a command.
-    case shared
-    /// A host launched for this listener alone and ended with it, for a run that must see the proxy process gone.
-    case own
-}
-
 /// What `FaultProxy.awaitPending` counts.
 package enum PendingMeasure: Sendable, Equatable {
     /// Held responses.
@@ -464,8 +412,6 @@ package enum PendingMeasure: Sendable, Equatable {
     case parked
     /// Open requests whose client closed its connection.
     case abandoned
-    /// `finishedLog` calls the proxy holds until entries they picked finish.
-    case finishing
 
     /// The command's arguments naming the measure.
     var json: JSONObject {
@@ -477,7 +423,6 @@ package enum PendingMeasure: Sendable, Equatable {
         case .open: ["measure": "open"]
         case .parked: ["measure": "parked"]
         case .abandoned: ["measure": "abandoned"]
-        case .finishing: ["measure": "finishing"]
         }
     }
 }
@@ -493,7 +438,6 @@ extension PendingMeasure {
         case .open: pending.inFlight
         case .parked: pending.parked
         case .abandoned: pending.abandoned
-        case .finishing: pending.finishing
         }
     }
 }

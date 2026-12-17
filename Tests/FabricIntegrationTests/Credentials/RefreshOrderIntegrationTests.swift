@@ -32,7 +32,7 @@ struct RefreshOrderIntegrationTests {
     /// removing the device, so the device alone would not show it.
     @Test func aSlowRefreshAnswerIsWaitedForAndItsRefreshTokenNeverSentTwice() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
-            _ = try await fixture.proxy.addRule(.exactPath(Self.tokenPath, method: .post), .hold(name: "slow", until: .release), times: 1)
+            _ = try await fixture.proxy.addRule(.exactPath(Self.tokenPath, method: .post), .hold(name: "slow"), times: 1)
             let mark = try await fixture.logMark()
             let refresher = try fixture.owner.refresher
 
@@ -59,7 +59,7 @@ struct RefreshOrderIntegrationTests {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
             let old = try await fixture.row().access
             try await fixture.expire(old)
-            _ = try await fixture.proxy.addRule(.exactPath(Self.tokenPath, method: .post), .hold(name: "refresh", until: .release), times: 1)
+            _ = try await fixture.proxy.addRule(.exactPath(Self.tokenPath, method: .post), .hold(name: "refresh"), times: 1)
             let mark = try await fixture.logMark()
 
             let (answers, rejected, queued) = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>.self) { group in
@@ -106,7 +106,7 @@ struct RefreshOrderIntegrationTests {
             let token = ProxyMatch.exactPath(Self.tokenPath, method: .post)
             let response = GetTokenOwnerResponse(userId: fixture.session.userId, deviceId: fixture.session.deviceId)
             try await fixture.proxy.addRule(.exactPath(path, method: .get), .replace(ReplacementResponse(status: 200, body: .json(response.jsonValue())), forward: .never))
-            try await fixture.proxy.addRule(token, .hold(name: "refresh", until: .release), times: 1)
+            try await fixture.proxy.addRule(token, .hold(name: "refresh"), times: 1)
             let refresher = try fixture.owner.refresher
             let mark = try await fixture.logMark()
 

@@ -43,7 +43,7 @@ struct SharingWaitsIntegrationTests {
                 try await device.sync()
                 try await scenario.settle()
                 _ = try await scenario.proxy.addRule(
-                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim", until: .release))
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim"))
                 let started = scenario.time.continuous.now
 
                 let sending = driver.start(try .text("while carol's server is slow"), to: room)

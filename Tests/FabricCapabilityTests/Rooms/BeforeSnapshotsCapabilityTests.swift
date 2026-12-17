@@ -25,7 +25,7 @@ struct BeforeSnapshotsCapabilityTests {
             let secret = try await bob.createRoom(named: "Secret plans", encryption: .encrypted, members: [alice])
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(
-                ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent), .hold(name: Self.initial, until: .release))
+                ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent), .hold(name: Self.initial))
             let mark = try await app.listener.logMark()
             let session = try await app.signIn(alice)
             let skeletons = try await app.listener.release(name: Self.initial)

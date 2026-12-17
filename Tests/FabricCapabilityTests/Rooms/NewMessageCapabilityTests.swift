@@ -197,7 +197,7 @@ struct NewMessageCapabilityTests {
             try await app.choose(bob.user, in: pane)
             let composer = try await app.composerUnderNewMessage()
             await app.act { composer.attach([.file(picture)]) }
-            _ = try await app.listener.addRule(.exactPath("/_matrix/media/v3/upload", method: .post), .hold(name: "upload", until: .release), times: 1)
+            _ = try await app.listener.addRule(.exactPath("/_matrix/media/v3/upload", method: .post), .hold(name: "upload"), times: 1)
 
             await app.send("The harbour", from: composer)
             try await app.settle("the new chat shown") { window.newMessage == nil && session.shownRoom != nil }
@@ -237,7 +237,7 @@ struct NewMessageCapabilityTests {
             let composer = try await app.composerUnderNewMessage()
             await app.act { composer.attach([.file(notes)]) }
             let mark = try await app.listener.logMark()
-            _ = try await app.listener.addRule(.exactPath("/_matrix/client/v3/createRoom", method: .post), .hold(name: "create", until: .release), times: 1)
+            _ = try await app.listener.addRule(.exactPath("/_matrix/client/v3/createRoom", method: .post), .hold(name: "create"), times: 1)
 
             await app.send("Plan attached", from: composer)
             try await app.settle("the creation held at the proxy", untilAsync: {
