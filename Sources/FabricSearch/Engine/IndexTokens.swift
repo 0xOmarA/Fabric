@@ -3,20 +3,6 @@ package import FabricCore
 /// The contract between the analyser (`search-analyzer`), the FTS5 bridge (`search-store-v3`), the writer and the
 /// reader: which tokens a message becomes and how a query term matches them (search engine options 3.3, 4.7).
 
-/// Which analysis cut a record's tokens: Fabric's own rules and the system build whose word data gave the forms.
-/// A change of either re-analyses stored records in the background (search engine options 4.6).
-package struct AnalyzerRevision: Sendable, Hashable, Codable {
-    /// Fabric's analysis rules; raised by every change to them.
-    package let fabric: Int64
-    /// The system build whose word splitter and word forms were used (`ProcessInfo` operating system build).
-    package let systemBuild: String
-
-    package init(fabric: Int64, systemBuild: String) {
-        self.fabric = fabric
-        self.systemBuild = systemBuild
-    }
-}
-
 /// What a stored token is relative to the word at its position. Every mark but `word` and `field` sits at the
 /// position of the word it belongs to, so positions give closeness (R5) and the mark gives the grade (R4).
 package enum TokenMark: UInt8, Sendable, Hashable, CaseIterable {
@@ -109,7 +95,7 @@ package struct AnalyzedTerm: Sendable, Hashable {
 /// The analyser the writer and the reader share (implemented by `search-analyzer`).
 package protocol SearchAnalyzing: Sendable {
     /// The revision recorded with every record it cuts.
-    var revision: AnalyzerRevision { get }
+    var revision: Int64 { get }
     /// The tokens of a message's effective text, in position order.
     func document(_ text: UserText) -> [IndexToken]
     /// A typed query term; `beginning` for `term*` and the suggestions' last term.

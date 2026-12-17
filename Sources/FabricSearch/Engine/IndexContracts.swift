@@ -13,28 +13,14 @@ package struct AnalyzedRecord: Sendable, Equatable {
     /// Its text's tokens, from `SearchAnalyzing.document`.
     package let tokens: [IndexToken]
     /// The analysis that cut them.
-    package let revision: AnalyzerRevision
+    package let revision: Int64
 
     /// A record and its tokens.
-    package init(record: SearchRecord, tokens: [IndexToken], revision: AnalyzerRevision) {
+    package init(record: SearchRecord, tokens: [IndexToken], revision: Int64) {
         self.record = record
         self.tokens = tokens
         self.revision = revision
     }
-}
-
-/// What writes the search file (`search-writer`): the sync's transaction for live messages, a job's transaction for a
-/// batch of history. Every change also leaves its outbox row in the account store when the transaction spans both
-/// files (search engine options 4.4).
-package protocol SearchIndexWriting {
-    /// Writes records and their tokens; a record whose `contentVersion` is already stored is left as it is.
-    mutating func upsert(_ records: [AnalyzedRecord]) throws(StoreFailure)
-    /// Removes the records and tokens of `events` (redaction, a forgotten conversation, sign-out's clearing).
-    mutating func remove(_ events: [EventId]) throws(StoreFailure)
-    /// Sets a record's kinds after indexing (a pin, a reaction, a save) and rewrites its field tokens.
-    mutating func setKinds(_ kinds: SearchMessageKinds, of event: EventId) throws(StoreFailure)
-    /// Records one use of a conversation or a person.
-    mutating func recordUse(_ use: UseEvent) throws(StoreFailure)
 }
 
 /// One clause of an engine query.

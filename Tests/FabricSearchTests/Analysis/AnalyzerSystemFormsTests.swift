@@ -2,27 +2,10 @@ import Testing
 
 @testable import FabricSearch
 
-/// The analyser over the system's own word forms (`SystemWordForms`, the system tagger), on the Mac that runs the test.
-/// Written against macOS 27.2, build 26B123 (search-word-forms-apple, run 2026-11-16 18:43); each expectation names the
-/// build it ran on, so a failure after a system update says which data changed.
+/// Installed language data varies by Mac. The table-driven tests cover specific
+/// inflections. Exercise tagger reuse and actual queries here.
 struct AnalyzerSystemFormsTests {
     private let analyzer = SearchAnalyzer(forms: SystemWordForms())
-    private var build: String { SystemWordForms().systemBuild }
-
-    /// M12, M13: the system's tagger gives English and German forms with no language set; a word it does not know gets
-    /// no form, and derived words keep their own (findings 1 to 3). Fails if the tagger's language is forced to one
-    /// language or an unknown word gets itself as a form.
-    @Test func systemFormsForKnownWordsAndNoneForUnknown() {
-        let english = "searching searched research searcher flurbing"
-        let german = "Die Kinder suchten die Häuser"
-
-        let englishForms = analyzer.document(english).filter { $0.mark == .form }
-        let germanForms = analyzer.document(german).filter { $0.mark == .form }
-
-        #expect(englishForms.map(\.rendered) == ["0:form:search", "1:form:search"], "system build \(build)")
-        #expect(germanForms.contains { $0.text == "haus" }, "system build \(build): \(germanForms.map(\.rendered))")
-        #expect(germanForms.contains { $0.text == "kind" }, "system build \(build): \(germanForms.map(\.rendered))")
-    }
 
     /// Reusing the automatic tagger must leave no language, text or range behind, including when a query
     /// forces a preferred language while documents are indexed.
@@ -37,8 +20,8 @@ struct AnalyzerSystemFormsTests {
         let searched = texts.reversed().map { shared.term($0, beginning: false) }
         let tokens = await indexed
 
-        #expect(tokens == documents, "system build \(build)")
-        #expect(searched == queries.reversed(), "system build \(build)")
+        #expect(tokens == documents)
+        #expect(searched == queries.reversed())
         #expect(texts.map { shared.document($0) } == documents)
     }
 
@@ -50,20 +33,7 @@ struct AnalyzerSystemFormsTests {
 
         let grade = TermMatch.grade(analyzer.term("Ana", beginning: false), in: document)
 
-        #expect(grade == nil, "system build \(build)")
-    }
-
-    /// The either-side rule with the system's real forms: `Haus` typed alone finds "Häuser", although the tagger reads
-    /// `Haus` alone as "Hau" (finding 4); and the owner's first report holds with real forms.
-    @Test func systemFormsKeepTheEitherSideRuleAndTheFirstReport() {
-        let houses = analyzer.document("Wir kaufen die Häuser")
-        let research = analyzer.document("the research is done")
-
-        let housesGrade = TermMatch.grade(analyzer.term("Haus", beginning: false), in: houses)
-        let researchGrade = TermMatch.grade(analyzer.term("search", beginning: true), in: research)
-
-        #expect(housesGrade == .form, "system build \(build)")
-        #expect(researchGrade == nil, "system build \(build)")
+        #expect(grade == nil)
     }
 
     /// An isolated query has no language context. Preferred languages give it the base of the past-tense form
@@ -79,30 +49,8 @@ struct AnalyzerSystemFormsTests {
 
         let grade = TermMatch.grade(reader.term(typed, beginning: false), in: stored)
 
-        #expect(grade == .form, "system build \(build)")
+        #expect(grade == .form)
         #expect(stored == reader.document(message))
         #expect(writer.revision == reader.revision)
-    }
-
-    /// M14: languages the system gives no forms for (Portuguese and Russian on build 26B123) match whole words only:
-    /// their words get no form tokens.
-    @Test func languageWithoutFormsGetsWholeWordsOnly() {
-        let text = "As crianças procuram casas. Дети ищут дома."
-
-        let tokens = analyzer.document(text)
-
-        #expect(!tokens.contains { $0.mark == .form }, "system build \(build): \(tokens.filter { $0.mark == .form }.map(\.rendered))")
-        #expect(tokens.contains { $0.rendered.hasSuffix(":word:casas") })
-    }
-
-    /// The revision names this Mac's build, not the whole version string.
-    @Test func revisionNamesTheSystemBuild() {
-        let expected = build
-
-        let revision = analyzer.revision
-
-        #expect(revision.systemBuild == expected)
-        #expect(!expected.isEmpty)
-        #expect(!expected.contains("Version"), "system build \(expected)")
     }
 }

@@ -5,9 +5,8 @@ package import FabricStore
 package protocol SearchMoveWriting: Sendable {
     /// What the file holds of the move now.
     func moveState() async throws(StoreFailure) -> SearchMoveState
-    /// The move's first transaction on this file: one `move_conversation` row per conversation, nothing walked yet, and
-    /// the use facts the store already knows (the person's openings, R7).
-    func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure)
+    /// Create a checkpoint row for each conversation when the walk starts.
+    func beginMove(_ conversations: [SearchMoveStart]) async throws(StoreFailure)
     /// One batch of a conversation's walk, in one search-file transaction.
     func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure)
     /// Checkpoints the finished walk and records its salt. False means the step must retry.
@@ -36,7 +35,7 @@ package struct SearchMoveState: Sendable, Equatable {
     /// now, over those and the walk events still to move; nil once moved or before the move began. Messages written
     /// while the walk runs (live ones, and older ones history brings) are searchable and count, as the walk's do (A138:
     /// counting only the walk said "0% searchable" over a thousand results); a done row has nothing left to move (an
-    /// event evicted or redacted since S0 is never handed over), and no row more than it counted.
+    /// event removed since S0 is never handed over), and no row more than it counted.
     package func preparing(indexed: Int) -> SearchPreparing? {
         guard begun, !moved else {
             return nil
@@ -48,7 +47,7 @@ package struct SearchMoveState: Sendable, Equatable {
 
 /// One conversation of the move's first transaction, read in its snapshot (S0, `docs/research/search-spec-proposal.md#the-search-engine-contract` section
 /// 1). The move counts each conversation's walk events when it begins (`to_move`); each batch adds the events it hands
-/// over (`moved`), so `moved` reaches `to_move` as its walk ends, unless events were evicted or redacted after S0.
+/// over (`moved`), so `moved` reaches `to_move` as its walk ends, unless events were removed after S0.
 /// Both use one unit, the walk's events (`MoveWalkQuery`), so the writer never repeats the walk's rule.
 package struct SearchMoveStart: Sendable, Hashable {
     /// The conversation.
@@ -92,13 +91,13 @@ package struct SearchMoveBatch: Sendable, Equatable {
     /// Whether nothing is left below `below`.
     package let done: Bool
     /// The use facts of the batch's events: the person's newest own send among them (R7).
-    package let uses: [UseEvent]
+    package let lastSent: Int64?
 
-    package init(conversation: RoomId, events: [EventId], below: EventNid?, done: Bool, uses: [UseEvent] = []) {
+    package init(conversation: RoomId, events: [EventId], below: EventNid?, done: Bool, lastSent: Int64? = nil) {
         self.conversation = conversation
         self.events = events
         self.below = below
         self.done = done
-        self.uses = uses
+        self.lastSent = lastSent
     }
 }

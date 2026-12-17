@@ -1,3 +1,4 @@
+import FabricSQLite
 import FabricCore
 @testable import FabricSearch
 import FabricStore
@@ -31,12 +32,12 @@ struct SearchFileMoveTests {
         try await harness.store.redact(redacted, in: Self.room)
         let unknown = TestIDs.event("move-never-stored")
         let events = [redacted.id, edit.id, edited.id, plain.id, unknown]
-        try await harness.live.beginMove([SearchMoveStart(room: Self.room, toMove: 5, below: EventNid(900))], uses: [])
+        try await harness.live.beginMove([SearchMoveStart(room: Self.room, toMove: 5, below: EventNid(900))])
 
-        let first = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 41, done: false, uses: [])
+        let first = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 41, done: false)
         let rows = try await harness.live.moveRows()
-        let second = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 9, done: false, uses: [])
-        let third = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: 7, done: true, uses: [])
+        let second = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 9, done: false)
+        let third = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: 7, done: true)
         let rowsAfter = try await harness.live.moveRows()
 
         let records = try await harness.records()
@@ -61,8 +62,7 @@ struct SearchFileMoveTests {
         let other = TestIDs.room("move-other")
 
         try await harness.live.beginMove(
-            [SearchMoveStart(room: Self.room, toMove: 12, below: EventNid(900)), SearchMoveStart(room: other, toMove: 0, below: EventNid(900))],
-            uses: [.openedConversation(other, atMs: 1_700_000_000_000)])
+            [SearchMoveStart(room: Self.room, toMove: 12, below: EventNid(900)), SearchMoveStart(room: other, toMove: 0, below: EventNid(900))])
 
         let rows = try await harness.live.moveRows()
         #expect(
@@ -70,7 +70,6 @@ struct SearchFileMoveTests {
                 Self.room: SearchFileMoveRow(below: 900, toMove: 12, moved: 0, done: 0),
                 other: SearchFileMoveRow(below: 900, toMove: 0, moved: 0, done: 0),
             ])
-        #expect(try await harness.uses().conversationOpenings == [1_700_000_000_000])
         await harness.close()
     }
 
@@ -80,10 +79,10 @@ struct SearchFileMoveTests {
         let harness = try await SearchFileHarness.make()
         let messages = (0..<300).map { TestEvent.text("shared-\($0)", "shared message \($0)", at: 1_700_000_000_000 + Int64($0)) }
         try await harness.store.store(messages, in: Self.room)
-        try await harness.live.beginMove([SearchMoveStart(room: Self.room, toMove: 300, below: EventNid(900))], uses: [])
+        try await harness.live.beginMove([SearchMoveStart(room: Self.room, toMove: 300, below: EventNid(900))])
 
         async let moved = harness.live.writeMoveBatch(
-            conversation: Self.room, events: messages.map(\.id), below: nil, done: true, uses: [])
+            conversation: Self.room, events: messages.map(\.id), below: nil, done: true)
         try await harness.drain()
         _ = try await moved
 
@@ -104,7 +103,7 @@ struct SearchFileMoveTests {
 
         var failure: StoreFailure?
         do {
-            _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [message.id], below: nil, done: true, uses: [])
+            _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [message.id], below: nil, done: true)
         } catch {
             failure = error
         }
@@ -126,17 +125,18 @@ struct SearchFileMoveTests {
         let salt = try await harness.store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn).salt }
         let store = SearchStoreState(harness.store)
         try await harness.live.beginMove(
-            [SearchMoveStart(room: Self.room, toMove: 0, below: EventNid(900)), SearchMoveStart(room: other, toMove: 0, below: EventNid(900))], uses: [])
-        _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: nil, done: true, uses: [])
+            [SearchMoveStart(room: Self.room, toMove: 0, below: EventNid(900)), SearchMoveStart(room: other, toMove: 0, below: EventNid(900))])
+        _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: nil, done: true)
 
         let oneLeft = try await harness.live.finishMove(salt: salt, store: store)
-        _ = try await harness.live.writeMoveBatch(conversation: other, events: [], below: nil, done: true, uses: [])
+        // Pin a reader before the second batch: the checkpoint cannot yet cover it.
+        let reader = try SearchFileScratch.reader(harness.fileURL.appendingPathExtension("main"), search: harness.attachment)
+        try reader.execute("BEGIN; SELECT count(*) FROM search.move_conversation")
+        _ = try await harness.live.writeMoveBatch(conversation: other, events: [], below: nil, done: true)
         let notCheckpointed = try await harness.live.finishMove(salt: salt, store: store)
-        try await Self.checkpointMoveBatch(1, in: harness)
-        let firstOnly = try await harness.live.finishMove(salt: salt, store: store)
         let rows = try await harness.live.moveRows()
         let movedBefore = try await Self.storeMoved(harness)
-        try await Self.checkpointMoveBatch(2, in: harness)
+        reader.close()
         let finished = try await harness.live.finishMove(salt: salt, store: store)
         let movedAfter = try await Self.storeMoved(harness)
         _ = try await harness.store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
@@ -145,7 +145,6 @@ struct SearchFileMoveTests {
 
         #expect(!oneLeft)
         #expect(!notCheckpointed)
-        #expect(!firstOnly)
         #expect(rows[Self.room]?.done == 1)
         #expect(rows[other]?.done == 2)
         #expect(movedBefore == nil)
@@ -181,31 +180,18 @@ struct SearchFileMoveTests {
             steps.append(try await move.step(first: []))
         }
         let rows = try await harness.live.moveRows()
-        let movedAfterWalk = try await Self.storeMoved(harness)
-        try await Self.checkpointMoveBatch(try await harness.metaInteger("moveBatch") ?? 0, in: harness)
-        let finished = try await move.step(first: [])
         let mirrored = try await writer.moveState()
         let afterMirror = try await move.step(first: [])
 
         #expect(steps.first == .begun(conversations: 2))
-        #expect(steps.last == .waitingForCheckpoint)
+        #expect(steps.last == .finished)
         #expect(rows[Self.room].map { [$0.toMove, $0.moved] } == [300, 300])
         #expect(rows[other].map { [$0.toMove, $0.moved] } == [3, 3])
         #expect(rows.values.allSatisfy { $0.done > 0 })
         #expect(try await harness.records().count == 303)
-        #expect(movedAfterWalk == nil)
-        #expect(finished == .finished)
         #expect(mirrored.moved)
         #expect(afterMirror == .finished)
         await harness.close()
-    }
-
-    /// Writes `batch` as the file's `checkpointedMoveBatch`, as the checkpointer of an attached file does after a pass
-    /// that copied every frame.
-    static func checkpointMoveBatch(_ batch: Int64, in harness: SearchFileHarness) async throws {
-        try await harness.file.write { txn throws(StoreFailure) in
-            try txn.execute(SearchMetaStatement.set, .integer(.checkpointedMoveBatch, batch))
-        }
     }
 
     /// The store's `SearchStateKey.moved`.

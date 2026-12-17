@@ -31,7 +31,7 @@ struct AnalyzerContractTests {
 /// An analyser that only cuts text into one word token per space-separated word.
 private struct TokensOnlyAnalyzer: SearchAnalyzing {
     /// A fixed revision.
-    var revision: AnalyzerRevision { AnalyzerRevision(fabric: 0, systemBuild: "test") }
+    var revision: Int64 { 0 }
 
     /// One word token per space-separated word.
     func document(_ text: UserText) -> [IndexToken] {
@@ -49,7 +49,7 @@ private struct TokensOnlyAnalyzer: SearchAnalyzing {
 /// An analyser that always says it read only the beginning of the text.
 private struct CuttingAnalyzer: SearchAnalyzing {
     /// A fixed revision.
-    var revision: AnalyzerRevision { AnalyzerRevision(fabric: 0, systemBuild: "test") }
+    var revision: Int64 { 0 }
 
     /// No tokens.
     func document(_ text: UserText) -> [IndexToken] {

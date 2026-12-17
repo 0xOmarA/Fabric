@@ -387,11 +387,10 @@ package actor SearchFileLiveIndex {
     /// The store's readers.
     let readers: ReaderPool
     /// The search file: the current generation's.
-    private(set) var file: any SearchFileStorage
+    private(set) var file: SearchFileConnection
     /// The planner.
     let drainer: SearchOutboxDrain
     /// The writer.
-    let writer: SearchFileWriter
     /// What the file holds, shared with the store's stage.
     let progress: SearchFileProgress
     /// How the work is cut.
@@ -410,14 +409,13 @@ package actor SearchFileLiveIndex {
 
     /// A live index over `file`, sharing `progress` with the `SearchFileStage` of the store `readers` read.
     package init(
-        readers: ReaderPool, file: any SearchFileStorage, drainer: SearchOutboxDrain, writer: SearchFileWriter, progress: SearchFileProgress,
+        readers: ReaderPool, file: SearchFileConnection, drainer: SearchOutboxDrain, progress: SearchFileProgress,
         shape: SearchDrainShape = .standard, counters: SearchWriterCounters = SearchWriterCounters(), activity: Activity = .untracked
     ) {
         self.activity = activity
         self.readers = readers
         self.file = file
         self.drainer = drainer
-        self.writer = writer
         self.progress = progress
         self.shape = shape
         self.counters = counters
@@ -459,7 +457,7 @@ package actor SearchFileLiveIndex {
 
     /// Resume writing after a rebuild, replaying the outbox before the next drain.
     @discardableResult
-    package func reopen(_ next: any SearchFileStorage) async throws(StoreFailure) -> SearchWriteCounts {
+    package func reopen(_ next: SearchFileConnection) async throws(StoreFailure) -> SearchWriteCounts {
         try await serially { () async throws(StoreFailure) in
             let applied = try await next.read { txn throws(StoreFailure) in try SearchFileWriter.appliedCommit(in: txn) }
             self.file = next
@@ -467,76 +465,6 @@ package actor SearchFileLiveIndex {
             self.damaged = false
             self.progress.replace(appliedBy: applied)
             return try await self.runAll(redo: true).0
-        }
-    }
-
-    /// Records one use of a conversation or a person in the search file (R7, R8, R12). Uses are this Mac's own facts
-    /// with nothing in the store to redo them from: one lost in a crash only weighs a ranking less.
-    package func recordUse(_ use: UseEvent) async throws(StoreFailure) {
-        try await serially { () async throws(StoreFailure) in
-            var changes = SearchFileChangeSet()
-            try changes.recordUse(use)
-            let set = changes
-            let writer = self.writer
-            let counts = try await self.file.write { txn throws(StoreFailure) in try writer.apply(set, in: &txn) }
-            self.counters.add(counts, work: SearchDrainWork())
-        }
-    }
-
-    /// Sign-out: every record, token, use fact, recent search and meta value goes, the freed pages go back to the file
-    /// system, and the log is truncated, so no byte of a message's text stays in the file or its log.
-    package func signOut() async throws(StoreFailure) {
-        try await serially { () async throws(StoreFailure) in
-            var changes = SearchFileChangeSet()
-            changes.clearAll()
-            let set = changes
-            let writer = self.writer
-            let counts = try await self.file.write { txn throws(StoreFailure) in try writer.apply(set, in: &txn) }
-            try await self.file.releaseFreePages()
-            try await self.file.truncateLog()
-            self.counters.add(counts, work: SearchDrainWork())
-        }
-    }
-
-    /// Whether the stored tokens are the running analyser's (search engine options 4.6).
-    package func formsState() async throws(StoreFailure) -> SearchFormsState {
-        let revision = drainer.analyzer.revision
-        return try await file.read { txn throws(StoreFailure) in try SearchFormsMeta.state(for: revision, in: txn) }
-    }
-
-    /// One chunk of the forms' rebuild: the newest `chunk` records below the cursor cut again in lanes and written with
-    /// the cursor below them in one transaction; the last chunk records the running revision. Returns the state after.
-    @discardableResult
-    package func refreshForms(chunk: Int = 1_000) async throws(StoreFailure) -> SearchFormsState {
-        try await serially { () async throws(StoreFailure) in
-            let revision = self.drainer.analyzer.revision
-            let file = self.file
-            let read = try await file.read { txn throws(StoreFailure) -> (SearchFormsState, [SearchRecord]) in
-                let state = try SearchFormsMeta.state(for: revision, in: txn)
-                guard case .owed(let below) = state else {
-                    return (state, [])
-                }
-                let rows = try txn.query(FullRecordQuery.staleBelow, .below(SearchDocKey(rawValue: below), limit: Int64(chunk)))
-                return (state, rows.map(\.record))
-            }
-            guard case .owed = read.0 else {
-                return .current
-            }
-            let analysed = await Self.analyse(
-                read.1, analyzer: self.drainer.analyzer, lanes: self.shape.analysisLanes, activity: self.activity)
-            let writer = self.writer
-            let lowest = read.1.map(\.key.rawValue).min()
-            return try await file.write { txn throws(StoreFailure) -> SearchFormsState in
-                for record in analysed {
-                    try writer.reanalyse(record.record, tokens: record.tokens, in: &txn)
-                }
-                guard let lowest else {
-                    try SearchFormsMeta.finish(revision, in: &txn)
-                    return .current
-                }
-                try SearchFormsMeta.advance(below: lowest, in: &txn)
-                return .owed(below: lowest)
-            }
         }
     }
 
@@ -638,13 +566,12 @@ package actor SearchFileLiveIndex {
         }.value
         let file = self.file
         let prepared = try await prepare(plan.changes)
-        let writer = self.writer
         var counts = try await file.write { txn throws(StoreFailure) in
             // Acquire the file write lock before the upserts read it. Records and progress commit together.
             if let through = plan.through {
-                try writer.markApplied(through, in: &txn)
+                try txn.execute(SearchFileSQL.setMeta, Parameters(SearchMetaKey.appliedCommit.rawValue, through))
             }
-            return try writer.apply(prepared.changes, in: &txn)
+            return try SearchFileWriter.apply(prepared.changes, in: &txn)
         }
         counts.unchanged += prepared.skipped
         counts.waitingForKey += plan.waiting
@@ -686,7 +613,7 @@ package actor SearchFileLiveIndex {
                 guard let stored = try txn.query(SearchFileSQL.recordByEvent, record.event).first else {
                     continue
                 }
-                if stored.contentVersion == record.contentVersion && stored.analysis == revision.fabric
+                if stored.contentVersion == record.contentVersion && stored.analysis == revision
                     && stored.kinds.subtracting(SearchFileWriter.analysisKinds) == record.kinds.subtracting(SearchFileWriter.analysisKinds)
                 {
                     held.insert(record.event)
@@ -700,20 +627,20 @@ package actor SearchFileLiveIndex {
         let analysed = await Self.analyse(
             writes.filter { !held.contains($0.event) }, analyzer: drainer.analyzer, lanes: shape.analysisLanes, activity: activity)
         let byEvent = Dictionary(analysed.map { ($0.record.event, $0) }, uniquingKeysWith: { _, last in last })
-        var changes = SearchFileChangeSet()
+        var changes: [SearchFileChange] = []
         var skipped: Int64 = 0
         for change in planned {
             switch change {
             case .write(let record):
                 if let analysedRecord = byEvent[record.event] {
-                    try changes.upsert([analysedRecord])
+                    changes.append(.upsert(analysedRecord))
                 } else {
                     skipped += 1
                 }
             case .remove(let event):
-                try changes.remove([event])
+                changes.append(.remove(event))
             case .removeConversation(let room):
-                changes.removeConversation(room)
+                changes.append(.removeConversation(room))
             }
         }
         return PreparedChanges(changes: changes, skipped: skipped, analysed: analysed.count)
@@ -733,7 +660,7 @@ package actor SearchFileLiveIndex {
                 return false
             }
             if try await Self.checkpointedMoveBatch(in: file) < lastBatch {
-                await file.checkpointMove()
+                await file.checkpointer.searchPassNow()
                 guard try await Self.checkpointedMoveBatch(in: file) >= lastBatch else {
                     return false
                 }
@@ -745,7 +672,7 @@ package actor SearchFileLiveIndex {
     }
 
     /// The highest batch the checkpointer copied into the database file.
-    private static func checkpointedMoveBatch(in file: any SearchFileStorage) async throws(StoreFailure) -> Int64 {
+    private static func checkpointedMoveBatch(in file: SearchFileConnection) async throws(StoreFailure) -> Int64 {
         try await file.read { txn throws(StoreFailure) in
             try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.checkpointedMoveBatch.rawValue).first ?? 0
         }
@@ -762,36 +689,25 @@ package actor SearchFileLiveIndex {
         }
     }
 
-    /// The move's first transaction on this file: a row per conversation (nothing walked yet) and the use facts the store
-    /// already knows, through the shared gate.
-    package func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
+    /// Record the walk's initial snapshot before accepting batches.
+    package func beginMove(_ conversations: [SearchMoveStart]) async throws(StoreFailure) {
         try await serially { () async throws(StoreFailure) in
-            guard !self.damaged else {
-                throw .io(code: SearchFileFailure.pageDamageCode)
-            }
-            var changes = SearchFileChangeSet()
-            for use in uses {
-                try changes.recordUse(use)
-            }
-            let set = changes
-            let writer = self.writer
-            let counts = try await self.guardedWrite { txn throws(StoreFailure) in
+            guard !self.damaged else { throw .io(code: SearchFileFailure.pageDamageCode) }
+            try await self.guardedWrite { txn throws(StoreFailure) in
                 for start in conversations {
-                    try txn.execute(MoveConversationWrite.start, .start(start.room, below: start.below.value, toMove: Int64(start.toMove)))
+                    try txn.execute(SearchFileSQL.start, Parameters(start.room, start.below.value, Int64(start.toMove)))
                 }
-                return try writer.apply(set, in: &txn)
             }
-            self.counters.add(counts, work: SearchDrainWork())
         }
     }
 
     /// One batch of a conversation's walk (search move section 2), through the shared gate so no drain writes the file
     /// between its plan and its commit: `events` planned from the store's present state (`SearchOutboxDrain.plan(events:)`),
-    /// analysed, and written with `uses`, the conversation's `move_conversation` row (`below`, `done`) and the file's move
+    /// analysed, and written with the latest send time, the conversation's `move_conversation` row (`below`, `done`) and the file's move
     /// batch number (`search_meta.moveBatch`, the mark a checkpoint makes durable) in ONE search-file transaction. A
     /// damaged page fails the call with `io(code: 8202)` and marks the file damaged.
     package func writeMoveBatch(
-        conversation: RoomId, events: [EventId], below: Int64?, done: Bool, uses: [UseEvent]
+        conversation: RoomId, events: [EventId], below: Int64?, done: Bool, lastSent: Int64? = nil
     ) async throws(StoreFailure) -> SearchFileMoveWork {
         try await serially { () async throws(StoreFailure) in
             guard !self.damaged else {
@@ -800,20 +716,13 @@ package actor SearchFileLiveIndex {
             let drainer = self.drainer
             let plan = try await self.readers.read { snapshot throws(StoreFailure) in try drainer.plan(events: events, in: snapshot) }.value
             let prepared = try await self.prepare(plan.changes)
-            var changes = prepared.changes
-            for use in uses {
-                try changes.recordUse(use)
-            }
-            let set = changes
-            let writer = self.writer
             let counts = try await self.guardedWrite { txn throws(StoreFailure) in
                 // Claim the search-file write lock before reading existing records. A checkpoint can otherwise
                 // advance search_meta between a deferred read and its upgrade to a write (SQLITE_BUSY_SNAPSHOT).
                 try txn.execute(SearchFileSQL.raiseBatchCount, NoBindings())
-                let counts = try writer.apply(set, in: &txn)
-                try txn.execute(
-                    MoveConversationWrite.batch,
-                    .batch(conversation, below: below, walked: Int64(events.count), last: done))
+                let counts = try SearchFileWriter.apply(prepared.changes, in: &txn)
+                if let lastSent { try txn.execute(SearchFileSQL.recordSend, Parameters(conversation, lastSent)) }
+                try txn.execute(SearchFileSQL.advance, Parameters(below, Int64(events.count), done ? Int64(1) : 0, conversation))
                 return counts
             }
             var work = SearchDrainWork()
@@ -887,7 +796,7 @@ package enum SearchFileFailure {
 
 /// The change set a drain chunk or a move batch writes, and what preparing it found.
 struct PreparedChanges: Sendable {
-    let changes: SearchFileChangeSet
+    let changes: [SearchFileChange]
     /// Messages the file holds at their version already.
     let skipped: Int64
     let analysed: Int

@@ -7,8 +7,8 @@ import Foundation
 import Testing
 
 /// The search file's live path (search engine options 4.4; the writer's brief, point 1): a message that becomes
-/// readable gets its record and tokens, an edit replaces them, a redaction removes them, a thread reply is marked, an
-/// eviction keeps them, whatever order the pieces arrive in. Every test drives the account store as the sync writes
+/// readable gets its record and tokens, an edit replaces them, a redaction removes them, a thread reply is marked,
+/// whatever order the pieces arrive in. Every test drives the account store as the sync writes
 /// it, lets the store's transaction write the outbox (`SearchFileStage`) and the drain write the search file.
 @Suite(.scratchDirectory)
 struct SearchFileLivePathTests {
@@ -27,9 +27,9 @@ struct SearchFileLivePathTests {
         #expect(record.room == Self.room.rawValue)
         #expect(record.sender == SearchStore.bob.rawValue)
         #expect(record.key >> 16 == 1_700_000_000_000)
-        #expect(record.analysis == 1)
+        #expect(record.analysis == harness.analyzer.revision)
         #expect(try await harness.events(withWord: "planning") == [message.id.rawValue])
-        #expect(try await harness.events(withWord: "plann", mark: .form) == [message.id.rawValue])
+        #expect(try await harness.events(withWord: "plan", mark: .form) == [message.id.rawValue])
         #expect(try await harness.events(withField: .conversation(Self.room)) == [message.id.rawValue])
         #expect(try await harness.events(withField: .sender(SearchStore.bob)) == [message.id.rawValue])
         #expect(counts.written == 1)

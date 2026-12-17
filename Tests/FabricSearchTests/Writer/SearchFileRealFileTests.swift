@@ -203,7 +203,7 @@ struct RealSearchFile {
 
     /// How many records the file holds.
     func recordCount() async throws -> Int64 {
-        try await connection.read { txn throws(StoreFailure) in try txn.query(RealFileProbe.records, NoBindings()).first ?? -1 }
+        try await connection.read { txn throws(StoreFailure) in try txn.query(realFileRecords, NoBindings()).first ?? -1 }
     }
 
     /// Closes the connection and the store.
@@ -213,22 +213,5 @@ struct RealSearchFile {
     }
 }
 
-/// Counts the attached file's records.
-enum RealFileProbe: StoreQuery, SearchFileStatement {
-    /// `search_record`'s rows.
-    case records
-    /// `use_conversation`'s and `use_person`'s rows.
-    case uses
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    var sql: StaticString {
-        switch self {
-        case .records: "SELECT count(*) FROM search.search_record"
-        case .uses: "SELECT (SELECT count(*) FROM search.use_conversation) + (SELECT count(*) FROM search.use_person)"
-        }
-    }
-}
+private let realFileRecords: some StoreQuery<NoBindings, Int64> = SearchFileModule.query(
+    "SELECT count(*) FROM search.search_record")

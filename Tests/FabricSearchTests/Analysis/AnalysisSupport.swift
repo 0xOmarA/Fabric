@@ -10,7 +10,6 @@ import NaturalLanguage
 struct TableWordForms: WordForms {
     /// Lower-cased word to its form.
     let table: [String: String]
-    var systemBuild: String { "table-1" }
 
     func forms(in text: String) -> [(Range<String.Index>, String)] {
         guard !table.isEmpty else {
@@ -26,7 +25,7 @@ struct TableWordForms: WordForms {
     /// The forms the tests use: English and German inflections, and "Haus" read out of context as the system reads it
     /// ("Hau"), which the either-side rule must survive (search-word-forms-apple, finding 4).
     static let standard = TableWordForms(table: [
-        "searching": "search", "searched": "search", "searches": "search", "ran": "run", "running": "run",
+        "planning": "plan", "searching": "search", "searched": "search", "searches": "search", "ran": "run", "running": "run",
         "children": "child", "went": "go", "deployments": "deployment", "deployed": "deploy", "deploying": "deploy",
         "häuser": "Haus", "häusern": "Haus", "haus": "Hau", "suchte": "suchen", "ana": "an",
     ])

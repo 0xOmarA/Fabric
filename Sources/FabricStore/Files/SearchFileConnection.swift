@@ -75,18 +75,6 @@ package actor SearchFileConnection {
         }
     }
 
-    /// Copies the search file's log into the file and empties it (`PRAGMA search.wal_checkpoint(TRUNCATE)`), waiting
-    /// for its readers: the writer's step before sign-out or a key change.
-    package func truncateLog() throws(StoreFailure) {
-        try StatementRunner.script("PRAGMA search.wal_checkpoint(TRUNCATE);", on: connection)
-    }
-
-    /// Gives the search file's free pages back to the disk (`PRAGMA search.incremental_vacuum`; the file is created
-    /// with `auto_vacuum = INCREMENTAL`).
-    package func releaseFreePages() throws(StoreFailure) {
-        try StatementRunner.script("PRAGMA search.incremental_vacuum;", on: connection)
-    }
-
     /// Stops the checkpointer and closes the connection.
     package func close() async {
         checkpointer.stop()

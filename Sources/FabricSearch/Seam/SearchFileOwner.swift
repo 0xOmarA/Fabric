@@ -1,6 +1,5 @@
 package import FabricCore
 package import FabricStore
-internal import Synchronization
 
 /// Runs the writer and the history move for as long as this process owns the account.
 package final class SearchFileOwner: Sendable {
@@ -8,8 +7,6 @@ package final class SearchFileOwner: Sendable {
     /// The account's user, whose sends seed the use facts and whose messages count as their own.
     private let user: UserId
     private let analyzer: SearchAnalyzer
-    /// The live index once `run` opened it, for sign-out.
-    private let live = Mutex<SearchFileLiveIndex?>(nil)
 
     /// The owner's side for the account of `user`.
     package init(user: UserId, configuration: SearchFileConfiguration) {
@@ -40,7 +37,6 @@ package final class SearchFileOwner: Sendable {
             readers: work.readers, file: connection, ownUser: user, plaintext: work.plaintext, analyzer: analyzer, clock: work.clock,
             activity: work.activity)
         let follower = LiveFileFollower(index: index, handle: handle, connection: connection, onCheckpoint: onCheckpoint)
-        live.withLock { $0 = index }
         let replaced = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         handle.onReplace { _ in _ = replaced.continuation.yield(()) }
         await Self.recover(index, handle: handle)
@@ -69,19 +65,9 @@ package final class SearchFileOwner: Sendable {
             }
         }
         handle.onCatchUp(nil)
-        live.withLock { $0 = nil }
         await follower.close()
     }
 
-    /// Empties the file and truncates its log at sign-out.
-    package func signOut() async {
-        guard let index = live.withLock({ $0 }) else {
-            return
-        }
-        _ = try? await index.signOut()
-    }
-
-    /// Redoes what a crash left in the outbox; a file the store saw hold more, or a damaged one, is replaced.
     static func recover(_ index: SearchFileLiveIndex, handle: SearchFileHandle) async {
         let seen = handle.file.identity
         do throws(StoreFailure) {

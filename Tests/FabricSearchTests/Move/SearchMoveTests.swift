@@ -225,7 +225,7 @@ struct SearchMoveTests {
     /// The lead's decision of 2026-11-17 12:26 on use facts: the first transaction seeds the openings the store holds
     /// (R7), and each batch the person's newest own send among its events, so a moved file ranks by the person's use
     /// as a file written live does; nobody else's sends count.
-    @Test func theMoveSeedsOpeningsAndOwnSends() async throws {
+    @Test func theMoveSeedsTheLatestOwnSend() async throws {
         let store = try await SearchStore.make()
         let room = TestIDs.room("used")
         func message(_ name: String, from sender: UserId, at time: Int64) -> TestEvent {
@@ -234,12 +234,6 @@ struct SearchMoveTests {
         try await store.store(
             [message("b1", from: SearchStore.bob, at: 10), message("a1", from: SearchStore.alice, at: 50), message("b2", from: SearchStore.bob, at: 60),
              message("a2", from: SearchStore.alice, at: 70), message("b3", from: SearchStore.bob, at: 90)], in: room)
-        try await store.write { txn throws(StoreFailure) in
-            guard case .interned(let nid) = try txn.lookup(room) else {
-                return
-            }
-            try txn.execute(testOpenedWrite, Parameters(nid, Int64(12_345)), effect: .bookkeeping)
-        }
         let writer = RecordingMoveWriter()
         let move = SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice)
 
@@ -247,12 +241,11 @@ struct SearchMoveTests {
         let walked = try await move.step(first: [])
         await store.close()
 
-        #expect(writer.seededUses == [.openedConversation(room, atMs: 12_345)])
         guard case .walked(let batch) = walked else {
             Issue.record("the second step walked nothing")
             return
         }
-        #expect(batch.uses == [.sent(room, atMs: 70)])
+        #expect(batch.lastSent == 70)
     }
 
     /// The conversation a step walked.
@@ -271,8 +264,6 @@ final class RecordingMoveWriter: SearchMoveWriting {
     private let rows = Mutex<[RoomId: SearchMoveProgress]>([:])
     /// The batches, in order.
     private let written = Mutex<[SearchMoveBatch]>([])
-    /// The use facts the first transaction seeded.
-    private let seeded = Mutex<[UseEvent]>([])
     /// The batch (counted from 0) that fails as a damaged page, if any.
     private let failingBatch: Int?
 
@@ -283,17 +274,13 @@ final class RecordingMoveWriter: SearchMoveWriting {
 
     /// The batches written, in order.
     var batches: [SearchMoveBatch] { written.withLock { $0 } }
-    /// The use facts the first transaction seeded.
-    var seededUses: [UseEvent] { seeded.withLock { $0 } }
 
     /// The rows; never moved.
     func moveState() async throws(StoreFailure) -> SearchMoveState {
         SearchMoveState(salt: [1], conversations: rows.withLock { $0 }, moved: false)
     }
 
-    /// One row per conversation, and the seeded use facts.
-    func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
-        seeded.withLock { $0 = uses }
+    func beginMove(_ conversations: [SearchMoveStart]) async throws(StoreFailure) {
         rows.withLock { rows in
             for start in conversations {
                 rows[start.room] = SearchMoveProgress(below: start.below, done: false, toMove: start.toMove, moved: 0)

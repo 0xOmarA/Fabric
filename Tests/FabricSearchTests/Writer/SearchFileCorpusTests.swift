@@ -152,7 +152,7 @@ struct CorpusEvents {
 
     /// The events of `corpus`.
     init(_ corpus: Corpus) {
-        let analyzer = WriterStandInAnalyzer()
+        let analyzer = SearchAnalyzer(forms: TableWordForms.standard)
         let ids = Dictionary(uniqueKeysWithValues: corpus.messages.enumerated().map { ($0.element.id, TestIDs.event("corpus-\($0.offset)")) })
         var byRoom: [RoomId: [TestEvent]] = [:]
         var roomOrder: [RoomId] = []

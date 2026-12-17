@@ -33,14 +33,13 @@ package struct SearchRecord: Sendable, Equatable {
     }
 }
 
-/// What ranking knows about this person's use of conversations and people (spec R7, R8), read from the search file's
-/// `use_conversation` and `use_person` once per query.
+/// Recent sends and direct contacts used to rank the current account's results.
 package struct UseFacts: Sendable, Equatable {
     /// This person.
     package let me: UserId
-    /// Conversations this person wrote in during the last 30 days or opened on at least 3 of the last 14 days (R7).
+    /// Conversations this person wrote in during the last 30 days (R7).
     package let usedConversations: Set<RoomId>
-    /// People this person has a direct conversation with or replied to in the last 30 days (R8).
+    /// People this person has a direct conversation with (R8).
     package let people: Set<UserId>
 
     /// Facts from their parts.
@@ -49,21 +48,6 @@ package struct UseFacts: Sendable, Equatable {
         self.usedConversations = usedConversations
         self.people = people
     }
-}
-
-/// One use the writer records (search engine options 4.4). Opening times are this Mac's own clock, kept only inside
-/// the sealed search file, at most the last ten per conversation and person, gone at sign-out and when the person
-/// clears recent searches (the lead's exception to Law 14, 2026-11-16).
-package enum UseEvent: Sendable, Equatable {
-    /// A conversation became the window's conversation (not a preview from search), at local `atMs`: its openings
-    /// and its days opened (R7, R12).
-    case openedConversation(RoomId, atMs: Int64)
-    /// The person opened a person's profile or direct conversation, at local `atMs`.
-    case openedPerson(UserId, atMs: Int64)
-    /// The person sent a message in a conversation; `atMs` is its `origin_server_ts`.
-    case sent(RoomId, atMs: Int64)
-    /// The person replied to someone; `atMs` is the reply's `origin_server_ts`.
-    case replied(to: UserId, atMs: Int64)
 }
 
 /// What an outbox row redoes (`search_outbox.change`).

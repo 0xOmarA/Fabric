@@ -90,7 +90,7 @@ struct SearchFileOutboxTests {
 
         try await harness.store.store([TestEvent.text("durable-2", "second", at: 1_700_000_001_000)], in: Self.room)
         let beforeCheckpoint = try await Self.storeCopy(harness)
-        _ = await harness.file.checkpointNow()
+        try await harness.checkpoint()
         try await harness.store.store([TestEvent.text("durable-3", "third", at: 1_700_000_002_000)], in: Self.room)
         let afterCheckpoint = try await Self.storeCopy(harness)
 

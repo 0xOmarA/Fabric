@@ -1,14 +1,6 @@
 package import FabricCore
 package import FabricStore
 
-/// The search file attached to a store connection of the writer's own, as the app writes it.
-extension SearchFileConnection: SearchFileStorage {
-    /// Attempts to checkpoint the last move batch without waiting on a reader that pins the log.
-    package func checkpointMove() async {
-        await checkpointer.searchPassNow()
-    }
-}
-
 /// The search file writer as the owner runs it (search engine options 4.4): the store stage that writes the outbox in
 /// the store's own transactions, and the live index that drains it into the file. Both halves share one
 /// `SearchFileProgress`, so they are only ever made here: the stage first, registered with the store's projections
@@ -39,13 +31,13 @@ package struct SearchFileWriterParts: Sendable {
     /// The live index over `file`, sharing the stage's progress: plans from `readers` (the account store's), analyses
     /// with `analyzer`, writes the bridge's token columns (`FabricTextEncoding`).
     package func liveIndex(
-        readers: ReaderPool, file: any SearchFileStorage, ownUser: UserId, plaintext: any SearchPlaintextSource,
+        readers: ReaderPool, file: SearchFileConnection, ownUser: UserId, plaintext: any SearchPlaintextSource,
         analyzer: any SearchAnalyzing, clock: any SearchReceiveClock, activity: Activity = .untracked
     ) -> SearchFileLiveIndex {
         SearchFileLiveIndex(
             readers: readers, file: file,
             drainer: SearchOutboxDrain(ownUser: ownUser, plaintext: plaintext, analyzer: analyzer, clock: clock),
-            writer: SearchFileWriter(encoding: FabricTextEncoding(), analyzer: analyzer), progress: progress, shape: .standard,
+            progress: progress, shape: .standard,
             activity: activity)
     }
 }
@@ -80,15 +72,15 @@ package struct SearchFileMoveWriter: SearchMoveWriting {
     }
 
     /// The first transaction: each conversation's row at its start, and the seeded use facts.
-    package func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
-        try await live.beginMove(conversations, uses: uses)
+    package func beginMove(_ conversations: [SearchMoveStart]) async throws(StoreFailure) {
+        try await live.beginMove(conversations)
     }
 
     /// One batch of the walk.
     package func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) {
         _ = try await live.writeMoveBatch(
             conversation: batch.conversation, events: batch.events, below: batch.below?.value, done: batch.done,
-            uses: batch.uses)
+            lastSent: batch.lastSent)
     }
 
     /// Records the salt in the account store once the finished walk is durable.

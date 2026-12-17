@@ -201,7 +201,7 @@ enum SearchOutboxSQL {
 /// pass has since copied into the file's synced database file (`CheckpointObserver`). The file commits with
 /// `synchronous = NORMAL`, so a power cut can take its last commits with it; outbox rows therefore go only up to
 /// `durable`. Replay anything newer from the outbox after a power cut.
-package final class SearchFileProgress: CheckpointObserver {
+package final class SearchFileProgress: Sendable {
     /// The applied and checkpointed commits.
     private let state = Mutex(ProgressState())
 
@@ -230,7 +230,6 @@ package final class SearchFileProgress: CheckpointObserver {
         state.withLock { state in
             state.applied = commit
             state.durable = nil
-            state.generation += 1
         }
     }
 
@@ -238,24 +237,6 @@ package final class SearchFileProgress: CheckpointObserver {
     /// copied every frame (`BackgroundCheckpointer`), and the drain reads it before each chunk.
     func learnDurable(_ commit: Int64) {
         state.withLock { state in
-            state.durable = max(state.durable ?? commit, commit)
-        }
-    }
-
-    /// The applied commit now, tagged with the file's generation so a pass of a replaced file teaches nothing.
-    package func checkpointStarting() -> Int64? {
-        state.withLock { state in
-            state.applied.map { ($0 << 8) | (state.generation & 0xFF) }
-        }
-    }
-
-    /// The search file's database file holds every change up to the mark's commit.
-    package func checkpointMadeDurable(_ mark: Int64) {
-        state.withLock { state in
-            guard mark & 0xFF == state.generation & 0xFF else {
-                return
-            }
-            let commit = mark >> 8
             state.durable = max(state.durable ?? commit, commit)
         }
     }
@@ -267,8 +248,6 @@ private struct ProgressState: Sendable {
     var applied: Int64?
     /// The highest applied commit a complete checkpoint pass made durable, nil until one has.
     var durable: Int64?
-    /// Generation changes so far.
-    var generation: Int64 = 0
 }
 
 /// The account store's own copy of the search file's applied commit, as the store last saw it durable

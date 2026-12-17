@@ -10,8 +10,6 @@ package protocol WordForms: Sendable {
     func forms(in text: String) -> [(Range<String.Index>, String)]
     /// The forms of a query, with any available language context on the query side only.
     func queryForms(in text: String) -> [(Range<String.Index>, String)]
-    /// The system build whose data gives the forms, recorded in `AnalyzerRevision`.
-    var systemBuild: String { get }
 }
 
 extension WordForms {
@@ -64,9 +62,6 @@ package struct SystemWordForms: WordForms {
         }
     }
 
-    /// This Mac's system build, whose tagger data gives the forms.
-    package var systemBuild: String { Self.currentBuild }
-
     /// The tagger's forms of the words of `text`; a word with no form is left out.
     package func forms(in text: String) -> [(Range<String.Index>, String)] {
         guard !text.isEmpty else { return [] }
@@ -107,17 +102,5 @@ package struct SystemWordForms: WordForms {
             return true
         }
         return forms
-    }
-
-    /// The build in the system's version string ("Version 27.2 (Build 26B123)" gives "26B123"), or the whole string
-    /// when it has no build.
-    static let currentBuild = build(in: ProcessInfo.processInfo.operatingSystemVersionString)
-
-    /// The build named in a version string ("Version 27.2 (Build 26B123)" gives "26B123"), or the whole string.
-    static func build(in version: String) -> String {
-        guard let open = version.range(of: "(Build "), let close = version[open.upperBound...].firstIndex(of: ")") else {
-            return version
-        }
-        return String(version[open.upperBound..<close])
     }
 }

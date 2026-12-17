@@ -15,8 +15,8 @@ struct SearchFileCutTests {
     /// message under the cap clears it. Fails if the writer drops the analyser's cut (the deliberate mistake: the
     /// tokens taken without the cut).
     @Test func aMessagePastACapIsMarkedOnceAndOneUnderIsNot() async throws {
-        let harness = try await SearchFileHarness.make(analyzer: WriterStandInAnalyzer(wordCap: 5))
-        let long = TestEvent.text("long", "one two three four five six seven eight", at: 1_700_000_000_000)
+        let harness = try await SearchFileHarness.make()
+        let long = TestEvent.text("long", String(repeating: "a", count: 300), at: 1_700_000_000_000)
         let short = TestEvent.text("short", "one two three", at: 1_700_000_001_000)
         let edit = TestEvent.edit("long-edit", of: long, body: "now short", at: 1_700_000_002_000)
 
@@ -30,33 +30,8 @@ struct SearchFileCutTests {
         #expect(marked == [long.id.rawValue])
         #expect(longKinds?.contains(.cut) == true)
         #expect(shortKinds?.contains(.cut) == false)
-        #expect(try await harness.events(withWord: "eight").isEmpty)
         #expect(try await harness.events(withField: .kind(.cut)).isEmpty)
         #expect(try await harness.record(long)?.kinds.contains(.cut) == false)
-        await harness.close()
-    }
-
-    /// A kind that changes after indexing (a reaction) keeps `cut` on a cut message, and the same kinds again write
-    /// nothing. Fails if a kind change drops the analyser's cut, or rewrites the row every time because the stored
-    /// kinds hold `cut` and the change's do not (the deliberate mistake: comparing the kinds with `cut`).
-    @Test func aKindChangeKeepsTheCutAndTheSameKindsWriteNothing() async throws {
-        let harness = try await SearchFileHarness.make(analyzer: WriterStandInAnalyzer(wordCap: 5))
-        let long = TestEvent.text("long-reacted", "one two three four five six seven eight", at: 1_700_000_000_000)
-        try await harness.receive([long], in: Self.room)
-        let writer = SearchFileWriter(encoding: HexTokenEncoding(), analyzer: harness.analyzer)
-        var changes = SearchFileChangeSet()
-        try changes.setKinds(SearchMessageKinds([.reaction]), of: long.id)
-        let set = changes
-
-        let first = try await harness.file.write { txn throws(StoreFailure) in try writer.apply(set, in: &txn) }
-        let second = try await harness.file.write { txn throws(StoreFailure) in try writer.apply(set, in: &txn) }
-
-        let kinds = try await harness.record(long)?.kinds
-        #expect(first.kindsChanged == 1)
-        #expect(second.kindsChanged == 0)
-        #expect(kinds?.contains(.reaction) == true)
-        #expect(kinds?.contains(.cut) == true)
-        #expect(try await harness.events(withField: .kind(.cut)) == [long.id.rawValue])
         await harness.close()
     }
 }

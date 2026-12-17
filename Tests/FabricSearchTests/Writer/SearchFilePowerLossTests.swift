@@ -8,12 +8,9 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Power loss across the outbox's two files (search engine options 4.4; the lead's rule of 2026-11-17: an ordinary
-/// power cut is repaired from the outbox, never answered with a rebuild, because for an evicted message the search
-/// record is the only copy of its text). The account store commits with `synchronous = FULL`, the search file with
-/// `NORMAL` as the app will (`SearchFileModule.attachedSettings`); outbox rows go only up to what a checkpoint pass made
-/// durable. A `PowerCutMatrix` cuts the power at every durable instant of messages stored, drained and checkpointed,
-/// under every power-loss model, and the next process opens the image and recovers.
+/// Power loss across the outbox and the real sealed search file. The account
+/// store commits with `synchronous = FULL`, the search file with `NORMAL`.
+/// Rows leave the outbox only after a checkpoint made their changes durable.
 @Suite(.scratchDirectory)
 struct SearchFilePowerLossTests {
     /// At every cut, after the restart: every message whose store write returned is in the search file, none twice,
@@ -128,7 +125,7 @@ private struct OutboxWorkload: PowerCutScenario {
             case .drain:
                 try await harness?.live.drain()
             case .checkpoint:
-                _ = await harness?.file.checkpointNow()
+                try await harness?.checkpoint()
             }
         }
         await harness?.close()

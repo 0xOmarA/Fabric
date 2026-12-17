@@ -44,10 +44,10 @@ package actor SharedDatabase {
     package static func open(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile,
         sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber, census: ResourceCensus = .standalone(),
-        checkpoints: CheckpointPolicy = .standard, checkpointObserver: (any CheckpointObserver)? = nil
+        checkpoints: CheckpointPolicy = .standard
     ) async throws(StoreFailure) -> SharedDatabaseOpening {
         let settings = PreparationSettings(
-            profile: profile, build: build, census: census, checkpoints: checkpoints, observer: checkpointObserver)
+            profile: profile, build: build, census: census, checkpoints: checkpoints)
         let result = await DedicatedThread.run(.localWork) {
             Result { () throws(StoreFailure) in
                 SharedDatabase(url, kind: kind, sealing: sealing, prepared: try prepare(url, kind: kind, modules: modules, settings: settings))
@@ -120,17 +120,6 @@ package actor SharedDatabase {
         await checkpointer?.settled()
     }
 
-    /// Copies the whole log into the database file and truncates the log to nothing (`wal_checkpoint(TRUNCATE)`),
-    /// between the writer's transactions: after a clearing (the search file's sign-out) no earlier frame stays in the
-    /// log file. A reader or the checkpointer holding the log makes it fail with `busy`.
-    package func truncateLog() throws(StoreFailure) {
-        switch access {
-        case .writable: break
-        case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
-        }
-        try WALCheckpointer.truncate(on: connection)
-    }
-
     /// Runs one background checkpoint pass now and waits for it (`BackgroundCheckpointer.passNow()`); nil for a database
     /// this build may not write.
     package func checkpointNow() async -> CheckpointHistory? {
@@ -194,7 +183,7 @@ package actor SharedDatabase {
             }
             let checkpointer = try BackgroundCheckpointer.attached(
                 to: connection, file: url, kind: kind, grant: .sharedFile, profile: profile, policy: settings.checkpoints,
-                census: opener.census, observer: settings.observer)
+                census: opener.census)
             try applyPending(verdict.pending, on: connection, kind: kind, file: url)
             return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
@@ -332,8 +321,6 @@ private struct PreparationSettings: Sendable {
     let census: ResourceCensus
     /// When the writer's log is checkpointed in the background.
     let checkpoints: CheckpointPolicy
-    /// Who learns which commits a background pass made durable.
-    let observer: (any CheckpointObserver)?
 }
 
 /// The outcome of the blocking open.

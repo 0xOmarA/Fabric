@@ -17,7 +17,7 @@ struct StandInAnalyzer: SearchAnalyzing, SearchWordRanges {
     ]
 
     /// Not the real analyser.
-    var revision: AnalyzerRevision { AnalyzerRevision(fabric: 0, systemBuild: "stand-in") }
+    var revision: Int64 { 0 }
 
     /// The tokens of `text`, position by position.
     func document(_ text: UserText) -> [IndexToken] {

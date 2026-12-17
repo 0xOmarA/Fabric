@@ -47,10 +47,8 @@ package struct SearchMove: Sendable {
             return .finished
         }
         guard state.begun else {
-            let (starts, uses) = try await readers.read { snapshot throws(StoreFailure) in
-                (try Self.starts(in: snapshot), try Self.openings(in: snapshot))
-            }.value
-            try await writer.beginMove(starts, uses: uses)
+            let starts = try await readers.read { snapshot throws(StoreFailure) in try Self.starts(in: snapshot) }.value
+            try await writer.beginMove(starts)
             return .begun(conversations: starts.count)
         }
         let pending = state.conversations.filter { !$0.value.done }
@@ -99,17 +97,6 @@ package struct SearchMove: Sendable {
         return starts
     }
 
-    /// The person's openings the store holds (`room_opened`, DC 16): the use facts R7 starts from.
-    static func openings(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UseEvent] {
-        var openings: [(RoomId, Int64)] = []
-        for row in try snapshot.query(SearchMoveSQL.opened, NoBindings()) {
-            if case .interned(let room) = try snapshot.identifier(of: row.room) {
-                openings.append((room, row.milliseconds))
-            }
-        }
-        return openings.sorted { $0.0.rawValue + String($0.1) < $1.0.rawValue + String($1.1) }.map { .openedConversation($0, atMs: $1) }
-    }
-
     /// The first of `rooms` in the walk's order: the newest opening first, then the newest activity, then the rest by
     /// their identifier.
     static func firstInOrder(_ rooms: Set<RoomId>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomId? {
@@ -154,11 +141,13 @@ package struct SearchMove: Sendable {
                 events.append(id)
             }
         }
-        var uses: [UseEvent] = []
-        if case .interned(let own) = try snapshot.lookup(me), let newest = taken.filter({ $0.sender == own }).map(\.sent).max() {
-            uses = [.sent(conversation, atMs: newest)]
+        let lastSent: Int64?
+        if case .interned(let own) = try snapshot.lookup(me) {
+            lastSent = taken.filter { $0.sender == own }.map(\.sent).max()
+        } else {
+            lastSent = nil
         }
-        return SearchMoveBatch(conversation: conversation, events: events, below: taken.last?.event ?? below, done: rows.count <= batchSize, uses: uses)
+        return SearchMoveBatch(conversation: conversation, events: events, below: taken.last?.event ?? below, done: rows.count <= batchSize, lastSent: lastSent)
     }
 }
 

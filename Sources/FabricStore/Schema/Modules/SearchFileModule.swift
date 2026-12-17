@@ -1,22 +1,6 @@
-/// The schema of the search file, `search.sqlite` beside the account store (search engine options 4.3): the search
-/// record of every indexed message, the FTS5 index over Fabric's own tokens, the facts ranking reads (use of
-/// conversations and people) and the recent searches.
-///
-/// Use facts are written when a conversation becomes the window's conversation (not a preview from search) and when a
-/// person's profile or direct conversation opens. The name resolver's `SearchUseHistory` reads them four ways:
-/// `openings(ofConversations:)` and `openings(ofPeople:)` are primary-key probes for a list of room or user IDs (an item
-/// never opened has no row and is left out); `mostUsedConversations(limit:now:)` and `mostUsedPeople(limit:now:)` read
-/// only the rows opened in the last 90 days through the `last_opened` index (older openings weigh 0 in Slack's bands) and
-/// weigh them in Swift, since the weight depends on `now` and no index can order by it. Recent searches (O6, V4): one row
-/// per distinct query text, newest first by `last_run`, at most five (the writer deletes the oldest beyond five);
-/// removed by Clear, by removing one, by sign-out and by turning the setting off. The setting "Remember recent
-/// searches" is not here: it lives in the account's settings, readable before and without the search file, because a
-/// search file that is unreadable or being rebuilt must not turn remembering back on.
-///
-/// The file is opened only through the sealed-page file layer (`search-sealed-pages`), so every table holds its values
-/// in clear inside a file whose pages are sealed; nothing here is a sealed column. Eviction of events never touches
-/// `search_record`: a message stays findable after its event row is gone (part D's provisional decision of
-/// 2026-11-16). Redaction, forgetting a conversation and sign-out remove rows.
+/// Sealed search records, their full-text index, recent send times and rebuild progress.
+/// The file is disposable. A change to the indexed representation requires a new
+/// version. Older files can still contain unused tables and metadata keys.
 ///
 /// `search_text` names the tokenizer `fabric`, which the FTS5 bridge registers on every connection that opens this
 /// file before any statement touches the table; it puts a word's other spellings (its form, its accented spelling,
@@ -43,7 +27,7 @@ package enum SearchFileModule: SchemaModule {
           kinds           INTEGER NOT NULL,      -- SearchMessageKinds
           content_version BLOB    NOT NULL,      -- event_effective.content_version indexed
           text            TEXT    NOT NULL,      -- effective plain text
-          analysis        INTEGER NOT NULL       -- AnalyzerRevision.fabric that cut the text
+          analysis        INTEGER NOT NULL       -- Fabric analyzer revision that cut the text
         ) STRICT
         """,
         "CREATE INDEX search_record_room ON search_record (room_id, doc_id)",
@@ -62,30 +46,11 @@ package enum SearchFileModule: SchemaModule {
         CREATE TABLE use_conversation (
           room_id      TEXT PRIMARY KEY,
           last_sent_ms INTEGER,                  -- origin_server_ts of this person's last message there
-          openings     BLOB NOT NULL,            -- OpeningTimes: up to ten local ms, newest first (R12)
-          opened_days  BLOB NOT NULL,            -- OpeningDays: the distinct local days of the last 14 it was opened on (R7)
+          openings     BLOB NOT NULL,            -- reserved for existing version 1 files
+          opened_days  BLOB NOT NULL,            -- reserved for existing version 1 files
           last_opened  INTEGER                   -- local ms of the newest opening, NULL if never opened
         ) STRICT, WITHOUT ROWID
         """,
-        "CREATE INDEX use_conversation_recent ON use_conversation (last_opened) WHERE last_opened IS NOT NULL",
-        """
-        CREATE TABLE use_person (
-          user_id         TEXT PRIMARY KEY,
-          direct          INTEGER NOT NULL,      -- 1 when a direct conversation with them exists
-          last_replied_ms INTEGER,               -- origin_server_ts of this person's last reply to them
-          openings        BLOB NOT NULL,         -- OpeningTimes
-          last_opened     INTEGER                -- local ms of the newest opening, NULL if never opened
-        ) STRICT, WITHOUT ROWID
-        """,
-        "CREATE INDEX use_person_recent ON use_person (last_opened) WHERE last_opened IS NOT NULL",
-        """
-        CREATE TABLE recent_search (
-          text     TEXT    PRIMARY KEY,          -- the query as typed: the same text is kept once
-          query    BLOB    NOT NULL,             -- the structured query, encoded
-          last_run INTEGER NOT NULL              -- local ms of the last run; the writer keeps the newest five
-        ) STRICT, WITHOUT ROWID
-        """,
-        "CREATE INDEX recent_search_newest ON recent_search (last_run)",
         """
         CREATE TABLE move_conversation (
           room_id     TEXT    PRIMARY KEY,       -- a conversation of the store when the move started (its starting set):
@@ -174,15 +139,9 @@ extension SchemaModuleSet {
 
 /// The keys of `search_meta` (search engine options 4.3).
 package enum SearchMetaKey: String, Sendable, CaseIterable {
-    /// The system build whose word forms the stored tokens hold; a different running build recomputes them (4.6).
-    case formsBuild
-    /// The `AnalyzerRevision.fabric` that cut the stored tokens; a newer revision re-analyses in the background.
-    case analyzer
     /// The last account-store commit whose search-file changes this file holds (the outbox's check, 4.4); the account
     /// store keeps the value it last saw (`SearchStateKey.appliedCommit`) and a mismatch at open rebuilds.
     case appliedCommit
-    /// Whether the move from the blind index has filled this file (4.6).
-    case built
     /// The commit the search file's database file holds every change up to: `appliedCommit` as read just before a
     /// pass of the file's log that copied every frame, so durable even under `synchronous = NORMAL` (the checkpointer
     /// records it; the writer deletes outbox rows only up to it).

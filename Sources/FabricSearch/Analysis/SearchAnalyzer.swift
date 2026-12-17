@@ -51,10 +51,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
         self.forms = forms
     }
 
-    /// The rules and the system build the tokens come from.
-    package var revision: AnalyzerRevision {
-        AnalyzerRevision(fabric: Self.fabricRevision, systemBuild: forms.systemBuild)
-    }
+    package var revision: Int64 { Self.fabricRevision }
 
     /// The index tokens of a message's effective text, in position order.
     package func document(_ text: UserText) -> [IndexToken] {

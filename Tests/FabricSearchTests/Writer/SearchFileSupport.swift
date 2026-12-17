@@ -1,3 +1,4 @@
+import CryptoKit
 import FabricCore
 import FabricJSON
 import FabricSQLite
@@ -8,165 +9,6 @@ import Foundation
 import Synchronization
 import Testing
 
-/// The search file's schema as `SearchFileModule` declares it, with FTS5's own `unicode61` tokenizer in place of
-/// `fabric`, which the FTS5 bridge (`search-store-v3`) registers and which has not landed: a plain file the writer's
-/// tests write. `StandInSchemaTests` holds it equal to the real schema but for the tokenizer.
-enum StandInSearchFileModule: SchemaModule {
-    /// The real module's id.
-    static let id = SchemaModuleID.searchFile
-    /// The real module's version.
-    static let currentVersion = SearchFileModule.currentVersion
-    /// Every build.
-    static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build.
-    static let minWriterBuild = BuildFloor.anyBuild
-    /// The real creation with `tokenize='unicode61'`.
-    static let creation: [StaticString] = [
-        """
-        CREATE TABLE search_record (
-          doc_id          INTEGER PRIMARY KEY,   -- SearchDocKey: clamped time in ms << 16 | tie; search_text's rowid
-          event_id        TEXT    NOT NULL UNIQUE,
-          room_id         TEXT    NOT NULL,
-          sender_id       TEXT    NOT NULL,
-          thread_root_id  TEXT,                  -- present iff the message is in a thread
-          kinds           INTEGER NOT NULL,      -- SearchMessageKinds
-          content_version BLOB    NOT NULL,      -- event_effective.content_version indexed
-          text            TEXT    NOT NULL,      -- effective plain text
-          analysis        INTEGER NOT NULL       -- AnalyzerRevision.fabric that cut the text
-        ) STRICT
-        """,
-        "CREATE INDEX search_record_room ON search_record (room_id, doc_id)",
-        """
-        CREATE VIRTUAL TABLE search_text USING fts5(
-          t, f, content='', contentless_delete=1, detail=full, tokenize='unicode61', prefix='3'
-        )
-        """,
-        """
-        CREATE TABLE search_meta (
-          key   TEXT PRIMARY KEY,                -- SearchMetaKey
-          value ANY  NOT NULL                    -- INTEGER (sealedWrites, appliedCommit, analyzer, built) or BLOB
-        ) STRICT, WITHOUT ROWID
-        """,
-        """
-        CREATE TABLE use_conversation (
-          room_id      TEXT PRIMARY KEY,
-          last_sent_ms INTEGER,                  -- origin_server_ts of this person's last message there
-          openings     BLOB NOT NULL,            -- OpeningTimes: up to ten local ms, newest first (R12)
-          opened_days  BLOB NOT NULL,            -- OpeningDays: the distinct local days of the last 14 it was opened on (R7)
-          last_opened  INTEGER                   -- local ms of the newest opening, NULL if never opened
-        ) STRICT, WITHOUT ROWID
-        """,
-        "CREATE INDEX use_conversation_recent ON use_conversation (last_opened) WHERE last_opened IS NOT NULL",
-        """
-        CREATE TABLE use_person (
-          user_id         TEXT PRIMARY KEY,
-          direct          INTEGER NOT NULL,      -- 1 when a direct conversation with them exists
-          last_replied_ms INTEGER,               -- origin_server_ts of this person's last reply to them
-          openings        BLOB NOT NULL,         -- OpeningTimes
-          last_opened     INTEGER                -- local ms of the newest opening, NULL if never opened
-        ) STRICT, WITHOUT ROWID
-        """,
-        "CREATE INDEX use_person_recent ON use_person (last_opened) WHERE last_opened IS NOT NULL",
-        """
-        CREATE TABLE recent_search (
-          text     TEXT    PRIMARY KEY,          -- the query as typed: the same text is kept once
-          query    BLOB    NOT NULL,             -- the structured query, encoded
-          last_run INTEGER NOT NULL              -- local ms of the last run; the writer keeps the newest five
-        ) STRICT, WITHOUT ROWID
-        """,
-        "CREATE INDEX recent_search_newest ON recent_search (last_run)",
-        """
-        CREATE TABLE move_conversation (
-          room_id     TEXT    PRIMARY KEY,       -- a conversation of the store when the move started (its starting set):
-                                                 -- one row each, all written in the move's first transaction on a new
-                                                 -- file; a conversation with no row was first seen later, so is moved
-          below_event INTEGER,                   -- the store's event number the walk continues below; at the start, one
-                                                 -- past the newest event of the move's first snapshot (S0)
-          to_move     INTEGER NOT NULL CHECK (to_move >= 0),            -- its walk events below that, counted at the start
-          moved       INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0),    -- its walk events the batches handed over
-          done        INTEGER NOT NULL DEFAULT 0 CHECK (done >= 0)      -- 0 until the walk found nothing below its position;
-                                                 -- then the search_meta.moveBatch of the batch that found it, so the
-                                                 -- store mirrors it once checkpointedMoveBatch reaches that batch
-        ) STRICT, WITHOUT ROWID
-        """,
-    ]
-    /// No steps.
-    static let steps: [MigrationStep] = []
-}
-
-/// Each token as the lowercase hex of its stored form (mark prefix and text), separated by spaces, so `unicode61`
-/// keeps every token whole and a test finds a token by its hex. Positions and colocation are the bridge's; these tests
-/// prove which tokens a record has, not where.
-struct HexTokenEncoding: SearchTokenEncoding {
-    /// Column `t`.
-    func textColumn(_ tokens: [IndexToken]) -> String {
-        tokens.map { Self.hex($0.stored) }.joined(separator: " ")
-    }
-
-    /// Column `f`.
-    func fieldColumn(_ fields: [FieldToken]) -> String {
-        fields.map { Self.hex($0.stored) }.joined(separator: " ")
-    }
-
-    /// The hex of `text`'s UTF-8.
-    static func hex(_ text: String) -> String {
-        let digits = Array("0123456789abcdef")
-        return String(text.utf8.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
-    }
-}
-
-/// An analyser standing in for `search-analyzer`: the text lowercased and cut at every character that is not a letter
-/// or a digit, one `word` token per word; for a word ending in `ing` or `s` also a `form` token without it. Its
-/// revision is fixed per instance, so a test can change it.
-struct WriterStandInAnalyzer: SearchAnalyzing {
-    let revision: AnalyzerRevision
-    /// The most words analysed; the rest is cut (`DocumentCut.tooManyWords`), as the analyser's limits cut.
-    let wordCap: Int
-
-    /// An analyser of `revision` that cuts past `wordCap` words.
-    init(revision: AnalyzerRevision = AnalyzerRevision(fabric: 1, systemBuild: "test-build-1"), wordCap: Int = Int.max) {
-        self.revision = revision
-        self.wordCap = wordCap
-    }
-
-    /// The tokens of the first `wordCap` words, cut when there were more.
-    func analyzedDocument(_ text: UserText) -> AnalyzedDocument {
-        let words = text.revealForDisplay().split { !$0.isLetter && !$0.isNumber }
-        guard words.count > wordCap else {
-            return AnalyzedDocument(tokens: document(text), cut: [])
-        }
-        let kept = UserText(words.prefix(wordCap).joined(separator: " "))
-        return AnalyzedDocument(tokens: document(kept), cut: [.tooManyWords])
-    }
-
-    /// The endings a form drops: `ing` and `s` under `test-build-1`, only `ing` under any other build (the system's
-    /// word data changed with the build).
-    var suffixes: [String] {
-        revision.systemBuild == "test-build-1" ? ["ing", "s"] : ["ing"]
-    }
-
-    /// The words and their forms.
-    func document(_ text: UserText) -> [IndexToken] {
-        let words = text.revealForDisplay().lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
-        var tokens: [IndexToken] = []
-        for (index, word) in words.enumerated() {
-            let position = Int32(index)
-            tokens.append(IndexToken(position: position, mark: .word, text: word))
-            for suffix in suffixes where word.count > suffix.count + 2 && word.hasSuffix(suffix) {
-                tokens.append(IndexToken(position: position, mark: .form, text: String(word.dropLast(suffix.count))))
-            }
-        }
-        return tokens
-    }
-
-    /// The typed word as one alternative.
-    func term(_ typed: UserText, beginning: Bool) -> AnalyzedTerm {
-        let token = IndexToken(position: 0, mark: .word, text: typed.revealForDisplay().lowercased())
-        return AnalyzedTerm(alternatives: [TermAlternative(token: token, beginning: beginning, grade: .folded)], parts: [])
-    }
-}
-
-/// A search record as a test reads it back.
 struct StoredRecord: SQLRowDecodable, Sendable, Equatable {
     /// `doc_id`.
     let key: Int64
@@ -228,26 +70,17 @@ private let searchFileMatch: some StoreQuery<String, Int64> = SearchFileModule.q
 /// Binds the key.
 private let searchFileMeta: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search_meta WHERE key = ?")
 
-/// An account store whose registry runs `SearchFileStage`, with a plain search file beside it and the live index over
+/// An account store whose registry runs `SearchFileStage`, with a sealed search file beside it and the live index over
 /// both, opened and recovered as the account runtime would.
 struct SearchFileHarness {
-    /// The store, with the blind-index tests' helpers for storing, editing, redacting, decrypting and evicting.
     let store: SearchStore
-    let file: SharedDatabase
+    let file: SearchFileConnection
+    let attachment: SearchFileAttachment
     let live: SearchFileLiveIndex
     /// The analyser.
-    let analyzer: WriterStandInAnalyzer
+    let analyzer: SearchAnalyzer
     /// What the recovery at open found and did.
     let recovery: SearchFileRecovery
-    /// What the file holds, as the stage and the drain share it.
-    let progress: SearchFileProgress
-    /// A checkpoint pass of the search file after every commit, so the outbox's deletions follow at once.
-    static let everyCommit: CheckpointPolicy = {
-        guard let threshold = try? CheckpointThreshold(frames: 1) else {
-            preconditionFailure("one frame is a positive threshold")
-        }
-        return .passive(after: threshold)
-    }()
     /// The test VFS's world over the search file's folder alone, when the harness was opened with one: its faults
     /// reach the search file and never the account store.
     let searchWorld: SQLiteTestWorld?
@@ -257,19 +90,19 @@ struct SearchFileHarness {
 
     /// A new store and search file in a new scratch folder.
     static func make(
-        named name: String = "search-file", analyzer: WriterStandInAnalyzer = WriterStandInAnalyzer(), receiveLimit: ServerInstant = SearchStore.receiveLimit,
+        named name: String = "search-file", receiveLimit: ServerInstant = SearchStore.receiveLimit,
         shape: SearchDrainShape = .standard
     ) async throws -> SearchFileHarness {
         let created = try await SearchStore.make(named: name)
         let root = created.root
         await created.close()
-        return try await open(root: root, analyzer: analyzer, receiveLimit: receiveLimit, shape: shape)
+        return try await open(root: root, receiveLimit: receiveLimit, shape: shape)
     }
 
     /// The store and search file in `root`, opened again (a relaunch) with fresh progress; recovery runs before
     /// anything else.
     static func open(
-        root: URL, plaintext: TestPlaintext = TestPlaintext(), analyzer: WriterStandInAnalyzer = WriterStandInAnalyzer(),
+        root: URL, plaintext: TestPlaintext = TestPlaintext(),
         receiveLimit: ServerInstant = SearchStore.receiveLimit, checkpoints: CheckpointPolicy = .standard, faults: Bool = false,
         shape: SearchDrainShape = .standard, fileCheckpoints: CheckpointPolicy = .manual
     ) async throws -> SearchFileHarness {
@@ -286,22 +119,38 @@ struct SearchFileHarness {
         let folder = root.appending(path: "search-file")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let searchWorld = faults ? try TestStorage.world(at: folder) : nil
-        let file = try await SharedDatabase.open(
-            folder.appending(path: "search.sqlite"), kind: .uiState, modules: try SchemaModuleSet([StandInSearchFileModule.self]),
-            profile: ConnectionProfile(.app), checkpoints: fileCheckpoints, checkpointObserver: progress
-        ).database
+        let attachment = Self.attachment(in: folder)
+        let file = try Self.connection(for: attachment, policy: fileCheckpoints)
+        let analyzer = SearchAnalyzer(forms: TableWordForms.standard)
         let drainer = SearchOutboxDrain(
             ownUser: SearchStore.alice, plaintext: plaintext, analyzer: analyzer, clock: FixedSearchReceiveClock(receiveLimit))
         let live = SearchFileLiveIndex(
-            readers: readers, file: file, drainer: drainer, writer: SearchFileWriter(encoding: HexTokenEncoding(), analyzer: analyzer),
+            readers: readers, file: file, drainer: drainer,
             progress: progress, shape: shape)
         let recovery = try await live.recover()
-        _ = await file.checkpointsSettled()
+        _ = await file.checkpointer.settled()
         return SearchFileHarness(
-            store: store, file: file, live: live, analyzer: analyzer, recovery: recovery, progress: progress, searchWorld: searchWorld)
+            store: store, file: file, attachment: attachment, live: live, analyzer: analyzer, recovery: recovery, searchWorld: searchWorld)
     }
 
-    var fileURL: URL { file.url }
+    var fileURL: URL { attachment.file }
+
+    static func attachment(in folder: URL, named name: String = "search.sqlite") -> SearchFileAttachment {
+        let key = PageKey(key: SymmetricKey(data: [UInt8](repeating: 8, count: 32)), generation: 1)
+        return SearchFileAttachment(file: folder.appending(path: name), key: key, sealedBefore: 0)
+    }
+
+    static func connection(for attachment: SearchFileAttachment, policy: CheckpointPolicy = .manual) throws -> SearchFileConnection {
+        let main = attachment.file.appendingPathExtension("main")
+        return try SearchFileScratch.searchConnection(
+            wrapping: SearchFileScratch.writer(main, search: attachment), store: main, search: attachment, policy: policy)
+    }
+
+    /// Mirror the owner's second drain after a checkpoint, so it learns what is durable.
+    func checkpoint() async throws {
+        await file.checkpointer.searchPassNow()
+        _ = try await live.drain()
+    }
 
     /// The next counted call of the search file's world.
     func nextSearchOrdinal() throws -> SQLiteIOOrdinal {
@@ -321,12 +170,12 @@ struct SearchFileHarness {
 
     /// The event IDs whose text column holds the word token `word`.
     func events(withWord word: String, mark: TokenMark = .word) async throws -> [String] {
-        try await events(matching: "t : \"\(HexTokenEncoding.hex(IndexToken(position: 0, mark: mark, text: word).stored))\"")
+        try await events(matching: "t : \"\(IndexToken(position: 0, mark: mark, text: word).stored)\"")
     }
 
     /// The event IDs whose field column holds `field`.
     func events(withField field: FieldToken) async throws -> [String] {
-        try await events(matching: "f : \"\(HexTokenEncoding.hex(field.stored))\"")
+        try await events(matching: "f : \"\(field.stored)\"")
     }
 
     /// The event IDs of the FTS5 rows `query` matches; a row without a record shows as `orphan:<rowid>`.
@@ -336,8 +185,7 @@ struct SearchFileHarness {
         return rowids.map { rowid in records.first { $0.key == rowid }?.event ?? "orphan:\(rowid)" }
     }
 
-    /// Every FTS5 row's tokens by rowid and column (`t` or `f`), from FTS5's own vocabulary table, decoded back from
-    /// the hex encoding: what the index really holds, whatever the writer believes.
+    /// Read the real postings through FTS5's vocabulary table.
     func indexDump() async throws -> [Int64: [String: Set<String>]] {
         let instances = try await file.write { txn throws(StoreFailure) in
             try txn.execute(vocabularyTable, NoBindings())
@@ -345,56 +193,9 @@ struct SearchFileHarness {
         }
         var dump: [Int64: [String: Set<String>]] = [:]
         for instance in instances {
-            dump[instance.rowid, default: [:]][instance.column, default: []].insert(Self.unhex(instance.term))
+            dump[instance.rowid, default: [:]][instance.column, default: []].insert(instance.term)
         }
         return dump
-    }
-
-    /// The text of hex `term`.
-    static func unhex(_ term: String) -> String {
-        let digits = Array(term.utf8)
-        var bytes: [UInt8] = []
-        var index = 0
-        while index + 1 < digits.count {
-            bytes.append(UInt8(Self.nibble(digits[index]) << 4 | Self.nibble(digits[index + 1])))
-            index += 2
-        }
-        return String(decoding: bytes, as: UTF8.self)
-    }
-
-    /// One hex digit's value.
-    private static func nibble(_ digit: UInt8) -> UInt8 {
-        digit >= 97 ? digit - 87 : digit - 48
-    }
-
-    /// The use facts of the tests' room and of Bob.
-    func uses() async throws -> (
-        conversationOpenings: [Int64], personOpenings: [Int64], lastSent: Int64?, lastReplied: Int64?, lastOpened: [Int64?]
-    ) {
-        let rows = try await file.read { txn throws(StoreFailure) in
-            (try txn.query(UseProbe.conversations, NoBindings()).first, try txn.query(UseProbe.people, NoBindings()).first)
-        }
-        let times = { (bytes: [UInt8]) in
-            stride(from: 0, to: bytes.count, by: 8).map { start in bytes[start..<start + 8].reduce(Int64(0)) { ($0 << 8) | Int64($1) } }
-        }
-        return (
-            times(rows.0?.openings ?? []), times(rows.1?.openings ?? []), rows.0?.last, rows.1?.last,
-            [rows.0?.lastOpened, rows.1?.lastOpened]
-        )
-    }
-
-    /// The number of rows of every table of the search file, FTS5 rows included.
-    func rowCounts() async throws -> [String: Int64] {
-        let counts = try await file.read { txn throws(StoreFailure) in
-            [
-                "search_record": try txn.query(TableCount.records, NoBindings()).first ?? -1,
-                "search_meta": try txn.query(TableCount.meta, NoBindings()).first ?? -1,
-                "use_conversation": try txn.query(TableCount.conversations, NoBindings()).first ?? -1,
-                "use_person": try txn.query(TableCount.people, NoBindings()).first ?? -1,
-                "recent_search": try txn.query(TableCount.recent, NoBindings()).first ?? -1,
-            ]
-        }
-        return counts.merging(["search_text": Int64(try await indexDump().count)]) { $1 }
     }
 
     /// One integer of the search file's `search_meta`, if written.
@@ -417,7 +218,7 @@ struct SearchFileHarness {
     @discardableResult
     func drain() async throws -> SearchWriteCounts {
         let counts = try await live.drain()
-        _ = await file.checkpointNow()
+        try await checkpoint()
         return counts
     }
 
@@ -567,7 +368,7 @@ func threadReply(_ name: String, to root: TestEvent, body: String, at timestamp:
 /// schema.
 /// Creates it once per connection.
 private let vocabularyTable: some StoreStatement<NoBindings> = SearchFileModule.statement(
-    "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocabulary USING fts5vocab(main, search_text, instance)"
+    "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocabulary USING fts5vocab(search, search_text, instance)"
 )
 
 /// One token instance of the index.
@@ -576,7 +377,6 @@ struct VocabularyInstance: SQLRowDecodable, Sendable {
     let rowid: Int64
     /// `t` or `f`.
     let column: String
-    /// The stored term (hex).
     let term: String
 
     /// Decodes `doc, col, term`.
@@ -594,70 +394,6 @@ private let vocabularyInstances: some StoreQuery<NoBindings, VocabularyInstance>
 
 /// An event's `redaction` code (1: not redacted).
 private let redactionProbe: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT redaction FROM event WHERE event_nid = ?")
-
-/// One use row as a test reads it.
-struct UseRow: SQLRowDecodable, Sendable {
-    /// The openings' bytes.
-    let openings: [UInt8]
-    /// The last send or reply.
-    let last: Int64?
-    /// `last_opened`.
-    let lastOpened: Int64?
-
-    /// Decodes `openings, last, last_opened`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        openings = try row.blob(0)
-        last = try row.optionalInt64(1)
-        lastOpened = try row.optionalInt64(2)
-    }
-}
-
-/// The use tables' first rows.
-enum UseProbe: StoreQuery, SearchFileStatement {
-    /// `use_conversation`.
-    case conversations
-    /// `use_person`.
-    case people
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    typealias Row = UseRow
-
-    var sql: StaticString {
-        switch self {
-        case .conversations: "SELECT openings, last_sent_ms, last_opened FROM use_conversation"
-        case .people: "SELECT openings, last_replied_ms, last_opened FROM use_person"
-        }
-    }
-}
-
-/// Row counts of the search file's tables.
-enum TableCount: StoreQuery, SearchFileStatement {
-    /// `search_record`.
-    case records
-    /// `search_meta`.
-    case meta
-    /// `use_conversation`.
-    case conversations
-    /// `use_person`.
-    case people
-    /// `recent_search`.
-    case recent
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    typealias Row = Int64
-
-    var sql: StaticString {
-        switch self {
-        case .records: "SELECT count(*) FROM search_record"
-        case .meta: "SELECT count(*) FROM search_meta"
-        case .conversations: "SELECT count(*) FROM use_conversation"
-        case .people: "SELECT count(*) FROM use_person"
-        case .recent: "SELECT count(*) FROM recent_search"
-        }
-    }
-}
 
 /// A compaction job's mark (FabricWork's `job_mark`).
 /// Binds the job and the item.

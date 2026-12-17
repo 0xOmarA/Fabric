@@ -278,15 +278,4 @@ struct AnalyzerDocumentTests {
         #expect(folded == ["ab", "xy", "okgo", "cafes"])
         #expect(accented == ["ab", "xy", "okgo", "caf\u{E9}s"])
     }
-
-    /// The revision carries Fabric's rules (3 since base forms and camelCase parts need three letters, 2026-11-18) and the
-    /// forms' system build, so stored tokens can be recomputed after a system update. Fails if the build is not passed
-    /// through, or the rules changed without their revision.
-    @Test func revisionCarriesTheFormsSystemBuild() {
-        let expected = AnalyzerRevision(fabric: 3, systemBuild: "table-1")
-
-        let revision = analyzer.revision
-
-        #expect(revision == expected)
-    }
 }
