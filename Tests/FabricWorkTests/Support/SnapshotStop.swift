@@ -242,8 +242,8 @@ struct SnapshotStopKind: IntentKind {
     }
 
     /// Reaches the stop, then creation order.
-    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
         stop.reached()
-        return .creation
+        return []
     }
 }

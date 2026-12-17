@@ -57,9 +57,6 @@ package actor IntentEngine {
     let limits: RemoteStepLimits
     /// Runs plans in child tasks.
     let runner: StepRunner
-    /// Where each scheduling snapshot counts while it lives: `work.engineSnapshots` and the rows it holds in
-    /// `work.engineSnapshotRows`, beside the waited-for headers a reconcile keeps (backbone 6.4, 9.1).
-    let census: ResourceCensus
     /// Whether the loop runs.
     var runState: EngineRun = .notStarted
     /// Per-intent activity of live intents.
@@ -102,7 +99,7 @@ package actor IntentEngine {
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, kinds: IntentKindRegistry,
         conditions: any WorkConditions, time: TimeSource, jitter: JitterSource = .random,
         context: WriteContextSource = .withoutAttention, limits: RemoteStepLimits = .standard,
-        census: ResourceCensus = .standalone(), wallClock: IntentWallClock? = nil, wire: WireGate = WireGate()
+        wallClock: IntentWallClock? = nil, wire: WireGate = WireGate()
     ) {
         self.wallClock = wallClock ?? .mac(of: time)
         self.wire = wire
@@ -115,7 +112,6 @@ package actor IntentEngine {
         self.jitter = jitter
         self.context = context
         self.limits = limits
-        self.census = census
         clock = .continuous(of: time)
         runner = StepRunner(
             writer: writer, readers: readers, kinds: kinds, conditions: conditions, jitter: jitter, context: context,

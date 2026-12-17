@@ -88,7 +88,7 @@ package protocol IntentKind: Sendable {
     /// read in the engine's scheduling snapshot whenever the kind has live intents. A kind whose urgency lives
     /// outside its intent rows ranks them here (`sync.notificationGapFill` by `GapPriority`, DC 7.4), so the
     /// engine's slot limits never decide which of its intents run first by creation order.
-    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID]
     /// Who answers the definitive failure of an intent of this kind, asked inside the transaction that fails it
     /// (backbone 4.4, C54, CR-W7-9). A failed intent normally waits for the user's retry or cancel and blocks its
     /// serial lane; a kind whose work has an owner other than the user (EI's verification flows own the events
@@ -140,7 +140,7 @@ extension IntentKind {
     package func watchedChanges(for step: Step, _ payload: Payload) -> ObservationWatch { .everyCommit }
 
     /// Creation order, the engine's own.
-    package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder { .creation }
+    package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] { [] }
 
     /// Nothing outside the store to release.
     package func recordedEnd(of step: Step, _ payload: Payload) {}
@@ -358,18 +358,6 @@ package enum FailureHandling: Sendable, Hashable {
     /// `mustSucceedFirst` dependents park), and so are these intents of the same work that have no frozen
     /// bytes, which the failure made pointless; its lane moves on.
     case handledByOwner(discarding: [IntentID])
-}
-
-/// How the engine orders one kind's due intents among themselves (DC 5.2, CR-W0-12). It never moves an intent
-/// ahead of another kind's: the kind's intents keep the places they hold in creation order among all live
-/// intents, and only which of them takes each place changes.
-package enum IntentStartOrder: Sendable, Hashable {
-    /// Creation order (`created_commit`, then intent ID).
-    case creation
-    /// These intents in this order, most urgent first. A live intent of the kind that the list leaves out has
-    /// nothing the kind ranks it by (a gap fill whose work row is gone ends without a request), so it keeps
-    /// creation order ahead of the listed ones; an ID listed twice counts at its first place.
-    case ranked([IntentID])
 }
 
 /// What happens to a row when its intent succeeds (backbone 4.2).

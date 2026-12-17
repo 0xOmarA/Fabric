@@ -36,7 +36,7 @@ final class PeerPresenceWatch {
     /// The person.
     let peer: UserId
     let account: AccountKey
-    /// The listener and the reads, counted in the account feed's census, so a scene at rest has heard every report.
+    /// The listener and the reads of people in the current room.
     private let tasks: ModelTasks
 
     /// Follows `peer` in `session`'s account.
@@ -49,7 +49,7 @@ final class PeerPresenceWatch {
         let initial = relay.snapshot().presence[peer]
         let reads = session.surface.presence
         let time = session.surface.time
-        let clock = OpenedClock.continuous(of: time).counted(in: session.surface.feed.census)
+        let clock = OpenedClock.continuous(of: time)
         tasks.spawn {
             var asked = time.continuousNow
             guard await reads.refresh(peer) != .notOffered else {

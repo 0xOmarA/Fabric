@@ -113,8 +113,8 @@ package struct NotificationGapFillKind: IndependentIntentKind, ReplayableIntentK
     /// PN's work rows' order (`GapFillWorkSource.fillOrder(in:)`): the engine starts the fills of two-member rooms
     /// before those of highlighted batches, those before the rest, and a deep walk's next page after every other
     /// gap's first pages, rather than the fills created first (PN-S48, DC 7.4).
-    package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
-        .ranked(try work.fillOrder(in: snapshot))
+    package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
+        try work.fillOrder(in: snapshot)
     }
 
     /// One page of `target` within the throttle, committed.

@@ -45,7 +45,7 @@ struct RankedFetchKind: IndependentIntentKind, ReplayableIntentKind {
     }
 
     /// The board's ranking.
-    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
         board.order
     }
 }
@@ -121,18 +121,18 @@ struct UnrankedFetchKind: IntentKind {
 /// The start order a `RankedFetchKind` reports, set by the test.
 final class RankingBoard: Sendable {
     /// The order.
-    private let current = Mutex(IntentStartOrder.creation)
+    private let current = Mutex<[IntentID]>([])
 
     /// A board reporting creation order.
     init() {}
 
     /// The order now.
-    var order: IntentStartOrder {
+    var order: [IntentID] {
         current.withLock { $0 }
     }
 
     /// Ranks `intents`, most urgent first.
     func rank(_ intents: [IntentID]) {
-        current.withLock { $0 = .ranked(intents) }
+        current.withLock { $0 = intents }
     }
 }

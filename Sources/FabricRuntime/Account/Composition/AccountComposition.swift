@@ -32,22 +32,20 @@ package struct AccountComposition: Sendable {
     /// The notification ledger as registered.
     package let ledger: NotificationLedger
 
-    /// The composition of `context`'s account, whose ledger meters its rankings in `census`: the process's
-    /// (`RuntimeEnvironment.resources`) when a runtime builds it. `searchStage`, the search file writer's stage
+    /// The composition of `context`'s account. `searchStage`, the search file writer's stage
     /// (`SearchFileOwner.stage`), joins the projections when the engine switch chose the search file.
-    package init(context: AccountContext, census: ResourceCensus = .standalone(), searchStage: (any Projection)? = nil) throws(CompositionFailure) {
+    package init(context: AccountContext, searchStage: (any Projection)? = nil) throws(CompositionFailure) {
         try self.init(
             device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access,
-            posting: context.posting, arrivals: context.arrivals, census: census, searchStage: searchStage)
+            posting: context.posting, arrivals: context.arrivals, searchStage: searchStage)
     }
 
     /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
     /// previews, the posting profile (agent access 2.4), the account's access profile (its Data Core variant and whether calls are offered) and its arrival journal (agent access 8.2). `init(context:)` passes its context's parts, so a test that builds
-    /// these parts registers exactly the projections a running account registers. The ledger meters its rankings in
-    /// `census`.
+    /// these parts registers exactly the projections a running account registers.
     package init(
         device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile,
-        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(), census: ResourceCensus = .standalone(),
+        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(),
         searchStage: (any Projection)? = nil
     ) throws(CompositionFailure) {
         do {
@@ -60,7 +58,7 @@ package struct AccountComposition: Sendable {
             configuration: LedgerConfiguration(
                 account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
                 homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access,
-                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals, census: census), projectsActivity: true)
+                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals), projectsActivity: true)
         self.ledger = ledger
         var projections: [any Projection] = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),

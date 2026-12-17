@@ -225,7 +225,7 @@ struct NotificationGapFillTests {
 
         let order = try await fixture.read { snapshot throws(StoreFailure) in try kind.startOrder(in: snapshot) }
 
-        #expect(order == .ranked([pair, first, second]))
+        #expect(order == [pair, first, second])
     }
 }
 

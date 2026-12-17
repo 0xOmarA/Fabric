@@ -350,8 +350,8 @@ struct HookedCheckJoinKind: IntentKind {
     }
 
     /// Calls the hook with the scheduling snapshot, then creation order.
-    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
         try hook.scheduled(in: snapshot)
-        return .creation
+        return []
     }
 }

@@ -59,20 +59,17 @@ struct PosterFixture: Sendable {
     let reconciler: PresentationReconciler
     /// The `now` of every job transaction that changed ledger rows.
     let jobs: JobCommitProbe
-    /// The census the reconciler meters its scans in (`notify.liveScanRows`, backbone 6.4), shared with the owners
-    /// `reopened` builds, as one process's census is.
-    let census: ResourceCensus
     /// The test VFS world of the store's files when the fixture was made `observed`: its sync ledger shows what each
     /// commit synced.
     let world: SQLiteTestWorld?
 
-    /// A fresh store and center; the reconciler meters its scans in `census`, each pass waits in its record at
+    /// A fresh store and center. Each pass waits in its record at
     /// `recordGate` when one is given, before the record reaches the writer, and the store's files join a test VFS world
     /// whose sync ledger the test reads when `observed`.
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
         role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions(),
-        census: ResourceCensus = .standalone(), recordGate: ClockFreeLatch? = nil, observed: Bool = false
+        recordGate: ClockFreeLatch? = nil, observed: Bool = false
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let world = observed ? try TestStorage.world(at: root) : nil
@@ -80,7 +77,7 @@ struct PosterFixture: Sendable {
         _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
-            time: TestTimeSource(), activity: activity, census: census, recordGate: recordGate, world: world)
+            time: TestTimeSource(), activity: activity, recordGate: recordGate, world: world)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a successor owner (a crash world's clone).
@@ -95,15 +92,15 @@ struct PosterFixture: Sendable {
     static func adopt(_ root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
         try await open(
             StoreLocation(root: FabricPaths(root: root), account: account), center: center, build: BuildStamp(bytes: [1]), list: .shared, role: .headless,
-            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource(), census: .standalone())
+            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource())
     }
 
-    /// A new owner of the same store and center after this one released it, metering in the same census.
+    /// A new owner of the same store and center after this one released it.
     func reopened(build: BuildStamp? = nil, list: DeliveredListMode = .shared, role: AuthorizationRole = .headless) async throws -> PosterFixture {
         await writer.release()
         return try await Self.open(
             store, center: center, build: build ?? presenter.build, list: list, role: role, health: nil, plaintext: plaintext, homeserver: homeserver,
-            time: TestTimeSource(), census: census)
+            time: TestTimeSource())
     }
 
     /// The account store's modules.
@@ -111,11 +108,11 @@ struct PosterFixture: Sendable {
         try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyModule.self])
     }
 
-    /// Acquires `store` and builds the owner and its poster, whose reconciler meters its scans in `census`.
+    /// Acquires `store` and builds the owner and its poster.
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
         health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
-        activity: any ActivityAssertions = NoActivityAssertions(), census: ResourceCensus, recordGate: ClockFreeLatch? = nil,
+        activity: any ActivityAssertions = NoActivityAssertions(), recordGate: ClockFreeLatch? = nil,
         world: SQLiteTestWorld? = nil
     ) async throws -> PosterFixture {
         let modules = try modules()
@@ -145,7 +142,7 @@ struct PosterFixture: Sendable {
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
-            reconciler: PresentationReconciler(parts: parts, time: time.timeSource, census: census), jobs: jobs, census: census, world: world)
+            reconciler: PresentationReconciler(parts: parts, time: time.timeSource), jobs: jobs, world: world)
     }
 
     /// Runs `body` in one fenced write with `origin`, begun and received at the owner's continuous clock's reading, as

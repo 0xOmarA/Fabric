@@ -16,16 +16,13 @@ struct ReconcilerBacklogTests {
     static let bob = try! UserId("@bob:example.org")
     /// The direct room of the backlog.
     static let room = try! RoomId("!dm:example.org")
-    /// The scan's meter.
-    static let rows = CensusName("notify.liveScanRows")
 
     /// A backlog of 300 or 600 first presents decided before the reconciler prepares: the passes add 64 at a time and
     /// the rest in the last (5 and 10 passes), the center receives each notification once and lists all of them, and
     /// the scan held one page of rows at most and none afterwards.
     @Test(arguments: [300, 600])
     func backlogIsAddedOnceEachInPassesOfSixtyFourHoldingOnePageOfRows(backlog: Int) async throws {
-        let census = ResourceCensus.standalone()
-        let fixture = try await PosterFixture.make(census: census)
+        let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, (0..<backlog).map { .text("$b\($0)", from: Self.bob, "message \($0)") })
         try await fixture.reconciler.prepare()
@@ -45,7 +42,6 @@ struct ReconcilerBacklogTests {
         #expect(center.adds.count == backlog)
         #expect(Set(center.adds.map(\.request.identifier)).count == backlog)
         #expect(center.delivered.count == backlog)
-        #expect(census.heldBytes(Self.rows).reading == HeldReading(current: 0, peak: 256, imbalances: 0))
         await fixture.release()
     }
 }

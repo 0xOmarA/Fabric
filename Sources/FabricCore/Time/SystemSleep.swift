@@ -24,32 +24,16 @@ internal import Synchronization
 package enum SystemSleep {
     /// The queue every timer fires on; a firing only resumes a continuation.
     private static let queue = DispatchQueue(label: "app.fabric.core.sleep")
-    /// Timers armed and not yet fired or cancelled, so tests can see that a cancellation released its timer.
-    private static let armed = Mutex(0)
 
     /// Returns at `deadline`, at once when it has passed; throws `CancellationError` as soon as the task is cancelled.
     package static func sleep(until deadline: ContinuousClock.Instant, leeway: SleepLeeway = .exact) async throws(CancellationError) {
-        try await sleep(until: deadline, leeway: leeway, timers: .processOnly)
-    }
-
-    /// Returns at `deadline` like `sleep(until:)`, and counts the timer it arms in `timers` too, from arming until it
-    /// fires or is cancelled (backbone 6.4, CR-W13-70): the census-scoped count of `OpenedClock.counted(in:)`, which a
-    /// test reads as a delta over its own composition while `armedTimers` stays the process-wide figure.
-    package static func sleep(
-        until deadline: ContinuousClock.Instant, leeway: SleepLeeway = .exact, countingIn timers: LiveCounter
-    ) async throws(CancellationError) {
-        try await sleep(until: deadline, leeway: leeway, timers: .alsoIn(timers))
-    }
-
-    /// The sleep, counting its timer process-wide and in `timers`.
-    private static func sleep(until deadline: ContinuousClock.Instant, leeway: SleepLeeway, timers: TimerCounting) async throws(CancellationError) {
         guard !Task.isCancelled else {
             throw CancellationError()
         }
         guard ContinuousClock.now < deadline else {
             return
         }
-        let timer = SleepTimer(deadline: deadline, leeway: leeway, token: ParkToken.current, counting: timers)
+        let timer = SleepTimer(deadline: deadline, leeway: leeway, token: ParkToken.current)
         do {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -61,16 +45,6 @@ package enum SystemSleep {
         } catch {
             throw CancellationError()
         }
-    }
-
-    /// Timers armed now (diagnostics and tests).
-    package static var armedTimers: Int {
-        armed.withLock { $0 }
-    }
-
-    /// Counts a timer armed or released.
-    fileprivate static func count(_ change: Int) {
-        armed.withLock { $0 += change }
     }
 
     /// The queue timers fire on.
@@ -89,15 +63,12 @@ private final class SleepTimer: Sendable {
     private let token: ParkToken?
     /// Where the sleep stands.
     private let state = Mutex(SleepTimerState.notArmed)
-    /// Where the armed timer is counted besides the process-wide count.
-    private let counting: TimerCounting
 
     /// A timer for `deadline` of the task `token` counts, not armed yet, counted in `counting` while armed.
-    init(deadline: ContinuousClock.Instant, leeway: SleepLeeway, token: ParkToken?, counting: TimerCounting) {
+    init(deadline: ContinuousClock.Instant, leeway: SleepLeeway, token: ParkToken?) {
         self.deadline = deadline
         self.leeway = leeway
         self.token = token
-        self.counting = counting
     }
 
     /// Starts the timer for `continuation`, or ends the sleep at once when the cancellation came first. The source is
@@ -115,8 +86,6 @@ private final class SleepTimer: Sendable {
             source.schedule(wallDeadline: .now() + Self.dispatchInterval(ContinuousClock.now.duration(to: deadline)), leeway: dispatchLeeway)
             source.activate()
             state = .armed(continuation, source)
-            SystemSleep.count(1)
-            counting.armed()
             token?.park(external: "SystemSleep")
             return true
         }
@@ -168,8 +137,6 @@ private final class SleepTimer: Sendable {
             return
         }
         source.cancel()
-        SystemSleep.count(-1)
-        counting.released()
         continuation.resume(with: result.mapError { $0 as any Error })
     }
 
@@ -192,28 +159,6 @@ private final class SleepTimer: Sendable {
             return .never
         }
         return .nanoseconds(Int(clamping: max(total.partialValue, 1)))
-    }
-}
-
-/// Where an armed timer is counted besides `SystemSleep.armedTimers` (backbone 6.4).
-private enum TimerCounting: Sendable {
-    /// Only in the process-wide count: a sleep no census asked to count.
-    case processOnly
-    /// In this census counter too.
-    case alsoIn(LiveCounter)
-
-    /// The timer was armed.
-    func armed() {
-        if case .alsoIn(let counter) = self {
-            counter.opened()
-        }
-    }
-
-    /// The timer fired or was cancelled.
-    func released() {
-        if case .alsoIn(let counter) = self {
-            counter.closed()
-        }
     }
 }
 

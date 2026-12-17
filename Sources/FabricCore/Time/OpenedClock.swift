@@ -54,12 +54,10 @@ package enum TimedWake: Sendable, Equatable {
 package struct OpenedClock: Sendable {
     /// The duration since the clock was opened.
     private let read: @Sendable () -> Duration
-    /// Sleeps until the clock reads at least the given duration since it was opened, counting what the census asks.
-    private let sleeper: @Sendable (Duration, SleepLeeway, SleepCounting) async throws(CancellationError) -> Void
+    /// Sleeps until the clock reads at least the given duration since it was opened.
+    private let sleeper: @Sendable (Duration, SleepLeeway) async throws(CancellationError) -> Void
     /// The activity whose tracked children the races run as.
     private let activity: Activity
-    /// Where this clock's sleepers and system timers are counted (backbone 6.4).
-    private let counting: SleepCounting
 
     /// `clock` opened now; races run as tracked children of `activity`.
     package init(_ clock: any Clock<Duration>, activity: Activity) {
@@ -76,18 +74,6 @@ package struct OpenedClock: Sendable {
         OpenedClock(time.suspending, activity: time.activity)
     }
 
-    /// This clock with every sleep counted in `census` (backbone 6.4, CR-W13-70): `timers.clockSleepers` is the number
-    /// of tasks inside `sleep` on it now, and on the system clock `timers.systemSleep` is the number of `SystemSleep`
-    /// timers they armed and have not yet fired or cancelled. A component that sleeps per request counts its clock, so
-    /// a sleep a cancellation failed to release (CR-W13-3) shows as one live timer per request.
-    package func counted(in census: ResourceCensus) -> OpenedClock {
-        OpenedClock(
-            read: read, sleeper: sleeper, activity: activity,
-            counting: .counted(
-                sleepers: census.counter(CensusName("timers.clockSleepers")), timers: census.counter(CensusName("timers.systemSleep"))))
-    }
-
-    /// The current reading.
     package var now: ClockReading {
         ClockReading(sinceOrigin: read())
     }
@@ -100,24 +86,12 @@ package struct OpenedClock: Sendable {
     /// Sleeps until `deadline`, returning at once when it has passed; throws `CancellationError` when the task is
     /// cancelled first.
     package func sleep(until deadline: ClockReading) async throws(CancellationError) {
-        try await countedSleep(deadline.sinceOrigin, leeway: .exact)
+        try await sleeper(deadline.sinceOrigin, .exact)
     }
 
     /// Sleeps for `duration` from now.
     package func sleep(for duration: Duration) async throws(CancellationError) {
-        try await countedSleep(read() + duration, leeway: .exact)
-    }
-
-    /// Sleeps until the clock reads `reading`, counted as a clock sleeper for as long as the sleep lasts.
-    private func countedSleep(_ reading: Duration, leeway: SleepLeeway) async throws(CancellationError) {
-        switch counting {
-        case .uncounted:
-            try await sleeper(reading, leeway, counting)
-        case .counted(let sleepers, _):
-            sleepers.opened()
-            defer { sleepers.closed() }
-            try await sleeper(reading, leeway, counting)
-        }
+        try await sleeper(read() + duration, .exact)
     }
 
     /// Waits until `deadline` or until `signal` moves past `generation`, whichever comes first, without parking when
@@ -136,7 +110,7 @@ package struct OpenedClock: Sendable {
         return await withTrackedTaskGroup(in: activity, of: TimedWake.self) { group in
             group.addTask("\(label).deadline") { [self] in
                 do {
-                    try await countedSleep(deadline.sinceOrigin, leeway: leeway)
+                    try await sleeper(deadline.sinceOrigin, leeway)
                     return .deadline
                 } catch {
                     return .cancelled
@@ -166,39 +140,33 @@ package struct OpenedClock: Sendable {
             let systemOrigin = system.now
             return OpenedClock(
                 read: { systemOrigin.duration(to: system.now) },
-                sleeper: { reading, leeway, counting throws(CancellationError) in
-                    switch counting {
-                    case .uncounted:
-                        try await SystemSleep.sleep(until: systemOrigin.advanced(by: reading), leeway: leeway)
-                    case .counted(_, let timers):
-                        try await SystemSleep.sleep(until: systemOrigin.advanced(by: reading), leeway: leeway, countingIn: timers)
-                    }
+                sleeper: { reading, leeway throws(CancellationError) in
+                    try await SystemSleep.sleep(until: systemOrigin.advanced(by: reading), leeway: leeway)
                 },
-                activity: activity, counting: .uncounted)
+                activity: activity)
         }
         let origin = clock.now
         return OpenedClock(
             read: { origin.duration(to: clock.now) },
-            sleeper: { reading, leeway, _ throws(CancellationError) in
+            sleeper: { reading, leeway throws(CancellationError) in
                 do {
                     try await clock.sleep(until: origin.advanced(by: reading), tolerance: leeway.tolerance)
                 } catch {
                     throw CancellationError()
                 }
             },
-            activity: activity, counting: .uncounted)
+            activity: activity)
     }
 
     /// A clock from its closures.
     private init(
         read: @escaping @Sendable () -> Duration,
-        sleeper: @escaping @Sendable (Duration, SleepLeeway, SleepCounting) async throws(CancellationError) -> Void,
-        activity: Activity, counting: SleepCounting
+        sleeper: @escaping @Sendable (Duration, SleepLeeway) async throws(CancellationError) -> Void,
+        activity: Activity
     ) {
         self.read = read
         self.sleeper = sleeper
         self.activity = activity
-        self.counting = counting
     }
 }
 
@@ -218,12 +186,4 @@ package enum SleepLeeway: Sendable, Equatable {
         case .upTo(let leeway): leeway
         }
     }
-}
-
-/// Where an `OpenedClock` counts its sleeps (backbone 6.4).
-private enum SleepCounting: Sendable {
-    /// Nowhere: a clock no census was given.
-    case uncounted
-    /// Sleepers in `sleepers`, and on the system clock the timers they armed in `timers`.
-    case counted(sleepers: LiveCounter, timers: LiveCounter)
 }

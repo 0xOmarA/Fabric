@@ -15,13 +15,10 @@ extension IntentEngine {
         statistics.reconciled()
         let waited = Set(waiters.keys)
         let kinds = kinds
-        let census = census
         let snapshot: EngineSnapshot
         do {
             snapshot = try await readers.read { snapshot throws(StoreFailure) in
-                try EngineSnapshotReader.read(
-                    LiveRowBuffer(reading: snapshot, census: census), waitingFor: waited, kinds: kinds, in: snapshot,
-                    census: census)
+                try EngineSnapshotReader.read(waitingFor: waited, kinds: kinds, in: snapshot)
             }.value
         } catch {
             Log.intents.error("intent engine could not read the store: \(cases: error)")
@@ -66,11 +63,11 @@ extension IntentEngine {
     /// rows no longer live are dropped here, however the row went, so the owed set never holds more than the live rows.
     func absorbSnapshot(_ snapshot: EngineSnapshot) {
         var live = Set<IntentID>(minimumCapacity: snapshot.headers.count)
-        var waitedLive = WaitedHeaders(census: census)
+        var waitedLive: [IntentID: IntentHeader] = [:]
         for header in snapshot.headers {
             live.insert(header.id)
             if waiters[header.id] != nil {
-                waitedLive.keep(header)
+                waitedLive[header.id] = header
             }
         }
         seen.formUnion(live)

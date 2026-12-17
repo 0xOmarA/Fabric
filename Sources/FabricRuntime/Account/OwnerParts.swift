@@ -149,7 +149,7 @@ struct OwnerParts: Sendable {
                     guard let rows = try? await registry.accounts(), rows.contains(where: { $0.key != key && $0.isSignedIn }) else { return nil }
                     return user
                 }),
-            time: environment.time, census: environment.resources)
+            time: environment.time)
         let inbox: InboxWriter
         do {
             try await reconciler.prepare()
@@ -195,7 +195,7 @@ struct OwnerParts: Sendable {
             reconciler: reconciler,
             ledgerDeadlines: LedgerDeadlines(
                 ledger: composition.ledger, writer: writer, readers: readers, feed: feed, homeserver: LedgerHomeserverClock(clock: context.homeserverClock),
-                time: environment.time, census: environment.resources),
+                time: environment.time),
             verificationDeadlines: VerificationDeadlines(
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, time: environment.time),
             refresher: refresher,
@@ -430,14 +430,13 @@ struct OwnerParts: Sendable {
         let restrictions = context.restrictions
         let limits = context.limits
         let board = environment.board
-        let resources = environment.resources
         let wire = wire
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop {
                     IntentEngine(
                         writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time,
-                        jitter: JitterSource { backoff.next() }, context: contexts, census: resources, wallClock: boundClock, wire: wire)
+                        jitter: JitterSource { backoff.next() }, context: contexts, wallClock: boundClock, wire: wire)
                 }
             },
             Self.supervised(supervisor) {

@@ -81,7 +81,7 @@ package actor AccountRuntime {
         let composition: AccountComposition
         let searchOwner = environment.search.map { SearchFileOwner(user: context.own.user, configuration: $0) }
         do {
-            composition = try AccountComposition(context: context, census: environment.resources, searchStage: searchOwner?.stage)
+            composition = try AccountComposition(context: context, searchStage: searchOwner?.stage)
         } catch {
             throw .composition(error)
         }

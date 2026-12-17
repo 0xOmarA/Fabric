@@ -52,7 +52,7 @@ protocol ErasedIntentKind: Sendable {
     /// The store changes that re-check an observation.
     func watchedChanges(for step: String, _ payload: ErasedPayload) -> ObservationWatch
     /// The order the kind's due intents start in.
-    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID]
     /// Whether a stale intent is dropped.
     func staleDisposal(_ payload: ErasedPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal
     /// Who answers a definitive failure.
@@ -256,7 +256,7 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         return kind.watchedChanges(for: known, typedPayload)
     }
 
-    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
         try kind.startOrder(in: snapshot)
     }
 

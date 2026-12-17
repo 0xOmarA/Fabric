@@ -60,8 +60,6 @@ package actor PresentationReconciler {
 
     /// What the reconciler works with.
     private let parts: ReconcilerParts
-    /// The census its scans meter their pages in.
-    private let census: ResourceCensus
     /// The clocks.
     private let time: TimeSource
     /// Continuous time: the coalescing delay, retries and the last pass's bound.
@@ -93,12 +91,9 @@ package actor PresentationReconciler {
     /// The store work of this instance's preparation and passes so far (tests and diagnostics; nothing decides on it).
     package private(set) var work = ReconcilerWork()
 
-    /// A reconciler over `parts`, timing on `time`, metering the pages of its scans in `census` (`notify.liveScanRows`,
-    /// backbone 6.4).
-    package init(parts: ReconcilerParts, time: TimeSource, census: ResourceCensus = .standalone()) {
+    package init(parts: ReconcilerParts, time: TimeSource) {
         self.parts = parts
         self.time = time
-        self.census = census
         continuous = OpenedClock.continuous(of: time)
         suspending = OpenedClock.suspending(of: time)
         awake = AwakeTimeline(clock: time.suspending)
@@ -115,11 +110,10 @@ package actor PresentationReconciler {
         let list = parts.list
         let build = parts.build
         let prefix = prefix
-        let census = census
         let inherited = try await parts.readers.read { snapshot throws(StoreFailure) in
             StepCounted(
                 value: try PresentedSnapshot.inheritedFirstPresents(
-                    list: list, build: build, under: prefix, in: snapshot, census: census),
+                    list: list, build: build, under: prefix, in: snapshot),
                 steps: snapshot.statementSteps)
         }.value
         work.read(inherited.steps)
@@ -304,11 +298,10 @@ package actor PresentationReconciler {
         let build = parts.build
         let list = parts.list
         let prefix = prefix
-        let census = census
         let scanned = try await parts.readers.read { snapshot throws(StoreFailure) in
             StepCounted(
                 value: try PresentedSnapshot.scan(
-                    delivered, list: list, build: build, under: prefix, in: snapshot, census: census),
+                    delivered, list: list, build: build, under: prefix, in: snapshot),
                 steps: snapshot.statementSteps)
         }.value
         work.read(scanned.steps)

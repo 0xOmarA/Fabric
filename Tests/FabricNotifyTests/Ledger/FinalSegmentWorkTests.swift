@@ -4,11 +4,7 @@ import FabricStore
 import FabricTestScratchTesting
 import Testing
 
-/// The final segment's ranking as counted work (PN 1.7.5; backbone 9.1; BB-A22; docs/TESTING.md rules 3 and 4): a
-/// catch-up's final segment ranks every pending candidate of the response, and must hold a few views per room, not
-/// a view, a grant or an evaluated event per candidate. Counts replace the footprint readings of the deleted
-/// `FinalSegmentFootprintTests`: the ledger's evaluations and per-room views (`LedgerMemory.catchUpWork`), the
-/// ranker's views in the census (`notify.rankerViews`), and the size of one view.
+/// Work and notification counts for a catch-up spanning several rooms and segments.
 @Suite(.scratchDirectory)
 struct FinalSegmentWorkTests {
     /// The sender of every message.
@@ -25,8 +21,6 @@ struct FinalSegmentWorkTests {
     struct Outcome: Equatable {
         /// The ledger's counted work.
         let work: CatchUpWork
-        /// The ranker's views at most.
-        let rankerViews: Int
         /// Individually presented catch-up events.
         let individual: Int
         /// Summary notifications.
@@ -66,24 +60,18 @@ struct FinalSegmentWorkTests {
         let states = view.candidates.values.flatMap(\.self).map(\.state)
         let outcome = Outcome(
             work: fixture.ledger.memory.catchUpWork,
-            rankerViews: fixture.ledger.configuration.census.heldBytes(CensusName("notify.rankerViews")).reading.peak, individual: individual,
+            individual: individual,
             summaries: summaries, summarised: states.filter { $0 == .summarised }.count, pending: states.filter { $0 == .pendingCatchUp }.count)
         await fixture.release()
         return outcome
     }
 
-    /// A response of 15 rooms of 8 or of 16 messages: the final segment evaluates each of the 120 or 240 candidates
-    /// once to rank it and only the 20 individual grants again to present them; it holds one room's views at a time
-    /// (8 or 16), and the ranker keeps each room's best and its 3 slots, 60 views at both sizes; 20 individual
-    /// presents, one summary per room, every other candidate summarised and none pending. Each size is its own case,
-    /// so a case pays for one response; the expected outcome at each size is exact, so together the cases show the
-    /// ranker's views and the grant evaluations do not grow with the response while the ranking evaluations do.
+    /// Doubling messages doubles ranking work but leaves the number of individual alerts bounded.
     @Test(arguments: [8, 16])
     func finalSegmentEvaluatesEachCandidateOnceAndHoldsOneRoomsViewsAtATime(eventsPerRoom: Int) async throws {
-        let slots = CatchUpPolicy.standard.individualPerRoom
         let candidates = Self.rooms * eventsPerRoom
         let expected = Outcome(
-            work: CatchUpWork(rankingEvaluations: Int64(candidates), grantEvaluations: 20, peakRoomViews: eventsPerRoom), rankerViews: Self.rooms * (1 + slots),
+            work: CatchUpWork(rankingEvaluations: Int64(candidates), grantEvaluations: 20, peakRoomViews: eventsPerRoom),
             individual: 20, summaries: Self.rooms, summarised: candidates - 20, pending: 0)
 
         let outcome = try await Self.respond(eventsPerRoom: eventsPerRoom)
