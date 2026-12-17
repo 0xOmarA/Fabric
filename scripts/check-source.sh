@@ -17,6 +17,6 @@ fi
 
 scripts/gen-strings.rb --check || failed=1
 /usr/bin/python3 -I -B scripts/acceptance/rowcheck.py || failed=1
-/usr/bin/python3 -I -B scripts/lib/test-read-guard.py tree --no-write || failed=1
+/usr/bin/python3 -I -B scripts/lib/test-read-guard.py || failed=1
 
 exit "$failed"
