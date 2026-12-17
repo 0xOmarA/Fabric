@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from http_fixture import QuietHTTPHandler
+import backends
 import kit
 import nio_peers
 import matrix
@@ -664,8 +665,14 @@ def l2(t: Row) -> None:
     t.note(f"{time.monotonic() - went:.1f} s after the server went out of reach the window says “{said}”")
 
     texts = [f"L2 queued {i} {secrets.token_hex(3)}" for i in range(3)]
-    for text in texts:
-        send(app, text)
+    if t.driver == backends.IN_APP:
+        # Keep the burst in one event turn. The composer queues typed input while the preceding
+        # send owns its draft. Assigning AXValue directly bypasses that queue.
+        keys = [key for text in texts for key in ("text:" + text, "return")]
+        app.ax("keys", "role=AXTextArea;label=Message", *keys, backend=backends.IN_APP)
+    else:
+        for text in texts:
+            send(app, text)
 
     def waiting(on: kit.App) -> Optional[List[str]]:
         rows = [message_rows(on, text) for text in texts]
