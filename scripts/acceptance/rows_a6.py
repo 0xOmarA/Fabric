@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import secrets
-import subprocess
 from typing import Dict, List, Optional
 
 import kit
@@ -47,35 +46,17 @@ def names(item: Dict) -> List[str]:
 
 
 def account_menu(t: Row, app: kit.App, shown: matrix.User, pick: str) -> List[str]:
-    """Pops up the account menu from `shown`'s rail tile and presses the item `pick` (an item's title, or an account's
-    Matrix ID); returns the titles of every item the menu offered.
-
-    The tile's press runs the menu's nested event loop, so it does not return while the menu is open, and a menu of an
-    app the driver never activates often closes by itself about a second after it opened (and sometimes stays open).
-    So the tile is pressed from a process of its own and the item is pressed while that press is still open, which
-    always closes the menu; a menu that closed first is popped up again, up to three times."""
+    """The account tile opens a non-modal menu card in the app."""
     tile = app.wait_for(f"the rail account tile labelled {shown.user_id}", 20, role="AXButton", exact=shown.user_id)
-    last = "the menu never listed an item"
-    for _ in range(3):
-        press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), f"path={tile['path']}"],
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-        try:
-            items = t.wait("the account menu to open", lambda: [n for n in menu_items(app) if label(n)], 15,
-                           interval=0.05)
-            titles = [label(n) for n in items]
-            target = next((n for n in items if pick in names(n)), None)
-            if target is None:
-                raise Fail(f"the account menu has no item “{pick}”; it offered {titles}")
-            if app.ax("press", f"path={target['path']}", check=False).returncode == 0:
-                return titles
-            last = f"the menu closed before its item “{pick}” could be pressed"
-        finally:
-            try:
-                press.wait(15)
-            except subprocess.TimeoutExpired:
-                press.kill()
-            t.wait("the account menu to close", lambda: not menu_items(app), 15)
-    raise Fail(f"choosing “{pick}” in the account menu: {last}, three times")
+    app.press(f"path={tile['path']}")
+    items = t.wait("the account menu to open", lambda: [n for n in menu_items(app) if label(n)], 15)
+    titles = [label(n) for n in items]
+    target = next((n for n in items if pick in names(n)), None)
+    if target is None:
+        raise Fail(f"the account menu has no item “{pick}”; it offered {titles}")
+    app.press(f"path={target['path']}")
+    t.wait("the account menu to close", lambda: not menu_items(app), 15)
+    return titles
 
 
 def lists(titles: List[str], user: matrix.User) -> bool:
@@ -126,8 +107,8 @@ def a6(t: Row) -> None:
     # Two accounts in the one app.
     alice_device = steps.sign_in(t, app, server, alice)
     app.wait_for("alice's main window", 30, role="AXRadioButton", label="Home")
-    titles = account_menu(t, app, alice, "Add Account…")
-    t.note(f"alice's account menu offered {titles}; chose Add Account…")
+    titles = account_menu(t, app, alice, "Add account…")
+    t.note(f"alice's account menu offered {titles}; chose Add account…")
     bob_device = steps.sign_in(t, app, server, bob)
     t.wait("the app to hold two account stores", lambda: len(t.stores()) == 2, 30)
     t.check(fabric_devices(alice) == [alice_device] and fabric_devices(bob) == [bob_device],
@@ -183,6 +164,9 @@ def a6(t: Row) -> None:
     t.check(fabric_devices(alice) == [alice_device],
             f"after removing bob the server lists no app device for bob and still {alice_device} for alice")
     t.wait("the app to hold one account store", lambda: len(t.stores()) == 1, 30)
+    # Settings now shows the remaining account. Dismiss it to return to the workspace.
+    if second.find(role="AXButton", exact="Account information"):
+        second.press("role=AXButton;exact=Close")
     last = f"after removal {secrets.token_hex(3)}"
     carol.send_text(alice_room, last)
     t.wait("the window to show alice", lambda: account_tile(second, alice), 30)
