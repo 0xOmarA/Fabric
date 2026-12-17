@@ -28,7 +28,6 @@ import rows_b14_b15_c4 as b15
 import rows_d7 as d7
 import steps
 from kit import App, Fail, Row, row
-from matrix import quote
 
 
 def sheet_node(app: App, inside: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -106,7 +105,6 @@ def k6n(t: Row) -> None:
             before = {n["path"] for n in app.tree() if n["role"] == "AXSheet"}
             edit = t.wait("Edit on the Topic row", lambda: b11.edit_of(app, "Topic"), 15)
             app.press(f"path={edit['path']}")
-            app.wait_for("the Edit topic sheet's Save Changes", 15, role="AXButton", exact="Save Changes")
             sheet = t.wait("the Edit topic sheet", lambda: next(
                 (n for n in app.tree() if n["role"] == "AXSheet" and n["path"] not in before), None), 30)
             line = (f"Edit topic: role {sheet['role']}, title “{b15.plain(sheet.get('title'))}”, description "
@@ -116,8 +114,9 @@ def k6n(t: Row) -> None:
                 raise Fail(f"{line}: VoiceOver would announce {('“' + named + '”') if named else 'no name'}, not “Edit topic”")
             return line
         finally:
-            b11.leave_sheet(app)
-            t.wait("the Edit topic sheet to close", lambda: not app.find(role="AXButton", exact="Save Changes"), 15)
+            if app.find(role="AXButton", exact="Cancel"):
+                app.press("role=AXButton;exact=Cancel")
+                t.wait("the Edit topic sheet to close", lambda: not app.find(role="AXSheet", exact="Edit topic"), 15)
             b11.close_details(t, app)
 
     part("Room Settings edit", room_setting)
@@ -125,22 +124,7 @@ def k6n(t: Row) -> None:
     def preview() -> str:
         alpha_name = f"Preview {tag}"
         alpha = b15.public_room(bob, alpha_name, "a room anyone may read", world_readable=True)
-        link = f"https://matrix.to/#/{alpha}?via=localhost"
-        bob.call("PUT", f"/_matrix/client/v3/rooms/{quote(t.room)}/send/m.room.message/{secrets.token_hex(8)}",
-                 {"msgtype": "m.text", "body": f"see {alpha_name}: {link}", "format": "org.matrix.custom.html",
-                  "formatted_body": f'see <a href="{link}">{alpha_name}</a>'})
-
-        def press_link() -> bool:
-            # The link to a room alice has not joined reads its bare room ID (`b15.unjoined_room_link`).
-            node = b15.unjoined_room_link(app, alpha)
-            if node is None:
-                return False
-            try:
-                app.press(f"path={node['path']}")
-            except Fail:
-                return False
-            return True
-        t.wait(f"a press on the link to “{alpha_name}” ({alpha})", press_link, 60)
+        b15.open_room_link(t, app, bob, alpha)
         pane = t.wait(f"the preview of “{alpha_name}”", lambda: b15.preview_pane(app, alpha_name), 60)
         try:
             t.check(sheet_node(app) is None, "the conversation preview is in the main window")

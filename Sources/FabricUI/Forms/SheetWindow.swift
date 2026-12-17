@@ -177,10 +177,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         sheetName ?? super.accessibilityLabel()
     }
 
-    /// Attaches this sheet to `parent`, `ended` hearing its response. With `WindowSheets.begin` (which takes a
-    /// `SheetWindow`) and `begin(_:on:ended:)` for alerts, the only places a window becomes a sheet: the source walk of
-    /// `SheetNamingGuardTests` refuses a raw `beginSheet` or `beginSheetModal` anywhere else, so no unnamed sheet can be
-    /// attached.
+    /// Attaches the named sheet to `parent` and passes the response to `ended`.
     package func begin(on parent: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) {
         if let dialog = parent as? SheetWindow, dialog.sheetParent != nil, dialog.attachedSheet == nil {
             replacementSize = frame.size
@@ -480,9 +477,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
 /// A view controller presents a form sheet so that the sheet is named.
 extension NSViewController {
-    /// Presents `sheet` as a sheet over this controller's window: AppKit builds that window, and the form sheet names it
-    /// by its title. The only way a view controller is presented as a sheet (the source walk of `SheetNamingGuardTests`
-    /// refuses a raw `presentAsSheet` anywhere else), so the type keeps every such sheet named.
+    /// AppKit builds the window and the form sheet supplies its title for VoiceOver.
     package func presentSheet(_ sheet: FormSheetController) {
         presentAsSheet(sheet)
     }

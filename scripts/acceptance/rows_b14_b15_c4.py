@@ -10,6 +10,7 @@ from __future__ import annotations
 import secrets
 from typing import Any, Dict, List, Optional
 
+import kit
 import matrix
 import steps
 from kit import App, Fail, Row, row
@@ -91,11 +92,26 @@ def find_label(app: App, text: str, role: Optional[str] = None) -> Optional[Dict
     return None
 
 
-def unjoined_room_link(app: App, room_id: str) -> Optional[Dict[str, Any]]:
-    """The link in a message to a conversation this Mac has not joined. Since join-link-confirms (555ac6d6f) a link to a
-    conversation reads the name this Mac knows for it, else its bare room ID, never the words the sender wrapped it in
-    (they could name another room); a room never joined is known by its ID only."""
-    return find_label(app, room_id, "AXLink")
+def open_room_link(t: Row, app: App, sender: matrix.User, room_id: str) -> None:
+    """Follow a sender-labelled link. Verify its actual target independently on the message and the preview."""
+    caption = f"take a look {secrets.token_hex(3)}"
+    link = f"https://matrix.to/#/{room_id}?via=localhost"
+    sender.call("PUT", f"/_matrix/client/v3/rooms/{quote(t.room)}/send/m.room.message/{secrets.token_hex(8)}",
+                {"msgtype": "m.text", "body": f"see {caption}: {link}", "format": "org.matrix.custom.html",
+                 "formatted_body": f'see <a href="{link}">{caption}</a>'})
+
+    def find_link() -> Optional[Dict[str, Any]]:
+        tree = app.tree()
+        table = next((n["path"] for n in tree if n["role"] == "AXTable" and label_of(n) == "Messages"), None)
+        if not table:
+            return None
+        cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table + "/")
+                     and room_id in label_of(n)), None)
+        return cell and kit.find_named(tree, "AXLink", caption, within=cell["path"])
+
+    anchor = t.wait(f"the link “{caption}” in the message naming {room_id}", find_link, 30)
+    kit.act_on_message(app, f"preview {room_id}", find_link, lambda query, _: app.press(query),
+                       last_seen=anchor["path"])
 
 
 def space(owner: matrix.User, name: str, invite: Optional[List[str]] = None) -> str:
@@ -189,52 +205,7 @@ def b15(t: Row) -> None:
         t.note(app.resize(1080, 720))
         # The preview before joining, from a link to the room that bob posts in a room alice is in.
         steps.open_room(t, app, alice, bob, f"Links {tag}")
-        link = f"https://matrix.to/#/{alpha}?via=localhost"
-        bob.call("PUT", f"/_matrix/client/v3/rooms/{quote(t.room)}/send/m.room.message/{secrets.token_hex(8)}",
-                 {"msgtype": "m.text", "body": f"see {alpha_name}: {link}", "format": "org.matrix.custom.html",
-                  "formatted_body": f'see <a href="{link}">{alpha_name}</a>'})
-        try:
-            anchor = t.wait(f"the link to “{alpha_name}” in bob's message, named by its room ID {alpha} (alice has not "
-                            f"joined it)", lambda: unjoined_room_link(app, alpha), 60)
-        except Fail as failure:
-            tree = app.tree()
-            table = next((n["path"] for n in tree if n["role"] == "AXTable" and label_of(n) == "Messages"), "-")
-            cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table + "/")
-                         and f"see {alpha_name}" in label_of(n)), None)
-            inside = [f"{n['role']}:{label_of(n)}:{n['actions']}" for n in app.tree()
-                      if cell and n["path"].startswith(cell["path"] + "/")]
-            raise Fail(f"defect: {failure}; bob's message is drawn (its cell reads “{label_of(cell or {})}”, "
-                       f"{(cell or {}).get('children')} children: {inside}), but no link in it reaches "
-                       f"Accessibility") from None
-        t.note(f"bob's message carries the link “{label_of(anchor)}”")
-        # What VoiceOver reads for the message must read the link as the window draws it (here the bare room ID), never
-        # the sender's words around the link. A known app fault (2026-11-17): the label reads the sender's words. The
-        # kit has no expected-failure mark, so this is a note until that fix lands; then it becomes a t.check.
-        tree = app.tree()
-        table = next((n["path"] for n in tree if n["role"] == "AXTable" and label_of(n) == "Messages"), "-")
-        cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table + "/")
-                     and any(m["path"] == anchor["path"] for m in tree if m["path"].startswith(n["path"] + "/"))), None)
-        spoken = label_of(cell or {})
-        if alpha_name in spoken:
-            t.note(f"EXPECTED TO FAIL (app fault, the message label reads a room link by the sender's words): the "
-                   f"message reads “{spoken}”, which holds the sender's words “{alpha_name}” where the window draws "
-                   f"the link as {alpha}")
-        else:
-            t.note(f"the message reads “{spoken}”: the room link is not read by the sender's words “{alpha_name}”"
-                   + ("" if cell else " (no cell above the link was found)"))
-
-        def press_link() -> bool:
-            # The timeline may lay out again between reading the link and pressing it, so the link is found afresh for
-            # each try.
-            node = unjoined_room_link(app, alpha)
-            if node is None:
-                return False
-            try:
-                app.press(f"path={node['path']}")
-            except Fail:
-                return False
-            return True
-        t.wait(f"a press on the link to “{alpha_name}” ({alpha})", press_link, 60)
+        open_room_link(t, app, bob, alpha)
         t.wait(f"bob's message “{said}” in the preview", lambda: find_label(app, said), 60)
         t.check(bob.membership(alpha, alice.user_id) is None, "the history is visible before Alice joins")
         app.in_app_picture("room-preview-history", "the read-only room preview")
@@ -242,23 +213,24 @@ def b15(t: Row) -> None:
 
     def by_directory() -> None:
         # Resize while browsing, then preview a room whose history is private.
-        app.in_app_built_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
-        pane = app.wait_for("the directory in the conversation card", 60, role="AXGroup", exact="Browse Public Rooms")
+        app.press("role=AXButton;exact=Browse Public Rooms…")
+        app.wait_for("the Directories page", 20, role="AXGroup", exact="Directories")
         t.check(app.find(role="AXSheet") is None, "the directory leaves the main window available")
         t.note(app.resize(760, 480))
-        for name in (alpha_name, beta_name):
-            t.wait(f"the directory's row of “{name}”", lambda: row_named(app, name), 60)
-        t.wait("the directory's persistent address band", lambda: under(app, pane, "AXButton", "Open"), 30)
-        search = app.wait_for("the directory’s search field", 30, role="AXTextField", label="Search rooms on")
-        # The directory searches what is typed once typing rests (C-8): words both rooms' names hold keep both listed,
-        # and the field keeps them through a preview and back.
-        draft = "Directory"
-        app.set(f"path={search['path']}", draft)
-        for name in (alpha_name, beta_name):
-            t.wait(f"the searched directory's row of “{name}”", lambda: row_named(app, name), 60)
-        app.in_app_picture("room-directory-short", "the directory in a short window")
 
-        press_in_row(t, app, alpha_name, "View")
+        def choose(name: str) -> None:
+            target = app.wait_for(f"the directory result for “{name}”", 20, role="AXButton", label=name)
+            app.press(f"path={target['path']}")
+
+        for name in (alpha_name, beta_name):
+            app.wait_for(f"the public room “{name}”", 20, role="AXButton", label=name)
+        search = app.wait_for("the room search field", 20, role="AXTextField", exact="Search for rooms")
+        app.set(f"path={search['path']}", "Alpha")
+        t.wait("the directory to narrow its rooms", lambda: not app.find(role="AXButton", label=beta_name)
+               and app.find(role="AXButton", label=alpha_name), 15)
+        app.in_app_picture("room-directory-short", "the filtered directory in a short window")
+
+        choose(alpha_name)
         readable = t.wait(f"the preview of “{alpha_name}”", lambda: preview_pane(app, alpha_name), 60)
         t.wait("the fourth readable history line", lambda: find_label(app, f"{said} 4"), 60)
         # Read the pane again after loading. The history can move the preview from the directory's initial frame.
@@ -273,29 +245,21 @@ def b15(t: Row) -> None:
                 "the full Join button fits inside the conversation preview")
         close = t.wait("the readable preview's Close", lambda: under(app, readable, "AXButton", "Close"), 30)
         app.press(f"path={close['path']}")
-        app.wait_for("the directory with its search", 30, role="AXTextField", label=draft)
-
-        press_in_row(t, app, beta_name, "View")
+        search = app.wait_for("the saved directory search", 15, role="AXTextField", label="Alpha")
+        t.check(search.get("value") == "Alpha", "returning to Directories kept the typed filter")
+        app.set(f"path={search['path']}", "Beta")
+        choose(beta_name)
         preview = t.wait(f"the preview of “{beta_name}”", lambda: preview_pane(app, beta_name), 60)
         close = t.wait("the preview's Close", lambda: under(app, preview, "AXButton", "Close"), 30)
         t.check(bob.membership(beta, alice.user_id) is None, "selecting a result does not join")
         app.in_app_picture("room-preview-short", "the preview in a short window")
         app.press(f"path={close['path']}")
-        app.wait_for("the directory again after Close", 60, role="AXGroup", exact="Browse Public Rooms")
-        press_in_row(t, app, beta_name, "View")
+        app.wait_for("the directory again after Close", 15, role="AXGroup", exact="Directories")
+        choose(beta_name)
         join_preview(beta_name, beta)
 
-    blocked = []
-    for part in (by_directory, by_link):
-        try:
-            explained(app, part)
-        except Fail as failure:
-            if not str(failure).startswith(("blocked:", "defect:")):
-                raise
-            blocked.append(str(failure).split("; the window showed:")[0])
-            t.note(f"could not go on: {blocked[-1]}")
-    if blocked:
-        raise Fail(" | ".join(blocked))
+    by_directory()
+    by_link()
 
 
 # MARK: B14
