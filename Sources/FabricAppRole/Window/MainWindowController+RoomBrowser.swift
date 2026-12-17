@@ -25,6 +25,94 @@ nonisolated struct DirectoryMembership: Sendable {
         self.rooms = rooms
         self.members = members
     }
+
+    /// Read only the fields shown in Directories. A partial member list can raise its
+    /// count from the server's hint, while a complete list is authoritative.
+    nonisolated static func readRooms(in snapshot: borrowing ReadTransaction, locale: Locale) throws(StoreFailure) -> [RoomPreviewSummary] {
+        try snapshot.query(listing, NoBindings()).map { row in
+            let name = RoomListText.title(RoomTitle(row.name, locale: locale), locale: locale)
+            return RoomPreviewSummary(
+                id: row.id, name: UserText(name), topic: row.topic, alias: row.alias, joinedMembers: row.members,
+                worldReadable: false, joinRule: row.rule)
+        }
+    }
+
+    private nonisolated static let listing: some StoreQuery<NoBindings, ListedRoom> = SyncModule.query(
+        """
+        SELECT r.room_id, s.display_name, t.raw, a.raw, j.raw,
+               MAX((SELECT COUNT(*) FROM room_member WHERE room_nid = m.room_nid AND membership = 1),
+                   CASE WHEN m.member_coverage = 2 THEN 0 ELSE COALESCE(h.joined_count, 0) END)
+        FROM room_meta m
+        JOIN room_ref r ON r.room_nid = m.room_nid
+        JOIN room_summary s ON s.room_nid = m.room_nid
+        LEFT JOIN server_hint h ON h.room_nid = m.room_nid
+        LEFT JOIN room_state topic ON topic.room_nid = m.room_nid AND topic.type = 'm.room.topic' AND topic.state_key = ''
+        LEFT JOIN event t ON t.event_nid = topic.event_nid AND topic.validity = 1
+        LEFT JOIN room_state alias ON alias.room_nid = m.room_nid AND alias.type = 'm.room.canonical_alias' AND alias.state_key = ''
+        LEFT JOIN event a ON a.event_nid = alias.event_nid AND alias.validity = 1
+        LEFT JOIN room_state rule ON rule.room_nid = m.room_nid AND rule.type = 'm.room.join_rules' AND rule.state_key = ''
+        LEFT JOIN event j ON j.event_nid = rule.event_nid AND rule.validity = 1
+        WHERE m.own_membership = 1 AND s.kind != 2 AND s.directness = 1
+        """
+    )
+
+    /// The space filter includes displayed children, descendants and the members of
+    /// the space itself. A noncanonical parent claim alone never exposes a room.
+    private nonisolated static let scope: some StoreQuery<RoomNid, String> = SyncModule.query(
+        """
+        WITH children(id) AS (
+            SELECT child_nid FROM space_edge WHERE parent_nid = ?1 AND origin IN (1, 2, 4)
+            UNION SELECT room_nid FROM space_closure WHERE space_nid = ?1
+        )
+        SELECT r.room_id FROM children c JOIN room_ref r ON r.room_nid = c.id
+        LEFT JOIN room_summary s ON s.room_nid = c.id WHERE s.kind IS NOT 2
+        UNION
+        SELECT u.user_id FROM room_member m
+        JOIN room_meta meta ON meta.room_nid = m.room_nid
+        JOIN user_ref u ON u.user_nid = m.user_nid
+        WHERE m.membership = 1 AND m.room_nid IN (SELECT id FROM children UNION SELECT ?1)
+        """
+    )
+
+    nonisolated static func scoped(
+        to space: RoomId, joined: [RoomPreviewSummary], in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> DirectoryMembership {
+        guard case .interned(let id) = try snapshot.lookup(space) else {
+            return DirectoryMembership(rooms: [], members: [])
+        }
+        var rooms: Set<RoomId> = []
+        var people: Set<UserId> = []
+        for identifier in try snapshot.query(scope, id) {
+            if let room = try? RoomId(identifier) { rooms.insert(room) }
+            else if let user = try? UserId(identifier) { people.insert(user) }
+        }
+        return DirectoryMembership(joined: joined, rooms: rooms, members: people)
+    }
+
+    private nonisolated struct ListedRoom: SQLRowDecodable, Sendable {
+        let id: RoomId
+        let name: RoomDisplayName
+        let topic: UserText?
+        let alias: RoomAlias?
+        let rule: JoinRule
+        let members: Int64
+
+        init(row: borrowing RowCursor) throws(StoreFailure) {
+            guard let id = try? RoomId(try row.text(0)) else { throw row.failure(0, .outOfRange) }
+            self.id = id
+            name = try EncodedRoomDisplayName(bytes: row.blob(1)).decoded()
+            topic = try Self.text(row, 2, "topic").map(UserText.init)
+            alias = try Self.text(row, 3, "alias").flatMap { try? RoomAlias($0) }
+            rule = try JoinRule(wireValue: Self.text(row, 4, "join_rule") ?? "invite")
+            members = try row.int64(5)
+        }
+
+        private static func text(_ row: borrowing RowCursor, _ index: Int32, _ key: JSONKey) throws(StoreFailure) -> String? {
+            guard let raw = try row.optionalBlob(index) else { return nil }
+            guard let root = try? JSONDocument.parse(raw).root else { throw row.failure(index, .undecodableJSON) }
+            return (try? root["content"]?[key]?.string()).flatMap { $0.isEmpty ? nil : $0 }
+        }
+    }
 }
 
 /// The editor and list belong to the account; only the page currently mounted belongs to the window.
@@ -123,48 +211,19 @@ extension MainWindowController {
         mountRoomBrowser(.directory(page), in: session)
     }
 
-    /// Both tabs use the same room graph and the same store version, even when membership changes during the read.
+    /// Both tabs must use the same room graph at the same store version.
     private nonisolated static func directoryMembership(
-        of user: UserId, space: RoomId?, readers: ReaderPool, locale: Locale
+        space: RoomId?, readers: ReaderPool, locale: Locale
     ) async -> DirectoryMembership {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in
-                let facts = RoomFacts(account: user)
-                var rooms: [RoomPreviewSummary] = []
-                for room in try ConversationMenuReads.joinedRooms(in: snapshot) {
-                    guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot), summary.kind != .space,
-                        summary.directness != .direct
-                    else { continue }
-                    let name = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
-                    rooms.append(RoomPreviewSummary(
-                        id: room, name: UserText(name), topic: try stateText("m.room.topic", "topic", of: room, facts: facts, in: snapshot).map { UserText($0) },
-                        alias: try stateText("m.room.canonical_alias", "alias", of: room, facts: facts, in: snapshot).flatMap { try? RoomAlias($0) },
-                        joinedMembers: Int64(try ConversationMenuReads.joinedCount(of: room, in: snapshot)), worldReadable: false,
-                        joinRule: JoinRule(wireValue: try stateText("m.room.join_rules", "join_rule", of: room, facts: facts, in: snapshot) ?? "invite")))
-                }
+                let rooms = try DirectoryMembership.readRooms(in: snapshot, locale: locale)
                 guard let space else { return DirectoryMembership(joined: rooms) }
-                let children = Set(try SpaceChildren.ordered(of: space, in: snapshot)).union(try SpaceChildren.descendants(of: space, in: snapshot))
-                let listed = try children.filter { room throws(StoreFailure) in
-                    guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else { return true }
-                    return summary.kind != .space
-                }
-                var members: Set<UserId> = []
-                for room in children.union([space]) {
-                    members.formUnion(try facts.members(of: room, in: snapshot).members.lazy.filter { $0.membership == .join }.map(\.user))
-                }
-                return DirectoryMembership(joined: rooms, rooms: listed, members: members)
+                return try DirectoryMembership.scoped(to: space, joined: rooms, in: snapshot)
             }.value
         } catch {
             return space == nil ? DirectoryMembership() : DirectoryMembership(rooms: [], members: [])
         }
-    }
-
-    /// The non-empty string at `key` of `room`'s current `type` state.
-    private nonisolated static func stateText(
-        _ type: String, _ key: JSONKey, of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> String? {
-        guard case .content(let content) = try facts.state(type, of: room, in: snapshot) else { return nil }
-        return (try? content[key]?.string()).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Reads the account's known people ahead of Directories' first open, so its People grid mounts filled; while the
@@ -226,7 +285,7 @@ extension MainWindowController {
                 return space
             },
             membership: { [readers = surface.readers, locale = parts.locale] space in
-                await Self.directoryMembership(of: own, space: space, readers: readers, locale: locale)
+                await Self.directoryMembership(space: space, readers: readers, locale: locale)
             },
             presence: Self.memberPresence(in: session), photos: session.profilePhotos,
             sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed)
