@@ -50,12 +50,7 @@ extension HostController {
             return .object(object)
         }
         object["body"] = body.step.jsonValue()
-        switch body.action {
-        case .submit(let submission):
-            object["prepared"] = Self.prepared(submission.command, kinds: kinds)
-        case .readFile:
-            object["prepared"] = .null
-        }
+        object["prepared"] = Self.prepared(body.action.command, kinds: kinds)
         return .object(object)
     }
 

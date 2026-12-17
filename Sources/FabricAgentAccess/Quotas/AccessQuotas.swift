@@ -38,14 +38,8 @@ package struct QuotaReceipt: Sendable, Hashable {
     }
 }
 
-/// The production quotas (agent access 12.1, 7.7): `access_quota` rows of `agent.sqlite` on each account's homeserver
-/// clock. It backs the gateway's daily quotas (1,000 sends and 10 new conversations a day) and step 11's `UploadQuota`
-/// (200 MiB a day). An account whose homeserver clock is not known yet, or a store that cannot be written, refuses with
-/// a one-second retry, since an unknown day cannot be charged and a quota is never skipped.
-package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
-    /// The daily bytes of files read from this Mac (12.1).
-    package static let uploadBytesPerDay: Int64 = 200 * 1_024 * 1_024
-
+/// Daily send and conversation quotas follow the account's server clock.
+package struct AgentStoreQuotas: DailyQuotaLedger {
     private let store: AgentStatusStore
     /// Each account's homeserver clock.
     private let clock: any AccessServerClock
@@ -98,33 +92,12 @@ package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
         }
     }
 
-    /// `bytes` of the upload quota (step 11).
-    package func charge(bytes: Int64, client: ClientKey, account: AccountKey) async -> RateDecision {
-        await charge(.uploadBytes, amount: bytes, limit: Self.uploadBytesPerDay, client: client, account: account)
-    }
-
-    /// Charges `amount` of `quota` within `limit`.
-    private func charge(_ quota: DailyQuota, amount: Int64, limit: Int64, client: ClientKey, account: AccountKey) async -> RateDecision {
-        guard case .known(let now) = await clock.now(on: account) else {
-            return .refused(retryAfter: .seconds(1))
-        }
-        do {
-            switch try await store.chargeAccessQuota(QuotaCharge(client: client, account: account, quota: quota, amount: amount, limit: limit, at: now)) {
-            case .charged: return .granted
-            case .exhausted(let resetsAt): return .refused(retryAfter: .milliseconds(max(1_000, resetsAt.milliseconds - now.milliseconds)))
-            }
-        } catch {
-            Log.agentAccess.error("an agent-access quota could not be charged: \(cases: error)")
-            return .refused(retryAfter: .seconds(1))
-        }
-    }
-
     /// The stored quota of a class with a daily quota.
     static func quota(of rateClass: AccessRateClass) -> DailyQuota? {
         switch rateClass {
         case .send: .sends
         case .newConversation: .newConversations
-        case .read, .homeserverRead, .wait, .membership, .profile, .roomSettings, .upload: nil
+        case .read, .homeserverRead, .wait, .membership, .profile, .roomSettings: nil
         }
     }
 }

@@ -2,7 +2,7 @@ package import FabricNotify
 package import FabricWork
 
 /// The catalog summary the running agent publishes in `agent.sqlite`'s `access_catalog` at every start (agent access
-/// 4.3, 4.2, 5.8): the catalog's digest and build, and per tool its name, title, action classes, whether it takes files
+/// 4.3, 4.2, 5.8): the catalog's digest and build, and per tool its name, title, action classes
 /// and whether it is a command tool. The app reads it for the sheet's generated sentence, a grant's
 /// `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles, so what the user is
 /// told is what the server that will act offers, also while an update has left the app and the agent on different
@@ -32,15 +32,6 @@ package struct CatalogSummary: Sendable, Hashable {
     /// which is what a grant approved at `scope` consents to.
     package func offeredClasses(at scope: AccessScope) -> Set<ActionClass> {
         Set(tools.flatMap(\.classes).filter { ScopeAdmission.admission(of: $0, at: scope) != .refused })
-    }
-
-    /// Whether a tool the catalog offers at `scope` reads files from this Mac, which decides whether the sheet shows
-    /// "Ask before sending files from this Mac" (4.2).
-    package func takesFiles(at scope: AccessScope) -> FileIntake {
-        let offering = tools.contains { tool in
-            tool.files == .takesFiles && tool.classes.contains { ScopeAdmission.admission(of: $0, at: scope) != .refused }
-        }
-        return offering ? .takesFiles : .noFiles
     }
 
     /// The sheet's generated sentence for `scope` (4.2, 4.5), from the classes the catalog offers there; absent only
@@ -78,17 +69,14 @@ package struct CatalogSummaryTool: Sendable, Hashable {
     /// Every class the tool may act in: its own, the classes its plans may prepare and each raising rule's (5.5),
     /// in `ActionClass` order.
     package let classes: [ActionClass]
-    /// Whether it has a `FileInput` field (7.7).
-    package let files: FileIntake
     /// Whether it is a command tool.
     package let kind: CatalogToolKind
 
     /// A tool from its parts; the classes are kept in `ActionClass` order, once each.
-    package init(name: String, title: String, classes: Set<ActionClass>, files: FileIntake, kind: CatalogToolKind) {
+    package init(name: String, title: String, classes: Set<ActionClass>, kind: CatalogToolKind) {
         self.name = name
         self.title = title
         self.classes = ActionClass.allCases.filter(classes.contains)
-        self.files = files
         self.kind = kind
     }
 }
@@ -116,7 +104,7 @@ package enum PublishedCatalogSummary: Sendable, Hashable {
 ///
 /// Read Only: "Can read your conversations and messages and wait for new ones." Read and Send adds "Can also send
 /// messages and files and start conversations, join and leave conversations and answer invitations, change your name
-/// and picture, and rename conversations and change their topic and picture." for today's classes.
+/// and picture, and rename conversations." for today's classes.
 package enum ScopeSentence {
     /// The sentence for `scope` given the classes the catalog offers there; absent when it offers none.
     package static func text(for scope: AccessScope, offering classes: Set<ActionClass>) -> String? {

@@ -391,8 +391,6 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case commandBelowReadAndSend(ToolName)
     /// A command tool declares a raising rule (a plan's class is checked as a plan).
     case raiseOnCommand(ToolName)
-    /// A `FileInput` field in a tool whose class takes no files (7.7, 4.2).
-    case fileInputWithoutFiles(ToolName)
     /// An operation tool does more than read or withdraw the caller's own operations.
     case operationToolEffect(ToolName)
     /// An event kind's name breaks the grammar.
@@ -422,7 +420,7 @@ extension ToolError {
         "client_denied", "client_unidentifiable", "rate_limited", "busy", "too_many_waits", "cursor_invalid", "cursor_expired",
         "waiting_for_owner", "server_unreachable", "result_too_large", "fabric_restarted", "internal_fault", "no_pending_invite",
         "server_refused", "request_id_conflict", "not_cancellable", "confirmation_required", "confirmation_declined", "too_large",
-        "file_not_allowed", "file_unreadable", "file_not_prepared", "person_blocked", "encrypted_conversations_excluded",
+        "person_blocked", "encrypted_conversations_excluded",
         "other_server_not_allowed",
     ]
 }

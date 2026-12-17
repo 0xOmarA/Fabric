@@ -108,18 +108,12 @@ struct AccessCrashTests {
         #expect(report.boundaries.contains { $0.text.hasPrefix("agentStore.afterWrite") })
     }
 
-    /// Killed anywhere in an upload charge, the refund of a command's two quotas and one write of a refused client's
-    /// counts: the charge reads its amount or nothing, the refund reads applied to both quotas or to neither, the
-    /// batch's counts read added to both rows or to neither, and the retry of what did not land leaves every write
-    /// applied once.
+    /// Both command quotas refund atomically, and a retry applies only missing writes.
     @Test func quotaAndRefusalCountWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
         let scenario = QuotaAndCountWrites()
 
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
             var violations: [String] = []
-            if ![QuotaAndCountWrites.uploadBefore, QuotaAndCountWrites.uploadAfter].contains(observed.before.upload) {
-                violations.append("the upload charge read \(observed.before.upload) bytes")
-            }
             if ![QuotaAndCountWrites.quotasBefore, QuotaAndCountWrites.quotasAfter].contains(observed.before.quotas) {
                 violations.append("the refund read \(observed.before.quotas)")
             }
@@ -127,7 +121,7 @@ struct AccessCrashTests {
                 violations.append("the refusal counts read \(observed.before.refusals)")
             }
             let expected = QuotaAndCountReading(
-                upload: QuotaAndCountWrites.uploadAfter, quotas: QuotaAndCountWrites.quotasAfter, refusals: QuotaAndCountWrites.refusalsAfter)
+                quotas: QuotaAndCountWrites.quotasAfter, refusals: QuotaAndCountWrites.refusalsAfter)
             if observed.after != expected {
                 violations.append("after recovery \(observed.after)")
             }
@@ -586,8 +580,6 @@ private struct RefusalCounts: Sendable, Equatable, CustomStringConvertible {
 
 /// What the quota and count scenario reads at one instant.
 private struct QuotaAndCountReading: Sendable, Equatable {
-    /// The day's upload bytes.
-    let upload: Int64
     /// The command's two quotas.
     let quotas: CommandQuotas
     /// The refused client's counts.
@@ -602,19 +594,10 @@ private struct QuotaAndCountObservation: Sendable {
     let after: QuotaAndCountReading
 }
 
-/// The `agent.sqlite` writes `AgentStoreWrites` does not reach: over a command's two charged quotas and one refusal
-/// already counted, a single upload charge (as `AgentStoreQuotas.charge(bytes:)` makes it), the refund of both quotas
-/// (as `AgentStoreQuotas.refund` makes it) and one write of a refused client's counts of two tools (as
-/// `ActivityRecorder.recordRefusals` makes it, one existing row and one new), each followed by its named point; the
-/// recovery reads, then retries each write whose effect it does not read, as a retry that checks first would.
 private struct QuotaAndCountWrites: CrashScenario {
     /// A homeserver instant.
     static let noon = ServerInstant(milliseconds: 20_000 * 86_400_000 + 43_200_000)
     static let refused = GrantWorld.script.key
-    /// The bytes the upload charges.
-    static let uploadAfter: Int64 = 4_096
-    /// The upload quota before the charge.
-    static let uploadBefore: Int64 = 0
     /// The command's quotas the seed charges.
     static let quotasBefore = CommandQuotas(sends: 3, conversations: 2)
     /// The command's quotas after the refund of one of each.
@@ -641,21 +624,16 @@ private struct QuotaAndCountWrites: CrashScenario {
     /// The writes.
     func operate(_ process: CrashProcess) async throws {
         let store = try await AgentStatusStore.open(FabricPaths(root: process.incarnation.root), profile: .host)
-        try await Self.charge(store)
-        try Self.reach(1)
         try await Self.refund(store)
-        try Self.reach(2)
+        try Self.reach(1)
         try await Self.count(store)
-        try Self.reach(3)
+        try Self.reach(2)
     }
 
     /// Reads, retries what did not land, reads again.
     func recover(_ process: CrashProcess) async throws -> QuotaAndCountObservation {
         let store = try await AgentStatusStore.open(FabricPaths(root: process.incarnation.root), profile: .host)
         let before = try await Self.reading(store)
-        if before.upload != Self.uploadAfter {
-            try await Self.charge(store)
-        }
         if before.quotas != Self.quotasAfter {
             try await Self.refund(store)
         }
@@ -663,11 +641,6 @@ private struct QuotaAndCountWrites: CrashScenario {
             try await Self.count(store)
         }
         return QuotaAndCountObservation(before: before, after: try await Self.reading(store))
-    }
-
-    /// The upload charge.
-    private static func charge(_ store: AgentStatusStore) async throws {
-        _ = try await store.chargeAccessQuota(charge(.uploadBytes, amount: uploadAfter, limit: 200 * 1_024 * 1_024))
     }
 
     /// The refund of one send and one new conversation.
@@ -684,7 +657,6 @@ private struct QuotaAndCountWrites: CrashScenario {
     private static func reading(_ store: AgentStatusStore) async throws -> QuotaAndCountReading {
         let rows = try await store.activity(after: 0, limit: 10).filter { $0.client == refused && $0.account == nil }
         return QuotaAndCountReading(
-            upload: try await use(.uploadBytes, in: store),
             quotas: CommandQuotas(sends: try await use(.sends, in: store), conversations: try await use(.newConversations, in: store)),
             refusals: RefusalCounts(
                 sends: rows.first { $0.tool == "send_message" }?.count ?? 0, reads: rows.first { $0.tool == "read_messages" }?.count ?? 0))

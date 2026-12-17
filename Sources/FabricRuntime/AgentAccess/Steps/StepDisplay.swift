@@ -56,7 +56,7 @@ package struct StepDisplay: Sendable, Hashable, JSONCodable {
             case .slot(let kind):
                 for slot in step.slots where slot.kind == kind {
                     switch slot {
-                    case .count(let value), .size(let value), .level(let value): return String(value)
+                    case .count(let value): return String(value)
                     case .client, .account: break
                     }
                 }

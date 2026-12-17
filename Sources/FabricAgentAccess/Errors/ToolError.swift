@@ -81,16 +81,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case confirmationRequired(ConfirmationRequest)
     /// `confirmation_declined`: the confirmation was declined; nothing was done.
     case confirmationDeclined
-    /// `too_large`: the file is over the limit, in bytes (7.7).
-    case tooLarge(bytes: Int64)
     /// `too_large`: an attachment a media read would return is over `AccessLimits.mediaRead`, with its size in bytes (9).
     case attachmentTooLarge(bytes: Int64)
-    /// `file_not_allowed`: the path is in a refused location; the rule is named, never the path (7.7).
-    case fileNotAllowed(FileLocationRule)
-    /// `file_unreadable`: the bridge could not read the file, with its closed reason (7.7).
-    case fileUnreadable(FileReadRefusal)
-    /// `file_not_prepared`: the file could not be prepared for sending (7.7).
-    case fileNotPrepared(PreparationRefusal)
     /// `result_too_large`.
     case resultTooLarge
     /// `fabric_restarted`: retryable; written by the bridge.
@@ -136,10 +128,7 @@ package enum ToolError: Error, Sendable, Hashable {
         case .notCancellable: "not_cancellable"
         case .confirmationRequired: "confirmation_required"
         case .confirmationDeclined: "confirmation_declined"
-        case .tooLarge, .attachmentTooLarge: "too_large"
-        case .fileNotAllowed: "file_not_allowed"
-        case .fileUnreadable: "file_unreadable"
-        case .fileNotPrepared: "file_not_prepared"
+        case .attachmentTooLarge: "too_large"
         case .resultTooLarge: "result_too_large"
         case .fabricRestarted: "fabric_restarted"
         case .internalFault: "internal_fault"
@@ -151,13 +140,12 @@ package enum ToolError: Error, Sendable, Hashable {
     package var retryable: Bool {
         switch self {
         case .accountUnavailable, .factsUnknown, .rateLimited, .busy, .tooManyWaits, .waitingForOwner, .serverUnreachable,
-            .fabricRestarted, .clientNotApproved, .confirmationRequired, .fileUnreadable(.changed), .fileUnreadable(.clientGone):
+            .fabricRestarted, .clientNotApproved, .confirmationRequired:
             true
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
             .personNotFound, .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
             .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
-            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .tooLarge, .attachmentTooLarge, .fileNotAllowed, .fileNotPrepared,
-            .fileUnreadable(.notFound), .fileUnreadable(.notPermitted), .fileUnreadable(.notRegular):
+            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .attachmentTooLarge:
             false
         case .domain(let failure):
             failure.registration.retryable
@@ -218,40 +206,6 @@ package struct ConfirmationPrompt: Sendable, Hashable {
         self.key = key.description
         self.text = text.description
     }
-}
-
-/// Which refused location a path is in (agent access 7.7, `FileReadPolicy`).
-package enum FileLocationRule: String, Sendable, Hashable, CaseIterable {
-    /// A component starts with `.`.
-    case hidden
-    /// Under `~/Library`, a `Library` directly below `Users/<name>`, or a `Backups.backupdb` component.
-    case library
-    /// Under Fabric's data root.
-    case fabricData
-    /// Outside the home folder and `/Volumes/`, or on the boot volume outside the home folder.
-    case outsideHome
-}
-
-/// Why the bridge could not read a file (agent access 3.2, 7.7).
-package enum FileReadRefusal: String, Sendable, Hashable, CaseIterable {
-    /// Nothing at the path.
-    case notFound
-    /// The client's own rights do not allow it.
-    case notPermitted
-    /// Not a regular file.
-    case notRegular
-    /// The file changed after the user allowed it.
-    case changed
-    /// The client went away during the transfer.
-    case clientGone
-}
-
-/// Why a read file could not be prepared (agent access 7.7).
-package enum PreparationRefusal: String, Sendable, Hashable, CaseIterable {
-    /// The image's location could be removed only by re-encoding above the agent's limit.
-    case locationNotRemovable
-    /// The image could not be read.
-    case unreadableImage
 }
 
 /// Why an account's data cannot be read now (10.3).

@@ -177,7 +177,7 @@ package struct CommandGateway: Sendable {
     private func requestStep(
         _ request: ClientRequestID, call: CommandCall, origin: AgentAccessOrigin, on account: any AccountOperations, keys: AccountAccessKeys
     ) async throws(ToolError) -> StartedCommand? {
-        let id = try StepSealer.derivedStep(.request(request), client: call.client, account: call.grant.account, tool: call.tool, keys: keys)
+        let id = try StepSealer.derivedStep(request, client: call.client, account: call.grant.account, tool: call.tool, keys: keys)
         guard let row = try await storedStep(id) else {
             return nil
         }

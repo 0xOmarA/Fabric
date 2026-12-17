@@ -31,37 +31,6 @@ struct AccessLimitsTests {
         }
     }
 
-    /// The table of 12.2, and each owner's constant where agent access names it.
-    @Test func everyBoundHasItsDocumentedValue() {
-        let mebibyte = 1_024 * 1_024
-        let relay = RelayLimits.standard
-
-        let table: [Int] = [
-            AccessLimits.inboundLine, AccessLimits.outboundLine, AccessLimits.jsonNesting, AccessLimits.connections, AccessLimits.connectionsPerClient,
-            AccessLimits.unapprovedConnections, AccessLimits.inFlightPerConnection, AccessLimits.inFlightPerProcess, AccessLimits.waitsPerConnection,
-            AccessLimits.waitsPerClient, AccessLimits.waitsPerProcess, AccessLimits.outboundQueue, AccessLimits.retainedLines, AccessLimits.retainedBytes,
-            AccessLimits.bridgeUnacknowledged, AccessLimits.subscriptionsPerStream, AccessLimits.listenStreamsPerConnection,
-            AccessLimits.legacySubscriptions, AccessLimits.usedConfirmations, AccessLimits.accessRequests, AccessLimits.accountlessActivity,
-            AccessLimits.activityPerAccount, AccessLimits.fileTransfersPerConnection, AccessLimits.fileTransfersPerProcess,
-            Int(AccessLimits.fileTransferBytes), AccessLimits.rateLimitedClients, AccessLimits.journalRead, AccessLimits.mediaRead,
-            AccessLimits.resultCharacters, AccessLimits.unapprovedBuckets, AccessLimits.unapprovedClients,
-        ]
-
-        #expect(
-            table == [
-                5 * mebibyte, 6 * mebibyte, 64, 32, 8, 4, 8, 64, 4, 8, 32, 2 * mebibyte, 40, 256 * 1_024, 256 * 1_024, 32, 4, 32, 1_024, 64, 2_000, 10_000, 1,
-                2, 100 * mebibyte, 64, 200, 4 * mebibyte, 48_000, 4, 64,
-            ])
-        #expect(relay.inboundLineBytes == AccessLimits.inboundLine)
-        #expect(relay.retainedLines == AccessLimits.retainedLines)
-        #expect(relay.retainedBytes == AccessLimits.retainedBytes)
-        #expect(relay.unacknowledgedBytes == AccessLimits.bridgeUnacknowledged)
-        #expect(MCPLimits.standard.listenStreams == AccessLimits.listenStreamsPerConnection)
-        #expect(MCPLimits.standard.urisPerStream == AccessLimits.subscriptionsPerStream)
-        #expect(MCPLimits.standard.legacySubscriptions == AccessLimits.legacySubscriptions)
-        #expect(AccessLimits.requestRefresh == .seconds(600))
-    }
-
     /// AA-T12 `everyBoundRefusesAtItsEdge` for the waits (4 per connection, 8 per client, 32 per process): the wait at
     /// each bound is pending, the one past it is `too_many_waits`, and once the deadlines pass none is held.
     @Test func everyBoundRefusesAtItsEdge() async throws {

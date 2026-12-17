@@ -51,7 +51,7 @@ enum HostProbes {
         case .guest: try guest(snapshot)
         case .storage: try storage(snapshot)
         case .arrivalJournal: try arrivalJournal(snapshot)
-        case .agentOperations, .agentCommands, .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .bridgeTransfers,
+        case .agentOperations, .agentCommands, .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork,
             .accessSteps:
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the controller answers this probe"))
         case .devices:

@@ -106,8 +106,6 @@ package enum AccessRateClass: String, Sendable, Hashable, CaseIterable {
     case profile
     /// Conversation settings.
     case roomSettings
-    /// Files read from this Mac.
-    case upload
 
     /// The bucket of this class, or `nil` for `wait`, which is bounded by count (12.2).
     package var bucket: BucketLimit? {
@@ -120,7 +118,6 @@ package enum AccessRateClass: String, Sendable, Hashable, CaseIterable {
         case .membership: BucketLimit(burst: 5, refill: 20, per: .hour)
         case .profile: BucketLimit(burst: 5, refill: 5, per: .hour)
         case .roomSettings: BucketLimit(burst: 5, refill: 20, per: .hour)
-        case .upload: BucketLimit(burst: 2, refill: 20, per: .hour)
         }
     }
 
@@ -129,7 +126,7 @@ package enum AccessRateClass: String, Sendable, Hashable, CaseIterable {
         switch self {
         case .send: 1_000
         case .newConversation: 10
-        case .read, .homeserverRead, .wait, .membership, .profile, .roomSettings, .upload: nil
+        case .read, .homeserverRead, .wait, .membership, .profile, .roomSettings: nil
         }
     }
 }

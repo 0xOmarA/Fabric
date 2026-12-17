@@ -288,7 +288,7 @@ private enum QueuedPart: Equatable {
         case .line: .line
         case .lineChunk: .lineChunk
         case .lineEnd: .lineEnd
-        case .received, .retain, .release, .onDrop, .onGiveUp, .settled, .statFile, .readFile, .close: .other
+        case .received, .retain, .release, .onDrop, .onGiveUp, .settled, .close: .other
         }
     }
 }

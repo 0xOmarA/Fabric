@@ -20,9 +20,6 @@ package struct AccessGrant: Sendable, Hashable {
     package let consentedClasses: Set<ActionClass>
     /// Bumped by the app on every change.
     package let generation: Int64
-    /// Whether a file from this Mac needs the user's Allow first ("Ask before sending files from this Mac", on by
-    /// default, 4.2, 7.7). The refused locations hold either way.
-    package let files: FileStepPolicy
     /// Which rooms the grant shows: "Include encrypted conversations" (on by default, 4.2, 4.10).
     package let rooms: GrantRoomFilter
     /// What the client asks the user about first (4.2): every kind of action others see asks unless the user turned that
@@ -38,7 +35,7 @@ package struct AccessGrant: Sendable, Hashable {
     /// the user left out encrypted conversations, and nothing is pushed on a channel unless the user turned pushes on.
     package init(
         client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64,
-        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom, asks: AskChoices = .everything,
+        rooms: GrantRoomFilter = .everyRoom, asks: AskChoices = .everything,
         pushes: PushEvents = .off
     ) {
         self.pushes = pushes
@@ -50,7 +47,6 @@ package struct AccessGrant: Sendable, Hashable {
         self.scope = scope
         self.consentedClasses = consentedClasses
         self.generation = generation
-        self.files = files
     }
 
     /// Whether this grant lets a tool act in `actionClass` without a Fabric step: the scope admits the class and the
@@ -63,14 +59,6 @@ package struct AccessGrant: Sendable, Hashable {
     package func admits(_ actionClass: ActionClass) -> Bool {
         consentedClasses.contains(actionClass) && ScopeAdmission.admission(of: actionClass, at: scope) != .refused
     }
-}
-
-/// The grant option "Ask before sending files from this Mac" (agent access 4.2, 7.7).
-package enum FileStepPolicy: Sendable, Hashable {
-    /// Every file read from this Mac asks first in Fabric's step sheet (the default).
-    case askEachTime
-    /// Ordinary paths are read at once; the refused locations still hold.
-    case sendWithoutAsking
 }
 
 /// An approved client with every grant it holds, in account order (agent access 4.3).

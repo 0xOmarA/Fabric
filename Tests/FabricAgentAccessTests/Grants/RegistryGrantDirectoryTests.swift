@@ -69,7 +69,6 @@ struct RegistryGrantDirectoryTests {
         #expect(standing.grants.map(\.user) == [AccessWorld.alice])
         #expect(standing.grants.first?.scope == .readAndSend)
         #expect(standing.grants.first?.consentedClasses == [.read, .converse])
-        #expect(standing.grants.first?.files == .sendWithoutAsking)
         #expect(standing.grants.first?.asks == AskChoices(notAsked: [.renaming]))
         #expect(denied == .denied(Self.client.key))
         #expect(stranger == .unidentifiable)
@@ -96,7 +95,7 @@ struct RegistryGrantDirectoryTests {
     }
 
     /// AA-T11's quota leg through the production quotas: the new conversations charged by one agent start are still
-    /// charged after `agent.sqlite` is reopened by the next, and the upload byte quota refuses the byte past 200 MiB.
+    /// charged after `agent.sqlite` is reopened by the next.
     @Test func quotasSurviveANewAgentStart() async throws {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "quotas"))
         let clock = FixedServerClock(now: ServerInstant(milliseconds: 1_728_000_000_000))
@@ -108,14 +107,10 @@ struct RegistryGrantDirectoryTests {
         let next = AgentStoreQuotas(store: try await AgentStatusStore.open(paths, profile: .host), clock: clock)
         let last = await next.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
         let over = await next.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
-        let allBytes = await next.charge(bytes: 200 * 1_024 * 1_024, client: AccessWorld.client, account: AccessWorld.aliceKey)
-        let oneMore = await next.charge(bytes: 1, client: AccessWorld.client, account: AccessWorld.aliceKey)
         let reads = await next.charge([.read], client: AccessWorld.client, account: AccessWorld.aliceKey)
 
         #expect(last == .charged(QuotaReceipt(client: AccessWorld.client, account: AccessWorld.aliceKey, classes: [.newConversation], at: clock.now)))
         #expect(over == .refused(retryAfter: .milliseconds(86_400_000)))
-        #expect(allBytes == .granted)
-        #expect(oneMore != .granted)
         #expect(reads == .charged(QuotaReceipt(client: AccessWorld.client, account: AccessWorld.aliceKey, classes: [], at: nil)))
     }
 }

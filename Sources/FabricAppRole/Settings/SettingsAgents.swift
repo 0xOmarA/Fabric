@@ -638,17 +638,14 @@ nonisolated package struct AgentApprovals: Sendable {
         return (record, set.grants[record.identity.key] ?? [])
     }
 
-    /// The grant `choice` makes on `account`: its scope, its options (the file question only where the catalog offers a
-    /// tool that takes files at that scope, asked otherwise), the classes the catalog offers at that scope, and the time
-    /// on the account's homeserver clock when known.
+    /// Keep the consented classes in sync with the tools the person saw.
     private func grant(_ choice: AgentApprovalChoice, on account: AccountKey, summary: CatalogSummary) -> GrantBody {
         let scope: AccessScope = choice.readAndSend ? .readAndSend : .read
         let defaults = GrantOptions.defaults
-        let files: AskFirst = summary.takesFiles(at: scope) == .takesFiles && !choice.askFiles ? .dontAsk : defaults.files
         // Read Only keeps every ask on: a later widening to Read and Send then starts from asking first.
         let asks = choice.readAndSend ? AskChoices(notAsked: Set(choice.notAsked.map(AgentAsks.kind))) : AskChoices.everything
         let options = GrantOptions(
-            encrypted: choice.includeEncrypted ? .included : .excluded, asks: asks, files: files, sends: defaults.sends, pushes: defaults.pushes)
+            encrypted: choice.includeEncrypted ? .included : .excluded, asks: asks, files: defaults.files, sends: defaults.sends, pushes: defaults.pushes)
         let now: ServerInstant? =
             switch clocks.now(on: account) {
             case .known(let instant): instant
@@ -746,14 +743,13 @@ nonisolated package struct AgentApprovals: Sendable {
 
     /// The sheet's lines for `request` (4.5): the icon, title and signer chosen by the measured code only, the declared
     /// name when it differs, the kind's warning, each value from outside Fabric escaped and capped (`SheetText`), and the
-    /// sentence and file question of each scope generated from what `summary` offers there (4.2).
+    /// sentence for each scope generated from what `summary` offers there (4.2).
     static func approval(of request: VerifiedAccessRequest, accounts: [AgentApprovalAccount], summary: CatalogSummary) -> AgentApproval {
         let sheet = Self.sheet(of: request.identity, teamName: request.teamName, declaredName: request.declaredName)
         return AgentApproval(
             code: request.code.text, subject: .request, icon: sheet.icon, title: sheet.title, lines: sheet.lines, warning: sheet.warning,
             needsAcknowledgement: sheet.needsAcknowledgement, accounts: accounts, readOnlySentence: summary.sentence(for: .read),
-            readAndSendSentence: summary.sentence(for: .readAndSend), readOnlyTakesFiles: summary.takesFiles(at: .read) == .takesFiles,
-            readAndSendTakesFiles: summary.takesFiles(at: .readAndSend) == .takesFiles)
+            readAndSendSentence: summary.sentence(for: .readAndSend))
     }
 
     /// The review sheet of an approved app's new abilities (4.2): the request sheet's icon, title, signer and warning
@@ -765,12 +761,11 @@ nonisolated package struct AgentApprovals: Sendable {
         let options = grants.first?.body.options ?? .defaults
         let current = AgentApprovalChoice(
             readAndSend: grants.contains { $0.body.scope == .readAndSend }, accounts: Set(accounts.map(\.id)), includeEncrypted: options.encrypted == .included,
-            notAsked: AgentAsks.notAsked(options.asks), understood: false, askFiles: options.files == .ask)
+            notAsked: AgentAsks.notAsked(options.asks), understood: false)
         return AgentApproval(
             code: client.identity.key.hex, subject: .newAbilities, icon: sheet.icon, title: sheet.title, lines: sheet.lines,
             warning: sheet.warning, needsAcknowledgement: sheet.needsAcknowledgement, accounts: accounts, readOnlySentence: summary.sentence(for: .read),
-            readAndSendSentence: summary.sentence(for: .readAndSend), readOnlyTakesFiles: summary.takesFiles(at: .read) == .takesFiles,
-            readAndSendTakesFiles: summary.takesFiles(at: .readAndSend) == .takesFiles, reviewing: current)
+            readAndSendSentence: summary.sentence(for: .readAndSend), reviewing: current)
     }
 
     /// The measured client's part of a sheet (4.5): its icon (the bundle's for signed and macOS code with a measured

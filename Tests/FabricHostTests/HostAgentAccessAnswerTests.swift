@@ -237,24 +237,6 @@ struct HostAgentAccessAnswerTests {
             })
     }
 
-    /// The `bridgeTransfers` probe lists what the server's relays noted, oldest first, with sizes and refusals and no
-    /// byte of a file.
-    @Test func bridgeTransfersListsTheNotedStatsAndReads() async throws {
-        let world = try await CompositionWorld.start(named: "answers-transfers")
-        let serving = try await world.serve()
-        serving.service.transfers.note(BridgeTransferRecord(connection: 3, path: "/Users/alice/a.txt", transfer: .stat(.bytes(12))))
-        serving.service.transfers.note(BridgeTransferRecord(connection: 3, path: "/Users/alice/b.txt", transfer: .read(.refused(.changed))))
-
-        let probed = await world.send("probe", ["probe": "bridgeTransfers"])
-        await world.stop(serving)
-
-        #expect(
-            probed[member: "result"][member: "transfers"] == [
-                ["bytes": 12, "connection": 3, "end": "bytes", "kind": "stat", "path": "/Users/alice/a.txt"],
-                ["connection": 3, "end": "refused", "kind": "read", "path": "/Users/alice/b.txt", "refusal": "changed"],
-            ])
-    }
-
     // MARK: - Support
 
     /// Submits Alice's deletion of a device, answers its request with the server's UIA challenge and waits until the

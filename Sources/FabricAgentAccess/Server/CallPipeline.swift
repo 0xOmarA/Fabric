@@ -89,26 +89,10 @@ enum CallPipeline {
             if let joined = try await confirmedRetry(Tool.self, call, invocation, digest: digest, grant: grant, wait: wait) {
                 return joined
             }
-            // Step 11: the files, before anything begins; a file step not yet allowed answers with its report.
-            let intake = try await takeFiles(Tool.self, call, invocation, grant: grant, wait: wait)
-            let files: StagedFiles
-            let fileStep: AccessStepRow?
-            switch intake {
-            case .waiting(let row):
-                return try await stepAnswer(Tool.self, row, invocation, tokens: tokens, digest: digest, grant: grant, wait: .zero)
-            case .taken(let staged, let step):
-                files = staged
-                fileStep = step
-            }
-            // Step 16's release of staged files the plan did not take.
-            defer {
-                files.releaseUntaken()
-            }
             let route = InteractionRoute(peer: invocation.peer, rendering: invocation.client.elicitation)
             let confirmed = try await confirmations(Tool.self, invocation, token: call.framework.confirmation, tokens: tokens, digest: digest)
             let context = CommandContext(
-                reads: call.context.withoutRaised, drafts: CommandDrafts(), interaction: Interaction(route: route, confirmed: confirmed.keys),
-                files: files)
+                reads: call.context.withoutRaised, drafts: CommandDrafts(), interaction: Interaction(route: route, confirmed: confirmed.keys))
             // Step 12's signpost spans the call from here; its assertion only the parts that run.
             let signpost = Signposts.begin(.accessCall)
             defer {
@@ -116,8 +100,7 @@ enum CallPipeline {
             }
             let step = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> CommandStep<Tool.Output> in
                 let classes = Set([Tool.actionClass]).union(Tool.alsoActsIn)
-                let identity: CallIdentity =
-                    fileStep.map { CallIdentity.step($0.command) } ?? call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
+                let identity = call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
                 let commandCall = CommandCall(
                     client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
                     followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
@@ -158,7 +141,7 @@ enum CallPipeline {
                     }
                     return .stepped(
                         try await invocation.services.gateway.storeStep(
-                            fabricStep, prepared, charges: charges, call: commandCall, request: call.framework.clientRequestID, after: fileStep?.id))
+                            fabricStep, prepared, charges: charges, call: commandCall, request: call.framework.clientRequestID))
                 }
             }
             let report: Tool.Output
@@ -259,10 +242,6 @@ enum CallPipeline {
         guard let row, row.client == invocation.client.key, row.account == grant.account else {
             throw .operationNotFound
         }
-        // A file step's retry continues the call once the step is allowed: step 11 joins the same step.
-        guard row.kind != .fileFromThisMac else {
-            return nil
-        }
         invocation.audit.operation(row.command)
         let followed = try await gateway.followStep(row, wait: wait)
         return .complete(try await stepReport(Tool.self, followed, invocation, grant: grant))
@@ -292,21 +271,6 @@ enum CallPipeline {
             try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
         }
         return .complete(try encode(Tool.Output.shape.encode(report)))
-    }
-
-    /// Step 11 for a command tool's `FileInput` fields (7.7).
-    private static func takeFiles<Tool: CommandTool>(
-        _ tool: Tool.Type, _ call: PreparedCall<Tool.Input, CommandArguments>, _ invocation: ToolInvocation, grant: AccessGrant, wait: Duration
-    ) async throws(ToolError) -> FileIntakeResult {
-        let fields = try FileFields.values(in: invocation.arguments, fields: Tool.Input.shape.fields)
-        guard !fields.isEmpty else {
-            return .taken(StagedFiles.none(), step: nil)
-        }
-        let intake = FileIntakeCall(
-            client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, actionClass: Tool.actionClass,
-            room: call.context.gatedRoom,
-            connection: invocation.connection, wait: wait)
-        return try await FileIntakeStep.run(fields, call: intake, gateway: invocation.services.gateway, services: invocation.services.files)
     }
 
     /// The prompts this call already confirmed (4.7): from a confirmation's `requestState` with the client's answer

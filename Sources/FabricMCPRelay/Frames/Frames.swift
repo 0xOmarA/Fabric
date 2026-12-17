@@ -13,14 +13,6 @@ package enum BridgeFrame: Sendable, Hashable, Codable {
     case lineAbandoned(seq: LineSequence)
     /// A retained line sent again on a resumed session, with the note the agent attached when it retained it.
     case replay(seq: LineSequence, bytes: Data, note: RelayNote?)
-    /// What the bridge found at a path the agent asked it to stat (7.7).
-    case fileStat(transfer: TransferID, stat: FileStat)
-    /// Part of a file the agent asked it to read, at most 256 KiB.
-    case fileChunk(transfer: TransferID, bytes: Data)
-    /// The end of a file read, with the number of bytes sent.
-    case fileEnd(transfer: TransferID, size: Int64)
-    /// Why a stat or read was refused.
-    case fileRefused(transfer: TransferID, reason: FileRefusal)
 }
 
 /// What the agent sends the bridge (agent access 3.2, 3.3).
@@ -46,10 +38,6 @@ package enum AgentFrame: Sendable, Hashable, Codable {
     case onGiveUp(seq: LineSequence, bytes: Data)
     /// Request `seq` needs no answer any more (the client cancelled it): discard its drop answer.
     case settled(seq: LineSequence)
-    /// Stat `path` for a `FileInput` of an approved client's call (7.7).
-    case statFile(transfer: TransferID, path: String)
-    /// Read `path`, refusing unless it still matches `expected` and is no larger than `maxBytes` (7.7).
-    case readFile(transfer: TransferID, path: String, expected: FileStat, maxBytes: Int64)
     /// The agent ends the session; the bridge writes the reason's fixed line and exits.
     case close(CloseReason)
 }

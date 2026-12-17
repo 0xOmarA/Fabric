@@ -112,12 +112,6 @@ enum FixtureFailCase: String, SchemaEnum, Hashable {
     case confirmationDeclined = "confirmation_declined"
     /// `too_large`.
     case tooLarge = "too_large"
-    /// `file_not_allowed`.
-    case fileNotAllowed = "file_not_allowed"
-    /// `file_unreadable`.
-    case fileUnreadable = "file_unreadable"
-    /// `file_not_prepared`.
-    case fileNotPrepared = "file_not_prepared"
     /// `result_too_large`.
     case resultTooLarge = "result_too_large"
     /// `fabric_restarted`.
@@ -165,10 +159,7 @@ enum FixtureFailCase: String, SchemaEnum, Hashable {
         case .notCancellable: .notCancellable
         case .confirmationRequired: .confirmationRequired(.asked(ConfirmationPrompt(key: "fixture", text: "Fail anyway?")))
         case .confirmationDeclined: .confirmationDeclined
-        case .tooLarge: .tooLarge(bytes: 100)
-        case .fileNotAllowed: .fileNotAllowed(.library)
-        case .fileUnreadable: .fileUnreadable(.notFound)
-        case .fileNotPrepared: .fileNotPrepared(.unreadableImage)
+        case .tooLarge: .attachmentTooLarge(bytes: 4_194_305)
         case .resultTooLarge: .resultTooLarge
         case .fabricRestarted: .fabricRestarted
         case .internalFault: .internalFault(FaultReference.logged("fixture_fail was asked for an internal fault"))

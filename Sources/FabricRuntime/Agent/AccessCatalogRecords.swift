@@ -27,8 +27,7 @@ extension AgentStatusStore {
                 try txn.execute(
                     accessCatalogToolStatement,
                     Parameters(
-                        Int64(position), tool.name, tool.title, tool.classes.map(\.rawValue).joined(separator: ","), FileIntakeCode(tool.files).rawValue,
-                        tool.kind.rawValue))
+                        Int64(position), tool.name, tool.title, tool.classes.map(\.rawValue).joined(separator: ","), tool.kind.rawValue))
             }
             try txn.execute(accessCatalogHeaderStatement, Parameters(summary.digest.bytes, summary.build.bytes))
         }
@@ -43,36 +42,13 @@ extension AgentStatusStore {
             return .notPublished
         }
         let tools = read.tools.compactMap { row -> CatalogSummaryTool? in
-            guard let files = FileIntakeCode(rawValue: row.files), let kind = CatalogToolKind(rawValue: row.kind) else {
+            guard let kind = CatalogToolKind(rawValue: row.kind) else {
                 return nil
             }
             let classes = Set(row.classes.split(separator: ",").compactMap { ActionClass(rawValue: String($0)) })
-            return CatalogSummaryTool(name: row.name, title: row.title, classes: classes, files: files.intake, kind: kind)
+            return CatalogSummaryTool(name: row.name, title: row.title, classes: classes, kind: kind)
         }
         return .published(CatalogSummary(digest: digest, build: BuildStamp(bytes: header.build), tools: tools))
-    }
-}
-
-/// `access_catalog_tool.files` as stored.
-private enum FileIntakeCode: Int64 {
-    /// The tool takes files.
-    case takesFiles = 1
-    /// It takes none.
-    case noFiles = 2
-
-    init(_ intake: FileIntake) {
-        switch intake {
-        case .takesFiles: self = .takesFiles
-        case .noFiles: self = .noFiles
-        }
-    }
-
-    /// The intake this code stores.
-    var intake: FileIntake {
-        switch self {
-        case .takesFiles: .takesFiles
-        case .noFiles: .noFiles
-        }
     }
 }
 
@@ -98,18 +74,15 @@ struct AccessCatalogToolRow: Sendable, SQLRowDecodable {
     let title: String
     /// `classes`.
     let classes: String
-    /// `files`.
-    let files: Int64
     /// `kind`.
     let kind: Int64
 
-    /// Decodes `name, title, classes, files, kind`.
+    /// Decodes `name, title, classes, kind`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         name = try row.text(0)
         title = try row.text(1)
         classes = try row.text(2)
-        files = try row.int64(3)
-        kind = try row.int64(4)
+        kind = try row.int64(3)
     }
 }
 
@@ -119,9 +92,9 @@ private let accessCatalogClear: some StoreStatement<NoBindings> = AgentModule.st
 
 /// Inserts one tool row of the catalog summary.
 /// Inserts one row.
-/// Position, name, title, classes, files code, kind code.
-private let accessCatalogToolStatement: some StoreStatement<Parameters<Int64, String, String, String, Int64, Int64>> = AgentModule.statement(
-    "INSERT INTO access_catalog_tool (position, name, title, classes, files, kind) VALUES (?, ?, ?, ?, ?, ?)"
+/// Keep writing the shipped no-files value (2) for earlier clients.
+private let accessCatalogToolStatement: some StoreStatement<Parameters<Int64, String, String, String, Int64>> = AgentModule.statement(
+    "INSERT INTO access_catalog_tool (position, name, title, classes, files, kind) VALUES (?, ?, ?, ?, 2, ?)"
 )
 
 /// Writes the catalog summary's header.
@@ -140,5 +113,5 @@ private let accessCatalogQuery: some StoreQuery<NoBindings, AccessCatalogHeaderR
 /// The tool rows' read.
 /// Every tool row in listing order.
 private let accessCatalogToolQuery: some StoreQuery<NoBindings, AccessCatalogToolRow> = AgentModule.query(
-    "SELECT name, title, classes, files, kind FROM access_catalog_tool ORDER BY position"
+    "SELECT name, title, classes, kind FROM access_catalog_tool WHERE files = 2 ORDER BY position"
 )

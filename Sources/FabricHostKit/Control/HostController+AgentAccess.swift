@@ -279,7 +279,7 @@ extension HostController {
     }
 
     /// The agent-access probes that need no account (17.3): `agentRequests`, `agentActivity`, `accessDemand`, `accessWork`
-    /// and `bridgeTransfers`; `nil` for any other probe.
+    ///; `nil` for any other probe.
     func agentAccessProbe(_ probe: HostProbe) async throws(ControlFailure) -> JSONValue? {
         switch probe {
         case .agentRequests:
@@ -294,11 +294,6 @@ extension HostController {
             return ["accounts": .array(demand.current.map(\.rawValue).sorted().map { .string($0) })]
         case .accessWork:
             return try await accessWork()
-        case .bridgeTransfers:
-            guard let records = serving.transfers else {
-                throw .hostFailure("agent access is not serving in this host")
-            }
-            return HostProbes.bridgeTransfers(records)
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
             .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .agentOperations,
             .agentCommands,
@@ -334,7 +329,7 @@ extension HostController {
             commands = named
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
             .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .arrivalJournal,
-            .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .bridgeTransfers, .accessSteps:
+            .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .accessSteps:
             return nil
         }
         let kinds = try accessKinds()

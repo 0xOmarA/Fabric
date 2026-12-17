@@ -12,7 +12,7 @@ enum RelayHost {
     static func run(_ options: RelayHostOptions) async -> Int32 {
         let upstream = LoopbackRelayUpstream(port: options.port, preamble: HostRelayPreamble(clientName: options.clientName))
         let pump = RelayPump(
-            upstream: upstream, terminal: StandardStreams(), files: PosixRelayFiles(), clock: SystemRelayClock(),
+            upstream: upstream, terminal: StandardStreams(), clock: SystemRelayClock(),
             limits: .standard, mode: options.mode, parent: getppid(), relay: RelayIdentity.random())
         Log.agentAccess.info("test relay started")
         let exit = await pump.run()

@@ -105,7 +105,7 @@ struct AgentsPanePressTests {
         try await process.agentStore.publishCatalogSummary(
             CatalogSummary(
                 digest: digest, build: BuildStamp(bytes: [1]),
-                tools: [CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query)]))
+                tools: [CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], kind: .query)]))
     }
 
     /// The first element VoiceOver reaches in `window`'s SwiftUI content whose label is `label`, in tree order.

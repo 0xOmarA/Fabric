@@ -21,7 +21,6 @@ enum GenericCases {
         FixtureRoomGatedToolTests.self,
         FixtureStepToolTests.self,
         FixtureTallyToolTests.self,
-        FixtureUploadToolTests.self,
         FixtureWhoamiToolTests.self,
         GetConversationToolTests.self,
         GetMessageToolTests.self,

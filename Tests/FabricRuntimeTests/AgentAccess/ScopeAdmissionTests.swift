@@ -25,13 +25,11 @@ struct ScopeAdmissionTests {
 
     /// Only `converse`, `profile` and `roomSettings` take files; every class has a clause for the sheet's sentence; the
     /// lowest scope of `read` is Read Only and of every other class Read and Send; Read and Send includes Read.
-    @Test func filesClausesAndScopeOrderFollowTheTable() {
+    @Test func clausesAndScopeOrderFollowTheTable() {
         let classes = ActionClass.allCases
 
-        let takingFiles = classes.filter { ScopeAdmission.row($0).files == .takesFiles }
         let lowest = classes.map { ScopeAdmission.lowestScope(admitting: $0) }
 
-        #expect(takingFiles == [.converse, .profile, .roomSettings])
         #expect(classes.allSatisfy { !ScopeAdmission.row($0).clause.description.isEmpty })
         #expect(lowest == [.read] + Array(repeating: .readAndSend, count: 7))
         #expect(AccessScope.read < AccessScope.readAndSend)

@@ -89,7 +89,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
     package static func grant(_ grant: VerifiedGrant, user: UserId) -> AccessGrant {
         AccessGrant(
             client: grant.client, account: grant.account, user: user, scope: grant.body.scope, consentedClasses: grant.body.consentedClasses,
-            generation: grant.generation, files: grant.body.options.files == .ask ? .askEachTime : .sendWithoutAsking,
+            generation: grant.generation,
             rooms: grant.body.options.encrypted == .included ? .everyRoom : .unencryptedOnly, asks: grant.body.options.asks,
             pushes: grant.body.options.pushes)
     }

@@ -25,7 +25,7 @@ struct AgentAsksTests {
         let initial = AgentApproval(
             code: "K7Q-42F", icon: .genericExecutable, title: "", lines: [], warning: nil, needsAcknowledgement: false,
             accounts: [AgentApprovalAccount(id: AgentApprovalsTests.ava.rawValue, name: "@ava:example.org")], readOnlySentence: nil,
-            readAndSendSentence: nil, readOnlyTakesFiles: false, readAndSendTakesFiles: false
+            readAndSendSentence: nil
         ).initialChoice
         let atReadAndSend = AgentApprovalChoice(
             readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [.renaming], understood: true)

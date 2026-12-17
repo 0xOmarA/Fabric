@@ -251,7 +251,7 @@ enum ActivityOutcomes {
         ToolError.scopeInsufficient(.read).code, ToolError.rateLimited(retryAfter: .zero).code, ToolError.busy(retryAfter: .zero).code,
         ToolError.tooManyWaits.code, ToolError.notSupported(GateFact(text: "")).code, ToolError.needsFullAccount(GateFact(text: "")).code,
         ToolError.factsUnknown(GateFact(text: "")).code, ToolError.notPermittedInConversation(GateFact(text: "")).code,
-        ToolError.fileNotAllowed(.hidden).code, "encrypted_conversations_excluded",
+        "encrypted_conversations_excluded",
     ]
 
     /// The outcome of `outcome`: `refused(code)` for a refusal, `failed(code)` for any other tool error, `pending` for a

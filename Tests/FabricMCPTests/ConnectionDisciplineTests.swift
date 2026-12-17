@@ -57,7 +57,7 @@ extension FabricMCPSuite {
                     if let id = answeredID(bytes) {
                         answers[id] = AnswerFrame(index: index, settles: settles)
                     }
-                case .lineChunk, .lineEnd, .release, .onGiveUp, .settled, .statFile, .readFile, .close: break
+                case .lineChunk, .lineEnd, .release, .onGiveUp, .settled, .close: break
                 }
             }
             let expected: [UInt64: String] = [

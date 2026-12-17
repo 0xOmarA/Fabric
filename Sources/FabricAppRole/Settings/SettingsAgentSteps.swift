@@ -91,8 +91,6 @@ extension AgentApprovals {
         switch label {
         case .person: "Person"
         case .conversation: "Conversation"
-        case .file: "File"
-        case .folder: "Folder"
         case .to: "To"
         case .device: "Device"
         case .invitedBy: "Invited by"

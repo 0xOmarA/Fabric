@@ -51,16 +51,9 @@ package actor ConnectionServer {
     let work: TrackedStream<ConnectionWork>.Continuation
     /// The task group's input.
     private let workItems: TrackedStream<ConnectionWork>
-    /// The connection's file transfers, whose answers the intake routes back (7.7).
-    let files: ConnectionTransfers
-    /// Where the connection's transfers are listed while it is served.
-    private let directory: BridgeTransferDirectory
-
-    /// A server for one connection, whose file transfers are listed in `directory` while it is served; `release` hears
-    /// once that a connection `admit` served has ended.
+    /// Serve one measured peer until disconnection.
     package init(
         connection: any MCPConnection, handler: any MCPHandler, limits: MCPLimits, number: Int,
-        transfers directory: BridgeTransferDirectory = BridgeTransferDirectory(),
         admit: @escaping @Sendable (PeerContext) async -> ConnectionAdmission,
         release: @escaping @Sendable (PeerContext) async -> Void = { _ in }
     ) {
@@ -76,10 +69,6 @@ package actor ConnectionServer {
         /// The work queue, both ends.
         let workPair = TrackedStream<ConnectionWork>.makeStream()
         (workItems, work) = (workPair.stream, workPair.continuation)
-        /// The writer's queue, which the transfers' frames join so they keep the connection's order.
-        let queue = outboundPair.continuation
-        files = ConnectionTransfers { frame in queue.yield(.frame(frame)) }
-        self.directory = directory
     }
 
     /// Serves until the peer goes away; every task of the connection ends with it. The writer, the intake and each
@@ -133,18 +122,6 @@ package actor ConnectionServer {
                 abandoned(seq)
             case .replay(let seq, let bytes, let note):
                 handle(seq: seq, bytes: Array(bytes), replay: .replayed(note))
-            case .fileStat(let transfer, let stat):
-                files.receive(.stat(stat), for: transfer)
-                continue
-            case .fileChunk(let transfer, let bytes):
-                files.receive(.chunk(bytes), for: transfer)
-                continue
-            case .fileEnd(let transfer, let size):
-                files.receive(.end(size: size), for: transfer)
-                continue
-            case .fileRefused(let transfer, let reason):
-                files.receive(.refused(reason), for: transfer)
-                continue
             }
             if context == nil {
                 break
@@ -164,7 +141,6 @@ package actor ConnectionServer {
         switch await admit(context) {
         case .serve:
             self.context = context
-            directory.list(files, as: number)
             info = await handler.describe(for: context).info
             Log.agentAccess.info("connection \(self.number, privacy: .public) opened")
             return true
@@ -211,8 +187,6 @@ package actor ConnectionServer {
             request.stop.fire()
         }
         legacy?.stop.fire()
-        directory.remove(number)
-        files.close()
         for elicitation in elicitations.values {
             elicitation.answer.resume(returning: .cancelled)
         }

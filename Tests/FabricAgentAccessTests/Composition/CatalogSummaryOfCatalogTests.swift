@@ -24,7 +24,6 @@ struct CatalogSummaryOfCatalogTests {
         #expect(
             commands.count >= ProductionToolFloor.commandTools,
             ProductionToolFloor.missing("command tools", found: commands.count, floor: ProductionToolFloor.commandTools))
-        #expect(summary.tools.allSatisfy { $0.files == .noFiles })
     }
 
     /// A command tool reads `command`, a raised class counts among the tool's classes, and two builds of one catalog

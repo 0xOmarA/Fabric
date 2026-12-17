@@ -122,9 +122,6 @@ private struct Declarations {
         if shape.fields.contains(where: { Framework.names.contains($0.name.rawValue) }) {
             failure = .frameworkArgumentTaken(Tool.name)
         }
-        if shape.fields.contains(where: FileFields.isFileInput), ScopeAdmission.row(Tool.actionClass).files == .noFiles {
-            failure = .fileInputWithoutFiles(Tool.name)
-        }
         let hints = raises.first.map(\.effect.hints) ?? Tool.effect.hints
         descriptor = AccessToolDescriptor(
             name: Tool.name, title: Tool.title.description, description: OthersSee.description(Tool.description.text, effects: Tool.othersSee, asks: !Tool.asksAbout.isEmpty),
@@ -209,8 +206,6 @@ struct CallServices: Sendable {
     let demand: AccessDemand
     /// The confirmations of this agent start: its epoch and used set (4.7).
     let confirmations: ConfirmationLedger
-    /// Step 11's services (7.7).
-    let files: FileServices
     /// This Mac's device preferences, for `QueryContext.device` (5.4).
     let device: DeviceReads
     /// The event hub, for `QueryContext.events` (5.4, 8.5).

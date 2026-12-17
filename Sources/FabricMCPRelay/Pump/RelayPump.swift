@@ -12,8 +12,6 @@ package actor RelayPump {
     private let upstream: any RelayUpstream
     /// Stdin, stdout and stderr.
     private let terminal: any RelayTerminal
-    /// File access for transfers, off the actor.
-    private let files: FileWorker
     /// Time for the reconnect window.
     private let clock: any RelayClock
     /// The bounds.
@@ -24,30 +22,22 @@ package actor RelayPump {
     private var journal: RelayJournal
     /// The session state.
     private var link: Link = .starting
-    /// The number of the current session, counted from 1; a transfer stops when the session it serves is gone.
-    private var sessionNumber = 0
     /// Whether stdout ends inside a line.
     private var outbound: OutboundLine = .betweenLines
     /// Stdin readers waiting for a session to hold more lines.
     private var waiters: [CheckedContinuation<Void, Never>] = []
-    /// Transfers queued for the file worker.
-    private let fileRequests: AsyncStream<FileRequest>
-    /// The producer side of `fileRequests`.
-    private let fileQueue: AsyncStream<FileRequest>.Continuation
 
     /// A pump over the given endpoints; nothing happens until `run()`.
     package init(
-        upstream: any RelayUpstream, terminal: any RelayTerminal, files: any RelayFiles, clock: any RelayClock,
+        upstream: any RelayUpstream, terminal: any RelayTerminal, clock: any RelayClock,
         limits: RelayLimits, mode: RelayMode, parent: Int32, relay: RelayIdentity
     ) {
         self.upstream = upstream
         self.terminal = terminal
-        self.files = FileWorker(files: files)
         self.clock = clock
         self.limits = limits
         identity = HelloFields(mode: mode, parent: parent, relay: relay)
         journal = RelayJournal(limits: limits)
-        (fileRequests, fileQueue) = AsyncStream.makeStream(of: FileRequest.self)
     }
 
     /// Pumps until stdin ends (`.finished`), the agent closes the session or no agent comes back (`.unavailable`), or
@@ -72,7 +62,6 @@ package actor RelayPump {
         let exit = await withTaskGroup(of: RelayExit.self) { group in
             group.addTask { await self.pumpInput() }
             group.addTask { await self.pumpAgent(from: first) }
-            group.addTask { await self.pumpFiles() }
             let exit = await group.next() ?? .finished
             group.cancelAll()
             self.end()
@@ -122,7 +111,6 @@ package actor RelayPump {
 
     /// Makes `session` the current one.
     private func connected(to session: any RelaySession) {
-        sessionNumber += 1
         link = .connected(session)
     }
 
@@ -221,10 +209,6 @@ package actor RelayPump {
             journal.storeGiveUpAnswer(seq, bytes: bytes)
         case .settled(let seq):
             journal.settle(seq)
-        case .statFile(let transfer, let path):
-            fileQueue.yield(.stat(transfer: transfer, path: path))
-        case .readFile(let transfer, let path, let expected, let maxBytes):
-            fileQueue.yield(.read(transfer: transfer, path: path, expected: expected, maxBytes: maxBytes))
         case .close(let reason):
             terminal.writeNotice(reason.notice)
             return .unavailable
@@ -282,62 +266,6 @@ package actor RelayPump {
         return .gaveUp
     }
 
-    /// Runs file transfers one at a time. Every file call runs on the worker's queue, so a call that blocks (a stalled
-    /// volume) never stops the pump relaying lines, and a read takes its next chunk only after the previous one left
-    /// the process (3.2; CR-W12-67).
-    private func pumpFiles() async -> RelayExit {
-        for await request in fileRequests {
-            switch request {
-            case .stat(let transfer, let path):
-                switch await files.stat(path) {
-                case .found(let stat): sendToAgent(.fileStat(transfer: transfer, stat: stat))
-                case .refused(let reason): sendToAgent(.fileRefused(transfer: transfer, reason: reason))
-                }
-            case .read(let transfer, let path, let expected, let maxBytes):
-                await relayRead(transfer, path: path, expected: expected, maxBytes: maxBytes)
-            }
-        }
-        return .finished
-    }
-
-    /// Streams one file a chunk at a time while the session that asked for it lasts.
-    private func relayRead(_ transfer: TransferID, path: String, expected: FileStat, maxBytes: Int64) async {
-        let asking = sessionNumber
-        let reader: any RelayFileReader
-        switch await files.open(path, expected: expected, maxBytes: maxBytes) {
-        case .refused(let reason):
-            sendToAgent(.fileRefused(transfer: transfer, reason: reason))
-            return
-        case .opened(let opened):
-            reader = opened
-        }
-        defer { files.close(reader) }
-        while !Task.isCancelled, isServing(asking) {
-            switch await files.next(reader, chunkBytes: limits.chunkBytes) {
-            case .chunk(let bytes):
-                guard isServing(asking) else {
-                    return
-                }
-                sendToAgent(.fileChunk(transfer: transfer, bytes: bytes))
-                await drainSession()
-            case .end(let size):
-                sendToAgent(.fileEnd(transfer: transfer, size: size))
-                return
-            case .refused(let reason):
-                sendToAgent(.fileRefused(transfer: transfer, reason: reason))
-                return
-            }
-        }
-    }
-
-    /// Whether session `number` is still the connected one.
-    private func isServing(_ number: Int) -> Bool {
-        guard case .connected = link else {
-            return false
-        }
-        return sessionNumber == number
-    }
-
     /// Waits until the current session has sent everything queued on it.
     private func drainSession() async {
         if case .connected(let session) = link {
@@ -345,20 +273,12 @@ package actor RelayPump {
         }
     }
 
-    /// Sends a frame on the current session; with none, the agent that asked is gone and the frame is dropped.
-    private func sendToAgent(_ frame: BridgeFrame) {
-        if case .connected(let session) = link {
-            session.send(frame)
-        }
-    }
-
-    /// Ends the pump: closes the session, stops the file worker and releases waiting readers.
+    /// Close the session and release waiting readers.
     private func end() {
         if case .connected(let session) = link {
             session.close()
         }
         link = .ended
-        fileQueue.finish()
         resumeWaiters()
     }
 

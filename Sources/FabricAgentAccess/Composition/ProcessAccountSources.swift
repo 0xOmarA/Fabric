@@ -344,21 +344,6 @@ package struct RegistryGrantedUsers: GrantedAccountUsers {
     }
 }
 
-/// Each account's staging folder (DC 12.5, agent access 7.7) under the data root.
-package struct ProcessStagingFolders: StagingFolders {
-    /// The data root.
-    private let paths: FabricPaths
-
-    /// Folders under `paths`.
-    package init(paths: FabricPaths) {
-        self.paths = paths
-    }
-
-    package func folder(for account: AccountKey) throws(ToolError) -> AccountFolder {
-        paths.account(account).stagingFolder
-    }
-}
-
 /// Each account's homeserver clock as agent access reads it (agent access 4.7, 11, 12.1; CR-W12-114): the process's
 /// estimate through `ProcessAccess.serverTime(of:)`, which reads the homeserver's `Date` itself while this process has
 /// seen none for the account, so an agent that only observes an account the app owns (production's default) still

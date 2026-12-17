@@ -26,9 +26,6 @@ package struct CommandContext: Sendable {
     package let drafts: CommandDrafts
     /// How this request can be asked a question (4.7), chosen from its `RequestPeer`.
     package let interaction: Interaction
-    /// The files step 11 staged for this call, by field (7.7); a file the plan does not take is deleted at the end of
-    /// the call.
-    package let files: StagedFiles
 }
 
 /// What a command body returns (agent access 5.3). When the operation is done is the command kind's own registered

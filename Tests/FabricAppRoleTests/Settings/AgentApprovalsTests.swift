@@ -36,9 +36,9 @@ struct AgentApprovalsTests {
     /// no grant.
     @Test func allowConsentsToWhatThePublishedCatalogOffersOnTheCheckedAccountsOnly() async throws {
         let world = try await ApprovalWorld.make(publishing: [
-            CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
-            CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .takesFiles, kind: .command),
-            CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], files: .noFiles, kind: .command),
+            CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], kind: .query),
+            CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], kind: .command),
+            CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], kind: .command),
         ])
         let choice = AgentApprovalChoice(
             readAndSend: true, accounts: [Self.ava.rawValue], includeEncrypted: false, notAsked: [.joining], understood: true)
@@ -61,8 +61,8 @@ struct AgentApprovalsTests {
     /// sending clause, never the membership, profile or room settings clauses of a catalog it is not.
     @Test func theSheetSaysWhatThePublishedCatalogOffersAtEachScope() async throws {
         let world = try await ApprovalWorld.make(publishing: [
-            CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
-            CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .takesFiles, kind: .command),
+            CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], kind: .query),
+            CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], kind: .command),
         ])
 
         let reading = await world.approvals.approval(of: Self.code, accounts: world.accounts)
@@ -74,7 +74,7 @@ struct AgentApprovalsTests {
         #expect(sheet.readOnlySentence == "Can read your conversations and messages and wait for new ones.")
         #expect(
             sheet.readAndSendSentence
-                == "Can read your conversations and messages and wait for new ones. Can also send messages and files and start conversations.")
+                == "Can read your conversations and messages and wait for new ones. Can also send messages and start conversations.")
         #expect(sheet.accounts.map(\.id) == [Self.ava.rawValue, Self.bea.rawValue])
     }
 
@@ -104,8 +104,8 @@ struct AgentApprovalsTests {
 struct AgentAnswerRulesTests {
     /// A reading and sending catalog whose send takes files.
     static let sending = [
-        CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
-        CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .takesFiles, kind: .command),
+        CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], kind: .query),
+        CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], kind: .command),
     ]
 
     /// Allow on a command-line agent's request without "I understand", or with no account checked, writes nothing,
@@ -197,40 +197,6 @@ struct AgentAnswerRulesTests {
         #expect(icons == [.bundle("/Applications/Claude.app"), .genericExecutable, .genericExecutable])
     }
 
-    /// "Ask before sending files from this Mac" is offered at a scope only while the catalog offers a tool that takes
-    /// files there: at Read and Send over a catalog whose send takes files, where turning it off writes `dontAsk`; never
-    /// at Read Only, and never over a catalog with no such tool, where the grant keeps asking.
-    @Test func theFileQuestionFollowsTheCatalog() async throws {
-        let withFiles = try await ApprovalWorld.make(publishing: Self.sending)
-        let withoutFiles = try await ApprovalWorld.make(publishing: [
-            CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
-            CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command),
-        ])
-        let choice = AgentApprovalChoice(
-            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true,
-            askFiles: false)
-
-        let offered = await withFiles.approvals.approval(of: AgentApprovalsTests.code, accounts: withFiles.accounts)
-        let notOffered = await withoutFiles.approvals.approval(of: AgentApprovalsTests.code, accounts: withoutFiles.accounts)
-        _ = await withFiles.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava])
-        _ = await withoutFiles.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava])
-        let asked = try await withFiles.grants().map(\.body.options.files)
-        let keptAsking = try await withoutFiles.grants().map(\.body.options.files)
-
-        guard case .sheet(let sheet) = offered, case .sheet(let plain) = notOffered else {
-            Issue.record("no sheet: \(offered) \(notOffered)")
-            return
-        }
-        var readOnly = choice
-        readOnly.readAndSend = false
-        #expect(sheet.offersFileQuestion(for: choice))
-        #expect(!sheet.offersFileQuestion(for: readOnly))
-        #expect(sheet.initialChoice.askFiles)
-        #expect(!plain.offersFileQuestion(for: choice))
-        #expect(asked == [.dontAsk])
-        #expect(keptAsking == [.ask])
-    }
-
     /// An app approved at Read and Send over a catalog of reading and sending lists as able to read and send; once the
     /// running agent's catalog also offers joining, it lists as "New abilities to review" and its review sheet starts
     /// from its grant (Read and Send, its account); Allow there consents to joining and the app lists as able to read
@@ -243,7 +209,7 @@ struct AgentAnswerRulesTests {
         let reader = AgentAppsReader(agentStore: world.store, paths: world.paths, anchor: world.anchor, sealing: world.sealing)
         let approved = await reader.apps(for: [AgentApprovalsTests.ava])
         try await world.publish(Self.sending + [
-            CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], files: .noFiles, kind: .command)
+            CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], kind: .command)
         ])
         let client = AgentApprovalsTests.claude.key.hex
 
@@ -331,7 +297,6 @@ struct ApprovalWorld {
         let summary = try #require(Self.summary(of: tools))
         try await store.publishCatalogSummary(summary)
     }
-
 
     /// Claude Code's grants as the agent reads them: the registry's rows opened under each account's key and checked
     /// against the anchor, by account.

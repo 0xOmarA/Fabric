@@ -23,7 +23,7 @@ struct AgentActivityReaderTests {
     /// the app's section in the pane says it was last used at the newest row's time.
     @Test func pagesNewestFirstAndNamesEveryColumn() async throws {
         let world = try await ApprovalWorld.make(publishing: [
-            CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command)
+            CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], kind: .command)
         ])
         let choice = AgentApprovalChoice(
             readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true)
@@ -75,7 +75,7 @@ struct AgentActivityReaderTests {
     /// summary does not list reads "Use <name>", and before any summary is published every tool does.
     @Test func aToolNewToTheAppReadsByItsTitleFromTheCatalog() async throws {
         let world = try await ApprovalWorld.make(publishing: [
-            CatalogSummaryTool(name: "summon_owl", title: "Summon an Owl", classes: [.read], files: .noFiles, kind: .query)
+            CatalogSummaryTool(name: "summon_owl", title: "Summon an Owl", classes: [.read], kind: .query)
         ])
         let silent = try await ApprovalWorld.make(publishing: nil)
         for (store, tool) in [(world.store, "summon_owl"), (world.store, "retired_tool"), (silent.store, "summon_owl")] {

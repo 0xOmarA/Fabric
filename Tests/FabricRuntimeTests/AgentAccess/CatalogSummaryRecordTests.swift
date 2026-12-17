@@ -18,11 +18,11 @@ struct CatalogSummaryRecordTests {
 
     /// Today's tools: reading, conversing with files, joining, renaming.
     private static let today = [
-        CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read, .converse], files: .noFiles, kind: .query),
-        CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .takesFiles, kind: .command),
-        CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], files: .noFiles, kind: .command),
-        CatalogSummaryTool(name: "set_display_name", title: "Set Display Name", classes: [.profile], files: .noFiles, kind: .command),
-        CatalogSummaryTool(name: "rename_conversation", title: "Rename Conversation", classes: [.roomSettings], files: .noFiles, kind: .command),
+        CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read, .converse], kind: .query),
+        CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], kind: .command),
+        CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], kind: .command),
+        CatalogSummaryTool(name: "set_display_name", title: "Set Display Name", classes: [.profile], kind: .command),
+        CatalogSummaryTool(name: "rename_conversation", title: "Rename Conversation", classes: [.roomSettings], kind: .command),
     ]
 
     /// A store with no summary answers `notPublished`.
@@ -60,11 +60,8 @@ struct CatalogSummaryRecordTests {
         #expect(readOnly == "Can read your conversations and messages and wait for new ones.")
         #expect(
             readAndSend
-                == "Can read your conversations and messages and wait for new ones. Can also send messages and files and start conversations, "
-                + "join and leave conversations and answer invitations, change your name and picture, and rename conversations and change their "
-                + "topic and picture.")
-        #expect(summary.takesFiles(at: .readAndSend) == .takesFiles)
-        #expect(summary.takesFiles(at: .read) == .noFiles)
+                == "Can read your conversations and messages and wait for new ones. Can also send messages and start conversations, "
+                + "join and leave conversations and answer invitations, change your display name, and rename conversations.")
     }
 
     /// A class with one tool reads as one clause, two as "a and b", and a catalog offering nothing at a scope has no
@@ -76,8 +73,8 @@ struct CatalogSummaryRecordTests {
 
         let sentences = [one, two].map { $0.sentence(for: .readAndSend) }
 
-        #expect(sentences[0] == "Can send messages and files and start conversations.")
-        #expect(sentences[1] == "Can send messages and files and start conversations and join and leave conversations and answer invitations.")
+        #expect(sentences[0] == "Can send messages and start conversations.")
+        #expect(sentences[1] == "Can send messages and start conversations and join and leave conversations and answer invitations.")
         #expect(none.sentence(for: .readAndSend) == nil)
     }
 }

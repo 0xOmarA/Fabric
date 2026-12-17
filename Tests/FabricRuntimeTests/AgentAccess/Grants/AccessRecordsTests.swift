@@ -30,18 +30,18 @@ struct AccessRecordsTests {
     /// is refused with the next day as its reset, and the next day starts from zero.
     @Test func dailyQuotasReadBackAfterReopening() async throws {
         let opened = try await Self.store("quota")
-        _ = try await opened.store.chargeAccessQuota(Self.send(999))
+        _ = try await opened.store.chargeAccessQuotas([Self.send(999)])
 
         let reopened = try await AgentStatusStore.open(opened.paths, profile: .host)
         let used = try await reopened.accessQuotaUse(client: Self.client, account: GrantWorld.alice, quota: .sends, at: Self.noon)
-        let last = try await reopened.chargeAccessQuota(Self.send(1))
-        let over = try await reopened.chargeAccessQuota(Self.send(1))
-        let nextDay = try await reopened.chargeAccessQuota(Self.send(1, at: ServerInstant(milliseconds: 20_001 * 86_400_000)))
+        let last = try await reopened.chargeAccessQuotas([Self.send(1)])
+        let over = try await reopened.chargeAccessQuotas([Self.send(1)])
+        let nextDay = try await reopened.chargeAccessQuotas([Self.send(1, at: ServerInstant(milliseconds: 20_001 * 86_400_000))])
 
         #expect(used == 999)
-        #expect(last == .charged(remaining: 0))
+        #expect(last == .charged)
         #expect(over == .exhausted(resetsAt: ServerInstant(milliseconds: 20_001 * 86_400_000)))
-        #expect(nextDay == .charged(remaining: 999))
+        #expect(nextDay == .charged)
     }
 
     /// Reads are counted in one row per client, account, tool, conversation and hour, its count raised by each call's
@@ -151,8 +151,8 @@ struct AccessRecordsTests {
         let conversation = { (amount: Int64) in
             QuotaCharge(client: Self.client, account: GrantWorld.alice, quota: .newConversations, amount: amount, limit: 10, at: Self.noon)
         }
-        _ = try await store.chargeAccessQuota(conversation(10))
-        _ = try await store.chargeAccessQuota(Self.send(5))
+        _ = try await store.chargeAccessQuotas([conversation(10)])
+        _ = try await store.chargeAccessQuotas([Self.send(5)])
 
         let refused = try await store.chargeAccessQuotas([Self.send(1), conversation(1)])
         let sendsAfterRefusal = try await store.accessQuotaUse(client: Self.client, account: GrantWorld.alice, quota: .sends, at: Self.noon)
@@ -179,7 +179,7 @@ struct AccessRecordsTests {
         let file = try await store.fileID()
         let clear = ControlRequest(id: ControlRequestID.random(), action: .clearActivity(file: file, beforeSeq: 3), generation: 1, macs: [:])
         let forget = ControlRequest(id: ControlRequestID.random(), action: .forgetAll(file: file), generation: 2, macs: [:])
-        _ = try await store.chargeAccessQuota(Self.send(5))
+        _ = try await store.chargeAccessQuotas([Self.send(5)])
 
         let first = try await store.applyControl(clear, covered: [GrantWorld.alice], accountless: true)
         let again = try await store.applyControl(clear, covered: [GrantWorld.alice], accountless: true)

@@ -1,5 +1,5 @@
 internal import FabricAccount
-package import FabricCore
+internal import FabricCore
 internal import FabricJSON
 package import FabricRuntime
 internal import FabricStore
@@ -24,8 +24,7 @@ internal import os
 extension CommandGateway {
     /// Step 14 for an `afterFabricStep` plan: the stored or joined step.
     func storeStep(
-        _ step: FabricStep, _ prepared: PreparedCommand, charges: [AccessRateClass], call: CommandCall, request: ClientRequestID?,
-        after fileStep: StepID?
+        _ step: FabricStep, _ prepared: PreparedCommand, charges: [AccessRateClass], call: CommandCall, request: ClientRequestID?
     ) async throws(ToolError) -> StoredStep {
         let account = try await operations.operations(for: call.grant.account)
         let resolved = try await resolvedClass(of: prepared, under: call.grant, on: account)
@@ -35,14 +34,13 @@ extension CommandGateway {
         if let pending = try await openStep(client: call.client, account: call.grant.account, tool: tag, arguments: call.digest) {
             return StoredStep(row: pending, joined: true)
         }
-        let source: StepIDSource? = fileStep.map(StepIDSource.after) ?? request.map(StepIDSource.request)
         let id: StepID
-        if let source {
-            id = try StepSealer.derivedStep(source, client: call.client, account: call.grant.account, tool: call.tool, keys: keys)
+        if let request {
+            id = try StepSealer.derivedStep(request, client: call.client, account: call.grant.account, tool: call.tool, keys: keys)
         } else {
             id = StepID.random()
         }
-        if source != nil, let earlier = try await storedStep(id) {
+        if request != nil, let earlier = try await storedStep(id) {
             guard earlier.arguments == call.digest, earlier.client == call.client, earlier.tool == tag else {
                 throw .requestIdConflict
             }
@@ -54,7 +52,7 @@ extension CommandGateway {
             command: StepCommand(
                 id: command, kind: prepared.kind, payloadVersion: prepared.payloadVersion, lane: prepared.lane, origin: origin, payload: prepared.payload),
             actionClass: resolved, submitter: StepSubmitter(prepared.consent), room: prepared.room)
-        let body = StepBody(step: shown, action: .submit(submission), activationTokenHash: StepSealer.hash(StepSealer.activationToken(of: id, keys: keys)))
+        let body = StepBody(step: shown, action: submission, activationTokenHash: StepSealer.hash(StepSealer.activationToken(of: id, keys: keys)))
         // Charged only for a step this call stores, so a retry that joins its step is not charged again (12.1).
         let charged = try await charge(charges, call: call)
         do throws(ToolError) {
@@ -66,25 +64,6 @@ extension CommandGateway {
             await quotas.refund(charged)
             throw error
         }
-    }
-
-    /// Stores the framework's `file_from_this_mac` step for one file (7.7), or joins the open step of the same file:
-    /// its argument digest covers the path and the file's identity, so a changed file asks again.
-    func storeFileStep(
-        _ step: FabricStep, approval: FileReadApproval, arguments: ArgumentDigest, call: FileStepCall
-    ) async throws(ToolError) -> StoredStep {
-        let tag = try Self.tag(call.tool)
-        if let pending = try await openStep(client: call.client, account: call.grant.account, tool: tag, arguments: arguments) {
-            return StoredStep(row: pending, joined: true)
-        }
-        let keys = try await keys.keys(for: call.grant.account)
-        let id = StepID.random()
-        let command = try StepSealer.command(of: id, keys: keys)
-        let body = StepBody(step: step, action: .readFile(approval), activationTokenHash: StepSealer.hash(StepSealer.activationToken(of: id, keys: keys)))
-        let row = try await insert(
-            body, id: id, command: command, client: call.client, clientName: call.clientName, account: call.grant.account, tool: tag, arguments: arguments,
-            keys: keys)
-        return StoredStep(row: row, joined: false)
     }
 
     /// Brings `row` up to date (see the type's comment) and answers the row as it now stands.
@@ -122,9 +101,7 @@ extension CommandGateway {
         if case .found = try await lookupInbox(current.command, on: account) {
             return try await move(current, from: [.allowed], to: .done)
         }
-        guard case .submit(let submission) = body.action else {
-            return current
-        }
+        let submission = body.action
         let checked = AllowCheckedStep(client: current.client, account: current.account, body: body)
         if case .withdraw = await StepAllowCheck.verdict(for: checked, state: current.state, grants: steps.grants) {
             return try await move(current, from: [.allowed], to: .withdrawn)
@@ -159,19 +136,11 @@ extension CommandGateway {
             return nil
         }
         let origin = AgentAccessOrigin(client: settled.client, tool: settled.tool, arguments: settled.arguments)
-        let kind: CommandKindID
-        let payload: JSONValue?
-        switch body.action {
-        case .submit(let submission):
-            if settled.state == .done, case .found(let record) = try await lookupInbox(id, on: account) {
-                return record
-            }
-            kind = submission.command.kind
-            payload = submission.command.payload
-        case .readFile:
-            kind = Self.fileStepKind
-            payload = nil
+        if settled.state == .done, case .found(let record) = try await lookupInbox(id, on: account) {
+            return record
         }
+        let kind = body.action.command.kind
+        let payload = body.action.command.payload
         let status: KindStatus =
             switch settled.state {
             case .pending, .allowed: .waiting(.forYouInFabric)
@@ -283,9 +252,6 @@ extension CommandGateway {
         }
     }
 
-    /// The kind a file step's operation reads as before its tool's command exists.
-    static let fileStepKind = CommandKindID("agentAccess.fileStep")
-
     /// The class checks of a step plan (4.2): the payload's class is one of the tool's, consented and not refused by the
     /// scope; a class that needs a step gets the step with its prepared command shown.
     private static func checkStepClass(_ resolved: ActionClass, step: FabricStep, call: CommandCall) throws(ToolError) -> FabricStep {
@@ -375,17 +341,6 @@ struct StoredStep: Sendable {
     let row: AccessStepRow
     /// Whether a pending step of the same call was joined rather than a new one stored.
     let joined: Bool
-}
-
-/// What the gateway needs of a call that asks a file step.
-struct FileStepCall: Sendable {
-    /// The calling client.
-    let client: ClientKey
-    /// Its measured display name, which the step notice names.
-    let clientName: String
-    /// The resolved account's grant.
-    let grant: AccessGrant
-    let tool: ToolName
 }
 
 /// How following a step ended.

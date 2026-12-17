@@ -150,8 +150,8 @@ struct ProcessAccountSourcesTests {
     /// A verified grant's "Include encrypted conversations" maps to the server's room filter and its "Ask before sending
     /// files" to the file step policy.
     @Test(arguments: [
-        GrantMapping(encrypted: .included, files: .ask, rooms: .everyRoom, policy: .askEachTime),
-        GrantMapping(encrypted: .excluded, files: .dontAsk, rooms: .unencryptedOnly, policy: .sendWithoutAsking),
+        GrantMapping(encrypted: .included, files: .ask, rooms: .everyRoom),
+        GrantMapping(encrypted: .excluded, files: .dontAsk, rooms: .unencryptedOnly),
     ])
     func verifiedGrantMapsItsOptionsToTheRoomFilter(_ mapping: GrantMapping) throws {
         let options = GrantOptions(encrypted: mapping.encrypted, asks: .everything, files: mapping.files, sends: .notify, pushes: .off)
@@ -162,7 +162,6 @@ struct ProcessAccountSourcesTests {
         let grant = RegistryGrantDirectory.grant(verified, user: try UserId("@alice:fabric.test"))
 
         #expect(grant.rooms == mapping.rooms)
-        #expect(grant.files == mapping.policy)
         #expect(grant.generation == 3)
     }
 
@@ -245,8 +244,6 @@ struct GrantMapping: Sendable, CustomTestStringConvertible {
     let files: AskFirst
     /// The room filter it maps to.
     let rooms: GrantRoomFilter
-    /// The file step policy it maps to.
-    let policy: FileStepPolicy
 
     /// The options' names.
     var testDescription: String { "\(encrypted.rawValue), files \(files)" }

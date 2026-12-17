@@ -351,29 +351,16 @@ struct DeadlineWait: Sendable {
     let answer: OneAnswer<Bool>
 }
 
-/// File access that finds nothing, for pumps that transfer no files.
-struct NoFiles: RelayFiles {
-    /// Nothing is found.
-    func stat(_ path: String) -> FileStatAnswer {
-        .refused(.notFound)
-    }
-
-    /// Every open is refused.
-    func open(_ path: String, expected: FileStat, maxBytes: Int64) -> FileOpening {
-        .refused(.notFound)
-    }
-}
-
 /// The relay identity every test pump uses.
 let testRelay = RelayIdentity.random()
 
 /// A pump over fakes with the given bounds.
 func makePump(
-    _ upstream: ScriptedUpstream, _ terminal: FakeTerminal, limits: RelayLimits = .standard, files: any RelayFiles = NoFiles(),
+    _ upstream: ScriptedUpstream, _ terminal: FakeTerminal, limits: RelayLimits = .standard,
     clock: VirtualClock = VirtualClock()
 ) -> RelayPump {
     RelayPump(
-        upstream: upstream, terminal: terminal, files: files, clock: clock, limits: limits, mode: .standard,
+        upstream: upstream, terminal: terminal, clock: clock, limits: limits, mode: .standard,
         parent: 4242, relay: testRelay)
 }
 
@@ -391,7 +378,7 @@ func reassembledLines(_ frames: [BridgeFrame]) -> [LineSequence: Data] {
         case .lineChunk(let seq, let bytes): partial[seq, default: Data()].append(bytes)
         case .lineEnd(let seq): lines[seq] = partial.removeValue(forKey: seq) ?? Data()
         case .lineAbandoned(let seq): partial[seq] = nil
-        case .hello, .replay, .fileStat, .fileChunk, .fileEnd, .fileRefused: break
+        case .hello, .replay: break
         }
     }
     return lines

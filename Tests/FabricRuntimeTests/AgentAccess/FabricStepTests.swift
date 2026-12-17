@@ -27,39 +27,38 @@ struct FabricStepTests {
 
     /// A template naming a slot the step gives no value for, or two values of one slot kind, is refused.
     @Test func everyNamedSlotNeedsExactlyOneValue() throws {
-        let template = try StepTemplate("{client} wants to send a file ({size}).")
+        let template = try StepTemplate("{client} wants to send a message ({count} words).")
 
         let missing = Self.fault { () throws(StepTemplateFault) in
-            try FabricStep(kind: .fileFromThisMac, template: template, slots: [.client], rows: [], preparedCommand: .hidden, confirm: .allow, confirmStyle: .standard)
+            try FabricStep(kind: StepKindName("test"), template: template, slots: [.client], rows: [], preparedCommand: .hidden, confirm: .allow, confirmStyle: .standard)
         }
         let duplicate = Self.fault { () throws(StepTemplateFault) in
             try FabricStep(
-                kind: .fileFromThisMac, template: template, slots: [.client, .size(bytes: 1), .size(bytes: 2)], rows: [], preparedCommand: .hidden,
+                kind: StepKindName("test"), template: template, slots: [.client, .count(1), .count(2)], rows: [], preparedCommand: .hidden,
                 confirm: .allow, confirmStyle: .standard)
         }
 
-        #expect(missing == .missingSlot(.size))
+        #expect(missing == .missingSlot(.count))
         #expect(duplicate == .duplicateSlot)
     }
 
-    /// A step's labelled rows carry other people's identifiers and file names as data, and the step and a body round-trip
+    /// A step's labelled rows carry other people's identifiers and names as data, and the step and a body round-trip
     /// through JSON unchanged; showing the prepared command keeps everything else.
     @Test func stepAndBodyRoundTripThroughJSON() throws {
         let step = try FabricStep(
             kind: StepKindName("first_contact"), template: StepTemplate("{client} wants to start a conversation for {account} ({count} words)."),
             slots: [.client, .account, .count(12)],
-            rows: [StepRow(label: .person, value: .user(try UserId("@carol:example.org"))), StepRow(label: .file, value: .data("notes {person}.txt"))],
+            rows: [StepRow(label: .person, value: .user(try UserId("@carol:example.org"))), StepRow(label: .conversation, value: .data("notes {person}"))],
             preparedCommand: .hidden, confirm: .send, confirmStyle: .standard)
         let origin = AgentAccessOrigin(client: ClientKey(sha256Digest: Array(repeating: 7, count: 32)), tool: try CommandTag("message_person"),
             arguments: try ArgumentDigest(bytes: Array(repeating: 3, count: 32)))
         let body = StepBody(
             step: step,
-            action: .submit(
-                StepSubmission(
+            action: StepSubmission(
                     command: StepCommand(
                         id: CommandID.random(), kind: CommandKindID("sync.openDM"), payloadVersion: try PayloadVersion(2),
                         lane: .serial(.room(try RoomId("!x:example.org"))), origin: origin, payload: ["user": "@carol:example.org"]),
-                    actionClass: .converse, submitter: .agent, room: try RoomId("!x:example.org"))), activationTokenHash: Array(repeating: 5, count: 32))
+                    actionClass: .converse, submitter: .agent, room: try RoomId("!x:example.org")), activationTokenHash: Array(repeating: 5, count: 32))
 
         let decodedStep = try FabricStep(json: try JSONDocument.parse(step.jsonValue().encoded()).root)
         let decodedBody = try StepBody(json: try JSONDocument.parse(body.jsonValue().encoded()).root)

@@ -43,7 +43,7 @@ enum BridgeMain {
         let service = bundleIdentifier + ".mcp"
         let upstream = XPCRelayUpstream(service: service, requirement: Self.requirement(on: bundleIdentifier))
         let pump = RelayPump(
-            upstream: upstream, terminal: terminal, files: PosixRelayFiles(), clock: SystemRelayClock(), limits: .standard,
+            upstream: upstream, terminal: terminal, clock: SystemRelayClock(), limits: .standard,
             mode: mode, parent: parent, relay: RelayIdentity.random())
         let stops = StopSignals(parent: parent)
         let status = await withTaskGroup(of: Int32.self) { group in

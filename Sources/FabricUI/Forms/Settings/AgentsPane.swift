@@ -81,9 +81,6 @@ nonisolated package enum AgentsCopy {
         "Claude Code shows them only when it was started with the live-events entry and its channel flag; a change takes effect at once in such a session."
     /// The channel's names-and-text option (AA 4.2, 8.7), off by default; it needs the previous one.
     package static let pushNames = "Include names and message text in pushes"
-    /// The confirmation before a file from this Mac is sent (AA 4.2, 7.7), on by default and shown only while the
-    /// running agent's catalog offers a tool that takes files at the chosen scope.
-    package static let askFiles = "Ask before sending files from this Mac"
     /// An approved app whose grants have not consented to a class the running agent's catalog now offers (AA 4.2 "No
     /// silent widening"): those tools are withheld until the user reviews them.
     package static let newAbilities = "New abilities to review"
@@ -584,11 +581,6 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
     package let readOnlySentence: String?
     /// What Read and Send lets the app do, generated the same way.
     package let readAndSendSentence: String?
-    /// Whether the running agent's catalog offers a tool that takes files from this Mac at Read Only, which shows "Ask
-    /// before sending files from this Mac" (AA 4.2, `CatalogSummary.takesFiles(at:)`).
-    package let readOnlyTakesFiles: Bool
-    /// The same at Read and Send.
-    package let readAndSendTakesFiles: Bool
     /// The choice a review of new abilities starts from (the app's grants as they are); `nil` for a request.
     private let reviewedChoice: AgentApprovalChoice?
 
@@ -596,7 +588,7 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
     package init(
         code: String, subject: AgentApprovalSubject = .request, icon: AgentAppIcon = .genericExecutable, title: String, lines: [String], warning: String?,
         needsAcknowledgement: Bool, accounts: [AgentApprovalAccount], readOnlySentence: String?, readAndSendSentence: String?,
-        readOnlyTakesFiles: Bool = false, readAndSendTakesFiles: Bool = false, reviewing: AgentApprovalChoice? = nil
+        reviewing: AgentApprovalChoice? = nil
     ) {
         self.code = code
         self.subject = subject
@@ -608,8 +600,6 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
         self.accounts = accounts
         self.readOnlySentence = readOnlySentence
         self.readAndSendSentence = readAndSendSentence
-        self.readOnlyTakesFiles = readOnlyTakesFiles
-        self.readAndSendTakesFiles = readAndSendTakesFiles
         reviewedChoice = reviewing
     }
 
@@ -618,14 +608,8 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
         choice.readAndSend ? readAndSendSentence : readOnlySentence
     }
 
-    /// Whether the sheet shows "Ask before sending files from this Mac" for the scope `choice` has chosen: only while the
-    /// running agent's catalog offers a tool that takes files there (AA 4.2).
-    package func offersFileQuestion(for choice: AgentApprovalChoice) -> Bool {
-        choice.readAndSend ? readAndSendTakesFiles : readOnlyTakesFiles
-    }
-
     /// The sheet's starting choice (AA 4.5): for a request, Read Only, every account on, encrypted conversations
-    /// included, every ask on, files asked and nothing acknowledged, so Allow alone never grants more than reading; for
+    /// included, every ask on and nothing acknowledged, so Allow alone never grants more than reading; for
     /// a review of new abilities, the app's grants as they are, nothing acknowledged.
     package var initialChoice: AgentApprovalChoice {
         reviewedChoice
@@ -658,19 +642,15 @@ nonisolated package struct AgentApprovalChoice: Sendable, Hashable {
     package var notAsked: Set<AgentAsk>
     /// "I understand".
     package var understood: Bool
-    /// "Ask before sending files from this Mac" (only while the catalog offers a tool that takes files at the scope).
-    package var askFiles: Bool
 
-    /// A choice of its parts; files are asked unless `askFiles` says otherwise.
     package init(
-        readAndSend: Bool, accounts: Set<String>, includeEncrypted: Bool, notAsked: Set<AgentAsk> = [], understood: Bool, askFiles: Bool = true
+        readAndSend: Bool, accounts: Set<String>, includeEncrypted: Bool, notAsked: Set<AgentAsk> = [], understood: Bool
     ) {
         self.readAndSend = readAndSend
         self.accounts = accounts
         self.includeEncrypted = includeEncrypted
         self.notAsked = notAsked
         self.understood = understood
-        self.askFiles = askFiles
     }
 
     /// Whether Allow is enabled for `approval`: an account is checked and, where the kind warns, "I understand" is on.
@@ -856,7 +836,6 @@ struct AgentsPane: View {
             }
         }
     }
-
 }
 
 /// One application request with a single selection action shared by its text and background.
@@ -902,8 +881,7 @@ private func agentAppIconView(icon: AgentAppIcon, side: CGFloat) -> some View {
 /// The approval sheet of a pending request, or of an approved app's new abilities (AA 4.5, 4.2; DESIGN.md 3.24.13): the
 /// measured app's icon (the generic executable icon for unsigned code), its title and signer lines, the request's code,
 /// the kind's warning with "I understand", the Access pop-up (Read Only first) with its sentence, one checkbox per
-/// account, "Include encrypted conversations", the two confirmations only under Read and Send, "Ask before sending files
-/// from this Mac" only while the catalog offers a tool that takes files at the chosen scope, the footnote, and Don't
+/// account, "Include encrypted conversations", the confirmations under Read and Send, the footnote, and Don't
 /// Allow (the default button and Escape) before Allow, so Return never grants.
 package struct AgentApprovalSheet: View {
     let approval: AgentApproval
@@ -993,9 +971,6 @@ package struct AgentApprovalSheet: View {
                         }))
                     }
                     PrefsText(AgentsCopy.asksHelp, role: .prefsHelp, colour: .fixed(.metaText))
-                }
-                if approval.offersFileQuestion(for: current) {
-                    PrefsCheckboxRow(AgentsCopy.askFiles, isOn: binding(current, \.askFiles))
                 }
                 PrefsText(AgentsCopy.approvalFootnote, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 6)
                 if failed {

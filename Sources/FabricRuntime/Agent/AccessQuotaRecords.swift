@@ -5,25 +5,7 @@ package import FabricStore
 /// restarts. A day is a day of the account's homeserver clock (Law 14: no local instant is persisted), so a quota
 /// resets when that clock enters a new day, and a client cannot reset one by restarting the agent or moving the Mac's
 /// clock.
-///
-/// ```swift
-/// switch try await store.chargeAccessQuota(QuotaCharge(client: c, account: a, quota: .sends, amount: 1, limit: 1_000, at: now)) {
-/// case .charged: submit()
-/// case .exhausted(let resetsAt): refuse(until: resetsAt)
-/// }
-/// ```
 extension AgentStatusStore {
-    /// Charges `charge` in one transaction: the day's use moves by its amount when that stays within the limit, and a
-    /// new day starts from zero.
-    package func chargeAccessQuota(_ charge: QuotaCharge) async throws(StoreFailure) -> QuotaOutcome {
-        try await database.write { txn throws(StoreFailure) in
-            switch try Self.charge(charge, in: &txn) {
-            case .within(let remaining): return .charged(remaining: remaining)
-            case .over(let resetsAt): return .exhausted(resetsAt: resetsAt)
-            }
-        }
-    }
-
     /// Charges every charge of `charges` together in one transaction (agent access 5.4: if one is refused, nothing is
     /// submitted, so nothing is charged): every use is checked first (two charges of one quota count together), then
     /// either every day's use moves or none does and the answer is the latest reset among the refused ones.
@@ -42,17 +24,23 @@ extension AgentStatusStore {
         let batch = merged
         return try await database.write { txn throws(StoreFailure) in
             var refusedUntil: ServerInstant?
+            var updates: [(QuotaCharge, QuotaDay, Int64)] = []
             for charge in batch {
                 let day = QuotaDay(charge.at)
-                if charge.amount > charge.limit - (try Self.used(charge, day: day, in: &txn)) {
+                let used = try Self.used(charge, day: day, in: &txn)
+                if charge.amount > charge.limit - used {
                     refusedUntil = max(refusedUntil ?? day.next, day.next)
+                } else {
+                    updates.append((charge, day, used + charge.amount))
                 }
             }
             if let refusedUntil {
                 return .exhausted(resetsAt: refusedUntil)
             }
-            for charge in batch {
-                _ = try Self.charge(charge, in: &txn)
+            for (charge, day, total) in updates {
+                try txn.execute(
+                    accessQuotaStatement,
+                    Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue, day.number, total))
             }
             return .charged
         }
@@ -82,19 +70,6 @@ extension AgentStatusStore {
         }
     }
 
-    /// One charge inside `txn`.
-    private static func charge(_ charge: QuotaCharge, in txn: inout DatabaseTransaction) throws(StoreFailure) -> QuotaStep {
-        let day = QuotaDay(charge.at)
-        let used = try used(charge, day: day, in: &txn)
-        guard charge.amount <= charge.limit - used else {
-            return .over(resetsAt: day.next)
-        }
-        try txn.execute(
-            accessQuotaStatement,
-            Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue, day.number, used + charge.amount))
-        return .within(remaining: charge.limit - used - charge.amount)
-    }
-
     /// What `client` used of `quota` on `account` on the day of `at`.
     package func accessQuotaUse(client: ClientKey, account: AccountKey, quota: DailyQuota, at: ServerInstant) async throws(StoreFailure) -> Int64 {
         let day = QuotaDay(at)
@@ -111,8 +86,6 @@ package enum DailyQuota: String, Sendable, Hashable, CaseIterable {
     case sends = "send"
     /// 10 new conversations a day.
     case newConversations = "newConversation"
-    /// 200 MiB of files read from this Mac a day.
-    case uploadBytes = "upload_bytes"
 }
 
 /// One charge of a daily quota.
@@ -120,7 +93,7 @@ package struct QuotaCharge: Sendable, Hashable {
     package let client: ClientKey
     package let account: AccountKey
     package let quota: DailyQuota
-    /// How much is charged (1 per call, or a file's bytes).
+    /// Number of actions charged.
     package let amount: Int64
     /// The day's limit.
     package let limit: Int64
@@ -137,28 +110,12 @@ package struct QuotaCharge: Sendable, Hashable {
     }
 }
 
-/// What a charge did.
-package enum QuotaOutcome: Sendable, Hashable {
-    /// Charged; this much of the day's limit is left.
-    case charged(remaining: Int64)
-    /// Not charged: the day's limit would be passed; the quota resets at the next day.
-    case exhausted(resetsAt: ServerInstant)
-}
-
 /// What a batch of charges did.
 package enum QuotaBatchOutcome: Sendable, Hashable {
     /// Every charge was taken.
     case charged
     /// None was taken: at least one would pass its limit; the latest of their resets.
     case exhausted(resetsAt: ServerInstant)
-}
-
-/// One charge's result inside a transaction.
-private enum QuotaStep {
-    /// Taken; this much is left.
-    case within(remaining: Int64)
-    /// Not taken; the quota resets then.
-    case over(resetsAt: ServerInstant)
 }
 
 /// A day of the homeserver's clock.

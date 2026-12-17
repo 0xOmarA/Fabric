@@ -170,16 +170,11 @@ enum StepSealer {
         SHA256Digest.hash(token)
     }
 
-    /// A step id derived from the call's `client_request_id` (6.3), or from the file step's id for a body step (4.7):
-    /// 16 bytes of HMAC-SHA256 under the account's step key over the client, the account, the tool and the source.
-    static func derivedStep(_ source: StepIDSource, client: ClientKey, account: AccountKey, tool: ToolName, keys: AccountAccessKeys) throws(ToolError)
+    /// Keep the same request identity across retries and upgrades.
+    static func derivedStep(_ request: ClientRequestID, client: ClientKey, account: AccountKey, tool: ToolName, keys: AccountAccessKeys) throws(ToolError)
         -> StepID
     {
-        let named: String
-        switch source {
-        case .request(let id): named = "request|\(id.rawValue)"
-        case .after(let step): named = "after|\(step.hex)"
-        }
+        let named = "request|\(request.rawValue)"
         let message = Array("fabric.agentAccess.step|\(client.hex)|\(account.rawValue)|\(tool.rawValue)|\(named)".utf8)
         guard let id = try? StepID(bytes: Array(HMACSHA256.tag(key: keys.step, message: message).prefix(16))) else {
             throw .internalFault(FaultReference.logged("a step identity was not 16 bytes"))
@@ -196,14 +191,6 @@ enum StepSealer {
         }
         return id
     }
-}
-
-/// What a derived step id comes from (agent access 4.7).
-enum StepIDSource: Sendable, Hashable {
-    /// The call's `client_request_id`.
-    case request(ClientRequestID)
-    /// The file step this body step follows.
-    case after(StepID)
 }
 
 /// The legacy URL elicitations each session sent (agent access 4.7): a fresh `elicitationId` per `elicitation/create`,
@@ -285,7 +272,8 @@ package struct StepDisplaySealer: Sendable {
     func sealed(_ body: StepBody, id: StepID, account: AccountKey, clientName: String) -> SealedBlob? {
         let display = StepDisplay(clientName: clientName, step: body.step, preview: [], stepLine: nil)
         var shown = display
-        if case .submit(let submission) = body.action, body.step.preparedCommand == .shown,
+        let submission = body.action
+        if body.step.preparedCommand == .shown,
             let document = try? JSONDocument.parse(submission.command.payload.encoded()),
             case .preview(let preview) = kinds.preview(ofPrepared: submission.command.kind, payload: document.root)
         {

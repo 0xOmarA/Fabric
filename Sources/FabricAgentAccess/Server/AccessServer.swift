@@ -47,14 +47,14 @@ package actor AccessServer: MCPHandler {
 
     /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
-    /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
+    /// set (4.7), and `records` holds step 2's unapproved bucket and request recording and
     /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
     /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`, and the list
     /// methods answer pages of `listPageSize` entries (7.1), which every caller states, so no composition pages a
     /// catalog at a size it did not choose.
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
-        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
+        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger,
         records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork(), listPageSize: ListPageSize
     ) {
         self.listPageSize = listPageSize
@@ -67,7 +67,7 @@ package actor AccessServer: MCPHandler {
         self.limiter = limiter
         self.info = info
         services = CallServices(
-            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files,
+            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations,
             device: device, events: events, offers: ToolOffers(catalog))
     }
 

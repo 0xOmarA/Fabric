@@ -14,7 +14,7 @@ extension AccessCatalog {
         let tools = descriptors.map { descriptor in
             CatalogSummaryTool(
                 name: descriptor.name.rawValue, title: descriptor.title, classes: descriptor.allClasses,
-                files: descriptor.inputFields.contains(where: FileFields.isFileInput) ? .takesFiles : .noFiles, kind: Self.summaryKind(of: descriptor.kind))
+                kind: Self.summaryKind(of: descriptor.kind))
         }
         let canonical: [JSONValue] = descriptors.map { descriptor in
             [

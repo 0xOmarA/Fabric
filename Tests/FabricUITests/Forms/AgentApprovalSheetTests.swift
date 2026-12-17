@@ -14,8 +14,8 @@ struct AgentApprovalSheetTests {
     /// the generic executable icon (AA 4.5): each sheet holds one icon view whose image is its approval's icon.
     @Test func sheetDrawsTheMeasuredIconAndTheGenericOneForUnsignedCode() throws {
         let bundle = AgentAppIcon.bundle(Self.measuredBundle)
-        let signed = Self.approval(icon: bundle, readOnlyTakesFiles: false, readAndSendTakesFiles: false)
-        let unsigned = Self.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: false)
+        let signed = Self.approval(icon: bundle)
+        let unsigned = Self.approval(icon: .genericExecutable)
 
         let signedSheet = Self.host(signed)
         let unsignedSheet = Self.host(unsigned)
@@ -39,43 +39,16 @@ struct AgentApprovalSheetTests {
         #expect(drawnUnsigned == generic)
     }
 
-    /// "Ask before sending files from this Mac" shows only at a scope where the agent's catalog offers a tool that takes
-    /// files (AA 4.2): not at Read Only when only sending takes files, then once the Access pop-up is Read and Send, on;
-    /// at Read Only too when reading takes files; never when no tool does.
-    @Test func fileQuestionShowsOnlyAtAScopeWhoseToolsTakeFiles() throws {
-        let sendingTakesFiles = Self.host(Self.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: true))
-        let readingTakesFiles = Self.host(Self.approval(icon: .genericExecutable, readOnlyTakesFiles: true, readAndSendTakesFiles: true))
-        let noFiles = Self.host(Self.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: false))
-        let readOnlyBefore = Self.fileQuestion(in: sendingTakesFiles)
-        let readingAtReadOnly = Self.fileQuestion(in: readingTakesFiles)
-        let noFilesAtReadOnly = Self.fileQuestion(in: noFiles)
-
-        try Self.chooseReadAndSend(in: sendingTakesFiles)
-        try Self.chooseReadAndSend(in: noFiles)
-        let readAndSendAfter = Self.fileQuestion(in: sendingTakesFiles)
-        let noFilesAtReadAndSend = Self.fileQuestion(in: noFiles)
-        for hosted in [sendingTakesFiles, readingTakesFiles, noFiles] {
-            hosted.window.close()
-        }
-
-        #expect(readOnlyBefore.isEmpty)
-        #expect(readAndSendAfter == [.on])
-        #expect(readingAtReadOnly == [.on])
-        #expect(noFilesAtReadOnly.isEmpty)
-        #expect(noFilesAtReadAndSend.isEmpty)
-    }
-
     /// An app bundle every Mac holds, whose icon is not the generic executable icon.
     static let measuredBundle = "/System/Applications/Calculator.app"
 
     /// A command-line agent's request sheet with `icon`, whose catalog takes files at the scopes given.
-    static func approval(icon: AgentAppIcon, readOnlyTakesFiles: Bool, readAndSendTakesFiles: Bool) -> AgentApproval {
+    static func approval(icon: AgentAppIcon) -> AgentApproval {
         AgentApproval(
             code: "K7Q-42F", icon: icon, title: AgentsCopy.approvalTitle("Claude Code"), lines: ["Signed by Anthropic PBC (Q6L2SF6YDW)"],
             warning: "Any program on this Mac that can run Claude Code gets this access.", needsAcknowledgement: true,
             accounts: [AgentApprovalAccount(id: "ava", name: "@ava:example.org")], readOnlySentence: "It can read your conversations.",
-            readAndSendSentence: "It can read your conversations and send messages as you.", readOnlyTakesFiles: readOnlyTakesFiles,
-            readAndSendTakesFiles: readAndSendTakesFiles)
+            readAndSendSentence: "It can read your conversations and send messages as you.")
     }
 
     /// The sheet of `approval` hosted in a borderless window that is never shown, laid out at its fitting size; the
@@ -88,12 +61,6 @@ struct AgentApprovalSheetTests {
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
         return HostedSheet(view: host, window: window)
-    }
-
-    /// The states of the sheet's "Ask before sending files from this Mac" checkboxes: none when it does not show it.
-    static func fileQuestion(in hosted: HostedSheet) -> [NSControl.StateValue] {
-        hosted.view.layoutSubtreeIfNeeded()
-        return TestViews.descendants(NSButton.self, of: hosted.view).filter { $0.accessibilityLabel() == AgentsCopy.askFiles }.map(\.state)
     }
 
     /// Chooses Read and Send in the sheet's Access pop-up (its one pop-up, Read Only first), as a click on its item does,

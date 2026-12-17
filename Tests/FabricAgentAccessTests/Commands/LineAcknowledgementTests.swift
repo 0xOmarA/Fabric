@@ -121,7 +121,7 @@ private final class RecordingConnection: MCPConnection {
         case .received(let seq): trace.record("frame received \(seq.value)")
         case .retain(let seq, _, _): trace.record("frame retain \(seq.value)")
         case .line(let bytes, _): trace.record("frame line \(Self.answeredID(bytes) ?? "none")")
-        case .lineChunk, .lineEnd, .release, .onGiveUp, .settled, .statFile, .readFile, .close: trace.record("frame other")
+        case .lineChunk, .lineEnd, .release, .onGiveUp, .settled, .close: trace.record("frame other")
         }
         output.yield(frame)
     }

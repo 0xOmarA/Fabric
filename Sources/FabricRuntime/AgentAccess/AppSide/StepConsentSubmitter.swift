@@ -74,7 +74,8 @@ package struct StepConsentSubmitter: Sendable {
         } catch {
             throw .storage
         }
-        guard case .submit(let submission) = body.action, submission.submitter == .app else {
+        let submission = body.action
+        guard submission.submitter == .app else {
             return .answerRecorded
         }
         let checked = AllowCheckedStep(client: opened.row.client, account: account, body: body)

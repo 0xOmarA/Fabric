@@ -260,19 +260,3 @@ private struct PostedNotice: Sendable {
     /// When it was posted.
     let at: ClockReading
 }
-
-extension FileReadPolicy {
-    /// The policy of this Mac (agent access 7.7): the user's home folder, Fabric's data root under `paths`, and the
-    /// boot volume group's devices (`/` and `/System/Volumes/Data`).
-    static func ofThisMac(dataRoot paths: FabricPaths) -> FileReadPolicy {
-        let devices = ["/", "/System/Volumes/Data"].compactMap { path -> Int64? in
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path), let number = attributes[.systemNumber] as? NSNumber else {
-                return nil
-            }
-            return number.int64Value
-        }
-        return FileReadPolicy(
-            home: FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false), dataRoot: paths.root.path(percentEncoded: false),
-            bootDevices: Set(devices))
-    }
-}

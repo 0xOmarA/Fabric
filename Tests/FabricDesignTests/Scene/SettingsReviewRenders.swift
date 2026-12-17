@@ -138,8 +138,7 @@ struct SettingsReviewRenders {
             code: "E7Q-12Z", title: AgentsCopy.approvalTitle("Example Helper"), lines: ["Example executable"],
             warning: "This also permits other programs that can run this helper.", needsAcknowledgement: true,
             accounts: accounts, readOnlySentence: "The helper may read conversations.",
-            readAndSendSentence: "The helper may read conversations and send messages for these selected accounts.",
-            readAndSendTakesFiles: true)
+            readAndSendSentence: "The helper may read conversations and send messages for these selected accounts.")
         var choice = approval.initialChoice
         choice.understood = true
         choice.readAndSend = true

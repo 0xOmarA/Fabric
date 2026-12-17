@@ -7,7 +7,7 @@ internal import Foundation
 internal import Synchronization
 
 /// The host's handle on its agent-access server (agent access 17.3): the composition attaches the service it built, and
-/// the control lines read it for the probes `accessWork` and `bridgeTransfers` and for the command kinds the server's
+/// the control lines read it for the `accessWork` probe and for the command kinds the server's
 /// operations are read with (`answerNeedsUser`). Each `accessWork` read answers the work since the previous read, so a
 /// counted test reads once before a request and once after it.
 ///
@@ -26,7 +26,7 @@ final class HostAccessServing: Sendable {
     /// Attaches `service`, composed with `kinds`; the catalog and grant-set reads it made before are not counted.
     func attach(_ service: AgentAccessService, kinds: RegisteredKinds) {
         state.withLock { state in
-            state.attached = AttachedService(work: service.work, transfers: service.transfers, kinds: kinds)
+            state.attached = AttachedService(work: service.work, kinds: kinds)
             state.lastAccess = service.work.reading
         }
     }
@@ -34,11 +34,6 @@ final class HostAccessServing: Sendable {
     /// The command kinds the attached server reads operations with, `nil` before one is attached.
     var kinds: RegisteredKinds? {
         state.withLock { $0.attached?.kinds }
-    }
-
-    /// The stats and reads the attached server's relays made, `nil` before one is attached.
-    var transfers: [BridgeTransferRecord]? {
-        state.withLock { $0.attached?.transfers.records }
     }
 
     /// The work since the previous read: each store's statements and rows (a store's first read counts from its first
@@ -63,7 +58,6 @@ final class HostAccessServing: Sendable {
             return HostAccessWork(stores: perStore, access: since)
         }
     }
-
 }
 
 /// What `HostAccessServing` holds.
@@ -79,8 +73,6 @@ private struct ServingState {
 private struct AttachedService {
     /// The catalog and grant-set reads.
     let work: AccessWork
-    /// The relays' stats and reads.
-    let transfers: BridgeTransferDirectory
     let kinds: RegisteredKinds
 }
 

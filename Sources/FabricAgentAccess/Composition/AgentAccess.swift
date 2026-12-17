@@ -141,14 +141,10 @@ package enum AgentAccess {
         let events = EventHub(
             catalog: catalog, journal: ProcessArrivalJournals(access: access), ignored: ProcessIgnoredSenders(access: access), visibility: grants,
             reads: { account in AccountDerivationReads(account: account, access: access) }, keys: keys, time: time)
-        let transfers = BridgeTransferDirectory()
-        let files = FileServices(
-            policy: FileReadPolicy.ofThisMac(dataRoot: access.paths), quota: quotas, transfers: RelayFileTransfers(directory: transfers),
-            staging: ProcessStagingFolders(paths: access.paths))
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
             commands: gateway, activity: parts.activity, demand: demand, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: time), time: time),
-            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work,
+            records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work,
             listPageSize: parts.listPageSize)
         let approvals = ApprovalEventRecorder(
             store: parts.agentStore,
@@ -159,7 +155,7 @@ package enum AgentAccess {
                 return now
             }, anyTime: { await clocks.nowOnAnyAccount() }, signal: signal)
         return AgentAccessService(
-            parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), transfers: transfers, relays: relays,
+            parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), relays: relays,
             operations: operations, demand: demand, attention: attention, sent: sent, requests: requests, unapproved: unapproved, approvals: approvals, signal: signal, keys: keys,
             clocks: clocks, work: work, settler: settler)
     }
@@ -216,9 +212,6 @@ package actor AgentAccessService {
     private let grants: AgentAccessGrants
     /// The per-client and unapproved connection bounds (12.2).
     private let bounds: ConnectionBounds
-    /// The bridges' file transfers by connection (7.7), shared by the protocol layer and step 11, and the stats and reads
-    /// they made (17.3's `bridgeTransfers`).
-    package nonisolated let transfers: BridgeTransferDirectory
     /// The approval events of the activity log (11).
     private let approvals: ApprovalEventRecorder
     private let relays: AccountChangeRelays
@@ -245,7 +238,7 @@ package actor AgentAccessService {
     /// A service of its parts; only `AgentAccess.compose` builds one.
     fileprivate init(
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
-        transfers: BridgeTransferDirectory, relays: AccountChangeRelays, operations: ProcessOperationsSource, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
+        relays: AccountChangeRelays, operations: ProcessOperationsSource, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
         requests: AgentStoreRequests, unapproved: UnapprovedCalls,
         approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, clocks: ProcessServerClocks, work: AccessWork,
         settler: ActivitySettler
@@ -256,7 +249,6 @@ package actor AgentAccessService {
         self.work = work
         self.parts = parts
         self.catalog = catalog
-        self.transfers = transfers
         self.approvals = approvals
         self.server = server
         self.grants = grants
@@ -280,7 +272,7 @@ package actor AgentAccessService {
         await start()
         let bounds = bounds
         let mcp = MCPServer(
-            listener: parts.listener, handler: server, transfers: transfers, admit: { await bounds.admit($0) }, release: { await bounds.release($0) })
+            listener: parts.listener, handler: server, admit: { await bounds.admit($0) }, release: { await bounds.release($0) })
         let server = server
         let access = parts.accounts
         let relays = relays

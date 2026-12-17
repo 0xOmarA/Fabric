@@ -96,20 +96,8 @@ extension ToolError {
             "This needs a confirmation the client could not ask for. Ask the user the prompt; if they agree, call again with the same arguments and confirmation set to the token."
         case .confirmationDeclined:
             "The confirmation was declined, so nothing was done."
-        case .tooLarge(let bytes):
-            "The file is larger than Fabric can send (\(bytes) bytes at most)."
         case .attachmentTooLarge(let bytes):
             "The attachment is \(bytes) bytes, larger than the \(AccessLimits.mediaRead) bytes (4 MiB) Fabric reads for a client. Nothing was read."
-        case .fileNotAllowed(let rule):
-            "Fabric does not send files from this location (\(rule.rawValue)). Choose a file in an ordinary folder of the home folder."
-        case .fileUnreadable(.changed):
-            "The file changed after it was allowed. Call again to ask again."
-        case .fileUnreadable(.clientGone):
-            "The client went away while the file was read. Call again."
-        case .fileUnreadable(let reason):
-            "The file could not be read (\(reason.rawValue))."
-        case .fileNotPrepared(let reason):
-            "The file could not be prepared for sending (\(reason.rawValue))."
         case .resultTooLarge:
             "The result is larger than Fabric sends in one answer. Ask for less with the tool's limit argument."
         case .fabricRestarted:
@@ -152,24 +140,12 @@ extension ToolError {
                 object["confirmation"] = .string(token.text)
             }
         }
-        if case .tooLarge(let bytes) = self {
-            object["limit_bytes"] = .number(JSONNumber(bytes))
-        }
         if case .attachmentTooLarge(let bytes) = self {
             object["size_bytes"] = .number(JSONNumber(bytes))
             object["limit_bytes"] = .number(JSONNumber(Int64(AccessLimits.mediaRead)))
         }
-        if case .fileNotAllowed(let rule) = self {
-            object["rule"] = .string(rule.rawValue)
-        }
         if case .clientNotApproved(let request) = self {
             object["request_code"] = .string(request.text)
-        }
-        if case .fileUnreadable(let reason) = self {
-            object["reason"] = .string(reason.rawValue)
-        }
-        if case .fileNotPrepared(let reason) = self {
-            object["reason"] = .string(reason.rawValue)
         }
         if case .serverUnreachable(let server) = self {
             object["ids"] = ["server": LabelledIdentifier(server).schemaJSON()]
@@ -212,9 +188,9 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
+            .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable, .confirmationRequired, .confirmationDeclined:
             .refused
-        case .resultTooLarge, .tooLarge, .attachmentTooLarge:
+        case .resultTooLarge, .attachmentTooLarge:
             .tooLarge
         case .cursorExpired:
             .cursorExpired

@@ -103,11 +103,11 @@ package enum StepSubmitter: String, Sendable, Hashable, CaseIterable, JSONCodabl
 package struct StepBody: Sendable, Hashable, JSONCodable {
     package let step: FabricStep
     /// What an Allow lets happen.
-    package let action: StepAction
+    package let action: StepSubmission
     /// SHA-256 of the step's activation token (4.4, 4.8).
     package let activationTokenHash: [UInt8]
 
-    package init(step: FabricStep, action: StepAction, activationTokenHash: [UInt8]) {
+    package init(step: FabricStep, action: StepSubmission, activationTokenHash: [UInt8]) {
         self.step = step
         self.action = action
         self.activationTokenHash = activationTokenHash
@@ -116,7 +116,7 @@ package struct StepBody: Sendable, Hashable, JSONCodable {
     /// Decodes the body.
     package init(json: JSONView) throws(JSONDecodingError) {
         step = try json.decode(FabricStep.self, at: "step")
-        action = try json.decode(StepAction.self, at: "action")
+        action = try json.member("action").decode(StepSubmission.self, at: "submit")
         guard let hash = Hexadecimal.decode(try json.decode(String.self, at: "activation"), count: 32) else {
             throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "agentAccess.step.hex")))
         }
@@ -125,49 +125,7 @@ package struct StepBody: Sendable, Hashable, JSONCodable {
 
     /// Encodes the body.
     package func jsonValue() -> JSONValue {
-        ["step": step.jsonValue(), "action": action.jsonValue(), "activation": .string(Hexadecimal.encode(activationTokenHash))]
-    }
-}
-
-/// What a step's Allow lets happen (agent access 4.7, 7.7).
-package enum StepAction: Sendable, Hashable, JSONCodable {
-    /// Submit a prepared command: a body's step.
-    case submit(StepSubmission)
-    /// Read one file from this Mac through the client's bridge: the framework's `file_from_this_mac` step, which
-    /// submits nothing itself.
-    case readFile(FileReadApproval)
-
-    /// The class the allow check reads again.
-    package var actionClass: ActionClass {
-        switch self {
-        case .submit(let submission): submission.actionClass
-        case .readFile(let approval): approval.actionClass
-        }
-    }
-
-    /// The conversation the allow check resolves again, when there is one.
-    package var room: RoomId? {
-        switch self {
-        case .submit(let submission): submission.room
-        case .readFile(let approval): approval.room
-        }
-    }
-
-    /// Decodes `{submit}` or `{read_file}`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        if let submission = try json.decodeIfPresent(StepSubmission.self, at: "submit") {
-            self = .submit(submission)
-        } else {
-            self = .readFile(try json.decode(FileReadApproval.self, at: "read_file"))
-        }
-    }
-
-    /// Encodes the action under its kind.
-    package func jsonValue() -> JSONValue {
-        switch self {
-        case .submit(let submission): ["submit": submission.jsonValue()]
-        case .readFile(let approval): ["read_file": approval.jsonValue()]
-        }
+        ["step": step.jsonValue(), "action": ["submit": action.jsonValue()], "activation": .string(Hexadecimal.encode(activationTokenHash))]
     }
 }
 
@@ -200,60 +158,6 @@ package struct StepSubmission: Sendable, Hashable, JSONCodable {
     /// Encodes the submission.
     package func jsonValue() -> JSONValue {
         var object: JSONObject = ["command": command.jsonValue(), "class": actionClass.jsonValue(), "submitter": submitter.jsonValue()]
-        if let room {
-            object["room"] = room.jsonValue()
-        }
-        return .object(object)
-    }
-}
-
-/// The file a `file_from_this_mac` step allows (agent access 7.7): its identity as the bridge's stat returned it, so a
-/// file swapped after the Allow is refused as `changed`, and the class and conversation of the tool that takes it.
-package struct FileReadApproval: Sendable, Hashable, JSONCodable {
-    /// The tool's class, which takes files.
-    package let actionClass: ActionClass
-    /// The conversation the file goes to, when the tool has a room gate.
-    package let room: RoomId?
-    /// The file system's device number.
-    package let device: Int64
-    /// The inode, as decimal text (it is unsigned 64-bit).
-    package let inode: String
-    /// The size in bytes.
-    package let size: Int64
-    /// The modification time's whole seconds since 1970.
-    package let modifiedSeconds: Int64
-    /// The nanoseconds within that second.
-    package let modifiedNanoseconds: Int64
-
-    package init(
-        actionClass: ActionClass, room: RoomId?, device: Int64, inode: String, size: Int64, modifiedSeconds: Int64, modifiedNanoseconds: Int64
-    ) {
-        self.actionClass = actionClass
-        self.room = room
-        self.device = device
-        self.inode = inode
-        self.size = size
-        self.modifiedSeconds = modifiedSeconds
-        self.modifiedNanoseconds = modifiedNanoseconds
-    }
-
-    /// Decodes the approval.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        actionClass = try json.decode(ActionClass.self, at: "class")
-        room = try json.decodeIfPresent(RoomId.self, at: "room")
-        device = try json.decode(Int64.self, at: "device")
-        inode = try json.decode(String.self, at: "inode")
-        size = try json.decode(Int64.self, at: "size")
-        modifiedSeconds = try json.decode(Int64.self, at: "modified_seconds")
-        modifiedNanoseconds = try json.decode(Int64.self, at: "modified_nanoseconds")
-    }
-
-    /// Encodes the approval.
-    package func jsonValue() -> JSONValue {
-        var object: JSONObject = [
-            "class": actionClass.jsonValue(), "device": device.jsonValue(), "inode": .string(inode), "size": size.jsonValue(),
-            "modified_seconds": modifiedSeconds.jsonValue(), "modified_nanoseconds": modifiedNanoseconds.jsonValue(),
-        ]
         if let room {
             object["room"] = room.jsonValue()
         }

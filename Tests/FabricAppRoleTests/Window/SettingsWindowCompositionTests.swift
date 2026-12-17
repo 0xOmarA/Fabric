@@ -739,13 +739,13 @@ enum AgentRequestFixture {
     /// with `joining`, a later release's catalog that also joins conversations.
     static func publish(in process: AppProcess, joining: Bool = false) async throws {
         let digest = try #require(CatalogDigest(bytes: Array(repeating: joining ? 4 : 3, count: 32)))
-        let join = CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], files: .noFiles, kind: .command)
+        let join = CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], kind: .command)
         try await process.agentStore.publishCatalogSummary(
             CatalogSummary(
                 digest: digest, build: BuildStamp(bytes: [1]),
                 tools: [
-                    CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
-                    CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command),
+                    CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], kind: .query),
+                    CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], kind: .command),
                 ] + (joining ? [join] : [])))
     }
 }

@@ -307,13 +307,11 @@ final class RigClient {
     /// The iterator over sent frames.
     private var reader: AsyncStream<AgentFrame>.Iterator
 
-    /// A client over a fresh server, which lists its file transfers in `transfers`.
     init(
-        handler: FakeHandler = FakeHandler(), limits: MCPLimits = .standard, mode: RelayMode = .standard,
-        transfers: BridgeTransferDirectory = BridgeTransferDirectory()
+        handler: FakeHandler = FakeHandler(), limits: MCPLimits = .standard, mode: RelayMode = .standard
     ) {
         self.handler = handler
-        server = ConnectionServer(connection: connection, handler: handler, limits: limits, number: 1, transfers: transfers) { _ in .serve }
+        server = ConnectionServer(connection: connection, handler: handler, limits: limits, number: 1) { _ in .serve }
         reader = connection.sent.makeAsyncIterator()
         connection.push(.hello(BridgeHello(mode: mode, parent: 1234, relay: rigRelay, resumed: false)))
     }
@@ -370,7 +368,7 @@ final class RigClient {
             case .lineEnd(let settles):
                 defer { partial = [] }
                 return ServerLine(bytes: partial, settles: settles)
-            case .received, .retain, .release, .onDrop, .onGiveUp, .settled, .statFile, .readFile, .close:
+            case .received, .retain, .release, .onDrop, .onGiveUp, .settled, .close:
                 continue
             }
         }

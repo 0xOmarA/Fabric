@@ -17,13 +17,11 @@ package enum FixtureRegistrations {
         kinds: { registry, lease throws(IntentRegistrationError) in
             try registry.register(FixtureStepKind(time: lease.time))
             try registry.register(FixtureCompareKind(time: lease.time))
-            try registry.register(FixtureStageKind())
         },
         handlers: { handlers, kinds throws(CommandRegistrationError) in
             try handlers.register(FixtureStepHandler(creator: IntentCreator(kinds: kinds)))
             try handlers.register(FixtureCancelHandler(kinds: kinds))
             try handlers.register(FixtureCompareHandler(creator: IntentCreator(kinds: kinds)))
-            try handlers.register(FixtureStageHandler(creator: IntentCreator(kinds: kinds)))
         })
 
     /// The fixture kinds' agent-access registrations.
@@ -31,7 +29,6 @@ package enum FixtureRegistrations {
         KindRegistration(FixtureStepCommand.self, intentKinds: [FixtureStepKind.id]),
         KindRegistration(FixtureCancelCommand.self, intentKinds: []),
         KindRegistration(FixtureCompareCommand.self, intentKinds: [FixtureCompareKind.id]),
-        KindRegistration(FixtureStageCommand.self, intentKinds: [FixtureStageKind.id]),
     ]
 
     /// The fixture kinds' cancel values: a held `fixture.access.step` run is withdrawn by `fixture.access.cancelStep`

@@ -133,61 +133,6 @@ package struct BridgeHello: Sendable, Hashable, Codable {
     }
 }
 
-/// One file transfer of a `FileInput` (agent access 7.7); at most one runs per bridge at a time.
-package struct TransferID: Sendable, Hashable, Codable {
-    /// The agent's number for the transfer.
-    package let value: UInt64
-
-    /// A transfer number.
-    package init(_ value: UInt64) {
-        self.value = value
-    }
-}
-
-/// What the bridge found at a path, read from the descriptor it opened with `O_NOFOLLOW` (agent access 3.2 step 6).
-package struct FileStat: Sendable, Hashable, Codable {
-    /// The path with its folders' symbolic links resolved, accepted only when it names the open descriptor's device and
-    /// inode (CR-W12-66), so the agent judges the location the bytes really come from.
-    package let resolvedPath: String
-    /// The file system's device number.
-    package let device: Int64
-    package let inode: UInt64
-    /// The size in bytes.
-    package let size: Int64
-    /// The modification time in whole seconds since 1970.
-    package let modifiedSeconds: Int64
-    /// The nanoseconds within that second.
-    package let modifiedNanoseconds: Int64
-
-    /// A stat answer.
-    package init(
-        resolvedPath: String, device: Int64, inode: UInt64, size: Int64, modifiedSeconds: Int64,
-        modifiedNanoseconds: Int64
-    ) {
-        self.resolvedPath = resolvedPath
-        self.device = device
-        self.inode = inode
-        self.size = size
-        self.modifiedSeconds = modifiedSeconds
-        self.modifiedNanoseconds = modifiedNanoseconds
-    }
-}
-
-/// Why the bridge would not stat or read a file (agent access 3.2 step 6): a closed set, so no path or system error
-/// text crosses back.
-package enum FileRefusal: String, Sendable, Hashable, Codable, CaseIterable {
-    /// Nothing exists at the path.
-    case notFound
-    /// The client's own rights do not allow opening it (sandbox, TCC, permissions).
-    case notPermitted
-    /// Not a regular file: a directory, a device, or a symbolic link as the last component.
-    case notRegular
-    /// Larger than the bound the agent named.
-    case tooLarge
-    /// Device, inode, size or modification time differ from what the user allowed.
-    case changed
-}
-
 /// Values a relay type refuses to wrap.
 package enum RelayValueFault: Error, Sendable, Equatable {
     /// A relay identity that is not 16 bytes.

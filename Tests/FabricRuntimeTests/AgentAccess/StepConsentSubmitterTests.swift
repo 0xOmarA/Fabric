@@ -31,7 +31,7 @@ struct StepConsentSubmitterTests {
         let submission = StepSubmission(
             command: StepCommand(id: command, kind: CommandKindID(kind), payloadVersion: try PayloadVersion(1), lane: .independent, origin: origin, payload: ["device": "DEVICE"]),
             actionClass: .security, submitter: submitter, room: nil)
-        return StepBody(step: step, action: .submit(submission), activationTokenHash: Array(repeating: 1, count: 32))
+        return StepBody(step: step, action: submission, activationTokenHash: Array(repeating: 1, count: 32))
     }
 
     /// A submitter over doubles holding `opened`, with the client's grant as `grant`.
@@ -55,10 +55,7 @@ struct StepConsentSubmitterTests {
 
         let outcome = try await submitter.allow(StepAnswerTerms(row: Self.row(id, command: command)))
 
-        guard case .submit(let submission) = body.action else {
-            Issue.record("the body has no command")
-            return
-        }
+        let submission = body.action
         #expect(outcome == .submitted(command))
         #expect(doubles.answers.recorded == [RecordedAnswer(step: id, answer: .allowed)])
         #expect(doubles.inbox.submitted.map(\.command.id) == [command])

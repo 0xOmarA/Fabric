@@ -79,9 +79,8 @@ struct AgentAccessCapabilityTests {
             #expect(sheet.readOnlySentence == "Can read your conversations and messages and wait for new ones.")
             #expect(
                 sheet.readAndSendSentence
-                    == "Can read your conversations and messages and wait for new ones. Can also send messages and files and start conversations, "
-                    + "join and leave conversations and answer invitations, change your name and picture, and rename conversations and change their "
-                    + "topic and picture.")
+                    == "Can read your conversations and messages and wait for new ones. Can also send messages and start conversations, "
+                    + "join and leave conversations and answer invitations, change your display name, and rename conversations.")
             #expect(allowedBeforeUnderstanding == false)
             #expect(try granted.map { try $0.decode(UserId.self, at: "id") } == [alice.userID])
             #expect(try granted.map { try $0.decode(String.self, at: "access") } == ["read"])

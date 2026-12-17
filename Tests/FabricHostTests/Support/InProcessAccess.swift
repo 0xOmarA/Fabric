@@ -141,7 +141,7 @@ final class InProcessClient: Sendable {
                 partial += bytes
             case .lineEnd:
                 return Self.parsed(partial)
-            case .received, .retain, .release, .onDrop, .onGiveUp, .settled, .statFile, .readFile, .close:
+            case .received, .retain, .release, .onDrop, .onGiveUp, .settled, .close:
                 continue
             }
         }

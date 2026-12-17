@@ -32,25 +32,14 @@ package enum ClassAdmission: Sendable, Hashable {
     case admittedWithFabricStep
 }
 
-/// Whether a class may take files from this Mac (agent access 4.2, 7.7): only a tool of such a class may declare a
-/// `FileInput` field.
-package enum FileIntake: Sendable, Hashable {
-    /// The class's tools may read files.
-    case takesFiles
-    /// The class's tools never read files.
-    case noFiles
-}
-
-/// One row of the admission table: a class's cell per scope, its file intake and the clause the approval sheet's
+/// One row of the admission table: a class's cell per scope and the clause the approval sheet's
 /// generated sentence uses for it.
 package struct AdmissionRow: Sendable {
     /// The cell under Read Only.
     package let readOnly: ClassAdmission
     /// The cell under Read and Send.
     package let readAndSend: ClassAdmission
-    /// Whether the class takes files.
-    package let files: FileIntake
-    /// The class's clause in the sheet's sentence ("send messages and files and start conversations").
+    /// The class's clause in the sheet's sentence ("send messages and start conversations").
     package let clause: StaticString
 
     /// The cell under `scope`.
@@ -62,37 +51,36 @@ package struct AdmissionRow: Sendable {
     }
 }
 
-/// The admission table of agent access 4.2, as data: which scope admits which action class, which classes take files,
-/// and each class's clause. The catalog, the dispatcher, `CommandGateway`, listing and the app's sheets all read this
+/// The admission table of agent access 4.2, as data: which scope admits which action class, and each class's clause. The catalog, the dispatcher, `CommandGateway`, listing and the app's sheets all read this
 /// one table, so what the user approves and what the server allows cannot drift apart. Adding a class does not compile
 /// until its row is written (the `switch` has no `default`).
 package enum ScopeAdmission {
     package static func row(_ actionClass: ActionClass) -> AdmissionRow {
         switch actionClass {
         case .read:
-            AdmissionRow(readOnly: .admitted, readAndSend: .admitted, files: .noFiles, clause: "read your conversations and messages and wait for new ones")
+            AdmissionRow(readOnly: .admitted, readAndSend: .admitted, clause: "read your conversations and messages and wait for new ones")
         case .converse:
             AdmissionRow(
-                readOnly: .refused, readAndSend: .admitted, files: .takesFiles, clause: "send messages and files and start conversations")
+                readOnly: .refused, readAndSend: .admitted, clause: "send messages and start conversations")
         case .membership:
             AdmissionRow(
-                readOnly: .refused, readAndSend: .admitted, files: .noFiles, clause: "join and leave conversations and answer invitations")
+                readOnly: .refused, readAndSend: .admitted, clause: "join and leave conversations and answer invitations")
         case .profile:
-            AdmissionRow(readOnly: .refused, readAndSend: .admitted, files: .takesFiles, clause: "change your name and picture")
+            AdmissionRow(readOnly: .refused, readAndSend: .admitted, clause: "change your display name")
         case .roomSettings:
             AdmissionRow(
-                readOnly: .refused, readAndSend: .admitted, files: .takesFiles, clause: "rename conversations and change their topic and picture")
+                readOnly: .refused, readAndSend: .admitted, clause: "rename conversations")
         case .moderation:
             AdmissionRow(
-                readOnly: .refused, readAndSend: .admittedWithFabricStep, files: .noFiles,
+                readOnly: .refused, readAndSend: .admittedWithFabricStep,
                 clause: "invite or remove people and change who can do what, each time you allow it")
         case .security:
             AdmissionRow(
-                readOnly: .refused, readAndSend: .admittedWithFabricStep, files: .noFiles,
+                readOnly: .refused, readAndSend: .admittedWithFabricStep,
                 clause: "verify and sign out devices, each time you allow it")
         case .account:
             AdmissionRow(
-                readOnly: .refused, readAndSend: .admittedWithFabricStep, files: .noFiles,
+                readOnly: .refused, readAndSend: .admittedWithFabricStep,
                 clause: "change your account's password and addresses, each time you allow it")
         }
     }

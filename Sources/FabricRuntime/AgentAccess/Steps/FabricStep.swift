@@ -108,8 +108,6 @@ package struct FabricStep: Sendable, Hashable, JSONCodable {
 
 /// A step's name (agent access 4.7): snake_case, from the tool's file or the framework.
 package struct StepKindName: Sendable, Hashable, JSONCodable {
-    /// The framework's own step before a file from this Mac is read (7.7).
-    package static let fileFromThisMac = StepKindName(checked: "file_from_this_mac")
 
     /// The name.
     package let rawValue: String
@@ -123,11 +121,6 @@ package struct StepKindName: Sendable, Hashable, JSONCodable {
     }
 
     /// A name known to be valid.
-    private init(checked text: String) {
-        rawValue = text
-    }
-
-    /// Decodes a valid name.
     package init(json: JSONView) throws(JSONDecodingError) {
         let text = try json.string()
         guard Self.isValid(text) else {
@@ -151,8 +144,7 @@ package struct StepKindName: Sendable, Hashable, JSONCodable {
     }
 }
 
-/// Fabric's sentence of a step (agent access 4.7): literal text with `{client}`, `{account}`, `{count}`, `{size}` or
-/// `{level}` placeholders. A placeholder that is not one of those slot kinds (`{person}`, `{room}`) is refused, so a
+/// Fabric's sentence of a step (agent access 4.7): literal text with `{client}`, `{account}` or `{count}` placeholders. A placeholder that is not one of those slot kinds (`{person}`, `{room}`) is refused, so a
 /// value another person chose can never reach the sentence.
 package struct StepTemplate: Sendable, Hashable {
     /// One piece of the sentence.
@@ -225,10 +217,6 @@ package enum StepSlotKind: String, Sendable, Hashable, CaseIterable {
     /// The user's own account the step is on.
     case account
     case count
-    /// A size in bytes, which the app formats.
-    case size
-    /// A power level.
-    case level
 }
 
 /// A value of one slot (agent access 4.7).
@@ -238,10 +226,6 @@ package enum StepSlot: Sendable, Hashable, JSONCodable {
     /// The user's own account; the app fills it.
     case account
     case count(Int64)
-    /// A size in bytes.
-    case size(bytes: Int64)
-    /// A power level.
-    case level(Int64)
 
     /// The slot kind the value fills.
     package var kind: StepSlotKind {
@@ -249,8 +233,6 @@ package enum StepSlot: Sendable, Hashable, JSONCodable {
         case .client: .client
         case .account: .account
         case .count: .count
-        case .size: .size
-        case .level: .level
         }
     }
 
@@ -261,8 +243,6 @@ package enum StepSlot: Sendable, Hashable, JSONCodable {
         case .client: self = .client
         case .account: self = .account
         case .count: self = .count(try json.decode(Int64.self, at: "value"))
-        case .size: self = .size(bytes: try json.decode(Int64.self, at: "value"))
-        case .level: self = .level(try json.decode(Int64.self, at: "value"))
         case nil: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "agentAccess.step.slot")))
         }
     }
@@ -271,7 +251,7 @@ package enum StepSlot: Sendable, Hashable, JSONCodable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .client, .account: ["slot": .string(kind.rawValue)]
-        case .count(let value), .size(let value), .level(let value): ["slot": .string(kind.rawValue), "value": value.jsonValue()]
+        case .count(let value): ["slot": .string(kind.rawValue), "value": value.jsonValue()]
         }
     }
 }
@@ -304,8 +284,6 @@ package struct StepRow: Sendable, Hashable, JSONCodable {
 package enum StepRowLabel: String, Sendable, Hashable, CaseIterable, JSONCodable {
     case person
     case conversation
-    case file
-    case folder
     /// To (the conversation a file goes to).
     case to
     case device

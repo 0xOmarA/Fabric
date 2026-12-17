@@ -16,7 +16,7 @@ import Testing
 struct AgentAsksWindowTests {
     /// Under Read Only the sheet shows no ask option; under Read and Send it shows the six, each ticked.
     @Test func approvalSheetOffersEveryAskOnUnderReadAndSend() throws {
-        let hosted = AgentApprovalSheetTests.host(AgentApprovalSheetTests.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: false))
+        let hosted = AgentApprovalSheetTests.host(AgentApprovalSheetTests.approval(icon: .genericExecutable))
         let before = Self.asks(in: hosted.view)
 
         try AgentApprovalSheetTests.chooseReadAndSend(in: hosted)
