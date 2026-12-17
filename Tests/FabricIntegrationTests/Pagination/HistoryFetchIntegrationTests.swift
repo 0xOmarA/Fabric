@@ -59,7 +59,9 @@ struct HistoryFetchIntegrationTests {
             #expect(orderBefore.isEmpty)
             let before = try await Self.threadSearch(in: room, fixture)
             #expect(before.hits.map(\.event).contains(reply) == !omittedReply)
-            #expect(before.coverage[room]?.isComplete == !omittedReply)
+            let initial = try #require(before.coverage[room])
+            #expect(initial.history == (omittedReply ? .gapsRemain : .reachesRoomStart))
+            #expect(initial.waitingForKeys == 0 && initial.indexing == 0)
 
             try await fixture.net.proxy.resetCounters()
             let demands = Shared<[PaginationDemand]>([])
@@ -83,7 +85,9 @@ struct HistoryFetchIntegrationTests {
             #expect(completed == [reply, latest].map(\.rawValue))
             let after = try await Self.threadSearch(in: room, fixture)
             #expect(after.hits.map(\.event).contains(reply))
-            #expect(after.coverage[room]?.isComplete == true)
+            let complete = try #require(after.coverage[room])
+            #expect(complete.history == .reachesRoomStart)
+            #expect(complete.waitingForKeys == 0 && complete.indexing == 0)
             let requests = try await fixture.fabricRequests(startingWith: "/relations/")
             if omittedReply {
                 #expect(requests > 0)
