@@ -301,22 +301,6 @@ internal import SQLite3
         return current
     }
 
-    /// Copies the database `schema` of this connection into `destination`'s main database with SQLite's backup API,
-    /// page by page, in one pass (DC 2.8.9, the key change). Both connections stay open; `destination` must not be
-    /// in a transaction.
-    package func backup(_ schema: String, into destination: SQLiteConnection) throws(SQLiteFailure) {
-        let source = try unsafe openHandle()
-        let target = try unsafe destination.openHandle()
-        guard let backup = unsafe sqlite3_backup_init(target, "main", source, schema) else {
-            throw unsafe SQLiteConnection.failure(of: target, status: sqlite3_errcode(target))
-        }
-        let stepped = unsafe sqlite3_backup_step(backup, -1)
-        let finished = unsafe sqlite3_backup_finish(backup)
-        guard stepped == SQLITE_DONE, finished == SQLITE_OK else {
-            throw unsafe SQLiteConnection.failure(of: target, status: stepped == SQLITE_DONE ? finished : stepped)
-        }
-    }
-
     /// How SQLite opened the connection's main database (`sqlite3_db_readonly`): `readOnly` for a connection opened with
     /// `SQLITE_OPEN_READONLY`, whose file descriptor cannot write the file, so neither a statement nor a checkpoint nor
     /// the close of the connection changes it. `PRAGMA query_only` does not make a connection read-only in this sense.

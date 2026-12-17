@@ -8,7 +8,7 @@ import Foundation
 import Testing
 
 /// Power loss across the opening of the search file (`SearchFileOpening`; DC 2.8.9, 20.3): a first open, the throwing
-/// away of a file behind the store, and a key change's promotion are each cut at every durable instant of the store
+/// away of a file behind the store are each cut at every durable instant of the store
 /// and the search file (`PowerCutMatrix`). The next launch then opens the file twice: the first open repairs what the
 /// cut left (at most one throw-away), the second finds the file as it is; and `moved` never names any file but the
 /// current one.
@@ -39,19 +39,6 @@ struct SearchFileOpeningPowerLossTests {
         #expect(report.findings == [])
         #expect(report.cuts >= 4)
     }
-
-    /// Every cut of a key change's promotion (the next file renamed into place, then recorded) leaves the moved mark
-    /// on the file that is there, and the next launch opens it without throwing it away.
-    @Test func everyCutOfAKeyChangesPromotionKeepsTheMovedFile() async throws {
-        let scenario = OpeningCutScenario(kind: .promote)
-
-        let report = try await PowerCutMatrix.run(scenario: scenario, models: OpeningCutScenario.models) { cutCase, reading in
-            OpeningCutScenario.violations(of: cutCase, in: reading, kind: .promote)
-        }
-
-        #expect(report.findings == [])
-        #expect(report.cuts >= 2)
-    }
 }
 
 /// Which opening a scenario cuts.
@@ -60,8 +47,6 @@ private enum OpeningCutKind: Sendable, Hashable {
     case firstOpen
     /// An open that finds the file behind the store: a new generation, the old files deleted, a new file.
     case throwAway
-    /// An open that finds a key change's next file complete: renamed into place, then promoted.
-    case promote
 }
 
 /// The one step of every scenario.
@@ -121,19 +106,8 @@ private struct OpeningCutScenario: PowerCutScenario {
             let opened = try await Self.open(store)
             try await store.write { txn throws(StoreFailure) in
                 try txn.execute(writeSearchBlob, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
-                try txn.execute(writeSearchInteger, Parameters(SearchStateKey.buildCursor.rawValue, Int64(99)), effect: .bookkeeping)
                 try txn.execute(writeSearchInteger, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(100)), effect: .bookkeeping)
             }
-        case .promote:
-            let opened = try await Self.open(store)
-            let next = try await store.write { txn throws(StoreFailure) in
-                try txn.execute(writeSearchBlob, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
-                let next = try SearchFileGenerations.beginKeyChange(in: &txn)
-                return (next, try SearchFileGenerations.pageKey(of: next, in: txn))
-            }
-            let source = try Self.connect(location.paths)(opened.attachment)
-            try SearchFileKeyChange.build(from: source, next: location.paths.nextSearchFile, key: next.1)
-            source.close()
         }
         await store.close()
     }
@@ -166,8 +140,7 @@ private struct OpeningCutScenario: PowerCutScenario {
     }
 
     /// The oracle: the next launch opens; its second open keeps the file its first left (no loop of throw-aways); at
-    /// most one throw-away beyond the operation's own; `moved` names the current file or nothing, and after a
-    /// promotion it still names it.
+    /// most one throw-away beyond the operation's own; `moved` names the current file or nothing.
     static func violations(of cutCase: PowerCutCase<OpeningCutStep>, in reading: OpeningCutReading, kind: OpeningCutKind) -> [String] {
         guard case .opened(_, let second, let generation, let moved) = reading else {
             return ["the next launch could not open the search file: \(reading)"]
@@ -180,16 +153,12 @@ private struct OpeningCutScenario: PowerCutScenario {
             switch kind {
             case .firstOpen: 2
             case .throwAway: 3
-            case .promote: 3
             }
         if generation > highest {
             violations.append("generation \(generation): more than one throw-away after the cut")
         }
         if moved == false {
             violations.append("moved names a file that is not the current one")
-        }
-        if kind == .promote, moved == nil, generation == 2 {
-            violations.append("the promotion lost the moved mark")
         }
         return violations
     }

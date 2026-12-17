@@ -3,8 +3,7 @@ package import FabricStore
 /// The store's mirror of the move (`SearchStateKey.moved`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): the salt of the
 /// search file whose move finished, written in a store transaction once every `move_conversation` row is done and the
 /// file's `checkpointedMoveBatch` reaches the last row's `done` batch, so a power cut can never leave the store saying
-/// "moved" of a file that lost a batch. A new file (`SearchFileGenerations.startNew`) clears it; a key change carries
-/// it to the new salt (`promote`).
+/// "moved" of a file that lost a batch. A new file (`SearchFileGenerations.startNew`) clears it.
 ///
 /// ```swift
 /// let moved = try SearchMoveMirror.moved(in: snapshot) == identity.salt

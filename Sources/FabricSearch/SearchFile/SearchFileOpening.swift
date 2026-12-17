@@ -4,21 +4,9 @@ package import FabricStore
 internal import Foundation
 internal import os
 
-/// Opening the account's search file when the account opens (DC 2.8, 3.6; search-spec-proposal.md#the-search-engine-contract 2), before any search
-/// answer reads it. Nothing here makes it answer: the switch stays where it is.
-///
-/// 1. In one store transaction, the file's identity (`SearchFileGenerations`; the first open of an account records a
-///    first generation and salt) and the page keys of the current, pending and previous files, derived inside the
-///    store so the sealing key never leaves it.
-/// 2. `SearchFileKeyChange.settle` picks the file among them; a key change's next file that won is promoted.
-/// 3. The file is attached for writing; a missing or empty one is created through the attachment (the module's
-///    tables, version 1).
-/// 4. A file is thrown away and created again (`SearchFileGenerations.startNew`, then `SearchFileKeyChange.discard`)
-///    when no recorded key opens it, its pages fail to authenticate (code 8202), its version is not this build's, or
-///    it holds less than the store saw durable: its `appliedCommit` is below the store's `appliedCommit`, which the
-///    writer's stage sets to the file's checkpointed commit (a file ahead of it is normal: its newer commits are in
-///    its log, and a power cut that loses them is repaired from the outbox, not rebuilt). At most once per open: the
-///    new file failing too is thrown.
+/// Authenticate the current file before opening its readers. If the file or
+/// its checkpoint is lost, rebuild under a new salt. A WAL ahead of the last
+/// checkpoint is normal and the outbox can replay lost commits.
 package enum SearchFileOpening {
     /// What opening did.
     package enum Outcome: Sendable, Hashable {
@@ -41,6 +29,7 @@ package enum SearchFileOpening {
         case otherVersion(Int64)
         /// Its `appliedCommit` is below the commit the store saw it hold durably.
         case behindTheStore
+        case writeLimit
     }
 
     package struct Opened: Sendable {
@@ -58,25 +47,25 @@ package enum SearchFileOpening {
         paths: AccountPaths, state: some SearchFileStateWriting,
         connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection
     ) async throws -> Opened {
-        let keys = try await state.writeSearchState { txn throws(StoreFailure) in try SearchFileKeys.read(in: &txn) }
-        let chosen: SearchFileIdentity?
-        switch try SearchFileKeyChange.settle(current: paths.searchFile, next: paths.nextSearchFile, candidates: keys.all.map(\.key)) {
-        case .file(let key):
-            if let pending = keys.pending, key.generation == pending.identity.generation {
-                try await state.writeSearchState { txn throws(StoreFailure) in try SearchFileGenerations.promote(in: &txn) }
-                chosen = pending.identity
-            } else {
-                chosen = keys.all.first { $0.key.generation == key.generation && $0.identity == keys.current.identity }?.identity
-            }
-        case .undecided:
-            chosen = Self.isEmpty(paths.searchFile) ? keys.current.identity : nil
-        }
-        guard let identity = chosen, let key = keys.all.first(where: { $0.identity == identity })?.key else {
-            return try await replace(paths: paths, state: state, connect: connect, because: .unknownKey)
+        let (identity, key, applied, existed) = try await state.writeSearchState { txn throws(StoreFailure) in
+            let recorded = try SearchFileGenerations.current(in: txn)
+            let identity = if let recorded { recorded } else { try SearchFileGenerations.startNew(in: &txn) }
+            let applied = try txn.query(SearchGenerationSQL.stateInteger, SearchStateKey.appliedCommit.rawValue).first ?? 0
+            return (identity, try SearchFileGenerations.pageKey(of: identity, in: txn), applied, recorded != nil)
         }
         let created = isEmpty(paths.searchFile)
-        switch try check(SearchFileAttachment(file: paths.searchFile, key: key, sealedBefore: 0), storeCommit: keys.appliedCommit, connect: connect) {
+        if created && existed {
+            // A missing file must not inherit a completed move or reuse the old page key.
+            return try await replace(paths: paths, state: state, connect: connect, because: .damaged)
+        }
+        if !created && !key.opensFile(at: SealedPageVFS.resolvedPath(paths.searchFile)) {
+            return try await replace(paths: paths, state: state, connect: connect, because: .unknownKey)
+        }
+        switch try check(SearchFileAttachment(file: paths.searchFile, key: key, sealedBefore: 0), storeCommit: applied, connect: connect) {
         case .success(let sealedWrites):
+            guard SealedWriteBudget.standard.state(after: sealedWrites) == .withinBudget else {
+                return try await replace(paths: paths, state: state, connect: connect, because: .writeLimit)
+            }
             let attachment = SearchFileAttachment(file: paths.searchFile, key: key, sealedBefore: sealedWrites)
             return Opened(attachment: attachment, identity: identity, outcome: created ? .created : .opened)
         case .failure(let refusal):
@@ -91,16 +80,16 @@ package enum SearchFileOpening {
         connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection, because reason: Reason
     ) async throws -> Opened {
         Log.search.notice("the search file is replaced: \(cases: reason)")
-        let fresh = try await state.writeSearchState { txn throws(StoreFailure) in
+        let (identity, key) = try await state.writeSearchState { txn throws(StoreFailure) in
             let identity = try SearchFileGenerations.startNew(in: &txn)
-            return SearchFileKey(identity: identity, key: try SearchFileKeys.key(of: identity, in: txn))
+            return (identity, try SearchFileGenerations.pageKey(of: identity, in: txn))
         }
-        try SearchFileKeyChange.discard(current: paths.searchFile, next: paths.nextSearchFile)
-        let attachment = SearchFileAttachment(file: paths.searchFile, key: fresh.key, sealedBefore: 0)
+        try SearchFileAttachment.discard(paths.searchFile)
+        let attachment = SearchFileAttachment(file: paths.searchFile, key: key, sealedBefore: 0)
         if case .failure(let refusal) = try check(attachment, storeCommit: 0, connect: connect) {
             throw SearchFileOpeningError.newFileRefused(refusal.reason)
         }
-        return Opened(attachment: attachment, identity: fresh.identity, outcome: .replaced(reason))
+        return Opened(attachment: attachment, identity: identity, outcome: .replaced(reason))
     }
 
     /// Attaches `attachment` once and checks the file's version and applied commit; on success, the sealed writes
@@ -167,61 +156,7 @@ package protocol SearchFileStateWriting: Sendable {
     func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value
 }
 
-/// One file's identity with its page key.
-struct SearchFileKey: Sendable {
-    let identity: SearchFileIdentity
-    /// The page key.
-    let key: PageKey
-}
-
-/// The recorded files with their page keys, derived inside one store transaction.
-struct SearchFileKeys: Sendable {
-    /// The current file (recorded first when the account had none).
-    let current: SearchFileKey
-    /// A key change's next file.
-    let pending: SearchFileKey?
-    /// The file before the last key change.
-    let previous: SearchFileKey?
-    /// The commit the store saw the file hold durably (`SearchStateKey.appliedCommit`), 0 when none.
-    let appliedCommit: Int64
-
-    /// Every candidate, newest generation first.
-    var all: [SearchFileKey] {
-        ([current] + [pending, previous].compactMap(\.self)).sorted { $0.identity.generation > $1.identity.generation }
-    }
-
-    /// The recorded files and their keys; a first file is recorded when there is none.
-    static func read(in txn: inout WriteTransaction) throws(StoreFailure) -> SearchFileKeys {
-        let current: SearchFileIdentity
-        if let recorded = try SearchFileGenerations.current(in: txn) {
-            current = recorded
-        } else {
-            current = try SearchFileGenerations.startNew(in: &txn)
-        }
-        var pending: SearchFileKey?
-        if let identity = try SearchFileGenerations.pending(in: txn) {
-            pending = SearchFileKey(identity: identity, key: try key(of: identity, in: txn))
-        }
-        var previous: SearchFileKey?
-        if let identity = try SearchFileGenerations.previous(in: txn) {
-            previous = SearchFileKey(identity: identity, key: try key(of: identity, in: txn))
-        }
-        return SearchFileKeys(
-            current: SearchFileKey(identity: current, key: try key(of: current, in: txn)),
-            pending: pending,
-            previous: previous,
-            appliedCommit: try txn.query(SearchGenerationSQL.stateInteger, SearchStateKey.appliedCommit.rawValue).first ?? 0)
-    }
-
-    /// The page key of `identity`.
-    static func key(of identity: SearchFileIdentity, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PageKey {
-        try SearchFileGenerations.pageKey(of: identity, in: txn)
-    }
-}
-
 extension SearchFileGenerations {
-    /// The page key of the file `identity`, derived inside the store (DC 2.8.3): what a key change builds its next file
-    /// under, and what the opening attaches each candidate with.
     package static func pageKey(of identity: SearchFileIdentity, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PageKey {
         guard let key = PageKey(try txn.derivedKey(.searchPages(generation: identity.generation, salt: identity.salt))) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a search page key could not be derived"))

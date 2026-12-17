@@ -115,38 +115,6 @@ internal import Synchronization
         return unsafe delete(base, path, 1) == SQLITE_OK
     }
 
-    /// Renames `next` over `current` in one step (`rename(2)`: the name points at the old file or the new one, never at
-    /// neither) and then syncs their folder with `F_FULLFSYNC` (DC 2.8.9). Refused while `current`'s WAL or shared
-    /// memory exists (a connection may still have it open). In a test process the rename and the folder sync are
-    /// counted calls of the world that holds the folder, so a power cut can fall between them and lose the rename.
-    package static func replace(_ current: URL, with next: URL) -> Bool {
-        let target = resolvedPath(current)
-        let source = resolvedPath(next)
-        guard !FileManager.default.fileExists(atPath: target + "-wal"), !FileManager.default.fileExists(atPath: target + "-shm")
-        else {
-            return false
-        }
-        let folder = (target as NSString).deletingLastPathComponent
-        let perform = { unsafe rename(source, target) == 0 }
-        var renamed: Bool?
-        #if DEBUG
-            if let world = SQLiteTestVFS.installedWorld(owning: target) {
-                let done = world.countRename(source, to: target, perform: perform)
-                if done {
-                    world.countFolderSync(folder)
-                }
-                renamed = done
-            }
-        #endif
-        let succeeded = renamed ?? perform()
-        let descriptor = unsafe open(folder, O_RDONLY)
-        if descriptor >= 0 {
-            _ = fcntl(descriptor, F_FULLFSYNC)
-            _ = close(descriptor)
-        }
-        return succeeded
-    }
-
     /// The path SQLite's unix VFS opens `file` by. Resolve the directory with realpath because Foundation can
     /// shorten `/private/tmp` back to the symlink `/tmp`. Keep the filename for SQLite's NOFOLLOW check.
     package static func resolvedPath(_ file: URL) -> String {

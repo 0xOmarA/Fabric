@@ -77,38 +77,6 @@ struct SearchFileOutboxTests {
         await restored.close()
     }
 
-    /// A change of the file's generation: the new file is built from the old at the snapshot, messages keep arriving
-    /// and are written into the old file meanwhile, and the next commits would delete their outbox rows; once the new
-    /// file replaces the old, it holds every message, those after the snapshot redone from the kept rows. Fails if the
-    /// rows after the snapshot are deleted before the new generation is in place (the deliberate mistake: the retention
-    /// ignored).
-    @Test func generationChangeKeepsTheRowsAfterItsSnapshot() async throws {
-        let harness = try await SearchFileHarness.make()
-        let before = TestEvent.text("before", "written before the snapshot", at: 1_700_000_000_000)
-        let during = [
-            TestEvent.text("during-1", "arrived while copying", at: 1_700_000_001_000),
-            TestEvent.text("during-2", "arrived later still", at: 1_700_000_002_000),
-        ]
-        try await harness.receive([before], in: Self.room)
-        let snapshot = try await harness.live.beginGenerationChange()
-        let next = try await Self.copy(harness, at: snapshot, named: "next.sqlite")
-        for message in during {
-            try await harness.receive([message], in: Self.room)
-        }
-        try await harness.store.store([TestEvent.text("unrelated", "commit after the copy", at: 1_700_000_003_000)], in: Self.room)
-
-        let redo = try await harness.live.finishGenerationChange(next)
-        try await harness.store.store([TestEvent.text("after", "after the swap", at: 1_700_000_004_000)], in: Self.room)
-        try await harness.drain()
-
-        let texts = try await next.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.records, NoBindings()) }.map(\.text)
-        #expect(texts == ["written before the snapshot", "arrived while copying", "arrived later still", "commit after the copy", "after the swap"])
-        #expect(redo.redone >= 3)
-        #expect(redo.written == 3)
-        await harness.close()
-        await next.close()
-    }
-
     /// The store's copy of the search file's applied commit (`SearchStateKey.appliedCommit`, which the store author's
     /// eviction rule reads) follows only what a checkpoint made durable in the search file: after a drain it stays
     /// where it was, after the checkpoint the next store transaction raises it to the drained commit. Fails if the store
@@ -146,33 +114,6 @@ struct SearchFileOutboxTests {
         return try await SearchFileHarness.open(root: root, faults: true)
     }
 
-    /// A new generation's file built beside the current one from its records, holding every change up to `snapshot`:
-    /// what the file layer's copy produces.
-    static func copy(_ harness: SearchFileHarness, at snapshot: Int64, named name: String) async throws -> SharedDatabase {
-        let records = try await harness.records()
-        let analyzer = harness.analyzer
-        var changes = SearchFileChangeSet()
-        try changes.upsert(
-            try records.map { stored in
-                let record = SearchRecord(
-                    key: SearchDocKey(rawValue: stored.key), event: try EventId(stored.event), room: try RoomId(stored.room),
-                    sender: try UserId(stored.sender), threadRoot: try stored.threadRoot.map { try EventId($0) }, kinds: stored.kinds,
-                    contentVersion: stored.version, text: UserText(stored.text))
-                return AnalyzedRecord(record: record, tokens: analyzer.document(record.text), revision: analyzer.revision)
-            })
-        let next = try await SharedDatabase.open(
-            harness.fileURL.deletingLastPathComponent().appending(path: name), kind: .uiState,
-            modules: try SchemaModuleSet([StandInSearchFileModule.self]), profile: ConnectionProfile(.app),
-            checkpoints: SearchFileHarness.everyCommit, checkpointObserver: harness.progress
-        ).database
-        let writer = SearchFileWriter(encoding: HexTokenEncoding(), analyzer: analyzer)
-        let set = changes
-        try await next.write { txn throws(StoreFailure) in
-            _ = try writer.apply(set, in: &txn)
-            try writer.markApplied(snapshot, in: &txn)
-        }
-        return next
-    }
 }
 
 /// One `search_state` value of the account store.

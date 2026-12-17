@@ -205,16 +205,9 @@ enum SearchOutboxSQL {
 /// `applied` is the highest store commit the file's last transaction recorded; `durable` the highest one a checkpoint
 /// pass has since copied into the file's synced database file (`CheckpointObserver`). The file commits with
 /// `synchronous = NORMAL`, so a power cut can take its last commits with it; outbox rows therefore go only up to
-/// `durable`, and an ordinary power cut is always repaired from the outbox, never answered with a rebuild: for an
-/// evicted message the search record is the only copy of its text, which a rebuild from the store cannot bring back
-/// (the lead's rule of 2026-11-17).
-///
-/// While the file's generation changes (a new key, or a rebuild of the whole file built beside the old one from a
-/// snapshot at commit P), `retain(through:)` keeps every outbox row written after P as well, until
-/// `replace(appliedBy:)` makes the new file the one the drain writes, which redoes them (sealed-pages review,
-/// finding 5).
+/// `durable`. Replay anything newer from the outbox after a power cut.
 package final class SearchFileProgress: CheckpointObserver {
-    /// The commits and the retention.
+    /// The applied and checkpointed commits.
     private let state = Mutex(ProgressState())
 
     /// Nothing known yet.
@@ -225,14 +218,9 @@ package final class SearchFileProgress: CheckpointObserver {
         state.withLock { $0.applied }
     }
 
-    /// The highest commit whose outbox rows may be deleted: the durable commit, capped by a retained snapshot.
+    /// Only a checkpoint can make an outbox row disposable.
     package var deletable: Int64? {
-        state.withLock { state in
-            guard let durable = state.durable else {
-                return nil
-            }
-            return state.retained.map { min($0, durable) } ?? durable
-        }
+        state.withLock { $0.durable }
     }
 
     /// Records that the search file's last transaction holds every change up to `commit`.
@@ -242,18 +230,11 @@ package final class SearchFileProgress: CheckpointObserver {
         }
     }
 
-    /// Keeps every outbox row written after `snapshot` until `replace(appliedBy:)`.
-    package func retain(through snapshot: Int64) {
-        state.withLock { $0.retained = snapshot }
-    }
-
-    /// The new generation's file holds every change up to `commit` and nothing after: the drain continues from there
-    /// and the retention ends; what is durable in it is learnt from its own checkpoints.
+    /// A replacement must establish its own checkpoint.
     func replace(appliedBy commit: Int64) {
         state.withLock { state in
             state.applied = commit
             state.durable = nil
-            state.retained = nil
             state.generation += 1
         }
     }
@@ -291,8 +272,6 @@ private struct ProgressState: Sendable {
     var applied: Int64?
     /// The highest applied commit a complete checkpoint pass made durable, nil until one has.
     var durable: Int64?
-    /// The snapshot commit of a generation change in progress.
-    var retained: Int64?
     /// Generation changes so far.
     var generation: Int64 = 0
 }

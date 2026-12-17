@@ -61,7 +61,7 @@ private enum DiskFullMatrix {
         let writes = calls.indices.filter { index in
             switch calls[index].operation {
             case .write, .truncate: true
-            case .sync, .delete, .rename: false
+            case .sync, .delete: false
             }
         }
         let commits = calls.count { event in

@@ -435,7 +435,7 @@ private struct PowerCutCalls {
         var ordinals = Set<Int>()
         for event in events where event.role != .directory && files(event.file) {
             switch event.operation {
-            case .sync, .truncate, .delete, .rename:
+            case .sync, .truncate, .delete:
                 ordinals.insert(event.ordinal)
                 ordinals.insert(event.ordinal + 1)
             case .write:

@@ -89,22 +89,33 @@ struct SearchFileOpeningTests {
         await store.close()
     }
 
-    /// The count of sealed writes the file records is the count its connections start from: the open's check attaches
-    /// with 0, reads the file's count, and returns an attachment carrying it, which the layer takes as the higher of
-    /// the two (DC 2.8.4); at 2^31 a key change is due. Fails if the open handed out 0 or the layer kept the check's 0
-    /// (the key's budget would run short by what the file records).
-    @Test func theOpenedAttachmentStartsFromTheFilesCountOfSealedWrites() async throws {
+    @Test func openingRenewsThePageKeyAtTheWriteThreshold() async throws {
         let store = try await SearchStore.make()
         let first = try await Self.open(store)
-        try Self.meta(SearchMetaKey.sealedWrites, 2_147_483_648, of: first, in: store)
+        try Self.meta(.sealedWrites, 2_147_483_647, of: first, in: store)
+        let below = try await Self.open(store)
+        #expect(below.identity == first.identity)
+        #expect(below.attachment.sealedBefore == 2_147_483_647)
+        try Self.meta(.sealedWrites, 2_147_483_648, of: below, in: store)
+        let renewed = try await Self.open(store)
+        #expect(renewed.outcome == .replaced(.writeLimit))
+        #expect(renewed.identity.salt != first.identity.salt)
+        #expect(renewed.attachment.sealedBefore == 0)
+        #expect(try await Self.open(store).identity == renewed.identity)
+        await store.close()
+    }
 
-        let reopened = try await Self.open(store)
-        let connection = try Self.connect(store)(reopened.attachment)
-        let state = SealedPageVFS.writeState(file: store.location.paths.searchFile)
-        connection.close()
-
-        #expect(reopened.attachment.sealedBefore == 2_147_483_648)
-        #expect(state == .keyChangeDue)
+    @Test func aMissingFileCannotInheritTheCompletedMove() async throws {
+        let store = try await SearchStore.make()
+        let first = try await Self.open(store)
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(writeSearchBlob, Parameters(SearchStateKey.moved.rawValue, first.identity.salt.bytes), effect: .bookkeeping)
+        }
+        try SearchFileAttachment.discard(store.location.paths.searchFile)
+        let renewed = try await Self.open(store)
+        #expect(renewed.identity.salt != first.identity.salt)
+        let moved = try await store.read { txn throws(StoreFailure) in try SearchMoveMirror.moved(in: txn) }
+        #expect(moved == nil)
         await store.close()
     }
 

@@ -106,28 +106,21 @@ struct SealedPageConnectionsTests {
         #expect(try files.page(1).prefix(15) != Array("SQLite format 3".utf8)[...])
     }
 
-    /// Throwing the search file away (`SearchFileKeyChange.discard`, the file side of `SearchFileGenerations.startNew`)
-    /// deletes it and a key change's next file once every connection has detached them, and the next attach under the
-    /// new key creates a new, empty file with the module's tables at version 1. Fails if the old file were left (the
-    /// attach under the new key would refuse its pages) or its row survived.
     @Test func aDiscardedFileIsGoneAndTheNextAttachCreatesANewOne() throws {
         let files = try SealedSearchFolder.make("discard")
         let world = try TestStorage.world(at: files.folder)
-        let next = files.folder.appending(path: "search.sqlite.next")
         let writer = try SearchFileScratch.writer(files.store, search: SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0))
         try writer.execute("INSERT INTO search.search_text (rowid, t, f) VALUES (1, 'kelvoratine', '')")
         writer.close()
-        try Data([1, 2, 3]).write(to: next)
 
-        try SearchFileKeyChange.discard(current: files.search, next: next)
-        let left = [files.search, next].filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        try SearchFileAttachment.discard(files.search)
+        #expect(!FileManager.default.fileExists(atPath: files.search.path(percentEncoded: false)))
         let renewed = SearchFileAttachment(file: files.search, key: SealedKeys.key(generation: 2), sealedBefore: 0)
         let reopened = try SearchFileScratch.writer(files.store, search: renewed)
         let found = try Self.matches("kelvoratine", on: reopened)
         let version = try SealedSearchFolder.scalar("PRAGMA search.user_version", on: reopened)
         reopened.close()
 
-        #expect(left.isEmpty)
         #expect(found.isEmpty)
         #expect(version == .integer(1))
         #expect(world.ledger.events.filter { $0.file.hasPrefix("search.sqlite") && $0.role == .journal }.isEmpty)

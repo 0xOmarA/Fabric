@@ -409,11 +409,8 @@ struct SealedPageLayerTests {
         reader.close()
     }
 
-    /// DC 2.8.4, the lead's point a. An injected budget (a key change due at 100 sealed writes, refusal at 160): the
-    /// file reports `keyChangeDue` once past 100 while writes go on; the key change it starts builds a file under the
-    /// next key whose count begins again; and on a file past 160 every write is refused, the checkpoint's too, while
-    /// every record still reads. Fails on a layer that passes the limit or never says a key change is due.
-    @Test func theInjectedWriteLimitStartsAKeyChangeAndIsNeverPassed() throws {
+    /// The threshold signals renewal. The hard limit still refuses writes but permits reads.
+    @Test func theSealedWriteLimitCannotBeExceeded() throws {
         let budget = SealedWriteBudget(keyChangeAt: 100, refusedAt: 160)
         let files = try SealedSearchFolder.make("budget")
         let writer = try files.open(key: SealedKeys.key(), budget: budget)
@@ -426,19 +423,9 @@ struct SealedPageLayerTests {
         }
         states.append(SealedPageVFS.writeState(file: files.search) ?? .withinBudget)
 
-        let next = files.folder.appending(path: "search.sqlite.next")
-        let nextKey = SealedKeys.key(account: 3, generation: 2)
-        try SearchFileKeyChange.build(from: writer, next: next, key: nextKey)
-        try writer.execute("DETACH search")
         writer.close()
         SealedPageVFS.forget(file: files.search)
-        try SearchFileKeyChange.swap(next: next, into: files.search)
-        let renewed = try files.open(key: nextKey, access: .write(.existingFile), budget: budget)
-        let renewedRows = try SealedSearchFolder.records(on: renewed).count
-        states.append(SealedPageVFS.writeState(file: files.search) ?? .exhausted)
-        renewed.close()
-        SealedPageVFS.forget(file: files.search)
-        let spent = try files.open(key: nextKey, access: .write(.existingFile), sealedBefore: 159, budget: budget)
+        let spent = try files.open(key: SealedKeys.key(), access: .write(.existingFile), sealedBefore: 159, budget: budget)
         var refused = false
         do {
             try SealedSearchFolder.insert(5000 ..< 5040, on: spent)
@@ -454,8 +441,7 @@ struct SealedPageLayerTests {
         #expect(SealedWriteBudget.standard.state(after: (1 << 31) - 1) == .withinBudget)
         #expect(SealedWriteBudget.standard.state(after: 1 << 31) == .keyChangeDue)
         #expect(SealedWriteBudget.standard.state(after: 3 << 30) == .exhausted)
-        #expect(states == [.keyChangeDue, .withinBudget, .exhausted])
-        #expect(renewedRows == inserted)
+        #expect(states == [.keyChangeDue, .exhausted])
         #expect(refused)
         #expect(readable == inserted)
         #expect((work?.budgetRefusals ?? 0) > 0)

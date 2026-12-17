@@ -37,8 +37,12 @@ struct SearchFileDamageTests {
         let recovery = try await harness.live.recover()
         let outbox = try await harness.outbox()
         let recordsWhileDamaged = try await harness.records()
-        let rebuilt = try await SearchFileOutboxTests.copy(harness, at: 0, named: "rebuilt.sqlite")
-        let redo = try await harness.live.finishGenerationChange(rebuilt)
+        let rebuilt = try await SharedDatabase.open(
+            harness.fileURL.deletingLastPathComponent().appending(path: "rebuilt.sqlite"), kind: .uiState,
+            modules: try SchemaModuleSet([StandInSearchFileModule.self]), profile: ConnectionProfile(.app),
+            checkpoints: SearchFileHarness.everyCommit, checkpointObserver: harness.progress
+        ).database
+        let redo = try await harness.live.reopen(rebuilt)
         let damagedAfter = await harness.live.isDamaged
 
         #expect(first.verdict == .rebuild(.fileDamaged))

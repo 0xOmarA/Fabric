@@ -520,24 +520,9 @@ package actor SearchFileLiveIndex {
         }.value
     }
 
-    /// Starts a change of the search file's generation (a new key, or the whole file rebuilt beside the old one):
-    /// applies what is pending, then keeps every outbox row after the commit the current file holds, and returns that
-    /// commit. The new file is built from the current one at that commit or later; drains go on into the current file
-    /// meanwhile and their rows stay in the outbox.
-    package func beginGenerationChange() async throws(StoreFailure) -> Int64 {
-        try await serially { () async throws(StoreFailure) in
-            _ = try await self.runAll(redo: false)
-            let snapshot = self.progress.applied ?? 0
-            self.progress.retain(through: snapshot)
-            return snapshot
-        }
-    }
-
-    /// Makes `next`, the new generation's file, the one the drain writes: the drain continues from the commit `next`
-    /// holds, so the rows kept since `beginGenerationChange()` are redone into it, each counted as `redone`. No drain
-    /// runs between the swap and that redo.
+    /// Resume writing after a rebuild, replaying the outbox before the next drain.
     @discardableResult
-    package func finishGenerationChange(_ next: any SearchFileStorage) async throws(StoreFailure) -> SearchWriteCounts {
+    package func reopen(_ next: any SearchFileStorage) async throws(StoreFailure) -> SearchWriteCounts {
         try await serially { () async throws(StoreFailure) in
             let applied = try await next.read { txn throws(StoreFailure) in try SearchFileWriter.appliedCommit(in: txn) }
             self.file = next

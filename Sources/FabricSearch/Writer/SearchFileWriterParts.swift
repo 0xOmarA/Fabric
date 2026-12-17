@@ -50,15 +50,6 @@ package struct SearchFileWriterParts: Sendable {
     }
 }
 
-extension SearchFileLiveIndex {
-    /// The handle replaced the file (`SearchFileHandle.onReplace`: a damaged file, or a key change's new file): the
-    /// drain writes `file` from now on, from the commit `file` holds, redoing the outbox rows above it; the damage mark
-    /// and what was durable in the old file are forgotten, and so is a finished move, which the new file proves again.
-    package func reopen(_ file: any SearchFileStorage) async throws(StoreFailure) -> SearchWriteCounts {
-        try await finishGenerationChange(file)
-    }
-}
-
 /// The move's calls on the live index (`SearchMoveWriting`, `docs/research/search-spec-proposal.md#the-search-engine-contract`), for the
 /// file whose salt is `salt`: the state from the file's rows and the store's `moved`, the first transaction, and one
 /// batch at a time, and the completion stamp once a checkpoint has made the finish durable.
