@@ -180,7 +180,8 @@ for target in "${TARGETS[@]}"; do
         /usr/bin/env DYLD_FRAMEWORK_PATH="$PLATFORM/Developer/Library/Frameworks:$PLATFORM/Developer/Library/PrivateFrameworks" \
         DYLD_LIBRARY_PATH="$BIN_PATH:$PLATFORM/Developer/usr/lib" \
         "$HELPER" --test-bundle-path "$executable" --skip Keychain --skip Gui --skip 'CallsTests(/|$)' --skip WireBytes "$@" \
-        --event-stream-output-path "$RUN_TMP/events-$target.jsonl" "$executable" --testing-library swift-testing
+        --event-stream-output-path "$RUN_TMP/events-$target.jsonl" --experimental-maximum-parallelization-width 8 \
+        "$executable" --testing-library swift-testing
     status=$?
     if [[ $status -eq 124 && -f "$RUN_TMP/stall-$target.txt" ]]; then
         # Stopped on a stall: the verdict decides whether the tests failed or the Mac starved them.

@@ -833,6 +833,8 @@ pool_run() {
     return $status
 }
 
+# Limit concurrent cases within each process. On a 12-core Mac, launching every async case
+# at once opened over 10,000 SQLite descriptors in FabricSyncTests alone.
 # bundle_start INDEX: one pool entry's test process (POOL_LABELS, POOL_BUNDLES and POOL_ARGS at INDEX), launched
 # through the testing helper (`testing_helper_setup`) with the entry's selection and HELPER_ARGUMENTS as
 # `run_call <label>`, which lists the call in a manifest of its own, so no two processes append to STREAMS at once.
@@ -845,7 +847,7 @@ bundle_start() {
     run_call "$call" "$interval" bundle /usr/bin/env "${HELPER_ENVIRONMENT[@]}" "$TESTING_HELPER" \
         --test-bundle-path "$executable" ${SPLIT[@]+"${SPLIT[@]}"} ${HELPER_ARGUMENTS[@]+"${HELPER_ARGUMENTS[@]}"} \
         --event-stream-output-path "$FABRIC_RUN_DIR/events-$call.jsonl" --xunit-output "$FABRIC_RUN_DIR/xunit-$call.xml" \
-        "$executable" --testing-library swift-testing
+        --experimental-maximum-parallelization-width 8 "$executable" --testing-library swift-testing
 }
 
 # bundle_pool_run LABEL WIDTH SINGULAR PLURAL: the test processes of POOL_NAMES (with POOL_LABELS, POOL_BUNDLES and
