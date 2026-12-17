@@ -88,7 +88,7 @@ enum SearchPublicRooms: PagedTool {
     }
 
     /// One directory room with whether the account joined it.
-    private static func entry(_ room: PublicRoom, account: AccountReads) async throws(ToolError) -> PublicRoomEntry {
+    private static func entry(_ room: RoomPreviewSummary, account: AccountReads) async throws(ToolError) -> PublicRoomEntry {
         let joined: Bool
         do throws(ToolError) {
             _ = try await account.visibleRoom(.room(room.id), in: [.joined])

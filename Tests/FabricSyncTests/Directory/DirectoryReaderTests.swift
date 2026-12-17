@@ -53,7 +53,6 @@ struct DirectoryReaderTests {
         #expect(room.roomType == "m.space")
         #expect(room.avatar == (try MxcUri("mxc://example.org/avatar")))
         #expect(listed.next == "n1")
-        #expect(listed.previous == "p1")
         #expect(listed.estimatedTotal == 120)
     }
 

@@ -14,12 +14,12 @@ package import FabricUI
 
 /// A nil filter means the whole account. A space with no rooms or members has an empty filter.
 nonisolated struct DirectoryMembership: Sendable {
-    let joined: [PublicRoomSummary]
+    let joined: [RoomPreviewSummary]
     let joinedIDs: Set<RoomId>
     let rooms: Set<RoomId>?
     let members: Set<UserId>?
 
-    init(joined: [PublicRoomSummary] = [], rooms: Set<RoomId>? = nil, members: Set<UserId>? = nil) {
+    init(joined: [RoomPreviewSummary] = [], rooms: Set<RoomId>? = nil, members: Set<UserId>? = nil) {
         self.joined = joined
         joinedIDs = Set(joined.map(\.id))
         self.rooms = rooms
@@ -130,16 +130,16 @@ extension MainWindowController {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in
                 let facts = RoomFacts(account: user)
-                var rooms: [PublicRoomSummary] = []
+                var rooms: [RoomPreviewSummary] = []
                 for room in try ConversationMenuReads.joinedRooms(in: snapshot) {
                     guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot), summary.kind != .space,
                         summary.directness != .direct
                     else { continue }
                     let name = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
-                    rooms.append(PublicRoomSummary(
+                    rooms.append(RoomPreviewSummary(
                         id: room, name: UserText(name), topic: try stateText("m.room.topic", "topic", of: room, facts: facts, in: snapshot).map { UserText($0) },
                         alias: try stateText("m.room.canonical_alias", "alias", of: room, facts: facts, in: snapshot).flatMap { try? RoomAlias($0) },
-                        memberCount: try ConversationMenuReads.joinedCount(of: room, in: snapshot), worldReadable: false,
+                        joinedMembers: Int64(try ConversationMenuReads.joinedCount(of: room, in: snapshot)), worldReadable: false,
                         joinRule: JoinRule(wireValue: try stateText("m.room.join_rules", "join_rule", of: room, facts: facts, in: snapshot) ?? "invite")))
                 }
                 guard let space else { return DirectoryMembership(joined: rooms) }

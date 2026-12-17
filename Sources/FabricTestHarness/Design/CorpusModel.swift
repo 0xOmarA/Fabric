@@ -218,8 +218,6 @@ package enum RowPart: String, Sendable, CaseIterable, Comparable, CustomStringCo
     case knockClub
     /// Row 14: Knock Club's room version, 7, the first that takes knocks.
     case knockRoomVersion
-    /// Row 14: Noor's knock through the directory form's Ask to Join, which then says "Request sent".
-    case knockRequest
     /// Row 15: the message from a Priya device that never shares its key.
     case undecryptable
     /// Row 15: the message whose key arrives one clock step later.
@@ -313,7 +311,7 @@ package enum RowPart: String, Sendable, CaseIterable, Comparable, CustomStringCo
         case .recentEmoji, .imagePack, .packSticker: .accountData
         case .upgrade, .upgradeRoute: .upgrade
         case .readOnlyRoom: .announcements
-        case .knockClub, .knockRoomVersion, .knockRequest: .knock
+        case .knockClub, .knockRoomVersion: .knock
         case .undecryptable, .lateKey: .undecryptable
         case .priyaDirect, .priyaVerified, .priyaIdentityReset, .trustBlockedSend: .priyaDirect
         case .heldSend, .pacedUpload, .uploadProgressDrawn, .transportFailure, .offlineLine: .delays
@@ -564,8 +562,6 @@ package enum CorpusExpectation: Sendable, Equatable {
     case typing(UserId, in: RoomId)
     /// Fabric's store holds the event redacted, its content gone (row 4's Undo Send and Maya's removal).
     case redacted(EventId, in: RoomId)
-    /// Fabric's account knocked on the room and waits for an answer (row 14).
-    case knocked(RoomId)
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricSync
 import FabricTestHarness
 import FabricTestServer
 import FabricUI

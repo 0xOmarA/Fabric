@@ -1,77 +1,20 @@
 internal import FabricAPI
 package import FabricCore
 package import FabricPresentation
-package import FabricProtocol
+internal import FabricProtocol
 package import FabricSync
 internal import Foundation
 
-/// One room of a server's public directory.
-nonisolated package struct PublicRoomSummary: Sendable, Equatable {
-    package let id: RoomId
-    /// Its name, when it has one.
-    package let name: UserText?
-    /// Its topic, when it has one.
-    package let topic: UserText?
-    /// Its canonical address, when it has one.
-    package let alias: RoomAlias?
-    /// How many members it has.
-    package let memberCount: Int
-    /// Whether anyone can read it without joining.
-    package let worldReadable: Bool
-    /// What the directory says of guests (`guest_can_join`), which words a guest's refused join (ES 1.4.7).
-    package let guestAccess: KnownGuestAccess
-    /// The chunk's `join_rule`; absent means `public` (`public_rooms_chunk.yaml`: such a room "is assumed to be
-    /// `public`"). The directory lists rooms by visibility, not by join rule, so a listed room may be one to knock on
-    /// or one that needs an invitation (`_index.md` "Room directory").
-    package let joinRule: JoinRule?
-    /// The chunk's `guest_can_join` (a required field of a directory chunk), nil where the summary did not come from one.
-    package let guestsCanJoin: Bool?
-
-    /// A summary of its parts; the directory's `guest_can_join` is `guestsCanJoin` and, as a guest's refusal reads it,
-    /// `guestAccess`, unknown unless given.
-    package init(
-        id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, memberCount: Int, worldReadable: Bool, joinRule: JoinRule?,
-        guestAccess: KnownGuestAccess = .otherOrUnknown, guestsCanJoin: Bool? = nil
-    ) {
-        self.guestsCanJoin = guestsCanJoin
-        self.id = id
-        self.name = name
-        self.topic = topic
-        self.alias = alias
-        self.memberCount = memberCount
-        self.worldReadable = worldReadable
-        self.joinRule = joinRule
-        self.guestAccess = guestAccess
-    }
-
-    /// The title for both directories and their alphabetical order.
-    package var displayName: String {
-        name?.revealForDisplay() ?? alias?.rawValue ?? id.rawValue
-    }
-
-    /// What the room's join rule lets the user do, by the rule the preview pane shares; a directory entry states no
-    /// allowed rooms, so a restricted rule's are not known here.
-    package var joinAction: DirectoryJoinAction {
-        DirectoryJoinAction(joinRule: joinRule, allowedRooms: [])
+extension RoomPreviewSummary {
+    /// Public directory entries omit the allowed rooms of a restricted join.
+    nonisolated package var joinAction: DirectoryJoinAction {
+        DirectoryJoinAction(joinRule: joinRule, allowedRooms: allowedRooms)
     }
 }
 
-/// One page of results.
-nonisolated package struct DirectoryPage: Sendable, Equatable {
-    package let rooms: [PublicRoomSummary]
-    /// The token of the next page, absent on the last page.
-    package let nextBatch: String?
-
-    package init(rooms: [PublicRoomSummary], nextBatch: String?) {
-        self.rooms = rooms
-        self.nextBatch = nextBatch
-    }
-}
-
-/// The answer to a directory search.
 nonisolated package enum DirectoryAnswer: Sendable, Equatable {
     /// A page of results.
-    case page(DirectoryPage)
+    case page(PublicRoomsPage)
     /// The search failed.
     case failed(RoomAdminFailure)
     /// The server refused to show a guest the directory, which it reads without a token (ES 1.4.7, 1.2.7): the read's
@@ -94,7 +37,7 @@ nonisolated package enum JoinAnswer: Sendable, Equatable {
 nonisolated package protocol RoomDirectorySearching: Sendable {
     /// One page of the results of `query`, after the page that ended at `since`.
     func search(_ query: String, since: String?) async -> DirectoryAnswer
-    func join(_ room: PublicRoomSummary) async -> JoinAnswer
+    func join(_ room: RoomPreviewSummary) async -> JoinAnswer
     /// The account's own standing in `rooms` as its store holds it: a room it is in, asked to join or is banned from.
     func standing(in rooms: [RoomId]) async -> [RoomId: DirectoryStanding]
 }
@@ -169,7 +112,7 @@ nonisolated package enum DirectoryOffer: Sendable, Equatable {
 /// The listing and the independent outcome of a Join pressed while the listing is changing.
 nonisolated package struct DirectoryState: Sendable, Equatable {
     package var query: String?
-    package var rooms: [PublicRoomSummary] = []
+    package var rooms: [RoomPreviewSummary] = []
     package var nextBatch: String?
     package var activity = DirectoryActivity.idle
     package var listingRetry: DirectoryNotice?
@@ -263,7 +206,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         if let cursor = state.nextBatch { fetch(query, since: cursor) } else { search(text: query) }
     }
 
-    package func offer(for room: PublicRoomSummary) -> DirectoryOffer {
+    package func offer(for room: RoomPreviewSummary) -> DirectoryOffer {
         let standing = state.standing[room.id]
         if state.joined.contains(room.id) || standing == .joined {
             return .joined
@@ -276,7 +219,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         }
         switch room.joinAction {
         case .join, .joinRestricted:
-            if case .guest = capabilities.current.tokenAccess, room.guestsCanJoin == false {
+            if case .guest = capabilities.current.tokenAccess, !room.guestsCanJoin {
                 return .guestsNotAllowed
             }
             return .join
@@ -290,7 +233,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         }
     }
 
-    package func join(_ room: PublicRoomSummary) {
+    package func join(_ room: RoomPreviewSummary) {
         guard state.joiningRoom == nil, offer(for: room) == .join else { return }
         var updated = state
         updated.joiningRoom = room.id
@@ -317,7 +260,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     }
 
     /// Reads the account's own standing in `rooms` from its store and shows it on their rows.
-    private func readStanding(of rooms: [PublicRoomSummary]) {
+    private func readStanding(of rooms: [RoomPreviewSummary]) {
         guard !rooms.isEmpty else {
             return
         }
@@ -353,7 +296,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             switch end {
             case .finished(.page(let page)):
                 if cursor == nil { next.rooms = page.rooms } else { next.rooms += page.rooms }
-                next.nextBatch = page.nextBatch
+                next.nextBatch = page.next
                 move(to: next)
                 readStanding(of: next.rooms)
                 return

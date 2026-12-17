@@ -21,7 +21,7 @@ extension MainWindowController {
     /// Presents a read-only preview. Only the page's action or a confirmed join link can change membership. `address` is
     /// what the person asked for when `target` is the ID it resolved to, said if the lookup fails.
     func presentRoomPreview(
-        _ target: RoomOrAlias, via: [ServerName], in session: AccountSession, intent: LinkIntent = .open, listed: PublicRoomSummary? = nil,
+        _ target: RoomOrAlias, via: [ServerName], in session: AccountSession, intent: LinkIntent = .open, listed: RoomPreviewSummary? = nil,
         address: RoomOrAlias? = nil
     ) {
         if self.session !== session, !show(session: session, restoring: true) { return }
@@ -44,17 +44,14 @@ extension MainWindowController {
             self.knockFromPreview(preview, page: page, via: via, message: message, in: session)
         }
 
-        let fallback = listed.map { room in
-            let membership: RoomPreviewMembership? = switch directoryPage?.model.offer(for: room) {
+        var fallback = listed
+        if let room = listed {
+            fallback?.membership = switch directoryPage?.model.offer(for: room) {
             case .requestSent?: .knocked
             case .banned?: .banned
             case .joined?: .joined
             default: nil
             }
-            return RoomPreviewSummary(
-                id: room.id, name: room.name, topic: room.topic, alias: room.alias, joinedMembers: Int64(room.memberCount),
-                worldReadable: room.worldReadable, guestsCanJoin: room.guestsCanJoin == true, avatar: nil, joinRule: room.joinRule,
-                allowedRooms: [], roomType: nil, roomVersion: nil, membership: membership)
         }
         mountRoomBrowser(.preview(page), in: session)
         model.open(target, via: via, listed: fallback)

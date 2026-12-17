@@ -6,6 +6,7 @@ import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricStrings
+import FabricSync
 import FabricTestHarness
 import FabricTestServer
 import FabricUI
@@ -40,8 +41,8 @@ extension FormsRenders {
             _ = session
             await scene.operate("scene.browse") { window.perform(.joinRoom) }
             let directory = try #require(window.directoryPage)
-            let summary = PublicRoomSummary(
-                id: room, name: UserText("Open Studio"), topic: UserText("Sketches anyone may join."), alias: nil, memberCount: 1,
+            let summary = RoomPreviewSummary(
+                id: room, name: UserText("Open Studio"), topic: UserText("Sketches anyone may join."), alias: nil, joinedMembers: 1,
                 worldReadable: false, joinRule: .public)
             await scene.operate("scene.openPreview") { directory.open(room: summary) }
             do {

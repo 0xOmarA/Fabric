@@ -6,6 +6,7 @@ package import FabricPresentation
 internal import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
+package import FabricSync
 internal import FabricTextLayout
 package import FabricUI
 
@@ -48,7 +49,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         /// Opens a joined room, or the room a typed address names.
         let openRoom: (RoomLink) -> Void
         /// Previews an unjoined room; nil where the account may not preview.
-        let previewRoom: ((PublicRoomSummary) -> Void)?
+        let previewRoom: ((RoomPreviewSummary) -> Void)?
         /// Opens a person's profile.
         let openPerson: (SearchPerson) -> Void
         /// Starts a new room; nil where the account may not make one.
@@ -316,7 +317,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     }
 
     /// Whether the account is in `room`.
-    private func isJoined(_ room: PublicRoomSummary) -> Bool {
+    private func isJoined(_ room: RoomPreviewSummary) -> Bool {
         membership.joinedIDs.contains(room.id) || model.offer(for: room) == .joined
     }
 
@@ -498,7 +499,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// What a click on `room`'s row does: a joined room opens, any other is previewed, or joined where the account may
     /// not preview.
-    package func open(room: PublicRoomSummary) {
+    package func open(room: RoomPreviewSummary) {
         if isJoined(room) {
             actions.openRoom(RoomLink(room: .room(room.id), event: nil, via: [], intent: .open))
         } else if let preview = actions.previewRoom {
@@ -785,11 +786,11 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 /// Local candidates while the field is ahead of the server. Keep the unfiltered
 /// listing for Backspace and the last answer for refinements beyond the first page.
 private struct DirectoriesRoomMatches {
-    private var full: [PublicRoomSummary] = []
-    private var last: [PublicRoomSummary] = []
+    private var full: [RoomPreviewSummary] = []
+    private var last: [RoomPreviewSummary] = []
     private var query: String?
 
-    mutating func results(from state: DirectoryState, typed: String?) -> [PublicRoomSummary] {
+    mutating func results(from state: DirectoryState, typed: String?) -> [RoomPreviewSummary] {
         guard let scope = state.query else { return [] }
         if state.activity != .searching {
             if state.listingRetry != nil || (state.notice != nil && state.noticeRoom == nil) {
@@ -815,13 +816,13 @@ nonisolated package enum DirectoriesRoomText {
 
     /// The account's standing where it has one ("Your request to join wasn't accepted"), "N members", then the topic on
     /// one line where the room has one.
-    package static func detail(of room: PublicRoomSummary, caption: String? = nil) -> String {
+    package static func detail(of room: RoomPreviewSummary, caption: String? = nil) -> String {
         let topic = room.topic?.revealForDisplay().split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces) ?? ""
-        return ([caption].compactMap { $0 } + [FormsCopy.members(room.memberCount)] + (topic.isEmpty ? [] : [topic])).joined(separator: separator)
+        return ([caption].compactMap { $0 } + [FormsCopy.members(Int(clamping: room.joinedMembers))] + (topic.isEmpty ? [] : [topic])).joined(separator: separator)
     }
 
     /// The joined rooms first, by name, as the directory lists them where it does, then the directory's others in order.
-    package static func merged(joined: [PublicRoomSummary], directory: [PublicRoomSummary], recentlyJoined: Set<RoomId> = []) -> [PublicRoomSummary] {
+    package static func merged(joined: [RoomPreviewSummary], directory: [RoomPreviewSummary], recentlyJoined: Set<RoomId> = []) -> [RoomPreviewSummary] {
         let listed = Dictionary(directory.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let joinedIDs = Set(joined.map(\.id))
         // The page fetched before a join still counts the room without us.
@@ -832,14 +833,14 @@ nonisolated package enum DirectoriesRoomText {
 
     /// Restore the order of the broader listing on Backspace, keeping newer room details
     /// and any additional rooms learned through search.
-    static func refresh(_ listing: [PublicRoomSummary], with recent: [PublicRoomSummary]) -> [PublicRoomSummary] {
+    static func refresh(_ listing: [RoomPreviewSummary], with recent: [RoomPreviewSummary]) -> [RoomPreviewSummary] {
         var updates = Dictionary(recent.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let listed = listing.map { updates.removeValue(forKey: $0.id) ?? $0 }
         return listed + recent.filter { updates[$0.id] != nil }
     }
 
     /// The rooms whose name, address or topic holds each typed word, case and accents aside, in their order.
-    package static func filtered(_ rooms: [PublicRoomSummary], by text: String) -> [PublicRoomSummary] {
+    package static func filtered(_ rooms: [RoomPreviewSummary], by text: String) -> [RoomPreviewSummary] {
         let words = text.split(whereSeparator: \.isWhitespace).map { SearchPanelRules.fold(String($0)) }
         guard !words.isEmpty else { return rooms }
         return rooms.filter { room in
@@ -903,7 +904,7 @@ nonisolated package struct DirectoriesRoomFilter: Equatable, Sendable {
 
     /// `rooms`, given in the recommended order, narrowed to the menus' choices and put in the sort's order; equal ones
     /// keep their order.
-    package func apply(to rooms: [PublicRoomSummary], joined: (PublicRoomSummary) -> Bool) -> [PublicRoomSummary] {
+    package func apply(to rooms: [RoomPreviewSummary], joined: (RoomPreviewSummary) -> Bool) -> [RoomPreviewSummary] {
         let kept = rooms.filter { room in
             let locked = JoinRuleGlyph.of(room.joinRule) != .number
             let member =
@@ -922,13 +923,13 @@ nonisolated package struct DirectoriesRoomFilter: Equatable, Sendable {
         }
         guard order != .recommended else { return kept }
         let ranked = Array(kept.enumerated())
-        let before: (PublicRoomSummary, PublicRoomSummary) -> Bool? =
+        let before: (RoomPreviewSummary, RoomPreviewSummary) -> Bool? =
             switch order {
             case .recommended: { _, _ in nil }
             case .aToZ: { $0.displayName.localizedStandardCompare($1.displayName).ordered(ascending: true) }
             case .zToA: { $0.displayName.localizedStandardCompare($1.displayName).ordered(ascending: false) }
-            case .mostMembers: { $0.memberCount == $1.memberCount ? nil : $0.memberCount > $1.memberCount }
-            case .fewestMembers: { $0.memberCount == $1.memberCount ? nil : $0.memberCount < $1.memberCount }
+            case .mostMembers: { $0.joinedMembers == $1.joinedMembers ? nil : $0.joinedMembers > $1.joinedMembers }
+            case .fewestMembers: { $0.joinedMembers == $1.joinedMembers ? nil : $0.joinedMembers < $1.joinedMembers }
             }
         return ranked.sorted { before($0.element, $1.element) ?? ($0.offset < $1.offset) }.map(\.element)
     }
@@ -975,7 +976,7 @@ nonisolated package enum DirectoriesPeople {
 package struct DirectoriesRoomRow: Equatable {
     /// What the row stands for.
     package enum Kind: Equatable {
-        case room(PublicRoomSummary)
+        case room(RoomPreviewSummary)
         /// The room a typed address names, with the words typed.
         case address(RoomLink, String)
         /// A failed read of more rooms; `retries` offers Try Again.

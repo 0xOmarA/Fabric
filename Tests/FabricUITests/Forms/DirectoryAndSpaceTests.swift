@@ -18,9 +18,9 @@ import FabricTestViews
 /// The directory and the space explorer: paging, stale results, joining, and "Join all".
 @MainActor
 struct DirectoryAndSpaceTests {
-    nonisolated private static func summary(_ id: Int) -> PublicRoomSummary {
-        PublicRoomSummary(
-            id: try! RoomId("!r\(id):example.org"), name: UserText("Room \(id)"), topic: nil, alias: nil, memberCount: id, worldReadable: false,
+    nonisolated private static func summary(_ id: Int) -> RoomPreviewSummary {
+        RoomPreviewSummary(
+            id: try! RoomId("!r\(id):example.org"), name: UserText("Room \(id)"), topic: nil, alias: nil, joinedMembers: Int64(id), worldReadable: false,
             joinRule: nil)
     }
 
@@ -40,8 +40,8 @@ struct DirectoryAndSpaceTests {
         var script = ScriptedRoomGateways.Script()
         script.search = { _, since in
             since == nil
-                ? .page(DirectoryPage(rooms: [Self.summary(1), Self.summary(2)], nextBatch: "next"))
-                : .page(DirectoryPage(rooms: [Self.summary(3)], nextBatch: nil))
+                ? .page(PublicRoomsPage(rooms: [Self.summary(1), Self.summary(2)], next: "next"))
+                : .page(PublicRoomsPage(rooms: [Self.summary(3)], next: nil))
         }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
@@ -56,12 +56,12 @@ struct DirectoryAndSpaceTests {
         await time.settle()
         let second = model.state
 
-        #expect(first.rooms.map(\.memberCount) == [1, 2])
+        #expect(first.rooms.map(\.joinedMembers) == [1, 2])
         #expect(first.nextBatch != nil)
         #expect(first.activity == .idle)
         #expect(first.query == "swift")
         #expect(sleepersAfterFirst == 0)
-        #expect(second.rooms.map(\.memberCount) == [1, 2, 3])
+        #expect(second.rooms.map(\.joinedMembers) == [1, 2, 3])
         #expect(second.nextBatch == nil)
         #expect(second.activity == .idle)
         #expect(gateways.asked == ["search swift since -", "search swift since next"])
@@ -75,7 +75,7 @@ struct DirectoryAndSpaceTests {
         var script = ScriptedRoomGateways.Script()
         script.search = { query, _ in
             query.isEmpty
-                ? .page(DirectoryPage(rooms: [Self.summary(1), Self.summary(2)], nextBatch: nil))
+                ? .page(PublicRoomsPage(rooms: [Self.summary(1), Self.summary(2)], next: nil))
                 : .failed(.connection(.refused(.forbidden)))
         }
         let gateways = ScriptedRoomGateways(script)
@@ -95,7 +95,7 @@ struct DirectoryAndSpaceTests {
         #expect(askedWhileTyping == ["search  since -"], "\(askedWhileTyping)")
         #expect(gateways.asked == ["search  since -", "search library since -"], "\(gateways.asked)")
         #expect(state.query == "library")
-        #expect(state.rooms.isEmpty, "\(state.rooms.map(\.memberCount))")
+        #expect(state.rooms.isEmpty, "\(state.rooms.map(\.joinedMembers))")
         #expect(state.notice == .failed(.connection(.refused(.forbidden))), "\(String(describing: state.notice))")
         #expect(state.listingRetry != nil)
     }
@@ -109,9 +109,9 @@ struct DirectoryAndSpaceTests {
         script.search = { query, _ in
             if query == "old" {
                 await release.wait()
-                return .page(DirectoryPage(rooms: [Self.summary(1)], nextBatch: nil))
+                return .page(PublicRoomsPage(rooms: [Self.summary(1)], next: nil))
             }
-            return .page(DirectoryPage(rooms: [Self.summary(2)], nextBatch: nil))
+            return .page(PublicRoomsPage(rooms: [Self.summary(2)], next: nil))
         }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
@@ -127,7 +127,7 @@ struct DirectoryAndSpaceTests {
 
         #expect(newer.query == "new")
         #expect(newer.activity == .idle)
-        #expect(newer.rooms.map(\.memberCount) == [2])
+        #expect(newer.rooms.map(\.joinedMembers) == [2])
         #expect(model.state == newer)
         #expect(time.sleeperCount == 0)
     }
@@ -143,7 +143,7 @@ struct DirectoryAndSpaceTests {
         var silent = ScriptedRoomGateways.Script()
         silent.search = { _, _ in
             await release.wait()
-            return .page(DirectoryPage(rooms: [], nextBatch: nil))
+            return .page(PublicRoomsPage(rooms: [], next: nil))
         }
         let failed = DirectoryModel(directory: ScriptedRoomGateways(failing), time: failingTime.timeSource)
         let timed = DirectoryModel(directory: ScriptedRoomGateways(silent), time: time.timeSource)
@@ -178,7 +178,7 @@ struct DirectoryAndSpaceTests {
         var script = ScriptedRoomGateways.Script()
         script.search = { _, _ in
             await page.wait()
-            return .page(DirectoryPage(rooms: [room], nextBatch: nil))
+            return .page(PublicRoomsPage(rooms: [room], next: nil))
         }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
@@ -203,7 +203,7 @@ struct DirectoryAndSpaceTests {
         let time = ManualTimeSource()
         let room = Self.summary(1)
         var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [room], nextBatch: nil)) }
+        script.search = { _, _ in .page(PublicRoomsPage(rooms: [room], next: nil)) }
         script.enter = { _ in
             await join.wait()
             return .failed(.connection(.refused(.forbidden)))
@@ -230,7 +230,7 @@ struct DirectoryAndSpaceTests {
     @Test func directoryJoinMarksTheRoomAndARefusalNamesTheReasonOnAManualClock() async throws {
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [Self.summary(1), Self.summary(2)], nextBatch: nil)) }
+        script.search = { _, _ in .page(PublicRoomsPage(rooms: [Self.summary(1), Self.summary(2)], next: nil)) }
         script.enter = { room in room.rawValue == "!r1:example.org" ? .queued : .failed(.connection(.refused(.forbidden))) }
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: time.timeSource)
@@ -256,14 +256,14 @@ struct DirectoryAndSpaceTests {
         #expect(time.sleeperCount == 0)
     }
 
-    nonisolated private static func room(_ name: String, rule: JoinRule?) -> PublicRoomSummary {
-        PublicRoomSummary(
-            id: try! RoomId("!\(name):example.org"), name: UserText(name), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: rule)
+    nonisolated private static func room(_ name: String, rule: JoinRule?) -> RoomPreviewSummary {
+        RoomPreviewSummary(
+            id: try! RoomId("!\(name):example.org"), name: UserText(name), topic: nil, alias: nil, joinedMembers: 2, worldReadable: false, guestsCanJoin: true, joinRule: rule)
     }
 
     /// The model of a directory listing `rooms` through `gateways`, for an account of `capabilities`, once listed.
     private static func listed(
-        _ rooms: [PublicRoomSummary], through gateways: ScriptedRoomGateways, capabilities: LiveCapabilities = LiveCapabilities(.member)
+        _ rooms: [RoomPreviewSummary], through gateways: ScriptedRoomGateways, capabilities: LiveCapabilities = LiveCapabilities(.member)
     ) async -> DirectoryModel {
         let model = DirectoryModel(directory: gateways, capabilities: capabilities, time: ManualTimeSource().timeSource)
         model.search(text: "")
@@ -280,7 +280,7 @@ struct DirectoryAndSpaceTests {
         let rules: [JoinRule?] = [nil, .public, .knock, .restricted, .knockRestricted, .invite, .private, .unknown("org.example.future")]
         let rooms = rules.enumerated().map { Self.room("rule\($0.offset)", rule: $0.element) }
         var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: rooms, nextBatch: nil)) }
+        script.search = { _, _ in .page(PublicRoomsPage(rooms: rooms, next: nil)) }
         let member = await Self.listed(rooms, through: ScriptedRoomGateways(script))
         let guest = await Self.listed(
             rooms, through: ScriptedRoomGateways(script),
@@ -306,14 +306,12 @@ struct DirectoryAndSpaceTests {
     /// A guest can only join a room known to admit guests.
     @Test func guestOffersReflectTheRoomsAccess() async {
         let knock = Self.room("knock", rule: .knock)
-        let closed = PublicRoomSummary(
-            id: Self.id("!closed:example.org"), name: UserText("closed"), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: nil,
-            guestsCanJoin: false)
-        let open = PublicRoomSummary(
-            id: Self.id("!open:example.org"), name: UserText("open"), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: nil,
-            guestAccess: .canJoin, guestsCanJoin: true)
+        let closed = RoomPreviewSummary(
+            id: Self.id("!closed:example.org"), name: UserText("closed"), topic: nil, alias: nil, joinedMembers: 2, worldReadable: false, guestsCanJoin: false, joinRule: nil)
+        let open = RoomPreviewSummary(
+            id: Self.id("!open:example.org"), name: UserText("open"), topic: nil, alias: nil, joinedMembers: 2, worldReadable: false, guestsCanJoin: true, joinRule: nil)
         var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [knock, closed, open], nextBatch: nil)) }
+        script.search = { _, _ in .page(PublicRoomsPage(rooms: [knock, closed, open], next: nil)) }
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
         let model = await Self.listed([knock, closed, open], through: ScriptedRoomGateways(script), capabilities: guest)
 

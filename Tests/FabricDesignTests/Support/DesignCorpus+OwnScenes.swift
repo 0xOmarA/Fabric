@@ -11,7 +11,7 @@ import Foundation
 
 /// The corpus parts made only in scenes of their own (`RowPart.coverage`'s `ownScene`): row 19's "This Mac isn't
 /// verified", which needs Noor's identity published before Fabric signs in; row 21's sign-in variants, each a scene's
-/// own sign-in; and row 14's knock. Each records its parts and expectations and settles until Fabric's store and
+/// own sign-in. Each records its parts and expectations and settles until Fabric's store and
 /// registry hold them. Row 20's large account is made on the world before Fabric signs in so one first sync carries
 /// it, once per process, into `DesignCorpusTemplate`'s `largeAccount` template, which its scenes clone.
 extension DesignCorpus {
@@ -87,25 +87,6 @@ extension DesignCorpus {
         manifest.expect(.account(session.surface.account.userId), for: .signInVariants)
         manifest.made(variant.part)
         return try await settledOwnScene("row 21's \(variant) account owned")
-    }
-
-    /// Row 14's knock, once the corpus seeded the row: File › Join Room's directory form searched for Knock Club, its Ask
-    /// to Join (the model's `knock`, inside a scene operation as the button runs it), settled until the form offers
-    /// "Request sent" and Fabric's store holds the knock.
-    func seedKnock() async throws -> CorpusManifest {
-        let room = try room(.knockClub)
-        let directory = try await scene.presentDirectory(searching: "Knock", until: room)
-        let model = directory.model
-        guard let listed = model.state.rooms.first(where: { $0.id == room }) else {
-            throw CorpusFailure.fabric("the directory does not list Knock Club")
-        }
-        await scene.operate("scene.askToJoin") {
-            model.knock(listed, message: "")
-        }
-        try await scene.settle("the directory offering Request sent") { model.offer(for: listed) == .requestSent }
-        manifest.expect(.knocked(room), for: .knock)
-        manifest.made(.knockRequest)
-        return try await settledOwnScene("row 14's knock in Fabric's store")
     }
 
     /// Settles until Fabric meets every expectation of the manifest; the manifest.

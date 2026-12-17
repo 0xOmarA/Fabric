@@ -20,60 +20,21 @@ package struct PublicRoomsQuery: Sendable, Hashable {
         self.limit = limit
         self.since = since
     }
-
-    /// The query of the page after `page`, which this query answered: the same search and server with the
-    /// page's `next_batch`, since a token is only valid for the listing it came from; nil on the last page.
-    package func next(after page: PublicRoomsPage) -> PublicRoomsQuery? {
-        page.next.map { PublicRoomsQuery(search: search, server: server, limit: limit, since: $0) }
-    }
 }
 
 /// One page of a public room directory.
 package struct PublicRoomsPage: Sendable, Equatable {
     /// The rooms of the page, in the server's order.
-    package let rooms: [PublicRoom]
+    package let rooms: [RoomPreviewSummary]
     /// The token of the next page; absent on the last page.
     package let next: String?
-    /// The token of the previous page; absent on the first page.
-    package let previous: String?
     /// The server's estimate of how many rooms the whole directory holds, when it gave one.
     package let estimatedTotal: Int64?
-}
 
-/// One room of a public directory.
-package struct PublicRoom: Sendable, Equatable {
-    package let id: RoomId
-    /// Its name, when it has one.
-    package let name: UserText?
-    /// Its plain-text topic, when it has one.
-    package let topic: UserText?
-    /// Its canonical address, when it has one.
-    package let alias: RoomAlias?
-    /// How many members are joined.
-    package let joinedMembers: Int64
-    /// Whether anyone can read it without joining.
-    package let worldReadable: Bool
-    /// Whether guests may join it.
-    package let guestsCanJoin: Bool
-    /// Its avatar, when it has one the client can address.
-    package let avatar: MxcUri?
-    /// Its join rule; an absent rule means a public room, so it is absent here too and not guessed.
-    package let joinRule: JoinRule?
-    /// The type of room (`m.space` for a space), when it has one.
-    package let roomType: String?
-
-    /// The room a directory chunk describes.
-    init(_ chunk: PublicRoomsChunk) {
-        id = chunk.roomId
-        name = chunk.name.map(UserText.init)
-        topic = chunk.topic.map(UserText.init)
-        alias = chunk.canonicalAlias
-        joinedMembers = chunk.numJoinedMembers
-        worldReadable = chunk.worldReadable
-        guestsCanJoin = chunk.guestCanJoin
-        avatar = chunk.avatarUrl.flatMap { try? MxcUri($0) }
-        joinRule = chunk.joinRule.map { JoinRule(wireValue: $0) }
-        roomType = chunk.roomType
+    package init(rooms: [RoomPreviewSummary], next: String?, estimatedTotal: Int64? = nil) {
+        self.rooms = rooms
+        self.next = next
+        self.estimatedTotal = estimatedTotal
     }
 }
 
@@ -115,11 +76,26 @@ package struct RoomPreviewSummary: Sendable, Equatable {
     /// The room version, when the server told it.
     package let roomVersion: String?
     /// The user's own membership, when the server told it (an authenticated request does).
-    package let membership: RoomPreviewMembership?
+    package var membership: RoomPreviewMembership?
+
+    /// The name shown in the directory and the preview.
+    package var displayName: String {
+        name?.revealForDisplay() ?? alias?.rawValue ?? id.rawValue
+    }
+
+    /// A directory listing lacks the preview's membership, version and restricted-room details.
+    init(_ room: PublicRoomsChunk) {
+        self.init(
+            id: room.roomId, name: room.name.map(UserText.init), topic: room.topic.map(UserText.init), alias: room.canonicalAlias,
+            joinedMembers: room.numJoinedMembers, worldReadable: room.worldReadable, guestsCanJoin: room.guestCanJoin,
+            avatar: room.avatarUrl.flatMap { try? MxcUri($0) }, joinRule: room.joinRule.map { JoinRule(wireValue: $0) },
+            roomType: room.roomType)
+    }
 
     package init(
-        id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, joinedMembers: Int64, worldReadable: Bool, guestsCanJoin: Bool,
-        avatar: MxcUri?, joinRule: JoinRule?, allowedRooms: [RoomId], roomType: String?, roomVersion: String?, membership: RoomPreviewMembership?
+        id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, joinedMembers: Int64, worldReadable: Bool, guestsCanJoin: Bool = false,
+        avatar: MxcUri? = nil, joinRule: JoinRule?, allowedRooms: [RoomId] = [], roomType: String? = nil, roomVersion: String? = nil,
+        membership: RoomPreviewMembership? = nil
     ) {
         self.id = id
         self.name = name

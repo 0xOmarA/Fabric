@@ -42,7 +42,7 @@ package struct DirectoryReader: Sendable {
             response = try await sender.read(GetPublicRooms(limit: query.limit, since: query.since, server: query.server), scope: device.scope, options: options).value
         }
         return PublicRoomsPage(
-            rooms: response.chunk.map(PublicRoom.init), next: response.nextBatch, previous: response.prevBatch, estimatedTotal: response.totalRoomCountEstimate)
+            rooms: response.chunk.map(RoomPreviewSummary.init), next: response.nextBatch, estimatedTotal: response.totalRoomCountEstimate)
     }
 
     /// The room `alias` points at, with the servers that know it. An alias nobody holds is the server's

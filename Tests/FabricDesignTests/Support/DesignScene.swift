@@ -977,11 +977,10 @@ enum SceneReport {
         return "\(state), \(model.runningTasks) tasks running"
     }
 
-    /// The presented form: a directory's activity, notice, results and running tasks; any other form's kind.
+    /// The presented form: a directory's activity, notice and results; any other form's kind.
     static func form(_ kind: PresentedFormKind?, directory: DirectoryModel?) -> String {
         if let directory {
-            return "directory \(directory.state.activity), notice \(String(describing: directory.state.notice)), \(directory.state.rooms.count) rooms, "
-                + "\(directory.runningTasks) tasks running"
+            return "directory \(directory.state.activity), notice \(String(describing: directory.state.notice)), \(directory.state.rooms.count) rooms"
         }
         return kind.map { "\($0)" } ?? "none"
     }

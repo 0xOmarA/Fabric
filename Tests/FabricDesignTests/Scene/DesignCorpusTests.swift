@@ -186,22 +186,6 @@ struct DesignCorpusTests {
         #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
     }
 
-    /// Row 14's knock: over the row's Knock Club, Noor asks to join through File › Join Room's directory form, which then
-    /// offers "Request sent", and Fabric's store holds her knock.
-    @Test
-    func designCorpusSeedsTheKnockInItsOwnScene() async throws {
-        let parts = [CorpusPart.row(.knock)]
-
-        let run = try await DesignScene.run(seeding: parts) { scene, corpus in
-            let manifest = try await corpus.seedKnock()
-            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: corpus.session, scene: scene))
-        }
-
-        #expect(run.value.manifest.parts == RowPart.shared(in: CorpusSelection(parts)).union(RowPart.made(in: .knock)), "\(run.value.manifest.parts)")
-        #expect(run.value.manifest.expectations[.knock]?.contains { if case .knocked = $0 { true } else { false } } == true)
-        #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
-    }
-
     /// Row 19's catch-up read from the freshness board: a clone of the catch-up template, whose Mac was closed while
     /// Release Bot posted 3,204 messages into Status Feed and the world held its syncs, launches over its store; the
     /// window's list reads catching up (the runtime feeds the board from sync, G-FRESHNESS) while the sync is held, and

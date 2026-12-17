@@ -21,7 +21,6 @@ extension RowPart {
         case .singleSignOn: .ownScene(.signIn(.singleSignOn))
         case .tokenRegistration: .ownScene(.signIn(.tokenRegistration))
         case .guestSignIn, .guestRoom: .ownScene(.guest)
-        case .knockRequest: .ownScene(.knock)
         case .largeAccount, .largeAccountTemplate: .ownScene(.largeAccount)
         default: .shared
         }
@@ -79,9 +78,6 @@ enum CorpusScene: Sendable, Hashable {
     case unverifiedMac
     /// One of row 21's sign-in variants: `designCorpusSeedsEachSignInVariantInItsOwnScene`.
     case signIn(SignInVariant)
-    /// Row 14's knock through the directory form, which leaves the form open on "Request sent", so the row's other
-    /// renders keep Ask to Join: `designCorpusSeedsTheKnockInItsOwnScene`.
-    case knock
     /// Row 20's large account, built once per process into `DesignCorpusTemplate`'s `largeAccount` template and read in a
     /// clone of it: `designCorpusSeedsTheLargeAccountInItsOwnScene`.
     case largeAccount

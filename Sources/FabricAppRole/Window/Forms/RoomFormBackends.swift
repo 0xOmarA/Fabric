@@ -398,15 +398,8 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
     func search(_ query: String, since: String?) async -> DirectoryAnswer {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            let page = try await directory.publicRooms(PublicRoomsQuery(search: text.isEmpty ? nil : text, server: nil, limit: 30, since: since))
-            return .page(
-                DirectoryPage(
-                    rooms: page.rooms.map { room in
-                        PublicRoomSummary(
-                            id: room.id, name: room.name, topic: room.topic, alias: room.alias, memberCount: Int(clamping: room.joinedMembers),
-                            worldReadable: room.worldReadable, joinRule: room.joinRule, guestAccess: room.guestsCanJoin ? .canJoin : .otherOrUnknown,
-                            guestsCanJoin: room.guestsCanJoin)
-                    }, nextBatch: page.next))
+            let query = PublicRoomsQuery(search: text.isEmpty ? nil : text, server: nil, limit: 30, since: since)
+            return .page(try await directory.publicRooms(query))
         } catch {
             if case .guest = access, GuestTokenlessRefusal.refusesTokenlessRead(error) {
                 return .hiddenFromGuests(server)
@@ -416,7 +409,7 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
     }
 
     /// Only rows offering a direct join reach this action. The preview owns requests to join.
-    func join(_ room: PublicRoomSummary) async -> JoinAnswer {
+    func join(_ room: RoomPreviewSummary) async -> JoinAnswer {
         let receipt: CommandReceipt
         do {
             let membership = MembershipCommand(room: room.id, action: .join(via: []))
@@ -429,7 +422,7 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
         let clock = OpenedClock(clock, activity: activity)
         return await withTrackedTaskGroup(in: activity, of: JoinAnswer.self) { group in
             group.addTask("directory.joinOutcome") {
-                switch await joins.end(of: IntentID(receipt.id), in: room.id, known: room.guestAccess) {
+                switch await joins.end(of: IntentID(receipt.id), in: room.id, known: room.guestsCanJoin ? .canJoin : .otherOrUnknown) {
                 case .joined: .joined
                 case .refused(let refusal): .refused(refusal)
                 case .stoppedWaiting: .queued

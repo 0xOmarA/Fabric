@@ -16,8 +16,8 @@ extension DirectoryReader {
     /// so a directory that keeps answering a next page cannot loop.
     package func worldReadableRooms(
         server: ServerName? = nil, pageSize: Int64 = 100, maximumPages: Int = 100, trace: TraceID = .random()
-    ) async throws(NetworkFailure) -> [PublicRoom] {
-        var rooms: [PublicRoom] = []
+    ) async throws(NetworkFailure) -> [RoomPreviewSummary] {
+        var rooms: [RoomPreviewSummary] = []
         var since: String?
         var seenTokens: Set<String> = []
         for _ in 0..<maximumPages {

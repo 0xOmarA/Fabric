@@ -66,7 +66,7 @@ enum PublishedRooms {
     /// once: tuwunel publishes a room created with `visibility: public` while it handles `createRoom`, before it answers,
     /// so a room the directory leaves out is a failure, not something to wait for. The search names the room because
     /// the first page of an unfiltered directory on a shared server is other tenants' rooms as often as not.
-    static func row(of room: PublishedRoom, in directory: any RoomDirectorySearching) async throws -> PublicRoomSummary {
+    static func row(of room: PublishedRoom, in directory: any RoomDirectorySearching) async throws -> RoomPreviewSummary {
         let answer = await directory.search(room.name, since: nil)
         guard case .page(let page) = answer else {
             throw PublishedRoomsError.directory("\(answer)")

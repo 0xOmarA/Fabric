@@ -21,7 +21,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         /// Changing a setting.
         var setting: @Sendable (RoomSettingChange) async -> RoomSettingOutcome = { _ in .applied }
         /// Searching the directory.
-        var search: @Sendable (String, String?) async -> DirectoryAnswer = { _, _ in .page(DirectoryPage(rooms: [], nextBatch: nil)) }
+        var search: @Sendable (String, String?) async -> DirectoryAnswer = { _, _ in .page(PublicRoomsPage(rooms: [], next: nil)) }
         /// Joining a space child.
         var join: @Sendable (RoomId) async -> JoinAnswer = { _ in .joined }
         var enter: @Sendable (RoomId) async -> JoinAnswer = { _ in .joined }
@@ -107,7 +107,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         return answer
     }
 
-    func join(_ room: PublicRoomSummary) async -> JoinAnswer {
+    func join(_ room: RoomPreviewSummary) async -> JoinAnswer {
         record("join \(room.id.rawValue)")
         let answer = await script.enter(room.id)
         answers.increment()

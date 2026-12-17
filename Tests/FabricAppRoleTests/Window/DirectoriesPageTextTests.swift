@@ -2,6 +2,7 @@
 import FabricCore
 import FabricPresentation
 import FabricProtocol
+import FabricSync
 import FabricUI
 import Testing
 
@@ -86,8 +87,8 @@ struct DirectoriesPageTextTests {
         let recent = DirectoriesRoomText.merged(joined: [listedLounge], directory: [storedLounge], recentlyJoined: [listedLounge.id])
 
         #expect(merged.map(\.id.rawValue) == ["!ref:fabric.test", "!lounge:fabric.test", "!zoo:fabric.test", "!art:fabric.test"])
-        #expect(merged[1].memberCount == 9)
-        #expect(recent.first?.memberCount == 9)
+        #expect(merged[1].joinedMembers == 9)
+        #expect(recent.first?.joinedMembers == 9)
     }
 
     @Test func broadeningARoomSearchRestoresOrderWithNewerDetails() throws {
@@ -108,7 +109,7 @@ struct DirectoriesPageTextTests {
         let bunker = try Self.room("!b:fabric.test", name: "Bunker", members: 12, rule: .invite)
         let attic = try Self.room("!c:fabric.test", name: "attic", members: 5)
         let rooms = [lounge, bunker, attic]
-        let joined: (PublicRoomSummary) -> Bool = { $0.id == lounge.id || $0.id == bunker.id }
+        let joined: (RoomPreviewSummary) -> Bool = { $0.id == lounge.id || $0.id == bunker.id }
         func ids(_ change: (inout DirectoriesRoomFilter) -> Void) -> [String] {
             var filter = DirectoriesRoomFilter()
             change(&filter)
@@ -141,9 +142,9 @@ struct DirectoriesPageTextTests {
 
     private static func room(
         _ id: String, name: String?, alias: String? = nil, topic: String? = nil, members: Int = 3, rule: JoinRule? = nil
-    ) throws -> PublicRoomSummary {
-        PublicRoomSummary(
+    ) throws -> RoomPreviewSummary {
+        RoomPreviewSummary(
             id: try RoomId(id), name: name.map { UserText($0) }, topic: topic.map { UserText($0) }, alias: try alias.map { try RoomAlias($0) },
-            memberCount: members, worldReadable: false, joinRule: rule)
+            joinedMembers: Int64(members), worldReadable: false, joinRule: rule)
     }
 }

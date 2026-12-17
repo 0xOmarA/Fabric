@@ -92,11 +92,11 @@ private final class RecordingDirectory: RoomDirectorySearching {
     /// Records the query and answers an empty page.
     func search(_ query: String, since: String?) async -> DirectoryAnswer {
         asked.withLock { $0.append(query) }
-        return .page(DirectoryPage(rooms: [], nextBatch: nil))
+        return .page(PublicRoomsPage(rooms: [], next: nil))
     }
 
     /// Never asked here.
-    func join(_ room: PublicRoomSummary) async -> JoinAnswer {
+    func join(_ room: RoomPreviewSummary) async -> JoinAnswer {
         .queued
     }
 }

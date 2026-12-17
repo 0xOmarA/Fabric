@@ -215,7 +215,7 @@ package final class RoomPreviewPageController: ProgrammaticViewController {
             showFooter(nil)
         case .showing(let preview):
             let summary = preview.summary
-            let name = RoomPreviewText.name(of: summary)
+            let name = summary.displayName
             titleLabel.stringValue = name
             subtitle.stringValue = summary.topic?.revealForDisplay() ?? ""
             let detail = RoomPreviewText.detail(of: summary)
@@ -567,11 +567,6 @@ nonisolated package struct RoomPreviewMessage: Sendable, Equatable {
 
 /// The words of a preview, read from its summary and peek.
 nonisolated package enum RoomPreviewText {
-    /// The room's name, else its address, else its ID.
-    package static func name(of summary: RoomPreviewSummary) -> String {
-        summary.name?.revealForDisplay() ?? summary.alias?.rawValue ?? summary.id.rawValue
-    }
-
     /// "#room:example.org · 12 members", or the part that is known.
     package static func detail(of summary: RoomPreviewSummary) -> String? {
         let parts = [summary.alias?.rawValue, FormsCopy.members(Int(clamping: summary.joinedMembers))].compactMap { $0 }

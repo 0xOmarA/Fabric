@@ -244,7 +244,7 @@ nonisolated package enum AppCopy {
 
     /// Quote only details supplied by the room summary. A missing count or alias contributes no line.
     package static func previewQuestion(_ summary: RoomPreviewSummary, asking: Bool, account: UserId?) -> Confirmation {
-        let name = UserText(RoomPreviewText.name(of: summary))
+        let name = UserText(summary.displayName)
         let count = summary.joinedMembers > 0 ? Int(clamping: summary.joinedMembers) : nil
         var lines: [String] = []
         switch (summary.alias?.rawValue, count) {

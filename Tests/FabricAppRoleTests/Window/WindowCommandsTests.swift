@@ -510,7 +510,7 @@ struct WindowCommandsTests {
             return
         }
         await open.scene.settle { model.state.query != nil && model.state.activity == .idle }
-        let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true, joinRule: nil)
+        let room = RoomPreviewSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, joinedMembers: 3, worldReadable: true, joinRule: nil)
 
         model.join(room)
         let kinds = try await open.intentKinds(holding: "sync.membership", orOnceEnded: { await model.settled() })

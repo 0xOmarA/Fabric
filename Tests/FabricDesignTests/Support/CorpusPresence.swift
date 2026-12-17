@@ -144,9 +144,6 @@ enum CorpusPresence {
         case .banned(let room):
             if case .known(.banned) = try facts.ownMembership(of: room, in: snapshot) { return true }
             return false
-        case .knocked(let room):
-            if case .known(.knocked) = try facts.ownMembership(of: room, in: snapshot) { return true }
-            return false
         case .space(let room):
             guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
                 return false
