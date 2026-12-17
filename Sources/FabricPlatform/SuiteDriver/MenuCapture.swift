@@ -47,6 +47,35 @@ package enum MenuCapture {
         menu.update()
     }
 
+    struct Refusal: Error {
+        let status: Int32
+        let reason: String
+    }
+
+    /// Walk a validated menu, keeping the actual owning menu alive until the action runs.
+    static func item(_ titles: [String], in menu: NSMenu) throws(Refusal) -> (NSMenu, NSMenuItem) {
+        var owner = menu
+        for (index, title) in titles.enumerated() {
+            guard let item = owner.items.first(where: { $0.title == title && !$0.isHidden && !$0.isSeparatorItem }) else {
+                throw Refusal(status: 3, reason: "no menu item \(title); found \(shown(in: owner))")
+            }
+            guard item.isEnabled else {
+                throw Refusal(status: 4, reason: "the menu item \(title) is disabled")
+            }
+            if index == titles.count - 1 { return (owner, item) }
+            guard let next = item.submenu else {
+                throw Refusal(status: 3, reason: "the menu item \(title) has no submenu")
+            }
+            validate(next)
+            owner = next
+        }
+        throw Refusal(status: 64, reason: "no item named")
+    }
+
+    static func shown(in menu: NSMenu) -> [String] {
+        menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title)
+    }
+
     /// The views that draw `element` and its accessibility ancestors, nearest first, with their windows: for each, the
     /// element itself when it is a view, or the control whose cell it is.
     static func views(of element: AccessibilityElement, in windows: [NSWindow]) -> [(NSView, NSWindow)] {

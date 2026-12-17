@@ -80,32 +80,16 @@ package enum MenuBuiltAtPress {
         MenuCapture.validate(menu)
         captureItemDrawing?(menu)
         captureItemDrawing = nil
-        var owner = menu
-        for (index, title) in current.titles.enumerated() {
-            let shown = owner.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title)
-            guard let item = owner.items.first(where: { $0.title == title && !$0.isHidden }) else {
-                last = .refused(control: current.control, reason: "no menu item \(title); found \(shown)")
-                return false
-            }
-            guard item.isEnabled else {
-                last = .refused(control: current.control, reason: "the menu item \(title) is disabled")
-                return false
-            }
-            if index == current.titles.count - 1 {
-                let checked = owner.items.filter { !$0.isHidden && $0.state == .on }.map(\.title)
-                last = .picked(control: current.control, item: current.titles.joined(separator: "/"), items: shown, checked: checked)
-                owner.performActionForItem(at: owner.index(of: item))
-                return true
-            }
-            guard let sub = item.submenu else {
-                last = .refused(control: current.control, reason: "the menu item \(title) has no submenu")
-                return false
-            }
-            MenuCapture.validate(sub)
-            owner = sub
+        do {
+            let (owner, item) = try MenuCapture.item(current.titles, in: menu)
+            let checked = owner.items.filter { !$0.isHidden && $0.state == .on }.map(\.title)
+            last = .picked(control: current.control, item: current.titles.joined(separator: "/"), items: MenuCapture.shown(in: owner), checked: checked)
+            owner.performActionForItem(at: owner.index(of: item))
+            return true
+        } catch {
+            last = .refused(control: current.control, reason: error.reason)
+            return false
         }
-        last = .refused(control: current.control, reason: "no item named")
-        return false
     }
 
     /// Notes a menu that begins tracking while armed, one that reached AppKit past the replaced pop-up calls, so the

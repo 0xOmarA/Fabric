@@ -5,13 +5,12 @@ unread is chosen: the message's own "Mark Unread from Here" action, the one its 
 as VoiceOver performs it (the copy's windows are hidden, and a real right-click needs a window on screen). Then:
 
 1. the New line stands directly above that message in the transcript;
-2. the conversation's sidebar row changes, and its own menu offers Mark as Read where it offered Mark as Unread, so the
-   row menu, the line and the counts agree;
+2. the conversation's sidebar row changes, and its accessible action changes from Mark as unread to Mark as read,
+   so the row, the line and the counts agree;
 3. the server holds alice's own `m.marked_unread` document with `unread: true` and the message as `fabric.unread_from`;
 4. nothing another person sees changes: after the choice the app sends no receipt and no read marker (`/receipt/`,
    `/read_markers`), only its own room account data.
 
-The U key and Option-click come from the shortcut registry, so this row uses the menu a person sees.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from __future__ import annotations
 import secrets
 import time
 import urllib.parse
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import kit
 import matrix
@@ -32,10 +31,10 @@ from rows_a16 import message_cell
 ACTION = "Mark Unread from Here"
 
 
-def row_menu_titles(app: kit.App, name: str) -> List[str]:
-    """The titles the conversation's sidebar row menu offers now, read in the app without showing it."""
-    items = app.in_app_menu_items(f"role=AXCell;label={name}", f"the row menu of “{name}”")
-    return [i["title"] for i in items if not i.get("separator") and not i.get("hidden") and i.get("title")]
+def row_actions(app: kit.App, name: str) -> Dict[str, str]:
+    """Keep the full accessibility action for dispatch, including any shortcut or description."""
+    cell = app.find(role="AXCell", label=name) or {}
+    return {action.partition("\n")[0].removeprefix("Name:"): action for action in cell.get("actions", [])}
 
 
 def line_above(app: kit.App, text: str) -> Optional[bool]:
@@ -64,12 +63,11 @@ def s60(t: Row) -> None:
     events = [bob.send_text(room, text) for text in words]
     steps.wait_transcript_shows(t, app, name, words[-1], 30)
     chosen, chosen_event = words[2], events[2]
-    # A copy whose windows the row hides never sees the messages, so the conversation is read first by the row menu's
-    # own Mark as Read, as a person who read them would leave it.
-    if "Mark as Read" in row_menu_titles(app, name):
-        app.in_app_menu(f"role=AXCell;label={name}", "Mark as Read", f"the row menu of “{name}”")
-    t.wait(f"the row menu of “{name}” offering Mark as Unread once it is read",
-           lambda: "Mark as Unread" in row_menu_titles(app, name), 20)
+    # The hidden copy does not automatically read these messages.
+    if action := row_actions(app, name).get("Mark as read"):
+        app.ax("action", f"role=AXCell;label={name}", action)
+    t.wait(f"the sidebar row of “{name}” offering Mark as unread once it is read",
+           lambda: "Mark as unread" in row_actions(app, name), 20)
     t.wait("the conversation read, with no New line", lambda: line_above(app, chosen) is None, 20)
     before_cell = kit.name_of(app.find(role="AXCell", label=name) or {})
 
@@ -106,9 +104,9 @@ def s60(t: Row) -> None:
         raise Fail(f"A person would not see the New line above “{chosen}”; the transcript reads {shown}") from None
     t.wait(f"the sidebar row of “{name}” showing it unread",
            lambda: kit.name_of(app.find(role="AXCell", label=name) or {}) != before_cell, 20)
-    after_menu = row_menu_titles(app, name)
-    t.check("Mark as Read" in after_menu and "Mark as Unread" not in after_menu,
-            f"after the choice the row menu of “{name}” offers Mark as Read, as the line and the counts say: {after_menu}")
+    actions = row_actions(app, name)
+    t.check("Mark as read" in actions and "Mark as unread" not in actions,
+            f"the sidebar offers Mark as read after marking from here: {list(actions)}")
 
     sent = [urllib.parse.unquote(r["path"]) for r in proxy.seen(since)]
     public = [p for p in sent if room in p and ("/receipt/" in p or "/read_markers" in p)]

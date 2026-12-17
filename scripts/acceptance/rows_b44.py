@@ -74,7 +74,7 @@ def show_profile(t: Row, app: kit.App, words: str) -> None:
             raise Fail(f"the message “{words}” offers no Show Profile action ({element.get('actions')})")
         return app.ax("action", query, action)
 
-    kit.act_on_message(app, f"Show Profile on “{words}”", lambda: a16.message_cell(app, words), act, read_back=True)
+    kit.act_on_message(app, f"Show Profile on “{words}”", lambda: a16.message_cell(app, words), act)
 
 
 def watch_card(app: kit.App, seconds: float) -> List[Tuple[float, Optional[Dict[str, Any]]]]:

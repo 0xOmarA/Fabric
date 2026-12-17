@@ -285,7 +285,7 @@ package enum SuiteDriverCommands {
             let size = window.frame.size
             return Outcome(answer: .done("resize: \(Int(size.width)) by \(Int(size.height))\n"), then: nil)
         case "onscreen":
-            let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
+            let count = application.orderedWindows.filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
         case "attention":
             return Outcome(answer: switchAttention(of: attention, to: rest.first), then: nil)
@@ -298,7 +298,7 @@ package enum SuiteDriverCommands {
                 SuitePointer.keyLook(nil)
                 return Outcome(answer: .done("off\n"), then: nil)
             }
-            guard let window = windowList(of: application).first(where: { $0.isVisible && $0.level == .normal }) else {
+            guard let window = inputWindows(of: application).first(where: { $0.level == .normal }) else {
                 return Outcome(answer: .failed(2, "no window shows at the normal level"), then: nil)
             }
             SuitePointer.keyLook(window)
@@ -505,7 +505,7 @@ package enum SuiteDriverCommands {
 
     // MARK: Queries
 
-    /// A query of the driver: `key=value` pairs joined by `;` (role, subrole, label, exact, id, path, nth).
+    /// A query of the driver: `key=value` pairs joined by `;` (role, subrole, label, exact, id, path, within, text, nth).
     package struct Query {
         /// The role, exactly.
         var role: String?
@@ -519,6 +519,10 @@ package enum SuiteDriverCommands {
         var identifier: String?
         /// A path the tree printed.
         var path: String?
+        /// The subtree rooted at this exact path.
+        var within: String?
+        /// A text match in the printed node, excluding help.
+        var text: String?
         /// The n-th match, from 1.
         var nth = 1
 
@@ -536,6 +540,8 @@ package enum SuiteDriverCommands {
                 case "exact": exact = parts[1]
                 case "id": identifier = parts[1]
                 case "path": path = parts[1]
+                case "within": within = parts[1]
+                case "text": text = parts[1].lowercased()
                 case "nth": nth = Int(parts[1]) ?? 1
                 default: break
                 }
@@ -546,10 +552,12 @@ package enum SuiteDriverCommands {
         func matches(_ node: Node) -> Bool {
             let element = node.element
             if let path, node.path != path { return false }
+            if let within, node.path != within, !node.path.hasPrefix(within + "/") { return false }
             if let role, element.role != role { return false }
             if let subrole, element.subrole != subrole { return false }
             if let identifier, element.identifier != identifier { return false }
             if let exact, element.title != exact, element.label != exact { return false }
+            if let text, ![element.title, element.label, element.value, element.placeholder, element.identifier].contains(where: { $0.lowercased().contains(text) }) { return false }
             if let label, !element.labels.contains(where: { $0.localizedCaseInsensitiveContains(label) }) { return false }
             return true
         }
@@ -775,27 +783,24 @@ package enum SuiteDriverCommands {
         guard picking else {
             return Outcome(answer: .done(items(of: menu, prefix: "").joined()), then: nil)
         }
-        var current = menu
-        let titles = arguments[0].split(separator: "/").map(String.init)
-        for (index, title) in titles.enumerated() {
-            guard let item = current.items.first(where: { $0.title == title && !$0.isHidden }) else {
-                return Outcome(answer: .failed(3, "no menu item \(title); found \(current.items.filter { !$0.isSeparatorItem }.map(\.title))"), then: nil)
-            }
-            guard item.isEnabled else {
-                return Outcome(answer: .failed(4, "the menu item \(title) is disabled"), then: nil)
-            }
-            if index == titles.count - 1 {
-                let owner = current
-                let position = owner.index(of: item)
-                return Outcome(answer: .done("popup-pick: ok\n")) { owner.performActionForItem(at: position) }
-            }
-            guard let sub = item.submenu else {
-                return Outcome(answer: .failed(3, "the menu item \(title) has no submenu"), then: nil)
-            }
-            MenuCapture.validate(sub)
-            current = sub
+        return pick(command, path: arguments[0], in: menu)
+    }
+
+    private static func pick(_ command: String, path: String, in menu: NSMenu) -> Outcome {
+        let titles = path.split(separator: "/").map(String.init)
+        guard !titles.isEmpty else { return usage(command) }
+        if command == "menu", titles.first == "Apple" {
+            return Outcome(answer: .failed(3, "the Apple menu is never pressed: it lists the person's recent items"), then: nil)
         }
-        return usage(command)
+        do {
+            let (owner, item) = try MenuCapture.item(titles, in: menu)
+            return Outcome(answer: .done("\(command): ok\n")) {
+                let index = owner.index(of: item)
+                if (0..<owner.numberOfItems).contains(index), item.isEnabled, !item.isHidden { owner.performActionForItem(at: index) }
+            }
+        } catch {
+            return Outcome(answer: .failed(error.status, error.reason), then: nil)
+        }
     }
 
     /// One JSON line per item of `menu` and of its submenus, each path its titles joined by `/` after `prefix`.
@@ -824,25 +829,10 @@ package enum SuiteDriverCommands {
 
     /// `menu`: presses the menu bar item at `path`, its titles joined by `/`.
     static func menu(_ path: String, application: NSApplication) -> Outcome {
-        guard let bar = AccessibilityElement(application)?.attribute("AXMenuBar").flatMap({ AccessibilityElement($0) }) else {
+        guard let bar = application.mainMenu else {
             return Outcome(answer: .failed(3, "no menu bar"), then: nil)
         }
-        var current = bar
-        let titles = path.split(separator: "/").map(String.init)
-        guard titles.first != "Apple" else {
-            return Outcome(answer: .failed(3, "the Apple menu is never pressed: it lists the person's recent items"), then: nil)
-        }
-        for title in titles {
-            var level = current.children
-            if level.count == 1, level[0].role == "AXMenu" {
-                level = level[0].children
-            }
-            guard let next = level.first(where: { $0.title == title }) else {
-                return Outcome(answer: .failed(3, "no menu item \(title); found \(level.map(\.title))"), then: nil)
-            }
-            current = next
-        }
-        return later("menu", current, "AXPress")
+        return pick("menu", path: path, in: bar)
     }
 
     // MARK: In-window row input
@@ -857,7 +847,7 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .failed(3, "the selected row has no frame"), then: nil)
         }
         let centre = NSPoint(x: bounds.midX, y: bounds.midY)
-        guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(centre) }) else {
+        guard let window = inputWindow(at: centre, of: application) else {
             return Outcome(answer: .failed(2, "no background window contains the row"), then: nil)
         }
         let point = window.convertPoint(fromScreen: centre)
@@ -901,26 +891,12 @@ package enum SuiteDriverCommands {
         let tracking = arguments.last == "tracking-move"
         let clickButton = arguments.last == "tracking-click"
         if deliver || tracking || clickButton { arguments.removeLast() }
-        guard let node = find(Query(query), in: application) else {
-            return noMatch(query, application)
+        return atPoint(query, arguments, in: application) { window, location, frame in
+            click(in: window, at: location, frame: frame, deliver: deliver, tracking: tracking, clickButton: clickButton, active: application.isActive)
         }
-        guard let frame = node.element.frame, !frame.isEmpty else {
-            return .failed(3, "the element \(query) matches has no frame")
-        }
-        var offset = NSPoint(x: frame.width / 2, y: frame.height / 2)
-        if let given = arguments.first {
-            let numbers = arguments.count == 1 ? given.split(separator: ",").compactMap { Double($0) } : []
-            guard numbers.count == 2 else {
-                return .failed(64, "usage: axdrive first-click <pid> <query> [x,y]")
-            }
-            offset = NSPoint(x: numbers[0], y: numbers[1])
-        }
-        // Accessibility frames are in screen coordinates from the bottom left; the offset is from the element's top left.
-        let point = NSPoint(x: frame.minX + offset.x, y: frame.maxY - offset.y)
-        guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(point) }) else {
-            return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
-        }
-        let location = window.convertPoint(fromScreen: point)
+    }
+
+    private static func click(in window: NSWindow, at location: NSPoint, frame: NSRect, deliver: Bool, tracking: Bool, clickButton: Bool, active: Bool) -> Answer {
         if clickButton {
             return clickRowButton(at: location, in: window) ? .done("clicked\n") : .failed(4, "no enabled button at the release point")
         }
@@ -961,7 +937,7 @@ package enum SuiteDriverCommands {
             hit.mouseDown(with: down)
             hit.mouseUp(with: up)
         }
-        let lines = firstClick(at: location, in: window, appActive: application.isActive)
+        let lines = firstClick(at: location, in: window, appActive: active)
         return .done(lines.map { json($0) + "\n" }.joined())
     }
 
@@ -971,28 +947,9 @@ package enum SuiteDriverCommands {
         if query == "off" {
             return .done(json(SuitePointer.leave()) + "\n")
         }
-        guard let node = find(Query(query), in: application) else {
-            return noMatch(query, application)
+        return atPoint(query, arguments, in: application) { window, point, _ in
+            .done(json(SuitePointer.hover(at: point, in: window)) + "\n")
         }
-        guard let frame = node.element.frame, !frame.isEmpty else {
-            return .failed(3, "the element \(query) matches has no frame")
-        }
-        var offset = NSPoint(x: frame.width / 2, y: frame.height / 2)
-        if let given = arguments.first {
-            let numbers = given.split(separator: ",").compactMap { Double($0) }
-            guard arguments.count == 1, numbers.count == 2 else {
-                return .failed(64, "usage: axdrive pointer <pid> <query|off> [x,y]")
-            }
-            offset = NSPoint(x: numbers[0], y: numbers[1])
-        }
-        // Accessibility frames are in screen coordinates from the bottom left; the offset is from the element's top left.
-        let point = NSPoint(x: frame.minX + offset.x, y: frame.maxY - offset.y)
-        // A child window, such as a hover card, sits above its parent and is no ordered window.
-        let windows = windowList(of: application).flatMap { ($0.childWindows ?? []).reversed() + [$0] }
-        guard let window = windows.first(where: { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.contains(point) }) else {
-            return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
-        }
-        return .done(json(SuitePointer.hover(at: window.convertPoint(fromScreen: point), in: window)) + "\n")
     }
 
     /// The `drop` command: the files after the point, each an absolute path of a regular file, dropped at the point of the
@@ -1008,28 +965,32 @@ package enum SuiteDriverCommands {
                 return .failed(64, "drop: \(path) is not an absolute path of a regular file")
             }
         }
-        guard let node = find(Query(query), in: application) else {
-            return noMatch(query, application)
+        return atPoint(query, arguments[0] == "middle" ? [] : [arguments[0]], in: application) { window, point, _ in
+            dropSequence += 1
+            return .done(json(SuiteDrop.drop(files: files, at: point, in: window, sequence: dropSequence)) + "\n")
         }
+    }
+
+    /// Local input uses an offset from the top left of the element, in AppKit screen coordinates.
+    private static func atPoint(
+        _ query: String, _ arguments: [String], in application: NSApplication, _ body: (NSWindow, NSPoint, NSRect) -> Answer
+    ) -> Answer {
+        guard let node = find(Query(query), in: application) else { return noMatch(query, application) }
         guard let frame = node.element.frame, !frame.isEmpty else {
             return .failed(3, "the element \(query) matches has no frame")
         }
-        var offset = NSPoint(x: frame.width / 2, y: frame.height / 2)
-        if arguments[0] != "middle" {
-            let numbers = arguments[0].split(separator: ",").compactMap { Double($0) }
-            guard numbers.count == 2 else {
-                return .failed(64, "usage: axdrive drop <pid> <query> <x,y|middle> <file>...")
+        var point = NSPoint(x: frame.midX, y: frame.midY)
+        if let offset = arguments.first {
+            let parts = offset.split(separator: ",", omittingEmptySubsequences: false)
+            guard arguments.count == 1, parts.count == 2, let x = Double(parts[0]), let y = Double(parts[1]), x.isFinite, y.isFinite else {
+                return .failed(64, "expected an x,y offset")
             }
-            offset = NSPoint(x: numbers[0], y: numbers[1])
+            point = NSPoint(x: frame.minX + x, y: frame.maxY - y)
         }
-        // Accessibility frames are in screen coordinates from the bottom left; the offset is from the element's top left.
-        let point = NSPoint(x: frame.minX + offset.x, y: frame.maxY - offset.y)
-        guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(point) }) else {
-            return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
+        guard let window = inputWindow(at: point, of: application) else {
+            return .failed(2, "no window of the app holds the point \(point.x),\(point.y)")
         }
-        dropSequence += 1
-        let line = SuiteDrop.drop(files: files, at: window.convertPoint(fromScreen: point), in: window, sequence: dropSequence)
-        return .done(json(line) + "\n")
+        return body(window, window.convertPoint(fromScreen: point), frame)
     }
 
     /// The number of the last drop step, so each drop reads as a new drag.
@@ -1113,15 +1074,26 @@ package enum SuiteDriverCommands {
 
     // MARK: Windows
 
-    /// The application's windows, front to back.
-    static func windowList(of application: NSApplication) -> [NSWindow] {
-        application.orderedWindows
+    /// Hidden suite copies have no ordered windows. Use the same windows as the driver's tree for local
+    /// events in that case. The onscreen and windows commands always report actual visibility.
+    private static func inputWindows(of application: NSApplication) -> [NSWindow] {
+        if application.isHidden { return windows(of: application).compactMap { $0.object as? NSWindow } }
+        return application.orderedWindows.filter(\.isVisible)
+    }
+
+    private static func inputWindow(at point: NSPoint, of application: NSApplication) -> NSWindow? {
+        for window in inputWindows(of: application) {
+            for candidate in (window.childWindows ?? []).reversed() + [window] where !candidate.ignoresMouseEvents && candidate.frame.contains(point) {
+                if candidate.isVisible || application.isHidden { return candidate }
+            }
+        }
+        return nil
     }
 
     /// The `windows` command: the application's visible windows in the outside backend's JSON.
     static func windows(of application: NSApplication, pid: pid_t) -> Answer {
         let name = ProcessInfo.processInfo.processName
-        let visible = windowList(of: application).filter(\.isVisible)
+        let visible = application.orderedWindows.filter(\.isVisible)
         let titles = windows(of: application).map(\.title)
         let screenHeight = NSScreen.screens.first?.frame.height ?? 0
         let lines = visible.map { window in
