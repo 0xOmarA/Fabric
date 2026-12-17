@@ -82,7 +82,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
             safetyPasses: safetyPasses, fixtureMigration: parts.options.dataJob == .footprintFixture ? SuiteFootprintMigration() : nil,
             serverClocks: parts.serverClocks,
             grantPresence: RegistryGrantPresence(paths: parts.paths, profile: .agent),
-            search: parts.options.searchEngine == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { time.mac.now().milliseconds }) : nil)
+            search: SearchFileConfiguration(mentions: SearchMentions.self, now: { time.mac.now().milliseconds }))
     }
 
     /// A new runtime over fresh per-episode parts.

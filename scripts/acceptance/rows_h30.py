@@ -1,7 +1,6 @@
 """The search page exposes the matching excerpt, one-card expansion and context-specific recovery."""
 import kit
 import rows_h as search
-import search_switch
 from kit import Row, row
 
 
@@ -18,7 +17,7 @@ def h30(t: Row) -> None:
         bob.send_text(room, "\n\n".join(paragraphs))
     app = t.launch(agent=False)
     search.ready(t, app, server, alice)
-    search_switch.wait_until_the_file_answers(t, app, word)
+    search.open_results(t, app, word)
 
     def cards():
         items = search.results(app) or []

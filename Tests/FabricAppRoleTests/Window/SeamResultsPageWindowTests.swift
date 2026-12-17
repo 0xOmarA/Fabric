@@ -66,14 +66,9 @@ struct SeamResultsPageWindowTests {
         #expect(empty && linkWent)
     }
 
-    /// With the suite variable set to the earlier engine, the rows are the newest 30 of the 80 messages the store holds that
-    /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
-    /// since today's engine neither ranks nor reads back. Only the conversation scope is offered.
-    /// Mistake: reading an unscoped fixture, offering an unsupported order, or reporting the first page as the total.
-    @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
+    @Test func whenTheFileIsUnavailableTheWindowShowsTheNewestThirtyMatches() async throws {
         let time = ManualTimeSource()
-        let engines = try Self.launchEngines(override: "blind-index", time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: nil)
         let controller = open.window
 
         let page = try await Self.search("message", in: open)
@@ -101,7 +96,7 @@ struct SeamResultsPageWindowTests {
     @Test func olderNameMatchesShowTheNoteInTheProductionWindow() async throws {
         let room = try RoomId("!mentions-search-window:example.org")
         let time = ManualTimeSource()
-        let engines = try Self.launchEngines(override: "search-file", time: time.timeSource)
+        let engines = try Self.launchEngines(time: time.timeSource)
         let start: Int64 = 1_700_000_200_000
         let body = "Could Jordan help with the launch?"
         let older = SceneMessage.text("$older-name:example.org", in: room, body: body, at: start)
@@ -236,7 +231,6 @@ struct SeamResultsPageWindowTests {
         let chips = page.chips.map(\.role)
         await open.close()
 
-        #expect(AppLaunchOptions.production.searchEngine == .searchFile)
         #expect(turned == .searchFile)
         #expect(panelVisible)
         #expect(suggestions.chips.isEmpty)
@@ -251,11 +245,10 @@ struct SeamResultsPageWindowTests {
     }
 
     /// Uses the app's production engine wiring with the suite's isolated root and a quiet presenter.
-    static func launchEngines(override: String? = nil, time: TimeSource) throws -> SearchFileConfiguration? {
+    static func launchEngines(time: TimeSource) throws -> SearchFileConfiguration? {
         let library = try AppLaunchRefusalTests.Library.make()
         let bundle = try AppLaunchRefusalTests.bundle(suite: "gui", build: String(repeating: "a", count: 32))
-        var environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "search-window"]
-        environment[SearchEngineChoice.variable] = override
+        let environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "search-window"]
         let options = try AppLaunchOptions.read(
             bundle: bundle, arguments: ["Fabric", AppLaunchOptions.noAgentRegistration], environment: environment, locations: library.locations)
         return try AppSystem.production(options: options, bundle: bundle, presenter: QuietPresenter(), time: time).search

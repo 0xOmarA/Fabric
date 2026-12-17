@@ -145,7 +145,7 @@ struct SearchPanelWindowTests {
     @Test(arguments: [SearchEngineChoice.searchFile, .blindIndex])
     func theAnsweringEngineControlsTheMentionsCompletion(_ choice: SearchEngineChoice) async throws {
         let time = ManualTimeSource()
-        let configuration = try SeamResultsPageWindowTests.launchEngines(override: choice.rawValue, time: time.timeSource)
+        let configuration = choice == .searchFile ? try SeamResultsPageWindowTests.launchEngines(time: time.timeSource) : nil
         let open = try await OpenWindow.launch(rooms: 2, time: time, search: configuration)
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch

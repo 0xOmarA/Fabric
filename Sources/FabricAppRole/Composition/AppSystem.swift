@@ -156,7 +156,7 @@ nonisolated package struct AppSystem: Sendable {
             syncJitter: .random, location: options.location.source(time: time))
         system.attendanceSession = attendanceSession(for: attention)
         let mac = time.mac
-        system.search = options.searchEngine == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { mac.now().milliseconds }) : nil
+        system.search = SearchFileConfiguration(mentions: SearchMentions.self, now: { mac.now().milliseconds })
         system.historyFetch = options.historyFetch
         system.searchMovePower = .system
         system.historyNetwork = events

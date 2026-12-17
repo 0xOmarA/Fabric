@@ -3,7 +3,6 @@ package import FabricCore
 package import FabricNet
 package import FabricPlatform
 package import FabricRuntime
-package import FabricSearch
 package import FabricUI
 package import CoreGraphics
 package import Foundation
@@ -40,7 +39,6 @@ package import Foundation
 /// | `FABRIC_SUITE_SYSTEM_EVENTS=<prefix>` (environment) | the runner's stand-ins for sleep, wake and the network path, distributed notes under a prefix of the test namespace, come in beside the system's own (`SuiteSystemEvents`; rows E14 and G8); the agent's launchd job is given it too |
 /// | `FABRIC_SUITE_FEED=stand-in` (environment) | the camera and the screen send drawn frames (`AppDevices.standInFeed`): one stand-in camera, present and allowed, the frame counter's video, and Share My Screen picks a drawn bright window at once; still no device opened, no prompt, no sound; unset or any other value keeps the silent stand-ins |
 /// | `FABRIC_SUITE_HISTORY_FETCH=on\|off` (environment) | the history sync runs (`HistoryFetchChoice`, read once here into `RuntimeEnvironment.historyFetch`); unset or any other value keeps it off in a test copy (production always runs it) |
-/// | `FABRIC_SUITE_SEARCH_ENGINE=blind-index\|search-file` (environment) | overrides the Advanced search preference for this launch; the agent's launchd job is given it too |
 /// | `FABRIC_SUITE_WINDOW_CAP=<count>` (environment) | a conversation's window grows to that many stored events while they draw too few rows, instead of `TimelineRows.storedCap` (10,000; never under the 400 a window reads), so a row reaches a window's ends ("Older messages", "Newer messages") with a stretch it can seed in seconds; anything but a positive whole number keeps the shipped cap |
 /// | `FABRIC_SUITE_WINDOW_SIZE=<width>x<height>` (environment) | the main window opens at that size in points instead of the default, so a runner never moves or resizes it after it shows |
 /// | `FABRIC_SUITE_TRUST=<file>` (environment, with `FABRIC_DATA_ROOT`) | the file's certificate authority (PEM or DER), a file strictly inside the data root, is trusted beside the system's anchors for servers on loopback addresses only (`SuiteTrust`, `ServerTrust`): a row's identity server over https with a certificate of its own, without touching the Mac's trust settings |
@@ -110,8 +108,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let systemEvents: SuiteSystemEvents
     /// Whether the history fetch for search runs: off, unless a suite bundle's `FABRIC_SUITE_HISTORY_FETCH` says `on`.
     package let historyFetch: HistoryFetchChoice
-    /// Which engine answers message search: the one production ships, or a test copy's choice.
-    package let searchEngine: SearchEngineChoice
     /// Whether the system's AutoFill list may open beside the app's fields: the system's in the shipping app, off in a
     /// test copy (`SuiteAutoFillChoice`).
     package let autoFill: SuiteAutoFillChoice
@@ -122,14 +118,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
-    package static let production = production(searchEngine: .shipped)
-
-    /// The production options with the search setting read at launch.
-    private static func production(searchEngine: SearchEngineChoice) -> AppLaunchOptions {
-        AppLaunchOptions(
-            root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none,
-            devices: .system, browser: .system, searchEngine: searchEngine, historyFetch: .shipped)
-    }
+    package static let production = AppLaunchOptions(
+        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none,
+        devices: .system, browser: .system, historyFetch: .shipped)
 
     /// Options from their parts.
     package init(
@@ -138,13 +129,12 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
         attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system,
-        trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none, searchEngine: SearchEngineChoice = .shipped,
+        trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none,
         autoFill: SuiteAutoFillChoice = .system, historyFetch: HistoryFetchChoice = .suiteDefault, windowCap: Int? = nil,
         windowSize: CGSize? = nil
     ) {
         self.windowCap = windowCap
         self.windowSize = windowSize
-        self.searchEngine = searchEngine
         self.autoFill = autoFill
         self.historyFetch = historyFetch
         self.trust = trust
@@ -176,19 +166,18 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     /// never put on the channel's folder or keychain items; `locations` are the channels' real folders it is compared with.
     package static func read(
         bundle: Bundle, arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport = BuildIdentity.benchmarks,
-        locations: ChannelLocations = .user, searchPreference: SearchEngineChoice = .shipped
+        locations: ChannelLocations = .user
     ) throws(SuiteRefusal) -> AppLaunchOptions {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
-            return production(searchEngine: searchPreference)
+            return .production
         }
-        return try suite(arguments: arguments, environment: environment, benchmarks: benchmarks, locations: locations, searchPreference: searchPreference)
+        return try suite(arguments: arguments, environment: environment, benchmarks: benchmarks, locations: locations)
     }
 
     /// The options a suite bundle reads from `arguments` and `environment`; refused without a data root and keychain run
     /// of its own, or with a data root or benchmark root that reaches a channel's real folder under `locations`.
     package static func suite(
-        arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport, locations: ChannelLocations = .user,
-        searchPreference: SearchEngineChoice = .shipped
+        arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport, locations: ChannelLocations = .user
     ) throws(SuiteRefusal) -> AppLaunchOptions {
         let isolation = try SuiteIsolation.check(environment: environment, locations: locations)
         let scenario = scenario(in: arguments, benchmarks: benchmarks)
@@ -243,7 +232,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root),
             location: SuiteLocationChoice(suite: environment[SuiteLocationChoice.variable]), trust: SuiteTrust.trust(environment[SuiteTrust.variable], root: root),
             systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]),
-            searchEngine: SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? searchPreference, autoFill: .off,
+            autoFill: .off,
             historyFetch: HistoryFetchChoice(suiteValue: environment[HistoryFetchChoice.variable]) ?? .suiteDefault,
             windowCap: environment[windowCapVariable].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },
             windowSize: environment[windowSizeVariable].flatMap(windowSize(from:)))

@@ -1,7 +1,6 @@
 """Coverage keeps twenty waiting rooms in a stable order and distinguishes duplicate names."""
 import rows_h as search
 import rows_h24 as coverage
-import search_switch
 import steps
 from kit import Row, row
 
@@ -31,7 +30,7 @@ def h32(t: Row) -> None:
     steps.wait_listed(t, app, "Project 18")
     order = sorted(expected[:2]) + list(reversed(expected[2:]))
     for index in range(2):
-        search_switch.wait_until_the_file_answers(t, app, "fieldcoverage")
+        search.open_results(t, app, "fieldcoverage")
         search.hits(t, app, "fieldcoverage report", 30)
         note = app.wait_for("coverage link", 20, role="AXStaticText", label=coverage.LINK)
         if index == 0:
@@ -52,12 +51,14 @@ def coverage_count_formats(t: Row) -> None:
     bob.send_text(room, "fieldcoverage summary")
     app = t.launch(agent=False)
     search.ready(t, app, server, alice)
-    search_switch.wait_until_the_file_answers(t, app, "fieldcoverage")
+    search.open_results(t, app, "fieldcoverage")
+    search.hits(t, app, "fieldcoverage", 30)
     app.quit()
     for locale, separator in (("en_US", ","), ("de_DE", ".")):
         for count in (999, 1000, 10000):
             app = t.launch(agent=False, arguments=["-AppleLocale", locale, "-AppleLanguages", "(en)"])
-            search_switch.wait_until_the_file_answers(t, app, "fieldcoverage")
+            search.open_results(t, app, "fieldcoverage")
+            search.hits(t, app, "fieldcoverage", 30)
             with fixture_database(t, "store.sqlite") as db:
                 changed = db.execute("update search_coverage set undecryptable=?,reaches_start=2 where room_nid=(select room_nid from room_ref where room_id=?)", (count, room))
                 t.check(changed.rowcount == 1, "the focused fixture sets the live room's materialized coverage total")
@@ -84,7 +85,7 @@ def unnamed_federated(t: Row) -> None:
     app = t.launch(agent=False)
     search.ready(t, app, server, alice)
     steps.wait_listed(t, app, "Glasshouse west")
-    search_switch.wait_until_the_file_answers(t, app, "glasshouse")
+    search.open_results(t, app, "glasshouse")
     expected = ["!glasshouse:orchard.example", "!glasshouse:nursery.example"]
     with fixture_database(t, "store.sqlite") as db:
         for real, address in zip(ids, expected):

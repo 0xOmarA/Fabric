@@ -8,7 +8,6 @@ import secrets
 import backends
 import kit
 import rows_h as h
-import search_switch
 import steps
 from kit import Fail, Row, row
 from rows_a16 import open_menu_items
@@ -29,18 +28,22 @@ def link_point(app: kit.App, note: dict) -> tuple[float, float]:
 
 
 def choose_conversation(t: Row, app: kit.App, note: dict, room: str, picture: str = "") -> list[str]:
-    """Clicks the drawn link and picks a room from the native menu it produces."""
-    point = link_point(app, note)
+    """Follows the link and picks a room from the native menu it produces."""
     watch = app.ax("watch-menu", room, LINK, *(["picture"] if picture else []), check=False, backend=backends.IN_APP)
     if watch.returncode not in (0, 64):
         raise Fail(f"the background menu capture did not start: {watch.stderr.strip()}")
-    # The link takes a mouse-down instead of AXPress. Command-click reaches the inactive copy.
-    app.click(NOTE, at=point, modifiers=("command",))
+    if t.driver == backends.IN_APP:
+        action = next((item for item in note["actions"] if LINK in item), None)
+        if not action:
+            raise Fail(f"the coverage note has no accessibility action for {LINK}")
+        app.in_app_step("action", "path=" + note["path"], "follow the coverage link with its accessibility action", action)
+    else:
+        app.click(NOTE, at=link_point(app, note), modifiers=("command",))
     if watch.returncode == 0:
-        t.in_app_steps.append("the menu built by a real click on See gaps in search coverage, captured at AppKit's pop-up call")
+        t.in_app_steps.append("the coverage menu captured at AppKit's pop-up call")
 
         def picked() -> list[str]:
-            """Reads the result of the click after AppKit receives the menu."""
+            """Reads the result after AppKit receives the menu."""
             result = app.ax("pressed-menu", check=False, backend=backends.IN_APP)
             if result.returncode == 3:
                 return []
@@ -93,20 +96,17 @@ def h24(t: Row) -> None:
 
     room = bob.create_room(f"Open plans {suffix}", invite=[alice.user_id])
     alice.join(room)
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_WINDOW_SIZE": "472x640"})
     h.ready(t, app, server, alice)
-    for name in locked:
-        steps.wait_listed(t, app, name)
     words = f"coverage{suffix}"
     bob.send_text(room, words)
-    search_switch.wait_until_the_file_answers(t, app, words)
-    h.hits(t, app, words, 30)
-    h.open_results(t, app, "unmatchedgeode")
-    app.wait_for("advice while account history is incomplete", 20, role="AXStaticText", label="Search again when more messages are ready.")
-    app.in_app_picture("empty-partial", "the next step for a search miss while history is incomplete")
     h.open_results(t, app, words)
     h.hits(t, app, words, 30)
-    app.resize(472, 640)
+    h.open_results(t, app, "unmatchedgeode")
+    app.wait_for("coverage advice on an empty search", 20, role="AXStaticText", label=LINK)
+    app.in_app_picture("empty-partial", "coverage for a miss while two messages are waiting for keys")
+    h.open_results(t, app, words)
+    h.hits(t, app, words, 30)
     note = app.wait_for("the search coverage note with See gaps in search coverage", 30, role="AXStaticText", label=LINK)
     app.in_app_picture("search-coverage", "the narrow results page and its coverage link")
     t.check(len(h.labels(note)) < 200, f"the narrow coverage note reads {h.labels(note)!r}")

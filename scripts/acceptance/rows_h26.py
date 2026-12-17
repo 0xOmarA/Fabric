@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import rows_h as h
-import search_switch
 import steps
 from kit import Row, row
 from rows_k7 import DARK, Picture
@@ -50,7 +49,7 @@ def h26(t: Row) -> None:
     long = "Folded control: " + "\n".join([ordinary] * 12 + [f"Light the {word} tonight."])
     bob.send_text(room, reference)
     bob.send_text(room, long)
-    search_switch.wait_until_the_file_answers(t, app, word)
+    h.open_results(t, app, word)
     h.hits(t, app, reference, 30)
     tree = app.tree()
     page = h.results_page(tree)

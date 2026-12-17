@@ -2723,14 +2723,6 @@ CRASH_HANDLER_FRAMES = ("handleCrash", "_sigtramp")
 CRASH_REPORT_WAIT = 10.0
 # The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
 PLANTED_CRASH: Optional[str] = None
-# The search engine every launch of this run asks for (`run.py --search-engine`, or `ACCEPTANCE_SEARCH_ENGINE`), or None
-# for the copy's shipped choice (the search file). The app forwards an explicit choice to its agent job.
-# Suite bundles read the variable.
-SEARCH_ENGINE: Optional[str] = None
-# The variable a suite bundle reads the search switch from (`SearchEngineChoice.variable`).
-SEARCH_ENGINE_VARIABLE = "FABRIC_SUITE_SEARCH_ENGINE"
-# The engines the switch names (`SearchEngineChoice`'s raw values).
-SEARCH_ENGINES = ("blind-index", "search-file")
 # Every driver command that reads the copy's windows; each read is searched for the AutoFill list (`autofill_seen`).
 AUTOFILL_READS = ("tree", "find", "texts", "audit", "frames", "focused")
 # Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
@@ -3020,8 +3012,6 @@ class Row:
         env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
         if PLANTED_CRASH:
             env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
-        if SEARCH_ENGINE:
-            env[SEARCH_ENGINE_VARIABLE] = SEARCH_ENGINE
         return env
 
     def suite_arguments(self) -> List[str]:

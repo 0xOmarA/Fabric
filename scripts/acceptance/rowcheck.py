@@ -28,11 +28,6 @@ K11 each waited for a button that was there under the other field. Found: in one
 control role (`CONTROL_ROLES`), an equality or `startswith` on `title` alone or `description` alone. A window, a sheet
 or a menu item looked up by its title is not a control and stays allowed.
 
-A sixth rule: a rows file never sets the search switch (`RUNNER_ONLY`): it never names `FABRIC_SUITE_SEARCH_ENGINE` and
-never assigns `kit.SEARCH_ENGINE`; reading `kit.SEARCH_ENGINE` (to wait for the move when the file is selected) is allowed.
-The run sets it for every launch (`run.py --search-engine`), so each row proves the engine the run names; a row that set
-it itself would pass or fail on another engine than the one its run reports.
-
 A sixth rule: a rows file never brings a process to the front itself. The one way is `notify.raise_app`, closed by
 default (`notify.forward_refusal`: only a run with --may-come-forward, after ten minutes without input, or at once while
 the lead's marker .build/owner-away in the main checkout says the owner is away from this Mac), because a
@@ -64,8 +59,6 @@ PROGRAMS = {"kill", "pkill", "killall"}
 RUNNERS = {"system", "popen", "run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"}
 # The names of facilities a release build leaves out (`#if DEBUG`), by what they are.
 DEBUG_ONLY = {"FABRIC_CRASH_POINTS": "fault injection"}
-# What only the runner sets for a whole run, never a rows file, by what it is.
-RUNNER_ONLY = {"FABRIC_SUITE_SEARCH_ENGINE": "the search switch", "SEARCH_ENGINE": "the search switch"}
 # The matrix-nio peer host only nio_peers starts.
 PEER_HOST = "peer_host.py"
 # The roles of controls, which a row finds by title or description (`kit.named`), never one field alone.
@@ -128,10 +121,6 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and node.value == PEER_HOST:
             report(node, f"starts {PEER_HOST} itself; open the rows' other client through nio_peers (NioHost, open_peer)")
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in RUNNER_ONLY:
-            report(node, f"names {node.value}, {RUNNER_ONLY[node.value]}, which only the run sets (run.py --search-engine)")
-        if isinstance(node, ast.Attribute) and node.attr in RUNNER_ONLY and isinstance(node.ctx, ast.Store):
-            report(node, f"sets kit.{node.attr}, {RUNNER_ONLY[node.attr]}, which only the run sets (run.py --search-engine)")
     found += debug_only_violations(tree, name)
     found += stored_path_violations(tree, name, source)
     found += forward_violations(tree, name)

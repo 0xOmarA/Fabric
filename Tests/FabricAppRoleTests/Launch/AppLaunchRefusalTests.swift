@@ -2,7 +2,6 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPlatform
-import FabricSearch
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -154,35 +153,5 @@ struct AppLaunchRefusalTests {
         #expect(options.root == .folder(URL(filePath: root, directoryHint: .isDirectory)))
         #expect(options.keychain == .testRun("run"))
         #expect(options.namespace.prefix == "app.fabric.test.run")
-    }
-
-    /// Mistake: a choice of the earlier search that a previous build saved from its Advanced setting still applied at
-    /// launch (the owner's report 7 of 2026-11-22: "Earlier search should not be an option to users"). Every launch
-    /// takes the new search and drops the saved choice; the suite override still wins for a suite bundle only.
-    @MainActor
-    @Test func launchDropsAnEarlierSearchChoiceSavedByAPreviousBuild() throws {
-        let domain = try TestScratch.newDefaultsDomain(named: "search-engine")
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defaults.set(SearchEngineChoice.blindIndex.rawValue, forKey: "FabricSearchEngine")
-        let library = try Library.make()
-        let production = try Self.bundle(suite: nil)
-        let suite = try Self.bundle(suite: "gui")
-        var environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "search"]
-
-        let chosen = SearchEngineChoice.launchChoice(clearing: defaults)
-        let left = try #require(UserDefaults(suiteName: domain)).object(forKey: "FabricSearchEngine")
-        let suiteDefault = try AppLaunchOptions.read(
-            bundle: suite, arguments: ["Fabric"], environment: environment, locations: library.locations, searchPreference: chosen)
-        environment[SearchEngineChoice.variable] = SearchEngineChoice.blindIndex.rawValue
-        let normal = try AppLaunchOptions.read(
-            bundle: production, arguments: ["Fabric"], environment: environment, locations: library.locations, searchPreference: chosen)
-        let overridden = try AppLaunchOptions.read(
-            bundle: suite, arguments: ["Fabric"], environment: environment, locations: library.locations, searchPreference: chosen)
-
-        #expect(chosen == .searchFile)
-        #expect(left == nil)
-        #expect(normal.searchEngine == .searchFile)
-        #expect(suiteDefault.searchEngine == .searchFile)
-        #expect(overridden.searchEngine == .blindIndex)
     }
 }

@@ -94,7 +94,6 @@ def compact_thread(t):
 
 @kit.row("UX64", "Search shows the first matching line at the start of history and beside a day boundary", unlocked=True)
 def search_landings(t):
-    import search_switch
     class DatedEvents(Proxy):
         def rewrite(self, method, bare, data):
             data = super().rewrite(method, bare, data)
@@ -129,7 +128,6 @@ def search_landings(t):
         if word: hits.append((word, event))
     t.wait("the latest orchard entry reaches Fabric", lambda: any("entry 30" in kit.name_of(n) for n in app.tree(40)), 20)
     for word, event in hits:
-        search_switch.wait_until_the_file_answers(t, app, word)
         search.open_results(t, app, word)
         search.hits(t, app, word, 25)
         app.menu("Edit/Find/Find Next")
@@ -246,8 +244,6 @@ def revised_search_order(t):
     for i in range(5): sam.send_text(room, f"Daily horticulture reading {i+1}")
     target = sam.send_text(room, subject + "\n" + "\n".join(f"Bench {i+1}: record the leaves and root samples after watering." for i in range(11)))
     for i in range(7): sam.send_text(room, f"Weekly horticulture summary {i+1}")
-    import search_switch
-    search_switch.wait_until_the_file_answers(t, app, term, limit=30)
     search.open_results(t, app, term)
     search.hits(t, app, "Weekly", 20)
     t.check(choose_sort(t, app, "Oldest"), "the oldest-first order is selected")

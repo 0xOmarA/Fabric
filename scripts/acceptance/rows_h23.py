@@ -1,7 +1,7 @@
-"""H23. The results page's Mentions Me filter matches Matrix mention metadata.
+"""H23. The results page's Includes me filter matches Matrix mention metadata.
 
 The room holds a message that mentions the account, one that mentions somebody else, and one that only says the
-account's actual display name. All three must show in ordinary search before Mentions Me is tried, so an event
+account's actual display name. All three must show in ordinary search before Includes me is tried, so an event
 missing from the index cannot make the filter pass. The exact search has no older-results note.
 """
 
@@ -14,11 +14,10 @@ from urllib.parse import quote
 import kit
 import matrix
 import rows_h as h
-import search_switch
 import steps
 from kit import Row, row
 
-FILTER = "Mentions Me"
+FILTER = "Includes me"
 OLDER_NOTE = "Older results are matched by your name."
 DISPLAY_NAME_RULE = ".m.rule.contains_display_name"
 
@@ -39,7 +38,7 @@ def set_display_name_without_highlight(user: matrix.User, display_name: str) -> 
             user.call("PUT", f"/_matrix/client/v3/pushrules/global/{kind}/{DISPLAY_NAME_RULE}/enabled", {"enabled": False})
 
 
-@row("H23", "Mentions Me searches only messages that mention the signed-in user", unlocked=True)
+@row("H23", "Includes me searches only messages that mention the signed-in user", unlocked=True)
 def h23(t: Row) -> None:
     server = t.server()
     alice, bob, carol = (server.register(name) for name in ("alice", "bob", "carol"))
@@ -68,19 +67,19 @@ def h23(t: Row) -> None:
     for text in (mine, other, plain):
         steps.wait_transcript_shows(t, app, name, text, 30)
 
-    search_switch.wait_until_the_file_answers(t, app, word)
+    h.open_results(t, app, word)
     for text in (mine, other, plain):
         h.hits(t, app, text, 30)
     t.note("ordinary search lists the exact mention, the other person's mention and the name-only message")
 
-    checkbox = app.wait_for("the Mentions Me filter on the results page", 30, role="AXCheckBox", exact=FILTER)
-    t.check(str(checkbox.get("value")) in ("0", "False", "false"), "Mentions Me starts unchecked")
+    checkbox = app.wait_for("the Includes me filter on the results page", 30, role="AXCheckBox", exact=FILTER)
+    t.check(str(checkbox.get("value")) in ("0", "False", "false"), "Includes me starts unchecked")
     app.press(h.named_selector(checkbox))
-    checkbox = app.wait_for("the Mentions Me filter after pressing it", 30, role="AXCheckBox", exact=FILTER)
-    t.check(str(checkbox.get("value")) in ("1", "True", "true"), "pressing Mentions Me checks the filter")
+    checkbox = app.wait_for("the Includes me filter after pressing it", 30, role="AXCheckBox", exact=FILTER)
+    t.check(str(checkbox.get("value")) in ("1", "True", "true"), "pressing Includes me checks the filter")
     field = app.find(role="AXTextField", label="fabric.toolbar.search") or {}
     t.check(str(field.get("value") or "").split() == [word, "mentions:me"],
-            f"Mentions Me keeps the search word and adds mentions:me (observed {field.get('value')!r})")
+            f"Includes me keeps the search word and adds mentions:me (observed {field.get('value')!r})")
 
     def matching_results() -> tuple[list[str], list[dict[str, Any]]] | None:
         tree = app.tree()
@@ -97,4 +96,4 @@ def h23(t: Row) -> None:
     app.press(h.named_selector(checkbox))
     for text in (mine, other, plain):
         h.hits(t, app, text, 30)
-    t.note("clearing Mentions Me restores all three matches")
+    t.note("clearing Includes me restores all three matches")

@@ -4,7 +4,6 @@ internal import FabricCore
 internal import FabricNotify
 internal import FabricPlatform
 internal import FabricRuntime
-internal import FabricSearch
 internal import FabricStore
 internal import Synchronization
 internal import os
@@ -53,7 +52,7 @@ package enum AgentRole {
         let options: AgentLaunchOptions
         do {
             options = try AgentLaunchOptions.read(
-                bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system, searchPreference: SearchEngineChoice.launchChoice(clearing: .standard))
+                bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
         } catch {
             SuiteIsolation.refuse(error)
         }
@@ -260,9 +259,7 @@ enum AgentMain {
             events.send(.diskChanged)
         }
     }
-
 }
-
 
 private final class WorkerUpdateDrain: Sendable {
     private let pending = Mutex<UUID?>(nil)

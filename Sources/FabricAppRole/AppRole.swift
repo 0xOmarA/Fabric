@@ -3,7 +3,6 @@ package import FabricCore
 package import FabricPlatform
 internal import FabricRuntime
 internal import FabricComponents
-internal import FabricSearch
 internal import FabricStore
 internal import FabricUI
 internal import Foundation
@@ -50,8 +49,7 @@ package enum AppRole {
         let options: AppLaunchOptions
         do {
             options = try AppLaunchOptions.read(
-                bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment,
-                searchPreference: SearchEngineChoice.launchChoice(clearing: .standard))
+                bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
         } catch {
             SuiteIsolation.refuse(error)
         }

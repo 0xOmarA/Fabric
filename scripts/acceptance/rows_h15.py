@@ -2,7 +2,6 @@
 
 import kit
 import rows_h as h
-import search_switch
 import steps
 from kit import Row, row
 from search_rows import label
@@ -33,7 +32,7 @@ def h15(t: Row) -> None:
     app.wait_for("the spelling conversation", 60, role="AXCell", label=room_name)
     app.select(f"role=AXCell;label={room_name}")
     steps.wait_open(t, app, room_name, 30)
-    search_switch.wait_until_the_file_answers(t, app, "search")
+    h.open_results(t, app, "search")
     h.hits(t, app, corrected, 30)
 
     h.open_results(t, app, "seach")
