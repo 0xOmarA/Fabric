@@ -567,6 +567,9 @@ struct SearchPageWindowTests {
             } else {
                 []
             }
+        if case .shown(let shown) = page.model.state {
+            #expect(shown.resultCount == .exact(2))
+        }
         let asked = open.scene.transport.count(.post, route)
         await open.close()
 

@@ -55,7 +55,7 @@ def h31(t: Row) -> None:
     app = t.launch(agent=False)
     search.ready(t, app, server, alice)
     for i, (query, expected) in enumerate([
-        ("plutoniumtulip", "Try a shorter search or a different word."),
+        ("plutoniumtulip", "You may want to try using different keywords, checking for typos, or adjusting filters."),
         ("plutoniumtulip has:link is:thread after:2020-01-01", "Try a wider date range."),
     ]):
         search.open_results(t, app, query)

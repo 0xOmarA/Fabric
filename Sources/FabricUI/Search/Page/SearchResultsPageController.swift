@@ -518,7 +518,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     private func showCategories(_ state: SearchPageState, selected: SearchResultKind) {
         let counts: [SearchResultKind: SearchCount] =
             switch state {
-            case .shown(let shown): shown.counts.merging([shown.request.kind: shown.resultCount]) { known, _ in known }
+            case .shown(let shown): shown.counts.merging([shown.request.kind: shown.resultCount]) { _, selected in selected }
             case .loading(_, let known): known
             case .idle, .failed: [:]
             }

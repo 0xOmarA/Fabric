@@ -133,6 +133,11 @@ def open_results(t: Row, app: kit.App, text: str) -> None:
     type_query(t, app, text)
     query = t.wait(f"the global search suggestion for “{text}”", lambda: next(
         (r for r in suggestion_rows(app) if kit.named(r, f"Show results for: {text}")), None), 30)
+    submit_query(t, app, query, text)
+
+
+def submit_query(t: Row, app: kit.App, query: Dict[str, Any], text: str) -> None:
+    """The query row offers a press on some backends. The field also supports Return."""
     if "AXPress" in query.get("actions", []):
         t.note(f"the query suggestion at {query['path']} is {query['role']} “{kit.name_of(query)}”")
         app.press(named_selector(query))
@@ -226,13 +231,14 @@ def h1(t: Row) -> None:
     app.set(SEARCH_FIELD, f"{secret_word} in:{secret_room}")
     query = t.wait("the scoped search suggestion names the room", lambda: next(
         (r for r in suggestion_rows(app) if secret_word in labels(r) and secret_name in labels(r)
-         and secret_room not in labels(r) and "AXPress" in r.get("actions", [])), None), 30)
-    app.press(named_selector(query))
+         and secret_room not in labels(r)), None), 30)
+    submit_query(t, app, query, secret_word)
     hits(t, app, secret_text)
-    t.wait("the scoped title, chip and search field name the room", lambda: (
-        any(RESULTS_HEADER in labels(n) and secret_name in labels(n) and secret_room not in labels(n) for n in app.tree())
-        and any(n["role"] == "AXPopUpButton" and secret_name in labels(n) and secret_room not in labels(n) for n in app.tree())
-        and secret_name in labels(app.find(role="AXTextField", label="fabric.toolbar.search") or {})), 30)
+    # The heading describes the free text. The room belongs in the filter and field.
+    t.wait("the encrypted room name in the In filter and search field", lambda: all(
+        secret_name in labels(node) and secret_room not in labels(node) for node in (
+            app.find(role="AXPopUpButton", exact="In") or {},
+            app.find(role="AXTextField", label="fabric.toolbar.search") or {})), 30)
 
 
 @row("H2", "People and rooms", unlocked=True)
@@ -267,39 +273,16 @@ def h2(t: Row) -> None:
                            {"search_term": f"Marisol Quint {tag}", "limit": 10}).get("results", [])
     t.check([u["user_id"] for u in directory] == [wanted.user_id],
             f"the server's user directory finds {wanted.user_id} for “Marisol Quint {tag}”")
-    new_message_sheet(t, app)
-    # The people search is step 3 of New Group or Room…: a token field whose suggestions come from the people alice
-    # knows and the server's user directory.
-    app.menu("File/New Group or Room…")
-    name = app.wait_for("the name field of New Group or Room…", 20, role="AXTextField", label="e.g. Design Review")
-    app.set(f"path={name['path']}", f"People search {tag}")
-    for step in (2, 3):
-        app.press("role=AXButton;exact=Next")
-        if step == 2:
-            app.wait_for("step 2 of New Group or Room…", 20, label="2 of")
-    field = app.wait_for("the people field of step 3", 20, label="Name or Matrix ID")
-    t.note(f"step 3 of New Group or Room… shows the people field: {field['role']} ({field['path']}, "
-           f"settable: {field.get('valueSettable')})")
-    app.set(f"path={field['path']}", f"Marisol Quint {tag}")
-    person = app.wait_for("a people suggestion for Marisol", 30, role="AXButton", label=f"Marisol Quint {tag}")
-    steps.find_absent(app, dict(role="AXButton", label=f"Marisol Quint {tag}"), role="AXButton", label=f"bertrand{tag}")
-    t.note(f"the people field suggests “{labels(person)}” (actions {person.get('actions')}) for “Marisol Quint {tag}”, "
-           f"whom the server's directory lists and who shares no room with alice; it does not suggest {other.user_id}")
-
-
-def new_message_sheet(t: Row, app: kit.App) -> None:
-    """What File > New Message shows, as evidence: a sheet that asks for an exact Matrix ID (no people search)."""
-    before = t.onscreen_windows(app.pid)
-    app.menu("File/New Message")
-    try:
-        sheet = t.wait("the New Message sheet", lambda: app.find(role="AXSheet") or app.find(label="@name:server"), 15)
-        t.note(f"File > New Message shows a sheet for an exact Matrix ID ({sheet['role']} “{labels(sheet)}”); it has no "
-               f"people search")
-        app.press("role=AXButton;exact=Cancel")
-    except Fail:
-        after = t.onscreen_windows(app.pid)
-        t.note(f"File > New Message: nothing reached the Accessibility tree within 15 s; the app's on-screen windows "
-               f"went from {before} to {after}")
+    open_results(t, app, f"Marisol Quint {tag}")
+    menu = "role=AXMenuButton;exact=Results"
+    items = app.in_app_menu_items(menu, "the search results menu")
+    people = next(item["title"] for item in items if item["title"].translate(kit.NAME_MARKS).startswith("People"))
+    app.in_app_menu(menu, people, "the search results menu")
+    t.wait("one directory result for Marisol", lambda: {
+        f"Marisol Quint {tag}", "1 result"
+    }.issubset({labels(n).translate(kit.NAME_MARKS) for n in app.tree() if n["role"] == "AXStaticText"}), 30)
+    t.check(not any(f"bertrand{tag}" in labels(n).lower() for n in app.tree()),
+            f"People shows {wanted.user_id} from the directory and excludes {other.user_id}")
 
 
 @row("H3", "A word deep in a conversation's history is found on the device, and the server is never searched (OWNER-7)",

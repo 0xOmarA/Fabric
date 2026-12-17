@@ -771,8 +771,13 @@ package struct SearchPageShown {
 
     /// The source's count when available. Loaded results are only a lower bound while more pages may exist.
     package var resultCount: SearchCount {
+        // Counts are local, while a selected People page also includes directory hits.
+        // A delayed count must never claim fewer results than the page already shows.
         if let count = counts[request.kind] {
-            return count
+            switch count {
+            case .exact(let total): return .exact(max(total, items.count))
+            case .atLeast(let total): return .atLeast(max(total, items.count))
+            }
         }
         return page.next == nil && page.ranked == .everyMatch ? .exact(items.count) : .atLeast(items.count)
     }
