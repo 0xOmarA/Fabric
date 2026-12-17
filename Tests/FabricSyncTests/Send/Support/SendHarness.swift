@@ -74,7 +74,7 @@ struct SendHarness {
     static func make(
         projections: SendProjections = .relations, profile: AccessProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
         uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
-        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone(), storage: HarnessStorage = .unobserved,
+        binding: HarnessBinding = .unbound, storage: HarnessStorage = .unobserved,
         sendFacts: (any RoomFactsSource)? = nil
     ) async throws -> SendHarness {
         let bindingModules: [any SchemaModule.Type] =
@@ -140,7 +140,7 @@ struct SendHarness {
             custody: OpenSendCustody(),
             readers: readers, feed: feed,
             staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
-            versions: versions, homeserverClock: homeserverClock, time: time.timeSource, census: census)
+            versions: versions, homeserverClock: homeserverClock, time: time.timeSource)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())

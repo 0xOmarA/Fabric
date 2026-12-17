@@ -10,7 +10,7 @@ extension MediaRepository {
     /// plain media, a decrypted `0600` temporary file of an encrypted attachment that the caller closes.
     /// No authenticated URL ever leaves the repository (C92).
     package nonisolated func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext {
-        try await AttachmentReader.plaintext(of: media, use: .openFile, area: dependencies.temporary, census: dependencies.census)
+        try await AttachmentReader.plaintext(of: media, use: .openFile, area: dependencies.temporary)
     }
 
     /// `open(_:)` under `name`: a `0600` file alone in a folder of the temporary area, named `name` with the extension of

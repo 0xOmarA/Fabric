@@ -199,7 +199,7 @@ struct MediaRun {
         } else {
             offered = { _, _ in [] }
         }
-        preparer = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), census: .standalone(), temporary: temporary, exports: offered)
+        preparer = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), temporary: temporary, exports: offered)
     }
 
     /// The files in staging.

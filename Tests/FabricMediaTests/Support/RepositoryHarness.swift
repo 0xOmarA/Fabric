@@ -38,7 +38,7 @@ struct RepositoryHarness: Sendable {
     /// endpoint family the persisted server facts name (authenticated unless a test is about another), and the
     /// repository's own work counts in `census`.
     static func with<Result: Sendable>(
-        budgets: CacheBudgets = CacheBudgets(), generation: MediaEndpointGeneration = .authenticated, census: ResourceCensus = .standalone(),
+        budgets: CacheBudgets = CacheBudgets(), generation: MediaEndpointGeneration = .authenticated,
         downloadLimit: DownloadLimitSource = DownloadLimitSource(.unadvertised), _ body: @Sendable (RepositoryHarness) async throws -> Result
     ) async throws -> Result {
         try await withScratchDirectory(named: "media-repository") { root in
@@ -54,7 +54,7 @@ struct RepositoryHarness: Sendable {
                 MediaDependencies(
                     scope: .account(try AccountKey("00112233445566778899aabbccddeeff")), homeserver: try ServerName(server),
                     generation: generation, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
-                    outgoing: outgoing, temporary: area, time: time.timeSource, census: census, downloadLimit: downloadLimit))
+                    outgoing: outgoing, temporary: area, time: time.timeSource, downloadLimit: downloadLimit))
             let harness = RepositoryHarness(
                 root: root, time: time, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,
                 repository: repository, recorders: RecorderSet())

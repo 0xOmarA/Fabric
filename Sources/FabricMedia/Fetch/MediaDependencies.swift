@@ -24,18 +24,15 @@ package struct MediaDependencies: Sendable {
     package let temporary: TemporaryPlaintextArea
     /// The clocks.
     package let time: TimeSource
-    /// The composition's census, where decryption counts its chunks and open files (backbone 6.4).
-    package let census: ResourceCensus
     /// The most one download may hold, the server's advertised upload limit as the stored facts say now.
     package let downloadLimit: DownloadLimitSource
 
     /// The dependencies of one account's repository.
     package init(
         scope: RequestScope, homeserver: ServerName, generation: MediaEndpointGeneration, transfers: any TransferSender,
-        cache: DiskMediaCache, decoded: DecodedImageCache, gate: DecodeGate, outgoing: any OutgoingMediaReader, temporary: TemporaryPlaintextArea, time: TimeSource, census: ResourceCensus = .standalone(),
+        cache: DiskMediaCache, decoded: DecodedImageCache, gate: DecodeGate, outgoing: any OutgoingMediaReader, temporary: TemporaryPlaintextArea, time: TimeSource,
         downloadLimit: DownloadLimitSource = DownloadLimitSource(.unadvertised)
     ) {
-        self.census = census
         self.downloadLimit = downloadLimit
         self.scope = scope
         self.homeserver = homeserver

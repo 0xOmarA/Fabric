@@ -15,16 +15,15 @@ package enum StagingWriter {
     /// The `Content-Type` staged ciphertext is uploaded with.
     package static let contentType = "application/octet-stream"
 
-    /// Encrypts `source` into a new staged file under `staging`, reading it by chunks of `AttachmentCipher.chunkSize`;
-    /// the chunks and the open file count in `census` (backbone 6.4).
+    /// Encrypts `source` into a new staged file under `staging`, reading it by chunks of `AttachmentCipher.chunkSize`.
     ///
     /// `staging/` is created when missing, but never the account directory that holds it (`AccountFolder`): that exists
     /// from the store's creation until the logout journal's wipe retires it (backbone 3.1, EI 1.11), and a preparation
     /// that ends after the wipe must not bring it back. A missing account directory fails with `io`.
-    package static func stage(_ source: some JSONByteSource, in staging: AccountFolder, census: ResourceCensus)
+    package static func stage(_ source: some JSONByteSource, in staging: AccountFolder)
         throws(StagingFailure) -> StagedCiphertext
     {
-        var stream = try StagingStream(in: staging, census: census)
+        var stream = try StagingStream(in: staging)
         let size = max(AttachmentCipher.chunkSize, 1)
         for start in stride(from: 0, to: source.byteCount, by: size) {
             let plaintext: [UInt8]
@@ -45,9 +44,7 @@ package enum StagingWriter {
 /// a GPS-free rewrite never exists as plaintext on disk (AA 7.7).
 ///
 /// Every failure deletes the partial file before it is thrown; `discard()` deletes it when the writer gives up. One
-/// stream has one owner, which finishes or discards it once. Like `AttachmentCipher`'s whole-file pass, it meters each
-/// plaintext chunk and the ciphertext made of it in the census's `crypto.attachmentChunks` until the file took them, so
-/// the meter's peak is at most two chunks at any file size (backbone 6.4).
+/// stream has one owner, which finishes or discards it once.
 package struct StagingStream {
     /// The hidden name the file has until it is complete.
     private let partial: URL
@@ -57,14 +54,11 @@ package struct StagingStream {
     private var sink: FileAttachmentSink
     /// The cipher, with this file's fresh key and IV.
     private var encryptor: AttachmentEncryptor
-    /// Where each chunk is held until the file took it.
-    private let held: HeldBytes
     /// The plaintext bytes written so far.
     package private(set) var byteCount: UInt64 = 0
 
-    /// A new stream into `staging`, which is created when missing but never with the account directory; its chunks and
-    /// its open file count in `census`.
-    package init(in staging: AccountFolder, census: ResourceCensus) throws(StagingFailure) {
+    /// A new stream into `staging`, which is created when missing but never with the account directory.
+    package init(in staging: AccountFolder) throws(StagingFailure) {
         do throws(AccountFolderFailure) {
             try staging.create(.standard)
         } catch {
@@ -81,9 +75,8 @@ package struct StagingStream {
         let name = RandomName.make()
         partial = staging.url.appending(path: ".\(name).partial", directoryHint: .notDirectory)
         final = staging.url.appending(path: name, directoryHint: .notDirectory)
-        held = census.heldBytes(CensusName("crypto.attachmentChunks"))
         do {
-            sink = try FileAttachmentSink.create(at: partial, census: census)
+            sink = try FileAttachmentSink.create(at: partial)
         } catch {
             throw StagingFailure(error)
         }
@@ -91,8 +84,6 @@ package struct StagingStream {
 
     /// Encrypts and appends the next plaintext bytes.
     package mutating func write(_ plaintext: [UInt8]) throws(StagingFailure) {
-        held.hold(plaintext.count)
-        defer { held.release(plaintext.count) }
         let ciphertext: [UInt8]
         do {
             ciphertext = try encryptor.encrypt(plaintext)
@@ -100,8 +91,6 @@ package struct StagingStream {
             sink.discard()
             throw .cipher
         }
-        held.hold(ciphertext.count)
-        defer { held.release(ciphertext.count) }
         do {
             try sink.write(ciphertext)
         } catch {

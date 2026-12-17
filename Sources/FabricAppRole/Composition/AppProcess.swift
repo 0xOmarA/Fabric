@@ -104,7 +104,7 @@ nonisolated package struct AppProcess: Sendable {
         }
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
-            uiState: uiState, drafts: DraftStore(database: uiState.database, keys: Self.draftKeys(of: environment.custodian)), environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
+            uiState: uiState, drafts: DraftStore(database: uiState.database, keys: Self.draftKeys(of: environment.custodian)), environment: environment, runtime: runtime, media: SharedMedia(),
             uploads: BoardUploadProgress(board: coordinator.progress), downloads: BoardDownloadProgress(board: coordinator.progress),
             restrictions: restrictions, freshness: freshness,
             restrictionSignals: restrictionSignals)

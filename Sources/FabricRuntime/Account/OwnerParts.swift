@@ -133,7 +133,7 @@ struct OwnerParts: Sendable {
                     salvage: RuntimeSalvageSources(retired: retired, environment: environment),
                     held: RuntimeHeldSources(retired: retired, environment: environment),
                     commitContext: { [attention = environment.attention, time = environment.time] in attention.context(receivedAt: time.continuousNow) },
-                    languages: Self.preferredLanguages(), census: environment.resources, onlineTime: { [conditions] in conditions.onlineTime }))
+                    languages: Self.preferredLanguages(), onlineTime: { [conditions] in conditions.onlineTime }))
         } catch {
             throw .composition(error)
         }
@@ -400,7 +400,7 @@ struct OwnerParts: Sendable {
             observer: SyncWatch(watchdog: watchdog, liveness: liveness, freshness: freshness), contexts: environment.attention.syncContexts,
             ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: environment.machine,
             absentRooms: context.access.absentRooms,
-            directAcceptance: context.access.directAcceptance, census: environment.resources,
+            directAcceptance: context.access.directAcceptance,
             attendance: environment.attendance)
     }
 

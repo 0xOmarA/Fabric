@@ -62,8 +62,6 @@ package struct SyncEngineParts: Sendable {
     package let timing: SyncTiming
     /// Where the engine's per-unit log lines go (backbone 7.1); the unified log in production.
     package let log: SyncLogSink
-    /// The process's census, where each response's cursor meters the to-device events it holds (backbone 6.4).
-    package let census: ResourceCensus
 
     /// Parts from their values; `attendance` reads the person as always at the Mac unless the composition passes the
     /// process's (`PresenceAttendance`); `activity` holds nothing unless the role's composition root asks for assertions, and
@@ -77,9 +75,8 @@ package struct SyncEngineParts: Sendable {
         activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable,
         absentRooms: AbsentRoomReconciliation = .joinedRoomsList, directAcceptance: DirectAcceptance = .listedInAccountData,
         budget: SegmentBudget = .standard, bootstrapSpill: SpillThreshold = .standard, timing: SyncTiming = .standard,
-        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: PresenceAttendance = .fixed(.present)
+        log: SyncLogSink = .unified, attendance: PresenceAttendance = .fixed(.present)
     ) {
-        self.census = census
         self.attendance = attendance
         self.store = store
         self.writer = writer

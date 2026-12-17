@@ -107,8 +107,7 @@ extension SyncEngine {
         let digest: SyncPositionDigest
         do {
             cursor = try SegmentCursor(
-                reader: reader, frame: try frame(for: plan, serverDate: received.serverDate), head: .apply(received.value.body),
-                census: parts.census)
+                reader: reader, frame: try frame(for: plan, serverDate: received.serverDate), head: .apply(received.value.body))
             digest = try plan.planned.digest()
         } catch let failure as NormalizeError {
             return .failed(decision(for: failure, jitter: jitter))

@@ -26,8 +26,6 @@ import Testing
 struct MediaTransferReportTests {
     /// The size of the transferred file.
     private static let size = 4_000_000_000
-    /// The cipher's meter.
-    private static let chunks = CensusName("crypto.attachmentChunks")
 
     /// The file is staged and opened with the cipher holding two chunks at most, the opened file has the source's
     /// size, and the largest footprint seen at any chunk read over the footprint before the transfer is reported
@@ -39,17 +37,16 @@ struct MediaTransferReportTests {
         let staging = AccountFolder(["staging"], in: scratch.appending(path: "accounts/k"))
         try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let opened = scratch.appending(path: "opened.bin")
-        let census = ResourceCensus.standalone()
         let sampler = try FootprintAtReads()
 
         let stageStart = ContinuousClock.now
-        let staged = try StagingWriter.stage(SampledSource(try FileByteSource(url: source), sampler: sampler), in: staging, census: census)
+        let staged = try StagingWriter.stage(SampledSource(try FileByteSource(url: source), sampler: sampler), in: staging)
         let stageTime = stageStart.duration(to: ContinuousClock.now)
         try FileManager.default.removeItem(at: source)
         let openStart = ContinuousClock.now
         let verdict = try AttachmentCipher.decrypt(
             source: SampledSource(try FileByteSource(url: staged.file.url), sampler: sampler), encryption: staged.encryption,
-            into: try FileAttachmentSink.create(at: opened, census: census), census: census)
+            into: try FileAttachmentSink.create(at: opened))
         guard case .hashMatches(let sink) = verdict else {
             Issue.record("the staged ciphertext did not hash as encrypted")
             return
@@ -62,7 +59,6 @@ struct MediaTransferReportTests {
 
         #expect(staged.file.byteCount == UInt64(Self.size))
         #expect(openedSize == Self.size)
-        #expect(census.heldBytes(Self.chunks).reading == HeldReading(current: 0, peak: 2 * AttachmentCipher.chunkSize, imbalances: 0))
         try ReportRun.record(
             try ReportFigure(
                 scenario: "media.transfer4G.footprintGrowth", unit: .bytes, samples: [sampler.growth], target: FigureTarget(.median, limit: 64 << 20)))

@@ -10,11 +10,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// `e2ee.exportKeys` and `e2ee.importKeys` (EI 1.31, 1.33) do the same work per session and hold the same amounts for
-/// ten times the sessions, as exact counts: sessions per chunk, statement steps per page read and per batch merged, the
-/// sessions a reader can decode from the file after each chunk, and the import's census meters. The jobs run with small
-/// limits, so a few hundred sessions make dozens of chunks. Interop with nio is `KeyExportRoundTripInteropTests`; the
-/// import peaks of Fabric-written files at two sizes have their own test (run-17 LK-STREAMING), which these do not repeat.
+/// Compare the transaction sizes and actual SQLite work of small and large key transfers.
 @Suite(.serialized, .scratchDirectory)
 struct KeyTransferWorkTests {
     /// The export's limits: 2 sessions per page.
@@ -22,9 +18,6 @@ struct KeyTransferWorkTests {
     /// Sessions per piece of the nio-shaped file and per import transaction; a multiple of three, so a piece is whole
     /// Base64 groups of whole sessions.
     private static let perPiece = 3
-    /// The readers' bytes.
-    private static let reader = CensusName("e2ee.keyExportReader")
-    private static let held = CensusName("e2ee.importSessions")
 
     /// Stores holding 6 and 60 sessions export them in pages of 2 and a last, empty page that finishes the file: 3 and
     /// 30 pages of exactly 2 sessions. After every page the file on disk holds every session written but the last one
@@ -53,11 +46,8 @@ struct KeyTransferWorkTests {
     /// 6 and 60 such sessions, read in pieces of exactly 3 sessions' text and merged 3 per transaction, both import
     /// every session, in 2 and 20 transactions of 3. The first transaction (which also interns the room) costs the same
     /// statement steps at both sizes, and every later one costs one same count: merging does not slow as the store
-    /// grows. The readers' bytes and the sessions held peak at the same values for both files, at most a piece and a
-    /// session of text (the armour keeps the Base64 of the piece that holds the footer until the file's end) and two
-    /// transactions' sessions, and both meters end at zero. An import that kept the line until its line break, or more
-    /// than its batch of sessions, fails.
-    @Test func importOfANioShapedFileHoldsTheSamePeaksAndMergesEveryBatchInTheSameStepsAtTenTimesTheSessions() async throws {
+    /// grows.
+    @Test func importMergesEachBatchInTheSameStepsAtTenTimesTheSessions() async throws {
         let sizes = [6, 60]
 
         var runs: [ImportRun] = []
@@ -69,12 +59,6 @@ struct KeyTransferWorkTests {
         #expect(runs.map(\.held) == sizes.map { Int64($0) })
         #expect(runs.map { $0.transactions.map(\.merged) } == sizes.map { Array(repeating: Self.perPiece, count: $0 / Self.perPiece) })
         #expect(runs[0].transactions.first?.steps == runs[1].transactions.first?.steps)
-        #expect(runs[0].reader == runs[1].reader)
-        #expect(runs[0].sessions == runs[1].sessions)
-        #expect(runs[0].reader.current == 0 && runs[0].reader.imbalances == 0)
-        #expect(runs[0].reader.peak > 0 && runs[0].reader.peak <= runs[0].pieceBytes + runs[0].elementBytes)
-        #expect(runs[0].sessions.current == 0 && runs[0].sessions.imbalances == 0)
-        #expect(runs[0].sessions.peak >= Self.perPiece && runs[0].sessions.peak <= 2 * Self.perPiece)
         try #require(runs[0].transactions.count > 1)
         #expect(runs.map(\.laterSteps) == [[runs[0].transactions[1].steps], [runs[0].transactions[1].steps]])
     }
@@ -136,14 +120,13 @@ struct KeyTransferWorkTests {
     private static func importNioShaped(sessions count: Int) async throws -> ImportRun {
         let harness = try await ImportHarness.create()
         let file = try NioShapedExport.write(sessions: count, sender: harness.keys, to: harness.file)
-        let census = ResourceCensus.standalone()
         let record = TransactionRecord()
         let limits = KeyImportLimits(sessionsPerChunk: perPiece, pieceBytes: 4 * perPiece * file.separatedElementBytes / 3)
         let decryption = DecryptionService(device: harness.own, creator: IntentCreator(kinds: IntentKindRegistry()), sources: .detached)
         var jobs = DeferredJobRegistry()
         try jobs.register(
             TransactionRecordingImportJob(
-                job: ImportKeysJob(imports: harness.imports, decryption: decryption, limits: limits, census: census), record: record))
+                job: ImportKeysJob(imports: harness.imports, decryption: decryption, limits: limits), record: record))
         let ticket = harness.submit()
         _ = try await JobDrain(
             writer: harness.store.writer, readers: harness.store.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource,
@@ -153,9 +136,7 @@ struct KeyTransferWorkTests {
             throw KeyTransferWorkError.unfinished
         }
         return ImportRun(
-            result: ImportResult(outcome), held: try await ImportFixture.heldCount(in: harness.store), transactions: record.transactions,
-            reader: census.heldBytes(reader).reading, sessions: census.heldBytes(held).reading, pieceBytes: limits.pieceBytes,
-            elementBytes: file.separatedElementBytes - 2)
+            result: ImportResult(outcome), held: try await ImportFixture.heldCount(in: harness.store), transactions: record.transactions)
     }
 }
 
@@ -190,13 +171,6 @@ private struct ImportRun {
     let held: Int64
     /// Its committed transactions, in order.
     let transactions: [ImportTransactionWork]
-    /// The readers' bytes.
-    let reader: HeldReading
-    let sessions: HeldReading
-    /// The bytes one piece of the file takes.
-    let pieceBytes: Int
-    /// The length of one session's JSON in the file.
-    let elementBytes: Int
 
     /// The distinct statement steps of the transactions after the first.
     var laterSteps: Set<Int64> { Set(transactions.dropFirst().map(\.steps)) }

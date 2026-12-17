@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 internal import Foundation
 
 /// Decoded images in memory, costed by the bytes their pixels occupy (ES 1.5.3).
@@ -15,31 +15,16 @@ internal import Foundation
 /// ```
 package actor DecodedImageCache {
     private let caps: DecodedCacheCaps
-    /// The entries of each pool, in least-recently-used order (first is oldest). Every change goes through
-    /// `changePools`, which keeps the census equal to what the pools hold.
+    /// Each pool keeps its own least-recently-used order and byte budget.
     private var pools: [DecodedPool: PoolEntries] = [.content: PoolEntries(), .avatars: PoolEntries()]
-    /// The decodes held (`cache.decodedImages.entries`, backbone 6.4).
-    private let entries: LiveCounter
-    /// Their bytes in memory (`cache.decodedImages.bytes`, backbone 6.4): never above the two caps.
-    private let bytes: HeldBytes
     /// The memory layers that purge with this cache (the window's kept pictures, R15).
     package nonisolated let purges = DecodedPurges()
 
-    /// A cache with the given caps (the defaults of ES 1.5.3 unless a test sets smaller ones), counting in `census`.
-    package init(caps: DecodedCacheCaps = .standard, census: ResourceCensus = .standalone()) {
+    /// A cache with the given caps (the defaults of ES 1.5.3 unless a test sets smaller ones).
+    package init(caps: DecodedCacheCaps = .standard) {
         self.caps = caps
-        entries = census.counter(CensusName("cache.decodedImages.entries"))
-        bytes = census.heldBytes(CensusName("cache.decodedImages.bytes"))
     }
 
-    /// The cache is gone with every decode it held.
-    deinit {
-        let held = PoolHolding(pools)
-        entries.moved(from: held.entries, to: 0)
-        bytes.release(held.bytes)
-    }
-
-    /// The decode stored for `entry`, marked as just used.
     package func image(for entry: DecodedEntry) -> DecodedMediaRef? {
         pools[entry.pool]?.touch(entry)
     }
@@ -48,20 +33,15 @@ package actor DecodedImageCache {
     /// A decode larger than the whole cap is not stored.
     package func insert(_ decoded: DecodedMediaRef, cost: Int, for entry: DecodedEntry) {
         let cap = caps.cap(of: entry.pool)
-        guard cost <= cap, var pool = pools[entry.pool] else {
-            return
-        }
-        pool.store(decoded, cost: cost, for: entry)
-        pool.trim(to: cap)
-        changePools { $0[entry.pool] = pool }
+        guard cost <= cap else { return }
+        pools[entry.pool]?.store(decoded, cost: cost, for: entry)
+        pools[entry.pool]?.trim(to: cap)
     }
 
     /// Drops every decode of a resource (a redaction, a corrupted cache file).
     package func remove(_ key: MediaResourceKey) {
-        changePools { pools in
-            for pool in DecodedPool.allCases {
-                pools[pool]?.removeAll { $0.key == key }
-            }
+        for pool in DecodedPool.allCases {
+            pools[pool]?.removeAll { $0.key == key }
         }
     }
 
@@ -75,22 +55,9 @@ package actor DecodedImageCache {
                 case .critical: 0
                 case .appHidden: cap / 2
                 }
-            changePools { $0[pool]?.trim(to: target) }
+            pools[pool]?.trim(to: target)
         }
         purges.send(pressure)
-    }
-
-    /// Applies `change` to the pools and moves the census with what they hold.
-    private func changePools(_ change: (inout [DecodedPool: PoolEntries]) -> Void) {
-        let before = PoolHolding(pools)
-        change(&pools)
-        let after = PoolHolding(pools)
-        entries.moved(from: before.entries, to: after.entries)
-        if after.bytes > before.bytes {
-            bytes.hold(after.bytes &- before.bytes)
-        } else if after.bytes < before.bytes {
-            bytes.release(before.bytes &- after.bytes)
-        }
     }
 
     /// The bytes held in `pool`.
@@ -166,19 +133,6 @@ package enum MemoryPressure: Sendable, Hashable {
     case appHidden
 }
 
-/// What the pools hold, as the census counts it.
-private struct PoolHolding {
-    /// The decodes.
-    let entries: Int
-    let bytes: Int
-
-    /// What `pools` hold together.
-    init(_ pools: [DecodedPool: PoolEntries]) {
-        entries = pools.values.reduce(0) { $0 &+ $1.count }
-        bytes = pools.values.reduce(0) { $0 &+ $1.total }
-    }
-}
-
 /// The entries of one pool in least-recently-used order.
 ///
 /// Every use stamps the entry with the next number and appends a record of the stamp; an entry's current record is
@@ -202,9 +156,6 @@ private struct PoolEntries {
     private var lastStamp: UInt64 = 0
     /// The sum of the costs.
     private(set) var total = 0
-
-    /// The number of decodes.
-    var count: Int { stored.count }
 
     /// The decode of `entry`, moved to the most recently used end.
     mutating func touch(_ entry: DecodedEntry) -> DecodedMediaRef? {

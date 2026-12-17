@@ -282,7 +282,7 @@ struct LocationRun {
         original = scratch.appending(path: "original.\(sample.pathExtension)")
         try fixture.write(to: original)
         staging = AccountFolder(["staging"], in: scratch)
-        stagedSource = try StagingWriter.stage(MemoryByteSource(data: fixture), in: staging, census: .standalone())
+        stagedSource = try StagingWriter.stage(MemoryByteSource(data: fixture), in: staging)
         preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), writes: writes)
     }
 

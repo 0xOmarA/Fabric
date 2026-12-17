@@ -39,10 +39,6 @@ package struct OwnerAssembly: Sendable {
     package let services: CryptoServices
     /// The account's identity server session (EI 1.37), over the complete registry's shared-document edits.
     package let identity: IdentitySession
-    /// DC's send context of the lease, the one its send kinds and handlers share: decrypt-for-upload counts its chunks
-    /// and its open file in the context's census, the process's (backbone 6.4), which a composition test reads here.
-    let send: SendContext
-
     /// The assembly of one lease.
     package init(
         context: AccountContext, backfills: [any DataMigration], lease: LeaseParts
@@ -60,7 +56,6 @@ package struct OwnerAssembly: Sendable {
         kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete, identity: identity, send: send)
         self.services = services
         self.identity = identity
-        self.send = send
         handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services, identity: identity, send: send)
         jobs = try Self.jobs(
             context: context, lease: lease, kinds: kinds, services: services, creator: creator,
@@ -224,7 +219,7 @@ package struct OwnerAssembly: Sendable {
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
             uploadLimit: context.uploadLimit, versions: StoredServerVersions(readers: lease.readers), homeserverClock: context.homeserverClock,
-            time: lease.time, identity: .session(identity), census: lease.census)
+            time: lease.time, identity: .session(identity))
     }
 
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease, whose third-party
@@ -316,7 +311,7 @@ package struct OwnerAssembly: Sendable {
                     device: context.own, media: bundleMedia(context: context, lease: lease), decryption: services.decryption,
                     facts: services.facts, creator: creator, clock: context.homeserverClock))
             try jobs.register(ExportKeysJob(exports: context.exports))
-            try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption, census: lease.census))
+            try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             try jobs.register(KeyReRequestJob(device: context.own, creator: creator, policy: context.access.keyRequests))
             try jobs.register(HistoryKeyRequestJob(decryption: services.decryption, time: lease.time))
@@ -387,8 +382,6 @@ package struct LeaseParts: Sendable {
     /// The user's preferred languages, most preferred first (an identity server's terms are shown in the first it
     /// offers).
     package let languages: [String]
-    /// The process's census, where the lease's jobs meter what they hold (backbone 6.4).
-    package let census: ResourceCensus
     /// The process's time online so far (`ProcessConditions.onlineTime`), which the bounds of a send's waits for the
     /// server count; nil where nobody follows the path.
     package let onlineTime: @Sendable () -> Duration?
@@ -398,9 +391,8 @@ package struct LeaseParts: Sendable {
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
         custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
         held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String],
-        census: ResourceCensus = .standalone(), onlineTime: @escaping @Sendable () -> Duration? = { nil }
+        onlineTime: @escaping @Sendable () -> Duration? = { nil }
     ) {
-        self.census = census
         self.onlineTime = onlineTime
         self.writer = writer
         self.readers = readers

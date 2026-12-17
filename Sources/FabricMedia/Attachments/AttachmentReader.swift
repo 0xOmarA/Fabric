@@ -1,6 +1,6 @@
 internal import CryptoKit
 internal import FabricAPI
-package import FabricCore
+internal import FabricCore
 package import FabricCrypto
 internal import FabricJSON
 package import Foundation
@@ -27,7 +27,7 @@ package enum AttachmentReader {
     /// The plaintext of `media` for `use`. A hash mismatch is `.hashMismatch` with no plaintext left anywhere.
     @concurrent
     package static func plaintext(
-        of media: CachedMedia, use: PlaintextUse, area: TemporaryPlaintextArea, census: ResourceCensus = .standalone()
+        of media: CachedMedia, use: PlaintextUse, area: TemporaryPlaintextArea
     ) async throws(MediaFailure) -> Plaintext {
         guard case .encrypted(let file) = media.key.source else {
             switch use {
@@ -49,9 +49,9 @@ package enum AttachmentReader {
         }
         switch use {
         case .decodeImage where source.byteCount <= memoryLimit:
-            return .memory(try decryptToMemory(source, encryption: file.encryption, census: census))
+            return .memory(try decryptToMemory(source, encryption: file.encryption))
         case .decodeImage, .openFile:
-            return .temporary(try decryptToFile(source, encryption: file.encryption, area: area, census: census))
+            return .temporary(try decryptToFile(source, encryption: file.encryption, area: area))
         }
     }
 
@@ -80,11 +80,11 @@ package enum AttachmentReader {
     }
 
     private static func decryptToMemory(
-        _ source: FileByteSource, encryption: AttachmentEncryption, census: ResourceCensus
+        _ source: FileByteSource, encryption: AttachmentEncryption
     ) throws(MediaFailure) -> Data {
         let verdict: AttachmentVerdict<MemoryAttachmentSink>
         do {
-            verdict = try AttachmentCipher.decrypt(source: source, encryption: encryption, into: MemoryAttachmentSink(), census: census)
+            verdict = try AttachmentCipher.decrypt(source: source, encryption: encryption, into: MemoryAttachmentSink())
         } catch {
             throw failure(of: error)
         }
@@ -96,7 +96,7 @@ package enum AttachmentReader {
 
     /// Decrypts into a new temporary file.
     private static func decryptToFile(
-        _ source: FileByteSource, encryption: AttachmentEncryption, area: TemporaryPlaintextArea, census: ResourceCensus
+        _ source: FileByteSource, encryption: AttachmentEncryption, area: TemporaryPlaintextArea
     ) throws(MediaFailure) -> TemporaryPlaintext {
         let file: TemporaryPlaintext
         let sink: FileAttachmentSink
@@ -106,14 +106,14 @@ package enum AttachmentReader {
             throw .storage(error)
         }
         do {
-            sink = try FileAttachmentSink(url: file.url, census: census)
+            sink = try FileAttachmentSink(url: file.url)
         } catch {
             file.close()
             throw .storage(MediaStorageFailure(error))
         }
         let verdict: AttachmentVerdict<FileAttachmentSink>
         do {
-            verdict = try AttachmentCipher.decrypt(source: source, encryption: encryption, into: sink, census: census)
+            verdict = try AttachmentCipher.decrypt(source: source, encryption: encryption, into: sink)
         } catch {
             file.close()
             throw failure(of: error)

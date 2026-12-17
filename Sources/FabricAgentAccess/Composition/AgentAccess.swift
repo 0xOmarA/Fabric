@@ -144,7 +144,7 @@ package enum AgentAccess {
         let transfers = BridgeTransferDirectory()
         let files = FileServices(
             policy: FileReadPolicy.ofThisMac(dataRoot: access.paths), quota: quotas, transfers: RelayFileTransfers(directory: transfers),
-            staging: ProcessStagingFolders(paths: access.paths, census: ResourceCensus(activity: time.activity)))
+            staging: ProcessStagingFolders(paths: access.paths))
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
             commands: gateway, activity: parts.activity, demand: demand, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: time), time: time),

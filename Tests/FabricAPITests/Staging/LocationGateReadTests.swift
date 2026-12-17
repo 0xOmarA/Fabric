@@ -18,7 +18,7 @@ import Testing
     func gateReadsAPlainFileOnlyToItsSignature(_ sample: GateReadCase) throws {
         let scratch = try TestScratch.newFolder(named: "gate-read")
         let staging = AccountFolder(["staging"], in: scratch)
-        let staged = try StagingWriter.stage(MemoryByteSource(data: sample.bytes), in: staging, census: .standalone())
+        let staged = try StagingWriter.stage(MemoryByteSource(data: sample.bytes), in: staging)
         let read = ReadCount()
 
         let admitted = try? LocationGate.admit(staged, as: .file) { url throws(AttachmentRangeFailure) in

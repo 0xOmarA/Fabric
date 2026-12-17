@@ -38,13 +38,6 @@ package actor DiskMediaCache {
     private var index: IndexState = .closed
     /// Access sequence numbers not written yet.
     private var pendingAccesses: [MediaKeyDigest: Int64] = [:]
-    /// The indexed files this cache counts in the census (`cache.media.entries`, backbone 6.4): the index's rows once it
-    /// opened, followed after every change, and none once the cache is gone.
-    private let entries: LiveCounter
-    /// The rows last counted into `entries`.
-    private var countedEntries = 0
-    /// Reads the rows `entries` counts: the index's `count(*)`, which a test replaces with a read that fails.
-    private let readEntryCount: @Sendable (MediaIndex) throws(MediaStorageFailure) -> Int
     /// Lists the cache's folder for the launch sweep: the file system, or a test's counting stand-in. The sweep lists
     /// this cache's own folder and nothing else.
     private let listing: DirectoryListing
@@ -59,31 +52,13 @@ package actor DiskMediaCache {
 
     /// The cache in `directory`, with its index at `directory`'s sibling `media-index.sqlite`. `directory`'s parent is the
     /// account's cache directory, which the cache never makes.
-    package init(directory: URL, budgets: CacheBudgets = CacheBudgets(), census: ResourceCensus = .standalone(), listing: DirectoryListing = .system) {
-        self.init(directory: directory, budgets: budgets, census: census, listing: listing) { (index: MediaIndex) throws(MediaStorageFailure) -> Int in
-            try index.entryCount()
-        }
-    }
-
-    /// The cache in `directory`, reading the rows it counts in `census` through `readEntryCount`, listing its folder
-    /// through `listing`.
-    init(
-        directory: URL, budgets: CacheBudgets, census: ResourceCensus, listing: DirectoryListing = .system,
-        readEntryCount: @escaping @Sendable (MediaIndex) throws(MediaStorageFailure) -> Int
-    ) {
+    package init(directory: URL, budgets: CacheBudgets = CacheBudgets(), listing: DirectoryListing = .system) {
         self.directory = directory
         self.listing = listing
         folder = AccountFolder([directory.lastPathComponent], in: directory.deletingLastPathComponent())
         importFolder = folder.appending("tmp")
         indexURL = directory.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .notDirectory)
         self.budgets = budgets
-        entries = census.counter(CensusName("cache.media.entries"))
-        self.readEntryCount = readEntryCount
-    }
-
-    /// The cache is gone: its rows are no longer this process's to count.
-    deinit {
-        entries.moved(from: countedEntries, to: 0)
     }
 
     /// The file a resource's bytes are installed at; the download's partial file lives beside it.
@@ -104,7 +79,6 @@ package actor DiskMediaCache {
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? NSNumber)?.int64Value
         guard size == entry.bytes else {
             try opened.delete([key])
-            countEntries(opened)
             if size != nil {
                 Log.media.error("a cached media file had lost bytes and is fetched again")
                 try? FileManager.default.removeItem(at: url)
@@ -150,7 +124,6 @@ package actor DiskMediaCache {
             throw error
         }
         try evict(pool, keeping: key)
-        countEntries(try openIndex())
         return CachedFile(url: url, bytes: size, content: content)
     }
 
@@ -183,7 +156,6 @@ package actor DiskMediaCache {
     package func remove(_ key: MediaKeyDigest) throws(MediaStorageFailure) {
         let opened = try openIndex()
         try opened.delete([key])
-        countEntries(opened)
         pendingAccesses[key] = nil
         try? FileManager.default.removeItem(at: file(for: key))
     }
@@ -242,7 +214,6 @@ package actor DiskMediaCache {
         orphanFiles.forEach { try? FileManager.default.removeItem(at: directory.appending(path: $0, directoryHint: .notDirectory)) }
         let missing = indexed.filter { !files.contains($0.hex) }
         try opened.delete(Array(missing))
-        countEntries(opened)
         let removedImports = hasImports ? sweepImports(keeping: claimedNames) : 0
         let removedPartials = trimPartials(partials)
         return SweepReport(orphanFiles: orphanFiles.count, orphanRows: missing.count, partialFiles: removedPartials, importFiles: removedImports)
@@ -264,7 +235,6 @@ package actor DiskMediaCache {
     package func clear(_ consent: DestructiveConsent) throws(MediaStorageFailure) {
         let opened = try openIndex()
         try opened.deleteAll()
-        countEntries(opened)
         pendingAccesses = [:]
         do {
             try FileManager.default.removeItem(at: directory)
@@ -351,23 +321,7 @@ package actor DiskMediaCache {
         try Self.makeFolder(folder)
         let opened = try MediaIndex(url: indexURL)
         index = .open(opened)
-        countEntries(opened)
         return opened
-    }
-
-    /// Moves the census count to the rows `opened` holds now. Counting never changes what the operation it follows did
-    /// (CR-W13-70): a count that cannot be read leaves the census at the rows last counted, and the operation's own result
-    /// stands.
-    private func countEntries(_ opened: MediaIndex) {
-        let rows: Int
-        do {
-            rows = try readEntryCount(opened)
-        } catch {
-            Log.media.error("indexed media files not counted: \(cases: error)")
-            return
-        }
-        entries.moved(from: countedEntries, to: rows)
-        countedEntries = rows
     }
 
     /// Creates `folder` inside the account's cache directory, classifying a failure as a storage failure: a full disk as

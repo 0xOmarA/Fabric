@@ -27,30 +27,27 @@ package struct MediaPreparer: Sendable {
     package let staging: AccountFolder
     /// The server's media configuration (`m.upload.size`).
     package let mediaConfig: Knowledge<MediaConfig>
-    /// Where staging counts its cipher chunks and open files (backbone 6.4).
-    private let census: ResourceCensus
     /// Where an export without location is written before it is staged.
     private let temporary: TemporaryPlaintextArea
     /// The exports tried when a file carries a location, for a video (`true`) or a recording of `type`.
     private let exports: @Sendable (_ video: Bool, _ type: UTType?) -> [LocationExport]
 
-    /// A preparer staging into `staging`, counting its staging's cipher chunks and open files in `census`, writing
+    /// A preparer staging into `staging`, writing
     /// exports into `temporary`.
     package init(
-        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus = .standalone(),
+        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>,
         temporary: TemporaryPlaintextArea = .current
     ) {
-        self.init(staging: staging, mediaConfig: mediaConfig, census: census, temporary: temporary, exports: LocationExport.ways)
+        self.init(staging: staging, mediaConfig: mediaConfig, temporary: temporary, exports: LocationExport.ways)
     }
 
     /// A preparer whose exports are `exports` (a test leaves them out to reach the refusal).
     package init(
-        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus, temporary: TemporaryPlaintextArea,
+        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, temporary: TemporaryPlaintextArea,
         exports: @escaping @Sendable (_ video: Bool, _ type: UTType?) -> [LocationExport]
     ) {
         self.staging = staging
         self.mediaConfig = mediaConfig
-        self.census = census
         self.temporary = temporary
         self.exports = exports
     }
@@ -184,7 +181,7 @@ package struct MediaPreparer: Sendable {
             throw .unreadable
         }
         do {
-            return try StagingWriter.stage(bytes, in: staging, census: census)
+            return try StagingWriter.stage(bytes, in: staging)
         } catch {
             throw MediaPreparationFailure(error)
         }
@@ -196,7 +193,7 @@ package struct MediaPreparer: Sendable {
         case .rendered(let data, let size):
             let staged: StagedCiphertext
             do {
-                staged = try StagingWriter.stage(MemoryByteSource(data: data), in: staging, census: census)
+                staged = try StagingWriter.stage(MemoryByteSource(data: data), in: staging)
             } catch {
                 throw MediaPreparationFailure(error)
             }

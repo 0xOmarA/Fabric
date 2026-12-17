@@ -701,7 +701,7 @@ package final class AppComposition {
             let accounts = (try? await process.signedInAccounts()) ?? []
             return accounts.filter { !opened.contains($0.key) }.map { account in
                 DiskMediaCache(
-                    directory: environment.paths.account(account.key).mediaCache, census: environment.resources, listing: environment.temporary.listing)
+                    directory: environment.paths.account(account.key).mediaCache, listing: environment.temporary.listing)
             }
         }
         // Account Information's Sign Out of All Devices…, Deactivate Account… and a guest's Create Account… open what the
@@ -1477,7 +1477,6 @@ nonisolated private enum EarlyActivation: Sendable, Equatable {
     /// The app became active during the launch; the runtime hears it when it starts.
     case heard
 }
-
 
 extension AppComposition {
     /// The acts the person confirmed that every account's window scope is still recording (`AccountUIScope.record`),

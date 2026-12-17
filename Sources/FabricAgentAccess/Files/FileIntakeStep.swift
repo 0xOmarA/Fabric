@@ -143,7 +143,7 @@ enum FileIntakeStep {
         let folder = try services.staging.folder(for: call.grant.account)
         var stream: StagingStream
         do {
-            stream = try StagingStream(in: folder, census: services.staging.census)
+            stream = try StagingStream(in: folder)
         } catch {
             throw .accountUnavailable(error == .full ? .storageFull : .storage)
         }
@@ -180,7 +180,7 @@ enum FileIntakeStep {
     private static func stage(_ bytes: Data, field: FileField, account: AccountKey, services: FileServices) throws(ToolError) -> StagedFileInput {
         let folder = try services.staging.folder(for: account)
         do {
-            let staged = try StagingWriter.stage(MemoryByteSource(data: bytes), in: folder, census: services.staging.census)
+            let staged = try StagingWriter.stage(MemoryByteSource(data: bytes), in: folder)
             return StagedFileInput(staged: staged, folder: folder, name: field.input.name, mimeType: field.input.mimeType)
         } catch {
             throw .accountUnavailable(error == .full ? .storageFull : .storage)
@@ -353,9 +353,8 @@ package enum BridgeReadRefusal: Sendable, Hashable {
     case unreadable(FileReadRefusal)
 }
 
-/// The accounts' staging folders (DC 12.5) and the census staging counts in.
+/// The accounts' staging folders (DC 12.5).
 package protocol StagingFolders: Sendable {
-    var census: ResourceCensus { get }
     /// The staging folder of `account`; an account whose directory is gone is `account_unavailable`.
     func folder(for account: AccountKey) throws(ToolError) -> AccountFolder
 }

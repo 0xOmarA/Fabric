@@ -69,7 +69,7 @@ struct AttachmentKeystreamLargeOffsetTests {
         let iv = try AESBlock(Array(repeating: 0x21, count: 8) + Array(repeating: 0, count: 8))
 
         let source = try FileByteSource(url: file)
-        let ranges = AttachmentCipher.ranges(of: source.byteCount, chunkSize: AttachmentCipher.chunkSize)
+        let ranges = Array(AttachmentCipher.ranges(of: source.byteCount, chunkSize: AttachmentCipher.chunkSize))
         let last = try #require(ranges.last)
         let lastChunk = try source.read(last)
         let ciphertext = try AttachmentKeystream(key: key, iv: iv).apply(lastChunk, at: UInt64(last.lowerBound))

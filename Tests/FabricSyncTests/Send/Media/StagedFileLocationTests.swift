@@ -16,7 +16,7 @@ import Testing
     func fileIsSentOnlyWhenItsBytesCarryNoLocation(_ sample: StagedFileCase) async throws {
         let scratch = try TestScratch.newFolder(named: "staged-file")
         let staging = AccountFolder(["staging"], in: scratch)
-        let staged = try StagingWriter.stage(MemoryByteSource(data: sample.bytes), in: staging, census: .standalone())
+        let staged = try StagingWriter.stage(MemoryByteSource(data: sample.bytes), in: staging)
         let original = scratch.appending(path: sample.name)
         try sample.bytes.write(to: original)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))

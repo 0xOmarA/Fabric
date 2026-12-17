@@ -33,7 +33,7 @@ struct VisiblePicturesFirstCapabilityTests {
             let start = app.time.continuous.now
 
             await app.act { session.open(room, origin: .keyboard) }
-            var drive = PictureDrive(app: app, timeline: timeline, mark: mark, sent: sent)
+            var drive = PictureDrive(app: app, timeline: timeline, mark: mark, sent: sent, cache: app.system.paths.account(session.surface.key).mediaCache)
             try await drive.drawViewport()
             print("FORTY pictures initial viewport after \(app.time.continuous.now.offset - start.offset): \(drive.counts)")
 
@@ -98,19 +98,23 @@ private struct PictureDrive {
     /// without any clock moving, so this bounds a fault (an exchange the listener never had), not a slow Mac.
     static let transitRounds = 10_000
 
-    /// The media cache's entries (`cache.media.entries`), which a download the app took in and stored moves.
-    private let cachedPictures: LiveCounter
-    /// Its count when the drive began.
+    private let cache: URL
     private let cachedAtStart: Int
 
-    init(app: CapabilityApp, timeline: TimelineViewController, mark: Int, sent: [EventId: String]) {
-        cachedPictures = app.system.census.counter(CensusName("cache.media.entries"))
-        cachedAtStart = cachedPictures.current
+    init(app: CapabilityApp, timeline: TimelineViewController, mark: Int, sent: [EventId: String], cache: URL) {
+        self.cache = cache
+        cachedAtStart = Self.downloaded(in: cache)
         self.app = app
         self.timeline = timeline
         self.mark = mark
         self.sent = sent
         media = Set(sent.values)
+    }
+
+    /// Count completed files in this account’s isolated cache. Partials are dotfiles and imports are in tmp/.
+    private static func downloaded(in cache: URL) -> Int {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: cache.path(percentEncoded: false))) ?? []
+        return names.count { $0.utf8.count == 64 && $0.allSatisfy(\.isHexDigit) }
     }
 
     /// Each visible picture row not drawn: its event, whether its thumbnail was asked for at the listener, the tile the
@@ -185,7 +189,7 @@ private struct PictureDrive {
             seen.formUnion(visible.drawn)
             counts = PictureCounts(entries: entries, drawn: seen.count, visible: visible.rows, visibleDrawn: visible.drawn.count)
             let connected = current.inFlight - current.abandoned
-            let stored = cachedPictures.current - cachedAtStart
+            let stored = Self.downloaded(in: cache) - cachedAtStart
             lastStores = (stored, counts.successful)
             if !reportedMismatch, parked == current, host.exchangesInFlight < connected,
                 counts.requested > counts.answered, !current.waitingMilliseconds.isEmpty

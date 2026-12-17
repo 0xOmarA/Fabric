@@ -344,16 +344,14 @@ package struct RegistryGrantedUsers: GrantedAccountUsers {
     }
 }
 
-/// Each account's staging folder (DC 12.5, agent access 7.7) under the data root, with the census staging counts in.
+/// Each account's staging folder (DC 12.5, agent access 7.7) under the data root.
 package struct ProcessStagingFolders: StagingFolders {
-    package let census: ResourceCensus
     /// The data root.
     private let paths: FabricPaths
 
-    /// Folders under `paths`, counted in `census`.
-    package init(paths: FabricPaths, census: ResourceCensus) {
+    /// Folders under `paths`.
+    package init(paths: FabricPaths) {
         self.paths = paths
-        self.census = census
     }
 
     package func folder(for account: AccountKey) throws(ToolError) -> AccountFolder {

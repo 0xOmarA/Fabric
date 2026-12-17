@@ -169,7 +169,7 @@ import Testing
         let staging = AccountFolder(["staging"], in: scratch)
         let marker = "FABRIC-COMMENT-1c9e"
         let photo = PhotoFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker)
-        let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
+        let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
         let prepared = try await Self.image(preparer.prepare(.staged(original), name: "IMG_0001.JPG", budget: .agent))
@@ -201,7 +201,7 @@ import Testing
     func stagedFileIsSentAsAFileTypedByItsSignature(_ sample: SignatureCase) async throws {
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
-        let staged = try StagingWriter.stage(MemoryByteSource(data: Data(sample.bytes)), in: staging, census: .standalone())
+        let staged = try StagingWriter.stage(MemoryByteSource(data: Data(sample.bytes)), in: staging)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
         let image = try await preparer.prepare(.staged(staged), name: "clip", budget: .agent)
@@ -227,8 +227,8 @@ import Testing
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
         let photo = format.photo(width: 4_000, height: 3_000)
-        let agentSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
-        let interfaceSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
+        let agentSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
+        let interfaceSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
         let agentDecodes = RecordedThumbnailDecodes()
         let interfaceDecodes = RecordedThumbnailDecodes()
         let agent = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: agentDecodes)

@@ -240,7 +240,7 @@ package actor BootstrapJob {
             let frame = ResponseFrame(
                 continuity: .initial(previous: nil), scope: .complete(filter.completeSelection), timelineLimit: try filter.timelineLimit(),
                 account: parts.user, ordering: .chosen(planned.chunk.rooms), budget: parts.budget)
-            cursor = try SegmentCursor(reader: reader, frame: frame, head: .discard, census: parts.census)
+            cursor = try SegmentCursor(reader: reader, frame: frame, head: .discard)
         } catch {
             await returnFailed(planned)
             return .failed(.classified(.protocolViolation), .charged)

@@ -14,7 +14,7 @@ internal import Foundation
 /// decrypts again. Nothing is ever written into `staging/` or the media cache (attack R2-NOTIFICATIONS-17).
 ///
 /// ```swift
-/// let plaintext = try PlaintextUpload.decrypt(staged, from: staging, into: temporary, census: context.census)
+/// let plaintext = try PlaintextUpload.decrypt(staged, from: staging, into: temporary)
 /// defer { plaintext.remove() }
 /// try await transfers.upload(..., file: plaintext.file)
 /// ```
@@ -22,10 +22,10 @@ struct PlaintextUpload: Sendable {
     /// The decrypted file as an upload source, with the plaintext's MIME type.
     let file: StagedFile
 
-    /// Decrypts `staged` into a new temporary file, counting the open file and the chunks held in `census`; a staged
+    /// Decrypts `staged` into a new temporary file; a staged
     /// file that is missing or whose hash does not match is a permanent failure of the send.
     static func decrypt(
-        _ staged: StagedUpload, from staging: URL, into root: TemporaryPlaintextRoot, census: ResourceCensus
+        _ staged: StagedUpload, from staging: URL, into root: TemporaryPlaintextRoot
     ) throws(RemoteFailure) -> PlaintextUpload {
         let target: URL
         let source: FileByteSource
@@ -37,13 +37,13 @@ struct PlaintextUpload: Sendable {
         }
         let sink: PlaintextFileSink
         do {
-            sink = try PlaintextFileSink(url: target, census: census)
+            sink = try PlaintextFileSink(url: target)
         } catch {
             throw .classified(.storageTransient)
         }
         let verdict: AttachmentVerdict<PlaintextFileSink>
         do {
-            verdict = try AttachmentCipher.decrypt(source: source, encryption: staged.encryption, into: sink, census: census)
+            verdict = try AttachmentCipher.decrypt(source: source, encryption: staged.encryption, into: sink)
         } catch {
             try? FileManager.default.removeItem(at: target)
             throw .classified(.storageTransient)
@@ -66,11 +66,9 @@ struct PlaintextFileSink: AttachmentSink {
     let url: URL
     /// The open handle.
     private let handle: FileHandle
-    /// Counts the handle in the census's `files.open` (backbone 6.4) until the sink's last copy goes.
-    private let open: LiveToken
 
-    /// Creates the file with owner-only permissions and opens it, counted in `census`.
-    init(url: URL, census: ResourceCensus) throws(PlaintextSinkFailure) {
+    /// Creates the file with owner-only permissions and opens it.
+    init(url: URL) throws(PlaintextSinkFailure) {
         guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil, attributes: [.posixPermissions: 0o600]) else {
             throw .unwritable
         }
@@ -81,7 +79,6 @@ struct PlaintextFileSink: AttachmentSink {
             throw .unwritable
         }
         self.url = url
-        open = census.counter(CensusName("files.open")).token()
     }
 
     /// Appends bytes.

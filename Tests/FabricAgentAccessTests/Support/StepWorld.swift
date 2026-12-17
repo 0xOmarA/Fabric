@@ -303,7 +303,6 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
 final class ScratchStaging: StagingFolders {
     /// The root, made on first use.
     private let root = Mutex<URL?>(nil)
-    let census = ResourceCensus.standalone()
 
     /// The account's staging folder; its account directory is made here, as the store's creation makes it.
     func folder(for account: AccountKey) throws(ToolError) -> AccountFolder {

@@ -37,22 +37,17 @@ package struct AttachmentPreparer: Sendable {
     package let mediaConfig: Knowledge<MediaConfig>
     /// Told of every thumbnail decode before ImageIO runs it (AA 7.7's footprint bound is a property of these).
     package let decodes: any ThumbnailDecodeObserver
-    /// Where staging counts its cipher chunks and open files (backbone 6.4): a still image's rewrite streams into the
-    /// staged file, so no in-memory copy of it is held to count.
-    private let census: ResourceCensus
     /// The ways a picture is written, each checked for a location before it is kept.
     private let writes: PictureWrites
 
-    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes`, counting its staging in
-    /// `census` and writing pictures as `writes` says.
+    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes` and writing pictures as `writes` says.
     package init(
         staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, decodes: any ThumbnailDecodeObserver = LoggedThumbnailDecodes(),
-        census: ResourceCensus = .standalone(), writes: PictureWrites = .standard
+        writes: PictureWrites = .standard
     ) {
         self.staging = staging
         self.mediaConfig = mediaConfig
         self.decodes = decodes
-        self.census = census
         self.writes = writes
     }
 
@@ -194,7 +189,7 @@ package struct AttachmentPreparer: Sendable {
         }
         var stream: StagingStream
         do {
-            stream = try StagingStream(in: staging, census: census)
+            stream = try StagingStream(in: staging)
         } catch {
             throw AttachmentPreparationFailure(error)
         }
@@ -269,10 +264,10 @@ package struct AttachmentPreparer: Sendable {
         throw .tooLarge(limit: limit)
     }
 
-    /// `source` staged through FabricAPI's writer, counted in the preparer's census.
+    /// `source` staged through FabricAPI's writer.
     private func ciphertext(of source: some JSONByteSource) throws(AttachmentPreparationFailure) -> StagedCiphertext {
         do {
-            return try StagingWriter.stage(source, in: staging, census: census)
+            return try StagingWriter.stage(source, in: staging)
         } catch {
             throw AttachmentPreparationFailure(error)
         }
