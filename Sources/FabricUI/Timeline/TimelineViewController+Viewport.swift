@@ -270,11 +270,9 @@ extension TimelineViewController {
 
     /// Announces new messages from others in the focused room while the window is attended.
     func announce(_ arrivals: [TimelineItem]) {
-        guard !arrivals.isEmpty, case .keyAndVisible = environment.publisher.windowState else {
-            return
-        }
-        let messages = arrivals.compactMap { item in TimelineRowHeader.header(of: item.content).map { NewMessage(sender: $0.senderLabel) } }
-        environment.announcer.messagesArrived(messages, from: table)
+        guard !arrivals.isEmpty, mayBeRead else { return }
+        let senders = arrivals.compactMap { TimelineRowHeader.header(of: $0.content)?.senderLabel }
+        environment.announcer.messagesArrived(senders, from: table)
     }
 
     /// The range of rows media interest covers: the viewport and four screens either side.

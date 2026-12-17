@@ -40,8 +40,6 @@ package final class TypingAnnouncer {
     private var deferred = false
     /// The element announcements are posted from.
     private weak var source: NSView?
-    /// The lines announced, in order (tests and diagnostics).
-    package private(set) var announced: [String] = []
 
     /// An announcer timed by `clock`, posting to `poster` while `screenReader` reports VoiceOver running and `focused`
     /// says the conversation has keyboard focus.
@@ -93,7 +91,6 @@ package final class TypingAnnouncer {
         }
         announcedLine = line
         last = now
-        announced.append(line)
         poster.announce(line, priority: .low, from: source)
     }
 

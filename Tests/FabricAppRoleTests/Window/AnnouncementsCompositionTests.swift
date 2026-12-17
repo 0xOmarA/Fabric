@@ -53,19 +53,11 @@ struct AnnouncementsCompositionTests {
         let board = try #require(composition.process?.environment.board)
 
         typing.typingChanged(ava, from: window.pane.composerSurface)
-        var batches: [String] = []
         for batch in 0..<20 {
             let bodies = (0..<5).map { "flood \(batch) \($0)" }
             #expect(scene.answerSync(from: "s\(batch)", with: try AppScene.syncResponse(next: "s\(batch + 1)", room: room, messages: bodies, joining: false)))
             let last = try EventId("$flood-\(batch)-4")
             await scene.settle { scene.syncParked(from: "s\(batch + 1)") && window.timeline.displayed.contains { $0.id == .item(.event(last)) } }
-            let rows = window.timeline.displayed
-            let events = rows.compactMap(\.shownEvent).map(\.rawValue)
-            let followingMarker = rows.firstIndex { $0.id == .readMarker }.flatMap { marker in
-                rows.dropFirst(marker + 1).first?.shownEvent?.rawValue
-            }
-            batches.append(
-                "s\(batch + 1) tail \(events.suffix(6)), marker before \(followingMarker ?? "none"), live \(window.timeline.model?.reachesLiveEnd == true), groups \(window.timeline.environment.announcer.announcedCounts)")
             if batch == 1 {
                 typing.typingChanged(both, from: window.pane.composerSurface)
             }
@@ -80,19 +72,21 @@ struct AnnouncementsCompositionTests {
         await scene.time.advance(by: DeliveryNoticeHold.settle)
         await scene.settle { session.health.selection == .banner(.delivery(.sessionEnded)) }
         let requests = scene.announcements.requests
-        let counts = window.timeline.environment.announcer.announcedCounts
         _ = await scene.quit(composition, run: run)
 
-        let kinds = AnnouncementCaps.Kinds(typing: [ava, both], scope: [L10n.railDirectMessages()])
-        let problems = AnnouncementCaps.problems(in: requests, kinds: kinds)
-        #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
-        #expect(counts.reduce(0, +) == 100, "\(counts); \(batches.joined(separator: "\n"))")
-        #expect(counts.count <= 5, "\(counts)")
-        let typed = requests.filter { kinds.kind(of: $0) == .typing }
+        let messages = requests.filter { $0.text.localizedCaseInsensitiveContains("new message") }
+        let counts = messages.compactMap { Int(AccessibilityAudit.normalised($0.text).prefix(while: \.isNumber)) }
+        #expect(counts.count == messages.count && counts.reduce(0, +) == 100 && counts.count <= 5, "\(messages)")
+        #expect(messages.allSatisfy { $0.priority == .medium })
+        let moments = messages.compactMap(\.at)
+        #expect(moments.count == messages.count)
+        #expect(zip(moments, moments.dropFirst()).allSatisfy { $1 - $0 >= NewMessageAnnouncer.interval })
+        let typed = requests.filter { $0.priority == .low }
         #expect(typed.map(\.text) == [ava, both], "\(typed)")
         #expect(typed.compactMap { $0.at.map { $0 - start } } == [.zero, .seconds(5)], "\(typed)")
-        #expect(requests.count { kinds.kind(of: $0) == .scope } == 1, "\(requests)")
-        #expect(requests.count { kinds.kind(of: $0) == .health } == 1, "\(requests)")
+        #expect(requests.count { $0.priority == .medium && AccessibilityAudit.normalised($0.text) == L10n.railDirectMessages() } == 1)
+        #expect(requests.count { $0.priority == .high } == 1)
+        #expect(requests.count == messages.count + typed.count + 2)
     }
 
     /// A read finished before Jump to First Unread can clear the old New line before its replacement draws.
@@ -154,7 +148,7 @@ struct AnnouncementsCompositionTests {
         await scene.settle { scene.syncParked(from: "repeated") }
         await scene.time.advance(by: NewMessageAnnouncer.interval)
         await window.timeline.environment.announcer.settled()
-        let counts = window.timeline.environment.announcer.announcedCounts
+        let spoken = scene.announcements.spoken.map(AccessibilityAudit.normalised).filter { $0.localizedCaseInsensitiveContains("new message") }
         _ = await scene.quit(composition, run: run)
 
         #expect(before.contains(.readMarker))
@@ -163,7 +157,7 @@ struct AnnouncementsCompositionTests {
         let line = try #require(after.firstIndex(of: .readMarker))
         let afterLine = try #require(after.firstIndex(of: .item(.event(unread))))
         #expect(beforeLine < line && line < afterLine, "the New line moved past both of the first two new messages")
-        #expect(counts == [3], "the original sync and its replay read \(counts)")
+        #expect(spoken.count == 1 && spoken.first?.hasPrefix("3 new messages") == true, "\(spoken)")
     }
 
     /// Whether every read of `model`'s window has ended and was applied or discarded at a frame: none is still running
@@ -171,31 +165,6 @@ struct AnnouncementsCompositionTests {
     static func readsEnded(of model: TimelineModel) -> Bool {
         let statistics = model.statistics
         return statistics.readsStarted == statistics.applications + statistics.discardedResults
-    }
-
-    /// The caps check fails on each planted mistake: new messages announced 1 s apart, typing at medium priority, a
-    /// health problem announced twice, the same scope said twice, and words no event of the table gives.
-    @Test func capsCheckFailsOnPlantedMistakes() {
-        let zero = TimeSourceInstantClock(ManualTimeSource().timeSource).now()
-        let kinds = AnnouncementCaps.Kinds(typing: ["Ava is typing…"], scope: [Self.spaceName])
-        let planted = [
-            RecordedAnnouncement(text: "New message from Alice", priority: .medium, at: zero),
-            RecordedAnnouncement(text: "5 new messages from Alice", priority: .medium, at: zero + .seconds(1)),
-            RecordedAnnouncement(text: "Ava is typing…", priority: .medium, at: zero),
-            RecordedAnnouncement(text: "Session ended", priority: .high, at: zero),
-            RecordedAnnouncement(text: "Session ended", priority: .high, at: zero + .seconds(6)),
-            RecordedAnnouncement(text: Self.spaceName, priority: .medium, at: zero),
-            RecordedAnnouncement(text: Self.spaceName, priority: .medium, at: zero + .seconds(7)),
-            RecordedAnnouncement(text: "Message sent", priority: .low, at: zero),
-        ]
-
-        let problems = AnnouncementCaps.problems(in: planted, kinds: kinds)
-
-        #expect(problems.contains { $0.hasPrefix("new messages 1.0 s apart") }, "\(problems)")
-        #expect(problems.contains { $0.hasPrefix("typing at medium") }, "\(problems)")
-        #expect(problems.contains { $0.hasPrefix("health said twice") }, "\(problems)")
-        #expect(problems.contains { $0.hasPrefix("scope said twice") }, "\(problems)")
-        #expect(problems.contains { $0.hasPrefix("unexpected") }, "\(problems)")
     }
 
     /// Choosing a space announces its name; choosing it again (the whole account) "All conversations"; Filter and sort's
@@ -242,80 +211,5 @@ struct AnnouncementsCompositionTests {
                 choose(title, in: submenu)
             }
         }
-    }
-}
-
-/// DESIGN.md 3.32.6's caps over what the recorder heard.
-@MainActor
-enum AnnouncementCaps {
-    /// An announcement's event.
-    enum Kind: Equatable {
-        case newMessages, typing, scope, health, unexpected
-    }
-
-    /// How a test's announcements map to their events: typing lines and scope words by the texts the test drove, new
-    /// messages by their words, health problems by their high priority.
-    @MainActor
-    struct Kinds {
-        /// The typing lines the test drove.
-        let typing: Set<String>
-        /// The scope, view and filter words the test drove.
-        let scope: Set<String>
-
-        /// The event `request` announced.
-        func kind(of request: RecordedAnnouncement) -> Kind {
-            let text = AccessibilityAudit.normalised(request.text)
-            if typing.contains(request.text) || typing.contains(text) {
-                return .typing
-            }
-            if scope.contains(text) {
-                return .scope
-            }
-            if text.localizedCaseInsensitiveContains("new message") {
-                return .newMessages
-            }
-            return request.priority == .high ? .health : .unexpected
-        }
-    }
-
-    /// What breaks 3.32.6's table in `requests`: new messages or typing closer than 5 s or at the wrong priority, a
-    /// scope or health fact said twice or at the wrong priority, and words no event gives.
-    static func problems(in requests: [RecordedAnnouncement], kinds: Kinds) -> [String] {
-        var problems: [String] = []
-        var last: [Kind: ContinuousClock.Instant] = [:]
-        var said: [Kind: Set<String>] = [:]
-        for request in requests {
-            let kind = kinds.kind(of: request)
-            let expected: VoiceOverPriority? =
-                switch kind {
-                case .newMessages, .scope: .medium
-                case .typing: .low
-                case .health: .high
-                case .unexpected: nil
-                }
-            guard let expected else {
-                problems.append("unexpected: \(request.text)")
-                continue
-            }
-            if request.priority != expected {
-                problems.append("\(kind) at \(request.priority) instead of \(expected): \(request.text)")
-            }
-            switch kind {
-            case .newMessages, .typing:
-                if let at = request.at, let previous = last[kind], at - previous < .seconds(5) {
-                    let gap = (at - previous).components
-                    let tenths = Int(gap.seconds) * 10 + Int(gap.attoseconds / 100_000_000_000_000_000)
-                    problems.append("\(kind == .typing ? "typing" : "new messages") \(tenths / 10).\(tenths % 10) s apart: \(request.text)")
-                }
-                last[kind] = request.at ?? last[kind]
-            case .scope, .health:
-                if !said[kind, default: []].insert(AccessibilityAudit.normalised(request.text)).inserted {
-                    problems.append("\(kind) said twice: \(request.text)")
-                }
-            case .unexpected:
-                break
-            }
-        }
-        return problems
     }
 }

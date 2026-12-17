@@ -50,7 +50,7 @@ struct ShownTypingCompositionTests {
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t1", [(open.rooms[0], [AppScene.alice])]))
         await open.scene.settle { Self.shown(in: open) == [AppScene.alice] && !line.isHidden }
         let typing = (line.text, Self.shown(in: open))
-        let spoken = (line.accessibilityValue() as? String, open.window.typingAnnouncer.announced)
+        let spoken = (line.accessibilityValue() as? String, open.scene.announcements.requests.filter { $0.priority == .low }.map(\.text))
 
         await open.openRoom(open.rooms[1])
         await open.scene.settle { open.session.shownTyping?.room == open.rooms[1] }

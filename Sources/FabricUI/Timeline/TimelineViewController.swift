@@ -554,6 +554,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     /// Tells the shown model whether the person may be reading it, so its New line holds only then (R10).
     private func readingChanged() {
+        if !mayBeRead { environment.announcer.reset() }
         model?.windowReading(mayBeRead)
     }
 
@@ -770,6 +771,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// `history`, the account's pagination controller.
     package func show(_ model: TimelineModel, history: any PaginationRequesting, showsOpeningIndicator: Bool = true) {
         let replaced = self.model !== model
+        if self.model?.key != model.key { environment.announcer.reset() }
         if let open = menuCardTimeline, open != model.key {
             // A message's menu belongs to its conversation: none stays open over the next one (its items would act there).
             closeMenuCard()
@@ -911,6 +913,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// viewport change would release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
     /// is visible.
     package func hide() {
+        environment.announcer.reset()
         closeMenuCard()
         if let sheet = seenBySheetShowing {
             dismissSeenBy(sheet)

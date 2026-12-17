@@ -128,6 +128,26 @@ struct TimelineAccessibilityTests {
         await store.release()
     }
 
+    /// The same AppKit table is reused after changing accounts and rooms. A deferred
+    /// announcement must never name the previous room's sender in the destination.
+    @Test func leavingConversationClearsQueuedSpeech() async throws {
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Flood", members: [ListsStore.alice])
+        try await store.sync([Self.event("$first", content: #"{"msgtype":"m.text","body":"start"}"#, at: 0)])
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        window.publisher.windowChanged(.keyAndVisible)
+        let sender = SenderLabel.named(UserText("Alice"))
+        window.announcer.messagesArrived([sender], from: window.timeline.table)
+        window.announcer.messagesArrived([sender], from: window.timeline.table)
+        window.timeline.hide()
+        await window.time.advance(by: NewMessageAnnouncer.interval)
+        await window.announcer.settled()
+        #expect(window.poster.announcements == ["New message from \u{2068}Alice\u{2069}"])
+        window.close()
+        await store.release()
+    }
+
     /// One hundred messages from Alice arrive over ten seconds in the focused room while VoiceOver runs, ten a second
     /// through the real timeline: the first second's ten are announced at once, the rest in two counted announcements
     /// each exactly 5 s after the one before, so no two come within 5 s and together they account for every message
@@ -161,10 +181,9 @@ struct TimelineAccessibilityTests {
         let gaps = zip(offsets.dropFirst(), offsets).map { $0 - $1 }
 
         #expect(beforeTheLastFlush == 2)
-        #expect(window.announcer.announcedCounts == [10, 40, 50])
+        #expect(window.poster.announcements == [10, 40, 50].map { "\($0) new messages from \u{2068}Alice\u{2069}" })
         #expect(offsets == [.seconds(1), .seconds(6), .seconds(11)])
         #expect(gaps.allSatisfy { $0 >= NewMessageAnnouncer.interval })
-        #expect(window.poster.announcements.first == "10 new messages from \u{2068}Alice\u{2069}")
         window.close()
         await store.release()
     }

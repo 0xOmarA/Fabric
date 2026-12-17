@@ -32,7 +32,7 @@ struct NewMessageAnnouncerTests {
                 try #require(fixture.time.sleeperCount == 0, "the deferred announcement woke at the end of its interval")
                 await fixture.announcer.settled()
             }
-            fixture.announcer.messagesArrived([NewMessage(sender: Self.alice)], from: fixture.source)
+            fixture.announcer.messagesArrived([Self.alice], from: fixture.source)
         }
         let beforeTheLastFlush = fixture.poster.announcements.count
         await fixture.time.advance(by: .milliseconds(100))
@@ -40,9 +40,10 @@ struct NewMessageAnnouncerTests {
         await fixture.announcer.settled()
 
         #expect(beforeTheLastFlush == 2)
-        #expect(fixture.announcer.announcedCounts == [1, 49, 50])
+        #expect(fixture.poster.announcements == [
+            "New message from \u{2068}Alice\u{2069}", "49 new messages from \u{2068}Alice\u{2069}", "50 new messages from \u{2068}Alice\u{2069}",
+        ])
         #expect(fixture.poster.announcedAt.map { $0 - start } == [.milliseconds(100), .milliseconds(5_100), .milliseconds(10_100)])
-        #expect(fixture.poster.announcements[0] == "New message from \u{2068}Alice\u{2069}")
         #expect(fixture.time.sleeperCount == 0)
     }
 
@@ -51,13 +52,13 @@ struct NewMessageAnnouncerTests {
         let fixture = AnnouncerFixture()
         let start = fixture.clock.now()
 
-        fixture.announcer.messagesArrived([NewMessage(sender: Self.alice)], from: fixture.source)
+        fixture.announcer.messagesArrived([Self.alice], from: fixture.source)
         await fixture.time.advance(by: NewMessageAnnouncer.interval)
-        fixture.announcer.messagesArrived([NewMessage(sender: Self.alice)], from: fixture.source)
+        fixture.announcer.messagesArrived([Self.alice], from: fixture.source)
         await fixture.time.advance(by: .seconds(60))
-        fixture.announcer.messagesArrived([NewMessage(sender: Self.alice)], from: fixture.source)
+        fixture.announcer.messagesArrived([Self.alice], from: fixture.source)
 
-        #expect(fixture.announcer.announcedCounts == [1, 1, 1])
+        #expect(fixture.poster.announcements.count == 3)
         #expect(fixture.poster.announcedAt.map { $0 - start } == [.zero, .seconds(5), .seconds(65)])
         #expect(fixture.time.sleeperCount == 0)
     }
@@ -65,10 +66,10 @@ struct NewMessageAnnouncerTests {
     /// A burst from two senders within the interval is one announcement naming the count, not a sender.
     @Test func burstFromTwoSendersIsAnnouncedAsOneCount() async throws {
         let fixture = AnnouncerFixture()
-        fixture.announcer.messagesArrived([NewMessage(sender: Self.bob)], from: fixture.source)
+        fixture.announcer.messagesArrived([Self.bob], from: fixture.source)
         await fixture.time.advance(by: .seconds(1))
 
-        fixture.announcer.messagesArrived([NewMessage(sender: Self.alice), NewMessage(sender: Self.bob)], from: fixture.source)
+        fixture.announcer.messagesArrived([Self.alice, Self.bob], from: fixture.source)
         await fixture.time.clock(of: .continuous).sleepers(atLeast: 1)
         let sleepersWhileDeferred = fixture.time.sleeperCount
         let announcedWhileDeferred = fixture.poster.announcements.count
@@ -78,7 +79,6 @@ struct NewMessageAnnouncerTests {
 
         #expect(sleepersWhileDeferred == 1)
         #expect(announcedWhileDeferred == 1)
-        #expect(fixture.announcer.announcedCounts == [1, 2])
         #expect(fixture.poster.announcements == ["New message from \u{2068}Bob\u{2069}", "2 new messages"])
     }
 }

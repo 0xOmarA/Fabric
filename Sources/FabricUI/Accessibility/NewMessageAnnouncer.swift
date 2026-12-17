@@ -14,7 +14,7 @@ internal import FabricStrings
 ///
 /// ```swift
 /// let announcer = NewMessageAnnouncer(clock: TimeSourceInstantClock(time), screenReader: SystemScreenReaderStatus(), poster: poster)
-/// announcer.messagesArrived([NewMessage(sender: .named(alice))], from: tableView)
+/// announcer.messagesArrived([.named(alice)], from: tableView)
 /// ```
 package final class NewMessageAnnouncer {
     /// The shortest interval between two announcements.
@@ -28,16 +28,12 @@ package final class NewMessageAnnouncer {
     private let poster: any AccessibilityPosting
     /// The deferred announcement's timer.
     private let tasks = ModelTasks()
-    /// Messages counted since the last announcement.
-    private var pending = PendingMessages()
-    /// When the last announcement was made.
-    private var last = LastAnnouncement.never
-    /// Whether a deferred announcement is scheduled.
-    private var deferred = DeferredAnnouncement.none
-    /// The element announcements are posted from.
+    /// A mixed burst speaks just its count, so no sender list is needed.
+    private var pending = 0
+    private var sender: SenderLabel?
+    private var last: ContinuousClock.Instant?
+    private var deferred: ModelTask?
     private weak var source: NSView?
-    /// How many messages each announcement covered, in order (tests and diagnostics).
-    package private(set) var announcedCounts: [Int] = []
 
     /// An announcer timed by `clock`, posting to `poster` while `screenReader` reports VoiceOver running.
     package init(clock: any InstantClock, screenReader: any ScreenReaderStatus, poster: any AccessibilityPosting) {
@@ -46,19 +42,38 @@ package final class NewMessageAnnouncer {
         self.poster = poster
     }
 
-    /// New messages from other people arrived at the live end of the focused room, shown by `source`.
-    package func messagesArrived(_ messages: [NewMessage], from source: NSView) {
-        guard !messages.isEmpty, case .running = screenReader.state else {
+    /// Account and conversation switches must not announce a previous conversation's senders.
+    func reset() {
+        deferred?.cancel()
+        deferred = nil
+        pending = 0
+        sender = nil
+        source = nil
+    }
+
+    package func messagesArrived(_ senders: [SenderLabel], from source: NSView) {
+        guard !senders.isEmpty, case .running = screenReader.state else { return }
+        self.source = source
+        if pending == 0 { sender = senders.first }
+        if let sender, senders.contains(where: { $0 != sender }) { self.sender = nil }
+        pending += senders.count
+
+        let now = clock.now()
+        guard let last, now - last < Self.interval else {
+            deferred?.cancel()
+            announcePending()
             return
         }
-        self.source = source
-        pending.add(messages)
-        let now = clock.now()
-        switch last {
-        case .at(let instant) where now - instant < Self.interval:
-            scheduleDeferred(at: instant + Self.interval)
-        case .never, .at:
-            announcePending(at: now)
+        guard deferred == nil else { return }
+        let deadline = last + Self.interval
+        deferred = tasks.spawnCancellable { [weak self, clock] in
+            do {
+                try await clock.sleep(until: deadline)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.announcePending()
         }
     }
 
@@ -70,96 +85,22 @@ package final class NewMessageAnnouncer {
         await tasks.settled()
     }
 
-    /// Announces what is pending now and starts a new interval.
-    private func announcePending(at now: ContinuousClock.Instant) {
-        guard let text = pending.announcement(), let source else {
-            return
+    private func announcePending() {
+        deferred = nil
+        defer {
+            pending = 0
+            sender = nil
+            source = nil
         }
-        announcedCounts.append(pending.total)
-        pending = PendingMessages()
-        last = .at(now)
+        guard let source, pending > 0, case .running = screenReader.state else { return }
+        let text: String
+        if let sender {
+            let name = SenderText.text(of: sender)
+            text = pending == 1 ? L10n.announceNewMessage(sender: name) : L10n.announceNewMessagesFrom(sender: name, count: pending)
+        } else {
+            text = L10n.announceNewMessages(count: pending)
+        }
+        last = clock.now()
         poster.announce(text, priority: .medium, from: source)
     }
-
-    /// Announces the pending messages at `instant`, unless an announcement is already scheduled.
-    private func scheduleDeferred(at instant: ContinuousClock.Instant) {
-        guard case .none = deferred else {
-            return
-        }
-        deferred = .scheduled
-        let clock = clock
-        tasks.spawn { [weak self] in
-            do {
-                try await clock.sleep(until: instant)
-            } catch {
-                return
-            }
-            self?.deferredFired()
-        }
-    }
-
-    /// The deferred announcement's time came.
-    private func deferredFired() {
-        deferred = .none
-        announcePending(at: clock.now())
-    }
-}
-
-/// One new message as an announcement counts it.
-nonisolated package struct NewMessage: Sendable, Equatable {
-    /// Its sender as the timeline shows them.
-    package let sender: SenderLabel
-
-    package init(sender: SenderLabel) {
-        self.sender = sender
-    }
-}
-
-/// Messages counted since the last announcement: the senders in arrival order with their counts.
-nonisolated private struct PendingMessages {
-    /// Each sender once, in the order of their first message.
-    private var senders: [SenderLabel] = []
-    /// Messages per sender.
-    private var counts: [SenderLabel: Int] = [:]
-
-    /// Counts `messages`.
-    mutating func add(_ messages: [NewMessage]) {
-        for message in messages {
-            if counts[message.sender] == nil {
-                senders.append(message.sender)
-            }
-            counts[message.sender, default: 0] += 1
-        }
-    }
-
-    /// The messages counted.
-    var total: Int {
-        counts.values.reduce(0, +)
-    }
-
-    /// The text announcing the counted messages; nil when none is counted.
-    func announcement() -> String? {
-        guard total > 0, let first = senders.first else {
-            return nil
-        }
-        guard senders.count == 1 else {
-            return L10n.announceNewMessages(count: total)
-        }
-        let name = SenderText.text(of: first)
-        return total == 1 ? L10n.announceNewMessage(sender: name) : L10n.announceNewMessagesFrom(sender: name, count: total)
-    }
-}
-
-/// When the last announcement was made.
-nonisolated private enum LastAnnouncement {
-    /// None yet.
-    case never
-    case at(ContinuousClock.Instant)
-}
-
-/// Whether a deferred announcement waits.
-nonisolated private enum DeferredAnnouncement {
-    case none
-    /// One is scheduled.
-    case scheduled
 }
