@@ -117,7 +117,7 @@ struct ProcessAccountSourcesTests {
         let refused = await Self.failure { () async throws(ToolError) in _ = try await world.sources.room(.room(Self.secret), under: grant) }
         let scope = try await world.sources.scope(under: grant)
         let visible = try await world.sources.visibleRoom(.alias(Self.lobby), in: [.joined], under: grant)
-        let version = try await RoomFactsRepository(scope: scope, room: visible).roomVersion()
+        let version = try await ConversationReader(scope: scope, room: visible).details()?.version
         await world.stop()
 
         #expect(gated.room == Self.plain)

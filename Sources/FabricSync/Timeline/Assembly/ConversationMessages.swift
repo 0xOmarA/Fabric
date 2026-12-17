@@ -15,21 +15,7 @@ package import FabricStore
 /// leaves them out. Whether a message mentions the user is the push rules' highlight (`EventHighlights`), the decision
 /// the timeline's mention mark and the counts use. Text is the export projection of the rich-text pipeline
 /// (`PlainProjection`, `.export`), the Markdown a copy of the message gives.
-///
-/// Built only for a room the grant's resolver returned (`AgentRoomReadable`).
-///
-/// ```swift
-/// let window = try await account.room(ConversationMessages.self, in: room).window(.latest, limit: 30, events: false)
-/// ```
-package struct ConversationMessages: AgentRoomReadable {
-    /// The account's readers and grant scope.
-    private let scope: AccountReadScope
-    private let room: VisibleRoom
-
-    package init(scope: AccountReadScope, room: VisibleRoom) {
-        self.scope = scope
-        self.room = room
-    }
+extension ConversationReader {
 
     /// Up to `limit` messages of the window `anchor` asks for (state changes too with `events`), and where the next
     /// windows start; `nil` when `anchor` is an event the room's timeline has not placed.
@@ -80,11 +66,11 @@ package struct ConversationMessages: AgentRoomReadable {
     /// Who sent the room's newest messages, newest first and each once, among the latest `rows` rows of its main
     /// timeline (agent access 15.3: a conversation's members are listed admins first, then by who spoke last); redacted
     /// events and state are not messages.
-    package func recentSenders(rows: Int) async throws(StoreFailure) -> [UserId] {
+    static func recentSenders(rows: Int, room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UserId] {
         guard let count = try? WindowRows(min(TimelineWindow.maximumRows, max(rows, 1))) else {
             return []
         }
-        let read = try await scope.readers.timelineWindow(room: room.id, .latest(count)).value
+        let read = try snapshot.timelineWindow(room: room, .latest(count))
         guard case .window(let window) = read else {
             return []
         }
@@ -292,7 +278,7 @@ enum MessageWalkStop: Equatable {
     case edge
 }
 
-/// Which window `ConversationMessages` reads.
+/// Which window `ConversationReader` reads.
 package enum MessageAnchor: Sendable, Hashable {
     /// The newest messages.
     case latest

@@ -7,7 +7,7 @@ package import FabricSync
 internal import os
 
 /// `read_messages` (agent access 15.4): messages of a joined or left conversation, oldest first within the page, through
-/// `ConversationMessages`: the latest without a cursor, older ones with `before`, newer ones with `after`, or an event's
+/// `ConversationReader`: the latest without a cursor, older ones with `before`, newer ones with `after`, or an event's
 /// context with `around`. Its cursors are sealed to this client, the account and the conversation, so a cursor of
 /// another conversation is `cursor_invalid`. Undecryptable messages, and messages from a device its owner has not
 /// cross-signed, never carry text, ciphertext or a placeholder sentence; text is Markdown cut at 8,000 characters; a
@@ -109,14 +109,13 @@ enum ReadMessages: QueryTool {
         } else {
             anchor = .latest
         }
-        let messages = try await account.room(ConversationMessages.self, in: room)
-        let summaries = try await account.room(RoomSummaryRepository.self, in: room)
+        let messages = try await account.conversation(room)
         let read: ConversationMessageWindow?
         let summary: RoomSummaryLookup
         let events = input.include == .messagesAndEvents
         do throws(StoreFailure) {
             read = try await messages.window(anchor, limit: Int(input.limit), events: events)
-            summary = try await summaries.summary()
+            summary = try await messages.summary()
         } catch {
             throw ToolError(store: error)
         }

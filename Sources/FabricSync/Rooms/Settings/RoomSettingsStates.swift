@@ -3,32 +3,11 @@ package import FabricJSON
 package import FabricStore
 package import FabricWork
 
-/// A room's text settings as state events (agent access 5.11, 6.5; DC 9.7): whether the room's name already is a
-/// given name, read from the stored state, and the `SetStateCommand` (`sync.setState`) Room Settings submits for a
-/// name, a topic or any one-member text setting. Room Settings (through `CommandRoomSettings` in FabricAppRole) and
-/// agent access's `rename_conversation` build their state events here, so the two never differ; names are compared as
-/// `UserText` inside this type, never as strings in a tool.
-///
-/// ```swift
-/// let settings = try await account.room(RoomSettingsStates.self, in: visible)
-/// if try await settings.nameIs(name) { return .alreadyDone(...) }
-/// let command = try settings.nameCommand(name)
-/// ```
-package struct RoomSettingsStates: AgentRoomReadable {
-    package let room: VisibleRoom
-    /// Its stored facts.
-    private let facts: RoomFactsRepository
-
-    /// The settings of `room` over `scope`'s readers.
-    package init(scope: AccountReadScope, room: VisibleRoom) {
-        self.room = room
-        facts = RoomFactsRepository(scope: scope, room: room)
-    }
-
+extension ConversationReader {
     /// Whether the room's stored `m.room.name` already is `name`, byte for byte; false when the store has no name or
     /// cannot say, so a caller sends the change and the server settles it.
     package func nameIs(_ name: UserText) async throws(StoreFailure) -> Bool {
-        guard case .known(let content) = try await facts.stateContent(of: try Self.type("m.room.name"), at: StateKey("")),
+        guard case .known(let content) = try await stateContent(of: try Self.type("m.room.name"), at: StateKey("")),
             case .object(let object) = content, case .string(let stored)? = object["name"]
         else {
             return false

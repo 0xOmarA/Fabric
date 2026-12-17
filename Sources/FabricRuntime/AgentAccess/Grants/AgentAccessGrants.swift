@@ -5,7 +5,7 @@ internal import Synchronization
 internal import os
 
 /// Whether a room resolves as visible to a grant (agent access 4.10): the account store's room facts under the grant's
-/// "Include encrypted conversations". The agent's composition backs it with `RoomFactsRepository` (W12.7e); the tests
+/// "Include encrypted conversations". The agent's composition backs it with `ConversationReader` (W12.7e); the tests
 /// back it in memory.
 package protocol GrantRoomVisibility: Sendable {
     /// Whether `room` on `account` is visible under `encrypted`.

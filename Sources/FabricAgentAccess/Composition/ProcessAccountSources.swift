@@ -8,7 +8,7 @@ internal import FabricSync
 internal import os
 
 /// The production facts and reads of agent access (agent access 4.10, 5.6, 6.0, 6.1): every account's capabilities
-/// from `ProcessAccess`'s facts, and every room through the grant's one resolver over `RoomFactsRepository`, whoever
+/// from `ProcessAccess`'s facts, and every room through the grant's one resolver over `ConversationReader`, whoever
 /// owns the account. It backs `AccountFactsSource` (the dispatcher's gates) and `AccountReadSource` (`AccountReads`), so
 /// a gate and a body resolve a conversation the same way.
 ///
@@ -42,7 +42,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         let visible = try await visibleRoom(reference, in: Set(OwnMembership.allCases), under: grant)
         let scope = try await scope(under: grant)
         do {
-            return GatedRoom(room: visible.id, capabilities: try await RoomFactsRepository(scope: scope, room: visible).capabilities())
+            return GatedRoom(room: visible.id, capabilities: try await ConversationReader(scope: scope, room: visible).capabilities())
         } catch {
             throw ToolError(store: error)
         }

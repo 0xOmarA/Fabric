@@ -7,14 +7,6 @@ package protocol AgentReadable: Sendable {
     init(scope: AccountReadScope)
 }
 
-/// A room-scoped read repository agent access may vend (agent access 6.0, 4.10): it is built only for a room the
-/// grant's resolver returned (`VisibleRoom`), so no room-scoped read can reach a room the grant hides. Every
-/// room-scoped repository of FabricSync and FabricE2EE a person-facing screen reads conforms; writers never do.
-package protocol AgentRoomReadable: Sendable {
-    /// The repository of `room` over `scope`'s readers.
-    init(scope: AccountReadScope, room: VisibleRoom)
-}
-
 /// The account identifies the trust graph. Apply the grant’s room filter in the same snapshot as the data.
 package struct AccountReadScope: Sendable {
     package let account: AccountKey

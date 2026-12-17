@@ -83,7 +83,7 @@ struct EncryptionTurnedOnHereTests {
         #expect(!expected)
     }
 
-    /// Room Settings' Turn On, as `RoomSettingsStates.textCommand` builds it.
+    /// Room Settings' Turn On, as `ConversationReader.textCommand` builds it.
     static func turnOn() throws -> SetStateCommand {
         SetStateCommand(
             room: SendHarness.room, eventType: try EventType("m.room.encryption"), stateKey: StateKey(""),

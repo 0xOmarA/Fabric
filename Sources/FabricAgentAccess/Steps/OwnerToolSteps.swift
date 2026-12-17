@@ -64,7 +64,7 @@ enum JoiningStep {
             }
             return nil
         }
-        let facts = try await account.room(RoomFactsRepository.self, in: visible)
+        let facts = try await account.conversation(visible)
         let membership: Knowledge<OwnMembershipFact>
         do throws(StoreFailure) {
             membership = try await facts.ownMembership()

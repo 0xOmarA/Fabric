@@ -78,7 +78,7 @@ enum SendMessage: CommandTool {
     static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.account()
         let room = try await context.visibleConversation(in: [.joined])
-        let facts = try await account.room(RoomFactsRepository.self, in: room)
+        let facts = try await account.conversation(room)
         try await refuseReplaced(facts)
         for target in [input.replyTo, input.threadRoot].compactMap({ $0 }) {
             guard try await account.visibleRoom(ofEvent: target) == room else {
@@ -117,7 +117,7 @@ enum SendMessage: CommandTool {
     }
 
     /// Refuses a room a tombstone replaced (`room:replaced`): a message there would reach no one who moved on.
-    private static func refuseReplaced(_ facts: RoomFactsRepository) async throws(ToolError) {
+    private static func refuseReplaced(_ facts: ConversationReader) async throws(ToolError) {
         guard let type = try? EventType("m.room.tombstone") else {
             return
         }
@@ -134,7 +134,7 @@ enum SendMessage: CommandTool {
 
     /// The joined and invited members among the full IDs `markdown` writes, which become pills: only those IDs are
     /// looked up, so a message's cost follows its text, never the room's member count.
-    private static func present(_ facts: RoomFactsRepository, writtenIn markdown: MessageText) async throws(ToolError) -> Set<UserId> {
+    private static func present(_ facts: ConversationReader, writtenIn markdown: MessageText) async throws(ToolError) -> Set<UserId> {
         do throws(StoreFailure) {
             return try await facts.presentMembers(among: AgentMarkdown.candidates(in: markdown.userText))
         } catch {

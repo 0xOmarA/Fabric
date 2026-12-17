@@ -43,7 +43,7 @@ package struct SenderDeviceTrust: Sendable {
 
     /// Who sent the stored event `event`, when, and whether the text its preview shows came from a device its owner has
     /// not cross-signed: the event itself decrypted from one, or its confirmed edit did, whose `m.new_content` the room's
-    /// preview shows (`LatestEventReading`), as `read_messages` hides the same message (`ConversationMessages`); `nil`
+    /// preview shows (`LatestEventReading`), as `read_messages` hides the same message (`ConversationReader`); `nil`
     /// when the store does not hold it.
     package func latest(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SentEventFacts? {
         guard case .interned(let reference) = try snapshot.lookup(event), let stored = try snapshot.query(RelationsSQL.event, reference.nid).first,

@@ -682,7 +682,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         case .enableEncryption, .retryEncryptionChange: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
         case .keepUnencrypted: throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "Keep Unencrypted writes no state")))
         }
-        return try RoomSettingsStates.textCommand(type, member: member, value: value, in: room)
+        return try ConversationReader.textCommand(type, member: member, value: value, in: room)
     }
 }
 

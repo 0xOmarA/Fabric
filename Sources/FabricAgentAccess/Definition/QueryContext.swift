@@ -120,9 +120,9 @@ package struct AccountReads: Sendable, Hashable {
         Model(scope: try await source.scope(under: grant))
     }
 
-    /// Any room-scoped engine read model by type, for a room the resolver returned.
-    package func room<Model: AgentRoomReadable>(_ type: Model.Type, in room: VisibleRoom) async throws(ToolError) -> Model {
-        Model(scope: try await source.scope(under: grant), room: room)
+    /// All room queries use the same reader and the room authorized by the resolver.
+    package func conversation(_ room: VisibleRoom) async throws(ToolError) -> ConversationReader {
+        ConversationReader(scope: try await source.scope(under: grant), room: room)
     }
 
     /// The grant's one room resolver (4.10): a room the grant hides, or one in none of `memberships`, answers

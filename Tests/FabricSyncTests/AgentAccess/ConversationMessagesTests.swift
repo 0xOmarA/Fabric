@@ -8,7 +8,7 @@ import FabricTestScratchTesting
 import FabricWork
 import Testing
 
-/// The messages agent access reads (agent access 15.4, 4.10): `ConversationMessages` over a store whose rooms the
+/// The messages agent access reads (agent access 15.4, 4.10): `ConversationReader` over a store whose rooms the
 /// tests place events in. A window reads only its own room's rows, whatever event or cursor it is given; a page never
 /// crosses a gap and names the gap it stopped at for a fill; `after` pages forward from the oldest, `around` opens an
 /// event's context; membership changes read as the change they make; an encrypted reaction whose key is missing is no
@@ -373,7 +373,9 @@ struct ConversationMessagesTests {
                 UnreadEvent.topic("$topic", from: UnreadFixture.bob),
             ], edges: try UnreadEdges.first(), in: harness)
 
-        let senders = try await Self.messages(SendHarness.room, harness).recentSenders(rows: 50)
+        let senders = try await harness.read { snapshot throws(StoreFailure) in
+            try ConversationReader.recentSenders(rows: 50, room: SendHarness.room, in: snapshot)
+        }
 
         #expect(senders == [UnreadFixture.alice, UnreadFixture.bob])
     }
@@ -404,8 +406,8 @@ struct ConversationMessagesTests {
     }
 
     /// The messages of `room` in `harness`'s store, every room shown.
-    static func messages(_ room: RoomId, _ harness: SendHarness) -> ConversationMessages {
-        ConversationMessages(scope: AccountReadScope(account: harness.schema.store.account, readers: harness.readers, rooms: .everyRoom), room: VisibleRoom(resolvedByGrant: room))
+    static func messages(_ room: RoomId, _ harness: SendHarness) -> ConversationReader {
+        ConversationReader(scope: AccountReadScope(account: harness.schema.store.account, readers: harness.readers, rooms: .everyRoom), room: VisibleRoom(resolvedByGrant: room))
     }
 
     /// `sender`'s member event for `target` with `content`, replacing `previous`.

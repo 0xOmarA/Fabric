@@ -39,7 +39,7 @@ struct MediaReads: Sendable {
         let reads = AccountReads(grant: grant, source: services.gateway.reads)
         let room = try await reads.visibleRoom(ofEvent: reference.event)
         let readable = try await reads.visibleRoom(.room(room.id), in: [.joined, .left])
-        let messages = try await reads.room(ConversationMessages.self, in: readable)
+        let messages = try await reads.conversation(readable)
         let window: ConversationMessageWindow?
         do throws(StoreFailure) {
             window = try await messages.window(.around(reference.event), limit: 1, events: false)

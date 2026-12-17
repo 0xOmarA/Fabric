@@ -133,9 +133,9 @@ struct AgentWriteReadModelTests {
         }
         let scope = Self.scope(harness, .everyRoom)
 
-        let designIsDesign = try await RoomSettingsStates(scope: scope, room: VisibleRoom(resolvedByGrant: design)).nameIs(UserText("Design"))
-        let designIsOps = try await RoomSettingsStates(scope: scope, room: VisibleRoom(resolvedByGrant: design)).nameIs(UserText("Ops"))
-        let opsIsOps = try await RoomSettingsStates(scope: scope, room: VisibleRoom(resolvedByGrant: ops)).nameIs(UserText("Ops"))
+        let designIsDesign = try await ConversationReader(scope: scope, room: VisibleRoom(resolvedByGrant: design)).nameIs(UserText("Design"))
+        let designIsOps = try await ConversationReader(scope: scope, room: VisibleRoom(resolvedByGrant: design)).nameIs(UserText("Ops"))
+        let opsIsOps = try await ConversationReader(scope: scope, room: VisibleRoom(resolvedByGrant: ops)).nameIs(UserText("Ops"))
 
         #expect(designIsDesign)
         #expect(!designIsOps)
@@ -159,7 +159,7 @@ struct AgentWriteReadModelTests {
         try await harness.join(other, state: try UnreadFixture.baseState(of: other) + [
             try RoomEvents.state("m.room.member", erin.rawValue, #"{"membership":"join"}"#, id: "$erin-other", in: other)
         ])
-        let facts = RoomFactsRepository(scope: Self.scope(harness, .everyRoom), room: VisibleRoom(resolvedByGrant: room))
+        let facts = ConversationReader(scope: Self.scope(harness, .everyRoom), room: VisibleRoom(resolvedByGrant: room))
 
         let present = try await facts.presentMembers(among: [Self.bob, Self.carol, dave, erin, stranger])
 

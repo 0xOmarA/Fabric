@@ -84,13 +84,12 @@ enum GetMessage: QueryTool {
         let room = try await account.visibleRoom(reference, in: [.joined, .left])
         let tokens = try await context.tokens()
         let media = MediaIssue(grant: account.grant, tokens: tokens, clock: context.media)
-        let messages = try await account.room(ConversationMessages.self, in: room)
-        let summaries = try await account.room(RoomSummaryRepository.self, in: room)
+        let messages = try await account.conversation(room)
         let window: ConversationMessageWindow?
         let summary: RoomSummaryLookup
         do throws(StoreFailure) {
             window = try await messages.window(.around(event), limit: 1, events: true)
-            summary = try await summaries.summary()
+            summary = try await messages.summary()
         } catch {
             throw ToolError(store: error)
         }

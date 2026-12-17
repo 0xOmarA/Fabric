@@ -90,127 +90,50 @@ enum GetConversation: QueryTool {
         "Get one conversation's details: name, topic, members, encryption, your role, and which tools you can use in it now (available_actions), with the reason for the others. Accepts a room ID or an alias."
     static let effect = ToolEffect.reads
 
-    /// The most members a result lists.
-    static let memberLimit = 20
-    /// How many of the newest timeline rows the member order reads for who spoke last.
-    static let recentRows = 200
-
-    /// The room's details through the grant's resolver and the room-scoped repositories.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         let account = try context.account()
         let room = try await account.visibleRoom(input.conversation, in: [.joined, .invited, .left])
-        let facts = try await account.room(RoomFactsRepository.self, in: room)
-        let summaries = try await account.room(RoomSummaryRepository.self, in: room)
-        let messages = try await account.room(ConversationMessages.self, in: room)
+        let reader = try await account.conversation(room)
         let capabilities = await account.standing()?.capabilities
-        let summarised: RoomSummaryLookup
-        do throws(StoreFailure) {
-            summarised = try await summaries.summary()
+        let details: ConversationDetails?
+        do {
+            details = try await reader.details()
         } catch {
             throw ToolError(store: error)
         }
-        guard case .summarised(let summary) = summarised else {
-            throw .conversationNotFound
+        guard let details else { throw .conversationNotFound }
+        let summary = details.summary
+        let membership: ConversationMembershipValue
+        var invite: InviteFacts?
+        switch details.membership {
+        case .invited(let by):
+            membership = .invited
+            let user: UserId? = if case .named(let user) = by { user } else { nil }
+            invite = InviteFacts(invitedBy: user, at: summary.activity.timestamp > 0 ? summary.activity.timestamp : nil)
+        case .left: membership = .left
+        case .joined: membership = .joined
+        case .knocked, .banned, .outsider: throw .conversationNotFound
         }
-        do throws(StoreFailure) {
-            let own = try await facts.ownMembership()
-            let invited: Bool
-            var left = false
-            var invite: InviteFacts?
-            switch own {
-            case .known(.invited(let inviter)):
-                invited = true
-                let at = summary.activity.timestamp > 0 ? summary.activity.timestamp : nil
-                if case .named(let person) = inviter {
-                    invite = InviteFacts(invitedBy: person, at: at)
-                } else {
-                    invite = InviteFacts(invitedBy: nil, at: at)
-                }
-            case .known(.left):
-                invited = false
-                left = true
-            case .known, .confirmedAbsent, .unknown, .unavailable:
-                invited = false
-            }
-            let roomCapabilities = try await facts.capabilities()
-            let powers: RoomPowerFacts? =
-                if case .known(let known) = roomCapabilities.powerReading { known } else { nil }
-            let memberSet = try await facts.members()
-            let joined = memberSet.members.filter { $0.membership == .join }
-            var listed: [ConversationMember] = []
-            var partial: Bool = if case .complete = memberSet.completeness { false } else { true }
-            if !invited {
-                let spoke = try await messages.recentSenders(rows: recentRows)
-                let recency = Dictionary(spoke.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-                let ranked = Self.ordered(joined.map { member in (member.user, MemberRole(powers?.power(of: member.user))) }, recency: recency)
-                for (user, role) in ranked.prefix(memberLimit) {
-                    let name: UntrustedText?
-                    switch try await summaries.memberName(of: user) {
-                    case .named(let text): name = UntrustedText.nonEmpty(text)
-                    case .notNamed: name = nil
-                    }
-                    listed.append(ConversationMember(person: user, name: name, role: role))
-                }
-                partial = partial || ranked.count > memberLimit
-            }
-            let encryption = try await facts.encryption()
-            let encrypted: Bool = if case .encrypted = encryption { true } else { summary.encryption == .encrypted || summary.encryption == .encryptedDowngradeWarning }
-            let version: FabricSentence? =
-                if case .known(let known) = try await facts.roomVersion() { FabricSentence(known.rawValue) } else { nil }
-            let history: HistoryVisibilityValue? =
-                if case .known(let known) = try await facts.historyVisibility() { HistoryVisibilityValue(known) } else { nil }
-            let rule = try await word(of: "m.room.join_rules", member: "join_rule", facts).map { JoinRuleValue(JoinRule(wireValue: $0)) }
-            let offers = context.offers.inConversation(on: account.grant, capabilities: capabilities, room: roomCapabilities)
-            var memberCount = Int64(joined.count)
-            if !invited {
-                memberCount = try await facts.joinedMemberCount()
-            }
-            let unread: UnreadCounts =
-                switch try await facts.unread() {
-                case .counted(let counts): UnreadCounts(messages: Int64(counts.total.unread.value), mentions: Int64(counts.total.highlight.value))
-                case .notCounted: UnreadCounts(messages: 0, mentions: 0)
-                }
-            let membership: ConversationMembershipValue = invited ? .invited : left ? .left : .joined
-            return Output(
-                id: room.id, name: UntrustedText(roomName: summary.displayName), topic: try await text(of: "m.room.topic", member: "topic", facts),
-                canonicalAlias: try await text(of: "m.room.canonical_alias", member: "alias", facts),
-                kind: summary.kind == .space ? .space : summary.directness == .direct ? .direct : .group, membership: membership,
-                encrypted: encrypted, roomVersion: version, joinRule: rule,
-                historyVisibility: history, memberCount: memberCount, members: listed, membersPartial: invited || partial,
-                yourRole: MemberRole(powers?.power(of: account.user)), unread: unread, invite: invite, replacedBy: summary.successor,
-                availableActions: offers.available,
-                unavailableActions: offers.unavailable.map { UnavailableTool(tool: $0.tool, fact: FabricSentence($0.fact.text)) })
-        } catch {
-            throw ToolError(store: error)
+        let offers = context.offers.inConversation(on: account.grant, capabilities: capabilities, room: details.permissions)
+        let version: FabricSentence? = if case .known(let v) = details.version { FabricSentence(v.rawValue) } else { nil }
+        let history: HistoryVisibilityValue? = if case .known(let h) = details.history { HistoryVisibilityValue(h) } else { nil }
+        let unread: UnreadCounts = switch details.unread {
+        case .counted(let counts): UnreadCounts(messages: Int64(counts.total.unread.value), mentions: Int64(counts.total.highlight.value))
+        case .notCounted: UnreadCounts(messages: 0, mentions: 0)
         }
-    }
-
-    /// `members` in the order a result lists them: admins first, then moderators, then the others; within a role who spoke
-    /// last first (`recency`, 0 the newest), then those who did not speak recently by user ID.
-    static func ordered(_ members: [(UserId, MemberRole)], recency: [UserId: Int]) -> [(UserId, MemberRole)] {
-        members.sorted { lhs, rhs in
-            if lhs.1.rank != rhs.1.rank {
-                return lhs.1.rank < rhs.1.rank
-            }
-            let left = recency[lhs.0] ?? Int.max
-            let right = recency[rhs.0] ?? Int.max
-            return left != right ? left < right : lhs.0.rawValue < rhs.0.rawValue
+        let members = details.members.map { member in
+            ConversationMember(person: member.user, name: member.name.flatMap(UntrustedText.nonEmpty), role: MemberRole(member.role))
         }
-    }
-
-    /// The string member `member` of the room's current `type` state content as user text, when the store holds it.
-    private static func text(of type: String, member: String, _ facts: RoomFactsRepository) async throws(StoreFailure) -> UntrustedText? {
-        try await word(of: type, member: member, facts).flatMap { UntrustedText.nonEmpty(UserText($0)) }
-    }
-
-    /// The string member `member` of the room's current `type` state content, when the store holds it.
-    private static func word(of type: String, member: String, _ facts: RoomFactsRepository) async throws(StoreFailure) -> String? {
-        guard let eventType = try? EventType(type), case .known(let content) = try await facts.stateContent(of: eventType, at: StateKey("")),
-            case .object(let object) = content, case .string(let text)? = object[JSONKey(member)]
-        else {
-            return nil
-        }
-        return text
+        return Output(
+            id: room.id, name: UntrustedText(roomName: summary.displayName),
+            topic: details.topic.flatMap { UntrustedText.nonEmpty(UserText($0)) },
+            canonicalAlias: details.alias.flatMap { UntrustedText.nonEmpty(UserText($0)) },
+            kind: summary.kind == .space ? .space : summary.directness == .direct ? .direct : .group, membership: membership,
+            encrypted: details.encrypted, roomVersion: version, joinRule: details.joinRule.map { JoinRuleValue(JoinRule(wireValue: $0)) },
+            historyVisibility: history, memberCount: details.count, members: members, membersPartial: details.partial,
+            yourRole: MemberRole(details.permissions.listedRole(of: account.user)), unread: unread, invite: invite, replacedBy: summary.successor,
+            availableActions: offers.available,
+            unavailableActions: offers.unavailable.map { UnavailableTool(tool: $0.tool, fact: FabricSentence($0.fact.text)) })
     }
 }
 
@@ -234,22 +157,11 @@ enum MemberRole: String, SchemaEnumValue {
     /// Anyone else.
     case member
 
-    /// The role of `power`; unknown power is a member's.
-    init(_ power: EffectivePower?) {
-        switch power {
-        case .creator: self = .admin
-        case .level(let level) where level >= 100: self = .admin
-        case .level(let level) where level >= 50: self = .moderator
-        case .level, .none: self = .member
-        }
-    }
-
-    /// Admins sort first.
-    var rank: Int {
-        switch self {
-        case .admin: 0
-        case .moderator: 1
-        case .member: 2
+    init(_ role: RoomRole) {
+        switch role {
+        case .creator, .admin: self = .admin
+        case .moderator: self = .moderator
+        case .member: self = .member
         }
     }
 }

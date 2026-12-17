@@ -7,7 +7,7 @@ internal import FabricSync
 internal import FabricWork
 
 /// `rename_conversation` (agent access 5.11, 15.14): sets a conversation's name with the command Room Settings > Name
-/// sends (`RoomSettingsStates.nameCommand`, `sync.setState`). The name already set is `alreadyDone` with no request, so
+/// sends (`ConversationReader.nameCommand`, `sync.setState`). The name already set is `alreadyDone` with no request, so
 /// a repeated call changes nothing (an idempotent `replaces`); an invited room is refused by its membership gate and a
 /// room where the user lacks the power for `m.room.name` by its send-state gate, both before anything is planned.
 /// Power lost between the check and the send ends `failed` with the kind's `not_permitted`. The rename waits for the
@@ -67,7 +67,7 @@ enum RenameConversation: CommandTool {
     static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.account()
         let room = try await context.visibleConversation(in: [.joined])
-        let settings = try await account.room(RoomSettingsStates.self, in: room)
+        let settings = try await account.conversation(room)
         do throws(StoreFailure) {
             if try await settings.nameIs(input.name.userText) {
                 return .alreadyDone(Outcome(conversation: room.id, eventId: nil, link: nil))
