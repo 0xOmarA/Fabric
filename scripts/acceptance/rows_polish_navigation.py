@@ -252,9 +252,9 @@ def revised_search_order(t):
     chosen = t.wait("the journal in the ordered results", result, 15)
     app.press("path="+chosen["path"])
     capture(app, "ranked-chosen-before")
-    collapsed = result()["frame"][3]
     row = result()
-    more = next(n for n in app.tree(38) if n["path"].startswith(row["path"] + "/") and n["role"] == "AXButton" and kit.name_of(n) == "Show full message")
+    collapsed = row["frame"][3]
+    more = app.wait_for("expand the chosen result", 10, role="AXButton", exact="... Show more", within=row["path"])
     app.press("path=" + more["path"])
     app.ax("keys", "view-id=fabric.part.search-results-list", "focus-only", backend=backends.IN_APP)
     t.wait("the chosen hit grows to show every line", lambda: result()["frame"][3] > collapsed, 12)
