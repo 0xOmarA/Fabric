@@ -183,7 +183,7 @@ extension SyncTables {
           over_budget_commit INTEGER,                -- present iff over_budget_bytes
           checkpoint         INTEGER NOT NULL,       -- CheckpointStanding
           budget_bytes       INTEGER NOT NULL,
-          encrypted_history  INTEGER NOT NULL,       -- EncryptedHistoryRetention
+          encrypted_history  INTEGER NOT NULL,       -- historical flag, 1 or 2
           CHECK ((over_budget_bytes IS NULL) = (over_budget_commit IS NULL)),
           CHECK (budget_bytes > 0)
         ) STRICT

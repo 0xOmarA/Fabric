@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricPresentation
 import FabricStore
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
@@ -23,8 +24,8 @@ struct StorageAndCallsRenders {
         DrawnTextReader.enable()
         let ava = StoragePanePressTests.ava
         let ben = StoragePanePressTests.ben
-        let measuredAva = StorageAccountFigures(account: ava, store: .measured(StorageRetentionFacts(usedBytes: 48_234_496, encryptedBytes: 12_582_912)))
-        let measuredBen = StorageAccountFigures(account: ben, store: .measured(StorageRetentionFacts(usedBytes: 2_097_152, encryptedBytes: 1_048_576)))
+        let measuredAva = StorageAccountFigures(account: ava, store: .measured(StorageReport(usedBytes: 48_234_496, encryptedBytes: 12_582_912)))
+        let measuredBen = StorageAccountFigures(account: ben, store: .measured(StorageReport(usedBytes: 2_097_152, encryptedBytes: 1_048_576)))
         let damaged = DamagedUIFile(url: URL(filePath: "/stores/ui-state-2.sqlite"), name: "ui-state-2.sqlite", byteCount: 262_144)
         let states: [(String, [StorageAccountFigures], [DamagedUIFile], String)] = [
             ("storage-two-accounts", [measuredAva, measuredBen], [], StorageCopy.encryptedShare(1_048_576)),

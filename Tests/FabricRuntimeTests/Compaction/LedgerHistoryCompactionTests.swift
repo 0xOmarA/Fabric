@@ -45,8 +45,16 @@ struct LedgerHistoryCompactionTests {
             try await store.history(50, prefix: "x", in: room)
         }
 
-        let smallOutcomes = try await small.drain(small.job(policy: try Self.policy(budget: 4_000_000, periodCommits: 1)))
-        try await large.drain(large.job(policy: try Self.policy(budget: 4_000_000_000, periodCommits: 1)))
+        try await small.write { txn throws(StoreFailure) in
+            try txn.execute(earlierSettings, NoBindings(), effect: .bookkeeping)
+        }
+        let policy = CompactionPolicy(budget: .stored, periodCommits: 1, rowsPerChunk: 20, negativeFetchCommits: 100_000)
+        let smallOutcomes = try await small.drain(small.job(policy: policy))
+        try await large.drain(large.job(policy: policy))
+        let preserved = try await small.read { snapshot throws(StoreFailure) in
+            try snapshot.query(settingsAfterCompaction, NoBindings()).first
+        }
+        #expect(preserved == 1)
 
         #expect(Array(smallOutcomes.prefix(3)).map(\.processed) == [20, 20, 5])
         #expect(try await small.historyEvents() == (45..<50).map { "$x\($0)" })
@@ -61,6 +69,22 @@ struct LedgerHistoryCompactionTests {
         CompactionPolicy(budget: .fixed(try StoreBytes(budget)), periodCommits: periodCommits, rowsPerChunk: 20, negativeFetchCommits: 100_000)
     }
 }
+
+// A pre-existing small budget still controls notification history. Compaction preserves the
+// account's settings even though the message-retention switch is no longer offered.
+private let earlierSettings: some StoreStatement<NoBindings> = SyncModule.statement(
+    """
+    INSERT INTO compaction_state (id, last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes, encrypted_history)
+    VALUES (1, 0, 4000001, 0, 1, 4000000, 2)
+    """
+)
+
+private let settingsAfterCompaction: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    """
+    SELECT 1 FROM compaction_state WHERE id = 1 AND last_run_commit > 0 AND over_budget_bytes IS NULL
+        AND over_budget_commit IS NULL AND encrypted_history = 2 AND budget_bytes = 4000000
+    """
+)
 
 extension JobOutcome {
     /// The rows a chunk reported, zero for any other outcome.

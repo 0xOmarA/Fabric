@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricPresentation
 import FabricStore
+import FabricSync
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -19,7 +20,7 @@ struct StoragePanePressTests {
     @Test func anUnmeasuredAccountOffersTryAgainAndAMeasuredOneOffersNoRemoval() throws {
         DrawnTextReader.enable()
         let unmeasured = StorageAccountFigures(account: Self.ava, store: .unmeasured)
-        let measured = StorageAccountFigures(account: Self.ben, store: .measured(StorageRetentionFacts(usedBytes: 2_048, encryptedBytes: 1_024)))
+        let measured = StorageAccountFigures(account: Self.ben, store: .measured(StorageReport(usedBytes: 2_048, encryptedBytes: 1_024)))
         let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         var remeasured: [AccountKey] = []
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in

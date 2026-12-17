@@ -1,5 +1,3 @@
-package import FabricStore
-
 /// The fixed rules of the compaction job (DC 16): when it runs again and how much one chunk deletes of what may go
 /// (forgotten rooms, negative fetch records, notification history kept by count). No message is ever removed because
 /// the store grew (owner 2026-11-23): there is no eviction, so no room or event count is part of the policy.
@@ -32,7 +30,7 @@ package struct CompactionPolicy: Sendable, Equatable {
 package enum BudgetSource: Sendable, Equatable {
     /// The user's setting in `compaction_state` (default 4 GB).
     case stored
-    /// A fixed budget (tests and the host's `evict` line).
+    /// A smaller or larger budget for exercising notification pruning.
     case fixed(StoreBytes)
 }
 
@@ -68,23 +66,4 @@ package struct StoreBytes: Sendable, Hashable, Comparable, CustomStringConvertib
 package enum StoreBytesError: Error, Sendable, Equatable {
     /// The count was negative.
     case negative(Int64)
-}
-
-/// The storage settings stored in the compaction record (DC 16). Since 2026-11-23 neither removes anything: the budget is
-/// only the basis of notification history's share, and `encryptedHistory`, the old "Keep all encrypted history on this
-/// Mac", is read and ignored (every message of every conversation stays).
-package struct StorageSettings: Sendable, Equatable {
-    /// The basis of notification history's share of the store.
-    package let budget: StoreBytes
-    /// The old encrypted-history choice, kept as stored and ignored.
-    package let encryptedHistory: EncryptedHistoryRetention
-
-    /// The original 4 GB setting and legacy flag. Neither limits message retention.
-    package static let defaults = StorageSettings(budget: .defaultBudget, encryptedHistory: .evictable)
-
-    /// Settings from their parts; a zero budget is raised to one byte, which the table's `CHECK` requires.
-    package init(budget: StoreBytes, encryptedHistory: EncryptedHistoryRetention) {
-        self.budget = budget.value > 0 ? budget : StoreBytes(clamping: 1)
-        self.encryptedHistory = encryptedHistory
-    }
 }

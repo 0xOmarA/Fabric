@@ -421,8 +421,7 @@ struct SettingsCompositionTests {
         #expect(names == ["ui.sqlite.corrupt-1"])
     }
 
-    /// Storage's figure for an account is its store's own report (`StorageReport`: the pages that hold data, the figure the
-    /// budget is held to), never the files in the account's folder: a large file beside the store leaves the figure where
+    /// Storage counts live database pages. A large file beside the store leaves the figure where
     /// the store puts it (3.24.11, `storageFiguresComeFromTheStore`).
     @Test func storageFiguresComeFromTheStore() async throws {
         let open = try await OpenWindow.launch(rooms: 1)
@@ -436,10 +435,10 @@ struct SettingsCompositionTests {
         _ = panes.content(for: .storage)
         await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.used != nil }
         let shown = panes.storageFigures().first { $0.account.key == key }?.used
-        let report = try await open.scene.read(key) { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }
+        let report = try await open.scene.read(key) { snapshot throws(StoreFailure) in try StoreSpace.measure(in: snapshot) }
         await open.close()
 
-        #expect(shown == report.space.live.value)
+        #expect(shown == report.live)
     }
 
     /// An old session of this Mac the server no longer lists (a retired account of the same user on this Mac) is offered in

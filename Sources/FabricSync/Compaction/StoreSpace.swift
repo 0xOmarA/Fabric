@@ -1,15 +1,6 @@
 package import FabricStore
 
 /// The account store's size as SQLite counts it (DC 16): pages in the file, pages on the freelist, and the page size.
-///
-/// The budget compares the live bytes (pages holding data), not the file: pages an eviction freed stay in the file
-/// until the vacuum chunks return them, and counting them would make the job evict more to pay for space it has
-/// already released. Reads are three pragmas of the database header, so asking costs nothing on every commit.
-///
-/// ```swift
-/// let space = try StoreSpace.measure(in: snapshot)
-/// if space.live > budget { ... }
-/// ```
 package struct StoreSpace: Sendable, Equatable {
     /// Pages in the database file.
     package let pages: Int64
@@ -24,20 +15,8 @@ package struct StoreSpace: Sendable, Equatable {
         self.pageSize = max(pageSize, 0)
     }
 
-    /// The database file's size.
-    package var file: StoreBytes {
-        StoreBytes(clamping: pages.multipliedReportingOverflow(by: pageSize).partialValue)
-    }
-
-    /// The bytes of pages that hold data.
-    package var live: StoreBytes {
-        StoreBytes(clamping: (pages &- freePages).multipliedReportingOverflow(by: pageSize).partialValue)
-    }
-
-    /// The bytes of free pages.
-    package var free: StoreBytes {
-        StoreBytes(clamping: freePages.multipliedReportingOverflow(by: pageSize).partialValue)
-    }
+    /// Bytes on pages in use. The largest supported SQLite file fits in Int64.
+    package var live: Int64 { max(0, (pages - freePages).multipliedReportingOverflow(by: pageSize).partialValue) }
 
     /// Whether the freelist exceeds 10% of the file, the point at which a vacuum chunk runs (DC 16 "Free pages").
     var needsVacuum: Bool {

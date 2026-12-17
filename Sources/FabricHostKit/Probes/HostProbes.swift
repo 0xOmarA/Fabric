@@ -20,7 +20,6 @@ internal import FabricSync
 /// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
 /// | `keyShares` | `{"states": [code]}`: the `ShareState` code of every `key_share` row (EI's key-distribution outbox), so a crash test sees a share left owing its to-device request |
 /// | `room` | `{"members", "joined", "coverage", "health", "own", "serverJoined", "markedUnread"}`: the room's member rows, joined members, `member|state` coverage codes, `room_health` state (`null` when healthy), the user's own membership code (`null` without a `room_meta` row), the server's `m.joined_member_count` (`null` when it sent none) and whether the main timeline's `m.marked_unread` flag is set |
-/// | `storage` | `{"budgetBytes", "keepAllEncryptedHistory"}`: the storage settings of the compaction record (DC 16) |
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
 /// | `events` | `{"events": [{"event", "placements", "body", "undecryptable"}]}`: for each listed event, how many main-sequence items hold it, EI's decrypted body (`null` when none) and the reason EI recorded it undecryptable (`null` when none), without reading the rest of its room |
@@ -49,7 +48,6 @@ enum HostProbes {
         case .heldRefusals: ["count": .number(JSONNumber(try snapshot.query(RefusalProbe.count, NoBindings()).first ?? 0))]
         case .verificationFlows: try verificationFlows(of: own, snapshot)
         case .guest: try guest(snapshot)
-        case .storage: try storage(snapshot)
         case .arrivalJournal: try arrivalJournal(snapshot)
         case .agentOperations, .agentCommands, .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand,
             .accessSteps:
@@ -282,17 +280,6 @@ enum HostProbes {
             "members": .number(JSONNumber(members)), "joined": .number(JSONNumber(joined)), "coverage": coverage, "health": health, "own": own,
             "serverJoined": serverJoined, "markedUnread": .bool(marked),
         ]
-    }
-
-    /// The storage settings the compaction record holds.
-    private static func storage(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
-        let settings = try CompactionRecord.read(in: snapshot).settings
-        let keepAll: Bool =
-            switch settings.encryptedHistory {
-            case .keptAll: true
-            case .evictable: false
-            }
-        return ["budgetBytes": .number(JSONNumber(settings.budget.value)), "keepAllEncryptedHistory": .bool(keepAll)]
     }
 
     /// Every inbound Megolm session.

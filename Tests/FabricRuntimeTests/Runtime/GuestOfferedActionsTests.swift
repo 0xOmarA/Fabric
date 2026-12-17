@@ -25,11 +25,11 @@ import Testing
 @Suite(.scratchDirectory)
 struct GuestOfferedActionsTests {
     /// The offered actions whose production entry is a window or app component the runtime does not compose, so this
-    /// test does not perform them: local search and the local notification settings (no request), the device list
+    /// test does not perform them: local search, storage and notification settings (no request), the device list
     /// (FabricUI's `DeviceSessions`, `GET /devices`), the key file export and import (the app's local file jobs) and
     /// verifying another device (the window's verification sheet). `GuestOfferedActionsCompositionTests`
     /// (FabricAppRoleTests) performs them through the app's composition root.
-    static let performedInTheWindow: Set<AccountAction> = [.localSearch, .localNotificationSettings, .listDevices, .exportKeys, .importKeys, .verifyOtherDevice]
+    static let performedInTheWindow: Set<AccountAction> = [.localSearch, .localSettings, .localNotificationSettings, .listDevices, .exportKeys, .importKeys, .verifyOtherDevice]
 
     /// The actions a guest's capabilities offer on a server advertising v1.19, but those performed in the window.
     static let offered: [AccountAction] = {
@@ -238,9 +238,6 @@ struct OfferedActionFixture: Sendable {
         case .showOnline:
             try await launch.submit(SetPresenceCommand(presence: .online), lane: .independent)
             return .nothingOfItsOwn
-        case .localSettings:
-            try await launch.submit(SetStorageSettingsCommand(settings: .defaults), lane: .independent)
-            return .nothingOfItsOwn
         case .setDisplayName:
             try await launch.submit(
                 AccountOperationCommand(ProfileEditOperation.set(field: "displayname", value: "Ada")), lane: .serial(.accountSecurity))
@@ -268,7 +265,7 @@ struct OfferedActionFixture: Sendable {
                 .paginate(.focus(room, try EventId("$not-stored:example.org")))
             await world.settle()
             return .sends(.get, "/context/")
-        case .localSearch, .listDevices, .exportKeys, .importKeys, .verifyOtherDevice, .localNotificationSettings:
+        case .localSearch, .localSettings, .listDevices, .exportKeys, .importKeys, .verifyOtherDevice, .localNotificationSettings:
             throw OfferedActionError.performedInTheWindow(action)
         case .sendAttachment, .report, .startDirectChat, .createRoom, .knock, .forget, .setRoomPhoto, .editRoomAddresses, .upgradeRoom, .tagRoom,
             .setRoomNotificationLevel, .ignoreUser, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,

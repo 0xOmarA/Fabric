@@ -262,7 +262,7 @@ package struct OwnerAssembly: Sendable {
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try registerTrustCommands(into: &handlers, release: services.release)
-            try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
+            try handlers.register(RoomOpenedHandler(clock: context.homeserverClock))
             try HeldRoomImport().register(into: &handlers)
             try handlers.register(ActivityAttentionHandler())
             try handlers.register(ActivityReplyHandler(sends: SendRoomEventHandler(creator: IntentCreator(kinds: kinds))))

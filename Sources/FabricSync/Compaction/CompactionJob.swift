@@ -46,13 +46,11 @@ package struct CompactionJob: DeferredJob {
         if let phase = run.phase {
             return .chunk(phase == .checkpoint ? .checkpoint : .phases)
         }
-        let record = try CompactionRecord.read(in: snapshot)
-        let inputs = CompactionTriggerInputs(
-            commit: try snapshot.storeMeta().commitSeq.value, record: record, forgottenRoomsWaiting: try ForgottenRooms.waiting(in: snapshot))
-        guard case .start(let reasons) = CompactionTrigger.decide(inputs, policy: policy) else {
-            return .drained
+        let lastRun = try snapshot.query(lastRunQuery, NoBindings()).first ?? 0
+        let elapsed = try snapshot.storeMeta().commitSeq.value &- lastRun
+        if elapsed < policy.periodCommits {
+            guard try ForgottenRooms.waiting(in: snapshot) else { return .drained }
         }
-        Log.sync.info("compaction run starts (\(reasons.count, privacy: .public) reasons)")
         run.start()
         return .chunk(.phases)
     }
@@ -105,20 +103,11 @@ package struct CompactionJob: DeferredJob {
             guard current == .checkpoint else {
                 return .discardedStale
             }
-            let record = try CompactionRecord.read(in: txn)
             let finished = try txn.storeMeta().commitSeq.value &+ 1
-            try CompactionRecord(lastRunCommit: finished, budget: .withinBudget, checkpoint: standing, settings: record.settings).write(in: &txn)
+            try txn.execute(recordRun, Parameters(finished, standing, StoreBytes.defaultBudget.value), effect: .bookkeeping)
             try reachCrashPoint()
             run.finish()
             return .progressed(processed: 1)
-        }
-    }
-
-    /// The budget in force for `record`.
-    private func budget(of record: CompactionRecord) -> StoreBytes {
-        switch policy.budget {
-        case .stored: record.settings.budget
-        case .fixed(let bytes): bytes
         }
     }
 
@@ -154,7 +143,17 @@ package struct CompactionJob: DeferredJob {
 
     /// Only notification history is subject to a storage budget.
     private func budgetTrimChunk(in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
-        let budget = budget(of: try CompactionRecord.read(in: txn))
+        let budget: StoreBytes
+        switch policy.budget {
+        case .fixed(let fixed):
+            budget = fixed
+        case .stored:
+            let bytes = try txn.query(notificationBudget, NoBindings()).first ?? StoreBytes.defaultBudget.value
+            guard let stored = try? StoreBytes(bytes), bytes > 0 else {
+                throw .corruptRow(RowLocation(module: .sync, column: "compaction_state.budget_bytes", defect: .outOfRange))
+            }
+            budget = stored
+        }
         let deleted = try services.trimHistory(budget: budget, limit: policy.rowsPerChunk, in: &txn)
         return deleted > 0 ? .worked(min(deleted, policy.rowsPerChunk)) : .finished
     }
@@ -275,3 +274,22 @@ package protocol CompactionCheckpointer: Sendable {
 
 /// FabricStore's checkpointer is the production one: a fresh connection with `busy_timeout = 0`.
 extension WALCheckpointer: CompactionCheckpointer {}
+
+private let lastRunQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT last_run_commit FROM compaction_state WHERE id = 1"
+)
+
+private let notificationBudget: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT budget_bytes FROM compaction_state WHERE id = 1"
+)
+
+// Retain the on-disk format. A new row uses the historical encrypted_history default of 1.
+// An existing account keeps its original flags and budget, which still bounds notification history.
+private let recordRun: some StoreStatement<Parameters<Int64, CheckpointStanding, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO compaction_state (id, last_run_commit, checkpoint, budget_bytes, encrypted_history)
+    VALUES (1, ?1, ?2, ?3, 1)
+    ON CONFLICT (id) DO UPDATE SET last_run_commit = excluded.last_run_commit, checkpoint = excluded.checkpoint,
+        over_budget_bytes = NULL, over_budget_commit = NULL
+    """
+)

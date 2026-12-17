@@ -94,7 +94,7 @@ struct CompactionStore: Sendable {
 
     /// The policy of the tests: the user's 4 GB replaced by `budget` (one byte unless given, so the store is far past
     /// it), a run due every `periodCommits` commits (every commit unless given, so a drain always runs the job), and chunks of at most `rowsPerChunk` rows, 50 unless given
-    /// (production's 500 is pinned by `CompactionConstantsTests`), so a run of a few hundred rows takes several chunks.
+    /// so a run of a few hundred rows takes several chunks.
     static func policy(budget: Int64 = 1, periodCommits: Int64 = 1, rowsPerChunk: Int = 50) -> CompactionPolicy {
         CompactionPolicy(
             budget: .fixed(try! StoreBytes(budget)), periodCommits: periodCommits, rowsPerChunk: rowsPerChunk,

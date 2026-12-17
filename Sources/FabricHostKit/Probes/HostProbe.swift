@@ -43,8 +43,6 @@ enum HostProbe: Sendable {
     /// A guest store's access and upgrade state, and what a member store carried from retired guest stores (EI 1.36,
     /// DC 9.10).
     case guest
-    /// The storage settings the owner imported (DC 16).
-    case storage
     /// The account's live agent-access operations with their registered status (agent access 17.3, 6.3).
     case agentOperations
     /// These agent-access commands as any process reads them from committed data: each one's registered status beside
@@ -99,7 +97,6 @@ enum HostProbe: Sendable {
         case "ownSecrets": self = .ownSecrets
         case "devices": self = .devices
         case "guest": self = .guest
-        case "storage": self = .storage
         case "agentOperations": self = .agentOperations
         case "agentCommands": self = .agentCommands(try Self.commands(arguments))
         case "arrivalJournal": self = .arrivalJournal

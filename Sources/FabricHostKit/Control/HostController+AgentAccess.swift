@@ -293,7 +293,7 @@ extension HostController {
         case .accessDemand:
             return ["accounts": .array(demand.current.map(\.rawValue).sorted().map { .string($0) })]
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
-            .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .agentOperations,
+            .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .agentOperations,
             .agentCommands,
             .arrivalJournal, .parkedAgentWork, .servingPlan, .accessSteps:
             return nil
@@ -321,7 +321,7 @@ extension HostController {
         case .agentCommands(let named):
             commands = named
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
-            .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .arrivalJournal,
+            .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .arrivalJournal,
             .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessSteps:
             return nil
         }

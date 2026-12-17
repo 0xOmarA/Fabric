@@ -19,7 +19,7 @@ import Foundation
 import Observation
 import Testing
 
-/// The actions a guest is offered whose production entry is the window (ES 1.4.7, EI 1.36, DC 9.10): local search, the
+/// The actions a guest is offered whose production entry is the window (ES 1.4.7, EI 1.36, DC 9.10): local search, storage, the
 /// local notification settings, the device list, the key file export and import, and verifying another person's
 /// device. Each is performed through the component the production composition root builds for the app role
 /// (`AppScene`, `OpenWindow` signed in as a guest exactly as `AccountCreation` stores one) and reaches its effect, and
@@ -53,6 +53,7 @@ struct GuestOfferedActionsCompositionTests {
 enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
     /// Edit › Search All Rooms over the local index.
     case localSearch
+    case localSettings
     /// "Notifications on this Mac" in Settings › Notifications.
     case localNotificationSettings
     /// Settings › Accounts' session list.
@@ -68,6 +69,7 @@ enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
     var accountAction: AccountAction {
         switch self {
         case .localSearch: .localSearch
+        case .localSettings: .localSettings
         case .localNotificationSettings: .localNotificationSettings
         case .listDevices: .listDevices
         case .exportKeys: .exportKeys
@@ -91,6 +93,13 @@ enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
             await open.scene.settle { if case .shown = pane.page.model.state { true } else { false } }
             let events = pane.page.cards.map(\.result.record.event)
             return WindowGuestEffect(reached: !events.isEmpty, detail: "local search found \(events)")
+        case .localSettings:
+            open.window.openSettings(.storage)
+            let panes = try #require(open.window.settings?.panes)
+            _ = panes.content(for: .storage)
+            await open.scene.settle { panes.storageFigures().first { $0.account.key == open.account.key }?.used != nil }
+            let used = panes.storageFigures().first { $0.account.key == open.account.key }?.used ?? 0
+            return WindowGuestEffect(reached: used > 0, detail: "storage used \(used) bytes")
         case .localNotificationSettings:
             let settings = open.session.settings
             settings.startNotifications()

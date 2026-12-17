@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricSync
 internal import FabricComponents
 internal import Foundation
 package import FabricPresentation
@@ -106,7 +107,7 @@ nonisolated package struct StorageAccountFigures: Sendable, Equatable {
     }
 
     /// What its store says of its space, once read.
-    package var retention: StorageRetentionFacts? {
+    package var retention: StorageReport? {
         if case .measured(let facts) = store {
             return facts
         }
@@ -119,27 +120,11 @@ nonisolated package enum StorageStoreReading: Sendable, Equatable {
     /// The report is being read: "Measuring…".
     case measuring
     /// The store's report.
-    case measured(StorageRetentionFacts)
+    case measured(StorageReport)
     /// The account's store cannot be opened on this Mac, so it reports nothing.
     case unavailable
     /// The store's report could not be read: said, with Try Again, never left "Measuring…".
     case unmeasured
-}
-
-/// One account store's own report (3.24.11): the space it uses (`StorageReport`'s live pages) and the bytes its
-/// encrypted conversations' events take. Fabric keeps every message on this Mac (owner 2026-11-23), so there is no
-/// budget and no choice of what to keep.
-nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
-    /// The bytes the store uses: its pages that hold data.
-    package let usedBytes: Int64
-    /// The bytes of the encrypted conversations' stored events.
-    package let encryptedBytes: Int64
-
-    /// Facts of their parts.
-    package init(usedBytes: Int64, encryptedBytes: Int64) {
-        self.usedBytes = usedBytes
-        self.encryptedBytes = encryptedBytes
-    }
 }
 
 /// Settings › Storage (3.24.11): the space each account uses on this Mac, then the damaged interface data, drawn only

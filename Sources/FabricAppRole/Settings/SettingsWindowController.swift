@@ -8,6 +8,7 @@ internal import FabricE2EE
 internal import FabricRuntime
 internal import FabricMedia
 internal import FabricStore
+internal import FabricSync
 internal import os
 package import FabricPresentation
 package import FabricUI
@@ -234,10 +235,8 @@ package final class SettingsPanes {
     private var accounts: [AccountKey: SettingsAccountModels] = [:]
     /// The sessions opened for a pane (`SettingsWindowParts.openSession`), kept so their panes draw from them.
     private var openedForPanes: [AccountKey: AccountSession] = [:]
-    /// Each account store's own report (the space it uses, the encrypted share, the retention and the budget), read from
-    /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
-    /// recorded.
-    private var retention: [AccountKey: ObservedValue<StorageFigure>] = [:]
+    /// The two storage figures for each listed account, updated when Storage opens.
+    private var retention: [AccountKey: ObservedValue<StorageStoreReading>] = [:]
     /// The newest report read started for each account: an older read that ends later never replaces a newer one's
     /// answer (a read started before a repair would otherwise say "couldn't measure" after Try Again measured it).
     private var retentionReads: [AccountKey: Int] = [:]
@@ -337,9 +336,8 @@ package final class SettingsPanes {
     /// The number of the latest open, so an earlier open's wait never ends a later one's.
     private var opens = 0
 
-    /// Calls `show` once `pane`'s first reading landed (at most `firstReadWait`), starting the panes' reads for the open accounts.
+    /// Calls `show` once `pane`'s first reading landed (at most `firstReadWait`).
     package func whenReady(_ pane: SettingsPane, _ show: @escaping @MainActor () -> Void) {
-        for session in openSessions() { _ = figure(of: session.surface.key) }
         waitingOpen = nil
         opens += 1
         let number = opens
@@ -747,7 +745,7 @@ package final class SettingsPanes {
     private func storageShortcut(_ action: SettingsUtilityShortcut) -> (() -> Void)? {
         switch action {
         case .remeasureStorage:
-            guard let key = settings.chosenAccount?.key, retention[key]?.value.reading == .unmeasured else { return nil }
+            guard let key = settings.chosenAccount?.key, retention[key]?.value == .unmeasured else { return nil }
             return { [weak self] in self?.remeasure(key) }
         case .recoverKeptDrafts, .removeDamagedFile:
             guard let storageModel, storageModel.state.activity == .idle else { return nil }
@@ -775,58 +773,42 @@ package final class SettingsPanes {
         }
     }
 
-    /// What Storage shows of `key`'s store: its report once read, measuring until then, unmeasured when the read failed,
-    /// unavailable when its session could not be opened.
     private func storeReading(of key: AccountKey) -> StorageStoreReading {
-        if let figure = figure(of: key) {
-            return figure.reading
-        }
-        _ = sessionsOpened.value
-        return unopenable.contains(key) ? .unavailable : .measuring
-    }
-
-    /// Try Again under a report that could not be read: measures `key`'s store again.
-    package func remeasure(_ key: AccountKey) {
-        guard let figure = retention[key], let session = openSessions().first(where: { $0.surface.key == key }) else {
-            return
-        }
-        figure.value = StorageFigure(reading: .measuring)
-        reread(retentionOf: session, into: figure)
-    }
-
-    /// `key`'s store's figure as last read: read the first time Storage lists the account, once its session is open (it
-    /// is opened for this, as for any of its panes), and drawn again when the facts arrive.
-    private func figure(of key: AccountKey) -> StorageFigure? {
-        if let figure = retention[key] {
-            return figure.value
-        }
+        if let figure = retention[key] { return figure.value }
         _ = sessionsOpened.value
         guard let session = openSessions().first(where: { $0.surface.key == key }) else {
             open(key)
-            return nil
+            return unopenable.contains(key) ? .unavailable : .measuring
         }
-        let figure = ObservedValue(StorageFigure(reading: .measuring))
+        let figure = ObservedValue<StorageStoreReading>(.measuring)
         retention[key] = figure
         reread(retentionOf: session, into: figure)
         return figure.value
     }
 
+    package func remeasure(_ key: AccountKey) {
+        guard let figure = retention[key], let session = openSessions().first(where: { $0.surface.key == key }) else { return }
+        figure.value = .measuring
+        reread(retentionOf: session, into: figure)
+    }
+
     /// Reads `session`'s store's report into `figure`, off the main actor; a report that cannot be read is said, with Try
     /// Again, never left "Measuring…" for good.
-    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageFigure>) {
+    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageStoreReading>) {
         let readers = session.surface.readers
         let key = session.surface.key
         let mine = (retentionReads[key] ?? 0) + 1
         retentionReads[key] = mine
         tasks.spawn { [weak self] in
-            let measured = await StorageFigure.report(readers)
-            guard self?.retentionReads[key] == mine else {
-                return
+            let result: StorageStoreReading
+            do {
+                let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }
+                result = .measured(report.value)
+            } catch {
+                Log.ui.error("the storage report could not be read: \(cases: error)")
+                result = .unmeasured
             }
-            switch measured {
-            case .some(let facts): figure.value = StorageFigure(reading: .measured(facts))
-            case .none: figure.value = StorageFigure(reading: .unmeasured)
-            }
+            if self?.retentionReads[key] == mine { figure.value = result }
         }
     }
 
