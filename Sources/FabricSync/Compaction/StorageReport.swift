@@ -113,7 +113,6 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "search_coverage": .search,
         "search_outbox": .search,
         "search_state": .search,
-        "search_kept": .search,
         "sync_position": .rooms,
         "room_meta": .rooms,
         "held_room": .rooms,

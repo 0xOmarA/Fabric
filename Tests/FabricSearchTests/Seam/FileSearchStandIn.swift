@@ -123,7 +123,7 @@ final class StandInFileSearch: SearchFileSearch {
             MessagePageHit(
                 event: event, room: TestIDs.room("file-room"), sender: SearchStore.alice, threadRoot: nil, kinds: [], text: UserText("pricing"),
                 key: StandInFileSearch.key(Int64(100 - index)), score: 1,
-                marks: .spans([]), standing: .current)
+                marks: .spans([]), standing: .joined)
         }
         let next = second ? nil : MessagePageCursor(engine: .searchFile, snapshot: snapshot, token: [1])
         return .page(

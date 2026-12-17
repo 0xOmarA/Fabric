@@ -1,3 +1,4 @@
+internal import CryptoKit
 package import FabricCore
 package import FabricStore
 internal import Foundation
@@ -355,9 +356,9 @@ package struct SearchFileWriter: Sendable {
         return nil
     }
 
-    /// The tie of `event`'s key: the first 16 bits of SHA-256 of its ID (`SearchModule.keptKey(of:)`'s first bytes).
+    /// The tie of `event`'s key: the first 16 bits of SHA-256 of its ID.
     static func tie(of event: EventId) -> Int64 {
-        let digest = SearchModule.keptKey(of: event)
+        let digest = Array(SHA256.hash(data: Data(event.rawValue.utf8)).prefix(2))
         return (Int64(digest[0]) << 8) | Int64(digest[1])
     }
 

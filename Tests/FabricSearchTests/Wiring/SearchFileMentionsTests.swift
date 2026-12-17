@@ -63,7 +63,7 @@ struct SearchFileMentionsTests {
         let deniedRoom = Self.message("older-denied-room", body: "News for @room", sender: Self.other, at: 85)
         try await file.store.store([inside, older, substring, elsewhere, userID, olderRoom, deniedRoom], in: Self.room)
         try await Self.writeAlreadyIndexed(file)
-        try await Self.seedLedger(in: file, stride: 1, firstTime: 100, kept: false)
+        try await Self.seedLedger(in: file, stride: 1, firstTime: 100)
         let pager = Self.pager(file)
 
         let answer = try await Self.page(pager)
@@ -93,36 +93,6 @@ struct SearchFileMentionsTests {
         #expect(before.hits.isEmpty)
         #expect(after.hits.map(\.event) == [event.id])
         #expect(after.hits.first?.olderMention == false)
-        await file.close()
-    }
-
-    /// The retained ledger can confirm an evicted highlight, but an unrecorded evicted name inside its time window
-    /// is not evidence. An evicted name before the known window is eligible even if the ledger is not full.
-    @Test func evictedMessagesUseTheLedgersReach() async throws {
-        let file = try await Self.open()
-        let exact = Self.message("evicted-exact", body: "Read the budget", at: 110)
-        let inside = Self.message("evicted-inside", body: "Jordan at eleven", at: 109)
-        let older = Self.message("evicted-older", body: "Ask Jordan", at: 99)
-        let events = [exact, inside, older]
-        try await file.store.store(events, in: Self.room)
-        try await Self.writeAlreadyIndexed(file)
-        try await file.store.write { txn throws(StoreFailure) in
-            let room = try txn.intern(Self.room)
-            for event in events {
-                try SearchKeptRows.keep(event.id, room: room, version: SearchStore.version(event.raw, decryption: []), in: &txn)
-            }
-            for (event, time) in [(exact.id, exact.timestamp), (TestIDs.event("ledger-floor"), 100)] {
-                try txn.execute(mentionTestLedger, Parameters(room, event.rawValue, time), effect: .bookkeeping)
-            }
-        }
-        try await file.store.evict(events, in: Self.room)
-        let pager = Self.pager(file)
-
-        let answer = try await Self.page(pager)
-
-        #expect(answer.hits.map(\.event) == [exact.id, older.id])
-        #expect(answer.hits.map(\.olderMention) == [false, true])
-        #expect(answer.hits.allSatisfy { $0.standing.event == .evicted })
         await file.close()
     }
 
@@ -158,8 +128,7 @@ struct SearchFileMentionsTests {
     /// All 5,000 retained highlights page across the search file once, including the oldest match.
     @Test func aFullLedgerPagesInOrderWithoutGapsOrRepeats() async throws {
         let file = try await Self.open()
-        try await Self.seedLedger(in: file, stride: 1, firstTime: 1, kept: true)
-        try Self.seedSearchFile(file, documents: 5_000)
+        try await Self.seedIndexedMentions(in: file, stride: 1)
         let pager = Self.pager(file)
 
         let read = try await Self.walk(sort: .newest) { request in
@@ -273,34 +242,29 @@ struct SearchFileMentionsTests {
         }
     }
 
-    /// The synthetic event ID shared by the ledger, kept facts, and the search file.
     static func fixtureID(_ index: Int) -> EventId { TestIDs.event("mention-fixture-\(index)") }
 
-    /// Seeds the normal retention limit without ever sending or fetching a message. Each event can be retained
-    /// after eviction when it is among the indexed synthetic messages.
-    static func seedLedger(in file: OpenedSearchFile, stride: Int, firstTime: Int64, kept: Bool) async throws {
+    /// Index real event versions so the authority checks exercise the same path as a live account.
+    static func seedIndexedMentions(in file: OpenedSearchFile, stride: Int) async throws {
+        for start in Swift.stride(from: 1, through: 5_000 * stride, by: 250) {
+            let events = (start..<(start + 250)).map {
+                message("mention-fixture-\($0)", body: "Notes on tomorrow’s release", at: Int64($0))
+            }
+            try await file.store.store(events, in: Self.room)
+        }
+        try await seedLedger(in: file, stride: stride, firstTime: Int64(stride))
+        try await writeAlreadyIndexed(file)
+    }
+
+    static func seedLedger(in file: OpenedSearchFile, stride: Int, firstTime: Int64) async throws {
         try await file.store.write { txn throws(StoreFailure) in
             let room = try txn.intern(Self.room)
             for ordinal in 0..<5_000 {
                 let event = fixtureID((ordinal + 1) * stride)
                 let time = firstTime + Int64(ordinal * stride)
                 try txn.execute(mentionTestLedger, Parameters(room, event.rawValue, time), effect: .bookkeeping)
-                if kept {
-                    try SearchKeptRows.keep(event, room: room, version: [1], in: &txn)
-                }
             }
         }
-    }
-
-    /// Populates the same filter-only tables the real reader walks, using the sealed attachment.
-    static func seedSearchFile(_ file: OpenedSearchFile, documents: Int) throws {
-        try file.execute(
-            """
-            WITH RECURSIVE documents(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM documents WHERE n < \(documents))
-            INSERT INTO search.search_record (doc_id, event_id, room_id, sender_id, kinds, content_version, text, analysis)
-            SELECT n << 16, '$mention-fixture-' || n, '\(room.rawValue)', '\(sender.rawValue)', 0, X'01',
-                   'Notes on tomorrow''s production release', 1 FROM documents
-            """)
     }
 
     /// Walks every page. The count ceiling makes a repeated cursor fail promptly.

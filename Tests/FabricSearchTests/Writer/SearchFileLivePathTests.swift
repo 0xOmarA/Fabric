@@ -173,21 +173,6 @@ struct SearchFileLivePathTests {
         await harness.close()
     }
 
-    /// An evicted message keeps its record and tokens (part D's decision: eviction never removes a search record).
-    /// Fails if eviction is treated as a deletion.
-    @Test func evictionKeepsTheRecord() async throws {
-        let harness = try await SearchFileHarness.make()
-        let message = TestEvent.text("old", "ancient history", at: 1_600_000_000_000)
-        try await harness.receive([message], in: Self.room)
-
-        try await harness.store.evict(message, in: Self.room)
-        try await harness.drain()
-
-        #expect(try await harness.record(message)?.text == "ancient history")
-        #expect(try await harness.events(withWord: "ancient") == [message.id.rawValue])
-        await harness.close()
-    }
-
     /// A thread reply is marked `thread` with its root, and its own messages `own`. Fails if a reply loses its thread
     /// or the person's own messages are not marked.
     @Test func threadReplyAndOwnMessageAreMarked() async throws {

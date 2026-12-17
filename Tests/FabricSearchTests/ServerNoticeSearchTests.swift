@@ -111,7 +111,7 @@ struct ServerNoticeSearchTests {
         let chunks = try await store.drain()
         let afterRebuild = try await store.searchAll("quota")
 
-        #expect(report.map(\.kind) == [.stepped(from: .first), .stepped(from: .second)])
+        #expect(report.map(\.kind) == [.stepped(from: .first), .stepped(from: .second), .stepped(from: .third)])
         #expect(requested == [.messageIndex])
         #expect(beforeRebuild.map(\.event) == [notice.id, ordinary.id])
         #expect(chunks.contains(SearchVerificationJob.name))

@@ -67,7 +67,7 @@ struct BlindIndexPager: MessageSearchPaging {
     static func hit(_ hit: SearchHit) -> MessagePageHit {
         return MessagePageHit(
             event: hit.event, room: hit.room, sender: nil, threadRoot: nil, kinds: [], text: hit.text, key: hit.key, score: nil, marks: .queryTerms,
-            standing: .current)
+            standing: .joined)
     }
 
     /// The coverage today's page read, conversation by conversation.

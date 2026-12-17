@@ -12,9 +12,6 @@ import Testing
 /// 11, DC 17), and the records are trimmed to the share of the budget in force (DC 16 "Store budget").
 @Suite(.scratchDirectory)
 struct LedgerHistoryCompactionTests {
-    /// A forgotten room has 50 messages, 50 notification records and 17 entries kept for search
-    /// by an older build. The last ten history records share a chunk with ten search entries.
-    /// Neither store touches the other room.
     @Test func forgottenRoomHistoryGoesAfterItsEventsAtMostAChunkBoundAtATime() async throws {
         let store = try await CompactionStore.make()
         let forgotten = try RoomId("!gone:example.org")
@@ -23,26 +20,13 @@ struct LedgerHistoryCompactionTests {
         try await store.join(kept)
         try await store.history(50, prefix: "x", in: forgotten)
         try await store.history(15, prefix: "k", in: kept)
-        let legacy = try (0..<17).map { try EventId("$legacy\($0)") }
-        let stays = try EventId("$stays")
-        try await store.write { txn throws(StoreFailure) in
-            let nid = try txn.intern(forgotten)
-            for event in legacy {
-                try SearchKeptRows.keep(event, room: nid, version: [1], in: &txn)
-            }
-            try SearchKeptRows.keep(stays, room: try txn.intern(kept), version: [2], in: &txn)
-        }
         let recordsBefore = try await store.historyRecords(in: forgotten)
         try await store.forget(forgotten)
 
         let outcomes = try await store.drain(store.job(policy: try Self.policy(budget: 1 << 40, periodCommits: 20_000)))
 
         #expect(recordsBefore == 50)
-        #expect(outcomes.prefix(8).map(\.processed) == [17, 20, 13, 0, 20, 20, 20, 7])
-        let remaining = try await store.read { snapshot throws(StoreFailure) in
-            try (legacy + [stays]).filter { event throws(StoreFailure) in try SearchKeptRows.fact(of: event, in: snapshot) != nil }
-        }
-        #expect(remaining == [stays])
+        #expect(outcomes.prefix(7).map(\.processed) == [17, 20, 13, 0, 20, 20, 10])
         #expect(try await store.historyRecords(in: forgotten) == 0)
         #expect(try await store.historyRecords(in: kept) == 15)
         #expect(try await store.count(.messages, in: forgotten) == 0)

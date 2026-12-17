@@ -24,12 +24,10 @@ struct FileSearch: SearchFileSearch {
             return false
         }
         let file = handle.file
-        let rooms = WiredScope.rooms(of: scope, visible: visible)
         do {
             return try await file.readers.read { snapshot throws(StoreFailure) in
                 let state = try WiredMoveState.read(salt: file.identity.salt, in: snapshot)
-                let gaps = try SearchCoverageReading.gaps(among: rooms, in: snapshot)
-                return SearchMoveCoverage.covers(scope, visible: visible, state: state, gaps: gaps)
+                return SearchMoveCoverage.covers(scope, visible: visible, state: state)
             }.value
         } catch {
             return false
@@ -114,16 +112,6 @@ final class WiredSpellingVocabulary: Sendable {
 
 /// The conversations a scope and a visibility leave, nil for every conversation of the account.
 enum WiredScope {
-    /// The rooms of `scope` that `visible` lets the asker see; nil for the whole account seen whole.
-    static func rooms(of scope: SearchScope, visible: SearchVisibility) -> [RoomId]? {
-        switch (scope, visible) {
-        case (.account, .everything): nil
-        case (.account, .only(let seen)): seen.sorted { $0.rawValue < $1.rawValue }
-        case (.rooms(let scoped), .everything): scoped.rooms.sorted { $0.rawValue < $1.rawValue }
-        case (.rooms(let scoped), .only(let seen)): scoped.rooms.intersection(seen).sorted { $0.rawValue < $1.rawValue }
-        }
-    }
-
     /// The reader's form of a visibility: nil for everything, else the set of conversations it may show.
     static func visibleSet(_ visible: SearchVisibility) -> Set<RoomId>? {
         switch visible {

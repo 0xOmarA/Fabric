@@ -88,8 +88,6 @@ package struct RedactionCascade: Sendable {
         let roomNid = try txn.intern(room)
         let reference = try txn.intern(target, receivedIn: roomNid)
         guard let stored = try txn.query(RelationsSQL.event, reference.nid).first else {
-            // An evicted target is no longer vouched for (DC 3.6 "search_kept").
-            try SearchKeptRows.forget(target, in: &txn)
             return .awaitingTarget
         }
         guard stored.room == roomNid else {

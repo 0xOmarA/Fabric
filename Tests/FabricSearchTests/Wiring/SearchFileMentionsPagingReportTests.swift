@@ -10,8 +10,7 @@ struct SearchFileMentionsPagingReportTests {
     /// Measures every page in all three orders and verifies that each order returns the complete ledger.
     @Test func sealedFileMentionsPagingReport() async throws {
         let file = try await SearchFileMentionsTests.open()
-        try await SearchFileMentionsTests.seedLedger(in: file, stride: 20, firstTime: 20, kept: true)
-        try SearchFileMentionsTests.seedSearchFile(file, documents: 100_000)
+        try await SearchFileMentionsTests.seedIndexedMentions(in: file, stride: 20)
         let pager = SearchFileMentionsTests.pager(file)
         let expected = (1...5_000).map { SearchFileMentionsTests.fixtureID($0 * 20) }
 

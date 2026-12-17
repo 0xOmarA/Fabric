@@ -203,7 +203,7 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
         let forgotten = CompactionSeed.forgotten.rawValue
         return try await store.read { snapshot throws(StoreFailure) in
             var counts: [Int64] = []
-            for probe in [CountProbe.events, .eventReferences, .searchRows, .keptRows, .relations, .boundaries, .fetchRecords] {
+            for probe in [CountProbe.events, .eventReferences, .searchRows, .relations, .boundaries, .fetchRecords] {
                 counts.append(try snapshot.query(probe, NoBindings()).first ?? 0)
             }
             var left: [Int64] = []

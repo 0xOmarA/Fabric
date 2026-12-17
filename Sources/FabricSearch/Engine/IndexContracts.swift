@@ -176,8 +176,6 @@ package struct RankedHit: Sendable, Equatable {
     package let score: Double
     /// What to mark in its text.
     package let matches: [MatchSpan]
-    /// What the account store said of it: a left conversation is shown and says so; an evicted event's card is drawn
-    /// from the record alone.
     package let standing: MessageHitStanding
 
     /// Whether this result matched by the retained body outside the mention ledger's reach.

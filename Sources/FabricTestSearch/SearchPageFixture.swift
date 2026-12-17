@@ -173,6 +173,6 @@ package struct SearchPageFixture: SearchResultsSource {
         return SearchMessageResult(
             record: record, matches: spans, senderName: author.name,
             context: context,
-            standing: MessageHitStanding(conversation: .joined, event: .held), senderPhoto: author.photo)
+            standing: .joined, senderPhoto: author.photo)
     }
 }

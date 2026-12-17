@@ -14,8 +14,7 @@ package enum WithheldReason: Sendable, Hashable, CaseIterable {
     case deleted
     /// The store holds another version of the event's content (an edit, a late decryption).
     case otherVersion
-    /// The store no longer holds the event and keeps no version of it, or another one (`search_kept`): it does not
-    /// vouch for the record.
+    /// The authoritative event is absent.
     case notKept
     /// The search file found the key but holds no record for it: postings and records of different times.
     case noRecord
@@ -29,9 +28,7 @@ package enum HitStanding: Sendable, Hashable {
     case withheld(WithheldReason)
 
     /// Joined, the event held as the record says.
-    package static let current = HitStanding.shown(.current)
-    /// Joined, the event evicted, and the store keeps the record's version.
-    package static let evicted = HitStanding.shown(.init(conversation: .joined, event: .evicted))
+    package static let current = HitStanding.shown(.joined)
 }
 
 /// The account store's answer for a page's records, and the point reads it took.
@@ -53,11 +50,8 @@ package protocol SearchAuthority: ~Copyable {
     func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer
 }
 
-/// The account store's reads behind `SearchAuthority` (DC 3.6 "search_kept"): one read per conversation of the page
-/// (its own membership and whether it waits to be forgotten), one per hit (the event's conversation, redaction and
-/// content version), and, for a hit whose event row is gone, one of the store's kept word on it (`search_kept`): shown
-/// only when that row is `current`, in the record's conversation, at the record's version. At most two reads a hit,
-/// about sixty a page of thirty.
+/// An index hit is only a candidate. Authorize it against current room access,
+/// redaction state and the exact effective content version in the same snapshot.
 package enum StoreSearchAuthority {
     package static func standing(of records: [SearchRecord], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> AuthorityAnswer {
         var reads: Int64 = 0
@@ -73,23 +67,13 @@ package enum StoreSearchAuthority {
                 room = Self.verdict(of: found)
                 rooms[record.room] = room
             }
-            guard case .readable(let conversation) = room else {
-                if case .withheld(let reason) = room {
-                    standings.append(.withheld(reason))
-                }
-                continue
-            }
-            let event = try snapshot.query(eventStandingQuery, record.event.rawValue).first
-            reads += 1
-            switch Self.verdict(of: record, event: event) {
-            case .success(.held):
-                standings.append(.shown(.init(conversation: conversation, event: .held)))
-            case .success(.evicted):
-                let kept = try snapshot.query(keptStandingQuery, SearchModule.keptKey(of: record.event)).first
+            switch room {
+            case .withheld(let reason):
+                standings.append(.withheld(reason))
+            case .readable(let conversation):
+                let event = try snapshot.query(eventStandingQuery, record.event.rawValue).first
                 reads += 1
-                standings.append(Self.vouches(kept, for: record) ? .shown(.init(conversation: conversation, event: .evicted)) : .withheld(.notKept))
-            case .failure(let refusal):
-                standings.append(.withheld(refusal.reason))
+                standings.append(verdict(of: record, event: event, conversation: conversation))
             }
         }
         return AuthorityAnswer(standings: standings, reads: reads)
@@ -117,44 +101,18 @@ package enum StoreSearchAuthority {
         }
     }
 
-    /// Whether the store's kept word on an event whose row is gone vouches for `record`: `current`, in the record's
-    /// conversation, at its version.
-    private static func vouches(_ kept: KeptStanding?, for record: SearchRecord) -> Bool {
-        guard let kept else {
-            return false
-        }
-        return kept.state == SearchKeptState.current.rawValue && kept.room == record.room.rawValue
-            && kept.contentVersion == SearchModule.keptVersion(record.contentVersion)
-    }
-
-    private static func verdict(of record: SearchRecord, event: EventStanding?) -> Result<MessageHitStanding.Event, Refusal> {
-        guard let event else {
-            return .success(.evicted)
-        }
-        guard event.room == record.room.rawValue else {
-            return .failure(Refusal(reason: .otherConversation))
-        }
-        guard let redaction = event.redaction else {
-            return .success(.evicted)
-        }
-        if redaction == RedactionState.redacted.rawValue {
-            return .failure(Refusal(reason: .deleted))
-        }
-        return event.contentVersion == record.contentVersion ? .success(.held) : .failure(Refusal(reason: .otherVersion))
+    private static func verdict(of record: SearchRecord, event: EventStanding?, conversation: MessageHitStanding) -> HitStanding {
+        guard let event else { return .withheld(.notKept) }
+        guard event.room == record.room.rawValue else { return .withheld(.otherConversation) }
+        guard event.redaction == RedactionState.none.rawValue else { return .withheld(.deleted) }
+        guard event.contentVersion == record.contentVersion else { return .withheld(.otherVersion) }
+        return .shown(conversation)
     }
 }
 
-/// What the store says of a conversation.
 private enum RoomVerdict {
-    /// Its messages may be shown, with the person's relation to it.
-    case readable(MessageHitStanding.Conversation)
-    /// None of its messages may be shown.
+    case readable(MessageHitStanding)
     case withheld(WithheldReason)
-}
-
-/// Why an event's hit is refused.
-private struct Refusal: Error {
-    let reason: WithheldReason
 }
 
 /// A conversation's own membership and whether it waits to be forgotten.
@@ -185,15 +143,14 @@ private let roomStandingQuery: some HotQuery<Parameters<String, String, [UInt8]>
 struct EventStanding: SQLRowDecodable, Sendable {
     /// The conversation's ID.
     let room: String
-    /// `event.redaction`; nil when the event row is gone (evicted, its reference kept).
-    let redaction: Int64?
+    let redaction: Int64
     /// `event_effective.content_version`; nil when gone.
     let contentVersion: [UInt8]?
 
     /// Decodes `room_id, redaction, content_version`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         room = try row.text(0)
-        redaction = try row.optionalInt64(1)
+        redaction = try row.int64(1)
         contentVersion = try row.optionalBlob(2)
     }
 }
@@ -205,34 +162,7 @@ private let eventStandingQuery: some HotQuery<String, EventStanding> = SyncModul
     """
     SELECT rr.room_id, e.redaction, f.content_version
     FROM event_ref AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
-    LEFT JOIN event AS e ON e.event_nid = r.event_nid LEFT JOIN event_effective AS f ON f.event_nid = r.event_nid
+    JOIN event AS e ON e.event_nid = r.event_nid LEFT JOIN event_effective AS f ON f.event_nid = r.event_nid
     WHERE r.event_id = ?
-    """
-)
-
-/// The store's kept word on an event whose row is gone.
-struct KeptStanding: SQLRowDecodable, Sendable {
-    /// The version search may show (first 16 bytes).
-    let contentVersion: [UInt8]
-    /// `SearchKeptState`.
-    let state: Int64
-    /// The conversation's ID.
-    let room: String
-
-    /// Decodes `content_version, state, room_id`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        contentVersion = try row.blob(0)
-        state = try row.int64(1)
-        room = try row.text(2)
-    }
-}
-
-/// Reads the kept word on an event by its key (`SearchModule.keptKey`).
-/// Once per evicted hit of every page.
-/// Binds the key.
-private let keptStandingQuery: some HotQuery<[UInt8], KeptStanding> = SearchModule.hotQuery(
-    """
-    SELECT k.content_version, k.state, r.room_id FROM search_kept AS k JOIN room_ref AS r ON r.room_nid = k.room_nid
-    WHERE k.event_key = ?
     """
 )

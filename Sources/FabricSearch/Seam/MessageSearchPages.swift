@@ -188,40 +188,11 @@ package enum MessageHitMarks: Sendable, Equatable {
     case queryTerms
 }
 
-/// What the account store said of a hit (the search file's reader asks it of every hit): two facts, since old messages
-/// of a conversation the person left are the usual evicted hits, and the card says both.
-package struct MessageHitStanding: Sendable, Hashable {
-    /// Whether the person is still in the conversation.
-    package enum Conversation: Sendable, Hashable {
-        /// Joined.
-        case joined
-        /// Left, removed or banned. The card shows that the person has left.
-        case left
-        /// Never joined, a public conversation anyone may read; the card says so.
-        case notJoined
-    }
-
-    /// Whether the store still holds the event.
-    package enum Event: Sendable, Hashable {
-        /// Held: the card reads the store.
-        case held
-        /// Evicted: the card is drawn from the search record (DC 3.6 `search_kept`) and opening it fetches its context.
-        case evicted
-    }
-
-    /// The conversation.
-    package let conversation: Conversation
-    /// The event.
-    package let event: Event
-
-    /// A standing from its two facts.
-    package init(conversation: Conversation, event: Event) {
-        self.conversation = conversation
-        self.event = event
-    }
-
-    /// In a joined conversation, the event held: every hit of today's engine.
-    package static let current = MessageHitStanding(conversation: .joined, event: .held)
+/// Current membership controls the context shown beside each verified message.
+package enum MessageHitStanding: Sendable, Hashable {
+    case joined
+    case left
+    case notJoined
 }
 
 /// What one engine searched in a scope, per conversation, from the store's own facts; names are the window's and the

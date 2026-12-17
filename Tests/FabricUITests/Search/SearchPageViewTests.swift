@@ -689,8 +689,8 @@ struct SearchPageViewTests {
                 now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
         }
 
-        let left = make(MessageHitStanding(conversation: .left, event: .held))
-        let joined = make(.current)
+        let left = make(.left)
+        let joined = make(.joined)
 
         #expect(!left.leftChip.isHidden)
         #expect(left.leftChip.stringValue == "Left")
@@ -712,7 +712,7 @@ struct SearchPageViewTests {
         let card = SearchPageCardView(
             result: SearchMessageResult(
                 record: record, matches: [], senderName: "Sara Chen", context: .room(name: "open-design", mark: .publicRoom),
-                standing: MessageHitStanding(conversation: .notJoined, event: .held)),
+                standing: .notJoined),
             now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
 
         #expect(!card.leftChip.isHidden)

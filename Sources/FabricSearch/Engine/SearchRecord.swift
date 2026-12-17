@@ -1,7 +1,7 @@
 package import FabricCore
 
 /// The search record of one message (`search_record`, search engine options 4.3): what search shows and what
-/// opening a result needs, kept when eviction deletes the event (part D).
+/// opening a result needs after verification against the event.
 package struct SearchRecord: Sendable, Equatable {
     /// The document key: message time order, the FTS5 rowid.
     package let key: SearchDocKey

@@ -22,7 +22,7 @@ package final class SearchFileOwner: Sendable {
 
     /// Keeps the file current and moves the account into it until the calling task is cancelled: the outbox redone
     /// once, a drain after each store commit and after each checkpoint of the file that made more of it durable (so the
-    /// outbox and the eviction hold let go on an idle account too), and the move at its pace, all as tracked tasks of the owner's activity.
+    /// outbox clears on an idle account too), and the move at its pace, all as tracked tasks of the owner's activity.
     /// The live index follows every replacement of the file, whoever asked for it (this owner, or the reader's damage
     /// sink, `SearchFileHandle.onReplace`), before its next drain or move step; the move begins again on a new file.
     /// The writing connection closes when the task ends.

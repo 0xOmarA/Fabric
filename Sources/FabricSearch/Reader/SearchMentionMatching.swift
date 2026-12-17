@@ -9,8 +9,6 @@ package protocol SearchMentionMatching: Sendable {
     var highlightIDs: Set<String> { get }
     /// Document keys strictly below this bound may use the older body match.
     var olderThan: Int64 { get }
-    /// Whether a retained event can use the older body match as well as an evicted one.
-    var ledgerIsFull: Bool { get }
     /// The signed-in user, whose own messages cannot highlight.
     var account: UserId { get }
 
@@ -22,8 +20,7 @@ package protocol SearchMentionMatching: Sendable {
 package struct SearchMentionCandidate: Sendable {
     package let room: RoomId
     package let sender: UserId
-    /// The retained event, when still available.
-    package let event: SearchMentionEvent?
+    package let event: SearchMentionEvent
     /// The retained body, present only where the older fallback is allowed.
     package let olderBody: String?
 }
@@ -42,10 +39,7 @@ package struct SearchMentionEvent: Sendable {
     package let raw: [UInt8]
 
     /// Decodes the event at the candidate row's trailing columns after its body.
-    init?(row: borrowing RowCursor) throws(StoreFailure) {
-        guard try row.optionalInt64(7) != nil else {
-            return nil
-        }
+    init(row: borrowing RowCursor) throws(StoreFailure) {
         nid = try row.int64(7)
         type = try row.text(8)
         decode = try row.code(DecodeOutcome.self, 9)
@@ -80,14 +74,14 @@ extension ReadTransaction {
             let limit = min(256, max(64, probe.limit - matches.count))
             let bindings = Parameters(
                 probe.plan.expression, lowest, highest, Int64(limit), mentions.olderThan,
-                Int64(mentions.ledgerIsFull ? 1 : 0), mentions.account.rawValue, Int64(probe.plan.identifierGroups.isEmpty ? 0 : 1))
+                mentions.account.rawValue, Int64(probe.plan.identifierGroups.isEmpty ? 0 : 1))
             let rows = try query(statement, bindings)
             for row in rows {
                 guard let room = try? RoomId(row.room), let sender = try? UserId(row.sender) else {
                     throw .corrupt
                 }
                 let match: SearchMentionMatch
-                if let event = row.ledgerEvent, mentions.highlightIDs.contains(event) {
+                if mentions.highlightIDs.contains(row.eventID) {
                     match = .exact
                 } else {
                     let candidate = SearchMentionCandidate(room: room, sender: sender, event: row.event, olderBody: row.olderBody)
@@ -131,19 +125,16 @@ extension ReadTransaction {
     }
 }
 
-/// A bounded walk of records that have ledger evidence, a held event, or a body eligible for the older match.
-/// The existing event ID index on the ledger supplies candidates. The bounded set from the Mentions tab confirms
-/// which of those candidates are still in its visible window.
-/// The search file's tables and the account store's event ledger.
-/// The query runs for each batch in a page.
+/// Only events still in the account may supply mentions. The bounded set of
+/// highlight IDs already comes from the ledger, so no second ledger join is needed.
 private struct SearchMentionCandidatesQuery: StoreQuery, SearchFileStatement, HotStatement {
     /// Whether an FTS expression constrains the walk.
     let text: Bool
     /// Whether to walk the keys in descending order.
     let newest: Bool
 
-    /// The expression, bounds, batch limit, older bound, older fallback flag, own ID, and whether to read the body for identifier verification.
-    typealias Bindings = Parameters<String, Int64, Int64, Int64, Int64, Int64, String, Int64>
+    /// The expression, bounds, batch limit, older bound, own ID, and whether to read the body for identifier verification.
+    typealias Bindings = Parameters<String, Int64, Int64, Int64, Int64, String, Int64>
     /// One candidate.
     typealias Row = SearchMentionCandidateRow
 
@@ -152,58 +143,50 @@ private struct SearchMentionCandidatesQuery: StoreQuery, SearchFileStatement, Ho
         switch (text, newest) {
         case (true, true):
             """
-            SELECT r.doc_id, fabric_instances(search_text), r.room_id, r.sender_id, r.kinds, l.event_id,
-              CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
+            SELECT r.doc_id, fabric_instances(search_text), r.room_id, r.sender_id, r.kinds, r.event_id,
+              CASE WHEN r.doc_id < ?5 THEN r.text END,
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?7 = 1 THEN r.text END
             FROM search.search_text JOIN search.search_record r ON r.doc_id = search_text.rowid
-            LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
-            LEFT JOIN event_ref ref ON ref.event_id = r.event_id
-            LEFT JOIN event e ON e.event_nid = ref.event_nid
-            WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 AND r.sender_id <> ?7
-              AND (l.event_id IS NOT NULL OR e.event_nid IS NOT NULL OR r.doc_id < ?5)
+            JOIN event_ref ref ON ref.event_id = r.event_id
+            JOIN event e ON e.event_nid = ref.event_nid
+            WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 AND r.sender_id <> ?6
             ORDER BY search_text.rowid DESC LIMIT ?4
             """
         case (true, false):
             """
-            SELECT r.doc_id, fabric_instances(search_text), r.room_id, r.sender_id, r.kinds, l.event_id,
-              CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
+            SELECT r.doc_id, fabric_instances(search_text), r.room_id, r.sender_id, r.kinds, r.event_id,
+              CASE WHEN r.doc_id < ?5 THEN r.text END,
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?7 = 1 THEN r.text END
             FROM search.search_text JOIN search.search_record r ON r.doc_id = search_text.rowid
-            LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
-            LEFT JOIN event_ref ref ON ref.event_id = r.event_id
-            LEFT JOIN event e ON e.event_nid = ref.event_nid
-            WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 AND r.sender_id <> ?7
-              AND (l.event_id IS NOT NULL OR e.event_nid IS NOT NULL OR r.doc_id < ?5)
+            JOIN event_ref ref ON ref.event_id = r.event_id
+            JOIN event e ON e.event_nid = ref.event_nid
+            WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 AND r.sender_id <> ?6
             ORDER BY search_text.rowid ASC LIMIT ?4
             """
         case (false, true):
             """
-            SELECT r.doc_id, NULL, r.room_id, r.sender_id, r.kinds, l.event_id,
-              CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
+            SELECT r.doc_id, NULL, r.room_id, r.sender_id, r.kinds, r.event_id,
+              CASE WHEN r.doc_id < ?5 THEN r.text END,
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?7 = 1 THEN r.text END
             FROM search.search_record r
-            LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
-            LEFT JOIN event_ref ref ON ref.event_id = r.event_id
-            LEFT JOIN event e ON e.event_nid = ref.event_nid
+            JOIN event_ref ref ON ref.event_id = r.event_id
+            JOIN event e ON e.event_nid = ref.event_nid
             WHERE (?1 = '' OR NOT EXISTS (
               SELECT 1 FROM search.search_text WHERE search_text MATCH ?1 AND rowid = r.doc_id
-            )) AND r.doc_id BETWEEN ?2 AND ?3 AND r.sender_id <> ?7
-              AND (l.event_id IS NOT NULL OR e.event_nid IS NOT NULL OR r.doc_id < ?5)
+            )) AND r.doc_id BETWEEN ?2 AND ?3 AND r.sender_id <> ?6
             ORDER BY r.doc_id DESC LIMIT ?4
             """
         case (false, false):
             """
-            SELECT r.doc_id, NULL, r.room_id, r.sender_id, r.kinds, l.event_id,
-              CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
+            SELECT r.doc_id, NULL, r.room_id, r.sender_id, r.kinds, r.event_id,
+              CASE WHEN r.doc_id < ?5 THEN r.text END,
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?7 = 1 THEN r.text END
             FROM search.search_record r
-            LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
-            LEFT JOIN event_ref ref ON ref.event_id = r.event_id
-            LEFT JOIN event e ON e.event_nid = ref.event_nid
+            JOIN event_ref ref ON ref.event_id = r.event_id
+            JOIN event e ON e.event_nid = ref.event_nid
             WHERE (?1 = '' OR NOT EXISTS (
               SELECT 1 FROM search.search_text WHERE search_text MATCH ?1 AND rowid = r.doc_id
-            )) AND r.doc_id BETWEEN ?2 AND ?3 AND r.sender_id <> ?7
-              AND (l.event_id IS NOT NULL OR e.event_nid IS NOT NULL OR r.doc_id < ?5)
+            )) AND r.doc_id BETWEEN ?2 AND ?3 AND r.sender_id <> ?6
             ORDER BY r.doc_id ASC LIMIT ?4
             """
         }
@@ -222,11 +205,11 @@ private struct SearchMentionCandidateRow: SQLRowDecodable, Sendable {
     /// The record's message kinds.
     let kinds: Int64
     /// The event's ID when a highlight record still exists.
-    let ledgerEvent: String?
+    let eventID: String
     /// The text where the cutoffs permit looking at it.
     let olderBody: String?
     /// The event when still stored and absent from the ledger.
-    let event: SearchMentionEvent?
+    let event: SearchMentionEvent
 
     /// The body when the probe needs to verify an identifier.
     let identifierBody: String?
@@ -238,7 +221,7 @@ private struct SearchMentionCandidateRow: SQLRowDecodable, Sendable {
         room = try row.text(2)
         sender = try row.text(3)
         kinds = try row.int64(4)
-        ledgerEvent = try row.optionalText(5)
+        eventID = try row.text(5)
         olderBody = try row.optionalText(6)
         event = try SearchMentionEvent(row: row)
         identifierBody = try row.optionalText(12)

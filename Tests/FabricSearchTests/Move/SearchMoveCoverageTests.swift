@@ -16,17 +16,15 @@ struct SearchMoveCoverageTests {
         ], moved: false)
 
     /// A conversation is covered when its row is done, never half way or before its walk; a conversation with no row
-    /// (first seen after the move began) is covered; a conversation with a coverage gap never is.
+    /// (first seen after the move began) is covered.
     @Test func aConversationIsCoveredOnlyWhenItsRowIsDoneOrItHasNone() {
         func single(_ name: String) -> SearchScope { .rooms(SearchRooms(single: TestIDs.room(name))) }
 
         let covered = ["done", "half", "waiting", "new"].map {
-            SearchMoveCoverage.covers(single($0), visible: .everything, state: Self.state, gaps: [])
+            SearchMoveCoverage.covers(single($0), visible: .everything, state: Self.state)
         }
-        let withGap = SearchMoveCoverage.covers(single("done"), visible: .everything, state: Self.state, gaps: [TestIDs.room("done")])
 
         #expect(covered == [true, false, false, true])
-        #expect(!withGap)
     }
 
     /// The whole account is covered only when every row is done and no conversation has a gap, or once the store says
@@ -35,21 +33,20 @@ struct SearchMoveCoverageTests {
         let allDone = SearchMoveState(salt: [9], conversations: [TestIDs.room("done"): SearchMoveProgress(below: try? EventNid(1), done: true, toMove: 30, moved: 30)], moved: false)
         let moved = SearchMoveState(salt: [9], conversations: [:], moved: true)
 
-        let partly = SearchMoveCoverage.covers(.account, visible: .everything, state: Self.state, gaps: [])
-        let done = SearchMoveCoverage.covers(.account, visible: .everything, state: allDone, gaps: [])
-        let gap = SearchMoveCoverage.covers(.account, visible: .everything, state: allDone, gaps: [TestIDs.room("elsewhere")])
-        let afterMoved = SearchMoveCoverage.covers(.account, visible: .everything, state: moved, gaps: [])
-        let program = SearchMoveCoverage.covers(.account, visible: .only([TestIDs.room("done")]), state: Self.state, gaps: [])
+        let partly = SearchMoveCoverage.covers(.account, visible: .everything, state: Self.state)
+        let done = SearchMoveCoverage.covers(.account, visible: .everything, state: allDone)
+        let afterMoved = SearchMoveCoverage.covers(.account, visible: .everything, state: moved)
+        let program = SearchMoveCoverage.covers(.account, visible: .only([TestIDs.room("done")]), state: Self.state)
 
-        #expect([partly, done, gap, afterMoved, program] == [false, true, false, true, true])
+        #expect([partly, done, afterMoved, program] == [false, true, true, true])
     }
 
     /// Before the move's first transaction on a file nothing is covered, not even a conversation with no row.
     @Test func nothingIsCoveredBeforeTheMoveBegins() {
         let fresh = SearchMoveState(salt: [3], conversations: [:], moved: false)
 
-        let account = SearchMoveCoverage.covers(.account, visible: .everything, state: fresh, gaps: [])
-        let one = SearchMoveCoverage.covers(.rooms(SearchRooms(single: TestIDs.room("any"))), visible: .everything, state: fresh, gaps: [])
+        let account = SearchMoveCoverage.covers(.account, visible: .everything, state: fresh)
+        let one = SearchMoveCoverage.covers(.rooms(SearchRooms(single: TestIDs.room("any"))), visible: .everything, state: fresh)
 
         #expect(!account)
         #expect(!one)

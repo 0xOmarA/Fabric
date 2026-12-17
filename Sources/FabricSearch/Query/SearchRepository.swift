@@ -108,8 +108,6 @@ struct SearchRepository {
         return SearchHit(event: event, room: room, key: document.key, text: UserText(text))
     }
 
-    /// The coverage of every room in scope; a room the index never touched has the untouched coverage. Each carries
-    /// the messages eviction took before the search file held them.
     static func coverage(of scope: SearchScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [RoomId: SearchCoverage]
     {
@@ -121,7 +119,6 @@ struct SearchRepository {
             for row in try snapshot.query(SearchCoverageSQL.all, NoBindings()) {
                 if case .interned(let room) = try snapshot.identifier(of: row.room) {
                     result[room] = row.coverage.with(
-                        unreachable: try SearchKeptRows.unreachableCount(of: row.room, in: snapshot),
                         hasHistoryGap: unfinishedThreads.contains(room) || mainGaps.contains(row.room))
                 }
             }
@@ -136,8 +133,7 @@ struct SearchRepository {
                 if !hasHistoryGap {
                     hasHistoryGap = try ThreadHistoryWork.hasIncompleteSearch(in: nid, snapshot: snapshot)
                 }
-                result[room] = stored.with(unreachable: try SearchKeptRows.unreachableCount(of: nid, in: snapshot),
-                                           hasHistoryGap: hasHistoryGap)
+                result[room] = stored.with(hasHistoryGap: hasHistoryGap)
             }
         }
         return result

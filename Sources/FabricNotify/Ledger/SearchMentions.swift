@@ -10,10 +10,8 @@ package final class SearchMentions: SearchMentionMatching {
     package let account: UserId
     /// The bounded highlight IDs the Mentions tab can still show.
     package let highlightIDs: Set<String>
-    /// The first key in the ledger's oldest millisecond. If the ledger is empty, only evicted events may fall back.
+    /// Only messages predating a full ledger may need the older body heuristic.
     package let olderThan: Int64
-    /// Whether even a held event may fall back when it predates a full ledger.
-    package let ledgerIsFull: Bool
     /// The room rules prepared during this snapshot, including the current display-name matcher.
     private let rooms = Mutex<[RoomId: MentionRoom]>([:])
 
@@ -21,28 +19,25 @@ package final class SearchMentions: SearchMentionMatching {
     package init(account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
         self.account = account
         let history = try NotificationHistory.searchHighlights(in: snapshot)
-        ledgerIsFull = history.full
-        olderThan = history.oldest.map { min(max(0, $0), SearchDocKey.timestampLimit) << 16 } ?? .max
+        let oldest = history.full ? history.oldest : nil
+        olderThan = oldest.map { min(max(0, $0), SearchDocKey.timestampLimit) << 16 } ?? 0
         highlightIDs = Set(history.eventIDs.map(\.rawValue))
     }
 
     /// Checks a retained event through the Mentions tab's classifier, then applies the older rule only for eligible bodies.
     package func match(_ candidate: SearchMentionCandidate, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchMentionMatch {
         let room = try roomRules(for: candidate.room, in: snapshot)
-        if let event = candidate.event {
-            guard let type = try? EventType(event.type), let nid = try? EventNid(event.nid) else {
-                throw .corrupt
-            }
-            let held = HighlightCandidate(
-                nid: nid, sender: candidate.sender, type: type, redaction: event.redaction, decode: event.decode, raw: event.raw)
-            if try room.highlights.highlight(of: held, in: snapshot) == .highlighted {
-                return .exact
-            }
-            guard candidate.olderBody != nil, try room.highlights.hasLegacyBody(held, in: snapshot) else {
-                return .absent
-            }
+        let event = candidate.event
+        guard let type = try? EventType(event.type), let nid = try? EventNid(event.nid) else { throw .corrupt }
+        let held = HighlightCandidate(
+            nid: nid, sender: candidate.sender, type: type, redaction: event.redaction, decode: event.decode, raw: event.raw)
+        if try room.highlights.highlight(of: held, in: snapshot) == .highlighted {
+            return .exact
         }
-        if let body = candidate.olderBody, room.highlights.olderBodyNames(account, sender: candidate.sender, body: body, name: room.name) {
+        guard let body = candidate.olderBody, try room.highlights.hasLegacyBody(held, in: snapshot) else {
+            return .absent
+        }
+        if room.highlights.olderBodyNames(account, sender: candidate.sender, body: body, name: room.name) {
             return .older
         }
         return .absent

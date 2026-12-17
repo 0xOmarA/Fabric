@@ -276,7 +276,7 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     /// A message hit of these parts.
     package init(
         record: SearchPageRecord, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext,
-        standing: MessageHitStanding = .current,
+        standing: MessageHitStanding = .joined,
         authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, senderPhoto: MxcUri? = nil
     ) {
         self.record = record

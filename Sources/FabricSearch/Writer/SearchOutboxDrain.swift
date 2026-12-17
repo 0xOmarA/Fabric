@@ -10,8 +10,7 @@ internal import Synchronization
 ///
 /// Every row is decided from what the store holds now, not from what the row says happened, so the order in which the
 /// pieces of a message arrived does not matter: an edit stored before its original, a redaction before the edit, a key
-/// after the redaction, the same event twice all end as the store's current state says. A message whose event row is
-/// gone (evicted) keeps its record.
+/// after the redaction, the same event twice all end as the store's current state says.
 package struct SearchOutboxDrain: Sendable {
     /// The account's own user (`own`).
     let ownUser: UserId
@@ -81,8 +80,6 @@ package struct SearchOutboxDrain: Sendable {
                 switch try planUpsert(reference.nid, id: event, receiveLimit: receiveLimit, in: snapshot) {
                 case .write(let record):
                     changes.append(.write(record))
-                case .replaceText(let target, let text, let version):
-                    changes.append(.replaceText(target, text: text, version: version))
                 case .remove(let event):
                     changes.append(.remove(event))
                 case .waitingForKey:
@@ -112,7 +109,7 @@ package struct SearchOutboxDrain: Sendable {
     /// came is decided from the store's present state. An event the store does not hold, or holds as no searchable
     /// message, is skipped (`skipped`), never an error.
     package func plan(
-        events: [EventId], removingUnvouched: Bool = false, in snapshot: borrowing ReadTransaction
+        events: [EventId], in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> EventsPlan {
         let stepsBefore = snapshot.statementSteps
         let receiveLimit = clock.receiveLimit()
@@ -121,28 +118,16 @@ package struct SearchOutboxDrain: Sendable {
         var skipped: Int64 = 0
         for event in events {
             guard case .interned(let reference) = try snapshot.lookup(event) else {
-                if removingUnvouched, try SearchKeptRows.fact(of: event, in: snapshot) == nil {
-                    changes.append(.remove(event))
-                } else {
-                    skipped += 1
-                }
+                skipped += 1
                 continue
             }
             switch try planUpsert(reference.nid, id: event, receiveLimit: receiveLimit, in: snapshot) {
             case .write(let record):
                 changes.append(.write(record))
-            case .replaceText(let target, let text, let version):
-                changes.append(.replaceText(target, text: text, version: version))
             case .remove(let removed):
                 changes.append(.remove(removed))
             case .waitingForKey:
                 waiting += 1
-            case .keep where removingUnvouched:
-                if try SearchKeptRows.fact(of: event, in: snapshot) == nil {
-                    changes.append(.remove(event))
-                } else {
-                    skipped += 1
-                }
             case .keep, .unresolved:
                 skipped += 1
             }
@@ -160,9 +145,6 @@ package struct SearchOutboxDrain: Sendable {
         }
         let cleartext = facts.cleartext
         let relation = cleartext?["m.relates_to"]
-        if let target = Self.replacedTarget(relation), try Self.holdsNoRow(of: target, in: snapshot) {
-            return try editOfEvicted(target, edit: eventId, nid: event, type: facts.type, cleartext: cleartext, in: snapshot)
-        }
         let result = try classifier.classify(event, stored: facts, content: cleartext, in: snapshot)
         switch result.classification {
         case .waiting:
@@ -184,47 +166,6 @@ package struct SearchOutboxDrain: Sendable {
                 contentVersion: counted.version, text: UserText(text))
             return .write(record)
         }
-    }
-
-    /// An edit whose original the store no longer holds (evicted): its new text replaces the record's under the version
-    /// the store now keeps for the original (`SearchKeptRows.editVersion(of:)`, which the relations index wrote with the
-    /// edit), so the record is vouched for again once the writer indexed it; waiting while the edit is not decrypted.
-    private func editOfEvicted(
-        _ target: EventId, edit: EventId, nid: EventNid, type: String, cleartext: JSONView?, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> UpsertOutcome {
-        let content: JSONView?
-        if type == SearchClassifier.encryptedType {
-            switch try snapshot.searchPlaintext(of: nid, from: classifier.plaintext) {
-            case .waiting: return .waitingForKey
-            case .neverReadable: return .keep
-            case .decrypted(_, let readable): content = try? readable.document().root
-            }
-        } else {
-            content = cleartext
-        }
-        guard let newContent = content?["m.new_content"], newContent.kind == .object,
-            case .text(let text, _) = SearchTextExtraction.text(type: "m.room.message", content: newContent, reply: .standalone)
-        else {
-            return .keep
-        }
-        return .replaceText(target, text: text, version: SearchKeptRows.editVersion(of: edit))
-    }
-
-    /// The original an edit replaces, from its cleartext `m.relates_to` (kept outside the encrypted payload, EI S7).
-    static func replacedTarget(_ relation: JSONView?) -> EventId? {
-        guard let relation, (try? relation["rel_type"]?.string()) == "m.replace", let target = try? relation["event_id"]?.string()
-        else {
-            return nil
-        }
-        return try? EventId(target)
-    }
-
-    /// Whether the snapshot holds no event row of `event`.
-    static func holdsNoRow(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard case .interned(let reference) = try snapshot.lookup(event) else {
-            return true
-        }
-        return try snapshot.query(StoredSearchEventQuery.byNid, reference.nid).isEmpty
     }
 
     /// The kinds a message has when written: what its content, sender and thread say. Reactions, pins and saves come
@@ -291,8 +232,6 @@ package enum PlannedChange: Sendable, Equatable {
     case remove(EventId)
     /// Remove every record of the conversation (forgotten).
     case removeConversation(RoomId)
-    /// Replace the text of the record of an evicted original, edited, under this version.
-    case replaceText(EventId, text: String, version: [UInt8])
 }
 
 /// What the drain will write for the rows it read.
@@ -349,13 +288,11 @@ package struct SearchFileRecovery: Sendable, Equatable {
 private enum UpsertOutcome {
     /// Write this record.
     case write(SearchRecord)
-    /// Replace the text of the evicted original's record (an edit of it) under this version.
-    case replaceText(EventId, text: String, version: [UInt8])
     /// Remove the message's record (redacted since, or no text).
     case remove(EventId)
     /// Encrypted without a key.
     case waitingForKey
-    /// The event row is gone: eviction keeps the record.
+    /// The event disappeared before the batch ran.
     case keep
     /// The store no longer holds an identifier the record needs.
     case unresolved
@@ -637,7 +574,7 @@ package actor SearchFileLiveIndex {
 
     /// Learns what the file's checkpointer has made durable since the last write (`checkpointedCommit`), so a drain
     /// with nothing left to write still lets the stage delete the rows a pass made durable since, and raise the
-    /// store's mirror of the applied commit (which eviction waits on); nothing on a damaged file, and a page that fails
+    /// store's mirror of the applied commit; nothing on a damaged file, and a page that fails
     /// to open marks the file damaged, as a drain's own reads do.
     private func learnCheckpoint() async throws(StoreFailure) {
         guard !damaged else {
@@ -733,37 +670,14 @@ package actor SearchFileLiveIndex {
         return SearchDrainStep(rows: plan.rows, aheadRows: plan.aheadRows, counts: counts, verdict: plan.verdict)
     }
 
-    /// The change set of `planned`: the edits of evicted originals built on the records the file holds, the records the
-    /// file holds at their version skipped (`skipped`), the rest analysed in lanes; also learns the file's checkpointed
-    /// commit.
+    /// Skip versions already indexed and analyze changed messages off the writer.
     private func prepare(_ planned: [PlannedChange]) async throws(StoreFailure) -> PreparedChanges {
         let drainer = self.drainer
         let shape = self.shape
         let file = self.file
-        let replacements = planned.compactMap { change -> (EventId, String, [UInt8])? in
-            if case .replaceText(let target, let text, let version) = change { (target, text, version) } else { nil }
-        }
-        let originals = try await file.read { txn throws(StoreFailure) in
-            var originals: [EventId: SearchRecord] = [:]
-            for (target, _, _) in replacements {
-                if let stored = try txn.query(FullRecordQuery.byEvent, .event(target)).first?.record {
-                    originals[target] = stored
-                }
-            }
-            return originals
-        }
-        let edited = replacements.compactMap { target, text, version -> SearchRecord? in
-            guard let original = originals[target] else {
-                return nil
-            }
-            return SearchRecord(
-                key: original.key, event: original.event, room: original.room, sender: original.sender,
-                threadRoot: original.threadRoot, kinds: original.kinds.union(SearchMessageKinds([.edited])), contentVersion: version,
-                text: UserText(text))
-        }
         let writes = planned.compactMap { change -> SearchRecord? in
             if case .write(let record) = change { record } else { nil }
-        } + edited
+        }
         let revision = drainer.analyzer.revision
         let (held, checkpointed) = try await file.read { txn throws(StoreFailure) in
             let checkpointed = try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.checkpointedCommit.rawValue).first
@@ -800,12 +714,6 @@ package actor SearchFileLiveIndex {
                 try changes.remove([event])
             case .removeConversation(let room):
                 changes.removeConversation(room)
-            case .replaceText(let target, _, _):
-                if let analysedRecord = byEvent[target] {
-                    try changes.upsert([analysedRecord])
-                } else {
-                    skipped += 1
-                }
             }
         }
         return PreparedChanges(changes: changes, skipped: skipped, analysed: analysed.count)
@@ -918,30 +826,6 @@ package actor SearchFileLiveIndex {
             return SearchFileMoveWork(
                 written: counts.written + counts.replaced, unchanged: counts.unchanged + prepared.skipped, skipped: plan.skipped,
                 waiting: plan.waiting, readerSteps: plan.readerSteps)
-        }
-    }
-
-    /// The reader refused these hits (search seam section 5, `refused([RefusedSearchHit])`): each is planned again from the
-    /// store's present state (written again at its current text, or removed when redacted, edited away or no longer
-    /// readable), and the record of one with neither an event row nor a kept row (`search_kept`) is removed, since the
-    /// store no longer vouches for it. Through the drain's gate, one search-file transaction.
-    package func repair(refused events: [EventId]) async throws(StoreFailure) -> SearchWriteCounts {
-        try await serially { () async throws(StoreFailure) in
-            guard !self.damaged else {
-                throw .io(code: SearchFileFailure.pageDamageCode)
-            }
-            let drainer = self.drainer
-            let plan = try await self.readers.read { snapshot throws(StoreFailure) in
-                try drainer.plan(events: events, removingUnvouched: true, in: snapshot)
-            }.value
-            let prepared = try await self.prepare(plan.changes)
-            let set = prepared.changes
-            let writer = self.writer
-            var counts = try await self.guardedWrite { txn throws(StoreFailure) in try writer.apply(set, in: &txn) }
-            counts.unchanged += prepared.skipped
-            counts.waitingForKey += plan.waiting
-            self.counters.add(counts, work: SearchDrainWork())
-            return counts
         }
     }
 

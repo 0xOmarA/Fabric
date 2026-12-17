@@ -189,13 +189,9 @@ package enum SearchMoveStep: Sendable, Equatable {
     case finished
 }
 
-/// Whether the search file covers a scope (`docs/research/search-spec-proposal.md#the-search-engine-contract`, and the lead's rule of
-/// 2026-11-17 14:02): every conversation the asker may see is done, or has no row because it was first seen after the
-/// move began, and none has a coverage gap (an event evicted before its text reached the file).
+/// A conversation is covered once its walk finishes. New rooms use the live outbox.
 package enum SearchMoveCoverage {
-    /// Whether `state` covers `scope` as `visible` lets the asker see it, with `gaps` the conversations that have a
-    /// coverage gap.
-    package static func covers(_ scope: SearchScope, visible: SearchVisibility, state: SearchMoveState, gaps: Set<RoomId>) -> Bool {
+    package static func covers(_ scope: SearchScope, visible: SearchVisibility, state: SearchMoveState) -> Bool {
         guard state.begun else {
             return false
         }
@@ -207,10 +203,10 @@ package enum SearchMoveCoverage {
         case (.rooms(let scoped), .only(let seen)): rooms = Array(scoped.rooms.intersection(seen))
         }
         guard let rooms else {
-            return gaps.isEmpty && (state.moved || state.conversations.values.allSatisfy(\.done))
+            return state.moved || state.conversations.values.allSatisfy(\.done)
         }
         return rooms.allSatisfy { room in
-            !gaps.contains(room) && (state.moved || state.conversations[room]?.done ?? true)
+            state.moved || state.conversations[room]?.done ?? true
         }
     }
 }

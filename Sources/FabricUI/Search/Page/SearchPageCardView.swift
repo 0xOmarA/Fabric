@@ -69,7 +69,7 @@ package final class SearchPageCardView: SearchResultCardView {
             plate: searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") }), glyph: glyph, context: context,
             badges: [leftChip], date: dateLabel, pills: searchResultPills(), fold: fold, makeActions: Self.makeActions)
         super.init(metrics: metrics, parts: parts)
-        let left = switch result.standing.conversation {
+        let left = switch result.standing {
         case .joined: ""
         case .left: L10n.searchPageLeftChip()
         case .notJoined: L10n.searchPageNotJoinedChip()
@@ -190,7 +190,7 @@ package final class SearchPageCardView: SearchResultCardView {
                 parts.append(word)
             }
         }
-        switch result.standing.conversation {
+        switch result.standing {
         case .joined: break
         case .left: parts.append(L10n.searchPageLeftSpoken())
         case .notJoined: parts.append(L10n.searchPageNotJoinedSpoken())

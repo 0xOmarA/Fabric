@@ -116,30 +116,18 @@ package struct SearchCoverage: Sendable, Equatable {
     package let indexing: Int
     /// Stored events that cannot be indexed (malformed, no text).
     package let unindexable: Int
-    /// Messages eviction took before the search file held them (`search_kept` rows `notInFile`): history search
-    /// cannot reach until a page brings them back, so the conversation's coverage never claims completeness while any
-    /// remain.
-    package let unreachable: Int
-
     /// Coverage from its parts.
-    package init(history: HistoryReach, waitingForKeys: Int, indexing: Int, unindexable: Int, unreachable: Int = 0) {
+    package init(history: HistoryReach, waitingForKeys: Int, indexing: Int, unindexable: Int) {
         self.history = history
         self.waitingForKeys = waitingForKeys
         self.indexing = indexing
         self.unindexable = unindexable
-        self.unreachable = unreachable
-    }
-
-    /// Whether search may say the conversation's history is all searchable: it reaches the room's start or the
-    /// visibility limit, nothing waits for keys or indexing, and eviction took no message the search file did not hold.
-    package var isComplete: Bool {
-        history != .gapsRemain && waitingForKeys == 0 && indexing == 0 && unreachable == 0
     }
 
     /// Adds coverage limits read directly from the store, including those already present on upgrade.
-    func with(unreachable: Int, hasHistoryGap: Bool) -> SearchCoverage {
+    func with(hasHistoryGap: Bool) -> SearchCoverage {
         SearchCoverage(history: hasHistoryGap ? .gapsRemain : history, waitingForKeys: waitingForKeys, indexing: indexing,
-                       unindexable: unindexable, unreachable: unreachable)
+                       unindexable: unindexable)
     }
 
     /// The coverage of a room the index has never touched: nothing stored is known to be searchable, and its
@@ -200,26 +188,5 @@ package enum SearchCoverageReading {
                 waitingForKeys: conversation.waitingForKeys, queued: conversation.queued, unreadable: conversation.unreadable, cut: conversation.cut)
         }
         return SearchCoverageReport(searched: report.searched, incomplete: incomplete, preparing: preparing)
-    }
-
-    /// The conversations among `rooms` (every conversation when nil) with a coverage gap: a message eviction took
-    /// before its text reached the search file (`search_kept` `notInFile`). The gate never counts such a conversation
-    /// as covered by the file (search-spec-proposal.md#the-search-engine-contract). One seek per room, or one statement for every conversation.
-    package static func gaps(among rooms: [RoomId]?, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<RoomId> {
-        var gaps: Set<RoomId> = []
-        guard let rooms else {
-            for room in try SearchKeptRows.gapRooms(in: snapshot) {
-                if case .interned(let id) = try snapshot.identifier(of: room) {
-                    gaps.insert(id)
-                }
-            }
-            return gaps
-        }
-        for room in rooms {
-            if case .interned(let nid) = try snapshot.lookup(room), try SearchKeptRows.hasGap(nid, in: snapshot) {
-                gaps.insert(room)
-            }
-        }
-        return gaps
     }
 }

@@ -159,10 +159,6 @@ struct IndexTransition {
             key = free
             try txn.execute(
                 SearchTableSQL.insertDocument, Parameters(key.rawValue, event, counted.room, counted.version, sealed, kind), effect: .bookkeeping)
-            // The event is stored again: its row vouches for it, not a kept fact (DC 3.6 "search_kept").
-            if case .interned(let id) = try txn.identifier(of: event) {
-                try SearchKeptRows.forget(id, in: &txn)
-            }
         }
         if let tokens {
             try txn.execute(SearchTableSQL.insertIndexRow, Parameters(key.rawValue, tokens), effect: .bookkeeping)

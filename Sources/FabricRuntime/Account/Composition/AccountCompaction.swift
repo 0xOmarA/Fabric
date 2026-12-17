@@ -36,13 +36,8 @@ package struct AccountCompaction: CompactionServices {
         }
     }
 
-    /// Share the chunk between notification history and entries an older build kept for search.
-    /// Neither set of records requires a surviving event row.
     package func forgetRoomRows(_ room: RoomId, roomNid: RoomNid, limit: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
-        guard limit > 0 else { return 0 }
-        let history = try LedgerCompaction.forgetRoomRows(room, roomNid: roomNid, limit: limit, in: &txn)
-        guard history < limit else { return limit }
-        return try history + SearchKeptRows.deleteRows(of: roomNid, limit: limit - history, in: &txn)
+        try LedgerCompaction.forgetRoomRows(room, roomNid: roomNid, limit: limit, in: &txn)
     }
 
     /// Trim only history records and suppressed rings.

@@ -88,11 +88,6 @@ struct RelationsIncrementalRun {
     private mutating func recomputeRow(of event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         let old = try txn.query(RelationsSQL.storedRelation, event).first
         let relating = try formulas.event(event, in: txn)
-        if let relating, case .relation(.replace(target: let original)) = relating.link {
-            // An edit of an evicted original: the store's word moves to the edit (DC 3.6 "search_kept"). Only a row that
-            // exists changes, so an edit of a stored original writes nothing here.
-            try SearchKeptRows.replace(original, byEdit: relating.id, in: &txn)
-        }
         let input = relating?.asInput
         let new = try input.flatMap { input throws(StoreFailure) in try formulas.row(for: input, in: txn) }
         touched.record(old)

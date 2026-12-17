@@ -57,7 +57,7 @@ enum StoreSurgery {
         let connection = try SQLiteConnection(path: location.paths.store.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
         // A version 1 build never made version 3's tables (their indexes go with them).
-        for table in SearchModule.versionThreeTables {
+        for table in ["search_outbox", "search_state"] {
             try connection.execute("DROP TABLE IF EXISTS \(table)")
         }
         try connection.execute("ALTER TABLE search_doc DROP COLUMN kind")

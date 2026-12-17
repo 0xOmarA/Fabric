@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricJSON
 package import FabricStore
 internal import Synchronization
 
@@ -13,11 +12,7 @@ internal import Synchronization
 /// file and records in the same search-file transaction the highest store commit it applied (`appliedCommit`). A row is
 /// deleted only once a checkpoint pass has made its commit durable in the search file's database file
 /// (`checkpointedCommit`), so the file may commit with `synchronous = NORMAL`: at the next open the drain redoes exactly
-/// the rows above the file's `appliedCommit`, and a power cut is repaired, never answered with a rebuild. Rows name the
-/// message and the conversation by their identifiers, so a deletion still reaches a message whose interned number
-/// eviction dropped.
-
-/// What one outbox row asks the search file to do.
+/// the rows above the file's `appliedCommit`.
 struct OutboxRow: SQLRowDecodable, Sendable, Equatable {
     /// The order of writing.
     let seq: Int64
@@ -305,13 +300,8 @@ enum StoreSeenApplied: SearchStatement {
 ///
 /// It reads the event's row only (no decryption, no text): the drain classifies and analyses from a snapshot after the
 /// commit. A message that became readable (in clear, decrypted on arrival or later, from the backup), was edited or
-/// had its edit removed gets `upsert` at its new content version; a redacted one `removal`, also when eviction already
-/// took its row or its interned number: the stored redaction event itself asks for the removal of a target the store
-/// no longer holds, because the sync's cascade marks nothing for such a target, so a message deleted by its sender is
-/// never found again. An evicted message
-/// gets nothing: eviction never removes a search record (part D's decision of 2026-11-16). A conversation whose history
-/// waits for the forgotten-room deletion (`compaction`'s mark, DC 16) gets `conversationRemoval`: forgetting removes
-/// every record of it at once and for good; leaving keeps them (the lead's decision of 2026-11-17).
+/// had its edit removed gets an upsert at its new content version. Redaction removes
+/// the message. Forgetting removes the whole conversation. Leaving keeps history.
 package struct SearchFileStage: Projection {
     /// `SearchFile`.
     package static let name = ProjectionName("SearchFile")
@@ -337,45 +327,16 @@ package struct SearchFileStage: Projection {
     /// Deletes the durable rows and writes one row per changed message and forgotten conversation (O(changed rows)).
     package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         if let deletable = progress.deletable {
-            try Self.confirmEdits(through: deletable, in: &txn)
             try txn.execute(OutboxWrite.deleteDurable, .through(deletable), effect: .bookkeeping)
             try txn.execute(StoreSeenApplied.raise, Parameters(StoreSeenApplied.key, deletable), effect: .bookkeeping)
         }
-        var touched: [EventId: TouchedEvent] = [:]
-        var order: [EventId] = []
-        for kind in Self.eventKinds {
-            for case .event(let room, let event) in dirty.scopes(of: kind) {
-                if touched[event] == nil {
-                    order.append(event)
-                    touched[event] = TouchedEvent(room: room, redacted: false)
-                }
-                if kind == .redactions {
-                    touched[event]?.redacted = true
-                }
-            }
-        }
+        var seen = Set<EventId>()
         var rows: [(EventId, RoomId, OutboxDecision)] = []
-        for event in order {
-            guard let touch = touched[event] else {
-                continue
-            }
-            let decision: OutboxDecision
-            if case .interned(let reference) = try txn.lookup(event) {
-                decision = try Self.decision(for: reference.nid, in: txn)
-            } else {
-                decision = .absent
-            }
-            switch decision {
-            case .absent where touch.redacted:
-                rows.append((event, touch.room, .removal))
-            case .absent, .none:
-                continue
-            case .upsert, .removal:
-                rows.append((event, touch.room, decision))
-            case .redaction(let target):
-                if try Self.holdsNoRow(of: target, in: txn) {
-                    rows.append((target, touch.room, .removal))
-                }
+        for kind in Self.eventKinds {
+            for case .event(let room, let event) in dirty.scopes(of: kind) where seen.insert(event).inserted {
+                guard case .interned(let reference) = try txn.lookup(event) else { continue }
+                let decision = try Self.decision(for: reference.nid, in: txn)
+                if decision != .none { rows.append((event, room, decision)) }
             }
         }
         var forgotten: [RoomId] = []
@@ -400,7 +361,7 @@ package struct SearchFileStage: Projection {
                 try txn.execute(OutboxWrite.message, .message(.upsert, event, room, version, commit: commit), effect: .bookkeeping)
             case .removal:
                 try txn.execute(OutboxWrite.message, .message(.removal, event, room, [], commit: commit), effect: .bookkeeping)
-            case .absent, .none, .redaction:
+            case .none:
                 continue
             }
         }
@@ -444,13 +405,10 @@ package struct SearchFileStage: Projection {
         -> OutboxDecision
     {
         guard let stored = try store.query(StoredSearchEventQuery.byNid, event).first else {
-            return .absent
+            return .none
         }
         guard !stored.isState else {
             return .none
-        }
-        if stored.type == Self.redactionType {
-            return Self.redactedTarget(stored.raw).map(OutboxDecision.redaction) ?? .none
         }
         guard stored.redaction == .none else {
             return .removal
@@ -464,92 +422,14 @@ package struct SearchFileStage: Projection {
     }
 }
 
-extension SearchFileStage {
-    /// The redaction event type.
-    static let redactionType = "m.room.redaction"
-
-    /// Before the durable rows go: for each durable write of an edit whose original the store no longer holds, the
-    /// search file holds the edit's text under `SearchKeptRows.editVersion(of:)`, so the original's kept row becomes
-    /// `current` (`SearchKeptRows.confirm`, which leaves a row at another version, a newer edit's, as it is).
-    static func confirmEdits(through commit: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
-        for row in try txn.query(durableWritesQuery, commit) {
-            guard let target = row.target, let event = try? EventId(row.id), try holdsNoRow(of: target, in: txn)
-            else {
-                continue
-            }
-            try SearchKeptRows.confirm(target, version: SearchKeptRows.editVersion(of: event), in: &txn)
-        }
-    }
-
-    /// The event a redaction names: `redacts` at the top level (room versions up to 10) or in `content` (11 and later).
-    static func redactedTarget(_ raw: [UInt8]) -> EventId? {
-        guard let root = try? JSONDocument.parse(raw).root else {
-            return nil
-        }
-        let named = (try? root["redacts"]?.string()) ?? (try? root["content"]?["redacts"]?.string())
-        return named.flatMap { try? EventId($0) }
-    }
-
-    /// Whether the store holds no row of `event`: the redaction's cascade then marks nothing (`RedactionCascade.apply`
-    /// answers `awaitingTarget` and only records the redaction as waiting), so the stage itself asks for the removal.
-    static func holdsNoRow(of event: EventId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard case .interned(let reference) = try txn.lookup(event) else {
-            return true
-        }
-        return try txn.query(StoredSearchEventQuery.byNid, reference.nid).isEmpty
-    }
-}
-
-/// A message still present when we confirm its durable write.
-struct DurableMessage: SQLRowDecodable, Sendable {
-    /// The original outbox identifier.
-    let id: String
-    /// The original event when this row is an edit.
-    let target: EventId?
-
-    /// Extract the relation here so the result never holds a backlog of message envelopes.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        id = try row.text(0)
-        let raw = try row.blob(1)
-        let relation = try? JSONDocument.parse(raw).root["content"]?["m.relates_to"]
-        target = SearchOutboxDrain.replacedTarget(relation)
-    }
-}
-
-/// The messages of the durable write rows, for the edits' confirmation.
-/// Every transaction that deletes durable rows.
-/// Up to a commit.
-/// Binds the commit.
-/// An event still in the store.
-/// Resolve the durable rows together. An event that has itself been evicted cannot confirm an edit.
-private let durableWritesQuery: some HotQuery<Int64, DurableMessage> = SearchModule.hotQuery(
-    """
-    SELECT o.event_id, e.raw FROM search_outbox AS o
-    JOIN event_ref AS r ON r.event_id = o.event_id JOIN event AS e ON e.event_nid = r.event_nid
-    WHERE o.written_commit <= ? AND o.change = 1
-    """
-)
-
-/// One event the transaction touched.
-private struct TouchedEvent {
-    /// Its conversation, as the mark names it.
-    let room: RoomId
-    /// Whether a redaction marked it.
-    var redacted: Bool
-}
-
 /// What the stage writes for one event.
 enum OutboxDecision: Equatable {
-    /// The store holds no row of it (evicted, or never stored): nothing, unless a redaction names it.
-    case absent
     /// Nothing: not a message, or not placed by the relations index yet.
     case none
     /// Write the message at this content version.
     case upsert([UInt8])
     /// Remove the message.
     case removal
-    /// A redaction of this event: its removal, when the store no longer holds the event (evicted).
-    case redaction(EventId)
 }
 
 /// Whether a conversation waits for the forgotten-room deletion: FabricWork's `job_mark` of the compaction job keyed by
