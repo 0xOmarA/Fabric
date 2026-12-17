@@ -60,9 +60,11 @@ def save_from_viewer(t: Row, app: Any, findings: Any, sent: str, expected: str, 
     except Fail as failure:
         findings.check(False, f"{failure} (what names the picture: {texts_naming(app, sent)[:5] or 'nothing'})")
         return
-    save = viewer_control(app, viewer, "Save…")
-    if save is None:
-        findings.check(False, "the viewer offers Save…")
+    # The viewer can open on a thumbnail while the original is still loading.
+    try:
+        save = t.wait("the viewer to enable Save…", lambda: viewer_control(app, viewer, "Save…"), 30)
+    except Fail as failure:
+        findings.check(False, str(failure))
     else:
         app.press(f"path={save['path']}")
         target = chooser / expected

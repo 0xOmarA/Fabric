@@ -275,8 +275,10 @@ def h2(t: Row) -> None:
             f"the server's user directory finds {wanted.user_id} for “Marisol Quint {tag}”")
     open_results(t, app, f"Marisol Quint {tag}")
     menu = "role=AXMenuButton;exact=Results"
-    items = app.in_app_menu_items(menu, "the search results menu")
-    people = next(item["title"] for item in items if item["title"].translate(kit.NAME_MARKS).startswith("People"))
+    # Opening the menu while the directory is still answering gives the item a temporary count.
+    people = t.wait("the People result count", lambda: next(
+        (item["title"] for item in app.in_app_menu_items(menu, "the search results menu")
+         if item["title"].translate(kit.NAME_MARKS) == "People 1"), None), 30)
     app.in_app_menu(menu, people, "the search results menu")
     t.wait("one directory result for Marisol", lambda: {
         f"Marisol Quint {tag}", "1 result"
