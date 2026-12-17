@@ -12,7 +12,8 @@ import Testing
 /// AA-G15's leg over `LargeAccount` (agent access 7.1, 17.5): the seeded account of 3,000 rooms, 200 of them encrypted
 /// with 300 members, on a tuwunel of the rig's own (`OwnedServerProcessRig`, since the farm shares no prebuilt
 /// account). The test holds one of the generic cases' slots while it runs.
-@Suite(.scratchDirectory, .genericCaseSlot)
+// Both protocol revisions clone the same 3,000-room seed. Build it only once on a fresh checkout.
+@Suite(.serialized, .scratchDirectory, .genericCaseSlot)
 struct ResultSizeGenericTests {
     /// The agent host serves the fixture catalog and owns the large account; a client approved through an app host
     /// launched only to write the grant (its runtime held, so it never takes the account over) calls every registered

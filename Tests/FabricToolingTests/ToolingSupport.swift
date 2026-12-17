@@ -255,19 +255,3 @@ enum RepositoryFiles {
             .filter { FileManager.default.fileExists(atPath: root.appending(path: $0).path(percentEncoded: false)) }.sorted()
     }
 }
-
-/// The suites of scripts/test.sh's `run_suite` and the test targets each names with `--filter`.
-enum RunnerSuites {
-    /// Target -> suite for every `<suite>) swift_test <label> ... --filter <Target>Tests` line of `run_suite`.
-    static func targetsNamedInRunSuite() throws -> [String: String] {
-        let text = try String(contentsOf: Tooling.script("test.sh"), encoding: .utf8)
-        let line = #/^\s*([a-z]+)\)\s*swift_test\s+\S+\s+(.*)$/#.anchorsMatchLineEndings()
-        var named: [String: String] = [:]
-        for match in text.matches(of: line) {
-            for target in match.output.2.matches(of: #/--filter\s+(Fabric[A-Za-z]+Tests)\b/#) {
-                named[String(target.output.1)] = String(match.output.1)
-            }
-        }
-        return named
-    }
-}

@@ -34,28 +34,6 @@ struct DesignRenderIndexTests {
         #"{"render":{"surface":"s4","state":"\#(state)","appearance":"\#(appearance)","contrast":"standard","size":{"width":\#(width),"height":\#(height)}}}"#
     }
 
-    /// Every suite on the review list is a suite of a design shard, and the list names a screen for each surface of the
-    /// owner's review (the main window at three sizes, thread, search, details and members, profile, Settings, call
-    /// window and docked bar, sheets and alerts, hover bar and message menu, emoji picker, the narrowest list pane and
-    /// long names).
-    @Test func reviewListNamesShardedSuitesAndEveryReviewScreen() throws {
-        let text = try String(contentsOf: Tooling.script("design-review-renders.txt"), encoding: .utf8)
-        let lines = text.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }.map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
-
-        let suites = lines.filter { $0.first == "suite" }.map { $0[1] }
-        let screens = lines.filter { $0.first == "screen" }.map { $0.count > 2 ? $0[2] : "" }
-        let sharded = Set(try DesignShards.read().flatMap(\.suites))
-
-        #expect(suites.allSatisfy(sharded.contains), "\(suites.filter { !sharded.contains($0) })")
-        let wanted = [
-            "smallest", "default", "large", "thread", "search", "details", "members", "profile", "Settings", "call window", "docked call bar", "sheet",
-            "alert", "hover bar", "menu", "ringing", "emoji picker", "narrowest", "long names",
-        ]
-        for word in wanted {
-            #expect(screens.contains { $0.localizedCaseInsensitiveContains(word) }, "no review screen mentions \(word)")
-        }
-    }
-
     /// The index lists each picture with its screen, its state, its size in points and pixels and its appearance (a
     /// picture without a sidecar taking its state's one appearance), and passes when every review screen has a light and a dark
     /// picture; with a screen's dark picture taken out, it fails and names that screen and the appearance it lacks.
@@ -105,19 +83,5 @@ struct DesignRenderIndexTests {
 
         #expect(clean.standardOutput == "\(short)\n", "\(clean.standardError)")
         #expect(modified.standardOutput == "\(short)-modified\n", "\(modified.standardError)")
-    }
-
-    /// `design` runs exactly the shards `--shard` names, each in its own call in the file's order, however many are
-    /// named; `cost design` refuses two, and `--keep-renders` is refused outside `design`.
-    @Test func designRunsEveryShardNamedAndKeepRendersIsDesignOnly() async throws {
-        let order = try DesignShards.read().map(\.name)
-
-        let two = try await RunnerCall.printed("design", options: ["--shard", "scene", "--shard", "harness", "--keep-renders"])
-        let cost = try await Tooling.run(Tooling.script("test.sh"), arguments: ["cost", "design", "--shard", "scene", "--shard", "harness", "--print-calls"])
-        let unit = try await Tooling.run(Tooling.script("test.sh"), arguments: ["unit", "--keep-renders", "--print-calls"])
-
-        #expect(two.map(\.label) == order.filter { ["scene", "harness"].contains($0) }.map { "design-\($0)" })
-        #expect(cost.status != 0 && cost.standardError.contains("measures one shard"), "\(cost.standardError)")
-        #expect(unit.status != 0 && unit.standardError.contains("--keep-renders is an option of `design` only"), "\(unit.standardError)")
     }
 }

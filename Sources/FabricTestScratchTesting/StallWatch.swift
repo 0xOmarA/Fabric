@@ -14,8 +14,7 @@ internal import Testing
 /// (scripts/test.sh sets it to four fifths of its watchdog's interval, so the dump lands before the watchdog stops the
 /// process), 240 s without it. The watch reads the stream's new lines once a second on the real clock, as the runner's
 /// watchdog does; what counts as a stall is `StallLedger`'s. When the runner names a file in `FABRIC_STALL_VERDICT`, the
-/// watch also writes its verdict there (`verdictRecord(_:verdict:)`), the file scripts/test.sh reads to run a starved
-/// call's unfinished tests again and scripts/test-target.sh reads when the process's console has no verdict.
+/// watch also saves the stall classification beside the event stream.
 ///
 /// ```
 /// test process stall: no test ended for 240 s; the stack of the main thread:
@@ -159,7 +158,7 @@ package struct StallWatch: Equatable, Sendable {
         return "test process stall: \(count) started and not ended: \(stall.running.joined(separator: ", "))"
     }
 
-    /// The verdict file's text (`FABRIC_STALL_VERDICT`), one item a line, the form scripts/lib/stall-stop.py writes too:
+    /// The verdict file's text (`FABRIC_STALL_VERDICT`), one item per line.
     /// the verdict's word (busy, parked, starved or slow), the report's verdict line, its line of tests started and not
     /// ended, and those tests' event-stream IDs, separated by tabs.
     ///

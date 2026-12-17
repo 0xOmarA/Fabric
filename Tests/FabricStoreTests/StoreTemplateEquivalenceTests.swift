@@ -54,8 +54,7 @@ struct StoreTemplateEquivalenceTests {
         #expect(try StoreFileFacts(second).storeID == secondID.bytes)
     }
 
-    /// The lease acquires a clone at generation 1 and its writer commits to it. The test does nothing else, so its
-    /// duration in the serial cost report (`scripts/test.sh cost`) is the clone plus lease cost of a fixture.
+    /// The first owner of a clone must be able to acquire it and commit.
     @Test func clonedStoreIsAcquiredAtGenerationOneAndWritten() async throws {
         let fixture = try StoreFixture(rootURL: TestScratch.newFolder(named: "root"), creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(fixture.store, modules: fixture.modules, creator: .app)

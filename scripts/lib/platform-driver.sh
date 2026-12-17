@@ -1,20 +1,7 @@
 # The platform suite's machine-wide lock, LaunchServices sweep and interface driver (PN 4.2) of scripts/test.sh.
-# Sourced by scripts/test.sh, never run; the caller defines `fail` and `runner_sleep` (see scripts/test.sh) and sets
-# SCRIPT_DIR, REPO_ROOT, RUN_ROOT, FABRIC_RUN_DIR, FABRIC_PYTHON and HOME before it sources this file.
-#
-# Every wait on the driver is counted in ticks, never measured: a tick is one `driver_tick`, a pause of a tenth of a
-# second (`runner_sleep 0.1`) between two looks at the channel, so a deadline of S seconds is S*10 ticks. Everything
-# this file does to the driver's processes goes through five more seams: `driver_launch APP CHANNEL` starts the
-# driver (`open`), `driver_alive PID` says whether a pid lives (`kill -0`), `driver_processes` lists the live
-# processes whose command line names the channel (`pgrep`) and `driver_signal SIGNAL PID...` signals them (`kill`);
-# `driver_keep_awake PID` keeps the display awake while the runner lives (`caffeinate`). The runner's own tests replace
-# the six functions with a scripted driver that answers inside `driver_tick`, in the
-# file FABRIC_DRIVER_TEST_OVERRIDES names (scripts/test.sh sources it right after this file), so the outcome of every
-# exchange and the exact number of ticks it took are fixed by the script, never by how fast a machine runs.
-
-# driver_tick: one tick of every wait on the driver (see above).
+# Sourced after the runner has created its private run directories.
 driver_tick() {
-    runner_sleep 0.1
+    sleep 0.1
 }
 
 # driver_launch APP CHANNEL: starts the driver bundle APP on CHANNEL through LaunchServices, in the background, with
@@ -222,7 +209,7 @@ driver_kill() {
     pids="$(driver_pids)"
     [[ -n "$pids" ]] || return 0
     driver_signal TERM $pids
-    runner_sleep 1
+    sleep 1
     driver_signal KILL $(driver_pids)
 }
 
@@ -361,7 +348,7 @@ PYTHON
 # once per machine, so its machine-wide record stands in for it when this run skipped it.
 platform_summary() {
     local facts="$FABRIC_RUN_DIR/platform-facts" outcome=passed file checks
-    local xunit="$FABRIC_RUN_DIR/xunit-platform-swift-testing.xml" once="$PLATFORM_RECORD"
+    local xunit="$FABRIC_RUN_DIR/xunit-platform.xml" once="$PLATFORM_RECORD"
     [[ "$1" -eq 0 ]] || outcome=failed
     mkdir -p "$facts" || return 1
     if [[ -f "$xunit" ]]; then

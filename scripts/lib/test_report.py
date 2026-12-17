@@ -20,7 +20,7 @@ class TestReport(unittest.TestCase):
         self.root = Path(folder.name)
         self.xml = self.root / "events.xml"
 
-    def judge(self, fixture="parallel", *, extra="", allowed="", status=0, mode="run"):
+    def judge(self, fixture="parallel", *, extra="", allowed="", status=0):
         stream = self.root / "events.jsonl"
         if fixture:
             extra = (FIXTURES / f"recorded-{fixture}.jsonl").read_text() + "\n" + extra
@@ -30,7 +30,7 @@ class TestReport(unittest.TestCase):
         skips = self.root / "skips"
         skips.write_text(allowed)
         report = REPORT["Report"](SimpleNamespace(
-            manifest=manifest, expected_skips=skips, mode=mode, run_seconds=None, lint_seconds=None))
+            manifest=manifest, expected_skips=skips, run_seconds=None, lint_seconds=None))
         report.judge()
         return report
 

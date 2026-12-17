@@ -1,3 +1,4 @@
+import Darwin
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -98,12 +99,13 @@ struct BenchTemporaryFolderTests {
         }
         try Data().write(to: killed.appending(path: "run.lock"))
         try Data().write(to: live.appending(path: "run.lock"))
-        let holder = try await FlockHolder.start(holding: live.appending(path: "run.lock"))
+        let holder = try FileHandle(forReadingFrom: live.appending(path: "run.lock"))
+        try #require(flock(holder.fileDescriptor, LOCK_EX | LOCK_NB) == 0)
         let arguments = ["--report", "--measurements", reports.path(percentEncoded: false)]
 
         let whileAlive = try await Tooling.run(copy.script, arguments: arguments, environment: ["FABRIC_BENCH_TMP_ROOT": ""])
         let leftWhileAlive = try FileManager.default.contentsOfDirectory(atPath: copy.benchTmp.path(percentEncoded: false)).sorted()
-        try await holder.finish()
+        try holder.close()
         let afterwards = try await Tooling.run(copy.script, arguments: arguments, environment: ["FABRIC_BENCH_TMP_ROOT": ""])
         let leftAfterwards = try FileManager.default.contentsOfDirectory(atPath: copy.benchTmp.path(percentEncoded: false)).sorted()
 

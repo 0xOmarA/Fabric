@@ -25,7 +25,6 @@ Tests/FabricStoreTests/Support/LockSharing.swift:stop  # harness: ends the lock-
 Tests/FabricTestScratchTests/ScratchSweepTests.swift:childKilledFromAnotherThreadDiesOfTheSignalInsteadOfExitingNormally  # tooling: the scratch facility's kill stand-in dies of its signal
 Tests/FabricTestScratchTests/ScratchTestSupport.swift:killItselfNow  # tooling: the SIGKILL the scratch facility's stand-in child sends itself
 Tests/FabricTestScratchTests/ScratchTestSupport.swift:start  # tooling: ends the scratch facility's lock-holder stand-in when it did not report its lock
-Tests/FabricToolingTests/RunnerTemporaryFolderTests.swift:start  # tooling: ends the runner's lock-holder stand-in when it did not report its lock
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:stop  # opt-in: the platform suite's access probes end their programs
 Tests/Platform/AgentAccess/Probes/AgentAccessBridgeChecks.swift:bridgeExitsOnceItsParentHasExited  # opt-in: the platform check kills the bridge's launcher once the bridge has answered, so the parent's exit comes after the answer and the bridge must follow it
 Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:machServiceStartsTheAgentOnDemand  # opt-in: launchd restarts the agent the platform check killed
