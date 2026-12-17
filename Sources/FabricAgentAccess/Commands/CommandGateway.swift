@@ -39,8 +39,6 @@ package struct CommandGateway: Sendable {
     let limiter: AccessRateLimiter
     /// The clock the follow-up's bound runs on.
     let time: TimeSource
-    /// The kinds' cancel values.
-    let cancels: CancelValues
     /// The Fabric-side steps (4.7).
     let steps: StepServices
     /// The daily quotas, persisted (12.1).
@@ -54,7 +52,7 @@ package struct CommandGateway: Sendable {
 
     package init(
         operations: any OperationsSource, index: any OperationIndex, keys: any AccessKeySource, limiter: AccessRateLimiter, time: TimeSource,
-        cancels: CancelValues, steps: StepServices, quotas: any DailyQuotaLedger, reads: any AccountReadSource, notices: any AgentAccessNotices
+        steps: StepServices, quotas: any DailyQuotaLedger, reads: any AccountReadSource, notices: any AgentAccessNotices
     ) {
         self.notices = notices
         self.reads = reads
@@ -64,7 +62,6 @@ package struct CommandGateway: Sendable {
         self.keys = keys
         self.limiter = limiter
         self.time = time
-        self.cancels = cancels
         self.steps = steps
     }
 
@@ -254,8 +251,8 @@ package struct CommandGateway: Sendable {
                 continue
             }
             let fill = FillHistoryCommand(room: room.id, before: gap, limit: limit)
-            let prepared = try CommandDrafts().prepare(fill, in: room)
-            guard prepared.submission == .localOnly, case .is(.read) = prepared.actionClass else {
+            let prepared = try PreparedCommand(fill, in: room)
+            guard case .is(.read) = prepared.actionClass else {
                 throw Self.refusal("a history fill was not a local-only read")
             }
             let command = try await submit(prepared, origin: origin, on: account)
@@ -303,15 +300,7 @@ package struct CommandGateway: Sendable {
         }
         let origin = AgentAccessOrigin(client: client, tool: try Self.tag(tool), arguments: try CommandIdentity.digest(of: .object(["operation": .string(OperationHandle(id).text)])))
         if case .queued = record.status {
-            guard let version = try? PayloadVersionRange(WithdrawCommand.payloadVersions).current else {
-                throw .internalFault(FaultReference.logged("the withdrawal declares no usable payload version"))
-            }
-            let withdrawal = WithdrawCommand(target: id)
-            try await submit(
-                PreparedCommand(
-                    kind: WithdrawCommand.kind, payloadVersion: version, lane: .independent, payload: withdrawal.jsonValue(),
-                    actionClass: withdrawal.actionClass, submission: WithdrawCommand.submission, consent: .agentSubmits),
-                origin: origin, on: account)
+            try await submit(PreparedCommand(WithdrawCommand(target: id), in: nil), origin: origin, on: account)
             record = try await follow(
                 record, on: account, as: FollowUp(wait: Self.cancelImportWait, progress: CallProgress(reporter: nil)),
                 until: { status in
@@ -324,9 +313,13 @@ package struct CommandGateway: Sendable {
         case .running, .waiting, .needsUser:
             break
         }
-        guard let payload = record.payload, let cancelValue = cancels.cancelValue(of: record.kind, operation: id, payload: payload) else {
+        // Once imported, only a queued message send can still be cancelled.
+        guard record.kind == SendRoomEventCommand.kind, let payload = record.payload,
+            let document = try? JSONDocument.parse(payload.encoded()), let send = try? SendRoomEventCommand(json: document.root)
+        else {
             throw .notCancellable
         }
+        let cancelValue = try PreparedCommand(CancelOutgoingCommand(room: send.room, item: send.transaction), in: nil)
         for round in 1...Self.cancelRounds {
             let submitted = try await submit(cancelValue, origin: origin, on: account)
             let cancel = OperationRecord(

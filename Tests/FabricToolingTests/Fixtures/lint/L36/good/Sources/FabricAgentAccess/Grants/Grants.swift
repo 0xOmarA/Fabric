@@ -1,2 +1,2 @@
-// StepConsentSubmitter is the app's
+// AccessGrantWriter is the app's
 struct Grants {}

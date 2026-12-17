@@ -64,9 +64,9 @@ enum RenameConversation: CommandTool {
     }
 
     /// `alreadyDone` when the stored name already is the new one; otherwise the state event Room Settings submits.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
-        let account = try context.reads.account()
-        let room = try await context.reads.visibleConversation(in: [.joined])
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        let account = try context.account()
+        let room = try await context.visibleConversation(in: [.joined])
         let settings = try await account.room(RoomSettingsStates.self, in: room)
         do throws(StoreFailure) {
             if try await settings.nameIs(input.name.userText) {
@@ -81,7 +81,7 @@ enum RenameConversation: CommandTool {
         } catch {
             throw ToolError(submitting: error)
         }
-        let rename = try context.drafts.prepare(command, in: room)
+        let rename = try PreparedCommand(command, in: room)
         guard account.grant.asks.asks(.renaming) else {
             return .submit(rename)
         }

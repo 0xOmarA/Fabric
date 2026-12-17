@@ -57,15 +57,10 @@ struct ProbeCommand: RegisteredCommandPayload {
         CommandPreview(rows: [PreviewRow(label: "Change", value: .fabric("Probe"))], stepLine: .none)
     }
 
-    /// Any context.
-    static let submission = SubmissionRule.anyContext
-    static let consent = ConsentRule.agentSubmits
     /// One reason of its own, so AA-T9 renders a test kind's reason too.
     static let failureReasons = [KindFailureReason(code: "probe_refused", retry: .mayRetry, sentence: "The probe was refused.")]
     /// No waits.
     static let waits: [RegisteredWait] = []
-    /// Never cancelled after import.
-    static let cancelRule = CancelRule.beforeImportOnly
 
     /// The probe's success: its kind's name.
     typealias Success = ProbeSuccess
@@ -272,67 +267,66 @@ enum ProbeTool<Marker: ProbeMarker>: CommandTool {
     /// The framework probes plan every production kind, so they declare every effect; `OthersSeeTests` checks the rule.
     static var othersSee: Set<VisibleEffect> { Set(VisibleEffect.allCases) }
 
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         let room = VisibleRoom(resolvedByGrant: AccessWorld.room)
-        let drafts = context.drafts
         switch input.plan {
         case .alreadyDone: return .alreadyDone(ProbeOutcome(kind: OperationCode("none"), label: nil))
-        case .actsRead: return .submit(try drafts.prepare(ProbeCommand(.acts(.read)), in: nil))
-        case .actsConverse: return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
-        case .actsMembership: return .submit(try drafts.prepare(ProbeCommand(.acts(.membership)), in: nil))
-        case .actsRoomSettings: return .submit(try drafts.prepare(ProbeCommand(.acts(.roomSettings)), in: nil))
-        case .actsModeration: return .submit(try drafts.prepare(ProbeCommand(.acts(.moderation)), in: nil))
-        case .actsSecurity: return .submit(try drafts.prepare(ProbeCommand(.acts(.security)), in: nil))
-        case .actsAccount: return .submit(try drafts.prepare(ProbeCommand(.acts(.account)), in: nil))
-        case .redactOwn: return .submit(try drafts.prepare(ProbeCommand(.redacts(AccessWorld.room, ProbeEvents.own)), in: room))
-        case .redactOther: return .submit(try drafts.prepare(ProbeCommand(.redacts(AccessWorld.room, ProbeEvents.other)), in: room))
-        case .redactUnknown: return .submit(try drafts.prepare(ProbeCommand(.redacts(AccessWorld.room, ProbeEvents.unknown)), in: room))
-        case .cancellation: return .submit(try drafts.prepare(ProbeCommand(.cancels), in: nil))
-        case .join: return .submit(try drafts.prepare(MembershipCommand(room: AccessWorld.room, action: .join(via: [])), in: room))
-        case .kick: return .submit(try drafts.prepare(MembershipCommand(room: AccessWorld.room, action: .kick(AccessWorld.bob)), in: room))
+        case .actsRead: return .submit(try PreparedCommand(ProbeCommand(.acts(.read)), in: nil))
+        case .actsConverse: return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
+        case .actsMembership: return .submit(try PreparedCommand(ProbeCommand(.acts(.membership)), in: nil))
+        case .actsRoomSettings: return .submit(try PreparedCommand(ProbeCommand(.acts(.roomSettings)), in: nil))
+        case .actsModeration: return .submit(try PreparedCommand(ProbeCommand(.acts(.moderation)), in: nil))
+        case .actsSecurity: return .submit(try PreparedCommand(ProbeCommand(.acts(.security)), in: nil))
+        case .actsAccount: return .submit(try PreparedCommand(ProbeCommand(.acts(.account)), in: nil))
+        case .redactOwn: return .submit(try PreparedCommand(ProbeCommand(.redacts(AccessWorld.room, ProbeEvents.own)), in: room))
+        case .redactOther: return .submit(try PreparedCommand(ProbeCommand(.redacts(AccessWorld.room, ProbeEvents.other)), in: room))
+        case .redactUnknown: return .submit(try PreparedCommand(ProbeCommand(.redacts(AccessWorld.room, ProbeEvents.unknown)), in: room))
+        case .cancellation: return .submit(try PreparedCommand(ProbeCommand(.cancels), in: nil))
+        case .join: return .submit(try PreparedCommand(MembershipCommand(room: AccessWorld.room, action: .join(via: [])), in: room))
+        case .kick: return .submit(try PreparedCommand(MembershipCommand(room: AccessWorld.room, action: .kick(AccessWorld.bob)), in: room))
         case .rename:
             return .submit(
-                try drafts.prepare(
+                try PreparedCommand(
                     SetStateCommand(room: AccessWorld.room, eventType: try! EventType("m.room.name"), stateKey: StateKey(""), content: ["name": "Plans"]),
                     in: room))
         case .powerLevels:
             return .submit(
-                try drafts.prepare(
+                try PreparedCommand(
                     SetStateCommand(
                         room: AccessWorld.room, eventType: try! EventType("m.room.power_levels"), stateKey: StateKey(""), content: ["users_default": 0]),
                     in: room))
-        case .openDirectChat: return .submit(try drafts.prepare(OpenDMCommand(user: AccessWorld.bob), in: nil))
-        case .charged: return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil), charges: [.newConversation])
+        case .openDirectChat: return .submit(try PreparedCommand(OpenDMCommand(user: AccessWorld.bob), in: nil))
+        case .charged: return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil), charges: [.newConversation])
         case .doneOnceLanded:
             guard !ProbeLanding.landed else {
                 return .alreadyDone(ProbeOutcome(kind: OperationCode("none"), label: nil))
             }
-            return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
         case .refusedOnceLanded:
             guard !ProbeLanding.landed else {
                 throw .conversationNotFound
             }
-            return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
         case .stepThenDone:
             guard ProbeLanding.landed else {
-                return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+                return .afterFabricStep(try StepProbe.step(), try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
             }
             return .alreadyDone(ProbeOutcome(kind: OperationCode("none"), label: nil))
         case .stepThenSubmit:
             guard ProbeLanding.landed else {
-                return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+                return .afterFabricStep(try StepProbe.step(), try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
             }
-            return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
         case .stepThenRefused:
             guard ProbeLanding.landed else {
-                return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+                return .afterFabricStep(try StepProbe.step(), try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
             }
             throw .conversationNotFound
         case .submitThenStep:
             guard ProbeLanding.landed else {
-                return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+                return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
             }
-            return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            return .afterFabricStep(try StepProbe.step(), try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
         }
     }
 
@@ -450,9 +444,9 @@ enum OrderedProbe: CommandTool {
     static let gate = ToolGate<Input>([.setDisplayName], in: \.conversation, requiring: [.membership([.joined])])
 
     /// Records the plan and submits a probe.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         StepTrace.current?.record("body")
-        return .submit(try context.drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+        return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
     }
 
     /// The kind that succeeded.

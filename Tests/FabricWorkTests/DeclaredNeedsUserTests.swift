@@ -150,16 +150,10 @@ extension TestSendRegistration {
     static var kind: CommandKindID { SendCommand.kind }
     /// The send's versions.
     static var payloadVersions: DeclaredPayloadVersions { SendCommand.payloadVersions }
-    /// Any context.
-    static var submission: SubmissionRule { .anyContext }
-    /// The agent submits it.
-    static var consent: ConsentRule { .agentSubmits }
     /// None.
     static var failureReasons: [KindFailureReason] { [] }
     /// None.
     static var waits: [RegisteredWait] { [] }
-    /// Before import only.
-    static var cancelRule: CancelRule { .beforeImportOnly }
     /// A message send.
     var actionClass: PayloadActionClass { .is(.converse) }
     /// Nothing to show.

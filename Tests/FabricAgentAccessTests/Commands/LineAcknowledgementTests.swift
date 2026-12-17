@@ -201,12 +201,12 @@ private enum GatedProbe: CommandTool {
     static let effect = ToolEffect.command(.adds)
 
     /// Waits at the gate, then submits a probe; without a gate it submits nothing, so the test fails rather than race.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         guard let gate = PlanGate.current else {
             throw .internalFault(FaultReference.logged("the gated probe ran without its gate"))
         }
         await gate.passed()
-        return .submit(try context.drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+        return .submit(try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
     }
 
     /// The kind that succeeded.

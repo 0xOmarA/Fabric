@@ -1,13 +1,8 @@
 package import FabricCore
 package import FabricWork
 
-/// The one check every submitter of an allowed step runs first (agent access 4.6, 4.7): the agent when it reads an
-/// `allowed` answer, and the app's `StepConsentSubmitter` before it builds a consent. It runs, for that step, the
-/// checks the call ran: the step is still `allowed` (not withdrawn by a revocation, a narrowing or the cancel route);
-/// the client still holds a current, anchored grant on the account; the grant's scope and consented classes still admit
-/// the payload's class; and the payload's room still resolves as visible under the current grant. Any failure is a
-/// withdrawal, and nothing is submitted, so one stale click on an old sheet never acts for a client the user has since
-/// limited.
+/// Recheck the anchored grant, consented classes, scope and room visibility immediately
+/// before submitting an approved step. Withdraw it on any failure.
 ///
 /// ```swift
 /// switch await StepAllowCheck.verdict(for: stored, grants: grants) {

@@ -75,9 +75,9 @@ enum SendMessage: CommandTool {
     }
 
     /// The composer's send of the document, placed as asked.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
-        let account = try context.reads.account()
-        let room = try await context.reads.visibleConversation(in: [.joined])
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        let account = try context.account()
+        let room = try await context.visibleConversation(in: [.joined])
         let facts = try await account.room(RoomFactsRepository.self, in: room)
         try await refuseReplaced(facts)
         for target in [input.replyTo, input.threadRoot].compactMap({ $0 }) {
@@ -97,7 +97,7 @@ enum SendMessage: CommandTool {
         } catch {
             throw ToolError(submitting: error)
         }
-        return .submit(try context.drafts.prepare(send, in: room))
+        return .submit(try PreparedCommand(send, in: room))
     }
 
     /// The `sync.sendRoomEvent` kind's success names the room and the event.

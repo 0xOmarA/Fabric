@@ -133,8 +133,8 @@ enum QuotaProbe: CommandTool {
     static let rate = AccessRateClass.send
 
     /// A display-name edit.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
-        .submit(try context.drafts.prepare(AccountOperationCommand(ProfileEditOperation.set(field: "displayname", value: "Probe")), in: nil))
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        .submit(try PreparedCommand(AccountOperationCommand(ProfileEditOperation.set(field: "displayname", value: "Probe")), in: nil))
     }
 
     /// Nothing.
@@ -177,16 +177,10 @@ extension DeleteDevicesRegistration {
     var actionClass: PayloadActionClass { .is(.profile) }
     /// Nothing to show.
     var preview: CommandPreview { CommandPreview(rows: [], stepLine: .none) }
-    /// Any context.
-    static var submission: SubmissionRule { .anyContext }
-    /// Never a step.
-    static var consent: ConsentRule { .agentSubmits }
     /// None.
     static var failureReasons: [KindFailureReason] { [] }
     /// None.
     static var waits: [RegisteredWait] { [] }
-    /// Before import only.
-    static var cancelRule: CancelRule { .beforeImportOnly }
 
     /// Never read.
     static func reading(afterIntentOf command: CommandID, payload: Self, after: AfterIntent, in snapshot: borrowing ReadTransaction)

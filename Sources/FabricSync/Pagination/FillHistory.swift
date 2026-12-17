@@ -7,8 +7,7 @@ package import FabricWork
 /// read. `read_messages` that reaches a stored gap going older submits it through `QueryContext.fillHistory`, once per gap,
 /// and whichever process owns the account imports it and fills the gap with its pagination controller.
 ///
-/// It changes nothing for anyone else (it only places older history in this store), so its registration is
-/// `.localOnly` and every value is `read` (agent access 4.2 rule 6). Its pages are `PaginationPurpose.visibleGap`,
+/// Fills place older history in the local store. Their pages use `PaginationPurpose.visibleGap`,
 /// exactly as the interface's scroll toward older history, so the ledger's placement rule decides whether a placed
 /// event is an arrival (agent access 8.2): placement before the horizon never is.
 package struct FillHistoryCommand: CommandPayload {

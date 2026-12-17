@@ -10,19 +10,11 @@ package protocol CommandTool: AccessTool where Output == OperationReport<Outcome
     /// What a succeeded operation made (an event, a conversation, a membership).
     associatedtype Outcome: ToolOutput
     /// Plans the command; it cannot submit.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome>
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome>
     /// Rebuilds the outcome of a succeeded operation from committed data alone: the kind's registered success and
     /// store reads. A call's own follow-up, `get_operation` after a restart or from another connection, and every
     /// report use it, so no outcome depends on memory of the call that started the operation.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> Outcome
-}
-
-/// Handed to command bodies (agent access 5.4): the reads a query has, the generic command builder and the interaction
-/// route. No member submits.
-package struct CommandContext: Sendable {
-    package let reads: QueryContext
-    /// Builds `PreparedCommand` values from any registered engine command payload (6.0).
-    package let drafts: CommandDrafts
 }
 
 /// What a command body returns (agent access 5.3). When the operation is done is the command kind's own registered

@@ -17,7 +17,7 @@ package import FabricWork
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
 /// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) and, with a first message (version 2), that message's send has its event; until then the send's own state (running, waiting, needing the user for its park) | `not_permitted` (403), `first_message_not_sent` (the chat exists and its first message failed or was cancelled or dismissed in Fabric), `person_not_found` (`M_NOT_FOUND` from the person's check, version 3) |
 /// | `sync.cancelOutgoing` | `.cancellation` | it is imported and the import cancelled the item | `too_late_to_cancel` (the item may already have been delivered, so it stays and is sent if it was not), `cancel_in_flight` (a request of it was on the wire; asked again once it ended) |
-/// | `sync.fillHistory` | `read` (`.localOnly`) | its intent (the command's ID) succeeded: the fill's pages are placed, or the gap was already gone or `unavailable` | none |
+/// | `sync.fillHistory` | `read` | its intent (the command's ID) succeeded: the fill's pages are placed, or the gap was already gone or `unavailable` | none |
 ///
 /// Once a command's intent row is gone, the payload `AgentCommands` kept at import and the end it recorded when the
 /// engine deleted the row decide: a cancelled row reads `cancelled`, a failed one (dismissed, discarded or superseded by
@@ -200,16 +200,11 @@ extension SendRoomEventCommand: RegisteredCommandPayload {
         CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Message", value: .messageContent)], stepLine: .none)
     }
 
-    /// Any context.
-    package static let submission = SubmissionRule.anyContext
-    package static let consent = ConsentRule.agentSubmits
     /// The server's refusal.
     package static let failureReasons = [
         KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you send this message.")
     ]
     package static let waits = RoomKindDefaults.waits
-    /// A queued send is cancelled with `sync.cancelOutgoing`.
-    package static let cancelRule = CancelRule.command(CancelOutgoingCommand.kind)
 
     /// The outgoing row's phase: uploading with its progress, sent with its event, waiting while queued.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomEventSuccess> {
@@ -305,10 +300,6 @@ extension MembershipCommand: RegisteredCommandPayload {
         }
     }
 
-    /// Any context, by the value's class.
-    package static let submission = SubmissionRule.anyContext
-    /// The agent submits it (after the user's step for a moderation value).
-    package static let consent = ConsentRule.agentSubmits
     /// The server's 403, a targeted person who is not in the conversation, a join's first message that ended without
     /// being sent, an answered invitation that no longer held, and a join's first message withheld from a conversation
     /// that turned out encrypted (`SendConfinement`).
@@ -328,8 +319,6 @@ extension MembershipCommand: RegisteredCommandPayload {
     package static let waits = RoomKindDefaults.waits
     /// The park of a join's first message's send (the identity gate, the unverified devices), whose sheet opens that send's intent.
     package static let needsUserReasons = [RegisteredNeedsUser.park]
-    /// Cancelled only while queued.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// Succeeded once the store shows the membership the change leads to (the target's member event, or the user's own
     /// room row for an own value), whatever the intent's state; otherwise the intent's state decides. A join that carries
@@ -512,14 +501,9 @@ extension SetStateCommand: RegisteredCommandPayload {
         }
     }
 
-    /// Any context, by the value's class.
-    package static let submission = SubmissionRule.anyContext
-    package static let consent = ConsentRule.agentSubmits
     /// The server's 403.
     package static let failureReasons = [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this change.")]
     package static let waits = RoomKindDefaults.waits
-    /// Cancelled only while queued.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// Succeeded once the room's state at the key holds the event the server returned, whatever the intent's state;
     /// otherwise the intent's state decides.
@@ -586,14 +570,9 @@ extension MarkReadCommand: RegisteredCommandPayload {
         CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Mark as read"))], stepLine: .none)
     }
 
-    /// Any context.
-    package static let submission = SubmissionRule.anyContext
-    package static let consent = ConsentRule.agentSubmits
     /// None of its own.
     package static let failureReasons: [KindFailureReason] = []
     package static let waits = RoomKindDefaults.waits
-    /// Cancelled only while queued.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// Its marker intents follow their own state.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomEventSuccess> {
@@ -640,9 +619,6 @@ extension JoinAddressCommand: RegisteredCommandPayload {
             stepLine: .line("Fabric has not looked this address up: the server finds the conversation it names when you allow the join."))
     }
 
-    /// Any context.
-    package static let submission = SubmissionRule.anyContext
-    package static let consent = ConsentRule.agentSubmits
     /// The server's refusal, and an address the server does not know.
     package static let failureReasons = [
         KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this join."),
@@ -651,8 +627,6 @@ extension JoinAddressCommand: RegisteredCommandPayload {
     package static let waits = RoomKindDefaults.waits
     /// None of its own.
     package static let needsUserReasons: [RegisteredNeedsUser] = []
-    /// Cancelled only while queued.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// Succeeded once the kept intent names the room the server joined and the store shows the user joined there;
     /// otherwise the intent's state decides.
@@ -713,9 +687,6 @@ extension OpenDMCommand: RegisteredCommandPayload {
         return CommandPreview(rows: rows + [PreviewRow(label: "Message", value: .messageContent)], stepLine: .none)
     }
 
-    /// Any context.
-    package static let submission = SubmissionRule.anyContext
-    package static let consent = ConsentRule.agentSubmits
     /// The server's refusal, a first message that ended without being sent, and a person the server says does not exist
     /// (the check a creation that asks it makes after the Allow, `checks_person`).
     package static let failureReasons = [
@@ -728,8 +699,6 @@ extension OpenDMCommand: RegisteredCommandPayload {
     package static let waits = RoomKindDefaults.waits
     /// The park of a direct chat's first message's send (the identity gate, the unverified devices), whose sheet opens that send's intent.
     package static let needsUserReasons = [RegisteredNeedsUser.park]
-    /// Cancelled only while queued.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// Succeeded once the kept intent names the created room and, for a chat created with a first message (version 2),
     /// that message's send has an event. Until then the operation is the send's: waiting while queued, running while it
@@ -811,9 +780,6 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
         CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Cancel a message not sent yet"))], stepLine: .none)
     }
 
-    /// Any context (the gateway's cancel route).
-    package static let submission = SubmissionRule.anyContext
-    package static let consent = ConsentRule.agentSubmits
     /// The message may already have been delivered, so the cancel came too late: the message stays and is sent if it
     /// was not (`too_late_to_cancel`).
     package static let tooLate = KindFailureReason(
@@ -828,8 +794,6 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
     package static let failureReasons: [KindFailureReason] = [tooLate, inFlight]
     /// It never waits.
     package static let waits: [RegisteredWait] = []
-    /// It is never cancelled.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// It creates no intent.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
@@ -876,14 +840,9 @@ extension FillHistoryCommand: RegisteredCommandPayload {
         CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Load older messages"))], stepLine: .none)
     }
 
-    /// Only `QueryContext.local`, at read scope.
-    package static let submission = SubmissionRule.localOnly
-    package static let consent = ConsentRule.agentSubmits
     /// None of its own: a history the server will not give reads as the gap's `unavailable`, not a failure.
     package static let failureReasons: [KindFailureReason] = []
     package static let waits = RoomKindDefaults.waits
-    /// Cancelled only while queued.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// Its intent's state decides while it runs.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {

@@ -56,12 +56,12 @@ enum SetDisplayName: CommandTool {
     static let gate = ToolGate<Input>(.setDisplayName)
 
     /// `alreadyDone` when the name already holds; otherwise the profile edit.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
-        let account = try context.reads.account()
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        let account = try context.account()
         if try await holds(input.displayName.userText, account: account) {
             return .alreadyDone(Outcome(displayName: input.displayName))
         }
-        let edit = try context.drafts.prepare(AccountOperationCommand(GuestNameEdit.operation(input.displayName.userText)), in: nil)
+        let edit = try PreparedCommand(AccountOperationCommand(GuestNameEdit.operation(input.displayName.userText)), in: nil)
         guard account.grant.asks.asks(.displayName) else {
             return .submit(edit)
         }

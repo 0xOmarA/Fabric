@@ -36,8 +36,7 @@ package enum RequestAnswer: Sendable, Hashable {
 /// grant set in the Keychain item `agent-access.grant-anchor`.
 ///
 /// Built only by the app role's composition from its registry writer: lint L36 (AA-L6) refuses any reference to it
-/// from `FabricAgentAccess`, `FabricAgentRole` and `FabricPlatform`, so the agent never writes a grant. It is also the
-/// only builder of W12.7c's `StepConsentSubmitter`.
+/// from the background service, which reads the grant and verified approval.
 ///
 /// Every grant write runs the anchor's order: for each account whose set changes it stages the MAC of the new set as
 /// `next`, then writes the rows in one transaction that moves the module generation by compare-and-set from the one
@@ -50,7 +49,7 @@ package enum RequestAnswer: Sendable, Hashable {
 /// let writer = AccessGrantWriter(registry: registry, anchor: anchor, sealing: custodian, signals: signals)
 /// try await writer.approve(request, grants: [account: body])
 /// ```
-package actor AccessGrantWriter: StepAnswerRecording {
+package actor AccessGrantWriter {
     /// How many times a write retries after another writer moved the generation.
     static let attempts = 3
 
@@ -261,13 +260,6 @@ package actor AccessGrantWriter: StepAnswerRecording {
             }
         }
         throw .contended
-    }
-
-    /// The step-consent submitter over this writer's answers (4.7): the only way to build one.
-    package func stepConsentSubmitter(
-        steps: any AppStepReading, grants: any StepGrantReading, consents: any StepConsentRule, inbox: any ConsentedSubmission
-    ) -> StepConsentSubmitter {
-        StepConsentSubmitter(answers: self, steps: steps, grants: grants, consents: consents, inbox: inbox)
     }
 
     // MARK: - Private

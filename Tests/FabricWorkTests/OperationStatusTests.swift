@@ -320,14 +320,9 @@ extension SendCommand: RegisteredCommandPayload {
         CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Message", value: .messageContent)], stepLine: .none)
     }
 
-    /// Any context.
-    static let submission = SubmissionRule.anyContext
-    static let consent = ConsentRule.agentSubmits
     /// The server's refusal.
     static let failureReasons = [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you send this message.")]
     static let waits = [RegisteredWait(reason: .forNetwork, bound: "the send's retry policy")]
-    /// Before import only.
-    static let cancelRule = CancelRule.beforeImportOnly
 
     /// The server's 403 is `not_permitted`; any other reason is the shared one.
     static func failure(of reason: TerminalReason, payload: SendCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FailureMeaning {

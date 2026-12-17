@@ -58,7 +58,7 @@ struct FabricStepTests {
                     command: StepCommand(
                         id: CommandID.random(), kind: CommandKindID("sync.openDM"), payloadVersion: try PayloadVersion(2),
                         lane: .serial(.room(try RoomId("!x:example.org"))), origin: origin, payload: ["user": "@carol:example.org"]),
-                    actionClass: .converse, submitter: .agent, room: try RoomId("!x:example.org")), activationTokenHash: Array(repeating: 5, count: 32))
+                    actionClass: .converse, room: try RoomId("!x:example.org")), activationTokenHash: Array(repeating: 5, count: 32))
 
         let decodedStep = try FabricStep(json: try JSONDocument.parse(step.jsonValue().encoded()).root)
         let decodedBody = try StepBody(json: try JSONDocument.parse(body.jsonValue().encoded()).root)
@@ -66,6 +66,14 @@ struct FabricStepTests {
 
         #expect(decodedStep == step)
         #expect(decodedBody == body)
+        guard case .object(var stored) = body.action.jsonValue() else {
+            Issue.record("Missing stored submission")
+            return
+        }
+        #expect(stored["submitter"] == "agent")
+        stored["submitter"] = "app"
+        let unsupported = try JSONDocument.parse(JSONValue.object(stored).encoded())
+        #expect(throws: JSONDecodingError.self) { try StepSubmission(json: unsupported.root) }
         #expect(shown.preparedCommand == .shown)
         #expect(shown.rows == step.rows && shown.slots == step.slots && shown.template == step.template)
     }

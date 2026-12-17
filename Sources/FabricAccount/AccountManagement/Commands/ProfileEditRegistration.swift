@@ -30,10 +30,6 @@ extension AccountOperationCommand: RegisteredCommandPayload where Operation == P
         }
     }
 
-    /// Any context.
-    package static var submission: SubmissionRule { .anyContext }
-    /// The agent submits it.
-    package static var consent: ConsentRule { .agentSubmits }
     /// The server's refusal.
     package static var failureReasons: [KindFailureReason] {
         [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you change your profile.")]
@@ -46,8 +42,6 @@ extension AccountOperationCommand: RegisteredCommandPayload where Operation == P
             RegisteredWait(reason: .rateLimitedByServer, bound: "the server's retry_after_ms"),
         ]
     }
-    /// Cancelled only while queued.
-    package static var cancelRule: CancelRule { .beforeImportOnly }
 
     /// Succeeded once the intent succeeded, with the edit it applied; otherwise the intent's state decides.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<ProfileEditSuccess> {

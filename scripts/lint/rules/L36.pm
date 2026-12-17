@@ -1,20 +1,13 @@
-# L36 Consent and grants (BB 1.7; agent access 4.3, 4.7, 20.1 as AA-L6; CR-W12-108, CR-W12-110): only the app writes
-# grants and builds destructive consent. No file of FabricAgentAccess, FabricAgentRole or FabricPlatform/AgentAccess
-# names `AccessGrantWriter` or `StepConsentSubmitter` in code; none of them but
-# Sources/FabricPlatform/AgentAccess/KeychainGrantAnchorWriter.swift, the app's writer of the grant anchor, names
-# `KeychainGrantAnchorWriter` or `GrantAnchorWriting`, so the agent reads the anchor only through
-# `KeychainGrantAnchor`; and the only agent-access file (a path with a `FabricAgentAccess` or `AgentAccess` folder) on
-# scripts/consent-allowlist.txt is Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift.
+# Only the app may write grants. The background service must never build destructive consent.
 package Lint::Rule::L36;
 
 use strict;
 use warnings;
 
 my $AGENT = qr{^Sources/(?:FabricAgentAccess|FabricAgentRole|FabricPlatform/AgentAccess)/};
-my $APP_WRITERS = qr/(?<![A-Za-z0-9_])(AccessGrantWriter|StepConsentSubmitter)(?![A-Za-z0-9_])/a;
+my $APP_WRITERS = qr/(?<![A-Za-z0-9_])(AccessGrantWriter)(?![A-Za-z0-9_])/a;
 my $ANCHOR_WRITERS = qr/(?<![A-Za-z0-9_])(KeychainGrantAnchorWriter|GrantAnchorWriting)(?![A-Za-z0-9_])/a;
 my $ANCHOR_HOME = 'Sources/FabricPlatform/AgentAccess/KeychainGrantAnchorWriter.swift';
-my $SUBMITTER = 'Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift';
 
 return {
     id => 'L36',
@@ -47,9 +40,9 @@ return {
             chomp $entry;
             $entry =~ s/#.*//s;
             $entry =~ s/^\s+|\s+$//g;
-            next unless $entry =~ m{/(?:FabricAgentAccess|AgentAccess)/} && $entry ne $SUBMITTER;
+            next unless $entry =~ m{/(?:FabricAgentAccess|AgentAccess)/};
             push @findings, { text => Lint::finding('L36', 'scripts/consent-allowlist.txt', $number,
-                "$entry may not build consent: $SUBMITTER is the only agent-access file on the consent allowlist (agent access 4.7, AA-L6)") };
+                "$entry may not build destructive consent") };
         }
         close $fh;
         return \@findings;

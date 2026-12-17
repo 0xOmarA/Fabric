@@ -269,33 +269,6 @@ struct StepPlanTests {
         await world.finish()
     }
 
-    /// An allowed step of a `needsConsent` kind is the app's to submit: the agent submits nothing and the step stays
-    /// allowed; once the app's command is in the inbox, the agent's step runner marks the step done.
-    @Test func consentedKindIsLeftToTheApp() async throws {
-        let world = CommandWorld()
-        let server = try Self.server(world)
-        let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("consented")), for: AccessWorld.peer())
-        let handle = try #require(first.handle)
-        let row = try #require(await world.steps.store.all.first)
-        world.steps.answers.answer(row, .allowed)
-
-        let waiting = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
-        let stateBefore = await world.steps.store.all.map(\.state)
-        world.alice.insert(
-            OperationRecord(
-                command: row.command, kind: ConsentedProbe.kind,
-                origin: .agentAccess(AgentAccessOrigin(client: AccessWorld.client, tool: row.tool, arguments: row.arguments)), payload: nil, status: .queued))
-        try await server.settleSteps()
-        let submitted = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
-
-        #expect(waiting.state == "waiting")
-        #expect(stateBefore == [.allowed])
-        #expect(submitted.state == "queued")
-        #expect(await world.steps.store.all.map(\.state) == [.done])
-        #expect(world.alice.submitted.isEmpty)
-        await world.finish()
-    }
-
     /// A step past its 24 hours on the homeserver's clock expires unanswered and submits nothing.
     @Test func stepExpiresAfterADayOnTheServersClock() async throws {
         let world = CommandWorld()

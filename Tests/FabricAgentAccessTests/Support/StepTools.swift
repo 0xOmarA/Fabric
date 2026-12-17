@@ -14,8 +14,6 @@ enum StepPayload: String, SchemaEnum, Hashable {
     case converse
     /// A probe acting in `moderation`, a class that needs a step.
     case moderation
-    /// A probe acting in `security` whose kind the app submits with a consent.
-    case consented
 }
 
 enum StepProbe: CommandTool {
@@ -37,7 +35,7 @@ enum StepProbe: CommandTool {
     static let title: StaticString = "Step Probe"
     static let description: ToolDescription = "Asks a Fabric-side step before a probe, for the framework tests."
     static let actionClass = ActionClass.converse
-    static let alsoActsIn: Set<ActionClass> = [.moderation, .security]
+    static let alsoActsIn: Set<ActionClass> = [.moderation]
     static let effect = ToolEffect.command(.adds)
 
     /// The step the probe asks: client and number slots, a person row, the prepared command hidden.
@@ -53,83 +51,17 @@ enum StepProbe: CommandTool {
     }
 
     /// Records the body and plans the step over the payload.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         StepTrace.current?.record("body")
         switch input.payload {
-        case .converse: return .afterFabricStep(try step(), try context.drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
-        case .moderation: return .afterFabricStep(try step(), try context.drafts.prepare(ProbeCommand(.acts(.moderation)), in: nil))
-        case .consented: return .afterFabricStep(try step(), try context.drafts.prepare(ConsentedProbe(label: "consented"), in: nil))
+        case .converse: return .afterFabricStep(try step(), try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil))
+        case .moderation: return .afterFabricStep(try step(), try PreparedCommand(ProbeCommand(.acts(.moderation)), in: nil))
         }
     }
 
     /// The kind that succeeded.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
         ProbeOutcome(kind: OperationCode("test_probe"), label: nil)
-    }
-}
-
-/// A test-only `security` payload registered `needsConsent`, so an allowed step of it is the app's to submit.
-struct ConsentedProbe: RegisteredCommandPayload {
-    /// `test.consented`.
-    static let kind = CommandKindID("test.consented")
-
-    let label: String
-
-    /// A probe labelled `label`.
-    init(label: String) {
-        self.label = label
-    }
-
-    /// Decodes `{"label"}`.
-    init(json: JSONView) throws(JSONDecodingError) {
-        label = try json.decode(String.self, at: "label")
-    }
-
-    /// Encodes `{"label"}`.
-    func jsonValue() -> JSONValue {
-        ["label": .string(label)]
-    }
-
-    /// `security`.
-    var actionClass: PayloadActionClass { .is(.security) }
-    /// One row.
-    var preview: CommandPreview {
-        CommandPreview(rows: [PreviewRow(label: "Change", value: .fabric("Consented probe"))], stepLine: .none)
-    }
-
-    /// Any context.
-    static let submission = SubmissionRule.anyContext
-    /// The app submits it.
-    static let consent = ConsentRule.needsConsent
-    /// None.
-    static let failureReasons: [KindFailureReason] = []
-    /// No waits.
-    static let waits: [RegisteredWait] = []
-    /// Never cancelled after import.
-    static let cancelRule = CancelRule.beforeImportOnly
-
-    typealias Success = ProbeSuccess
-
-    /// Follows the intent.
-    static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<ProbeSuccess> {
-        .followIntent
-    }
-
-    /// Unknown once the intent is gone.
-    static func reading(afterIntentOf command: CommandID, payload: ConsentedProbe, after: AfterIntent, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> FinishedReading<ProbeSuccess>
-    {
-        .unknown
-    }
-
-    /// The shared reason.
-    static func failure(of reason: TerminalReason, payload: ConsentedProbe, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FailureMeaning {
-        .shared
-    }
-
-    /// No preview from an intent.
-    static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
-        .unavailable
     }
 }
 
@@ -158,8 +90,8 @@ enum FirstContactProbe: CommandTool {
     static let effect = ToolEffect.command(.adds)
 
     /// The probe, behind the step unless the chat exists.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
-        let prepared = try context.drafts.prepare(ProbeCommand(.acts(.converse)), in: nil)
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+        let prepared = try PreparedCommand(ProbeCommand(.acts(.converse)), in: nil)
         guard chatExists else {
             return .afterFabricStep(try StepProbe.step(), prepared)
         }

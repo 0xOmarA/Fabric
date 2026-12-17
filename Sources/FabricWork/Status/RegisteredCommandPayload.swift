@@ -15,10 +15,6 @@ package protocol RegisteredCommandPayload: CommandPayload {
     var actionClass: PayloadActionClass { get }
     /// What the user is shown before it is sent, with the Fabric line of a value whose class needs a step.
     var preview: CommandPreview { get }
-    /// Which submission contexts may submit the kind.
-    static var submission: SubmissionRule { get }
-    /// Whether an allowed step's command is submitted by the app's step-consent submitter, not the agent.
-    static var consent: ConsentRule { get }
     /// The kind's own failure reasons.
     static var failureReasons: [KindFailureReason] { get }
     /// The kind's own waits, each with what ends it, so no operation keeps an account demanded for ever.
@@ -26,8 +22,6 @@ package protocol RegisteredCommandPayload: CommandPayload {
     /// The needs-user reasons the kind's own readings return (4.7): the reader passes on no other, and AA-T16 checks
     /// each one's destination and answer.
     static var needsUserReasons: [RegisteredNeedsUser] { get }
-    /// How an imported command of the kind is cancelled.
-    static var cancelRule: CancelRule { get }
     /// The kind's reading of an imported command whose intent row exists, from committed data.
     static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<Success>
     /// The kind's reading of an imported command `payload` with no live intent row, `after` a success the engine
@@ -112,21 +106,6 @@ package enum KindReading<Success: KindSuccess>: Sendable {
     case failed(KindFailureReason)
 }
 
-/// Which submission contexts may submit a kind (agent access 4.2 rule 6).
-package enum SubmissionRule: Sendable, Hashable {
-    /// A plan, a step or a raised submission, by the payload's class.
-    case anyContext
-    /// Only `QueryContext.local`: the kind changes nothing for anyone else, and every value is `read`.
-    case localOnly
-}
-
-/// Whether a kind's allowed step is submitted by the app (agent access 4.7).
-package enum ConsentRule: Sendable, Hashable {
-    case agentSubmits
-    /// The app's `StepConsentSubmitter` submits it (a destructive change needing the user's consent).
-    case needsConsent
-}
-
 /// A wait a kind registers and what ends it (agent access 2.4).
 package struct RegisteredWait: Sendable, Hashable {
     /// The wire reason.
@@ -138,14 +117,6 @@ package struct RegisteredWait: Sendable, Hashable {
         self.reason = reason
         self.bound = bound
     }
-}
-
-/// How an imported command of a kind is cancelled (agent access 7.3): through the cancel route only.
-package enum CancelRule: Sendable, Hashable {
-    /// It cannot be cancelled once imported; only withdrawn while queued.
-    case beforeImportOnly
-    /// By submitting a command of this kind that names the operation (`sync.cancelOutgoing` for a send).
-    case command(CommandKindID)
 }
 
 /// What the user would be shown before a command is sent (agent access 4.2 rule 4, 6.3).

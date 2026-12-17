@@ -42,16 +42,14 @@ package struct AgentAccessParts: Sendable {
     /// The rate limits: `standard`, or `lifted` for the counted benchmark only (`--rate-limits lifted`, AA-B8).
     package let rates: RateLimitMode
     package let listPageSize: ListPageSize
-    package let cancels: CancelValues
 
     package init(
         catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry,
         agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices,
         demand: any AccessDemandSink, signals: any ProcessSignals,
         clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode,
-        listPageSize: ListPageSize, cancels: CancelValues = .production
+        listPageSize: ListPageSize
     ) {
-        self.cancels = cancels
         self.catalog = catalog
         self.listener = listener
         self.accounts = accounts
@@ -104,7 +102,7 @@ package enum AgentAccess {
             displays: StepDisplaySealer(sealing: keys, kinds: parts.kinds))
         let sent = SentNotices(time: time, sends: operations, choices: GrantSendNoticeChoices(grants: grants), notices: parts.notices)
         let gateway = CommandGateway(
-            operations: SendNoticingOperations(base: operations, sends: sent), index: parts.agentStore, keys: keys, limiter: limiter, time: time, cancels: parts.cancels, steps: steps,
+            operations: SendNoticingOperations(base: operations, sends: sent), index: parts.agentStore, keys: keys, limiter: limiter, time: time, steps: steps,
             quotas: quotas, reads: sources, notices: parts.notices)
         let demand = AccessDemand(time: time, operations: operations, sink: parts.demand)
         let attention = AttentionNotices(time: time, operations: operations, names: GrantClientNames(grants: grants), notices: parts.notices)

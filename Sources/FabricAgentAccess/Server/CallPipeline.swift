@@ -73,7 +73,6 @@ enum CallPipeline {
             }
             let digest = try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input))
             let wait = min(Duration.seconds(call.framework.waitSeconds), Tool.deadline.duration)
-            let context = CommandContext(reads: call.context, drafts: CommandDrafts())
             // Step 12's signpost spans the call from here; its assertion only the parts that run.
             let signpost = Signposts.begin(.accessCall)
             defer {
@@ -88,7 +87,7 @@ enum CallPipeline {
                 let plan: CommandPlan<Tool.Outcome>
                 do throws(ToolError) {
                     plan = try await withinDeadline(Tool.self, invocation, account: grant) { () async throws(ToolError) -> CommandPlan<Tool.Outcome> in
-                        try await Tool.plan(call.input, context)
+                        try await Tool.plan(call.input, call.context)
                     }
                 } catch {
                     // The first call may have changed the state this retry just checked.

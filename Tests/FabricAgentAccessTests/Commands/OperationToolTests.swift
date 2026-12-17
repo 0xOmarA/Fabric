@@ -204,7 +204,7 @@ struct OperationToolTests {
     /// An imported send is cancelled with `sync.cancelOutgoing` built from the send's own payload, which the owner
     /// imports; an imported kind with no cancel rule is `not_cancellable`; a finished operation returns its final report
     /// and nothing is submitted for it.
-    @Test func cancelOfAnImportedCommandFollowsItsKindsCancelRule() async throws {
+    @Test func onlyImportedSendsCanStillBeCancelled() async throws {
         let world = CommandWorld()
         world.alice.importSubmissions(
             of: CancelOutgoingCommand.kind,

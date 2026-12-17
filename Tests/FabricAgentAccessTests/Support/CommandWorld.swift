@@ -527,7 +527,7 @@ struct CommandWorld {
     var gateway: CommandGateway {
         CommandGateway(
             operations: MemoryOperationsSource(accounts: [AccessWorld.aliceKey: alice, AccessWorld.aliceWorkKey: aliceWork, AccessWorld.bobKey: bob]),
-            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas,
+            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, steps: steps.services, quotas: quotas,
             reads: reads, notices: notices)
     }
 

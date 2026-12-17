@@ -109,8 +109,8 @@ enum MessagePerson: CommandTool {
 
     /// The send into the chat DC 9.5 picks, the acceptance of the person's invitation with the message, or the chat's
     /// creation with its first message, each of the last two after its step when the grant asks for it.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
-        let account = try context.reads.account()
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        let account = try context.account()
         guard input.person != account.user else {
             throw .invalidArgument(.invalid(JSONPointer.root.appending(.member("person")), .pattern))
         }
@@ -141,14 +141,14 @@ enum MessagePerson: CommandTool {
             } catch {
                 throw ToolError(submitting: error)
             }
-            return .submit(try context.drafts.prepare(send, in: visible))
+            return .submit(try PreparedCommand(send, in: visible))
         case .invited(let room):
             let visible = try await account.visibleRoom(.room(room), in: [.invited])
             guard let markdown = input.markdown else {
                 throw Self.textNeeded
             }
             let first = try firstMessage(markdown, person: input.person, own: account.user, confinement: Self.confinement(under: account.grant.rooms))
-            let join = try context.drafts.prepare(
+            let join = try PreparedCommand(
                 MembershipCommand(room: visible.id, action: .join(via: []), firstMessage: first, answersInvitation: true), in: visible)
             guard account.grant.asks.asks(.newPeople, .invitations, .joining) else {
                 return .submit(join)
@@ -165,7 +165,7 @@ enum MessagePerson: CommandTool {
             guard case .everyRoom = account.grant.rooms else {
                 throw .encryptedConversationsExcluded
             }
-            let creation = try context.drafts.prepare(
+            let creation = try PreparedCommand(
                 OpenDMCommand(
                     user: input.person, firstMessage: try firstMessage(markdown, person: input.person, own: account.user, confinement: .anyRoom),
                     checksPerson: true), in: nil)

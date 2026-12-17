@@ -71,8 +71,8 @@ enum JoinConversation: CommandTool {
 
     /// `alreadyDone` for a conversation the store shows joined; otherwise the join, after the `joining` step when the
     /// grant asks for it.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
-        let account = try context.reads.account()
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        let account = try context.account()
         let room: RoomId
         var via = input.via
         switch input.conversation {
@@ -82,7 +82,7 @@ enum JoinConversation: CommandTool {
             // Only the store is read before the person's Allow: an address no held room publishes reaches the server
             // in the join itself, after the Allow, never in a look-up before it.
             guard let held = try await account.read(HeldRoomAddresses.self).room(publishing: alias) else {
-                let join = try context.drafts.prepare(JoinAddressCommand(address: alias, via: input.via), in: nil)
+                let join = try PreparedCommand(JoinAddressCommand(address: alias, via: input.via), in: nil)
                 guard account.grant.asks.asks(.joining) else {
                     return .submit(join)
                 }
@@ -97,7 +97,7 @@ enum JoinConversation: CommandTool {
             return .alreadyDone(Outcome(conversation: joined.id, membership: .joined, hiddenByGrant: nil))
         }
         let invited = try await JoiningStep.isInvited(to: room, account: account)
-        let join = try context.drafts.prepare(MembershipCommand(room: room, action: .join(via: via), answersInvitation: invited), in: nil)
+        let join = try PreparedCommand(MembershipCommand(room: room, action: .join(via: via), answersInvitation: invited), in: nil)
         guard invited ? account.grant.asks.asks(.newPeople, .invitations, .joining) : account.grant.asks.asks(.joining) else {
             return .submit(join)
         }

@@ -164,9 +164,9 @@ enum JoinProbe<Marker: JoinProbeMarker>: CommandTool {
     static var effect: ToolEffect { .command(.reachesState) }
     static var othersSee: Set<VisibleEffect> { Marker.othersSee }
 
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
         let room = VisibleRoom(resolvedByGrant: AccessWorld.room)
-        return .submit(try context.drafts.prepare(MembershipCommand(room: AccessWorld.room, action: .join(via: []), answersInvitation: false), in: room))
+        return .submit(try PreparedCommand(MembershipCommand(room: AccessWorld.room, action: .join(via: []), answersInvitation: false), in: room))
     }
 
     /// Never reached in these tests.

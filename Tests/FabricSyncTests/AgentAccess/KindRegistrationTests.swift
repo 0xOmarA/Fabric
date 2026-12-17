@@ -13,8 +13,7 @@ import Testing
 struct KindRegistrationTests {
     /// Every registered value's class: `MembershipCommand`'s own values `membership` and its invite, kick, ban and unban
     /// `moderation`; `SetStateCommand` by state type; sends, read markers and new direct chats `converse`; the history
-    /// fill `read`; the withdrawal and the send's cancel `.cancellation`; and every value of a kind registered
-    /// `.localOnly` (the history fill, the only one) is `read`.
+    /// fill `read` and withdrawal and cancellation both `.cancellation`.
     @Test func everyPayloadValueDeclaresItsClass() throws {
         let room = try RoomId("!room:fabric.test")
         let person = try UserId("@bob:fabric.test")
@@ -33,24 +32,11 @@ struct KindRegistrationTests {
             send.actionClass, mark.actionClass, OpenDMCommand(user: person).actionClass, CancelOutgoingCommand(room: room, item: .generate()).actionClass,
             WithdrawCommand(target: CommandID.random()).actionClass, fill.actionClass,
         ]
-        let submissions: [KindSubmission] = [
-            KindSubmission(rule: SendRoomEventCommand.submission, classes: [send.actionClass]),
-            KindSubmission(rule: MembershipCommand.submission, classes: membershipClasses),
-            KindSubmission(rule: SetStateCommand.submission, classes: stateClasses),
-            KindSubmission(rule: MarkReadCommand.submission, classes: [mark.actionClass]),
-            KindSubmission(rule: OpenDMCommand.submission, classes: [OpenDMCommand(user: person).actionClass]),
-            KindSubmission(rule: CancelOutgoingCommand.submission, classes: [CancelOutgoingCommand(room: room, item: .generate()).actionClass]),
-            KindSubmission(rule: WithdrawCommand.submission, classes: [WithdrawCommand(target: CommandID.random()).actionClass]),
-            KindSubmission(rule: FillHistoryCommand.submission, classes: [fill.actionClass]),
-        ]
-        let localOnly = submissions.filter { $0.rule == .localOnly }
 
         #expect(
             membershipClasses == [.is(.membership), .is(.membership), .is(.membership), .is(.membership), .is(.moderation), .is(.moderation), .is(.moderation), .is(.moderation)])
         #expect(stateClasses == [.is(.roomSettings), .is(.roomSettings), .is(.roomSettings)] + Array(repeating: .is(.moderation), count: 6))
         #expect(others == [.is(.converse), .is(.converse), .is(.converse), .cancellation, .cancellation, .is(.read)])
-        #expect(localOnly.count == 1)
-        #expect(localOnly.allSatisfy { kind in kind.classes.allSatisfy { $0 == .is(.read) } })
     }
 
     /// Every value has a preview naming the conversation or the person; each targeted membership value names its person
@@ -92,7 +78,6 @@ struct KindRegistrationTests {
         #expect(waits.allSatisfy { !$0.bound.isEmpty })
         #expect(
             MembershipCommand.failureReasons.map(\.code) == ["not_permitted", "person_not_in_conversation", "first_message_not_sent", "invitation_gone", "first_message_withheld"])
-        #expect(SendRoomEventCommand.cancelRule == .command(CancelOutgoingCommand.kind))
         #expect(address.rows == [PreviewRow(label: "Address", value: .messageContent), PreviewRow(label: "Change", value: .fabric("Join"))])
         #expect(address.stepLine == .line("Fabric has not looked this address up: the server finds the conversation it names when you allow the join."))
         #expect(JoinAddressCommand.failureReasons.map(\.code) == ["not_permitted", "address_not_found"])
@@ -158,11 +143,4 @@ private struct KeptCommand: Sendable {
         kind = Payload.kind
         self.payload = payload.jsonValue()
     }
-}
-
-/// A registered kind's submission rule with the classes of its values.
-private struct KindSubmission: Sendable {
-    /// Which contexts may submit it.
-    let rule: SubmissionRule
-    let classes: [PayloadActionClass]
 }

@@ -17,8 +17,7 @@ internal import os
 ///
 /// Settling, which a call's wait, `get_operation` and the agent's step runner all do through one function: a pending
 /// step past its expiry is `expired`; a verified answer moves it to `allowed` or `refused`; an allowed step whose
-/// command the inbox already holds is `done` (the app submitted it, or a submission before a restart did); otherwise
-/// `StepAllowCheck` runs and the agent submits the command (a `needsConsent` kind waits for the app) or withdraws the
+/// command the inbox already holds is done. Otherwise the grant is rechecked before submitting or withdrawing the
 /// step. Every state change is a compare-and-set, so an answer, a withdrawal and a submission that race leave one in
 /// effect, and the `CommandID` from the step id makes a second submission a no-op at the inbox.
 extension CommandGateway {
@@ -51,7 +50,7 @@ extension CommandGateway {
         let submission = StepSubmission(
             command: StepCommand(
                 id: command, kind: prepared.kind, payloadVersion: prepared.payloadVersion, lane: prepared.lane, origin: origin, payload: prepared.payload),
-            actionClass: resolved, submitter: StepSubmitter(prepared.consent), room: prepared.room)
+            actionClass: resolved, room: prepared.room)
         let body = StepBody(step: shown, action: submission, activationTokenHash: StepSealer.hash(StepSealer.activationToken(of: id, keys: keys)))
         // Charged only for a step this call stores, so a retry that joins its step is not charged again (12.1).
         let charged = try await charge(charges, call: call)
@@ -101,9 +100,6 @@ extension CommandGateway {
         let checked = AllowCheckedStep(client: current.client, account: current.account, body: body)
         if case .withdraw = await StepAllowCheck.verdict(for: checked, state: current.state, grants: steps.grants) {
             return try await move(current, from: [.allowed], to: .withdrawn)
-        }
-        guard submission.submitter == .agent else {
-            return current
         }
         do {
             _ = try await account.submit(submission.command.command)

@@ -44,7 +44,7 @@ package enum StepState: Int64, Sendable, Hashable, CaseIterable {
     case refused = 3
     /// Withdrawn: the client's access changed, the cancel route withdrew it, or a check before submission failed.
     case withdrawn = 4
-    /// Its command was submitted (by the agent, or by the app for a `needsConsent` kind).
+    /// The command was submitted.
     case done = 5
     /// Its 24 hours passed with no answer acted on.
     case expired = 6
@@ -67,39 +67,7 @@ package enum StepAnswer: Sendable, Hashable {
     case refused
 }
 
-/// Who submits an allowed step's command (agent access 4.7): the agent, or, for a kind whose engine command needs a
-/// `DestructiveConsent`, the app's `StepConsentSubmitter`.
-package enum StepSubmitter: String, Sendable, Hashable, CaseIterable, JSONCodable {
-    /// The agent submits it when it reads `allowed`.
-    case agent
-    /// The app submits it from the step sheet's Allow; the agent only marks the step done.
-    case app
-
-    /// The submitter of a kind registered with `consent`.
-    package init(_ consent: ConsentRule) {
-        switch consent {
-        case .agentSubmits: self = .agent
-        case .needsConsent: self = .app
-        }
-    }
-
-    /// Decodes the name.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        guard let value = StepSubmitter(rawValue: try json.string()) else {
-            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "agentAccess.step.submitter")))
-        }
-        self = value
-    }
-
-    /// The name.
-    package func jsonValue() -> JSONValue {
-        .string(rawValue)
-    }
-}
-
-/// What a step's sealed body holds (agent access 4.3, 4.7): the step, what an Allow lets happen, and the SHA-256 of the
-/// step's activation token. The app renders the preview from the sealed command, never from a separately stored
-/// preview, and `StepConsentSubmitter` submits this very command.
+/// The sealed step binds the command and the hash of the activation token.
 package struct StepBody: Sendable, Hashable, JSONCodable {
     package let step: FabricStep
     /// What an Allow lets happen.
@@ -135,15 +103,12 @@ package struct StepSubmission: Sendable, Hashable, JSONCodable {
     package let command: StepCommand
     /// The class the payload resolved to when the step was stored (a sender-dependent class after its store read).
     package let actionClass: ActionClass
-    /// Who submits the command once allowed.
-    package let submitter: StepSubmitter
     /// The conversation the command acts in.
     package let room: RoomId?
 
-    package init(command: StepCommand, actionClass: ActionClass, submitter: StepSubmitter, room: RoomId?) {
+    package init(command: StepCommand, actionClass: ActionClass, room: RoomId?) {
         self.command = command
         self.actionClass = actionClass
-        self.submitter = submitter
         self.room = room
     }
 
@@ -151,13 +116,16 @@ package struct StepSubmission: Sendable, Hashable, JSONCodable {
     package init(json: JSONView) throws(JSONDecodingError) {
         command = try json.decode(StepCommand.self, at: "command")
         actionClass = try json.decode(ActionClass.self, at: "class")
-        submitter = try json.decode(StepSubmitter.self, at: "submitter")
+        // Never reinterpret a step written for a different submitter.
+        guard try json.decode(String.self, at: "submitter") == "agent" else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "agentAccess.step.submitter")))
+        }
         room = try json.decodeIfPresent(RoomId.self, at: "room")
     }
 
     /// Encodes the submission.
     package func jsonValue() -> JSONValue {
-        var object: JSONObject = ["command": command.jsonValue(), "class": actionClass.jsonValue(), "submitter": submitter.jsonValue()]
+        var object: JSONObject = ["command": command.jsonValue(), "class": actionClass.jsonValue(), "submitter": "agent"]
         if let room {
             object["room"] = room.jsonValue()
         }
@@ -322,11 +290,4 @@ package protocol StepAnswerReading: Sendable {
     /// A coalesced wakeup at every change of the answers, from now on: a tracked stream, so a call waiting for an
     /// answer parks at a tracked wait and never polls.
     func changes() -> TrackedStream<Void>
-}
-
-/// Where the app records a step answer (agent access 4.7): the registry writer's `access_control` row with its MAC.
-/// W12.7d backs it with the app's `AccessGrantWriter`.
-package protocol StepAnswerRecording: Sendable {
-    /// Records `answer` to the step row `terms` describe, the one the person was shown.
-    func record(_ answer: StepAnswer, to terms: StepAnswerTerms) async throws(StoreFailure)
 }

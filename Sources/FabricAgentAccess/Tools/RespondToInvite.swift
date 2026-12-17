@@ -74,19 +74,19 @@ enum RespondToInvite: CommandTool {
     }
 
     /// The leave of the invited room, or its join, after the `joining` step when the grant asks for it.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
-        let account = try context.reads.account()
-        let room = try await context.reads.visibleConversation(in: [.invited])
+    static func plan(_ input: Input, _ context: QueryContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        let account = try context.account()
+        let room = try await context.visibleConversation(in: [.invited])
         switch input.response {
         case .decline:
-            let leave = try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave, answersInvitation: true), in: room)
+            let leave = try PreparedCommand(MembershipCommand(room: room.id, action: .leave, answersInvitation: true), in: room)
             guard account.grant.asks.asks(.invitations) else {
                 return .submit(leave)
             }
             return .afterFabricStep(
                 try DeclineInvitationStep.step(room: room.id, invitedBy: try await JoiningStep.inviter(of: room.id, account: account)), leave)
         case .accept:
-            let join = try context.drafts.prepare(MembershipCommand(room: room.id, action: .join(via: []), answersInvitation: true), in: room)
+            let join = try PreparedCommand(MembershipCommand(room: room.id, action: .join(via: []), answersInvitation: true), in: room)
             guard account.grant.asks.asks(.newPeople, .invitations, .joining) else {
                 return .submit(join)
             }

@@ -4,7 +4,7 @@ package import FabricStore
 /// Withdraws a command still in the inbox (agent access 7.3, 4.6, CR-W12-50): `work.withdrawCommand(target)`. The
 /// importer reads every withdrawal in the inbox before it imports anything, writes the target's import tombstone and a
 /// withdrawal marker in its first transaction, and so drops the target unimported, whatever page either row is on;
-/// a target already imported is left to its kind's `CancelRule`. The withdrawal itself creates no intent.
+/// an already imported command is unaffected. The withdrawal itself creates no intent.
 ///
 /// Only agent access's cancel route builds one (its class is `.cancellation`), for an operation whose origin names the
 /// calling client, or the revoked client on revocation.
@@ -115,15 +115,10 @@ extension WithdrawCommand: RegisteredCommandPayload {
         CommandPreview(rows: [PreviewRow(label: "Change", value: .fabric("Withdraw a request"))], stepLine: .none)
     }
 
-    /// Any context may carry it (the gateway's cancel route).
-    package static let submission = SubmissionRule.anyContext
-    package static let consent = ConsentRule.agentSubmits
     /// It cannot fail on its own.
     package static let failureReasons: [KindFailureReason] = []
     /// It never waits.
     package static let waits: [RegisteredWait] = []
-    /// It is never cancelled.
-    package static let cancelRule = CancelRule.beforeImportOnly
 
     /// It never becomes an intent.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<Success> {
