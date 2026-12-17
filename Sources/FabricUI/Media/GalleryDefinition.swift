@@ -38,7 +38,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
     /// Changes inside the room (or account-wide) concern the gallery.
     package func touches(_ changes: DirtySet, parameters: GalleryParameters) -> Bool {
         ChangeMatch.touches(changes, kinds: Self.roomInputs, room: parameters.room)
-            || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || changes.touches([.accountData], in: parameters.room)
             || ChangeMatch.touches(changes, kinds: [.trust])
     }
 

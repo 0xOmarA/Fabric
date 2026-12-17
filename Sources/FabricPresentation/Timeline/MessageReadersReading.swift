@@ -134,7 +134,7 @@ nonisolated package final class RoomReceiptChanges: Sendable {
         let room = room
         return subscription.drain().contains { record in
             [InputKind.othersReceipts, .receipts].contains { kind in
-                record.changes.scopes(of: kind).contains { ScopeFilter.room(room).admits($0) }
+                record.changes.touches([kind], in: room)
             }
         }
     }

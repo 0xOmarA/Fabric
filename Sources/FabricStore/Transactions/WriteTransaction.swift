@@ -25,27 +25,16 @@ package struct WriteTransaction: ~Copyable {
     let sealing: any SealingKeyProvider
     /// Whether the body or a projection is running.
     private var phase: TransactionPhase = .body
-    /// The marks each projection stage has not taken yet in this transaction.
-    private var backlog: ProjectionBacklog
-    /// The marks added to `dirty` and taken from `backlog` since each open savepoint, which a rollback takes back.
+    /// All local projections run together, so each room needs just one batch of unprocessed marks.
+    private var pending: [ScopeRoom: DirtySet] = [:]
     private var journal: SavepointJournal
+    private var ranLocalProjections = false
     /// The SQLite virtual-machine steps the projections' statements ran in this transaction: the work of the
     /// projection pass, which Law 11 bounds by the change rather than by the room (DC 4.1). Tests compare it
     /// across room sizes; a whole-room read shows up as steps that grow with the room.
     package private(set) var projectionSteps: Int64 = 0
     /// `projectionSteps` by projection, so a test can tell which projection's work grows with the room.
     package private(set) var projectionStepsByName: [ProjectionName: Int64] = [:]
-    /// The tally `dirty` carries into every set built from it, which the backlog and the journal count into too.
-    private let tally: BookkeepingTally
-    /// The in-memory work of the commit pipeline's bookkeeping so far: the entries the dirty set and every set built
-    /// from it (the backlog's taken sets, the sets handed to projection runs, whatever they are narrowed to), the
-    /// projection backlog and the savepoint journal handled one at a time, all counted in one `BookkeepingTally` the
-    /// transaction owns (DC 4.1, 6.4). SQLite steps do not see this work, so tests compare it across segment sizes to
-    /// show that a room's savepoint and projection run cost the room's own change, never the marks the transaction
-    /// already holds (docs/TESTING.md rule 4). It decides nothing.
-    package var bookkeepingVisits: Int64 {
-        tally.visits
-    }
     /// The statements the writer connection has compiled since it opened (`WorkReading.preparedStatements`): a
     /// statement served from the connection's cache adds none, so tests show that the commit pipeline's own
     /// statements (the fence check, the commit counter) are prepared once per writer, never per write. It decides
@@ -79,11 +68,8 @@ package struct WriteTransaction: ~Copyable {
         stepsAtBegin = connection.virtualMachineSteps
         self.registry = registry
         self.sealing = sealing
-        let tally = BookkeepingTally()
-        self.tally = tally
-        dirty = DirtySet(counting: .tallied(tally))
-        backlog = ProjectionBacklog(registry, counting: .tallied(tally))
-        journal = SavepointJournal(counting: .tallied(tally))
+        dirty = DirtySet()
+        journal = SavepointJournal()
     }
 
     /// Runs one statement of a schema module, recording the scope it changes.
@@ -134,8 +120,8 @@ package struct WriteTransaction: ~Copyable {
                 switch entry {
                 case .dirty(let mark):
                     dirty.remove(mark)
-                    backlog.remove(mark)
-                case .taken(let stage, let marks): backlog.restore(marks, to: stage)
+                    pending[mark.scope.room]?.remove(mark)
+                case .projected(let room, let marks): pending[room] = marks
                 }
             }
             try StatementRunner.script("ROLLBACK TO isolated", on: connection)
@@ -145,36 +131,37 @@ package struct WriteTransaction: ~Copyable {
         }
     }
 
-    /// Runs the registered projections of `stages` over the marks that pass `filter` and that they have not
-    /// consumed yet in this transaction (DC 4.1: a room's projections inside its savepoint, the rest after).
-    ///
-    /// Within a stage every projection sees the marks as they were when the stage began, so projections of
-    /// one stage never observe each other (backbone 2.3): the stage takes its marks from its backlog before its first
-    /// projection runs, and each projection gets the taken marks of its own inputs. The backlog holds only marks no run
-    /// of the stage took, and a room filter takes only that room's, so a room's run costs the marks the room added
-    /// since its last run, never the marks the transaction already holds (DC 4.1). A failed run gives its marks back.
-    package mutating func runProjections(_ stages: Set<ProjectionStage>, restrictedTo filter: ScopeFilter)
-        throws(StoreFailure)
-    {
-        for stage in ProjectionStage.allCases where stages.contains(stage) {
-            let taken = backlog.take(stage, filter, from: dirty)
-            guard !taken.isEmpty else {
-                continue
-            }
-            let runs = registry.entries(in: stage).compactMap { entry -> PendingRun? in
-                let pending = taken.restricted(to: entry.inputs, .everything)
-                return pending.isEmpty ? nil : PendingRun(entry: entry, pending: pending)
-            }
-            do throws(StoreFailure) {
-                for run in runs {
-                    try apply(run)
-                }
-            } catch {
-                backlog.restore(taken, to: stage)
-                throw error
-            }
-            journal.record(.taken(stage, taken))
+    /// Run a room's local projections in dependency order, inside its savepoint.
+    /// Later projections see the earlier results. No output may feed the same stage.
+    package mutating func projectRoom(_ room: RoomId) throws(StoreFailure) {
+        let key = ScopeRoom.inside(room)
+        guard pending[key] != nil else { return }
+        for entry in registry.entries where entry.stage <= .perRoom {
+            guard let inputs = pending[key]?.restricted(to: entry.inputs), !inputs.isEmpty else { continue }
+            try apply(entry, inputs: inputs)
         }
+        if let taken = pending.removeValue(forKey: key) {
+            ranLocalProjections = true
+            journal.record(.projected(key, taken))
+        }
+    }
+
+    /// Complete remaining local work before running account-wide projections once.
+    package mutating func finishProjections() throws(StoreFailure) {
+        if case .finished = phase { return }
+        guard !journal.isOpen else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "cannot finish projections inside a savepoint"))
+        }
+        for entry in registry.entries {
+            var inputs = DirtySet()
+            if ranLocalProjections && entry.stage <= .perRoom {
+                for batch in pending.values { inputs.formUnion(batch.restricted(to: entry.inputs)) }
+            } else {
+                inputs = dirty.restricted(to: entry.inputs)
+            }
+            if !inputs.isEmpty { try apply(entry, inputs: inputs) }
+        }
+        phase = .finished
     }
 
     /// Seals `plaintext` for one row of one sealed column (DC 2.4).
@@ -194,10 +181,13 @@ package struct WriteTransaction: ~Copyable {
 
     /// Refuses a mark that would feed a projection which already ran or runs in the current stage.
     private func checkStage(of effect: StatementEffect) throws(StoreFailure) {
+        if case .finished = phase {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "write after finishing projections"))
+        }
         guard case .projection(let name, let stage) = phase, case .changes(let changes) = effect else {
             return
         }
-        for kind in changes.keys where registry.consumers(of: kind).contains(where: { $0.stage <= stage }) {
+        for kind in changes.keys where registry.reads(kind, by: stage) {
             Log.store.fault(
                 "projection \(name.rawValue, privacy: .public) marked \(cases: kind), an input of its own or an earlier stage"
             )
@@ -206,22 +196,16 @@ package struct WriteTransaction: ~Copyable {
     }
 
     /// Runs one projection over its pending marks, counting the virtual-machine steps of its statements.
-    private mutating func apply(_ run: PendingRun) throws(StoreFailure) {
-        let entry = run.entry
+    private mutating func apply(_ entry: RegisteredProjection, inputs: DirtySet) throws(StoreFailure) {
         phase = .projection(entry.name, entry.stage)
         let stepsBefore = connection.virtualMachineSteps
         defer {
             let spent = connection.virtualMachineSteps &- stepsBefore
             projectionSteps &+= spent
             projectionStepsByName[entry.name, default: 0] &+= spent
-        }
-        do {
-            try entry.projection.apply(run.pending, in: &self)
-        } catch {
             phase = .body
-            throw error
         }
-        phase = .body
+        try entry.projection.apply(inputs, in: &self)
     }
 
     /// Adds the effect's marks to `dirty` and queues the new ones for the stages that read them, journaling them for
@@ -233,8 +217,8 @@ package struct WriteTransaction: ~Copyable {
         for (kind, scopes) in changes {
             for scope in scopes {
                 let mark = DirtyMark(kind: kind, scope: scope)
-                if dirty.insert(mark) == .inserted {
-                    backlog.add(mark)
+                if dirty.insert(mark) {
+                    if registry.reads(kind, by: .perRoom) { pending[scope.room, default: DirtySet()].mark(kind, scope) }
                     journal.record(.dirty(mark))
                 }
             }
@@ -242,17 +226,11 @@ package struct WriteTransaction: ~Copyable {
     }
 }
 
-/// One projection of a stage with the marks it has not consumed yet.
-private struct PendingRun {
-    let entry: RegisteredProjection
-    /// Its pending marks.
-    let pending: DirtySet
-}
-
 /// What part of a write transaction is running.
 private enum TransactionPhase {
     /// The caller's body.
     case body
+    case finished
     /// A projection's `apply`, with its name and stage.
     case projection(ProjectionName, ProjectionStage)
 }

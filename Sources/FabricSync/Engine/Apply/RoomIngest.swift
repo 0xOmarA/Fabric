@@ -94,7 +94,7 @@ struct RoomIngest {
             try names.queueMentions(in: events.envelopes, room: room, own: account, trace: delivery.trace, txn: &txn)
         }
         let planned = try plan(room, membership: state, delivery: delivery, ledger: ledger, in: &txn)
-        try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+        try txn.projectRoom(room)
         try detectAfterProjections(room, delivery: delivery, in: &txn)
         return RoomIngestOutcome(planned: planned, malformed: events.malformed)
     }
@@ -114,7 +114,7 @@ struct RoomIngest {
             MembershipChanges(encryption: outcome.encryption.knowledge, transitions: outcome.memberChanges.map(\.transition), timeline: .continuous),
             room: part.room, in: &txn)
         try ReceiptIngest(account: account).apply(part.othersReceipts.compactMap(\.validEntry), room: part.room, in: &txn)
-        try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(part.room))
+        try txn.projectRoom(part.room)
     }
 
     /// The anomaly, the targeted own-membership read and the state refresh a stream application asks for (DC 6.9, 9.1).

@@ -42,7 +42,7 @@ struct ArrivalJournalCostTests {
         return try await fixture.write(LedgerOrigins.live(since: "s2")) { txn throws(StoreFailure) -> Int64 in
             _ = try LedgerFixture.syncMerge(Self.room, batch, limited: false, in: &txn)
             let before = txn.connectionExecutedStatements
-            try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            try txn.finishProjections()
             return txn.connectionExecutedStatements - before
         }
     }

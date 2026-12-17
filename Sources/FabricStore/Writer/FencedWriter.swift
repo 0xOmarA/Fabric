@@ -153,13 +153,13 @@ package actor FencedWriter {
                 generation: generation, origin: origin, context: context, connection: connection, registry: registry,
                 sealing: sealing)
             let value = try body(&transaction)
-            try transaction.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            try transaction.finishProjections()
             let commitSeq = try advanceCommitSeq()
             try CrashSite.reach(CommitBoundary.store(.beforeCommit, file: store.paths.store))
             try StatementRunner.script("COMMIT", on: connection)
             try CrashSite.reach(CommitBoundary.store(.afterCommit, file: store.paths.store))
             let record = CommitRecord(
-                commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty.published)
+                commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty)
             feed.publish(record)
             return Committed(value: value, record: record)
         } catch {

@@ -591,7 +591,7 @@ struct SendQueueCompositionTests {
             guard case .at(let version) = stored, records.contains(where: { $0.commitSeq >= version.commitSeq }) else {
                 return nil
             }
-            guard let record = records.first(where: { $0.commitSeq <= version.commitSeq && !$0.changes.restricted(to: [.accountData], .room(room)).isEmpty }) else {
+            guard let record = records.first(where: { $0.commitSeq <= version.commitSeq && $0.changes.touches([.accountData], in: room) }) else {
                 return .unmarked
             }
             return .marked(StoreVersion(generation: record.generation, commitSeq: record.commitSeq))

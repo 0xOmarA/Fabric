@@ -178,7 +178,7 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
     /// marked concern it.
     package func touches(_ changes: DirtySet, parameters: PinnedListParameters) -> Bool {
         ChangeMatch.touches(changes, kinds: Self.roomInputs, room: parameters.room)
-            || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || changes.touches([.accountData], in: parameters.room)
             || ChangeMatch.touches(changes, kinds: [.trust])
     }
 

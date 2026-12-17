@@ -126,7 +126,7 @@ struct UnreadBenchStore: Sendable {
                 try txn.execute(benchRestage, Parameters(range.first, range.last), effect: .changes([.timeline: timeline]))
                 try txn.execute(benchForeignReceipts, NoBindings(), effect: .changes([.othersReceipts: receipts]))
                 for event in staged {
-                    try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(event.room))
+                    try txn.projectRoom(event.room)
                 }
                 throw StoreFailure.constraint(BenchRollback.name)
             }

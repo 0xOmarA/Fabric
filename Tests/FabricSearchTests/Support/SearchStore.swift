@@ -116,7 +116,7 @@ struct SearchStore {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             try Self.insert(event, room: room, roomNid: roomNid, in: &txn)
-            try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            try txn.finishProjections()
             return txn.projectionSteps
         }
     }

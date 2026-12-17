@@ -142,7 +142,7 @@ struct SnapshotChunkRoom {
         let ingest = RoomStateIngest(account: PaginationFixture.me)
         return try await fixture.write { txn throws(StoreFailure) in
             _ = try ingest.applySnapshotChunk(events, room: roomId, issuedAt: issuedAt, position: position, in: &txn)
-            try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            try txn.finishProjections()
             return txn.projectionSteps
         }
     }

@@ -111,7 +111,8 @@ struct ProjectionTests {
                         try inner.execute(
                             TestProbeSQL.insert, Parameters(discarded.rawValue, "discarded", Int64(4)),
                             effect: .changes([.timeline: [.room(kept), .room(discarded)]]))
-                        try inner.runProjections([.perRoom], restrictedTo: .everything)
+                        try inner.projectRoom(kept)
+                        try inner.projectRoom(discarded)
                         throw StoreFailure.constraint(ConstraintName(kind: .check, detail: "injected"))
                     }
                     return nil
@@ -126,6 +127,8 @@ struct ProjectionTests {
 
         #expect(committed.value == .constraint(ConstraintName(kind: .check, detail: "injected")))
         #expect(committed.record.changes == DirtySet([.timeline: [.room(kept)], .summary: [.room(kept)]]))
+        #expect(committed.record.changes.touches([.timeline, .summary], in: kept))
+        #expect(!committed.record.changes.touches([.timeline, .summary], in: discarded))
         #expect(totals.value == [ProbeTotalRow(room: kept.rawValue, total: 1)])
         #expect(try await fixture.labels() == ["kept"])
     }
@@ -141,7 +144,7 @@ struct ProjectionTests {
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { inner throws(StoreFailure) in
                 try inner.execute(TestProbeSQL.insert, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
-                try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+                try inner.projectRoom(room)
             }
         }
 
@@ -164,7 +167,7 @@ struct ProjectionTests {
                     try inner.execute(
                         TestProbeSQL.insert, Parameters(room.rawValue, event.rawValue, Int64(1)),
                         effect: .changes([.timeline: [.room(room), .event(room, event)]]))
-                    try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+                    try inner.projectRoom(room)
                 }
             }
         }
@@ -185,7 +188,7 @@ struct ProjectionTests {
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(projected)) { inner throws(StoreFailure) in
                 try inner.execute(TestProbeSQL.insert, Parameters(projected.rawValue, "early", Int64(1)), effect: .changes([.timeline: [.room(projected)]]))
-                try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(projected))
+                try inner.projectRoom(projected)
                 try inner.execute(
                     TestProbeSQL.insert, Parameters(projected.rawValue, "late", Int64(1)), effect: .changes([.timeline: [.event(projected, late)]]))
             }
@@ -208,7 +211,7 @@ struct ProjectionTests {
             try txn.execute(TestProbeSQL.insert, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
             do throws(StoreFailure) {
                 try txn.isolated(.room(room)) { inner throws(StoreFailure) in
-                    try inner.runProjections([.perRoom], restrictedTo: .room(room))
+                    try inner.projectRoom(room)
                 }
                 return nil
             } catch {

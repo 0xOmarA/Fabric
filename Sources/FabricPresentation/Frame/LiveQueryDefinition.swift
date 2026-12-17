@@ -62,12 +62,12 @@ nonisolated package enum Prior<Output: Sendable>: Sendable {
 nonisolated package enum ChangeMatch {
     /// Whether `changes` marks one of `kinds` inside `room` or at account scope.
     package static func touches(_ changes: DirtySet, kinds: Set<InputKind>, room: RoomId) -> Bool {
-        !changes.restricted(to: kinds, .room(room)).isEmpty || touchesAccount(changes, kinds: kinds)
+        changes.touches(kinds, in: room) || touchesAccount(changes, kinds: kinds)
     }
 
     /// Whether `changes` marks one of `kinds` at any scope.
     package static func touches(_ changes: DirtySet, kinds: Set<InputKind>) -> Bool {
-        !changes.restricted(to: kinds, .everything).isEmpty
+        !changes.kinds.isDisjoint(with: kinds)
     }
 
     /// Whether `changes` marks one of `kinds` at account scope.

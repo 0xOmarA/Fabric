@@ -63,7 +63,7 @@ package enum NotificationRulesReading {
     /// Whether `changes` can change `room`'s notification state: a mark of `roomInterest` inside the room or at account
     /// scope (push rules are account-wide; another process's coarse record marks every kind there).
     package static func touches(_ changes: DirtySet, room: RoomId) -> Bool {
-        !changes.restricted(to: roomInterest, .room(room)).isEmpty || roomInterest.contains { changes.scopes(of: $0).contains(.account) }
+        changes.touches(roomInterest, in: room) || roomInterest.contains { changes.scopes(of: $0).contains(.account) }
     }
 
     /// The level the account's default underrides give a plain message in a room of `shape`, as push evaluation reaches

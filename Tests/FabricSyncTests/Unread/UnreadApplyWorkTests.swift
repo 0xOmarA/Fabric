@@ -436,7 +436,7 @@ private struct UnreadWorkStore {
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: 1, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
                     let outcome = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
                     try ReceiptResolution.resolve(after: outcome, room: batch.room, account: UnreadFixture.me, in: &txn)
-                    try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(batch.room))
+                    try txn.projectRoom(batch.room)
                 }
             }
             return txn.projectionSteps
@@ -453,7 +453,7 @@ private struct UnreadWorkStore {
             for (room, entries) in receipts {
                 try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                     try ReceiptIngest(account: UnreadFixture.me).apply(entries, room: room, in: &txn)
-                    try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+                    try txn.projectRoom(room)
                 }
             }
             return txn.projectionSteps
@@ -470,7 +470,7 @@ private struct UnreadWorkStore {
             for (room, entries) in receipts {
                 try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                     try ReceiptIngest(account: UnreadFixture.me).apply(entries, room: room, in: &txn)
-                    try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+                    try txn.projectRoom(room)
                 }
             }
             return txn.projectionSteps
@@ -524,7 +524,7 @@ extension UnreadWorkStore {
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 let outcome = try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: .paginationResponse(end: endToken, bound: .toBounded), in: &txn)
                 try ReceiptResolution.resolve(after: outcome, room: room, account: UnreadFixture.me, in: &txn)
-                try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+                try txn.projectRoom(room)
             }
             return txn.projectionStepsByName
         }

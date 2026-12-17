@@ -130,7 +130,7 @@ struct SummaryFixture {
     /// savepoint with the room's per-event and per-room projections run there, as the room ingest applies the rooms of
     /// a segment and the parts of an oversized room (`RoomIngest`); an entry naming a room again is its next part.
     /// Returns the work counted at the end of the body, before the commit's own run over what is left.
-    func deliverIsolated(segment: [SegmentRoom]) async throws -> SegmentCost {
+    func deliverIsolated(segment: [SegmentRoom]) async throws -> Int64 {
         guard let first = segment.first?.room else {
             throw Fixture.failure("an empty segment")
         }
@@ -139,10 +139,10 @@ struct SummaryFixture {
             for plan in planned {
                 try txn.isolated(.room(plan.part.room)) { inner throws(StoreFailure) in
                     try Self.place(plan, in: &inner)
-                    try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(plan.part.room))
+                    try inner.projectRoom(plan.part.room)
                 }
             }
-            return SegmentCost(projectionSteps: txn.projectionSteps, bookkeepingVisits: txn.bookkeepingVisits)
+            return txn.projectionSteps
         }.value
     }
 
@@ -384,14 +384,6 @@ struct SegmentRoom: Sendable {
     let room: RoomId
     /// Its events, oldest first.
     let events: [TestEvent]
-}
-
-/// The work of one isolated segment commit, counted at the end of its body.
-struct SegmentCost: Sendable, Equatable {
-    /// `WriteTransaction.projectionSteps`: the SQLite steps of the projections' statements.
-    let projectionSteps: Int64
-    /// `WriteTransaction.bookkeepingVisits`: the entries the commit pipeline's bookkeeping handled one at a time.
-    let bookkeepingVisits: Int64
 }
 
 /// A segment room with the order-key majors its events take.

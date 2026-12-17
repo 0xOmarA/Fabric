@@ -56,7 +56,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// window.
     package func touches(_ changes: DirtySet, parameters: TimelineParameters) -> Bool {
         ChangeMatch.touches(changes, kinds: Self.rowInputs, room: parameters.room)
-            || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || changes.touches([.accountData], in: parameters.room)
             || ChangeMatch.touches(changes, kinds: [.trust])
             || changes.scopes(of: .outgoing).contains { scope in
                 guard case .event(let room, _) = scope else {

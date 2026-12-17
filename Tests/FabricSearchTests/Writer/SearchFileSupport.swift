@@ -287,7 +287,7 @@ struct SearchFileHarness {
                     TestTimelineSQL.writeEffectiveVersion, Parameters(reference.nid, SearchStore.version(event.raw, decryption: [])),
                     effect: .changes([.relations: [.event(room, event.id)]]))
             }
-            try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            try txn.finishProjections()
             return txn.projectionSteps
         }
     }

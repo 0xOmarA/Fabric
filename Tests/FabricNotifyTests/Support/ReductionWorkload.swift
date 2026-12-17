@@ -47,7 +47,7 @@ enum ReductionWorkload {
             }
             try txn.execute(TestRoomSQL.writeReceipt, Parameters(first, user, reference.nid, key), effect: .changes([.receipts: [.room(roomIds[0])]]))
             let statementsBefore = txn.connectionExecutedStatements
-            try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            try txn.finishProjections()
             return (steps: txn.projectionSteps, statements: txn.connectionExecutedStatements - statementsBefore)
         }
         return ReductionWork(

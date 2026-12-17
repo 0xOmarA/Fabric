@@ -6,21 +6,11 @@
 /// rooms (DC 4.1, 6.4). The journal records only marks that were new when added, so a mark held before the
 /// savepoint survives its rollback, and a release of the outermost savepoint empties it.
 struct SavepointJournal {
+    var isOpen: Bool { !openings.isEmpty }
     /// The journal length when each open savepoint began, innermost last.
     private var openings: [Int] = []
     /// Every new mark added since the outermost open savepoint began, in order.
     private var entries: [JournalEntry] = []
-    /// The transaction's tally, where the journal counts the entries it handles one at a time: each one recorded,
-    /// each one a rollback returns, and each one the release of the outermost savepoint drops. A work count for tests
-    /// (`WriteTransaction.bookkeepingVisits`): a savepoint that copied the transaction's marks instead of journaling
-    /// its own would show up as visits that grow with the transaction.
-    private let counting: VisitCounting
-
-    /// An empty journal with no savepoint open, counting its work into `counting`.
-    init(counting: VisitCounting) {
-        self.counting = counting
-    }
-
     /// Starts journaling for a savepoint nested in any already open.
     mutating func open() {
         openings.append(entries.count)
@@ -32,7 +22,6 @@ struct SavepointJournal {
         guard !openings.isEmpty else {
             return
         }
-        counting.add(1)
         entries.append(entry)
     }
 
@@ -43,7 +32,6 @@ struct SavepointJournal {
             return
         }
         if openings.isEmpty {
-            counting.add(entries.count)
             entries.removeAll(keepingCapacity: true)
         }
     }
@@ -55,7 +43,6 @@ struct SavepointJournal {
         }
         let undone = Array(entries[start...].reversed())
         entries.removeSubrange(start...)
-        counting.add(undone.count)
         return undone
     }
 }
@@ -64,6 +51,6 @@ struct SavepointJournal {
 enum JournalEntry {
     /// A mark added to the transaction's dirty set.
     case dirty(DirtyMark)
-    /// Marks a projection stage took from its backlog in one successful run; a rollback gives them back.
-    case taken(ProjectionStage, DirtySet)
+    /// Restore the room's pending inputs if a containing savepoint is rolled back.
+    case projected(ScopeRoom, DirtySet)
 }

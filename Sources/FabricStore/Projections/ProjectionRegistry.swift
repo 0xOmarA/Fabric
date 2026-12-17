@@ -6,12 +6,8 @@
 package struct ProjectionRegistry: Sendable {
     /// Every projection, sorted by stage; registration order within a stage.
     let entries: [RegisteredProjection]
-    /// The stages whose projections read each kind, in run order: where a write transaction queues a new mark for
-    /// later projection runs (`ProjectionBacklog`), read once per mark rather than searched among the entries.
-    let stagesReading: [InputKind: [ProjectionStage]]
-    /// The kinds the projections of each stage read: what a stage takes from a partition of the dirty set it has not
-    /// taken from before (`ProjectionBacklog`).
-    let stageInputs: [ProjectionStage: Set<InputKind>]
+    /// An output must precede every consumer. Only local inputs need per-room batches.
+    private let firstConsumer: [InputKind: ProjectionStage]
 
     /// Registers `projections`, checking unique names and the stage rule.
     package init(_ projections: [any Projection]) throws(ProjectionRegistryError) {
@@ -39,29 +35,18 @@ package struct ProjectionRegistry: Sendable {
     /// The registered names in run order.
     package var names: [ProjectionName] { entries.map(\.name) }
 
-    /// The projections of one stage, in registration order.
-    func entries(in stage: ProjectionStage) -> [RegisteredProjection] {
-        entries.filter { $0.stage == stage }
+    func reads(_ kind: InputKind, by stage: ProjectionStage) -> Bool {
+        guard let first = firstConsumer[kind] else { return false }
+        return first <= stage
     }
 
-    /// The projections that declare `kind` as an input.
-    func consumers(of kind: InputKind) -> [RegisteredProjection] {
-        entries.filter { $0.inputs.contains(kind) }
-    }
-
-    /// Wraps entries already sorted and checked, indexing the stages that read each kind and the kinds of each stage.
     private init(sorted entries: [RegisteredProjection]) {
         self.entries = entries
-        var readers: [InputKind: Set<ProjectionStage>] = [:]
-        var inputs: [ProjectionStage: Set<InputKind>] = [:]
+        var first: [InputKind: ProjectionStage] = [:]
         for entry in entries {
-            inputs[entry.stage, default: []].formUnion(entry.inputs)
-            for kind in entry.inputs {
-                readers[kind, default: []].insert(entry.stage)
-            }
+            for input in entry.inputs where first[input] == nil { first[input] = entry.stage }
         }
-        stagesReading = readers.mapValues { $0.sorted() }
-        stageInputs = inputs
+        firstConsumer = first
     }
 }
 

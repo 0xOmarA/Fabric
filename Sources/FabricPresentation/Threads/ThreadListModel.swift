@@ -317,7 +317,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         switch parameters.scope {
         case .room(let room):
             ChangeMatch.touches(changes, kinds: Self.rowInputs, room: room)
-                || !changes.restricted(to: [.accountData], .room(room)).isEmpty
+                || changes.touches([.accountData], in: room)
                 || ChangeMatch.touches(changes, kinds: [.trust])
         case .participated:
             ChangeMatch.touches(changes, kinds: interest)

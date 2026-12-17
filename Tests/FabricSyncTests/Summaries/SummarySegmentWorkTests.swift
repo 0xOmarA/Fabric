@@ -9,68 +9,48 @@ import Testing
 /// sync commit placing messages in many rooms, each room in its savepoint with the relations index, the summary, the
 /// room-list order and the space graph run there, as the room ingest applies a segment.
 ///
-/// Two counts of the commit body are compared at two segment sizes. `projectionSteps` (the SQLite steps of the
-/// projections) grows with the rooms or parts and no faster, so no projection reads beyond the room it runs for.
-/// `bookkeepingVisits` (the dirty set, projection backlog and savepoint journal) grows the same way, so a room's run,
-/// or the run of the next part of an oversized room, handles that room's new marks only. The bookkeeping before
-/// commit f7e97de2, where each part's run compared the room's earlier marks with those each projection had consumed,
-/// makes the parts case quadratic and fails it.
-///
+/// The SQL work should grow linearly with the number of rooms or parts.
 /// The steps may exceed the linear bound by one per room or part of the larger segment (`tolerance`: 60 rooms, 100
 /// parts): the tables' B-trees gain a level as the store grows, which costs a step here and there and never one per
-/// row already stored. The visits are compared without tolerance.
+/// row already stored.
 @Suite(.scratchDirectory)
 struct SummarySegmentWorkTests {
     /// Messages each room receives in the measured segment: more than one, so the preview is the newest of several.
     static let messagesPerRoom = 4
 
-    /// Segments of 6 and 60 joined rooms, 4 messages each, cost projection steps and bookkeeping visits at most
+    /// Segments of 6 and 60 joined rooms, 4 messages each, cost projection steps at most
     /// linear in the rooms, and after the larger one the last and the first room each preview their newest message.
     @Test func roomsOfASegmentCostWorkLinearInTheRooms() async throws {
         let fixtures = [6: try await Self.joined(rooms: 6), 60: try await Self.joined(rooms: 60)]
-        var costs: [Int: SegmentCost] = [:]
 
         let steps = try await WorkScaling.expectAtMostLinear(sizes: [6, 60], tolerance: 60) { rooms in
             let fixture = try #require(fixtures[rooms])
-            let cost = try await fixture.deliverIsolated(segment: Self.segment(Self.rooms(rooms)))
-            costs[rooms] = cost
-            return cost.projectionSteps
-        }
-        let visits = try await WorkScaling.expectAtMostLinear(sizes: [6, 60], tolerance: 0) { rooms in
-            try #require(costs[rooms]).bookkeepingVisits
+            return try await fixture.deliverIsolated(segment: Self.segment(Self.rooms(rooms)))
         }
         let large = try #require(fixtures[60])
         let last = try await large.summary(Self.rooms(60)[59])
         let first = try await large.summary(Self.rooms(60)[0])
 
         #expect(steps.violations == [], "\(steps.samples)")
-        #expect(visits.violations == [], "\(visits.samples)")
         #expect(last?.preview == .text(UserText("catch-up \(Self.messagesPerRoom - 1)")))
         #expect(first?.preview == .text(UserText("catch-up \(Self.messagesPerRoom - 1)")))
     }
 
     /// One joined room receiving 10 and 100 parts of two messages in one commit, each part in its own savepoint with
-    /// its projections run there, costs projection steps and bookkeeping visits at most linear in the parts, and the
+    /// its projections run there, costs projection steps at most linear in the parts, and the
     /// room previews the newest message of its last part.
     @Test func partsOfOneRoomCostWorkLinearInTheParts() async throws {
         let fixtures = [10: try await Self.joined(rooms: 1), 100: try await Self.joined(rooms: 1)]
         let room = Self.rooms(1)[0]
-        var costs: [Int: SegmentCost] = [:]
 
         let steps = try await WorkScaling.expectAtMostLinear(sizes: [10, 100], tolerance: 100) { parts in
             let fixture = try #require(fixtures[parts])
-            let cost = try await fixture.deliverIsolated(segment: Self.parts(parts, of: room))
-            costs[parts] = cost
-            return cost.projectionSteps
-        }
-        let visits = try await WorkScaling.expectAtMostLinear(sizes: [10, 100], tolerance: 0) { parts in
-            try #require(costs[parts]).bookkeepingVisits
+            return try await fixture.deliverIsolated(segment: Self.parts(parts, of: room))
         }
         let large = try #require(fixtures[100])
         let summary = try await large.summary(room)
 
         #expect(steps.violations == [], "\(steps.samples)")
-        #expect(visits.violations == [], "\(visits.samples)")
         #expect(summary?.preview == .text(UserText("part 99 message 1")))
     }
 

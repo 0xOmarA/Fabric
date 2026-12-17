@@ -20,7 +20,7 @@ struct ActivityIntake {
         configuration: LedgerConfiguration, account: AccountPushFacts, dirty: DirtySet, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let relevant: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .accountData]
-        let marks = dirty.restricted(to: relevant, .everything)
+        let marks = dirty.restricted(to: relevant)
         guard !marks.isEmpty else { return }
         let own = try txn.intern(configuration.account)
         let intake = Self(configuration: configuration, account: account, own: own)
@@ -41,8 +41,8 @@ struct ActivityIntake {
             }
         }
         for roomID in rooms.sorted(by: { $0.rawValue < $1.rawValue }) {
-            let receiptsChanged = !marks.restricted(to: [.receipts], .room(roomID)).isEmpty
-            let membershipChanged = !marks.restricted(to: [.membership], .room(roomID)).isEmpty
+            let receiptsChanged = marks.touches([.receipts], in: roomID)
+            let membershipChanged = marks.touches([.membership], in: roomID)
             try intake.ingest(roomID, events: eventsByRoom[roomID] ?? [], receiptsChanged: receiptsChanged,
                               membershipChanged: membershipChanged, in: &txn)
         }
