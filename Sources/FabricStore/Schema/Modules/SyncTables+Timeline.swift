@@ -82,14 +82,6 @@ extension SyncTables {
         """,
         gapSequence,
         """
-        CREATE TABLE timeline_page_boundary (
-          sequence_id  INTEGER NOT NULL,
-          order_key    BLOB    NOT NULL,
-          token        TEXT    NOT NULL,
-          PRIMARY KEY (sequence_id, order_key)
-        ) STRICT, WITHOUT ROWID
-        """,
-        """
         CREATE TABLE thread_item (
           root_nid        INTEGER NOT NULL,
           order_key       BLOB    NOT NULL,

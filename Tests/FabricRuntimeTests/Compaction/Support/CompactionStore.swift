@@ -15,10 +15,6 @@ import Foundation
 
 /// A real account store, its projection registry and the compaction job the runtime registers.
 /// State arrives through RoomStateIngest and live events through TimelineMerge.
-///
-/// The store is cloned from the process's template (`StoreTemplates`) and a store may record its sync page boundaries
-/// closer together than production's 100 items (`spacing`), so a test sees several pages with a few dozen events rather
-/// than putting hundreds through every projection; production's constants are pinned by `CompactionConstantsTests`.
 struct CompactionStore: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -38,27 +34,23 @@ struct CompactionStore: Sendable {
     let crypto: CryptoIngest
     /// The projections the writer runs, which the projection audit compares with their rebuilds.
     let registry: ProjectionRegistry
-    /// How far apart the merge records the boundaries of sync batches, and the size of `history`'s batches.
-    let spacing: PageBoundarySpacing
 
-    /// A new store under a scratch folder, cloned from the template of the production composition's modules, whose
-    /// sync batches record a page boundary at most every `spacing` items.
-    static func make(named name: String = "compaction", spacing: PageBoundarySpacing = .standard) async throws -> CompactionStore {
-        try await create(at: try TestScratch.newFolder(named: name), spacing: spacing)
+    static func make(named name: String = "compaction") async throws -> CompactionStore {
+        try await create(at: try TestScratch.newFolder(named: name))
     }
 
     /// A new store in the empty folder `root` (a crash matrix's seed), cloned from the template as `make` does.
-    static func create(at root: URL, spacing: PageBoundarySpacing = .standard) async throws -> CompactionStore {
+    static func create(at root: URL) async throws -> CompactionStore {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try await StoreTemplates.createAccountStore(store, modules: try AccountComposition.accountModules(), creator: .app)
-        return try await open(at: root, spacing: spacing)
+        return try await open(at: root)
     }
 
     /// The store in `root`, owned again with a new lease, writer and readers, as the next process to open it does.
     /// `checkpoints` is the writer's background checkpointing (a crash world passes `.manual`, so nothing writes the
     /// files between its boundaries).
     static func open(
-        at root: URL, spacing: PageBoundarySpacing = .standard, checkpoints: CheckpointPolicy = .standard
+        at root: URL, checkpoints: CheckpointPolicy = .standard
     ) async throws -> CompactionStore {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
@@ -82,7 +74,7 @@ struct CompactionStore: Sendable {
         let crypto = CryptoIngest(
             device: own, creator: IntentCreator(kinds: IntentKindRegistry()),
             sources: DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembership(), relevance: MutedRelevance(), backup: KeyBackupStatus()))
-        return CompactionStore(store: store, writer: writer, readers: readers, crypto: crypto, registry: registry, spacing: spacing)
+        return CompactionStore(store: store, writer: writer, readers: readers, crypto: crypto, registry: registry)
     }
 
     /// The compaction job the runtime registers, under `policy`.
@@ -99,11 +91,6 @@ struct CompactionStore: Sendable {
         CompactionPolicy(
             budget: .fixed(try! StoreBytes(budget)), periodCommits: periodCommits, rowsPerChunk: rowsPerChunk,
             negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
-    }
-
-    /// A spacing of `items` sync items, for `make(spacing:)`.
-    static func spacing(_ items: Int64) -> PageBoundarySpacing {
-        try! PageBoundarySpacing(items: items)
     }
 
     /// Joins `room` with the account and Alice joined, and `extraMembers` more members (`@m<k>:example.org`) whose
@@ -133,22 +120,16 @@ struct CompactionStore: Sendable {
         }
     }
 
-    /// Places `count` messages from Alice at the live end in sync batches of `batch` events (the store's spacing unless
-    /// given), each batch with the `prev_batch` `<prefix>-p<k>`; returns the event IDs oldest first.
     @discardableResult
-    func history(_ count: Int, prefix: String, in room: RoomId, batch: Int? = nil) async throws -> [EventId] {
+    func history(_ count: Int, prefix: String, in room: RoomId, batch: Int = 100) async throws -> [EventId] {
         let messages = (0..<count).map { TestEvent.message("$\(prefix)\($0)", body: "\(prefix) word\($0)", at: 1_700_000_100_000 + Int64($0)) }
         try await syncBatches(messages, prefix: prefix, in: room, batch: batch)
         return try messages.map { try EventId($0.id) }
     }
 
-    /// Places `events` at the live end in sync batches of `batch` events (the store's spacing unless given) with
-    /// `prev_batch` `<prefix>-p<k>`; the first batch is `limited` when asked, so the merge records a gap before it.
     func syncBatches(
-        _ events: [TestEvent], prefix: String, in room: RoomId, batch given: Int? = nil, firstLimited: LimitedFlag = .notLimited
+        _ events: [TestEvent], prefix: String, in room: RoomId, batch: Int = 100, firstLimited: LimitedFlag = .notLimited
     ) async throws {
-        let batch = given ?? Int(spacing.items)
-        let spacing = spacing
         var start = 0
         var index = 0
         while start < events.count {
@@ -163,7 +144,7 @@ struct CompactionStore: Sendable {
             _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
                 try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: merged.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
-                    guard case .applied = try TimelineMerge.apply(merged, at: .liveEnd, evidence: evidence, spacing: spacing, in: &txn) else {
+                    guard case .applied = try TimelineMerge.apply(merged, at: .liveEnd, evidence: evidence, in: &txn) else {
                         throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a live-end merge found no site"))
                     }
                 }
@@ -523,7 +504,6 @@ enum CountProbe: StoreQuery, SyncStatement {
     /// Search rows: documents and pending rows (every counted message has exactly one).
     case searchRows
     case relations
-    case boundaries
     case fetchRecords
     /// Interning-residue marks (`compaction.interning`): integers kept because a kept row named them.
     case residueMarks
@@ -542,7 +522,6 @@ enum CountProbe: StoreQuery, SyncStatement {
         case .eventReferences: "SELECT count(*) FROM event_ref"
         case .searchRows: "SELECT (SELECT count(*) FROM search_doc) + (SELECT count(*) FROM search_pending)"
         case .relations: "SELECT count(*) FROM event_relation"
-        case .boundaries: "SELECT count(*) FROM timeline_page_boundary"
         case .fetchRecords: "SELECT count(*) FROM event_fetch"
         case .residueMarks: "SELECT count(*) FROM job_mark WHERE job = 'compaction.interning'"
         case .orphanSearchRows:

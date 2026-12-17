@@ -157,10 +157,10 @@ struct CompactionSeed: Sendable {
     /// batch in the forgotten one (its pages do not matter, and each batch costs the seed a commit through every
     /// projection), records two negative fetches, ends the gap work and forgets the second room.
     static func seedStore(at root: URL) async throws {
-        let store = try await CompactionStore.create(at: root, spacing: CompactionStore.spacing(5))
+        let store = try await CompactionStore.create(at: root)
         try await store.join(history)
         try await store.join(forgotten)
-        let events = try await store.history(20, prefix: "c", in: history)
+        let events = try await store.history(20, prefix: "c", in: history, batch: 5)
         try await store.history(30, prefix: "f", in: forgotten, batch: 30)
         try await store.read(upTo: events[19], in: history)
         for index in 0..<2 {
@@ -186,7 +186,7 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
     let main: [String]
     /// Messages, state events and items left of the forgotten room.
     let forgotten: [Int64]
-    /// Whole-store counts: events, references, search rows, kept search facts, relations, boundaries, fetch records.
+    /// Whole-store counts: events, references, search rows, relations, fetch records.
     let counts: [Int64]
     /// Rows left without their event.
     let orphans: Int64
@@ -197,7 +197,7 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
         let forgotten = CompactionSeed.forgotten.rawValue
         return try await store.read { snapshot throws(StoreFailure) in
             var counts: [Int64] = []
-            for probe in [CountProbe.events, .eventReferences, .searchRows, .relations, .boundaries, .fetchRecords] {
+            for probe in [CountProbe.events, .eventReferences, .searchRows, .relations, .fetchRecords] {
                 counts.append(try snapshot.query(probe, NoBindings()).first ?? 0)
             }
             var left: [Int64] = []

@@ -18,12 +18,12 @@ struct CompactionChunkWorkTests {
     /// rows (production's 500 scaled down): the run takes several chunk transactions, no chunk reports more than 8 rows,
     /// the room keeps all 16 messages (nothing is evicted, however far past the budget) and the forgotten room none.
     @Test func everyCompactionChunkHandlesAtMostThePolicysRows() async throws {
-        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(Int64(Self.batch)))
+        let store = try await CompactionStore.make()
         let history = try RoomId("!history:example.org")
         let forgotten = try RoomId("!history-gone:example.org")
         try await store.join(history)
         try await store.join(forgotten)
-        try await store.history(12, prefix: "h", in: history)
+        try await store.history(12, prefix: "h", in: history, batch: Self.batch)
         let newest = try await store.history(Self.batch, prefix: "k", in: history, batch: Self.batch)
         try await store.history(12, prefix: "g", in: forgotten, batch: 12)
         try await store.read(upTo: newest[Self.batch - 1], in: history)

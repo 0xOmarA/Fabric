@@ -12,6 +12,7 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
+    /// Version 21 removes tokens for the retired eviction policy. Gap pagination uses timeline_gap.
     /// Version 20 adds a partial index for live call intake. Version 19 indexes the sidebar's display order.
     /// Version 18: version 17 with this Mac's own uses of emoji (`own_emoji_use`, DC 13.3): one sealed row listing, per
     /// emoji this Mac used, when it last used it and how many of its uses stayed on this Mac (text sent in a room that is
@@ -48,7 +49,7 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = liveCallIndexVersion
+    package static let currentVersion = SchemaVersion.twentyFirst
     /// The sync version that indexes call candidates after a committed event.
     package static let liveCallIndexVersion = SchemaVersion.twentieth
     /// Version 19 adds a sidebar-specific index without changing existing repository cursors.
@@ -182,6 +183,7 @@ package enum SyncModule: SchemaModule {
                 """
             ] + sidebarOrderIndex),
         MigrationStep(from: liveCallIndexVersion.previous, statements: liveCallIndex),
+        MigrationStep(from: .twentieth, statements: ["DROP TABLE IF EXISTS timeline_page_boundary"]),
     ]
 
     /// Match LiveCallCandidatesQuery. A call cursor can stand still through an entire history import.

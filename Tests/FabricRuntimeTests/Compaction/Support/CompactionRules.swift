@@ -68,11 +68,6 @@ extension CompactionStore {
         try await read { snapshot throws(StoreFailure) in try snapshot.query(unreadProbe, room.rawValue) }
     }
 
-    /// The events holding a page boundary in `room`'s main sequence, oldest first.
-    func boundaryEvents(of room: RoomId) async throws -> [String] {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(boundaryEventsProbe, room.rawValue) }
-    }
-
     /// Runs the job until it reports drained; returns, for each chunk, its outcome, the virtual-machine steps of its
     /// statements (`WriteTransaction.statementSteps` at the end of the chunk's body) and whether a forgotten room
     /// still waited when it began.
@@ -191,18 +186,5 @@ private let unreadProbe: some StoreQuery<String, UnreadProbeRow> = SyncModule.qu
     """
     SELECT u.thread, u.unread, u.notify, u.highlight, u.certainty FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid
     WHERE r.room_id = ?1 ORDER BY u.thread, u.root_nid
-    """
-)
-
-/// Reads the events holding a page boundary in a room's main sequence.
-/// Binds the room ID.
-private let boundaryEventsProbe: some StoreQuery<String, String> = SyncModule.query(
-    """
-    SELECT e.event_id FROM timeline_page_boundary AS b
-    JOIN timeline_sequence AS s ON s.sequence_id = b.sequence_id
-    JOIN room_ref AS r ON r.room_nid = s.room_nid
-    JOIN timeline_item AS i ON i.sequence_id = b.sequence_id AND i.order_key = b.order_key
-    JOIN event_ref AS e ON e.event_nid = i.event_nid
-    WHERE r.room_id = ?1 AND s.role = 1 ORDER BY b.order_key
     """
 )

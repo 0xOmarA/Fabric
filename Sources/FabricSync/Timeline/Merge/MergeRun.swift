@@ -209,7 +209,6 @@ struct MergeRun {
             }
         }
         try slots.deleteSequence(island, &txn)
-        try PageBoundaries.dropSequence(island, in: &txn)
         try closeGapBeforeBoundary(movedItems.first, &txn)
         return movedItems
     }

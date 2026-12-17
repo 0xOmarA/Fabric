@@ -16,8 +16,6 @@ package import FabricStore
 /// 4. Delete the gaps that B proves empty (between consecutive events of B, and between B and the site's
 ///    neighbour), then close or keep the site's gap by the table of DC 7.3 step 4, and coalesce gaps that
 ///    became adjacent (the older row survives under its ID).
-/// 5. Record the page boundary eviction needs (DC 16): a backward page's `end`, or a sync timeline's `prev_batch`
-///    (spaced, `PageBoundaries`), on B's oldest event in the main sequence.
 ///
 /// ```swift
 /// let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count,
@@ -30,10 +28,9 @@ package enum TimelineMerge {
     /// The batch's edges must match the site, and the evidence must be one the site can carry: sync edges
     /// with `streamContinuous` or `none` at the live end, a page with `paginationResponse` at a gap, context
     /// edges with `none` at an island. Any other combination is a caller bug and throws `storeInvariant`
-    /// before anything is written. A sync timeline's `prev_batch` is recorded as a page boundary at most every
-    /// `spacing.items` main items (`PageBoundaries`; production keeps the standard 100).
+    /// before anything is written.
     package static func apply(
-        _ batch: ServerOrderedBatch, at site: MergeSite, evidence: ContinuityEvidence, spacing: PageBoundarySpacing = .standard,
+        _ batch: ServerOrderedBatch, at site: MergeSite, evidence: ContinuityEvidence,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> MergeOutcome {
         let plan = try MergePlan(site: site, edges: batch.edges, evidence: evidence)
@@ -44,17 +41,11 @@ package enum TimelineMerge {
         switch plan {
         case .liveEnd(let edges, let evidence):
             try run.mergeAtLiveEnd(entries, batch: batch, edges: edges, evidence: evidence, &txn)
-            if let prevBatch = edges.prevBatch {
-                try PageBoundaries.recordSyncBatch(batch, prevBatch: prevBatch, slots: slots, spacing: spacing, in: &txn)
-            }
         case .gap(let gap, let direction, let page):
             guard let position = try slots.position(ofGap: gap, txn) else {
                 return .siteGone(gap)
             }
             try run.mergeIntoGap(entries, site: GapSite(gap: gap, position: position, direction: direction, page: page), &txn)
-            if case .backward = direction, let end = page.end {
-                try PageBoundaries.recordPage(batch, end: end, slots: slots, in: &txn)
-            }
         case .island(let edges):
             try run.mergeAsIsland(entries, batch: batch, edges: edges, &txn)
         }

@@ -11,8 +11,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct ForgottenRoomTests {
     /// A room of 120 messages is left and forgotten next to a room of 30 that stays. The compaction run reads the
-    /// forgotten room's events in chunks of at most the policy's 50 rows (production's 500 is pinned by
-    /// `CompactionConstantsTests`) and deletes the messages among them (47 beside the room's three state events, then
+    /// forgotten room's events in chunks of at most the policy's 50 rows and deletes the messages among them (47 beside the room's three state events, then
     /// 50, then 23), then its timeline structure, keeping its state; nothing derived from its messages is left behind,
     /// and the other room is untouched.
     @Test func forgottenRoomIsDeletedInChunks() async throws {

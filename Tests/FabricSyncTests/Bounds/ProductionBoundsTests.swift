@@ -28,16 +28,10 @@ struct ProductionBoundsTests {
         #expect(snapshot == documentedSnapshot)
     }
 
-    /// DC 16's page boundaries from sync timelines are at least 100 main items apart; DC 10.3's latest-event scans read
-    /// 200 items incrementally and 500 per full-scan chunk; DC 6.3's long poll waits 30 s.
     @Test func timelineAndPollBoundsAreTheDocumentedValues() {
-        let documentedSpacing: Int64 = 100
-
-        let spacing = PageBoundarySpacing.standard
         let latest = LatestEventLimits.standard
         let timing = SyncTiming.standard
 
-        #expect(spacing.items == documentedSpacing)
         #expect(latest.scanBound == 200)
         #expect(latest.fullScanChunk == 500)
         #expect(timing.pollTimeout == .seconds(30))
@@ -53,7 +47,6 @@ struct ProductionBoundsTests {
             (try? SnapshotChunkLimits(events: zero, bytes: one, batch: one)) == nil,
             (try? SnapshotChunkLimits(events: one, bytes: zero, batch: one)) == nil,
             (try? SnapshotChunkLimits(events: one, bytes: one, batch: zero)) == nil,
-            (try? PageBoundarySpacing(items: Int64(zero))) == nil,
             (try? LatestEventLimits(scanBound: zero, fullScanChunk: one)) == nil,
             (try? LatestEventLimits(scanBound: one, fullScanChunk: zero)) == nil,
             (try? SyncTiming(pollTimeout: .zero)) == nil,
@@ -61,12 +54,11 @@ struct ProductionBoundsTests {
         let accepted: [Bool] = [
             (try? RoomRebuildBudget(keys: one))?.keys == one,
             (try? SnapshotChunkLimits(events: one, bytes: one, batch: one)) != nil,
-            (try? PageBoundarySpacing(items: Int64(one)))?.items == Int64(one),
             (try? LatestEventLimits(scanBound: one, fullScanChunk: one)) != nil,
             (try? SyncTiming(pollTimeout: .nanoseconds(1)))?.pollTimeout == .nanoseconds(1),
         ]
 
-        #expect(refused == Array(repeating: true, count: 8))
-        #expect(accepted == Array(repeating: true, count: 5))
+        #expect(refused == Array(repeating: true, count: 7))
+        #expect(accepted == Array(repeating: true, count: 4))
     }
 }

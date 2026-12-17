@@ -274,8 +274,6 @@ private let forgottenItemDelete: some StoreStatement<Parameters<SequenceID, Orde
 enum ForgottenStructureDelete: SyncStatement, CaseIterable {
     /// The room's gap rows.
     case gaps
-    /// The room's page boundaries.
-    case boundaries
     /// The room's sequences.
     case sequences
 
@@ -284,8 +282,6 @@ enum ForgottenStructureDelete: SyncStatement, CaseIterable {
     var sql: StaticString {
         switch self {
         case .gaps: "DELETE FROM timeline_gap WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1)"
-        case .boundaries:
-            "DELETE FROM timeline_page_boundary WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1)"
         case .sequences: "DELETE FROM timeline_sequence WHERE room_nid = ?1"
         }
     }
