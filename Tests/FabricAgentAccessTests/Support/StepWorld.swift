@@ -180,16 +180,12 @@ struct StepDoubles {
     let grants = MemoryStepGrants()
     /// The homeserver clock.
     let clock = SetServerClock()
-    /// The legacy URL elicitations, yielding into the server's change feeds.
-    let elicitations: StepElicitations
 
-    /// Doubles recording into `trace`, their change feeds on `time`.
-    init(trace: StepTrace, time: TimeSource) {
+    init(trace: StepTrace) {
         store = MemoryStepStore(trace: trace)
-        elicitations = StepElicitations(feeds: AccessChangeFeeds(time: time))
     }
 
     var services: StepServices {
-        StepServices(store: store, answers: answers, grants: grants, serverClock: clock, elicitations: elicitations)
+        StepServices(store: store, answers: answers, grants: grants, serverClock: clock)
     }
 }

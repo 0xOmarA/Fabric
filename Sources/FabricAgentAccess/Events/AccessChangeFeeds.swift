@@ -2,11 +2,7 @@ package import FabricCore
 package import FabricMCP
 internal import Synchronization
 
-/// The change feeds `AccessServer.changes` hands each listen stream and legacy session (agent access 3.3, 4.7, 8.6), by
-/// connection: every route that pushes a change (a step's elicitation completing, a subscribed resource changing, a
-/// list changing) yields into the feeds of the connections it concerns. A feed leaves the table in its stream's
-/// termination handler, which runs synchronously when the consumer is cancelled or releases the stream, so the count is
-/// exact the moment a stream ends and a long-lived agent holds only the feeds open now.
+/// One change feed per listener. Releasing or cancelling its stream removes it synchronously.
 ///
 /// `resources/updated` is coalesced per feed to one per URI per second (8.4): the first update of a URI goes at once,
 /// later ones within that URI's second fold into one sent when the second ends, on the injected clock.
@@ -57,14 +53,6 @@ package final class AccessChangeFeeds: Sendable {
     /// How many feeds are held.
     package var count: Int {
         table.withLock { $0.feeds.count }
-    }
-
-    /// Yields `change` to every feed of `connection`.
-    package func yield(_ change: ServerChange, toConnection connection: Int) {
-        let targets = table.withLock { table in table.feeds.values.filter { $0.connection == connection }.map(\.continuation) }
-        for continuation in targets {
-            _ = continuation.yield(change)
-        }
     }
 
     package func yield(_ change: ServerChange, to id: FeedID) {

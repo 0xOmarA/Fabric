@@ -181,9 +181,6 @@ struct ClientMeasurementTests {
         #expect(tool.kind == .program && tool.displayName == .signingIdentifier("com.example.tool"))
         #expect(ClientTimeouts.longestWait(for: .signed(team: TeamIdentifier("T"), identifier: SigningIdentifier("com.anthropic.claude-code"))) == 110)
         #expect(ClientTimeouts.longestWait(for: codes[0]) == 55)
-        #expect(!InteractionQuirks.rendersElicitation(.signed(team: TeamIdentifier("T"), identifier: SigningIdentifier("com.anthropic.claudefordesktop"))))
-        #expect(InteractionQuirks.rendersElicitation(codes[0]))
-        #expect(ClientHostKinds.known.keys.allSatisfy { !InteractionQuirks.opensCustomSchemeURL(.signed(team: TeamIdentifier("T"), identifier: SigningIdentifier($0))) })
     }
 
     /// The fuse wire after Electron's sentinel is read from fixture framework binaries with each state: both fuses off

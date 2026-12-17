@@ -28,8 +28,8 @@ struct FollowUpTests {
     private static func probeCall(label: String, line: UInt64, progress: ProgressReporter?) throws -> ToolCall {
         let document = try JSONDocument.parse(Array(#"{"plan":"acts_converse","label":"\#(label)","wait_seconds":10}"#.utf8))
         return ToolCall(
-            name: "probe_converse", arguments: document.root, peer: RequestPeer(era: .modern, capabilities: .none, declaredClient: nil),
-            line: LineSequence(line), inputResponses: [:], requestState: nil, progress: progress)
+            name: "probe_converse", arguments: document.root, peer: RequestPeer(era: .modern, declaredClient: nil),
+            line: LineSequence(line), progress: progress)
     }
 
     /// The `notifications/progress` a request with token `token` gets for `done` of `total`.

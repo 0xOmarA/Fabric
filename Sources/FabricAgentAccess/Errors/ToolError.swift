@@ -76,11 +76,6 @@ package enum ToolError: Error, Sendable, Hashable {
     case requestIdConflict
     /// `not_cancellable`: the operation's kind has no cancel rule and it is already past the inbox (7.3).
     case notCancellable
-    /// `confirmation_required`: the client cannot be asked in-band; Fabric's prompt and a single-use token the model
-    /// passes back as `confirmation` (4.7).
-    case confirmationRequired(ConfirmationRequest)
-    /// `confirmation_declined`: the confirmation was declined; nothing was done.
-    case confirmationDeclined
     /// `too_large`: an attachment a media read would return is over `AccessLimits.mediaRead`, with its size in bytes (9).
     case attachmentTooLarge(bytes: Int64)
     /// `result_too_large`.
@@ -126,8 +121,6 @@ package enum ToolError: Error, Sendable, Hashable {
         case .serverRefused: "server_refused"
         case .requestIdConflict: "request_id_conflict"
         case .notCancellable: "not_cancellable"
-        case .confirmationRequired: "confirmation_required"
-        case .confirmationDeclined: "confirmation_declined"
         case .attachmentTooLarge: "too_large"
         case .resultTooLarge: "result_too_large"
         case .fabricRestarted: "fabric_restarted"
@@ -140,12 +133,12 @@ package enum ToolError: Error, Sendable, Hashable {
     package var retryable: Bool {
         switch self {
         case .accountUnavailable, .factsUnknown, .rateLimited, .busy, .tooManyWaits, .waitingForOwner, .serverUnreachable,
-            .fabricRestarted, .clientNotApproved, .confirmationRequired:
+            .fabricRestarted, .clientNotApproved:
             true
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
             .personNotFound, .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
             .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
-            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .attachmentTooLarge:
+            .serverRefused, .requestIdConflict, .notCancellable, .attachmentTooLarge:
             false
         case .domain(let failure):
             failure.registration.retryable
@@ -175,36 +168,6 @@ package enum ToolError: Error, Sendable, Hashable {
         let parts = delay.components
         let seconds = parts.attoseconds > 0 ? parts.seconds.addingReportingOverflow(1).partialValue : parts.seconds
         return max(seconds, 1)
-    }
-}
-
-/// A confirmation the model must pass back (agent access 4.7): the body asks with Fabric's prompt; the framework
-/// answers with the prompt and a sealed single-use token once it found the request cannot be asked in-band.
-package enum ConfirmationRequest: Sendable, Hashable {
-    /// The body asked; only the dispatcher sees this form, and turns it into a route's answer.
-    case asked(ConfirmationPrompt)
-    /// The token fallback's answer: the prompt and the token for `confirmation`.
-    case issued(ConfirmationPrompt, token: SealedToken)
-
-    package var prompt: ConfirmationPrompt {
-        switch self {
-        case .asked(let prompt), .issued(let prompt, _): prompt
-        }
-    }
-}
-
-/// A question a command body asks the user through the client (agent access 4.7): a key the answer comes back under and
-/// Fabric's own sentence. Both are literals from the tool's file, so a prompt never carries another person's text.
-package struct ConfirmationPrompt: Sendable, Hashable {
-    /// The key: `[a-z][a-z0-9_]*`, unique within one call.
-    package let key: String
-    /// Fabric's sentence.
-    package let text: String
-
-    /// A prompt from literals in the tool's file.
-    package init(key: StaticString, text: StaticString) {
-        self.key = key.description
-        self.text = text.description
     }
 }
 

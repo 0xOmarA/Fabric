@@ -43,10 +43,6 @@ package actor ConnectionServer {
     var inFlight: [RPCID: InFlight] = [:]
     /// Retained lines and their bytes.
     var retained: [LineSequence: Int] = [:]
-    /// Legacy elicitations awaiting the client's answer.
-    var elicitations: [RPCID: PendingElicitation] = [:]
-    /// The number of the next `elicitation/create`.
-    var nextElicitation = 1
     /// Work for the connection's task group.
     let work: TrackedStream<ConnectionWork>.Continuation
     /// The task group's input.
@@ -187,10 +183,6 @@ package actor ConnectionServer {
             request.stop.fire()
         }
         legacy?.stop.fire()
-        for elicitation in elicitations.values {
-            elicitation.answer.resume(returning: .cancelled)
-        }
-        elicitations = [:]
         listens = [:]
         inFlight = [:]
         outbound.finish()

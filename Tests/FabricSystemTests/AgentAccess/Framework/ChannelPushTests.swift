@@ -23,7 +23,7 @@ struct ChannelPushTests {
     @Test(arguments: MCPOwner.allCases)
     func theDesignsKindsArePushedAsFabricLinesWithACursor(_ owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner, world: [.encryptedDirectChat]) { kit in
-            let client = try await kit.client(.read, profile: .claudeCodeChannel, pushes: .referencesOnly)
+            let client = try await kit.client(.read, era: .legacy, channel: true, pushes: .referencesOnly)
             let alice = kit.world.alice.user.userID
             let uris = AccountURIs(account: alice)
             let fenceRoom = try kit.scratchRoom()
@@ -97,7 +97,7 @@ struct ChannelPushTests {
         try await MCPScenario.with(owner: .app) { kit in
             let alice = kit.world.alice.user.userID
             let uris = AccountURIs(account: alice)
-            let channel = try await kit.client(.read, profile: .claudeCodeChannel)
+            let channel = try await kit.client(.read, era: .legacy, channel: true)
             try await channel.subscribe([uris.conversations])
             let plain = try await kit.connect(as: kit.lastApprovedIdentity, era: .legacy)
             try await plain.subscribe([uris.conversations])
@@ -165,8 +165,8 @@ struct ChannelPushTests {
         try await MCPScenario.with(owner: .app, world: [.encryptedDirectChat]) { kit in
             let alice = kit.world.alice.user.userID
             let uris = AccountURIs(account: alice)
-            let excluding = try await kit.client(.read, profile: .claudeCodeChannel, encrypted: .excluded, pushes: .withNamesAndText)
-            let including = try await kit.client(.read, profile: .claudeCodeChannel, pushes: .withNamesAndText)
+            let excluding = try await kit.client(.read, era: .legacy, channel: true, encrypted: .excluded, pushes: .withNamesAndText)
+            let including = try await kit.client(.read, era: .legacy, channel: true, pushes: .withNamesAndText)
             let fenceRoom = try kit.scratchRoom()
             let fence = uris.conversation(fenceRoom)
             for client in [excluding, including] {

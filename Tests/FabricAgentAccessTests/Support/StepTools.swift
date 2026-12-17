@@ -4,68 +4,9 @@ import FabricAgentAccess
 import FabricCore
 import FabricJSON
 import FabricMCP
-import FabricMCPRelay
 import FabricRuntime
 import FabricStore
 import FabricWork
-
-/// A command tool whose body asks one confirmation before it submits a `converse` probe, so the tests drive the
-/// confirmation's routes, tokens and replays (agent access 4.7, `fixture_confirm`'s unit twin).
-enum ConfirmProbe: CommandTool {
-    /// Arguments.
-    struct Input: ToolInput {
-        let account: AccountRef?
-        /// A label, which changes the argument digest.
-        let label: NameText
-        static let shape = ObjectShape(Input.init(account:label:), .account(\.account), Field("label", \.label, doc: "A label.", rule: .length(1...16)))
-    }
-
-    typealias Outcome = ProbeOutcome
-
-    /// The prompt it asks.
-    static let prompt = ConfirmationPrompt(key: "go", text: "Send the probe?")
-
-    static let name: ToolName = "confirm_probe"
-    static let title: StaticString = "Confirm Probe"
-    static let description: ToolDescription = "Asks a confirmation, then submits a probe, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
-    static let actionClass = ActionClass.converse
-    static let effect = ToolEffect.command(.adds)
-
-    /// Records the body, asks the prompt, and submits once it is confirmed.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
-        StepTrace.current?.record("body")
-        try context.interaction.confirm(prompt)
-        return .submit(try context.drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
-    }
-
-    /// The kind that succeeded.
-    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
-        ProbeOutcome(kind: OperationCode("test_probe"), label: nil)
-    }
-}
-
-/// The confirm probe under another name with the same arguments, so a test presents one tool's confirmation token or
-/// `requestState` to another tool (AA-T6's tool binding).
-enum ConfirmProbeTwin: CommandTool {
-    typealias Input = ConfirmProbe.Input
-    typealias Outcome = ProbeOutcome
-
-    static let name: ToolName = "confirm_probe_twin"
-    static let title: StaticString = "Confirm Probe Twin"
-    static let description: ToolDescription = "Asks the confirm probe's confirmation under another name, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
-    static let actionClass = ActionClass.converse
-    static let effect = ToolEffect.command(.adds)
-
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
-        try await ConfirmProbe.plan(input, context)
-    }
-
-    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
-        try await ConfirmProbe.outcome(of: operation, context)
-    }
-}
 
 /// Which payload a step probe prepares behind its step.
 enum StepPayload: String, SchemaEnum, Hashable {
@@ -77,8 +18,6 @@ enum StepPayload: String, SchemaEnum, Hashable {
     case consented
 }
 
-/// A command tool whose plan is a Fabric-side step over a probe payload, with its prepared command hidden as the body
-/// writes it (agent access 4.7, `fixture_step`'s unit twin).
 enum StepProbe: CommandTool {
     /// Arguments.
     struct Input: ToolInput {
@@ -127,29 +66,6 @@ enum StepProbe: CommandTool {
     /// The kind that succeeded.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
         ProbeOutcome(kind: OperationCode("test_probe"), label: nil)
-    }
-}
-
-/// The step probe under another name with the same arguments, so a test presents one tool's step `requestState` to
-/// another tool (AA-T6's tool binding).
-enum StepProbeTwin: CommandTool {
-    typealias Input = StepProbe.Input
-    typealias Outcome = ProbeOutcome
-
-    static let name: ToolName = "step_probe_twin"
-    static let title: StaticString = "Step Probe Twin"
-    static let description: ToolDescription = "Asks the step probe's Fabric-side step under another name, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
-    static let actionClass = ActionClass.converse
-    static let alsoActsIn: Set<ActionClass> = [.moderation, .security]
-    static let effect = ToolEffect.command(.adds)
-
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
-        try await StepProbe.plan(input, context)
-    }
-
-    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
-        try await StepProbe.outcome(of: operation, context)
     }
 }
 
@@ -215,55 +131,6 @@ struct ConsentedProbe: RegisteredCommandPayload {
     /// No preview from an intent.
     static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
         .unavailable
-    }
-}
-
-extension AccessWorld {
-    /// A `tools/call` of `name` with `arguments`, declaring `peer`, carrying `requestState` and `responses`.
-    static func call(
-        _ name: String, _ arguments: String, peer: RequestPeer, line: UInt64 = 1, requestState: String? = nil, responses: [String: String] = [:]
-    ) throws -> ToolCall {
-        let document = try JSONDocument.parse(Array(arguments.utf8))
-        var parsed: [String: JSONView] = [:]
-        for (key, text) in responses {
-            parsed[key] = try JSONDocument.parse(Array(text.utf8)).root
-        }
-        return ToolCall(
-            name: name, arguments: document.root, peer: peer, line: LineSequence(line), inputResponses: parsed, requestState: requestState,
-            progress: nil)
-    }
-
-    /// A modern request that declared form and URL elicitation.
-    static let modernEliciting = RequestPeer(era: .modern, capabilities: ClientCapabilities(elicitation: [.form, .url], experimental: []), declaredClient: nil)
-    /// A modern request that declared nothing.
-    static let modernBare = RequestPeer(era: .modern, capabilities: .none, declaredClient: nil)
-    /// A 2025-11-25 session that declared form and URL elicitation.
-    static let legacyEliciting = RequestPeer(era: .legacy(.legacy), capabilities: ClientCapabilities(elicitation: [.form, .url], experimental: []), declaredClient: nil)
-}
-
-extension CallOutcome {
-    /// The `requestState` of an `inputRequired` outcome.
-    var requestState: String? {
-        guard case .inputRequired(_, let state) = self else {
-            return nil
-        }
-        return state.text
-    }
-
-    /// The requests of an `inputRequired` outcome.
-    var inputRequests: [InputRequestEntry] {
-        guard case .inputRequired(let requests, _) = self else {
-            return []
-        }
-        return requests.entries
-    }
-
-    /// The `confirmation` token of a `confirmation_required` error.
-    var confirmationToken: String? {
-        guard case .string(let token)? = errorMember("confirmation") else {
-            return nil
-        }
-        return token
     }
 }
 

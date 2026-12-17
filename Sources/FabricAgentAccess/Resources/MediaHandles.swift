@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricCrypto
 package import FabricJSON
 package import FabricMCP
 internal import Foundation
@@ -73,7 +74,7 @@ package enum MediaHandle {
         _ event: EventId, file: MediaFile, grant: AccessGrant, tokens: AccessTokens, clock: MediaHandleClock
     ) throws(ToolError) -> String {
         let reference = MediaReference(
-            event: event, file: file, approval: grant.generation, epoch: clock.epoch.bytes, expires: clock.elapsed() + lifetime)
+            event: event, file: file, approval: grant.generation, epoch: clock.epoch, expires: clock.elapsed() + lifetime)
         return try seal(reference, tokens: tokens)
     }
 
@@ -92,7 +93,7 @@ package enum MediaHandle {
     /// past its expiry.
     package static func open(_ text: String, tokens: AccessTokens, grant: AccessGrant, clock: MediaHandleClock) throws(ToolError) -> MediaReference {
         let reference = try open(text, tokens: tokens)
-        guard reference.approval == grant.generation, reference.epoch == clock.epoch.bytes, reference.expires > clock.elapsed() else {
+        guard reference.approval == grant.generation, reference.epoch == clock.epoch, reference.expires > clock.elapsed() else {
             throw .cursorExpired
         }
         return reference
@@ -104,22 +105,21 @@ package enum MediaHandle {
     }
 }
 
-/// The agent start and clock media handles are issued and checked on (agent access 4.7, 4.8): the confirmations' epoch,
-/// so no local instant leaves the process and every handle ends with the agent start that issued it.
+/// Handles expire on a continuous clock and never survive a process restart.
 package struct MediaHandleClock: Sendable {
-    package let epoch: AgentStartEpoch
-    /// The clock the expiries run on.
+    let epoch: [UInt8]
+    private let started: ContinuousClock.Instant
     private let time: TimeSource
 
-    /// The clock of the start `epoch`, read on `time`.
-    package init(epoch: AgentStartEpoch, time: TimeSource) {
-        self.epoch = epoch
+    package init(time: TimeSource) {
+        var generator = SystemRandomNumberGenerator()
+        epoch = RandomBytes.bytes(count: 8, using: &generator)
+        started = time.continuousNow
         self.time = time
     }
 
-    /// The time since the start.
     func elapsed() -> Duration {
-        epoch.elapsed(on: time)
+        started.duration(to: time.continuousNow)
     }
 }
 

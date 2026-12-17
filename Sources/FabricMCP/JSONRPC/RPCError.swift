@@ -15,8 +15,6 @@ package enum RPCErrorCode: Int64, Sendable, Hashable, CaseIterable {
     case internalError = -32603
     /// Unknown resource in 2025-11-25 and 2025-06-18.
     case resourceNotFound = -32002
-    /// A request needs a capability the client did not declare.
-    case missingClientCapability = -32021
     /// An unsupported protocol version.
     case unsupportedProtocolVersion = -32022
     /// Not approved, denied or unidentifiable, outside `tools/call`.
@@ -119,18 +117,8 @@ package struct MCPLimits: Sendable, Hashable {
 package enum ProtocolRevision: String, Sendable, Hashable, CaseIterable {
     /// The current revision: stateless, per-request `_meta`.
     case modern = "2026-07-28"
-    /// The legacy revision with URL elicitation.
     case legacy = "2025-11-25"
-    /// The older legacy revision: no `icons`, form elicitation only.
     case legacyJune = "2025-06-18"
-
-    /// Whether a legacy session of this revision may carry `icons` and URL elicitation.
-    package var hasIconsAndURLElicitation: Bool {
-        switch self {
-        case .modern, .legacy: true
-        case .legacyJune: false
-        }
-    }
 }
 
 /// The era a message is served in, decided from the message alone (agent access 3.6).

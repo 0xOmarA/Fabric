@@ -86,12 +86,8 @@ extension CommandGateway {
             }
         }
         guard current.state == .allowed else {
-            if !current.state.isOpen {
-                await steps.elicitations.completed(current.id)
-            }
             return current
         }
-        await steps.elicitations.completed(current.id)
         let keys = try await keys.keys(for: current.account)
         guard let body = StepSealer.open(current, keys: keys) else {
             Log.agentAccess.fault("a step body did not open with its own binding; withdrawn")
@@ -171,7 +167,6 @@ extension CommandGateway {
             return false
         }
         _ = try await move(row, from: [.pending, .allowed], to: .withdrawn)
-        await steps.elicitations.completed(row.id)
         return true
     }
 
@@ -207,7 +202,6 @@ extension CommandGateway {
             let checked = AllowCheckedStep(client: row.client, account: row.account, body: body)
             if case .withdraw = await StepAllowCheck.verdict(for: checked, state: .allowed, grants: steps.grants) {
                 _ = try await move(row, from: [.pending, .allowed], to: .withdrawn)
-                await steps.elicitations.completed(row.id)
             }
         }
     }
@@ -283,9 +277,7 @@ extension CommandGateway {
         }
     }
 
-    /// Writes the index row and the sealed step row, then posts the step's `fab1.a.step` notice with its activation
-    /// token, so the user learns of it whether or not the client shows its elicitation (2.7, 4.7); the row now stored
-    /// for `id`.
+    /// Post a notice with its activation token only after storing the sealed step and index row.
     private func insert(
         _ body: StepBody, id: StepID, command: CommandID, client: ClientKey, clientName: String, account: AccountKey, tool: CommandTag,
         arguments: ArgumentDigest, keys: AccountAccessKeys

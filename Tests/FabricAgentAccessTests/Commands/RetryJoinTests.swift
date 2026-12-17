@@ -35,7 +35,7 @@ struct RetryJoinTests {
     /// for and whose client's step URLs refuse custom schemes, so a step answers with its report.
     private static func steppingServer(_ world: CommandWorld) throws -> AccessServer {
         world.steps.grants.grant(grant)
-        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client", stepURLs: .refusesCustomSchemes))
+        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client"))
         return world.server(try AccessCatalog { ConverseProbe.self }, standings: ["approved": .approved(client)], facts: FixedFacts(accounts: [:], rooms: [:]))
     }
 

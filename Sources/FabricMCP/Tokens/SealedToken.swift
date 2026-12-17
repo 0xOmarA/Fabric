@@ -2,10 +2,7 @@ package import CryptoKit
 package import FabricCore
 package import Foundation
 
-/// A value sealed for a client to carry and echo (agent access 4.8): cursors, handles, confirmation tokens and MRTR
-/// `requestState`. AES-GCM under a key the caller derives (FabricMCP holds no key), with associated data that binds the
-/// token to whatever the caller names (client, account, kind, store identity), so a token of another client or a
-/// flipped bit never opens. The text is a short prefix and base64url without padding.
+/// A cursor or handle sealed to a client, account, kind and store using AES-GCM.
 package struct SealedToken: Sendable, Hashable {
     /// The token as the client sees it.
     package let text: String
@@ -60,10 +57,10 @@ package struct SealedToken: Sendable, Hashable {
 package enum TokenPrefix: String, Sendable, Hashable, CaseIterable {
     case pageCursor = "c1."
     case eventCursor = "e1."
-    /// An MRTR request state or confirmation token.
-    case state = "s1."
     /// A media handle.
     case media = "m1."
+    /// The stored approval step body, bound to its row and account.
+    case state = "s1."
 }
 
 /// Why a token failed.

@@ -174,15 +174,8 @@ package struct ToolInvocation: Sendable {
     /// Where gate facts are read.
     let facts: any AccountFactsSource
     let progress: ProgressReporter?
-    /// What this request declared, which chooses the interaction route.
-    let peer: RequestPeer
     /// The line that carried the call, which names a command with no `client_request_id` (6.3).
     let line: CallIdentity
-    /// The answers to an earlier `inputRequired`, by request key (4.7).
-    let inputResponses: [String: JSONView]
-    /// The `requestState` the client echoed, when it carried one (4.7).
-    let requestState: String?
-    /// The connection the call came on, to which a legacy URL elicitation's completion goes (4.7).
     let connection: Int
     /// The framework services.
     let services: CallServices
@@ -204,8 +197,7 @@ struct CallServices: Sendable {
     let reporters: [ToolName: OperationReporter]
     /// The demanded accounts, which each call's resolved accounts join for 120 seconds (2.4).
     let demand: AccessDemand
-    /// The confirmations of this agent start: its epoch and used set (4.7).
-    let confirmations: ConfirmationLedger
+    let media: MediaHandleClock
     /// This Mac's device preferences, for `QueryContext.device` (5.4).
     let device: DeviceReads
     /// The event hub, for `QueryContext.events` (5.4, 8.5).

@@ -52,8 +52,7 @@ package struct ResourceRead: Sendable {
     /// How the read answers.
     package let kind: ResourceReadKind
 
-    /// A read through `tool`'s body with `arguments` built from the template's parameters. Only a query or paged tool,
-    /// which has no interaction and submits nothing, can be mirrored, so no read raises a confirmation.
+    /// Read through the named query with arguments built from the URL template.
     package static func mirroring<Tool: QueryTool>(_ tool: Tool.Type, arguments: @escaping @Sendable ([String: String]) -> JSONObject) -> ResourceRead {
         ResourceRead(tool: Tool.name, arguments: arguments, kind: .mirroring)
     }

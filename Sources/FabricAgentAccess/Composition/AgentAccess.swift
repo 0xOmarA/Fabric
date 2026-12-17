@@ -12,8 +12,6 @@ internal import os
 /// Everything agent access needs from its process (agent access 2.6). The agent role and the test host build one;
 /// nothing else constructs the server's parts (lint L35, AA-L5), so the system suites test the composition that ships.
 package struct AgentAccessParts: Sendable {
-    /// The catalog's entries: production's (`AccessCatalog.productionEntries`), or production's plus the fixtures' in
-    /// the test host. `compose` builds and checks the catalog (5.8).
     package let catalog: [AccessCatalogEntry]
     /// `XPCAccessListener` in the agent; `HostAccessListener` in `FabricHost`.
     package let listener: any MCPListener
@@ -42,31 +40,20 @@ package struct AgentAccessParts: Sendable {
     package let activity: any ActivityAssertions
     /// The running build, which the catalog summary names.
     package let build: BuildStamp
-    /// The registered command kinds whose statuses operations read (production, plus fixtures in the test host).
     package let kinds: RegisteredKinds
     /// The rate limits: `standard`, or `lifted` for the counted benchmark only (`--rate-limits lifted`, AA-B8).
     package let rates: RateLimitMode
-    /// The entries of one page of the list methods: `standard` (50) as the agent ships, `fixtureCatalog` (8) in the
-    /// test host serving the fixtures (7.1).
     package let listPageSize: ListPageSize
-    /// How the cancel route cancels an imported command of each cancellable kind (7.3): production's, plus the fixture
-    /// kinds' in the test host composed with them (`FabricHost --registrations fixtures`).
     package let cancels: CancelValues
-    /// Client identities that open custom-scheme URL elicitations besides `InteractionQuirks`' (7.4): none in
-    /// production; the kit's `.claudeCode` test identity in the fixture composition, so AA-I5 and AA-S5 drive the URL
-    /// route while every production identity keeps the default.
-    package let urlIdentities: Set<String>
 
-    /// Parts from their values; `cancels` and `urlIdentities` are production's unless a test host adds to them.
     package init(
         catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry,
         devicePreferences: DevicePreferences, agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices,
         demand: any AccessDemandSink, signals: any ProcessSignals,
         clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode,
-        listPageSize: ListPageSize, cancels: CancelValues = .production, urlIdentities: Set<String> = []
+        listPageSize: ListPageSize, cancels: CancelValues = .production
     ) {
         self.cancels = cancels
-        self.urlIdentities = urlIdentities
         self.catalog = catalog
         self.listener = listener
         self.accounts = accounts
@@ -110,14 +97,13 @@ package enum AgentAccess {
             registry: parts.accessRegistry, anchor: parts.grantAnchor, sealing: keys, rooms: ProcessGrantRoomVisibility(access: access))
         let work = AccessWork()
         let directory = RegistryGrantDirectory(
-            grants: grants, users: RegistryGrantedUsers(registry: access.registry), extraURLIdentities: parts.urlIdentities, work: work)
+            grants: grants, users: RegistryGrantedUsers(registry: access.registry), work: work)
         let relays = AccountChangeRelays()
         let operations = ProcessOperationsSource(access: access, kinds: parts.kinds, relays: relays)
         let limiter = AccessRateLimiter(time: time, lifted: parts.rates == .lifted)
-        let feeds = AccessChangeFeeds(time: time)
         let quotas = AgentStoreQuotas(store: parts.agentStore, clock: clocks)
         let steps = StepServices(
-            store: parts.agentStore, answers: grants, grants: grants, serverClock: clocks, elicitations: StepElicitations(feeds: feeds),
+            store: parts.agentStore, answers: grants, grants: grants, serverClock: clocks,
             displays: StepDisplaySealer(sealing: keys, kinds: parts.kinds))
         let sent = SentNotices(time: time, sends: operations, choices: GrantSendNoticeChoices(grants: grants), notices: parts.notices)
         let gateway = CommandGateway(
@@ -143,7 +129,7 @@ package enum AgentAccess {
             reads: { account in AccountDerivationReads(account: account, access: access) }, keys: keys, time: time)
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
-            commands: gateway, activity: parts.activity, demand: demand, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: time), time: time),
+            commands: gateway, activity: parts.activity, demand: demand,
             records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work,
             listPageSize: parts.listPageSize)
         let approvals = ApprovalEventRecorder(

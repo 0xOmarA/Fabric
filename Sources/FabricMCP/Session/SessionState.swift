@@ -86,25 +86,3 @@ struct PendingLine: Sendable {
     /// Whether it passed the inbound bound here (the bridge abandons first; this is the agent's own check).
     var overLong: Bool
 }
-
-/// The legacy elicitations Fabric sent and waits for.
-struct PendingElicitation: Sendable {
-    /// The `tools/call` it belongs to.
-    let request: RPCID
-    /// Resumed with the client's answer, or a cancel.
-    let answer: TrackedResumer<ElicitationAnswer, Never>
-}
-
-/// The client's answer to one `elicitation/create`.
-enum ElicitationAnswer: Sendable {
-    /// The `ElicitResult` object.
-    case result(JSONView)
-    /// No answer: the client answered with an error, the call was cancelled or the connection ended.
-    case cancelled
-}
-
-/// A fixed `{"action":"cancel"}` result, for elicitations that end without the client's answer.
-enum CancelledElicitation {
-    /// The parsed document.
-    static let view: JSONView? = try? JSONDocument.parse(Array(#"{"action":"cancel"}"#.utf8)).root
-}

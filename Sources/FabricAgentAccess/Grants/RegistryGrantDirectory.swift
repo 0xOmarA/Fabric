@@ -38,16 +38,13 @@ package struct RegistryGrantDirectory: GrantDirectory {
     private let grants: AgentAccessGrants
     /// The accounts' user IDs.
     private let users: any GrantedAccountUsers
-    /// Identities a test composition adds to the custom-scheme URL list (AA-P17); empty in production.
-    private let extraURLIdentities: Set<String>
     /// Where each read of the grant set is counted (`accessWork`, 17.3).
     private let work: AccessWork
 
     /// A directory over `grants` and `users`, counting its grant-set reads in `work`.
-    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers, extraURLIdentities: Set<String> = [], work: AccessWork = AccessWork()) {
+    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers, work: AccessWork = AccessWork()) {
         self.grants = grants
         self.users = users
-        self.extraURLIdentities = extraURLIdentities
         self.work = work
     }
 
@@ -72,12 +69,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
                 }
                 held.append(Self.grant(grant, user: user))
             }
-            guard
-                let approved = ApprovedClient(
-                    key: key, grants: held, name: SheetText.name(record.identity.displayName),
-                    elicitation: InteractionQuirks.rendersElicitation(client.code) ? .rendersWhatItDeclares : .ignoresElicitation,
-                    stepURLs: InteractionQuirks.opensCustomSchemeURL(client.code, adding: extraURLIdentities) ? .opensCustomSchemes : .refusesCustomSchemes)
-            else {
+            guard let approved = ApprovedClient(key: key, grants: held, name: SheetText.name(record.identity.displayName)) else {
                 return .notApproved(key)
             }
             return .approved(approved)

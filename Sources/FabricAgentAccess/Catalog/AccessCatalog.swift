@@ -419,7 +419,7 @@ extension ToolError {
         "needs_full_account", "facts_unknown", "not_permitted_in_conversation", "scope_insufficient", "client_not_approved",
         "client_denied", "client_unidentifiable", "rate_limited", "busy", "too_many_waits", "cursor_invalid", "cursor_expired",
         "waiting_for_owner", "server_unreachable", "result_too_large", "fabric_restarted", "internal_fault", "no_pending_invite",
-        "server_refused", "request_id_conflict", "not_cancellable", "confirmation_required", "confirmation_declined", "too_large",
+        "server_refused", "request_id_conflict", "not_cancellable", "too_large",
         "person_blocked", "encrypted_conversations_excluded",
         "other_server_not_allowed",
     ]

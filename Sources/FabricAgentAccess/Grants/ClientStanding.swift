@@ -69,45 +69,15 @@ package struct ApprovedClient: Sendable, Hashable {
     /// Its measured display name, escaped and capped (`SheetText.name`), as the notices of its steps and operations
     /// name it (4.7); never the name it declares.
     package let name: String
-    /// Whether the measured client renders the elicitation it declares (`InteractionQuirks`, 7.4), which picks the
-    /// interaction route and grants nothing.
-    package let elicitation: ElicitationRendering
-    /// Whether the measured client opens a custom-scheme URL elicitation (`InteractionQuirks`, AA-P17), which alone
-    /// allows a step's URL route (4.7) and grants nothing.
-    package let stepURLs: StepURLRendering
 
-    /// A client with `grants`; `nil` when there are none, since a client with no grant is not approved. The grant
-    /// directory reads `elicitation` from `InteractionQuirks.rendersElicitation(_:)` and `stepURLs` from
-    /// `InteractionQuirks.opensCustomSchemeURL(_:adding:)` over the measured client; a client not so recorded gets no URL.
-    package init?(
-        key: ClientKey, grants: [AccessGrant], name: String, elicitation: ElicitationRendering = .rendersWhatItDeclares,
-        stepURLs: StepURLRendering = .refusesCustomSchemes
-    ) {
+    package init?(key: ClientKey, grants: [AccessGrant], name: String) {
         guard !grants.isEmpty, grants.allSatisfy({ $0.client == key }) else {
             return nil
         }
         self.key = key
         self.grants = grants
         self.name = name
-        self.elicitation = elicitation
-        self.stepURLs = stepURLs
     }
-}
-
-/// Whether a measured client may be sent a step's `x-fabric-open:` URL elicitation (agent access 4.7, AA-P17). The URL
-/// has no host, which a conforming client may refuse, so only a client the probe recorded gets it.
-package enum StepURLRendering: Sendable, Hashable {
-    /// `InteractionQuirks` records the client as showing and opening custom-scheme URLs.
-    case opensCustomSchemes
-    /// Every other client: the complete waiting result, the step notice and "Needs you".
-    case refusesCustomSchemes
-}
-
-/// Whether a measured client renders the elicitation it declares (agent access 7.4).
-package enum ElicitationRendering: Sendable, Hashable {
-    case rendersWhatItDeclares
-    /// It declares elicitation without rendering it (Claude Desktop and Cowork today): it gets the token fallback.
-    case ignoresElicitation
 }
 
 /// Where a connection's client stands, decided from the measured principal at each use, so a revocation reaches the

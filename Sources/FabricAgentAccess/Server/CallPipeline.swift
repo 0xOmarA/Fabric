@@ -59,14 +59,9 @@ enum CallPipeline {
     /// from committed data. The activity assertion covers the plan and the submission, ends before the follow-up waits
     /// on the change feed, and is taken again for the report's rebuild, so App Nap returns while the call waits (5.9
     /// step 12, 12.2).
-    ///
-    /// Step 14's interactions (4.7): a step's `requestState` re-reads its stored step and never plans again; a
-    /// confirmation's `requestState` or token, accepted once by the ledger, re-runs the plan with the prompt confirmed;
-    /// a confirmation the body asks is answered by the request's route; a step plan stores the step and answers by the
-    /// step's route.
     static func command<Tool: CommandTool>(_ tool: Tool.Type, _ invocation: ToolInvocation) async -> CallOutcome {
         await answer(invocation.audit) {
-            () async throws(ToolError) -> CallOutcome in
+            () async throws(ToolError) -> ToolResultBody in
             let call: PreparedCall<Tool.Input, CommandArguments>
             do throws(ToolError) {
                 call = try await prepare(Tool.self, invocation, framework: CommandArguments.self)
@@ -81,18 +76,8 @@ enum CallPipeline {
                 throw .internalFault(FaultReference.logged("a command call resolved no account"))
             }
             let digest = try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input))
-            let tokens = try await call.context.tokens()
             let wait = min(Duration.seconds(call.framework.waitSeconds), Tool.deadline.duration)
-            if let retried = try await stepRetry(Tool.self, invocation, tokens: tokens, digest: digest, grant: grant, wait: wait) {
-                return retried
-            }
-            if let joined = try await confirmedRetry(Tool.self, call, invocation, digest: digest, grant: grant, wait: wait) {
-                return joined
-            }
-            let route = InteractionRoute(peer: invocation.peer, rendering: invocation.client.elicitation)
-            let confirmed = try await confirmations(Tool.self, invocation, token: call.framework.confirmation, tokens: tokens, digest: digest)
-            let context = CommandContext(
-                reads: call.context.withoutRaised, drafts: CommandDrafts(), interaction: Interaction(route: route, confirmed: confirmed.keys))
+            let context = CommandContext(reads: call.context.withoutRaised, drafts: CommandDrafts())
             // Step 12's signpost spans the call from here; its assertion only the parts that run.
             let signpost = Signposts.begin(.accessCall)
             defer {
@@ -110,14 +95,11 @@ enum CallPipeline {
                         try await Tool.plan(call.input, context)
                     }
                 } catch {
-                    guard case .confirmationRequired(.asked(let prompt)) = error else {
-                        // A retry whose first call's effect landed: its operation, not the plan's refusal (6.3).
-                        if let joined = try await retried(commandCall, gateway: invocation.services.gateway, else: error) {
-                            return .started(joined)
-                        }
-                        throw error
+                    // The first call may have changed the state this retry just checked.
+                    if let joined = try await retried(commandCall, gateway: invocation.services.gateway, else: error) {
+                        return .started(joined)
                     }
-                    return .confirming(prompt)
+                    throw error
                 }
                 // What other people would see must be what the description says (`OthersSee`): a command with an
                 // effect the tool does not declare is refused before anything is stored or submitted.
@@ -146,10 +128,6 @@ enum CallPipeline {
             }
             let report: Tool.Output
             switch step {
-            case .confirming(let prompt):
-                return try await askConfirmation(
-                    prompt, tool: Tool.name, route: route, confirmed: confirmed, digest: digest, tokens: tokens,
-                    ledger: invocation.services.confirmations)
             case .answered(let answered):
                 report = answered
             case .started(let started):
@@ -159,9 +137,13 @@ enum CallPipeline {
                     try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
                 }
             case .stepped(let stored):
-                return try await stepAnswer(Tool.self, stored.row, invocation, tokens: tokens, digest: digest, grant: grant, wait: wait)
+                let gateway = invocation.services.gateway
+                invocation.audit.operation(stored.row.command)
+                let row = try await gateway.followStep(stored.row, wait: wait)
+                let record = try await gateway.operation(row.command, account: row.account, client: invocation.client.key)
+                report = try await reportOf(Tool.self, record, grant: grant, gateway: gateway)
             }
-            return .complete(try encode(Tool.Output.shape.encode(report)))
+            return try encode(Tool.Output.shape.encode(report))
         }
     }
 
@@ -190,7 +172,7 @@ enum CallPipeline {
     /// operation for, keeps the gate's answer.
     private static func gatedRetry<Tool: CommandTool>(
         _ tool: Tool.Type, _ invocation: ToolInvocation, refusal: ToolError
-    ) async throws(ToolError) -> CallOutcome? {
+    ) async throws(ToolError) -> ToolResultBody? {
         switch refusal {
         case .noPendingInvite, .notInConversation, .notPermittedInConversation: break
         default: return nil
@@ -218,148 +200,6 @@ enum CallPipeline {
         let report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
             try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
         }
-        return .complete(try encode(Tool.Output.shape.encode(report)))
-    }
-
-    /// A step's retry (4.7): a `requestState` that opens as this tool's step state for these arguments names a stored
-    /// step of this client and account; the call waits up to `wait_seconds` for its answer and reports, never planning
-    /// again. `nil` when the request carries no such state.
-    private static func stepRetry<Tool: CommandTool>(
-        _ tool: Tool.Type, _ invocation: ToolInvocation, tokens: AccessTokens, digest: ArgumentDigest, grant: AccessGrant, wait: Duration
-    ) async throws(ToolError) -> CallOutcome? {
-        guard let text = invocation.requestState, let state = try? tokens.open(text, as: StepRequestState.self, for: .stepState(Tool.name)),
-            state.arguments == digest.bytes, let id = try? StepID(bytes: state.step)
-        else {
-            return nil
-        }
-        let gateway = invocation.services.gateway
-        let row: AccessStepRow?
-        do {
-            row = try await gateway.steps.store.step(id)
-        } catch {
-            throw ToolError(store: error)
-        }
-        guard let row, row.client == invocation.client.key, row.account == grant.account else {
-            throw .operationNotFound
-        }
-        invocation.audit.operation(row.command)
-        let followed = try await gateway.followStep(row, wait: wait)
-        return .complete(try await stepReport(Tool.self, followed, invocation, grant: grant))
-    }
-
-    /// A retry of a confirmed call (4.7, 7.4): a call that carries a confirmation (its token or a confirmation's
-    /// `requestState`) and a `client_request_id` whose operation exists is answered with that operation's report, never
-    /// planned again, so a retry that replays the used token joins the first operation; the same id with other
-    /// arguments is `request_id_conflict`. `nil` for any other call.
-    private static func confirmedRetry<Tool: CommandTool>(
-        _ tool: Tool.Type, _ call: PreparedCall<Tool.Input, CommandArguments>, _ invocation: ToolInvocation, digest: ArgumentDigest,
-        grant: AccessGrant, wait: Duration
-    ) async throws(ToolError) -> CallOutcome? {
-        guard call.framework.confirmation != nil || invocation.requestState != nil, let request = call.framework.clientRequestID else {
-            return nil
-        }
-        let commandCall = CommandCall(
-            client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name,
-            classes: Set([Tool.actionClass]).union(Tool.alsoActsIn), rate: Tool.rate, digest: digest, identity: .request(request),
-            followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
-        guard let joined = try await invocation.services.gateway.existing(commandCall) else {
-            return nil
-        }
-        invocation.audit.operation(joined.record.command)
-        let record = try await invocation.services.gateway.follow(joined)
-        let report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
-            try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
-        }
-        return .complete(try encode(Tool.Output.shape.encode(report)))
-    }
-
-    /// The prompts this call already confirmed (4.7): from a confirmation's `requestState` with the client's answer
-    /// (modern and legacy re-entry), or from the token fallback's `confirmation` argument. Each is accepted once by the
-    /// ledger; one of another start, expired, replayed or for other arguments confirms nothing, so the body asks again
-    /// and nothing is done twice; a declined answer is `confirmation_declined`; a full used set is `busy`.
-    private static func confirmations<Tool: CommandTool>(
-        _ tool: Tool.Type, _ invocation: ToolInvocation, token: ConfirmationArgument?, tokens: AccessTokens, digest: ArgumentDigest
-    ) async throws(ToolError) -> ConfirmedPrompts {
-        let ledger = invocation.services.confirmations
-        if let text = invocation.requestState, let state = try? tokens.open(text, as: ConfirmationState.self, for: .confirmationState(Tool.name)) {
-            guard state.arguments == digest.bytes, try await accepted(state, by: ledger) else {
-                return ConfirmedPrompts(keys: [])
-            }
-            switch invocation.inputResponses[state.asking].map(ConfirmationForm.answer) {
-            case .accepted: return ConfirmedPrompts(keys: Set(state.answered).union([state.asking]))
-            case .declined, .dismissed: throw .confirmationDeclined
-            case nil: return ConfirmedPrompts(keys: Set(state.answered))
-            }
-        }
-        if let token, let state = try? tokens.open(token.text, as: ConfirmationState.self, for: .confirmationToken(Tool.name)) {
-            guard state.arguments == digest.bytes, try await accepted(state, by: ledger) else {
-                return ConfirmedPrompts(keys: [])
-            }
-            return ConfirmedPrompts(keys: Set(state.answered).union([state.asking]))
-        }
-        return ConfirmedPrompts(keys: [])
-    }
-
-    /// Whether the ledger accepts `state` once; a full used set is `busy`.
-    private static func accepted(_ state: ConfirmationState, by ledger: ConfirmationLedger) async throws(ToolError) -> Bool {
-        switch await ledger.accept(state) {
-        case .accepted: return true
-        case .refused: return false
-        case .full: throw .busy(retryAfter: .seconds(1))
-        }
-    }
-
-    /// The answer to a confirmation the body asked (4.7), by the request's route: MRTR `input_required` or the legacy
-    /// adapter's `elicitation/create` with one form request and the sealed `requestState`, or `confirmation_required`
-    /// with a single-use token.
-    private static func askConfirmation(
-        _ prompt: ConfirmationPrompt, tool: ToolName, route: InteractionRoute, confirmed: ConfirmedPrompts, digest: ArgumentDigest,
-        tokens: AccessTokens, ledger: ConfirmationLedger
-    ) async throws(ToolError) -> CallOutcome {
-        let state = ConfirmationState(
-            arguments: digest.bytes, answered: confirmed.keys.sorted(), asking: prompt.key, expires: await ledger.expiryOfNewToken(),
-            epoch: ledger.epoch.bytes, nonce: ConfirmationState.freshNonce())
-        switch route {
-        case .inputRequired, .legacyElicitation:
-            let request = InputRequestEntry(key: prompt.key, request: .form(message: prompt.text, requestedSchema: ConfirmationForm.schema))
-            return .inputRequired(InputRequests(entries: [request]), state: try tokens.seal(state, for: .confirmationState(tool)))
-        case .tokenFallback:
-            throw .confirmationRequired(.issued(prompt, token: try tokens.seal(state, for: .confirmationToken(tool))))
-        }
-    }
-
-    /// The answer to a stored or joined step (4.7): by the URL route, at once, while it is pending; otherwise the
-    /// complete report after waiting up to `wait_seconds` for the user's answer.
-    private static func stepAnswer<Tool: CommandTool>(
-        _ tool: Tool.Type, _ row: AccessStepRow, _ invocation: ToolInvocation, tokens: AccessTokens, digest: ArgumentDigest, grant: AccessGrant,
-        wait: Duration
-    ) async throws(ToolError) -> CallOutcome {
-        let gateway = invocation.services.gateway
-        invocation.audit.operation(row.command)
-        let route = StepRoute(peer: invocation.peer, rendering: invocation.client.stepURLs)
-        if row.state == .pending, route != .complete {
-            let keys = try await gateway.keys.keys(for: row.account)
-            let url = StepURL.text(of: row.id, token: StepSealer.activationToken(of: row.id, keys: keys))
-            let elicitation: String =
-                switch route {
-                case .legacyURL: await gateway.steps.elicitations.issue(for: row.id, on: invocation.connection)
-                case .modernURL, .complete: Base64URL.encode(Data(ConfirmationState.freshNonce()))
-                }
-            let request = InputRequestEntry(key: "step", request: .url(message: StepURL.message, url: url, elicitationId: elicitation))
-            let state = try tokens.seal(StepRequestState(step: row.id.bytes, arguments: digest.bytes), for: .stepState(Tool.name))
-            return .inputRequired(InputRequests(entries: [request]), state: state)
-        }
-        let followed = try await gateway.followStep(row, wait: wait)
-        return .complete(try await stepReport(Tool.self, followed, invocation, grant: grant))
-    }
-
-    /// The report of a step's operation, as `get_operation` would build it.
-    private static func stepReport<Tool: CommandTool>(
-        _ tool: Tool.Type, _ row: AccessStepRow, _ invocation: ToolInvocation, grant: AccessGrant
-    ) async throws(ToolError) -> ToolResultBody {
-        let gateway = invocation.services.gateway
-        let record = try await gateway.operation(row.command, account: row.account, client: invocation.client.key)
-        let report = try await reportOf(Tool.self, record, grant: grant, gateway: gateway)
         return try encode(Tool.Output.shape.encode(report))
     }
 
@@ -396,16 +236,6 @@ enum CallPipeline {
     private static func answer(_ audit: CallAudit, _ steps: () async throws(ToolError) -> ToolResultBody) async -> CallOutcome {
         do throws(ToolError) {
             return .complete(try await steps())
-        } catch {
-            audit.failed(error)
-            return .complete(error.resultBody)
-        }
-    }
-
-    /// The tool error of a failed step as the call's result, for a call that may answer by re-entry.
-    private static func answer(_ audit: CallAudit, _ steps: () async throws(ToolError) -> CallOutcome) async -> CallOutcome {
-        do throws(ToolError) {
-            return try await steps()
         } catch {
             audit.failed(error)
             return .complete(error.resultBody)
@@ -477,7 +307,7 @@ enum CallPipeline {
                 reapproval: invocation.reapproval),
             keys: invocation.services.gateway.keys, offers: invocation.services.offers,
             clock: QueryClock(time: invocation.services.gateway.time, assertion: invocation.assertion),
-            media: MediaHandleClock(epoch: invocation.services.confirmations.epoch, time: invocation.services.gateway.time))
+            media: invocation.services.media)
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 
@@ -770,8 +600,6 @@ struct PageCursorState<Position: TokenState>: TokenState {
     }
 }
 
-/// Where a command call's asserted part left it: answered by its plan, a command started that the follow-up waits
-/// on after the assertion ends, a step stored, or a confirmation the body asked.
 private enum CommandStep<Output: Sendable>: Sendable {
     /// The plan answered `already_done`; nothing was submitted.
     case answered(Output)
@@ -779,11 +607,4 @@ private enum CommandStep<Output: Sendable>: Sendable {
     case started(StartedCommand)
     /// A Fabric-side step was stored or joined; nothing was submitted.
     case stepped(StoredStep)
-    /// The body asked a confirmation not yet given.
-    case confirming(ConfirmationPrompt)
-}
-
-/// The prompt keys a call confirmed in earlier rounds (4.7).
-private struct ConfirmedPrompts: Sendable {
-    let keys: Set<String>
 }

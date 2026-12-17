@@ -86,12 +86,6 @@ package enum TokenUse: Sendable, Hashable {
     case pageCursor(ToolName)
     /// A position a tool seals itself (`read_messages`' two cursors), named by the tool and its own purpose.
     case toolPosition(ToolName, purpose: StaticString)
-    /// A confirmation token of the token fallback, which the model passes back as `confirmation` (4.7).
-    case confirmationToken(ToolName)
-    /// The MRTR `requestState` of a confirmation (4.7).
-    case confirmationState(ToolName)
-    /// The MRTR `requestState` of a Fabric-side step (4.7).
-    case stepState(ToolName)
     /// One account's part of an event cursor (4.8, 8.5).
     case eventCursor
     /// A media handle (4.8, 9).
@@ -101,7 +95,6 @@ package enum TokenUse: Sendable, Hashable {
     var prefix: TokenPrefix {
         switch self {
         case .pageCursor, .toolPosition: .pageCursor
-        case .confirmationToken, .confirmationState, .stepState: .state
         case .eventCursor: .eventCursor
         case .mediaHandle: .media
         }
@@ -112,9 +105,6 @@ package enum TokenUse: Sendable, Hashable {
         switch self {
         case .pageCursor(let tool): "page|\(tool.rawValue)"
         case .toolPosition(let tool, let purpose): "position|\(tool.rawValue)|\(purpose.description)"
-        case .confirmationToken(let tool): "confirmation|\(tool.rawValue)"
-        case .confirmationState(let tool): "confirmationState|\(tool.rawValue)"
-        case .stepState(let tool): "stepState|\(tool.rawValue)"
         case .eventCursor: "events"
         case .mediaHandle: "media"
         }

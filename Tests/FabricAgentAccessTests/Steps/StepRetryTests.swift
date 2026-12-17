@@ -25,7 +25,7 @@ struct StepRetryTests {
     /// A server with the first-contact probe and the framework's operation tools, the allow check reading alice's grant.
     private static func server(_ world: CommandWorld) throws -> AccessServer {
         world.steps.grants.grant(grant)
-        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client", stepURLs: .refusesCustomSchemes))
+        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client"))
         return world.server(
             try AccessCatalog.production().adding(try AccessCatalog { FirstContactProbe.self }), standings: ["approved": .approved(client)],
             facts: FixedFacts(accounts: [:], rooms: [:]))

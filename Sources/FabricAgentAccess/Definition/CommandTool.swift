@@ -24,8 +24,6 @@ package struct CommandContext: Sendable {
     package let reads: QueryContext
     /// Builds `PreparedCommand` values from any registered engine command payload (6.0).
     package let drafts: CommandDrafts
-    /// How this request can be asked a question (4.7), chosen from its `RequestPeer`.
-    package let interaction: Interaction
 }
 
 /// What a command body returns (agent access 5.3). When the operation is done is the command kind's own registered

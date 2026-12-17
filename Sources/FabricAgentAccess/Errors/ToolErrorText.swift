@@ -92,10 +92,6 @@ extension ToolError {
             "This client_request_id was already used for a different request. Use a new client_request_id for a new request."
         case .notCancellable:
             "This operation can no longer be cancelled. Call get_operation for its state."
-        case .confirmationRequired:
-            "This needs a confirmation the client could not ask for. Ask the user the prompt; if they agree, call again with the same arguments and confirmation set to the token."
-        case .confirmationDeclined:
-            "The confirmation was declined, so nothing was done."
         case .attachmentTooLarge(let bytes):
             "The attachment is \(bytes) bytes, larger than the \(AccessLimits.mediaRead) bytes (4 MiB) Fabric reads for a client. Nothing was read."
         case .resultTooLarge:
@@ -132,12 +128,6 @@ extension ToolError {
             case .unrecognized(let code?): object["ids"] = ["errcode": code.schemaJSON()]
             case .unrecognized(nil): break
             case .none: object["errcode"] = "no errcode"
-            }
-        }
-        if case .confirmationRequired(let request) = self {
-            object["prompt"] = .string(request.prompt.text)
-            if case .issued(_, let token) = request {
-                object["confirmation"] = .string(token.text)
             }
         }
         if case .attachmentTooLarge(let bytes) = self {
@@ -188,7 +178,7 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable, .confirmationRequired, .confirmationDeclined:
+            .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable:
             .refused
         case .resultTooLarge, .attachmentTooLarge:
             .tooLarge

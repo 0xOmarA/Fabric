@@ -610,41 +610,6 @@ enum StalledRead: QueryTool {
     }
 }
 
-/// A command tool whose plan answers `already_done` naming the interaction route its context carries, so a test sees
-/// the route each request got.
-enum RouteProbe: CommandTool {
-    /// Arguments.
-    struct Input: ToolInput {
-        let account: AccountRef?
-        static let shape = ObjectShape(Input.init(account:), .account(\.account))
-    }
-
-    typealias Outcome = ProbeOutcome
-
-    static let name: ToolName = "route_probe"
-    static let title: StaticString = "Route Probe"
-    static let description: ToolDescription = "Names its interaction route, for the framework tests."
-    static let scope = ScopeRule<Input>.readAndSend
-    static let actionClass = ActionClass.converse
-    static let effect = ToolEffect.command(.adds)
-
-    /// The route, as an already-done outcome.
-    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
-        let route =
-            switch context.interaction.route {
-            case .inputRequired: "input_required"
-            case .legacyElicitation: "legacy_elicitation"
-            case .tokenFallback: "token_fallback"
-            }
-        return .alreadyDone(ProbeOutcome(kind: OperationCode(route), label: nil))
-    }
-
-    /// Never reached: the plan submits nothing.
-    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
-        ProbeOutcome(kind: OperationCode("none"), label: nil)
-    }
-}
-
 /// Counts bodies that reached their wait, without holding them, so a test knows a call is inside its body before it
 /// moves the clock.
 final class Arrivals: Sendable {

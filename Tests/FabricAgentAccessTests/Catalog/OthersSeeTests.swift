@@ -104,7 +104,7 @@ struct OthersSeeTests {
     @Test func undeclaredEffectIsRefusedBeforeAnythingIsSubmitted() async throws {
         let world = CommandWorld()
         let grant = AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .readAndSend)
-        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client", stepURLs: .refusesCustomSchemes))
+        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client"))
         let server = world.server(
             try AccessCatalog.production().adding(
                 try AccessCatalog {

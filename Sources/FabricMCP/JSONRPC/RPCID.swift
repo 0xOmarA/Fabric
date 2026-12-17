@@ -23,11 +23,6 @@ package enum RPCID: Sendable, Hashable {
         }
     }
 
-    /// A string id from text Fabric chose itself (the ids of its own `elicitation/create` requests).
-    package init(text: String) {
-        self = .string(RawJSON(bytes: JSONValue.string(text).encoded()))
-    }
-
     /// The id's JSON bytes, ready to splice into an answer.
     package var bytes: [UInt8] {
         switch self {

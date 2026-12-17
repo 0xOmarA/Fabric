@@ -19,9 +19,6 @@ import Testing
 /// baseline a minute after the clients left). What gates AA-B3 is counted by
 /// `PendingWaitCountTests` (FabricHostTests); nothing here fails on a number. Only a report run (`FABRIC_REPORT=1`)
 /// runs it.
-///
-/// Not in this mix: AA-B4's three `fixture_upload`s of 12-megapixel pictures, which need the fixture catalog the
-/// production agent does not serve; `attachmentPreparerDecodesWithinTheAgentsPixelLimit` covers their decode budget.
 @Suite(.serialized, .scratchDirectory, .reportRun)
 struct AgentAccessLoadReportTests {
     /// AA-B3 `access.waiting`: the CPU share of an agent whose four clients wait for events for ten minutes, in parts per
@@ -75,8 +72,7 @@ enum AccessLoadReportRun {
                     group.addTask {
                         var answered = 0
                         while ContinuousClock.now < ended {
-                            let call = try await peer.startCall("wait_for_events", arguments: ["timeout_seconds": 50])
-                            _ = try await call.finish()
+                            _ = try await peer.callTool("wait_for_events", arguments: ["timeout_seconds": 50])
                             answered += 1
                         }
                         return answered
@@ -112,7 +108,7 @@ enum AccessLoadReportRun {
                     for peer in baseline.waiters {
                         group.addTask {
                             while loading.on {
-                                _ = try await peer.startCall("wait_for_events", arguments: ["timeout_seconds": 50]).finish()
+                                _ = try await peer.callTool("wait_for_events", arguments: ["timeout_seconds": 50])
                             }
                         }
                     }

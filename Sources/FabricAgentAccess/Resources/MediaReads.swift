@@ -23,7 +23,7 @@ struct MediaReads: Sendable {
     /// for that grant's approval, this agent start and its hour. Local work only: no store or server is read.
     func open(_ handle: String, for client: ApprovedClient) async throws(ToolError) -> OpenedMedia {
         let (grant, tokens) = try await opening(handle, for: client)
-        let clock = MediaHandleClock(epoch: services.confirmations.epoch, time: services.gateway.time)
+        let clock = services.media
         do throws(ToolError) {
             return OpenedMedia(grant: grant, reference: try MediaHandle.open(handle, tokens: tokens, grant: grant, clock: clock))
         } catch {

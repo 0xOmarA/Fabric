@@ -41,7 +41,7 @@ struct ResourceTests {
 
     /// A read of `uri` in `era`.
     private static func read(_ uri: String, era: MCPEra = .modern) -> ResourceReadRequest {
-        ResourceReadRequest(uri: uri, peer: RequestPeer(era: era, capabilities: .none, declaredClient: nil), inputResponses: [:], requestState: nil)
+        ResourceReadRequest(uri: uri, peer: RequestPeer(era: era, declaredClient: nil))
     }
 
     /// The member `key` of an object value.
@@ -305,8 +305,8 @@ struct ResourceTests {
         let world = CommandWorld()
         let keys = try await FixedKeys().keys(for: AccessWorld.aliceKey)
         let tokens = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceKey, keys: keys)
-        let clock = MediaHandleClock(epoch: AgentStartEpoch(time: world.time.timeSource), time: world.time.timeSource)
-        let restarted = MediaHandleClock(epoch: AgentStartEpoch(time: world.time.timeSource), time: world.time.timeSource)
+        let clock = MediaHandleClock(time: world.time.timeSource)
+        let restarted = MediaHandleClock(time: world.time.timeSource)
         let grant = Self.aliceGrant
         let changed = AccessGrant(
             client: grant.client, account: grant.account, user: grant.user, scope: grant.scope, consentedClasses: grant.consentedClasses,

@@ -41,23 +41,11 @@ package enum Wire {
         JSONValue.object(["jsonrpc": "2.0", "method": .string(method), "params": .object(params)]).encoded()
     }
 
-    /// A server-sent request (legacy `elicitation/create`).
-    package static func request(id: RPCID, method: String, params: JSONObject) -> [UInt8] {
-        var bytes = Array(#"{"jsonrpc":"2.0","id":"#.utf8)
-        bytes += id.bytes
-        bytes += Array(#","method":"#.utf8)
-        bytes += JSONValue.string(method).encoded()
-        bytes += Array(#","params":"#.utf8)
-        bytes += JSONValue.object(params).encoded()
-        bytes.append(UInt8(ascii: "}"))
-        return bytes
-    }
-
     /// The members every result of `era` carries around a method's own members: on modern results `resultType`,
     /// `serverInfo` in `_meta` (merged with the result's own `_meta`) and, for cacheable results, `ttlMs` and
     /// `cacheScope: private`; legacy results only the method's members (and the result's own `_meta`).
     package static func envelope(
-        _ members: JSONObject, era: MCPEra, info: ServerInfo, cache: CacheFields, resultType: ResultTypeName = .complete,
+        _ members: JSONObject, era: MCPEra, info: ServerInfo, cache: CacheFields,
         icon: ServerIcon? = nil, ownMeta: JSONObject = JSONObject()
     ) -> JSONObject {
         var result = members
@@ -71,7 +59,7 @@ package enum Wire {
                 result["ttlMs"] = .number(JSONNumber(milliseconds))
                 result["cacheScope"] = "private"
             }
-            result["resultType"] = .string(resultType.rawValue)
+            result["resultType"] = "complete"
             var meta = ownMeta
             meta[serverInfoKey] = info.jsonValue(icon: icon)
             result["_meta"] = .object(meta)
@@ -124,11 +112,4 @@ package enum CacheFields: Sendable, Hashable {
     case none
     /// `ttlMs` with this value and `cacheScope: private`.
     case cacheable(milliseconds: Int64)
-}
-
-/// The modern `resultType` values Fabric sends.
-package enum ResultTypeName: String, Sendable, Hashable {
-    /// A finished result.
-    case complete
-    case inputRequired = "input_required"
 }

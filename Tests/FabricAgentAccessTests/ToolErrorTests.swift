@@ -11,21 +11,6 @@ import Testing
 /// JSON-RPC code of a read per era.
 @Suite(.scratchDirectory)
 struct ToolErrorTests {
-    @Test func confirmationRequiredCarriesThePromptAndTheToken() {
-        let required = ToolError.confirmationRequired(.issued(ConfirmationPrompt(key: "go", text: "Send it?"), token: SealedToken(text: "s1.abc")))
-        let declined = ToolError.confirmationDeclined
-
-        let objects = [required.errorObject, declined.errorObject]
-
-        #expect(
-            objects == [
-                ["code": "confirmation_required", "retryable": true, "prompt": "Send it?", "confirmation": "s1.abc"],
-                ["code": "confirmation_declined", "retryable": false],
-            ])
-        #expect(required.message.hasPrefix("confirmation_required: "))
-        #expect(declined.message == "confirmation_declined: The confirmation was declined, so nothing was done.")
-    }
-
     /// One value of every case.
     private static let samples: [ToolError] = [
         .invalidArgument(.missing(JSONPointer.root)), .accountRequired([]), .accountNotFound, .accountUnavailable(.locked),
@@ -35,12 +20,9 @@ struct ToolErrorTests {
         .clientDenied, .clientUnidentifiable, .rateLimited(retryAfter: .seconds(2)), .busy(retryAfter: .milliseconds(1)), .tooManyWaits,
         .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable(try! ServerName("example.org")), .resultTooLarge,
         .fabricRestarted, .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden),
-        .requestIdConflict, .notCancellable, .confirmationRequired(.issued(Self.prompt, token: SealedToken(text: "s1.token"))),
-        .confirmationDeclined, .attachmentTooLarge(bytes: 4_194_305),
+        .requestIdConflict, .notCancellable, .attachmentTooLarge(bytes: 4_194_305),
         .otherServerNotAllowed,
     ]
-
-    private static let prompt = ConfirmationPrompt(key: "go", text: "Send it?")
 
     /// Every message starts with its code and a colon, every common code is in `commonCodes` (so no domain failure can
     /// take one), and no two cases share a code.

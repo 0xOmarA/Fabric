@@ -7,8 +7,8 @@ package enum IncomingLine: Sendable {
     case request(IncomingRequest)
     /// A notification: a method and no id. Never answered.
     case notification(IncomingNotification)
-    /// A response from the client, to one of Fabric's own requests (legacy `elicitation/create`).
-    case response(IncomingResponse)
+    /// A response from the client. Fabric issues no requests, so this is acknowledged and ignored.
+    case response
     /// A line that cannot be served, with the id when one could be read.
     case refused(LineRefusal)
 
@@ -57,14 +57,8 @@ package enum IncomingLine: Sendable {
             }
             return .request(IncomingRequest(id: id, method: MCPMethod(name: name), params: params))
         }
-        guard let id else {
-            return .refused(LineRefusal(id: nil, reason: .invalid))
-        }
-        if let result = root["result"] {
-            return .response(IncomingResponse(id: id, outcome: .result(result)))
-        }
-        if let error = root["error"], error.kind == .object {
-            return .response(IncomingResponse(id: id, outcome: .error))
+        if id != nil, root["result"] != nil || root["error"]?.kind == .object {
+            return .response
         }
         return .refused(LineRefusal(id: id, reason: .invalid))
     }
@@ -131,21 +125,6 @@ package struct IncomingNotification: Sendable {
     package let method: MCPNotificationMethod
     /// Its `params` object, when present.
     package let params: JSONView?
-}
-
-/// A response the client sent.
-package struct IncomingResponse: Sendable {
-    /// The id of Fabric's request it answers.
-    package let id: RPCID
-    /// What it carried.
-    package let outcome: ResponseOutcome
-}
-
-/// What a client's response carried.
-package enum ResponseOutcome: Sendable {
-    case result(JSONView)
-    /// An error object (its contents are not used).
-    case error
 }
 
 /// A line that is refused before any method runs.

@@ -131,7 +131,7 @@ extension ConnectionServer {
     ) async -> [UInt8] {
         let description = await handler.describe(for: context)
         let revision: ProtocolRevision = if case .legacy(let negotiated) = peer.era { negotiated } else { .legacy }
-        let icon = revision.hasIconsAndURLElicitation ? description.icon : nil
+        let icon = revision != .legacyJune ? description.icon : nil
         let members: JSONObject = [
             "protocolVersion": .string(revision.rawValue),
             "capabilities": Wire.capabilities(channel: context.mode == .claudeChannel),
@@ -140,26 +140,18 @@ extension ConnectionServer {
         return Wire.result(id: id, members)
     }
 
-    /// A `resources/read`: contents, the modern `InputRequiredResult`, or the era's error.
     private nonisolated func readResult(
         _ request: IncomingRequest, peer: RequestPeer, context: PeerContext, handler: any MCPHandler, info: ServerInfo
     ) async -> [UInt8] {
         guard let uri = try? request.params?["uri"]?.string() else {
             return Wire.error(id: request.id, MCPFault(code: .invalidParams, message: "resources/read needs a uri."))
         }
-        let read = ResourceReadRequest(
-            uri: uri, peer: peer, inputResponses: Self.inputResponses(request.params),
-            requestState: try? request.params?["requestState"]?.string())
+        let read = ResourceReadRequest(uri: uri, peer: peer)
         switch await handler.readResource(read, for: context) {
         case .contents(let contents, let lifetime):
             return Wire.result(
                 id: request.id,
                 Wire.envelope(["contents": .array(contents)], era: peer.era, info: info, cache: .cacheable(milliseconds: lifetime.milliseconds)))
-        case .inputRequired(let requests, let state):
-            guard case .modern = peer.era, requests.modes.isSubset(of: peer.capabilities.elicitation) else {
-                return Wire.error(id: request.id, Self.missingCapability(requests))
-            }
-            return Wire.result(id: request.id, Self.inputRequired(requests, state: state, info: info))
         case .notFound:
             let code: RPCErrorCode = if case .modern = peer.era { .invalidParams } else { .resourceNotFound }
             return Wire.error(id: request.id, MCPFault(code: code, message: "Resource not found.", data: ["uri": .string(uri)]))
@@ -168,8 +160,6 @@ extension ConnectionServer {
         }
     }
 
-    /// A `tools/call`: the handler's result in the era's shape. In the legacy era an `inputRequired` becomes one
-    /// `elicitation/create` per request, whose answers are passed to the handler again, so tool bodies see one model.
     private nonisolated func callResult(
         _ request: IncomingRequest, peer: RequestPeer, seq: LineSequence, context: PeerContext, handler: any MCPHandler,
         info: ServerInfo
@@ -181,71 +171,13 @@ extension ConnectionServer {
         if let arguments, arguments.kind != .object {
             return Wire.error(id: request.id, MCPFault(code: .invalidParams, message: "arguments must be an object."))
         }
-        let progress = progressReporter(request)
-        var responses = Self.inputResponses(request.params)
-        var state = try? request.params?["requestState"]?.string()
-        for _ in 0..<4 {
-            let call = ToolCall(
-                name: name, arguments: arguments, peer: peer, line: seq, inputResponses: responses, requestState: state,
-                progress: progress)
-            switch await handler.callTool(call, for: context) {
-            case .complete(let body):
-                return Wire.result(id: request.id, Self.callToolResult(body, era: peer.era, info: info))
-            case .fault(let fault):
-                return Wire.error(id: request.id, fault)
-            case .inputRequired(let requests, let sealed):
-                guard requests.modes.isSubset(of: Self.modes(of: peer)) else {
-                    return Wire.error(id: request.id, Self.missingCapability(requests))
-                }
-                guard case .legacy(let revision) = peer.era else {
-                    return Wire.result(id: request.id, Self.inputRequired(requests, state: sealed, info: info))
-                }
-                responses = await elicit(requests, revision: revision, for: request.id)
-                state = sealed.text
-            }
+        let call = ToolCall(name: name, arguments: arguments, peer: peer, line: seq, progress: progressReporter(request))
+        switch await handler.callTool(call, for: context) {
+        case .complete(let body):
+            return Wire.result(id: request.id, Self.callToolResult(body, era: peer.era, info: info))
+        case .fault(let fault):
+            return Wire.error(id: request.id, fault)
         }
-        return Wire.error(id: request.id, MCPFault(code: .internalError, message: "Too many rounds of input."))
-    }
-
-    /// The modes a request may be asked for: what it declared, and on 2025-06-18 never URL mode.
-    private nonisolated static func modes(of peer: RequestPeer) -> Set<ElicitationMode> {
-        if case .legacy(let revision) = peer.era, !revision.hasIconsAndURLElicitation {
-            return peer.capabilities.elicitation.subtracting([.url])
-        }
-        return peer.capabilities.elicitation
-    }
-
-    /// Sends one legacy `elicitation/create` per request, in key order, and collects the answers by key. Each
-    /// message has exactly the members its revision defines: on 2025-06-18 no `mode`.
-    private func elicit(_ requests: InputRequests, revision: ProtocolRevision, for call: RPCID) async -> [String: JSONView] {
-        var answers: [String: JSONView] = [:]
-        for entry in requests.entries {
-            let id = RPCID(text: "fabric-e\(nextElicitation)")
-            nextElicitation += 1
-            var params: JSONObject = [:]
-            switch entry.request {
-            case .form(let message, let schema):
-                if revision.hasIconsAndURLElicitation {
-                    params["mode"] = "form"
-                }
-                params["message"] = .string(message)
-                params["requestedSchema"] = schema
-            case .url(let message, let url, let elicitationId):
-                params["mode"] = "url"
-                params["message"] = .string(message)
-                params["elicitationId"] = .string(elicitationId)
-                params["url"] = .string(url)
-            }
-            let answer: ElicitationAnswer = await TrackedContinuation.wait { (resumer: TrackedResumer<ElicitationAnswer, Never>) in
-                elicitations[id] = PendingElicitation(request: call, answer: resumer)
-                outbound.yield(.line(Wire.request(id: id, method: "elicitation/create", params: params), settles: nil))
-            }
-            switch answer {
-            case .result(let view): answers[entry.key] = view
-            case .cancelled: answers[entry.key] = CancelledElicitation.view
-            }
-        }
-        return answers
     }
 
     /// A `CallToolResult` in the era's shape; an error result carries no `structuredContent`.
@@ -260,45 +192,6 @@ extension ConnectionServer {
             members["isError"] = true
         }
         return Wire.envelope(members, era: era, info: info, cache: .none, ownMeta: body.meta)
-    }
-
-    /// A modern `InputRequiredResult`; no `elicitationId` (2026-07-28 removed it).
-    private nonisolated static func inputRequired(_ requests: InputRequests, state: SealedToken, info: ServerInfo) -> JSONObject {
-        var entries = JSONObject()
-        for entry in requests.entries {
-            let params: JSONValue =
-                switch entry.request {
-                case .form(let message, let schema): ["mode": "form", "message": .string(message), "requestedSchema": schema]
-                case .url(let message, let url, _): ["mode": "url", "message": .string(message), "url": .string(url)]
-                }
-            entries[JSONKey(entry.key)] = ["method": "elicitation/create", "params": params]
-        }
-        return Wire.envelope(
-            ["inputRequests": .object(entries), "requestState": .string(state.text)], era: .modern, info: info, cache: .none,
-            resultType: .inputRequired)
-    }
-
-    /// `-32021` naming the elicitation capability a request would need.
-    private nonisolated static func missingCapability(_ requests: InputRequests) -> MCPFault {
-        var modes = JSONObject()
-        for mode in ElicitationMode.allCases where requests.modes.contains(mode) {
-            modes[JSONKey(mode.rawValue)] = [:]
-        }
-        return MCPFault(
-            code: .missingClientCapability, message: "The request did not declare the elicitation this call needs.",
-            data: ["requiredCapabilities": ["elicitation": .object(modes)]])
-    }
-
-    /// A request's `inputResponses`, by key.
-    private nonisolated static func inputResponses(_ params: JSONView?) -> [String: JSONView] {
-        guard let members = try? params?["inputResponses"]?.members() else {
-            return [:]
-        }
-        var responses: [String: JSONView] = [:]
-        for member in members {
-            responses[member.key.rawValue] = member.value
-        }
-        return responses
     }
 
     /// The reporter for a request that carries `_meta.progressToken`.
@@ -345,15 +238,13 @@ extension ConnectionServer {
             notify("notifications/resources/list_changed", Self.params([:], meta: meta))
         case .resourceUpdated(let uri) where Self.uris(of: interest).contains(where: { handler.canonicalURI($0) == uri }):
             notify("notifications/resources/updated", Self.params(["uri": .string(uri)], meta: meta))
-        case .listChanged, .resourceUpdated, .elicitationCompleted, .channel:
+        case .listChanged, .resourceUpdated, .channel:
             break
         }
     }
 
     /// One change on a legacy session: list changes unsolicited, updates for subscribed URIs only,
-    /// `notifications/elicitation/complete` only on 2025-11-25, and `notifications/claude/channel` only on a
-    /// `--claude-channel` connection (agent access 8.7), whose `meta` values are written as Claude Code's labelled
-    /// attributes.
+    /// Only send channel notifications on a channel connection.
     private func deliverLegacy(_ change: ServerChange, revision: ProtocolRevision) {
         guard let session = legacy, session.revision == revision else {
             return
@@ -365,15 +256,13 @@ extension ConnectionServer {
             notify("notifications/resources/list_changed", [:])
         case .resourceUpdated(let uri) where session.subscriptions.keys.contains(where: { handler.canonicalURI($0) == uri }):
             notify("notifications/resources/updated", ["uri": .string(uri)])
-        case .elicitationCompleted(let elicitationId) where revision.hasIconsAndURLElicitation:
-            notify("notifications/elicitation/complete", ["elicitationId": .string(elicitationId)])
         case .channel(let notice) where context?.mode == .claudeChannel:
             var meta = JSONObject()
             for key in notice.meta.keys.sorted() {
                 meta[JSONKey(key)] = .string(notice.meta[key] ?? "")
             }
             notify("notifications/claude/channel", ["content": .string(notice.content), "meta": .object(meta)])
-        case .resourceUpdated, .elicitationCompleted, .channel:
+        case .resourceUpdated, .channel:
             break
         }
     }

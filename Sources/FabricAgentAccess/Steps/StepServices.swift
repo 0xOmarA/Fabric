@@ -7,11 +7,6 @@ package import FabricStore
 package import FabricWork
 internal import Foundation
 
-/// What the framework needs for Fabric-side steps (agent access 4.7): the `access_step` rows, the user's verified
-/// answers, the grants the allow check reads, the homeserver's clock the 24-hour expiry runs on, and the legacy URL
-/// elicitations each session sent. The agent's composition backs it (W12.7e) with `agent.sqlite`, W12.7d's answer and
-/// grant readers and each account's `ServerClockEstimate`; the framework tests back it with a scratch `agent.sqlite` and
-/// memory doubles.
 package struct StepServices: Sendable {
     /// How long a step lives (4.7).
     package static let lifetime: Duration = .seconds(24 * 60 * 60)
@@ -24,22 +19,19 @@ package struct StepServices: Sendable {
     let grants: any StepGrantReading
     /// Each account's homeserver clock.
     let serverClock: any AccessServerClock
-    /// The legacy URL elicitations each session sent, by `elicitationId`.
-    let elicitations: StepElicitations
     /// What seals each new step's display for the app's ask card; `nil` writes none.
     let displays: StepDisplaySealer?
 
     /// Services from their parts.
     package init(
         store: any StepStore, answers: any StepAnswerReading, grants: any StepGrantReading, serverClock: any AccessServerClock,
-        elicitations: StepElicitations, displays: StepDisplaySealer? = nil
+        displays: StepDisplaySealer? = nil
     ) {
         self.displays = displays
         self.store = store
         self.answers = answers
         self.grants = grants
         self.serverClock = serverClock
-        self.elicitations = elicitations
     }
 }
 
@@ -190,65 +182,6 @@ enum StepSealer {
             throw .internalFault(FaultReference.logged("a step's command identity was not 16 bytes"))
         }
         return id
-    }
-}
-
-/// The legacy URL elicitations each session sent (agent access 4.7): a fresh `elicitationId` per `elicitation/create`,
-/// mapped back to its step in memory and only on the connection that received it, so when the step is answered
-/// `notifications/elicitation/complete` goes with each such id to that session alone. Lost at an agent restart, like
-/// the sessions themselves.
-package actor StepElicitations {
-    /// One sent elicitation.
-    private struct Sent {
-        /// The connection that received it.
-        let connection: Int
-        /// The step it opens.
-        let step: StepID
-    }
-
-    private var sent: [String: Sent] = [:]
-    /// The change feeds open now, each held only until its stream ends: the server opens them here, and the push
-    /// routes yield into them too (8.6).
-    package nonisolated let feeds: AccessChangeFeeds
-
-    /// An empty registry yielding into `feeds`.
-    package init(feeds: AccessChangeFeeds) {
-        self.feeds = feeds
-    }
-
-    /// A fresh `elicitationId` (16 random bytes, base64url) for `step`, sent on `connection`.
-    func issue(for step: StepID, on connection: Int) -> String {
-        var generator = SystemRandomNumberGenerator()
-        let id = Base64URL.encode(Data(RandomBytes.bytes(count: 16, using: &generator)))
-        sent[id] = Sent(connection: connection, step: step)
-        return id
-    }
-
-    /// The step `elicitationId` maps to, when it was sent on `connection`.
-    package func step(of elicitationId: String, on connection: Int) -> StepID? {
-        guard let entry = sent[elicitationId], entry.connection == connection else {
-            return nil
-        }
-        return entry.step
-    }
-
-    /// `step` was answered or closed: each id sent for it completes on the connection that received it, once.
-    func completed(_ step: StepID) {
-        let done = sent.filter { $0.value.step == step }
-        for (id, entry) in done {
-            sent[id] = nil
-            feeds.yield(.elicitationCompleted(elicitationId: id), toConnection: entry.connection)
-        }
-    }
-
-    /// How many sent elicitations are mapped.
-    package var mappedCount: Int {
-        sent.count
-    }
-
-    /// How many change feeds are held, over every connection.
-    package nonisolated var heldFeedCount: Int {
-        feeds.count
     }
 }
 

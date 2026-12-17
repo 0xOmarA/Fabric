@@ -147,7 +147,6 @@ struct IdentifierSentenceTests {
             .clientDenied, .clientUnidentifiable, .rateLimited(retryAfter: .seconds(2)), .busy(retryAfter: .milliseconds(1)), .tooManyWaits,
             .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable(server), .resultTooLarge, .fabricRestarted,
             .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden), .requestIdConflict, .notCancellable,
-            .confirmationRequired(.issued(ConfirmationPrompt(key: "go", text: "Send it?"), token: SealedToken(text: "s1.token"))), .confirmationDeclined,
             .attachmentTooLarge(bytes: 4_194_305), .otherServerNotAllowed,
         ]
     }

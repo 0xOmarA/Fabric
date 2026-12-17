@@ -1,4 +1,4 @@
-import FabricAgentAccess
+@testable import FabricAgentAccess
 import FabricCore
 import FabricMCP
 import FabricTestScratchTesting
@@ -13,9 +13,8 @@ struct ChangeFeedTests {
     @Test func endedListenStreamsLeaveNoHeldFeed() async throws {
         let world = CommandWorld()
         let server = world.server(
-            try AccessCatalog { ConfirmProbe.self }, standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
+            try AccessCatalog.production(), standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
         let interest = ChangeInterest(lists: [.tools], resources: .every)
-        let elicitations = world.steps.elicitations
 
         let heldWhileOpen: Int
         do {
@@ -23,21 +22,21 @@ struct ChangeFeedTests {
             for index in 0..<6 {
                 released.append(await server.changes(for: AccessWorld.peer(connection: index % 2 + 1), interest: interest))
             }
-            heldWhileOpen = elicitations.heldFeedCount
+            heldWhileOpen = server.feeds.count
             withExtendedLifetime(released) {}
         }
-        let afterReleased = elicitations.heldFeedCount
+        let afterReleased = server.feeds.count
         var consumers: [Task<Void, Never>] = []
         for index in 0..<6 {
             let feed = await server.changes(for: AccessWorld.peer(connection: index % 2 + 1), interest: interest)
             consumers.append(Task { for await _ in feed {} })
         }
-        let heldWhileConsumed = elicitations.heldFeedCount
+        let heldWhileConsumed = server.feeds.count
         for consumer in consumers {
             consumer.cancel()
             await consumer.value
         }
-        let afterCancelled = elicitations.heldFeedCount
+        let afterCancelled = server.feeds.count
 
         #expect(heldWhileOpen == 6)
         #expect(afterReleased == 0)

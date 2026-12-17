@@ -37,7 +37,7 @@ struct EventsResourcePushTests {
             for (index, trigger) in EventTrigger.allCases.enumerated() {
                 if index > 0 {
                     try await client.disconnect()
-                    try await kit.connect(client, as: kit.lastApprovedIdentity, era: run.era, declaring: nil)
+                    try await kit.connect(client, as: kit.lastApprovedIdentity, era: run.era)
                 }
                 try await client.subscribe([uris.events, fence])
                 let mark = try await client.noticeMark()

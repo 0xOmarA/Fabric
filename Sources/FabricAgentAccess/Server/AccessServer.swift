@@ -30,6 +30,7 @@ package actor AccessServer: MCPHandler {
     /// What `describe` sends.
     private let info: ServerInfo
     private let services: CallServices
+    nonisolated let feeds: AccessChangeFeeds
     /// Step 2's unapproved half and step 16's recorder.
     private let records: AccessRecords
     /// The event hub: every route's one reader of the arrival journal (8.4).
@@ -45,19 +46,13 @@ package actor AccessServer: MCPHandler {
     /// One media read at a time in the process (9, AA-B4).
     private let mediaGate = MediaReadGate()
 
-    /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
-    /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
-    /// set (4.7), and `records` holds step 2's unapproved bucket and request recording and
-    /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
-    /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`, and the list
-    /// methods answer pages of `listPageSize` entries (7.1), which every caller states, so no composition pages a
-    /// catalog at a size it did not choose.
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
-        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger,
+        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand,
         records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork(), listPageSize: ListPageSize
     ) {
         self.listPageSize = listPageSize
+        feeds = AccessChangeFeeds(time: commands.time)
         self.records = records
         self.events = events
         self.work = work
@@ -67,7 +62,7 @@ package actor AccessServer: MCPHandler {
         self.limiter = limiter
         self.info = info
         services = CallServices(
-            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations,
+            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, media: MediaHandleClock(time: commands.time),
             device: device, events: events, offers: ToolOffers(catalog))
     }
 
@@ -197,8 +192,8 @@ package actor AccessServer: MCPHandler {
         }
         // Steps 6 to 15; step 8 reads the facts that choose among exactly the accounts the listing names.
         let invocation = ToolInvocation(
-            arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress, peer: call.peer,
-            line: .line(call.lineIdentity(on: peer)), inputResponses: call.inputResponses, requestState: call.requestState,
+            arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress,
+            line: .line(call.lineIdentity(on: peer)),
             connection: peer.connection, services: services, audit: audit,
             reapproval: CallReapproval { [self] in await self.refusalAfterAccessChange(declaredName: call.peer.declaredClient?.name, peer: peer) })
         let outcome = await tool.invoke(invocation)
@@ -300,7 +295,6 @@ package actor AccessServer: MCPHandler {
     /// under the current grant. A URI the grant never showed (subscribed before approval, or another person's) keeps
     /// waiting for a grant that covers it.
     private func endHiddenSubscriptions() async {
-        let feeds = services.gateway.steps.elicitations.feeds
         for feed in feeds.open {
             guard case .only(let uris) = feed.interest.resources else {
                 continue
@@ -419,8 +413,6 @@ package actor AccessServer: MCPHandler {
         switch await dispatch(call, for: peer, audit: audit) {
         case .fault(let fault):
             return .failed(fault)
-        case .inputRequired(let requests, let state):
-            return .inputRequired(requests, state: state)
         case .complete(let body):
             guard body.status == ResultStatus.success, let structured = body.structured else {
                 let error = audit.failure ?? .internalFault(FaultReference.logged("a resource read failed without a tool error"))
@@ -566,12 +558,8 @@ package actor AccessServer: MCPHandler {
         throw MCPFault(code: .invalidParams, message: "Unknown prompt.")
     }
 
-    /// A listen stream's or legacy session's changes (3.3, 4.7, 8.6): one feed of the connection, into which the step
-    /// routes yield each legacy URL elicitation's completion, the push routes the resources its subscriptions name once
-    /// the client's grant covers them, and the list changes once its listing changes. The subscription itself was
-    /// acknowledged by the protocol layer whatever the standing (12.2); before approval nothing is sent on it.
+    /// Recheck the grant before publishing changes to a subscription.
     package func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange> {
-        let feeds = services.gateway.steps.elicitations.feeds
         let opened = feeds.open(on: peer.connection, principal: peer.principal, interest: interest, channel: peer.takesChannelPushes)
         let standing = await grants.standing(of: peer.principal)
         _ = feeds.setListing(Self.listingKey(of: standing), of: opened.id)
@@ -592,7 +580,6 @@ package actor AccessServer: MCPHandler {
     /// final update (4.10 "Mid-session"), as a narrowing does (4.6).
     package func journalChanged(_ account: AccountKey) async {
         await events.journalChanged(account)
-        let feeds = services.gateway.steps.elicitations.feeds
         var covering: [(FeedView, ApprovedClient, AccessGrant)] = []
         for feed in feeds.open {
             guard case .approved(let client) = await grants.standing(of: feed.principal), let grant = client.grants.first(where: { $0.account == account }) else {
@@ -610,7 +597,7 @@ package actor AccessServer: MCPHandler {
                 continue
             }
             // A channel push goes before the same event's resource updates, so a connection is told in one order.
-            await push(change, to: covering.filter { $0.0.channel }, feeds: feeds)
+            await push(change, to: covering.filter { $0.0.channel })
             for (feed, client, _) in covering {
                 if let room = change.room, !(await events.visible(room, to: client.key, on: account)) {
                     continue
@@ -628,7 +615,7 @@ package actor AccessServer: MCPHandler {
     /// names and message text in pushes" adding the delimited paragraph; each push is counted in the activity log (11).
     /// Whether a push goes is decided here, per push, from the grant now, so turning pushes on or off reaches a running
     /// session at its next event.
-    private func push(_ change: PushedChange, to channels: [(FeedView, ApprovedClient, AccessGrant)], feeds: AccessChangeFeeds) async {
+    private func push(_ change: PushedChange, to channels: [(FeedView, ApprovedClient, AccessGrant)]) async {
         guard let line = change.channel, !change.fromMe else {
             return
         }
@@ -665,7 +652,6 @@ package actor AccessServer: MCPHandler {
         guard let room = change.room else {
             return
         }
-        let feeds = services.gateway.steps.elicitations.feeds
         for (feed, client) in covering where !(await events.visible(room, to: client.key, on: account)) {
             for uri in change.touches {
                 switch feed.interest.resources {
@@ -716,7 +702,6 @@ package actor AccessServer: MCPHandler {
     /// `tools/list_changed` and `resources/list_changed` when it listens for them, and the push routes start for the
     /// accounts newly granted, so a client that subscribed before approval gets updates from approval on.
     private func announceListingChanges() async {
-        let feeds = services.gateway.steps.elicitations.feeds
         for feed in feeds.open {
             let standing = await grants.standing(of: feed.principal)
             let key = Self.listingKey(of: standing)

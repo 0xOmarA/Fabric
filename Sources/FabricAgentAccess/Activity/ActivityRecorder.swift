@@ -254,15 +254,10 @@ enum ActivityOutcomes {
         "encrypted_conversations_excluded",
     ]
 
-    /// The outcome of `outcome`: `refused(code)` for a refusal, `failed(code)` for any other tool error, `pending` for a
-    /// step or confirmation that asked the client; for a call that started or joined an operation
-    /// (`startedOperation`), the operation's state as its report says it, so the log never says Done before it is
-    /// done: `asked` while the user's approval is awaited, `inProgress` while it is queued, running or waiting otherwise,
-    /// and how it ended once it did; succeeded otherwise.
+    /// An operation may still be waiting for approval even when the call succeeded.
     static func of(_ outcome: CallOutcome, startedOperation: Bool) -> ActivityOutcome {
         switch outcome {
         case .fault: return .failed(code: "protocol")
-        case .inputRequired: return startedOperation ? .asked : .pending
         case .complete(let body):
             switch body.status {
             case .success:

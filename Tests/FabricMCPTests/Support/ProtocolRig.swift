@@ -73,29 +73,12 @@ final class FakeConnection: MCPConnection, Sendable {
     }
 }
 
-/// A recorded call the fake handler received.
-struct RecordedCall: Sendable {
-    /// The tool name.
-    let name: String
-    let era: MCPEra
-    /// The keys of the input responses passed in.
-    let responseKeys: [String]
-    /// The `action` of each input response, by key.
-    let actions: [String: String]
-    /// The echoed state.
-    let state: String?
-    /// The declared elicitation modes.
-    let modes: Set<ElicitationMode>
-}
-
 /// A handler whose answers the test sets.
 final class FakeHandler: MCPHandler, Sendable {
     /// What `tools/call` answers.
     private let call: @Sendable (ToolCall) async -> CallOutcome
     /// The listed tools.
     private let tools: [ToolDescriptor]
-    /// Every call received.
-    private let calls = Mutex<[RecordedCall]>([])
     /// Feeds handed out, in order.
     private let feeds = Mutex<[TrackedStream<ServerChange>.Continuation]>([])
     /// Interests asked for, in order.
@@ -143,18 +126,8 @@ final class FakeHandler: MCPHandler, Sendable {
         return ToolListing(tools: tools, next: nil)
     }
 
-    /// Records and answers a call.
+    /// Answers a call.
     func callTool(_ call: ToolCall, for peer: PeerContext) async -> CallOutcome {
-        var actions: [String: String] = [:]
-        for (key, view) in call.inputResponses {
-            actions[key] = (try? view["action"]?.string()) ?? "?"
-        }
-        calls.withLock {
-            $0.append(
-                RecordedCall(
-                    name: call.name, era: call.peer.era, responseKeys: call.inputResponses.keys.sorted(), actions: actions,
-                    state: call.requestState, modes: call.peer.capabilities.elicitation))
-        }
         return await self.call(call)
     }
 
@@ -205,11 +178,6 @@ final class FakeHandler: MCPHandler, Sendable {
         for feed in feeds.withLock({ $0 }) {
             feed.yield(change)
         }
-    }
-
-    /// Calls received so far.
-    var recordedCalls: [RecordedCall] {
-        calls.withLock { $0 }
     }
 
     /// Interests asked for so far.

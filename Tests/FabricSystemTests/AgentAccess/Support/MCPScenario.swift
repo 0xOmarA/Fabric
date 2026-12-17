@@ -135,13 +135,12 @@ final class MCPScenario: Sendable {
     /// the agent reads the new grant on the change of access the app posts, and the client connects again. Each client
     /// gets its own identity.
     ///
-    /// With `profile`, the client connects in the profile's era with its declarations (17.3's `ClientProfile`), and
-    /// `era` is not read. With `accounts`, the grant covers those accounts only, as the sheet's account checkboxes
+    /// With `accounts`, the grant covers those accounts only, as the sheet’s account checkboxes
     /// leave them (4.2); every account the request verifies on otherwise. With `consented`, the grant consents to those
     /// classes only, each one `scope` admits, as an older release whose catalog offered fewer classes left it (4.2's
     /// "No silent widening"; W12.7i); without it, to every class `scope` admits, as the approval sheet's sentence does.
     func client(
-        _ scope: GrantScope, era: MCPClientEra = .modern, profile: ClientProfile? = nil, encrypted: EncryptedConversations = .included,
+        _ scope: GrantScope, era: MCPClientEra = .modern, channel: Bool = false, encrypted: EncryptedConversations = .included,
         accounts: [AccountKey]? = nil, consented: Set<ActionClass>? = nil, pushes: PushEvents = .off, asks: AskChoices = .everything,
         form: GrantForm = .current
     ) async throws -> MCPClientPeer {
@@ -149,10 +148,7 @@ final class MCPScenario: Sendable {
             count += 1
             return Self.identity(number: count)
         }
-        let era = profile?.era ?? era
-        let declaration = profile?.declaration
-        let channel = profile?.channel ?? false
-        let requester = try await connect(as: identity, era: era, declaring: declaration, channel: channel)
+        let requester = try await connect(as: identity, era: era, channel: channel)
         let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
         try await requester.disconnect()
         guard refused == ToolCallAnswer(isError: true, leadingCode: "client_not_approved") else {
@@ -181,7 +177,7 @@ final class MCPScenario: Sendable {
             }
         }
         try await rig.settle()
-        try await connect(requester, as: identity, era: era, declaring: declaration, channel: channel)
+        try await connect(requester, as: identity, era: era, channel: channel)
         return requester
     }
 
@@ -242,11 +238,11 @@ final class MCPScenario: Sendable {
     /// A client of `identity` connected through the shipped relay, approved or not, in a peer started ahead
     /// (`WarmMCPPeers`).
     func connect(
-        as identity: String, era: MCPClientEra = .modern, declaring: MCPClientDeclaration? = nil, channel: Bool = false
+        as identity: String, era: MCPClientEra = .modern, channel: Bool = false
     ) async throws -> MCPClientPeer {
         let client = try await WarmMCPPeers.shared.take()
         do {
-            try await connect(client, as: identity, era: era, declaring: declaring, channel: channel)
+            try await connect(client, as: identity, era: era, channel: channel)
         } catch {
             await client.stop()
             throw error
@@ -258,19 +254,10 @@ final class MCPScenario: Sendable {
     /// process and a new MCP session, in the peer process that served an earlier connection, so a client's approval
     /// starts one SDK process, not two. The peer's schema oracle keeps validating every line of both connections.
     func connect(
-        _ client: MCPClientPeer, as identity: String, era: MCPClientEra, declaring: MCPClientDeclaration?, channel: Bool = false
+        _ client: MCPClientPeer, as identity: String, era: MCPClientEra, channel: Bool = false
     ) async throws {
         let port = serving.withLock { $0.port }
-        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity, channel: channel), era: era, declaring: declaring)
-    }
-
-    /// A client of `identity` connected through the shipped relay that declares form elicitation and answers every
-    /// form with `answer` (`accept` or `decline`), approved or not.
-    func connect(as identity: String, era: MCPClientEra = .modern, answeringForms answer: String) async throws -> MCPClientPeer {
-        let client = try await MCPClientPeer.start()
-        let port = serving.withLock { $0.port }
-        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, answeringForms: answer)
-        return client
+        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity, channel: channel), era: era)
     }
 
     /// A scratch room of the world no earlier call took (agent access 17.3's pool): alice created it, so she holds

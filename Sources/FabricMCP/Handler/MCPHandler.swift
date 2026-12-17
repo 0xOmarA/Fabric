@@ -85,60 +85,13 @@ package struct PeerContext: Sendable {
 package struct RequestPeer: Sendable, Hashable {
     /// The era this request is served in.
     package let era: MCPEra
-    /// What the request declared it can do.
-    package let capabilities: ClientCapabilities
     /// The declared client, for display only; never used in a decision.
     package let declaredClient: DeclaredClientInfo?
 
-    package init(era: MCPEra, capabilities: ClientCapabilities, declaredClient: DeclaredClientInfo?) {
+    package init(era: MCPEra, declaredClient: DeclaredClientInfo?) {
         self.era = era
-        self.capabilities = capabilities
         self.declaredClient = declaredClient
     }
-}
-
-/// The client capabilities Fabric reads.
-package struct ClientCapabilities: Sendable, Hashable {
-    /// The elicitation modes declared.
-    package let elicitation: Set<ElicitationMode>
-    /// The names of declared `experimental` capabilities (`claude/channel`).
-    package let experimental: Set<String>
-
-    package init(elicitation: Set<ElicitationMode>, experimental: Set<String>) {
-        self.elicitation = elicitation
-        self.experimental = experimental
-    }
-
-    /// No optional capability.
-    package static let none = ClientCapabilities(elicitation: [], experimental: [])
-
-    /// Reads a `ClientCapabilities` object; anything unreadable counts as not declared. A legacy `elicitation: {}`
-    /// declares form mode, as the 2025-11-25 revision says.
-    package init(json: JSONView?) {
-        guard let json, json.kind == .object else {
-            self = .none
-            return
-        }
-        var modes: Set<ElicitationMode> = []
-        if let elicitation = json["elicitation"], elicitation.kind == .object {
-            if elicitation["form"]?.kind == .object {
-                modes.insert(.form)
-            }
-            if elicitation["url"]?.kind == .object {
-                modes.insert(.url)
-            }
-            if elicitation.count == 0 {
-                modes.insert(.form)
-            }
-        }
-        let experimental = json["experimental"].flatMap { view in try? view.members().map(\.key.rawValue) } ?? []
-        self.init(elicitation: modes, experimental: Set(experimental))
-    }
-}
-
-package enum ElicitationMode: String, Sendable, Hashable, CaseIterable {
-    case form
-    case url
 }
 
 /// The client's self-description (`clientInfo`), kept for display ("Calls itself …") and never trusted.
@@ -285,35 +238,22 @@ package struct ToolCall: Sendable {
     package let peer: RequestPeer
     /// The line that carried it, for a call without `client_request_id` (6.3).
     package let line: LineSequence
-    /// Answers to an earlier `inputRequired`, by request key, undecoded.
-    package let inputResponses: [String: JSONView]
-    /// The state token of an earlier `inputRequired`, as the client echoed it.
-    package let requestState: String?
     /// Where progress goes, when the request asked for it.
     package let progress: ProgressReporter?
 
-    package init(
-        name: String, arguments: JSONView?, peer: RequestPeer, line: LineSequence, inputResponses: [String: JSONView],
-        requestState: String?, progress: ProgressReporter?
-    ) {
+    package init(name: String, arguments: JSONView?, peer: RequestPeer, line: LineSequence, progress: ProgressReporter?) {
         self.name = name
         self.arguments = arguments
         self.peer = peer
         self.line = line
-        self.inputResponses = inputResponses
-        self.requestState = requestState
         self.progress = progress
     }
 }
 
 extension ToolCall {
-    /// The call a resource read makes of the query tool it mirrors (agent access 9): the read's era, declared client,
-    /// answers and state, `arguments` built from the URI's parameters, line 0 (a query names no command, so the line
-    /// identifies nothing) and no progress.
+    /// Mirror a read as a query. A query has no command identity.
     package init(mirroring read: ResourceReadRequest, tool: String, arguments: JSONView) {
-        self.init(
-            name: tool, arguments: arguments, peer: read.peer, line: LineSequence(0), inputResponses: read.inputResponses,
-            requestState: read.requestState, progress: nil)
+        self.init(name: tool, arguments: arguments, peer: read.peer, line: LineSequence(0), progress: nil)
     }
 }
 
@@ -348,8 +288,6 @@ package struct ProgressReporter: Sendable {
 package enum CallOutcome: Sendable {
     /// A finished call.
     case complete(ToolResultBody)
-    /// The call needs answers: modern sends `InputRequiredResult`; legacy sends `elicitation/create` and calls again.
-    case inputRequired(InputRequests, state: SealedToken)
     /// A protocol fault rather than a result: an unknown tool name is `-32602` (agent access 10.1, 5.9 step 1).
     case fault(MCPFault)
 }
@@ -400,48 +338,6 @@ package enum ContentBlock: Sendable, Hashable {
     }
 }
 
-/// The input a call or read needs, in key order.
-package struct InputRequests: Sendable, Hashable {
-    /// The requests by key.
-    package let entries: [InputRequestEntry]
-
-    package init(entries: [InputRequestEntry]) {
-        self.entries = entries
-    }
-
-    /// The modes these requests need.
-    package var modes: Set<ElicitationMode> {
-        Set(entries.map(\.request.mode))
-    }
-}
-
-/// One keyed input request.
-package struct InputRequestEntry: Sendable, Hashable {
-    /// The key the answer comes back under.
-    package let key: String
-    package let request: InputRequest
-
-    package init(key: String, request: InputRequest) {
-        self.key = key
-        self.request = request
-    }
-}
-
-/// One elicitation.
-package enum InputRequest: Sendable, Hashable {
-    /// A form: a message and a flat object schema (never asking for a secret).
-    case form(message: String, requestedSchema: JSONValue)
-    /// A URL to open; `elicitationId` is sent only on 2025-11-25 sessions.
-    case url(message: String, url: String, elicitationId: String)
-
-    package var mode: ElicitationMode {
-        switch self {
-        case .form: .form
-        case .url: .url
-        }
-    }
-}
-
 /// One page of resources.
 package struct ResourceListing: Sendable, Hashable {
     /// The resources (each a `Resource` object).
@@ -476,17 +372,11 @@ package struct ResourceReadRequest: Sendable {
     package let uri: String
     /// What this request declared.
     package let peer: RequestPeer
-    /// Answers to an earlier `inputRequired`.
-    package let inputResponses: [String: JSONView]
-    /// The echoed state token.
-    package let requestState: String?
 
     /// A read.
-    package init(uri: String, peer: RequestPeer, inputResponses: [String: JSONView], requestState: String?) {
+    package init(uri: String, peer: RequestPeer) {
         self.uri = uri
         self.peer = peer
-        self.inputResponses = inputResponses
-        self.requestState = requestState
     }
 }
 
@@ -509,8 +399,6 @@ package enum CacheLifetime: Sendable, Hashable {
 package enum ReadOutcome: Sendable {
     /// The contents (each a `TextResourceContents` or `BlobResourceContents` object).
     case contents([JSONValue], lifetime: CacheLifetime)
-    /// The read needs input.
-    case inputRequired(InputRequests, state: SealedToken)
     /// No such resource, or one the client may not see: `-32602` modern, `-32002` legacy.
     case notFound
     /// Any other failure, with its fixed code (10.1).
@@ -590,8 +478,6 @@ package enum ServerChange: Sendable, Hashable {
     case listChanged(ListKind)
     /// A resource changed.
     case resourceUpdated(uri: String)
-    /// A legacy URL elicitation finished (2025-11-25 only).
-    case elicitationCompleted(elicitationId: String)
     /// A Claude Code channel push (`notifications/claude/channel`), written only on a `--claude-channel` connection.
     case channel(ChannelNotice)
 }

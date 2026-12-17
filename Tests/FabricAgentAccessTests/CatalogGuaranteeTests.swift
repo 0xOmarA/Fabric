@@ -251,10 +251,7 @@ struct CatalogGuaranteeTests {
         #expect(findings == [])
     }
 
-    /// AA-G18, the way back: a token is bound to its client by `AccessTokens`, which seals every cursor, media handle and
-    /// confirmation (`PageTests`, `EventHubTests`, `ConfirmationTests`), and an operation handle by the gateway
-    /// (`OperationToolTests`); what each tool declares is how its tokens go back. Every output member named `cursor`,
-    /// or ending in `_cursor`, says "Pass as <input>", and that input is one of the tool's own.
+    /// Every returned cursor identifies the input that accepts it.
     @Test(arguments: toolNames)
     func everyCursorTheToolAnswersSaysWhichOfItsInputsTakesItBack(tool: String) throws {
         let descriptor = try Self.descriptor(tool)
@@ -281,15 +278,12 @@ struct CatalogGuaranteeTests {
         world.alice.submitted.count + world.aliceWork.submitted.count + world.bob.submitted.count
     }
 
-    /// The row a call's own outcome must leave: a refusal or a failure listed with its code; a success listed for a
-    /// command and counted for any other effect (a read that acted through a raised scope is listed, which a body over
-    /// this world's empty stores never reaches); a step or a confirmation that asked the client listed as pending.
     private static func expectedOutcome(of outcome: CallOutcome, effect: ToolEffect) -> (ActivityCounting, ActivityOutcome) {
         if let code = outcome.errorCode {
             return (.listed, refusalCodes.contains(code) ? .refused(code: code) : .failed(code: code))
         }
         guard case .complete = outcome else {
-            return (.listed, .pending)
+            return (.listed, .failed(code: "protocol"))
         }
         switch effect {
         case .command:

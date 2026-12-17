@@ -25,10 +25,9 @@ struct CommandCatalogTests {
         let command = try #require(catalog.tool(named: "probe_converse")?.descriptor)
         let paged = try #require(catalog.tool(named: "number_pages")?.descriptor)
 
-        #expect(command.frameworkFields.map(\.name.rawValue) == ["client_request_id", "wait_seconds", "confirmation"])
+        #expect(command.frameworkFields.map(\.name.rawValue) == ["client_request_id", "wait_seconds"])
         #expect(paged.frameworkFields.map(\.name.rawValue) == ["cursor", "limit"])
         #expect(Self.properties(command.inputSchema).contains("client_request_id"))
-        #expect(Self.properties(command.inputSchema).contains("confirmation"))
         #expect(Self.properties(paged.inputSchema).contains("cursor"))
         #expect(command.inputFields.map(\.name.rawValue) == ["account", "plan", "label"])
     }
@@ -100,7 +99,7 @@ struct CommandCatalogTests {
 
 /// A command tool at Read Only scope, in the one class Read Only admits.
 private enum ReadScopedCommand: CommandTool {
-    typealias Input = RouteProbe.Input
+    typealias Input = ConverseProbe.Input
     typealias Outcome = ProbeOutcome
     static let name: ToolName = "read_scoped_command"
     static let title: StaticString = "Read Scoped"
@@ -122,7 +121,7 @@ private enum ReadScopedCommand: CommandTool {
 
 /// A command tool that declares a read effect.
 private enum QueryEffectCommand: CommandTool {
-    typealias Input = RouteProbe.Input
+    typealias Input = ConverseProbe.Input
     typealias Outcome = ProbeOutcome
     static let name: ToolName = "query_effect_command"
     static let title: StaticString = "Query Effect"

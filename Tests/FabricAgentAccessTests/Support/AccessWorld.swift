@@ -149,8 +149,8 @@ enum AccessWorld {
     static func call(_ name: String, _ arguments: String) throws -> ToolCall {
         let document = try JSONDocument.parse(Array(arguments.utf8))
         return ToolCall(
-            name: name, arguments: document.root, peer: RequestPeer(era: .modern, capabilities: .none, declaredClient: nil),
-            line: LineSequence(1), inputResponses: [:], requestState: nil, progress: nil)
+            name: name, arguments: document.root, peer: RequestPeer(era: .modern, declaredClient: nil),
+            line: LineSequence(1), progress: nil)
     }
 }
 

@@ -13,9 +13,8 @@ extension ConnectionServer {
         case .notification(let notification):
             outbound.yield(.frame(.received(seq: seq)))
             receive(notification)
-        case .response(let response):
+        case .response:
             outbound.yield(.frame(.received(seq: seq)))
-            receive(response)
         case .request(let request):
             route(request, seq: seq, bytes: bytes, origin: replay)
         }
@@ -58,10 +57,6 @@ extension ConnectionServer {
         if let request = inFlight.removeValue(forKey: id) {
             request.stop.fire()
             outbound.yield(.frame(.settled(seq: request.line)))
-            for (key, elicitation) in elicitations where elicitation.request == id {
-                elicitations[key] = nil
-                elicitation.answer.resume(returning: .cancelled)
-            }
             return
         }
         if listens[id] != nil {
@@ -80,18 +75,6 @@ extension ConnectionServer {
         answer(Wire.result(id: id, Wire.envelope(JSONObject(), era: .modern, info: info, cache: .none, ownMeta: meta)), id: id, settling: nil)
         notify("notifications/cancelled", ["requestId": id.jsonValue, "_meta": .object(meta)])
         release(stream.line)
-    }
-
-    /// A response to one of Fabric's own requests; an unknown id is ignored and logged by case.
-    private func receive(_ response: IncomingResponse) {
-        guard let elicitation = elicitations.removeValue(forKey: response.id) else {
-            Log.agentAccess.debug("a response with an unknown id was ignored")
-            return
-        }
-        switch response.outcome {
-        case .result(let view): elicitation.answer.resume(returning: .result(view))
-        case .error: elicitation.answer.resume(returning: .cancelled)
-        }
     }
 
     /// Decides the request's era from the request alone (3.6) and routes it.
@@ -121,8 +104,7 @@ extension ConnectionServer {
                 return
             }
             let peer = RequestPeer(
-                era: .modern, capabilities: ClientCapabilities(json: meta[Wire.clientCapabilitiesKey]),
-                declaredClient: DeclaredClientInfo(json: meta[Wire.clientInfoKey]))
+                era: .modern, declaredClient: DeclaredClientInfo(json: meta[Wire.clientInfoKey]))
             serve(request, peer: peer, seq: seq, bytes: bytes, origin: origin)
             return
         }
@@ -150,8 +132,7 @@ extension ConnectionServer {
         let requested = (try? params?["protocolVersion"]?.string()) ?? ""
         let revision: ProtocolRevision = requested == ProtocolRevision.legacyJune.rawValue ? .legacyJune : .legacy
         let peer = RequestPeer(
-            era: .legacy(revision), capabilities: ClientCapabilities(json: params?["capabilities"]),
-            declaredClient: DeclaredClientInfo(json: params?["clientInfo"]))
+            era: .legacy(revision), declaredClient: DeclaredClientInfo(json: params?["clientInfo"]))
         if case .live = origin {
             guard retain(seq, bytes: bytes, note: nil) else {
                 respondNow(request.id, Self.retainedBoundFault)

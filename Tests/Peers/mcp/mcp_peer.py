@@ -4,7 +4,7 @@ One peer is one client app. Commands arrive on standard input, answers and event
 to standard error, and the peer exits when standard input closes.
 
     -> {"id": 1, "cmd": "connect", "args": {"command": "...", "args": [...], "env": {...}, "era": "auto",
-                                            "client_info": {"name": "claude-code", "version": "2.1.0"}, "elicitation": "declined"}}
+                                            "client_info": {"name": "claude-code", "version": "2.1.0"}}}
     <- {"id": 1, "ok": true, "result": {"protocol_version": "2026-07-28"}}
     <- {"event": "schema_violation", "data": {"revision": "...", "message": "..."}}
 
@@ -12,11 +12,8 @@ With --schema-dir, every message the server writes is validated against the offi
 revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violation event and is counted in
 schema_report, which tests read at teardown.
 
-Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
-status, schema_report, validate, same_json, server_lines, subscribe, notices, disconnect; start_call, call_progress, cancel_call and finish_call drive one
-call in the background with a progress token, so a test moves the server's clock while the call runs and reads the progress
-the server wrote for it; call_tool_rounds makes one round of a tools/call that may answer input_required, with the state
-and answer it is given. A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
+Commands: connect, list_tools, call_tool, list_resources, list_resource_templates, read_resource, raw,
+status, schema_report, validate, same_json, server_lines, subscribe, notices, disconnect, begin_call, await_call.
 
 `server_lines {"from": n}` answers every line the server wrote to the SDK from the n-th on, oldest first, each as
 `{"method": <the request it answers, or the notification's own method>, "message": <the JSON value>}`, and `next`,
@@ -61,7 +58,7 @@ from jsonschema.exceptions import SchemaError
 from mcp import Client, MCPError
 from mcp.client.stdio import StdioServerParameters
 from mcp.shared.tool_name_validation import validate_tool_name
-from mcp.types import ElicitResult, Implementation
+from mcp.types import Implementation
 
 LOG = logging.getLogger("mcp-peer")
 
@@ -69,10 +66,10 @@ RESULT_DEFINITIONS = {
     "initialize": ["InitializeResult"],
     "server/discover": ["DiscoverResult"],
     "tools/list": ["ListToolsResult"],
-    "tools/call": ["CallToolResult", "InputRequiredResult"],
+    "tools/call": ["CallToolResult"],
     "resources/list": ["ListResourcesResult"],
     "resources/templates/list": ["ListResourceTemplatesResult"],
-    "resources/read": ["ReadResourceResult", "InputRequiredResult"],
+    "resources/read": ["ReadResourceResult"],
     "prompts/list": ["ListPromptsResult"],
     "prompts/get": ["GetPromptResult"],
     "subscriptions/listen": ["SubscriptionsListenResult"],
@@ -144,8 +141,8 @@ class SchemaOracle:
         self.note_shape(message)
         names = []
         if "method" in message and "id" in message:
-            names = [["JSONRPCRequest"], ["ElicitRequest"] if message["method"] == "elicitation/create" else []]
-            body = [message, message]
+            names = [["JSONRPCRequest"]]
+            body = [message]
         elif "method" in message:
             names = [["JSONRPCNotification"]]
             body = [message]
@@ -205,26 +202,6 @@ def note_listing(line):
         LISTING_LINES.append(text.rstrip("\n"))
 
 
-PROGRESS = []
-PROGRESS_ARRIVED = None
-
-
-def note_progress(line):
-    """Keeps every `notifications/progress` the server writes, in arrival order, whatever the SDK does with it after."""
-    try:
-        message = json.loads(line)
-    except ValueError:
-        return
-    if isinstance(message, dict) and message.get("method") == "notifications/progress":
-        PROGRESS.append(message.get("params", {}))
-        if PROGRESS_ARRIVED is not None:
-            PROGRESS_ARRIVED.set()
-
-
-def progress_for(token):
-    return [entry.get("progress") for entry in PROGRESS if entry.get("progressToken") == token]
-
-
 def note_server_line(line):
     """Keeps every JSON line the server writes, with the method of the request it answers or its own method."""
     text = line.decode() if isinstance(line, (bytes, bytearray)) else str(line)
@@ -248,7 +225,6 @@ def tap_transport():
     def tapped_parse(line):
         ORACLE.note_line(line)
         note_listing(line)
-        note_progress(line)
         note_server_line(line)
         return original_parse(line)
 
@@ -275,42 +251,12 @@ def tap_transport():
         cls.model_dump_json = dump
 
 
-async def _declining_elicitation(context, params):
-    """Declares elicitation (form and URL, as the SDK declares both) and declines every request at once."""
-    return ElicitResult(action="decline")
-
-
-async def _silent_elicitation(context, params):
-    """Declares elicitation and never answers, as Claude Desktop is reported to (agent access 0.2): the request stays
-    open until the session closes, which cancels this wait; nothing here waits on time."""
-    await asyncio.Event().wait()
-
-
-async def _accepting_form(context, params):
-    """Declares elicitation and accepts every form with `{"confirm": true}`, as a person pressing Confirm does."""
-    return ElicitResult(action="accept", content={"confirm": True})
-
-
-async def _declining_form(context, params):
-    """Declares elicitation and declines every form, as a person pressing Decline does."""
-    return ElicitResult(action="decline", content=None)
-
-
-# The elicitation a `connect` declares (`client_info` and `elicitation` copy a client profile, agent access 17.3):
-# `none` declares no capability; `accept` and `decline` answer every form so (the fixture_confirm tests).
-ELICITATION_CALLBACKS = {
-    "none": None, "declined": _declining_elicitation, "silent": _silent_elicitation,
-    "accept": _accepting_form, "decline": _declining_form,
-}
-
-
 class Peer:
     def __init__(self, log_folder):
         self.log_folder = Path(log_folder) if log_folder else None
         self.stack = None
         self.client = None
         self.errlog = None
-        self.calls = []
         self.raw = None
 
     async def call(self, name, args):
@@ -357,7 +303,6 @@ class Peer:
         client = Client(
             parameters, mode=mode, cache=None,
             client_info=Implementation(name=info["name"], version=info["version"]) if info else None,
-            elicitation_callback=ELICITATION_CALLBACKS.get(args.get("elicitation", "none")),
             read_timeout_seconds=args.get("read_timeout_seconds", 60))
         client._connect = _stdio_connector(parameters, self.errlog)
         self.client = await self.stack.enter_async_context(client)
@@ -383,11 +328,6 @@ class Peer:
             "raw": LISTING_LINES[start:],
         }
 
-    async def cmd_list_tools_page(self, args):
-        """One page of tools/list from `cursor` (none: the first), as the SDK read it: its names and its nextCursor."""
-        result = await self.client.list_tools(cursor=args.get("cursor"))
-        return {"tools": [tool.name for tool in result.tools], "next_cursor": result.next_cursor}
-
     async def cmd_call_tool(self, args):
         arguments = args.get("arguments", {})
         if "payload_bytes" in args:
@@ -398,82 +338,6 @@ class Peer:
             "structured": result.structured_content,
             "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
             "meta": result.meta,
-        }
-
-    async def cmd_call_tool_rounds(self, args):
-        """One round of a tools/call that may answer input_required: with `request_state` and `answer` ("accept" or
-        "decline") the round carries them, answering each key in `keys`; the answer is the input requests and state, or
-        the result."""
-        import mcp.types as types_module
-
-        responses = None
-        if "answer" in args:
-            action = args["answer"]
-            content = {"confirm": True} if action == "accept" else None
-            responses = {key: types_module.ElicitResult(action=action, content=content) for key in args.get("keys", [])}
-        result = await self.client.session.call_tool(
-            args["name"], args.get("arguments", {}), allow_input_required=True, request_state=args.get("request_state"),
-            input_responses=responses)
-        if getattr(result, "result_type", None) == "input_required":
-            return {"input_required": True, "keys": sorted((result.input_requests or {}).keys()), "request_state": result.request_state}
-        return {
-            "input_required": False,
-            "is_error": bool(result.is_error),
-            "structured": result.structured_content,
-            "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
-            "meta": result.meta,
-        }
-
-    async def cmd_start_call(self, args):
-        """Starts a tools/call with a progress token in the background; answers once the request is written, with the
-        call's number and its progress token."""
-        global PROGRESS_ARRIVED
-        if PROGRESS_ARRIVED is None:
-            PROGRESS_ARRIVED = asyncio.Event()
-        written = asyncio.Event()
-        token = {}
-
-        def capture(message):
-            if message.get("method") == "tools/call" and "value" not in token:
-                token["value"] = message.get("params", {}).get("_meta", {}).get("progressToken")
-                written.set()
-                WRITE_HOOKS.remove(capture)
-
-        async def ignore(progress, total, message):
-            return None
-
-        WRITE_HOOKS.append(capture)
-        task = asyncio.create_task(self.client.call_tool(args["name"], args.get("arguments", {}), progress_callback=ignore))
-        await written.wait()
-        self.calls.append({"task": task, "token": token["value"]})
-        return {"call": len(self.calls), "token": token["value"]}
-
-    async def cmd_call_progress(self, args):
-        """The progress values the server wrote for a background call, once at least `count` of them arrived."""
-        call = self.calls[int(args["call"]) - 1]
-        while len(progress_for(call["token"])) < int(args.get("count", 0)):
-            PROGRESS_ARRIVED.clear()
-            await PROGRESS_ARRIVED.wait()
-        return {"progress": progress_for(call["token"])}
-
-    async def cmd_cancel_call(self, args):
-        """Abandons a background call; the SDK sends notifications/cancelled for it."""
-        call = self.calls[int(args["call"]) - 1]
-        call["task"].cancel()
-        try:
-            await call["task"]
-        except BaseException:  # noqa: BLE001 - an abandoned call ends with its cancellation
-            pass
-        return {"cancelled": True}
-
-    async def cmd_finish_call(self, args):
-        """Waits for a background call's result, with the progress the server wrote for it before the result."""
-        call = self.calls[int(args["call"]) - 1]
-        result = await call["task"]
-        return {
-            "is_error": bool(result.is_error),
-            "structured": result.structured_content,
-            "progress": progress_for(call["token"]),
         }
 
     async def cmd_list_resources(self, args):
@@ -609,17 +473,8 @@ class Peer:
                 if note_written in WRITE_HOOKS:
                     WRITE_HOOKS.remove(note_written)
 
-        async def answered():
-            result = await self.client.call_tool(name, args.get("arguments", {}))
-            return {
-                "is_error": bool(result.is_error),
-                "structured": result.structured_content,
-                "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
-                "meta": result.meta,
-            }
-
         WRITE_HOOKS.append(note_written)
-        call = asyncio.ensure_future(answered())
+        call = asyncio.ensure_future(self.cmd_call_tool(args))
         BEGUN_CALLS[handle] = call
         seen = asyncio.ensure_future(written.wait())
         try:

@@ -495,8 +495,6 @@ struct CommandWorld {
     let demandSink = RecordingDemandSink()
     /// The Fabric-side steps' doubles.
     let steps: StepDoubles
-    /// The confirmations of this world's agent start.
-    let confirmations: ConfirmationLedger
     /// The daily quotas.
     let quotas = MemoryQuotas()
     /// The request rows step 2 records.
@@ -521,8 +519,7 @@ struct CommandWorld {
         index = MemoryIndex(trace: trace)
         limiter = AccessRateLimiter(time: time.timeSource)
         demand = AccessDemand(time: time.timeSource, operations: MemoryDemandOperations(), sink: demandSink)
-        steps = StepDoubles(trace: trace, time: time.timeSource)
-        confirmations = ConfirmationLedger(epoch: AgentStartEpoch(time: time.timeSource), time: time.timeSource)
+        steps = StepDoubles(trace: trace)
         unapproved = UnapprovedCalls(time: time.timeSource, sink: requests)
     }
 
@@ -536,27 +533,19 @@ struct CommandWorld {
 
     /// A server over `catalog` with `standings` by principal name, the given facts (traced), and the world's services.
     func server(_ catalog: AccessCatalog, standings: [String: ClientStanding], facts: FixedFacts) -> AccessServer {
-        server(catalog, standings: standings, facts: facts, confirmations: confirmations)
-    }
-
-    /// A server as `server(_:standings:facts:)` makes it, with the confirmations of `confirmations`' agent start (a
-    /// second ledger stands for an agent restart) and step 11's services `files`, the world's doubles when `nil`.
-    func server(
-        _ catalog: AccessCatalog, standings: [String: ClientStanding], facts: FixedFacts, confirmations: ConfirmationLedger
-    ) -> AccessServer {
-        server(catalog, grants: FixedGrants(standings: standings), facts: facts, confirmations: confirmations)
+        server(catalog, grants: FixedGrants(standings: standings), facts: facts)
     }
 
     /// A server as above over `grants`, reading events through `events` (a hub over an empty journal when `nil`) and
     /// device preferences from `device` (none open when `nil`), its list methods paging at `listPageSize`.
     func server(
-        _ catalog: AccessCatalog, grants: any GrantDirectory, facts: FixedFacts, confirmations: ConfirmationLedger? = nil,
+        _ catalog: AccessCatalog, grants: any GrantDirectory, facts: FixedFacts,
         events: EventHub? = nil, device: DeviceReads? = nil, listPageSize: ListPageSize = .standard
     ) -> AccessServer {
         AccessServer(
             catalog: catalog, grants: grants, facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
-            demand: demand, confirmations: confirmations ?? self.confirmations,
+            demand: demand,
             records: AccessRecords(unapproved: unapproved, activity: calls), events: events ?? hub(catalog, journal: MemoryJournal()),
             device: device ?? DeviceReads(source: NoDevicePreferences()), listPageSize: listPageSize)
     }
@@ -621,8 +610,8 @@ extension AccessWorld {
     static func call(_ name: String, _ arguments: String, line: UInt64) throws -> ToolCall {
         let document = try JSONDocument.parse(Array(arguments.utf8))
         return ToolCall(
-            name: name, arguments: document.root, peer: RequestPeer(era: .modern, capabilities: .none, declaredClient: nil),
-            line: LineSequence(line), inputResponses: [:], requestState: nil, progress: nil)
+            name: name, arguments: document.root, peer: RequestPeer(era: .modern, declaredClient: nil),
+            line: LineSequence(line), progress: nil)
     }
 
     /// Facts with alice a member of a v1.16 server and joined to the design room, for the gated test tools.
