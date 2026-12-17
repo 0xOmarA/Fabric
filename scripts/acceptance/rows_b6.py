@@ -5,7 +5,7 @@ in the thread card's composer twice, and the server shows each reply's thread re
 the reply fallback to the newest event of the thread) and lists the thread as one alice took part in. Bob uses the
 server's API: he replies in a thread under a root alice wrote from her other device (a thread she follows, by Fabric's
 rule: she wrote its root), and the app shows the reply count under that root, shows the reply in the thread card,
-lists the thread under View › Threads, and marks the thread unread until it is opened. Then bob replies in a thread
+lists the thread in the room's Threads tab, and marks the thread unread until it is opened. Then bob replies in a thread
 under his own root, which alice does not follow (she neither wrote in it nor was mentioned): the thread list does not
 mark it unread and the conversation's row counts nothing for it (the owner's report R18).
 
@@ -246,7 +246,7 @@ def write_in_thread(t: Row, app: kit.App, text: str) -> None:
 
 
 def thread_list_rows(app: kit.App) -> List[Dict[str, Any]]:
-    """The rows of View › Threads: the table labelled Threads and the text of each row."""
+    """The rows of the room's Threads tab: the table labelled Threads and the text of each row."""
     tree = app.tree()
     table = next((n for n in tree if n["role"] == "AXTable" and n.get("description") == "Threads"), None)
     if not table:
@@ -370,7 +370,7 @@ def b6(t: Row) -> None:
 
     listed = open_thread_list(t, app, root_b_text)
     if listed is None:
-        problems.append("the room's thread list cannot be opened: View has no Threads item and the conversation "
+        problems.append("the room's thread list cannot be opened: the conversation "
                         "header's Threads tab opens nothing")
         marked_before = False
     else:
@@ -465,18 +465,8 @@ def thread_count(counts: Optional[Dict[str, Any]], root: str) -> int:
 
 
 def open_thread_list(t: Row, app: kit.App, text: str) -> Optional[Dict[str, Any]]:
-    """Opens the room's thread list by every way the window offers (View › Threads, then the conversation header's
-    Threads tab) and returns its first row holding `text` (a thread's card top, which says the thread's root, reply
-    count and unread state); None when no list holding it appears."""
-    view = app.ax("menu", "View/Threads", check=False)
-    if view.returncode != 0:
-        t.note("View has no Threads item")
-        tab = app.find(exact="Threads")
-        if not tab or tab["role"] in ("AXMenuItem", "AXMenuBarItem"):
-            t.note("the window shows no Threads tab")
-            return None
-        app.press(f"path={tab['path']}")
-        t.note(f"pressed the header's Threads tab ({tab['role']} {tab['path']})")
+    """Opens the room's Threads tab and finds the indicated root, reply count and unread state."""
+    app.press("role=AXRadioButton;exact=Threads")
     try:
         return t.wait("the thread list to list bob's thread",
                       lambda: next((r for r in thread_list_rows(app) if text in r["text"]), None), 20)

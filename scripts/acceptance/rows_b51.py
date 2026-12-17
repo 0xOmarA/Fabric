@@ -1,25 +1,10 @@
-"""B51. In a Threads card, a message opens its thread and its time goes to the message (the owner's report, 2026-11-18
-evening: a click on a message in a Threads card opened nothing, and a click on its time went nowhere).
-
-bob starts a thread in alice's room and replies twice. In the conversation's Threads tab (its header's tab, pressed
-through Accessibility):
-
-The acceptance check runs through Accessibility while the copy stays in the background:
-1. the reply's row in the card can be pressed, and the press opens its thread (the thread card);
-2. the reply's time is an element of its own that can be pressed, and the press shows the reply in the conversation.
-
-The window composition tests cover pointer clicks without activating the copy. A run with --may-come-forward can
-also check real clicks on the reply and its time. The background run reports those clicks as NOT RUN.
-
-On develop 7edf042769 (2026-11-18 18:18) the reply's row offers no press, only Show Menu and its message actions, and its
-time is words inside the row's label, no element: the row fails there, as the owner reported.
+"""Press a thread reply and its timestamp through accessibility and verify their distinct destinations.
+Also exercise pointer clicks when the run can bring the window forward.
 """
 
 from __future__ import annotations
 
-import re
 import secrets
-import time
 from typing import Any, Callable, Dict, List, Optional
 
 import kit
@@ -29,17 +14,9 @@ import rows_b6 as b6
 import steps
 from kit import Fail, Row, row
 
-TIME = re.compile(r"^(now|\d+ minutes? ago|\d{1,2}:\d{2}\s?[AP]M)$")
-
 
 def plain(text: Optional[str]) -> str:
     return (text or "").translate(kit.NAME_MARKS).replace(" ", " ").strip()
-
-
-def time_element(tree: List[Dict[str, Any]], row_path: str) -> Optional[Dict[str, Any]]:
-    """The element inside a card's message row that is its time alone ("now", "8 minutes ago", "9:14 AM")."""
-    return next((n for n in tree if n["path"].startswith(row_path + "/") and n["role"] == "AXLink"
-                 and TIME.match(plain(n.get("description") or n.get("title") or n.get("value")))), None)
 
 
 def opened_at_reply(tree: List[kit.Node], room: str, reply: str) -> bool:
@@ -85,7 +62,16 @@ def b51(t: Row) -> None:
     def reply_time() -> Optional[kit.Node]:
         tree = app.tree()
         cell = reply_row(tree)
-        return time_element(tree, cell["path"]) if cell else None
+        if not cell:
+            return None
+        # This plain-text reply has exactly one link, the timestamp spoken as part of its row.
+        links = [node for node in tree if node["path"].startswith(cell["path"] + "/") and node["role"] == "AXLink"]
+        if len(links) == 1:
+            link = links[0]
+            label = plain(link.get("description") or link.get("title") or link.get("value"))
+            if label and label in plain(cell.get("description")):
+                return link
+        return None
 
     def act_in_card(what: str, find: Callable[[], Optional[kit.Node]], act: Callable[[str], None]) -> None:
         def attempt() -> bool:

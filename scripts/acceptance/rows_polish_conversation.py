@@ -223,7 +223,7 @@ def check_input_method(t, newline):
         eventpath = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.topic"
         topic = "Planting " + candidate
         alice.call("PUT", eventpath, {"topic": topic})
-        t.wait("the remote topic reached Fabric", lambda: topic in app.ax("audit", backend=backends.OUTSIDE).stdout, 16)
+        t.wait("the remote topic reached Fabric", lambda: any(topic in line for line in app.texts()), 16)
         renamed = "Garden " + candidate
         alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.name", {"name": renamed})
         steps.wait_listed(t, app, renamed)
