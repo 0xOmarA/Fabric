@@ -240,7 +240,7 @@ def describe(entry: Dict[str, Any]) -> str:
 
 
 def window_time(text: str) -> Optional[datetime]:
-    for form in ("%b %d, %Y at %I:%M %p", "%b %d, %Y, %I:%M %p"):
+    for form in ("%d %b %Y at %I:%M %p", "%b %d, %Y at %I:%M %p", "%b %d, %Y, %I:%M %p"):
         try:
             return datetime.strptime(plain(text), form)
         except ValueError:
@@ -300,27 +300,6 @@ def unreadable_words(shown: List[Dict[str, str]]) -> List[str]:
 # MARK: Settings > Agents through the window
 
 
-def open_agents(t: Row, app: kit.App) -> None:
-    """Fabric > Settings…, then the sidebar's last row (Agents) until the pane's first checkbox shows. The sidebar's rows
-    have no names (accounts-rooms.md), so it is chosen by position, the last row first."""
-    app.menu(f"{kit.plist_value(t.bundle, 'CFBundleName')}/Settings…")
-    tried: List[str] = []
-
-    def ready() -> bool:
-        tree = app.tree()
-        if any(n["role"] == "AXCheckBox" and "Let apps on this Mac use Fabric" in n.get("description", "") for n in tree):
-            return True
-        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
-        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
-        untried = [p for p in reversed(rows) if p not in tried]
-        if untried:
-            tried.append(untried[0])
-            app.ax("select", f"path={untried[0]}", check=False)
-        return False
-
-    t.wait("Settings to show Agents", ready, 60, interval=1.0)
-
-
 def app_row(app: kit.App, status: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """The Apps card's row button ("<name>, <status>")."""
     statuses = [status] if status else ["Waiting for you", "Can read and send", "Can read", "Not allowed"]
@@ -358,7 +337,7 @@ def interim_approve(t: Row, app: kit.App, client: Recorded, scope: str) -> None:
     answer = client.call("list_accounts")
     code = mcp_client.request_code(answer)
     t.check(bool(code), f"the client's first call was refused as not approved with request {code}")
-    open_agents(t, app)
+    mcp_client.open_agents(t, app)
     row_node = t.wait("the request in the Apps card", lambda: app_row(app, "Waiting for you"), 60)
     press(app, row_node['path'])
     press_text(t, app, "Review…")
@@ -471,7 +450,7 @@ def read_sheet(t: Row, app: kit.App, settle: int = 0, timeout: float = 45) -> Tu
 
 
 def open_sheet(t: Row, app: kit.App) -> str:
-    open_agents(t, app)
+    mcp_client.open_agents(t, app)
     name = choose_app(t, app)
     press_text(t, app, "Show Activity…")
     t.wait("the activity sheet", lambda: sheet_path(app), 30)
@@ -772,6 +751,7 @@ def f5(t: Row) -> None:
 
         # The app opens again and shows everything.
         app = t.launch()
+        app.wait_for("the signed-in window after relaunch", 60, role="AXRadioButton", label="Home")
         open_sheet(t, app)
         ordered(journal)
         wanted = expected(journal, rooms)
