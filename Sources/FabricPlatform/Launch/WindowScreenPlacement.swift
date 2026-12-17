@@ -1,6 +1,5 @@
 package import AppKit
 internal import FabricCore
-internal import FabricPresentation
 
 /// One display as `WindowScreenPlacement` reads it: its frame and visible frame in AppKit's global coordinates, and
 /// whether it is the Mac's own built-in display.
@@ -19,6 +18,7 @@ nonisolated package struct PlacementScreen: Sendable, Equatable {
     }
 }
 
+@MainActor
 extension PlacementScreen {
     /// The attached displays (`NSScreen.screens`, primary first), each marked built-in when `CGDisplayIsBuiltin` holds
     /// for its display id.
@@ -72,6 +72,7 @@ extension PlacementScreen {
 /// WindowScreenPlacement.process.showWindow(settings)   // a window controller's window, placed, then shown
 /// WindowScreenPlacement.process.place(panel, at: saved) // a window on screen goes straight to its placed frame
 /// ```
+@MainActor
 package struct WindowScreenPlacement {
     /// Whether the environment asked for the built-in display.
     package let isRequested: Bool
@@ -240,7 +241,8 @@ package struct WindowScreenPlacement {
 /// A window that saves its frame itself rather than through frame autosave (the call window, whose controller keeps
 /// one frame per layout, `CallWindowPlacement`): `WindowScreenPlacement` marks it when it moves it, and from then on it
 /// saves no frame, so the placement's frame never replaces the one the user left.
-protocol PlacedFrameKeeping: NSWindow {
+@MainActor
+package protocol PlacedFrameKeeping: NSWindow {
     /// Whether `WindowScreenPlacement` moved the window: from then on it saves no frame.
     var wasPlaced: Bool { get set }
 }
@@ -255,6 +257,7 @@ protocol PlacedFrameKeeping: NSWindow {
 /// ```swift
 /// WindowScreenWatch.installForProcess()   // at launch, before the first window shows
 /// ```
+@MainActor
 package final class WindowScreenWatch {
     /// The placement it applies.
     private let placement: WindowScreenPlacement

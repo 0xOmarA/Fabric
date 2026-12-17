@@ -22,29 +22,22 @@ struct DriverStatusTests {
         #expect(states == [.locked, .locked, .locked, .locked, .unlocked, .unlocked, .unlocked])
     }
 
-    /// The Screen Recording request option alone starts the owner's one-time Screen Recording request, as the
-    /// Accessibility request option starts the Accessibility one; neither is accepted beside a channel.
+    /// An explicit Accessibility request cannot be combined with a command channel.
     @Test func ownersOneTimeRequestsParse() throws {
         let program = "/Applications/Fabric Test Driver.app/Contents/MacOS/FabricTestDriver"
 
-        let screen = try DriverInvocation.parse([program, "--request-screen-recording"])
         let accessibility = try DriverInvocation.parse([program, "--request-accessibility"])
-        let mixed = Result { () throws(DriverArgumentError) in try DriverInvocation.parse([program, "--request-screen-recording", "--channel", "/Users/someone/channel"]) }
+        let mixed = Result { () throws(DriverArgumentError) in try DriverInvocation.parse([program, "--request-accessibility", "--channel", "/Users/someone/channel"]) }
 
-        #expect(screen == .requestScreenRecording)
         #expect(accessibility == .requestListing)
         #expect((try? mixed.get()) == nil)
     }
 
-    /// The owner's instructions name the bundle, the right System Settings pages on macOS 27 (Screen & System Audio
-    /// Recording; Device Control and Data Access for Accessibility) and the start option that lists the driver.
     @Test func instructionsNameThePagesAndTheRequest() {
         let bundle = "/Users/someone/build/Fabric Test Driver.app"
 
-        let screen = ScreenRecordingCheck.instruction(bundlePath: bundle)
         let accessibility = AccessibilityTrustCheck.instruction(bundlePath: bundle)
 
-        #expect(screen.contains("Screen & System Audio Recording") && screen.contains("--request-screen-recording") && screen.contains(bundle))
         #expect(accessibility.contains("Device Control and Data Access") && accessibility.contains("--request-accessibility") && accessibility.contains(bundle))
         #expect(accessibility.range(of: "--request-accessibility")?.lowerBound ?? accessibility.endIndex < (accessibility.range(of: "Device Control")?.lowerBound ?? accessibility.startIndex))
     }

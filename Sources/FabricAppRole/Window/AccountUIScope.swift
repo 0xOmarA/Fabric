@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricPlatform
 package import FabricPresentation
 package import FabricUI
 

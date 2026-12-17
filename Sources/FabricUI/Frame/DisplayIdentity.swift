@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPlatform
 
 extension PlacementScreen {
     /// A persistent identifier for restoring a window on the same physical display.

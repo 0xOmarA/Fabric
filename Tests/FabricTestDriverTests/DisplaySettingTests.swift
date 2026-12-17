@@ -5,9 +5,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The display settings the glass checks switch (DESIGN.md 2.9.11, 4.2 R15; CR-W14-56): journaled once per setting
-/// with the value found first, so `restoreAll` puts each back to what the owner had, and written on the wire as the
-/// suite's copy of the protocol reads them.
+/// A previous run's display settings must still be recoverable from the machine-wide journal.
 @MainActor
 @Suite(.scratchDirectory)
 struct DisplaySettingTests {
@@ -31,20 +29,5 @@ struct DisplaySettingTests {
             .display(setting: .sidebarIconSize(.medium)), .focus(state: .off),
         ]
         #expect(entries == expected)
-    }
-
-    /// A display-setting request decodes from the JSON line the suite writes, and its change answer encodes the
-    /// previous and current values under the setting's own keys.
-    @Test func displaySettingRequestsAndAnswersKeepTheirWireForm() throws {
-        let line = #"{"id":"g1","timeoutMilliseconds":40000,"command":{"setDisplaySetting":{"setting":{"glassTint":{"_0":{"tinted":{}}}}}}}"#
-        let change = DriverResult.changed(
-            change: SettingChange(previous: .display(setting: .sidebarIconSize(.medium)), current: .display(setting: .sidebarIconSize(.large))))
-
-        let request = try JSONDecoder().decode(DriverRequest.self, from: Data(line.utf8))
-        let encoded = String(decoding: try JSONEncoder().encode(DriverResponse(id: "s1", result: change)), as: UTF8.self)
-
-        #expect(request.command == .setDisplaySetting(setting: .glassTint(.tinted)))
-        #expect(encoded.contains(#""previous":{"display":{"setting":{"sidebarIconSize":{"_0":"Medium"}}}}"#), "\(encoded)")
-        #expect(encoded.contains(#""current":{"display":{"setting":{"sidebarIconSize":{"_0":"Large"}}}}"#), "\(encoded)")
     }
 }

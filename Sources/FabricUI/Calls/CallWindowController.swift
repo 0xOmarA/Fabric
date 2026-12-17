@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 package import FabricCore
+package import FabricPlatform
 
 /// The floating panel of a call (DESIGN.md 3.25.4, ES 1.6.7).
 ///

@@ -12,9 +12,8 @@ package import FabricComponents
 ///
 /// Above the narrow width the list pane and the cards are one container, as Slack's sidebar, conversation and thread
 /// are: they meet one another with no field between them, and the container stops `cardGutter` (4 pt) of field before
-/// the window's trailing and bottom edges, its outer corners in `cardRadius`. Below 980 pt, or when
-/// `ShellLayout.floatingAllowed` is false, the shell goes edge to edge (2.9.12): the container meets the window's edges,
-/// with the corners 2.4 gives that layout. In full screen the inset stays and the corners are fixed.
+/// the window's trailing and bottom edges, its outer corners in `cardRadius`. Below 980 pt the shell
+/// goes edge to edge. Full screen keeps the inset with fixed corners.
 ///
 /// ```swift
 /// let shell = ShellRootController(list: sidebar, conversation: conversation, right: inspector, options: .shared)
@@ -249,7 +248,7 @@ package final class ShellRootController: ProgrammaticViewController {
         if fullScreen {
             return .fullScreen
         }
-        return FabricMetric.isFloating(windowWidth: width, floatingAllowed: ShellLayout.floatingAllowed) ? .floating : .edgeToEdge
+        return width >= 980 ? .floating : .edgeToEdge
     }
 
     package func showActivityHeader(for feed: ActivityFeedPane?) {

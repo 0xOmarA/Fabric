@@ -29,8 +29,6 @@ AUTOFILL_OFF = ["-NSAutoFillHeuristicsEnabled", "NO", "-NSAutoFillPanelEnabled",
 # Launchers that start something other than a test copy of Fabric, each with its reason.
 NOT_COPIES = {
     "scripts/acceptance/click_probe.py": "launches the click probe, an app of its own with stock AppKit controls",
-    "Tests/Platform/Glass/GlassShellLaunchTests.swift": "launches the platform suite's probe executable, not Fabric's app",
-    "Tests/Platform/Glass/GlassShellChecks.swift": "launches the platform suite's probe executable, not Fabric's app",
     "Tests/FabricPlatformTests/Launch/LaunchAndRegistrationTests.swift": "launches the platform suite's probe executable, not Fabric's app",
 }
 

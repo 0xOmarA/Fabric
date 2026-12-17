@@ -466,10 +466,11 @@ cp "$REPO_ROOT/Packaging/Sounds/fabric-ring.caf" "$APP/Contents/Resources/Sounds
 # Lato with its licence (DESIGN.md principle 19), where FabricTextLayout's `Typeface` finds it in the assembled app.
 ditto "$REPO_ROOT/Sources/FabricTextLayout/Resources/Fonts" "$APP/Contents/Resources/Fonts" || fail "cannot copy the Lato faces"
 render_agent_plist "$APP/Contents/Library/LaunchAgents/$IDENTIFIER.agent.plist" "$IDENTIFIER"
-# Every bundle carries WebRTC, the platform suite's too: its probe links FabricUI for the glass probe shell, and FabricUI
-# links WebRTC through FabricCallMedia (CR-W14-56).
-app_copy_webrtc "$APP" || fail "copying WebRTC failed"
-app_check_linkage "$APP" || fail "the linkage check failed"
+# Only the client hosts calls. The platform probe needs no media framework.
+if [[ "$SUITE" != platform ]]; then
+    app_copy_webrtc "$APP" || fail "copying WebRTC failed"
+    app_check_linkage "$APP" || fail "the linkage check failed"
+fi
 app_check_production_plist "$APP" || fail "the production Info.plist check failed"
 
 # Keep the SwiftPM products, their matching dSYMs and all profiling builds intact.

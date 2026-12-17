@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 package import FabricCore
+package import FabricPlatform
 
 /// Where the ring mirror sits (DESIGN.md 3.25.3).
 package enum RingMirrorAnchor {

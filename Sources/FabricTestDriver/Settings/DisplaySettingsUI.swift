@@ -1,8 +1,8 @@
 internal import AppKit
 internal import FabricTestChannel
 
-/// `setDisplaySetting`: the display settings the glass checks switch (DESIGN.md 2.9.11, 4.2 R15; CR-W14-56), each one
-/// System Settings session that journals the value it finds before changing it and reads the new value back.
+/// Restore display settings if a previous version of the driver exited with changes journaled.
+/// New runs do not modify these settings.
 ///
 /// On macOS 27 Accessibility > Display shows "Increase contrast" and "Reduce transparency" as switches identified
 /// `AX_INCREASE_CONTRAST` and `AX_REDUCE_TRANSPARENCY`; Appearance shows the Liquid Glass tint as a slider described
@@ -20,39 +20,30 @@ enum DisplaySettingsUI {
     /// How close the slider's read-back value must be to the value asked for.
     static let tintTolerance = 0.001
 
-    /// Journals the current value of `setting`'s control (unless `journal` is nil, as when restoring), sets it and reads
-    /// it back.
-    static func set(_ setting: DisplaySetting, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
+    static func restore(_ setting: DisplaySetting, deadline: Deadline) -> DriverResult {
         // A System Settings still quitting from the last command can swallow the pane's URL: start from none.
         SystemSettingsUI.quit()
         return switch setting {
         case .increaseContrast(let state):
-            setSwitch(identifier: "AX_INCREASE_CONTRAST", label: "Increase contrast", to: state, as: DisplaySetting.increaseContrast, deadline: deadline, journal: journal)
+            setSwitch(identifier: "AX_INCREASE_CONTRAST", label: "Increase contrast", to: state, as: DisplaySetting.increaseContrast, deadline: deadline)
         case .reduceTransparency(let state):
-            setSwitch(identifier: "AX_REDUCE_TRANSPARENCY", label: "Reduce transparency", to: state, as: DisplaySetting.reduceTransparency, deadline: deadline, journal: journal)
+            setSwitch(identifier: "AX_REDUCE_TRANSPARENCY", label: "Reduce transparency", to: state, as: DisplaySetting.reduceTransparency, deadline: deadline)
         case .glassTint(let tint):
-            setGlassTint(tint, deadline: deadline, journal: journal)
+            setGlassTint(tint, deadline: deadline)
         case .sidebarIconSize(let size):
-            setSidebarIconSize(size, deadline: deadline, journal: journal)
+            setSidebarIconSize(size, deadline: deadline)
         }
     }
 
     /// One switch of Accessibility > Display.
     private static func setSwitch(
-        identifier: String, label: String, to state: SwitchState, as value: @escaping (SwitchState) -> DisplaySetting, deadline: Deadline,
-        journal: SettingsJournal?
+        identifier: String, label: String, to state: SwitchState, as value: @escaping (SwitchState) -> DisplaySetting, deadline: Deadline
     ) -> DriverResult {
         SystemSettingsUI.withPane(displayPane, deadline: deadline, readyWhen: { window, within in
             control(in: window, within: within) { $0.identifier == identifier } != nil
         }) { window in
             guard let toggle = control(in: window, within: deadline.capped(atMilliseconds: 6000), matching: { $0.identifier == identifier }) else {
                 return .failed(reason: "Accessibility > Display has no switch \(identifier)")
-            }
-            guard let previous = toggle.switchState else {
-                return .failed(reason: "the state of \(label) cannot be read")
-            }
-            if let failure = SettingsCommands.record(.display(setting: value(previous)), in: journal) {
-                return failure
             }
             let outcome = SystemSettingsUI.set(toggle, named: label, to: state, deadline: deadline)
             guard case .changed(let before, let after) = outcome else {
@@ -64,7 +55,7 @@ enum DisplaySettingsUI {
 
     /// The Liquid Glass tint slider of Appearance: set through its value, else stepped with its increment and
     /// decrement actions, then read back.
-    private static func setGlassTint(_ tint: GlassTint, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
+    private static func setGlassTint(_ tint: GlassTint, deadline: Deadline) -> DriverResult {
         SystemSettingsUI.withPane(appearancePane, deadline: deadline, readyWhen: { window, within in
             control(in: window, within: within, matching: isTintSlider) != nil
         }) { window in
@@ -74,9 +65,6 @@ enum DisplaySettingsUI {
                 return .failed(reason: "Appearance has no readable slider \(glassTintDescription)")
             }
             let previous = reading.tint
-            if let failure = SettingsCommands.record(.display(setting: .glassTint(previous)), in: journal) {
-                return failure
-            }
             let target = reading.value(of: tint)
             guard target >= reading.minimum - tintTolerance, target <= reading.maximum + tintTolerance else {
                 return .failed(reason: "\(tint) is outside the slider's range \(reading.minimum) to \(reading.maximum)")
@@ -125,7 +113,7 @@ enum DisplaySettingsUI {
     }
 
     /// The sidebar icon size pop-up button of Appearance: its menu's item chosen, then the button's value read back.
-    private static func setSidebarIconSize(_ size: SidebarIconSize, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
+    private static func setSidebarIconSize(_ size: SidebarIconSize, deadline: Deadline) -> DriverResult {
         SystemSettingsUI.withPane(appearancePane, deadline: deadline, readyWhen: { window, within in
             control(in: window, within: within) { $0.identifier == sidebarIconSizeIdentifier } != nil
         }) { window in
@@ -133,9 +121,6 @@ enum DisplaySettingsUI {
                 let previous = popUp.textValue.flatMap(SidebarIconSize.init(rawValue:))
             else {
                 return .failed(reason: "Appearance has no readable pop-up button \(sidebarIconSizeIdentifier)")
-            }
-            if let failure = SettingsCommands.record(.display(setting: .sidebarIconSize(previous)), in: journal) {
-                return failure
             }
             if previous != size {
                 guard popUp.perform("AXPress") == .success else {

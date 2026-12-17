@@ -1,5 +1,6 @@
-package import FabricCore
 package import AppKit
+package import FabricCore
+package import FabricPlatform
 internal import FabricPresentation
 package import FabricVoIP
 

@@ -197,9 +197,9 @@ let tools: [Target] = [
     ]),
     executable("FabricPlatformProbe", [
         "FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore", "FabricMCP", "FabricMCPTesting",
-        "FabricUI", "FabricComponents", "FabricCore", "FabricJSON",
-    ], linker: webRTCRpaths),
-    executable("FabricTestDriver", ["FabricTestChannel", "FabricCore"], settings: mainActor, linker: [.linkedFramework("ScreenCaptureKit")]),
+        "FabricCore", "FabricJSON",
+    ]),
+    executable("FabricTestDriver", ["FabricTestChannel", "FabricCore"], settings: mainActor),
 ]
 
 // Link the isolated scratch directory and the beep guard into every test process.

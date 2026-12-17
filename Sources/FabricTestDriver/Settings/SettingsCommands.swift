@@ -225,7 +225,7 @@ enum SettingsCommands {
         case .focus(let state):
             setFocus(state, deadline: deadline, journal: nil)
         case .display(let setting):
-            DisplaySettingsUI.set(setting, deadline: deadline, journal: nil)
+            DisplaySettingsUI.restore(setting, deadline: deadline)
         }
     }
 

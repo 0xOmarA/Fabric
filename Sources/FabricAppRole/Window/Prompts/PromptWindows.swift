@@ -1,7 +1,8 @@
-internal import FabricCore
 package import AppKit
-package import FabricUI
+internal import FabricCore
+package import FabricPlatform
 internal import FabricPresentation
+internal import FabricUI
 
 /// What happens to the window a sheet is about to begin on (the window's prompts, `SheetPrompts`, and the account's
 /// sheets, `AccountUIScope.attach`), so AppKit never runs the sheet as a window of its own on the main display.

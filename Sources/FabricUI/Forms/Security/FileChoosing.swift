@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPlatform
 package import Foundation
 
 /// Lets the user pick the file a key export or Export Logs writes or a key import reads (ES 1.8.11). The production

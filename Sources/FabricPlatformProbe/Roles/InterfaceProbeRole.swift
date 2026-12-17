@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricCore
-internal import FabricUI
+internal import FabricPlatform
 internal import os
 internal import UserNotifications
 

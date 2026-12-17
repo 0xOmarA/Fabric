@@ -28,7 +28,7 @@ import Testing
 /// bundle opens with `open -g`, its roles skip their own activation, `ProbeFocus`), the driver opens neither System
 /// Settings nor Control Center nor a menu-bar extra's panel (`SystemWindowGate`), and a check that would take the
 /// person's focus is skipped through `takesFocus` with the reason `skipped(takesFocus)`: one whose subject is activation
-/// or key state (a Finder-style open, the glass shell), one whose driver opens System Settings or Control Center, one
+/// or key state (a Finder-style open), one whose driver opens System Settings or Control Center, one
 /// that clicks, replies to or acts on a notification, one that may raise a notice or a Keychain dialog, which come
 /// forward as the frontmost window, and AA-P7's Terminal and iTerm2 legs, whose script opens in a new window of the
 /// terminal app: it becomes that app's key window and takes the keystrokes when the person is typing in it. Those legs
@@ -61,8 +61,7 @@ enum UnplacedWindows {
 extension Trait where Self == ConditionTrait {
     /// The trait of a check that takes the person's keyboard focus: its subject is activation or key state (a role
     /// activates itself or hands its activation on, PN-P3's `openFreshInstance`; a Finder-style open, which activates the
-    /// scratch bundle; the glass shell measured as the frontmost app, its window made key, put in full screen or back in
-    /// front by `fullScreen`, `key` and `restoreFrame`); its test driver opens System Settings, which `NSWorkspace.open`
+    /// scratch bundle). Its test driver may open System Settings, which NSWorkspace.open
     /// activates, or Control Center or a menu-bar extra's panel, which take the keyboard while open; it clicks a
     /// notification, which macOS answers by activating the role that receives it (or launching the UI role in front),
     /// replies to one, which moves the keyboard into the banner's reply field, or presses one of its actions through the

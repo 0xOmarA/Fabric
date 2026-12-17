@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricUI
+internal import FabricPlatform
 internal import Foundation
 internal import os
 

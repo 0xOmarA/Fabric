@@ -1,7 +1,7 @@
 # L40 Account presentations (BB 1.7; DESIGN.md 3.19): whatever the window shows or asks for an account goes when that
 # account leaves, so every window, sheet, popover, alert and question of an account is shown through the account's
 # `AccountUIScope` (Sources/FabricAppRole/Window/AccountUIScope.swift), which registers it and closes it at the
-# departure, and refuses it once the account left. In Sources/FabricAppRole/ and Sources/FabricUI/ these calls are
+# departure, and refuses it once the account left. In the UI, app role and window placement code these calls are
 # findings outside the functions scripts/allow/L40.txt lists:
 #
 # - ordering a window or panel on screen: `orderFront(` (SurfacePresentation's included), `orderFrontRegardless(`,
@@ -41,7 +41,7 @@ use Lint::Tags;
 my %TAGS = map { $_ => 1 } qw(scope owned app files unshown);
 
 # The folders scanned.
-my $SCANNED = qr{^Sources/(?:FabricAppRole|FabricUI)/};
+my $SCANNED = qr{^Sources/(?:FabricAppRole/|FabricUI/|FabricPlatform/Launch/WindowScreenPlacement\.swift$)};
 
 # The message tail every finding shares.
 my $WHY = 'show what belongs to an account through its AccountUIScope, which closes it when the account leaves, or list the '

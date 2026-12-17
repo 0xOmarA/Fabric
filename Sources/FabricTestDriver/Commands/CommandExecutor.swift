@@ -34,8 +34,7 @@ struct CommandExecutor {
         }
         return DriverStatus(
             pid: ProcessInfo.processInfo.processIdentifier, accessibility: AccessibilityTrustCheck.current(),
-            instruction: instruction, screenRecording: ScreenRecordingCheck.current(),
-            screenRecordingInstruction: ScreenRecordingCheck.instruction(bundlePath: bundlePath), screen: ScreenLockCheck.current(),
+            instruction: instruction, screen: ScreenLockCheck.current(),
             bundlePath: bundlePath, journalPath: journal.file.path(percentEncoded: false), journal: contents)
     }
 
@@ -57,14 +56,9 @@ struct CommandExecutor {
             return restoreAll(deadline: deadline)
         case .quit:
             return .quitting
-        case .capture(let number, let path):
-            guard ScreenLockCheck.current() == .unlocked else {
-                return .screenLocked(instruction: ScreenLockCheck.instruction)
-            }
-            return WindowCapture.capture(windowNumber: number, path: path, deadline: deadline)
         case .findNotification, .clickNotification, .pressNotificationAction, .replyToNotification, .awaitBannerGone,
             .answerPermissionPrompt, .readLoginItem, .setLoginItem, .setNotificationSetting,
-            .removeNotificationSettings, .setFocus, .readFocus, .setDisplaySetting, .dumpTree, .pointer:
+            .removeNotificationSettings, .setFocus, .readFocus, .dumpTree:
             guard AccessibilityTrustCheck.current() == .granted else {
                 return .accessibilityNotGranted(instruction: instruction)
             }
@@ -111,13 +105,9 @@ struct CommandExecutor {
             SettingsCommands.setFocus(state, deadline: deadline, journal: journal)
         case .readFocus:
             SettingsCommands.readFocus(deadline: deadline)
-        case .setDisplaySetting(let setting):
-            DisplaySettingsUI.set(setting, deadline: deadline, journal: journal)
         case .dumpTree(let target):
             TreeDump.dump(target, deadline: deadline)
-        case .pointer(let gesture):
-            PointerEvents.post(gesture)
-        case .status, .presence, .watchPresence, .openApplication, .systemDialogs, .restoreAll, .quit, .capture:
+        case .status, .presence, .watchPresence, .openApplication, .systemDialogs, .restoreAll, .quit:
             .failed(reason: "\(command) does not need the Accessibility grant")
         }
     }
@@ -209,10 +199,10 @@ enum EntryRestoration {
         switch result {
         case .notFound(let what):
             self = .dropped(what)
-        case .accessibilityNotGranted, .timedOut, .failed, .screenRecordingNotGranted, .screenLocked:
+        case .accessibilityNotGranted, .timedOut, .failed, .screenLocked:
             self = .unrestored(String(describing: result))
         case .status, .notification, .acted, .bannerGone, .promptAnswered, .loginItem, .changed, .removal, .presence,
-            .presenceSummary, .opened, .dialogs, .tree, .focus, .restored, .quitting, .captured, .pointed:
+            .presenceSummary, .opened, .dialogs, .tree, .focus, .restored, .quitting:
             self = .restored
         }
     }

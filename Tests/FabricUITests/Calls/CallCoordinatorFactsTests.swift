@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricPlatform
 import FabricProtocol
 import FabricTestTime
 import FabricVoIP

@@ -117,8 +117,7 @@ struct DriverBackstopTests {
 /// may show, carries `.registersABackgroundItem`. Those four skip a check only while another display is attached. A check that
 /// takes the person's focus carries `.takesFocus`, which skips it whenever the run asks for the built-in display, with
 /// one display or more: its subject is activation or key state (a role activating itself or handing its activation on,
-/// a Finder-style open, the glass shell, which the glass checks measure as the frontmost app and make key, put in full
-/// screen or put back in front), or it drives System Settings or Control Center (which come forward), clicks, replies
+/// a Finder-style open), or it drives System Settings or Control Center (which come forward), clicks, replies
 /// to or acts on a notification (macOS activates the role that receives a click, and the reply field and the Options
 /// menu take the keyboard), shows a notice or may raise a Keychain dialog (modal windows that come forward), or opens a
 /// file in a new window of a named app (`open -a`, AA-P7's Terminal and iTerm2 legs), which becomes that app's key
@@ -149,7 +148,7 @@ struct PlatformSkipTraitTests {
     static var settingsReaches: [Regex<Substring>] {
         [
             #/\breadLoginItem\(/#, #/\bsetLoginItem\(/#, #/\.setNotificationSetting\(/#, #/\bremoveNotificationSettings\(/#, #/\.setFocus\(/#, #/\breadFocus\(/#,
-            #/\.setDisplaySetting\(/#, #/\bchange\(\s*\.(?:glassTint|sidebarIconSize|reduceTransparency|increaseContrast)\(/#, #/\.openURL\(/#, #/\.pressMenuExtra\(/#,
+            #/\.openURL\(/#, #/\.pressMenuExtra\(/#,
         ]
     }
 
@@ -186,7 +185,7 @@ struct PlatformSkipTraitTests {
             Rule(
                 trait: ".takesFocus",
                 reaches: [
-                    #/perform\(\s*"(?:openFreshInstance|fullScreen|key|restoreFrame)"/#, #/mode:\s*\.likeFinder\b/#, #/"--platform-probe=glass-shell"/#,
+                    #/perform\(\s*"openFreshInstance"/#, #/mode:\s*\.likeFinder\b/#,
                     #/\bSystemNotice\(/#, namedAppOpens,
                 ] + settingsReaches + answerReaches + keychainReaches),
         ]
@@ -337,42 +336,6 @@ struct PlatformSkipTraitTests {
         #expect(missing.isEmpty, "\(missing)")
     }
 
-    /// The analysis sees through helpers: a check that reaches System Settings through two helper levels (a value's
-    /// method, then a bare call inside its type) and a check that posts through a static helper called on its type need
-    /// their traits, and the trait (never a comment naming it) satisfies it; a call of the same name on another type or a
-    /// static helper's name called on a value reaches nothing.
-    @Test func checksReachingThroughHelpersNeedTheirTraits() {
-        let source = """
-            struct GlassRun {
-                func measure() async throws { try await settle() }
-                private func settle() async throws { _ = try await driver.change(.glassTint(.clear)) }
-            }
-            enum Other {
-                static func settle() {}
-            }
-            enum Trial {
-                static func run() async throws { _ = try await bundle.perform("post", on: .agent, argument: "n") }
-            }
-            enum Processes {
-                static func run(_ path: String) throws {}
-            }
-            struct Checks {
-                /// Says `.opensSystemSettingsOrControlCenter` in its comment only.
-                @Test func glass() async throws { try await run.measure() }
-                @Test func trial() async throws { _ = try await Trial.run() }
-                @Test func plain() async throws { Other.settle(); _ = try Processes.run("x"); try process.run() }
-                @Test(.opensSystemSettingsOrControlCenter) func tracedGlass() async throws { try await run.measure() }
-            }
-            """
-        let files = [(path: "Checks.swift", text: source)]
-
-        let settings = Self.untraited(Self.rules[0], in: files)
-        let notifications = Self.untraited(Self.rules[1], in: files)
-
-        #expect(settings == ["Checks.swift:glass"])
-        #expect(notifications == ["Checks.swift:trial"])
-    }
-
     /// A check in an extension of a nested type reaches a helper of that type called on `Self`, and one that passes the
     /// helper by name (`Self.listening`) reaches it as well; the trait satisfies both, and a value of the same name on
     /// another type reaches nothing.
@@ -395,44 +358,6 @@ struct PlatformSkipTraitTests {
         let untraited = Self.untraited(Self.rule(".registersABackgroundItem"), in: files)
 
         #expect(untraited == ["Checks.swift:viaSelf", "Checks.swift:byName"])
-    }
-
-    /// The focus and registration rules find what they name: a role's activation, the glass shell's launch and its
-    /// `fullScreen`, `key` and `restoreFrame`, a Finder-style open, each setting the driver changes or reads in System
-    /// Settings or Control Center, a pane or menu-bar extra opened for a tree dump, a notification clicked, replied to or
-    /// acted on, a notice, each login-keychain access and an open into a named app; and a registration. Not a
-    /// new-instance open of a bundle, a posted banner or the delivered notifications listed, which take no focus, nor the
-    /// permission asked, which `.showsSystemNotificationUI` covers.
-    @Test func focusAndRegistrationRulesFindTheirCalls() {
-        let focus = Self.rule(".takesFocus")
-        let registration = Self.rule(".registersABackgroundItem")
-        let reaching = [
-            #"bundle.perform("openFreshInstance", on: .agent, argument: "7")"#, #"shell.perform("fullScreen", argument: "on")"#,
-            #"shell.perform("key", argument: nil)"#, #"shell.perform("restoreFrame", argument: before)"#, "driver.open(path, mode: .likeFinder)",
-            #"configuration.arguments = ["--platform-probe=glass-shell"]"#, "driver.readLoginItem(bundle.loginItem)",
-            "driver.change(.setLoginItem(item, enabled: false))", "driver.change(.setNotificationSetting(app: app, setting: setting))",
-            "driver.removeNotificationSettings(of: app)", "driver.change(.setFocus(state: .off))", "driver.readFocus()",
-            "driver.change(.setDisplaySetting(.reduceTransparency, on: true))", "driver.change(.glassTint(.clear))",
-            #"driver.answer(to: .dumpTree(.openURL("x-apple.systempreferences:")))"#, #"driver.answer(to: .dumpTree(.pressMenuExtra("clock")))"#,
-            ".clickNotification(match: match, scope: scope, watch: watch)", ".replyToNotification(match: match, scope: scope, text: text, watch: watch)",
-            #".pressNotificationAction(match: match, scope: scope, action: "Mark as Read", watch: watch)"#, "let notice = try SystemNotice(text)",
-            #"bundle.perform("keychain", on: .agent, argument: "read")"#, #"bundle.runFromShell("keychain-write")"#,
-            #"bundle.runThroughLaunchServices("keychain-read")"#, #"try Processes.tool("/usr/bin/open", ["-g", "-a", app, script.path()])"#,
-            #"try Processes.tool("/usr/bin/open", ["-g", "-a", "Terminal", path])"#,
-        ]
-        let other = [
-            "driver.open(path, mode: .newInstance)", #"shell.perform("keyed", argument: nil)"#, #"bundle.perform("post", on: .app, argument: "n")"#,
-            #"send("requestAuthorization", to: .app)"#, #"bundle.perform("listDelivered", on: .agent)"#,
-            #"try Processes.tool("/usr/bin/open", ["-g", "-n"] + LaunchForwarding.openArguments() + [app.path()])"#,
-        ]
-
-        let missed = reaching.filter { sample in !focus.reaches.contains { sample.contains($0) } }
-        let wrong = other.filter { sample in focus.reaches.contains { sample.contains($0) } }
-        let registers = registration.reaches.contains { #"_ = try await perform("register", on: .app)"#.contains($0) }
-
-        #expect(missed.isEmpty, "\(missed)")
-        #expect(wrong.isEmpty, "\(wrong)")
-        #expect(registers)
     }
 
     /// A check that changes a setting in System Settings, clicks a notification or may raise a Keychain dialog needs

@@ -32,16 +32,10 @@ package struct DriverResponse: Codable, Equatable, Sendable {
     }
 }
 
-/// What the suite asks the driver to do. Commands that read or press another application's interface need the
-/// Accessibility grant and answer `accessibilityNotGranted` without it; `capture` needs the Screen Recording grant and
-/// answers `screenRecordingNotGranted` without it; every interface step and `capture` answer `screenLocked` while the
-/// screen is locked; `status`, `presence`, `watchPresence`, `openApplication`, `systemDialogs`, `restoreAll` (with
-/// nothing journaled) and `quit` need neither grant.
+/// Commands that interact with other applications require Accessibility access and an unlocked session.
 package enum DriverCommand: Codable, Equatable, Sendable {
     /// Report the driver's pid, its Accessibility and Screen Recording grants and whether the screen is locked.
     case status
-    /// Capture one window by its window number into a PNG at `path` (ScreenCaptureKit, DESIGN.md 2.9.11).
-    case capture(windowNumber: Int, path: String)
     /// Find a notification by its text, on a banner or (if the scope allows) in Notification Center.
     case findNotification(match: NotificationMatch, scope: NotificationScope)
     /// Click a notification (its default action), then optionally watch an application's presence.
@@ -69,9 +63,6 @@ package enum DriverCommand: Codable, Equatable, Sendable {
     case setFocus(state: FocusState)
     /// Report which Focus Control Center's Focus list shows, changing nothing.
     case readFocus
-    /// Change one display setting the glass checks switch (Reduce Transparency, Increase Contrast, the Liquid Glass
-    /// tint, the sidebar icon size) in System Settings, journaled (DESIGN.md 2.9.11 and 4.2, CR-W14-56).
-    case setDisplaySetting(setting: DisplaySetting)
     /// Report the Dock tiles, menu-bar ownership, status items and app-switcher entries of a bundle now.
     case presence(target: PresenceTarget)
     /// Sample the presence every 25 ms for a while and report the maxima.
@@ -83,9 +74,6 @@ package enum DriverCommand: Codable, Equatable, Sendable {
     /// Dump the Accessibility tree of an application as text, after opening the surface `target` names, for finding
     /// the controls of an interface macOS changed.
     case dumpTree(target: TreeDumpTarget)
-    /// Deliver a mouse gesture at screen points (the global display space, origin at the top left of the main display) to
-    /// the scratch bundle's process whose window is there, and to no other process: a drag or a double click.
-    case pointer(gesture: PointerGesture)
     /// Restore every journaled setting, newest first; entries whose target no longer exists are dropped, entries that
     /// cannot be restored stay journaled and are reported.
     case restoreAll
@@ -126,36 +114,6 @@ package struct PresenceTarget: Codable, Equatable, Sendable {
         self.bundleIdentifier = bundleIdentifier
         self.bundlePath = bundlePath
     }
-}
-
-/// A mouse gesture `pointer` posts.
-package struct PointerGesture: Codable, Equatable, Sendable {
-    package let kind: PointerKind
-    /// Where it starts, in screen points from the main display's left edge.
-    package let x: Double
-    /// Where it starts, in screen points from the main display's top edge.
-    package let y: Double
-    /// How far a drag moves the pointer along x; nothing for a double click.
-    package let dx: Double
-    /// How far a drag moves the pointer along y (down is positive); nothing for a double click.
-    package let dy: Double
-
-    /// Takes screen points from the top left and a displacement for drags.
-    package init(kind: PointerKind, x: Double, y: Double, dx: Double, dy: Double) {
-        self.kind = kind
-        self.x = x
-        self.y = y
-        self.dx = dx
-        self.dy = dy
-    }
-}
-
-/// The gestures `pointer` posts.
-package enum PointerKind: String, Codable, Equatable, Sendable {
-    /// The left button pressed at the start, moved by `dx` and `dy` in steps, released there.
-    case drag
-    /// Two left clicks at the start, the second counted as a double click.
-    case doubleClick
 }
 
 /// Presence sampling after an action.
@@ -311,44 +269,11 @@ package enum DriverResult: Codable, Equatable, Sendable {
     case restored(report: RestoreReport)
     /// `quit`.
     case quitting
-    /// `pointer`: the gesture's events were posted.
-    case pointed
-    /// `capture`: the image written.
-    case captured(capture: WindowCaptureReport)
-    /// The driver may not record the screen; `instruction` names the one-time step for the owner.
-    case screenRecordingNotGranted(instruction: String)
     /// The screen is locked, so no interface step or capture can run; `instruction` says what to do.
     case screenLocked(instruction: String)
 }
 
-/// A capture the driver wrote.
-package struct WindowCaptureReport: Codable, Equatable, Sendable {
-    /// The PNG's path.
-    package let path: String
-    /// Its width in pixels.
-    package let pixelWidth: Int
-    /// Its height in pixels.
-    package let pixelHeight: Int
-    /// The display's points-to-pixels scale.
-    package let scale: Double
-    /// The window's width in points.
-    package let frameWidth: Double
-    /// The window's height in points.
-    package let frameHeight: Double
-
-    /// Keeps the image dimensions in pixels separate from the window size in points.
-    package init(path: String, pixelWidth: Int, pixelHeight: Int, scale: Double, frameWidth: Double, frameHeight: Double) {
-        self.path = path
-        self.pixelWidth = pixelWidth
-        self.pixelHeight = pixelHeight
-        self.scale = scale
-        self.frameWidth = frameWidth
-        self.frameHeight = frameHeight
-    }
-}
-
-/// The driver process, its two grants and the screen's state, read once at start (`hello`) and on every `status`, so a
-/// run confirms both grants before its first step and the owner is never asked twice (DESIGN.md 4.4).
+/// The driver reports its Accessibility grant, screen lock and restore journal on each status request.
 package struct DriverStatus: Codable, Equatable, Sendable {
     /// The driver's pid, so the suite notices when it exits.
     package let pid: Int32
@@ -356,10 +281,6 @@ package struct DriverStatus: Codable, Equatable, Sendable {
     package let accessibility: AccessibilityTrust
     /// The one-time step that grants the trust, also when it is already granted.
     package let instruction: String
-    /// Whether `CGPreflightScreenCaptureAccess` lets the driver capture the screen.
-    package let screenRecording: ScreenRecordingTrust
-    /// The one-time step that grants Screen Recording, also when it is already granted.
-    package let screenRecordingInstruction: String
     /// Whether the screen is locked now.
     package let screen: ScreenState
     /// The driver's bundle folder.
@@ -374,8 +295,6 @@ package struct DriverStatus: Codable, Equatable, Sendable {
         pid: Int32,
         accessibility: AccessibilityTrust,
         instruction: String,
-        screenRecording: ScreenRecordingTrust,
-        screenRecordingInstruction: String,
         screen: ScreenState,
         bundlePath: String,
         journalPath: String,
@@ -384,8 +303,6 @@ package struct DriverStatus: Codable, Equatable, Sendable {
         self.pid = pid
         self.accessibility = accessibility
         self.instruction = instruction
-        self.screenRecording = screenRecording
-        self.screenRecordingInstruction = screenRecordingInstruction
         self.screen = screen
         self.bundlePath = bundlePath
         self.journalPath = journalPath
@@ -406,13 +323,6 @@ package enum AccessibilityTrust: String, Codable, Equatable, Sendable {
     /// Trusted.
     case granted
     /// Not trusted.
-    case notGranted
-}
-
-/// Whether the driver may capture the screen with ScreenCaptureKit.
-package enum ScreenRecordingTrust: String, Codable, Equatable, Sendable {
-    case granted
-    /// Not granted.
     case notGranted
 }
 
@@ -552,7 +462,7 @@ package enum DisplaySetting: Codable, Equatable, Sendable {
     case increaseContrast(SwitchState)
     /// "Reduce transparency".
     case reduceTransparency(SwitchState)
-    /// The Liquid Glass tint slider: the glass setting of DESIGN.md 2.9.11, whose two ends the glass checks measure.
+    /// The Liquid Glass tint slider: retained to restore a previous run.
     case glassTint(GlassTint)
     /// "Sidebar icon size", which `NSTableView.RowSizeStyle.default` follows (DESIGN.md 4.2 R15).
     case sidebarIconSize(SidebarIconSize)

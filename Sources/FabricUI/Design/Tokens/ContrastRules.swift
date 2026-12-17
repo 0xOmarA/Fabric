@@ -62,8 +62,7 @@ nonisolated package struct ContrastPair: Sendable, Hashable {
 ///
 /// The exemptions are exactly [D24]'s: muted rows (`ContrastKind.muted`) and the dark selected pill against the pane,
 /// Slack's exact #7D3986 at about 2.4:1, which is not a registered pair (the row's weight, its text, VoiceOver's state and
-/// Increase Contrast's edge carry the selection). Text on glass uses the system label roles and is measured on screen
-/// by `GlassScreenCheck`, so it has no pair here.
+/// Increase Contrast's edge carry the selection). Text on system material follows the system label roles.
 nonisolated package enum ContrastRules {
     /// Every registered pair.
     package static let pairs: [ContrastPair] = cardPairs + listPairs + railPairs + callPairs

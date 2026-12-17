@@ -52,12 +52,4 @@ nonisolated package enum FabricMetric {
     package static let skeletonBarHeight: CGFloat = 8
     package static let skeletonBarGap: CGFloat = 10
     package static let skeletonBarRadius: CGFloat = 4
-
-    package static func isFloating(windowWidth: CGFloat, floatingAllowed: Bool) -> Bool {
-        floatingAllowed && windowWidth >= 980
-    }
-
-    package static func cardGutter(windowWidth: CGFloat, floatingAllowed: Bool) -> CGFloat {
-        isFloating(windowWidth: windowWidth, floatingAllowed: floatingAllowed) ? cardGutter : 0
-    }
 }

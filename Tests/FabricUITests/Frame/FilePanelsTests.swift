@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricUI
 import SwiftUI

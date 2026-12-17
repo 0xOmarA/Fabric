@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricCore
 internal import FabricMedia
+internal import FabricPlatform
 
 /// The open or save panel a form or the composer asks for (`FilePanels`).
 nonisolated package enum FilePanelKind: Sendable, Equatable {

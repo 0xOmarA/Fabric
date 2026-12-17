@@ -20,9 +20,7 @@
 #   among its arguments), and Fabric's adapters over them, `SystemCaptureAccess(`, `SystemContentSharingPicker(`,
 #   `SharedContentSharingPicker(`, `SystemCameras(`, `SystemQRCodeCameras(`, `CameraCapture(`, `ScreenShareCapturer(`
 #   (whose default stream is a real `SCStream`; each also with `.init(` or a trailing closure that names its
-#   parameters), and the GUI test driver's own: `ScreenRecordingCheck.requestListing(`
-#   and `AccessibilityTrustCheck.requestListing(` (the owner's one-time prompts), `ScreenCaptureKitSystem(` and the
-#   real-system `WindowCapture.capture(windowNumber:path:deadline:)` (a call without `system:`);
+#   parameters), and the test driver's AccessibilityTrustCheck.requestListing() setup command;
 # - real notifications, whose sounds the system plays, and System Settings: `UNUserNotificationCenter`,
 #   `UserNotificationPresenter(`, `WorkspaceSettingsOpener(`.
 #
@@ -118,10 +116,7 @@ my @CHECKS = (
     [qr/(?<![A-Za-z0-9_])(SystemCaptureAccess|SystemContentSharingPicker|SharedContentSharingPicker|SystemCameras|SystemQRCodeCameras|CameraCapture|ScreenShareCapturer)\s*(?:\.\s*init\s*)?(?:\(|\{\s*(?:_|[a-z][A-Za-z0-9_]*)\s+in(?![A-Za-z0-9_]))/a, '%s', $CAPTURE],
     [qr/(?<![A-Za-z0-9_])(AXIsProcessTrustedWithOptions)\s*(\((?:[^()]++|(?2))*\))/a, '%s asked to prompt', $PROMPT,
         qr/(?<![A-Za-z0-9_])true(?![A-Za-z0-9_])/a],
-    [qr/(?<![A-Za-z0-9_])(ScreenRecordingCheck|AccessibilityTrustCheck)\s*\.\s*requestListing\s*\(/a, '%s.requestListing()', $PROMPT],
-    [qr/(?<![A-Za-z0-9_])(ScreenCaptureKitSystem)\s*(?:\.\s*init\s*)?\(/a, '%s', $PROMPT],
-    [qr/(?<![A-Za-z0-9_])(WindowCapture)\s*\.\s*capture\s*(\((?:[^()]++|(?2))*\))/a, '%s.capture(windowNumber:path:deadline:)', $PROMPT,
-        qr/\A(?![\s\S]*(?<![A-Za-z0-9_])system\s*:)/a],
+    [qr/(?<![A-Za-z0-9_])(AccessibilityTrustCheck)\s*\.\s*requestListing\s*\(/a, '%s.requestListing()', $PROMPT],
     [qr/(?<![A-Za-z0-9_])(UNUserNotificationCenter)(?![A-Za-z0-9_])/a, '%s', $NOTIFY],
     [qr/(?<![A-Za-z0-9_])(UserNotificationPresenter)\s*\(/a, '%s', $NOTIFY],
     [qr/(?<![A-Za-z0-9_])(WorkspaceSettingsOpener)\s*\(/a, '%s', $SETTINGS],

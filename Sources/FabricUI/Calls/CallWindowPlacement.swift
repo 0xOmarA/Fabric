@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+package import FabricPlatform
 
 /// Where a call window opens and how its frame is kept from one call to the next (DESIGN.md 3.25.4).
 ///

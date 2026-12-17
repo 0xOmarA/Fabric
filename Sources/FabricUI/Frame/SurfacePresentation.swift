@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPlatform
 
 /// Whether panels and sheets reach the window server (ES 1.13, E8; backbone 3.7, CR-W13-41): the running app orders
 /// them on screen, while in-process tests and the app scene record them off screen, so no test depends on the attached

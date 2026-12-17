@@ -16,9 +16,7 @@ because the manifest excludes it by that name.
 The driver is `build/Fabric Test Driver.app` (bundle identifier
 `app.fabric.mac.testdriver`), assembled by `scripts/bundle-test-driver.sh` and
 signed with the Apple Development identity of `Packaging/Identity.plist`.
-macOS keys the Accessibility and Screen Recording grants to its designated
-requirement (identifier plus certificate, no cdhash), so each is given once and
-survives every rebuild:
+macOS keeps the Accessibility grant across rebuilds signed with this identity.
 
 1. Run `scripts/bundle-test-driver.sh` (or `scripts/test.sh platform --opt-in`,
    which builds it and stops with this instruction when the grant is missing).
@@ -27,13 +25,7 @@ survives every rebuild:
    Security > Device Control and Data Access (macOS 27's Accessibility page);
    switch "Fabric Test Driver" on (click + and choose the app if it is not
    listed).
-3. For the glass checks (DESIGN.md 2.9.11): run `open "build/Fabric Test
-   Driver.app" --args --request-screen-recording` and switch Fabric Test Driver
-   on in Privacy & Security > Screen & System Audio Recording; if macOS offers
-   to quit and reopen the app, choose Later. The driver's status read confirms
-   both grants, and a run stops with the exact step when one is missing or the
-   screen is locked.
-4. For the notification checks: no check or script asks for the scratch
+3. For the notification checks: no check or script asks for the scratch
    identifier's notification permission or raises its prompt (product owner
    2026-11-09); the checks read it, and while it is undecided PN-M8 is skipped
    as not granted and the checks that post stop with this step. Assemble the

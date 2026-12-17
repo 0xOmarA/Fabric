@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricPlatform
 internal import FabricUI
 
 /// Keeps the main window on the display where the person left it, including when that display's desktop origin changes.

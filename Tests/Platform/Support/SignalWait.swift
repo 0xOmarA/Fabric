@@ -11,7 +11,7 @@ import System
 /// with nothing, so a crashed probe or driver fails the check at once instead of leaving it waiting.
 ///
 /// ```swift
-/// let shown = try await SignalWait.until(bundle.results, orExitOf: pid) { try bundle.records().first { $0.kind == .glassShellShown } }
+/// let shown = try await SignalWait.until(bundle.results, orExitOf: pid) { try bundle.records().first { $0.kind == .launched } }
 /// ```
 enum SignalWait {
     /// What woke the wait.
