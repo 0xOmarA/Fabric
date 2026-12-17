@@ -78,8 +78,7 @@ package final class MemberListViewController: ProgrammaticViewController, FrameC
         guard items != displayed else {
             return
         }
-        let diff = ListDiffer.diff(from: displayed, to: items)
-        let plan = TableUpdatePlan(from: displayed.map(\.id), to: items.map(\.id), diff: diff)
+        let plan = TableUpdatePlan(from: displayed, to: items)
         let selectedIndex = table.selectedRow
         let selected = displayed.indices.contains(selectedIndex) ? displayed[selectedIndex].id : nil
         let wasVisible = selected != nil && table.visibleRect.intersects(table.rect(ofRow: selectedIndex))

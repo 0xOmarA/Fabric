@@ -291,20 +291,15 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         return page
     }
 
-    /// The items and their diff.
+    /// The items.
     package func build(_ page: MemberListPage, parameters: MemberListParameters, prior: Prior<MemberListOutput>) -> MemberListOutput {
-        let diff: ListDiff =
-            switch prior {
-            case .nothingShown: .inserting(count: page.members.count)
-            case .shown(let shown): ListDiffer.diff(from: shown.items, to: page.members)
-            }
         let coverage: MemberListCoverage =
             switch page.completeness {
             case .complete: .complete
             case .partial(let reason): .partial(reason)
             }
         var output = MemberListOutput(
-            items: page.members, knocking: page.knocking, diff: diff, coverage: coverage, present: page.present, invited: page.invited, knocks: page.knocks,
+            items: page.members, knocking: page.knocking, coverage: coverage, present: page.present, invited: page.invited, knocks: page.knocks,
             more: page.more, pendingInvites: page.pendingInvites, leading: page.leading, filter: parameters.filter)
         output.searchRows = page.searchRows
         return output
@@ -450,8 +445,6 @@ nonisolated package struct MemberListOutput: Sendable {
     package let items: [MemberListItem]
     /// The members asking to join, up to a page of them, which `items` leaves out.
     package let knocking: [MemberListItem]
-    /// The change from the members shown before.
-    package let diff: ListDiff
     /// Whether the list is complete.
     package let coverage: MemberListCoverage
     /// Joined and invited members.
@@ -473,12 +466,11 @@ nonisolated package struct MemberListOutput: Sendable {
     fileprivate var searchRows: MemberSearchRows?
 
     package init(
-        items: [MemberListItem], knocking: [MemberListItem] = [], diff: ListDiff, coverage: MemberListCoverage, present: MemberCount, invited: Int = 0,
+        items: [MemberListItem], knocking: [MemberListItem] = [], coverage: MemberListCoverage, present: MemberCount, invited: Int = 0,
         knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = [], filter: MemberFilter = MemberFilter("")
     ) {
         self.items = items
         self.knocking = knocking
-        self.diff = diff
         self.coverage = coverage
         self.present = present
         self.invited = invited

@@ -100,7 +100,7 @@ struct DetailsMembersFeedTests {
     ) -> MemberListContent {
         .loaded(
             MemberListOutput(
-                items: items, knocking: knocking, diff: ListDiff(removals: [], insertions: [], moves: [], updates: []), coverage: .complete,
+                items: items, knocking: knocking, coverage: .complete,
                 present: present ?? .counted(Int64(items.count)), invited: invited ?? items.filter { $0.membership == .invite }.count,
                 knocks: knocks ?? knocking.count, more: more, pendingInvites: PendingThirdPartyInvites(entries: [])))
     }
@@ -218,7 +218,7 @@ struct DetailsMembersFeedTests {
         }
         let content = MemberListContent.loaded(
             MemberListOutput(
-                items: output.items, diff: output.diff, coverage: output.coverage, present: output.present, more: output.more, pendingInvites: output.pendingInvites,
+                items: output.items, coverage: output.coverage, present: output.present, more: output.more, pendingInvites: output.pendingInvites,
                 leading: led))
 
         let rows = DetailsMembersFeed.rows(of: content, facts: facts)

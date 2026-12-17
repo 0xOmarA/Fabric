@@ -5,9 +5,8 @@ package import FabricStore
 /// a page into what the view shows (ES 1.8.3).
 ///
 /// A definition is a value with no state of its own. `LiveQuery` runs `read` on one reader snapshot and `build`
-/// right after it, both off the main actor, so the main actor only assigns the finished output. `build` gets the
-/// output the view shows now, so it can compute the diff the table applies (inserts, removals, moves, updates by
-/// identity).
+/// right after it, both off the main actor. A query can reuse a validated snapshot
+/// or identify text that needs layout. The table compares the final displayed rows.
 ///
 /// ```swift
 /// struct RoomListDefinition: LiveQueryDefinition {
@@ -39,7 +38,7 @@ nonisolated package protocol LiveQueryDefinition: Sendable {
     /// verify the version and the parameters before reusing any data from it.
     func read(_ parameters: Parameters, prior: Prior<Output>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page
 
-    /// The view's output for `page`, with the diff from `prior`, the output the view shows now.
+    /// The view's output for this page.
     func build(_ page: Page, parameters: Parameters, prior: Prior<Output>) -> Output
 }
 
@@ -50,7 +49,7 @@ extension LiveQueryDefinition {
     }
 }
 
-/// The output a builder diffs against.
+/// The last published output, when available.
 nonisolated package enum Prior<Output: Sendable>: Sendable {
     /// Nothing has been shown yet: the first build inserts everything.
     case nothingShown

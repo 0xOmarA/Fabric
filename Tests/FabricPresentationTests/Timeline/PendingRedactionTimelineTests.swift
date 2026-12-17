@@ -36,7 +36,6 @@ struct PendingRedactionTimelineTests {
         try await Self.queue(unsend, of: "$own", phase: .queued, content: "{}", in: store)
         await frames.run { model.statistics.applications == 2 }
         let queued = Self.pending(in: model)
-        let queuedDiff = Self.diff(of: model)
         try await Self.queue(removal, of: "$theirs", phase: .sending, content: #"{"reason":"spam"}"#, in: store)
         await frames.run { model.statistics.applications == 3 }
         let sending = Self.pending(in: model)
@@ -47,10 +46,6 @@ struct PendingRedactionTimelineTests {
         let unsendMark = PendingRedactionMark.pending(PendingRedaction(transaction: unsend, progress: .queued, purpose: .unsend, reason: .none))
         let removalMark = PendingRedactionMark.pending(PendingRedaction(transaction: removal, progress: .sending, purpose: .removal, reason: .stated("spam")))
         #expect(queued == ["$own": unsendMark, "$theirs": .none])
-        #expect(queuedDiff.map(\.removals) == [])
-        #expect(queuedDiff.map(\.insertions) == [])
-        #expect(queuedDiff.map(\.moves.isEmpty) == true)
-        #expect(queuedDiff.map(\.updates.count) == 1)
         #expect(sending == ["$own": unsendMark, "$theirs": removalMark])
         #expect(refused == ["$own": .none, "$theirs": removalMark])
         await store.release()
@@ -195,14 +190,6 @@ struct PendingRedactionTimelineTests {
             }
             return message.header.thread
         }.first
-    }
-
-    /// The diff of the model's last application.
-    static func diff(of model: TimelineModel) -> ListDiff? {
-        guard case .loaded(let loaded) = model.content else {
-            return nil
-        }
-        return loaded.output.diff
     }
 }
 

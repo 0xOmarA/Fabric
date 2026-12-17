@@ -1,4 +1,3 @@
-import FabricPresentation
 import Foundation
 import FabricUI
 import Testing
@@ -12,21 +11,6 @@ struct TableUpdatePlanTests {
         /// Identity.
         let id: Int
         let content: Int
-    }
-
-    /// The identities `operations` turn `old` into, applying each as a table does.
-    static func replay(_ operations: [TableOperation], on old: [Int], new: [Int]) -> [Int] {
-        var rows = old
-        for operation in operations {
-            switch operation {
-            case .remove(let index): rows.remove(at: index)
-            case .insert(let index): rows.insert(new[index], at: index)
-            case .move(let from, let to):
-                let moved = rows.remove(at: from)
-                rows.insert(moved, at: to)
-            }
-        }
-        return rows
     }
 
     /// The identities `batches` turn `old` into, applying each as a table does: a removal set indexes the rows before
@@ -52,7 +36,7 @@ struct TableUpdatePlanTests {
     }
 
     /// For 300 seeded random edits of a list (removals, insertions, moves and content changes), the plan replayed on
-    /// the old identities yields the new identities, operation by operation and in merged batches alike, and every
+    /// the old identities yields the new identities, and every
     /// kept item that changed place is moved, never removed.
     @Test func replayedPlanProducesTheNewListForRandomEdits() {
         var seed = UInt64(0x51A7)
@@ -61,7 +45,6 @@ struct TableUpdatePlanTests {
             return Int((seed >> 33) % UInt64(max(bound, 1)))
         }
         var mismatches = 0
-        var batchMismatches = 0
         var extraRemovals = 0
 
         for _ in 0..<300 {
@@ -74,21 +57,19 @@ struct TableUpdatePlanTests {
             for index in 0..<next(5) {
                 new.insert(Item(id: 1_000 + index, content: 0), at: next(new.count + 1))
             }
-            let diff = ListDiffer.diff(from: old, to: new)
-            let plan = TableUpdatePlan(from: old.map(\.id), to: new.map(\.id), diff: diff)
-            if Self.replay(plan.operations, on: old.map(\.id), new: new.map(\.id)) != new.map(\.id) {
+            let plan = TableUpdatePlan(from: old, to: new)
+            if Self.replay(plan.batches, on: old.map(\.id), new: new.map(\.id)) != new.map(\.id) {
                 mismatches += 1
             }
-            if Self.replay(plan.batches, on: old.map(\.id), new: new.map(\.id)) != new.map(\.id) {
-                batchMismatches += 1
-            }
             let kept = Set(new.map(\.id)).intersection(old.map(\.id))
-            let removals = plan.operations.filter { if case .remove = $0 { true } else { false } }.count
+            let removals = plan.batches.reduce(0) { total, batch in
+                if case .remove(let indices) = batch { return total + indices.count }
+                return total
+            }
             extraRemovals += removals - (old.count - kept.count)
         }
 
         #expect(mismatches == 0)
-        #expect(batchMismatches == 0)
         #expect(extraRemovals == 0)
     }
 
@@ -96,9 +77,8 @@ struct TableUpdatePlanTests {
     @Test func runOfInsertionsIsOneBatch() {
         let new = (0..<100).map { Item(id: $0, content: 0) }
 
-        let plan = TableUpdatePlan(from: [Int](), to: new.map(\.id), diff: ListDiffer.diff(from: [Item](), to: new))
+        let plan = TableUpdatePlan(from: [], to: new)
 
-        #expect(plan.operations.count == 100)
         #expect(plan.batches == [.insert(IndexSet(integersIn: 0..<100))])
     }
 
@@ -107,24 +87,21 @@ struct TableUpdatePlanTests {
         let old = [Item(id: 1, content: 0), Item(id: 2, content: 0), Item(id: 3, content: 0)]
         let new = [Item(id: 3, content: 0), Item(id: 1, content: 0), Item(id: 2, content: 5)]
 
-        let plan = TableUpdatePlan(from: old.map(\.id), to: new.map(\.id), diff: ListDiffer.diff(from: old, to: new))
+        let plan = TableUpdatePlan(from: old, to: new)
 
-        #expect(plan.operations == [.move(from: 2, to: 0)])
+        #expect(plan.batches == [.move(from: 2, to: 0)])
         #expect(plan.updates == [2])
     }
 
-    /// Two changed items named as replaced (their row kind changed) after a removal are removed and inserted again at
-    /// their new positions after the other operations, leave the updates, and the replayed plan still yields the new
-    /// list; a replaced position that is a new item is ignored.
+    /// A changed cell kind needs a fresh view, while a plain edit updates the existing one.
     @Test func replacedItemsAreRemovedAndInsertedAgainInsteadOfUpdated() {
         let old = (0..<6).map { Item(id: $0, content: 0) }
         let new = [Item(id: 1, content: 0), Item(id: 2, content: 7), Item(id: 3, content: 7), Item(id: 4, content: 7), Item(id: 9, content: 0), Item(id: 5, content: 0)]
 
-        let plan = TableUpdatePlan(from: old.map(\.id), to: new.map(\.id), diff: ListDiffer.diff(from: old, to: new), replacing: IndexSet([1, 3, 4]))
+        let plan = TableUpdatePlan(from: old, to: new) { _, row in row.id == 2 || row.id == 4 }
 
-        #expect(plan.operations == [.remove(0), .insert(4), .remove(3), .remove(1), .insert(1), .insert(3)])
+        #expect(plan.batches == [.remove(IndexSet([0, 2, 4])), .insert(IndexSet([1, 3, 4]))])
         #expect(plan.updates == [2])
-        #expect(Self.replay(plan.operations, on: old.map(\.id), new: new.map(\.id)) == new.map(\.id))
         #expect(Self.replay(plan.batches, on: old.map(\.id), new: new.map(\.id)) == new.map(\.id))
     }
 }

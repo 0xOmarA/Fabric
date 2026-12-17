@@ -4,7 +4,7 @@ package import FabricStore
 package import FabricSync
 
 /// The live query of one room's (or thread's) timeline window (ES 1.8.5; DC 7.8): one snapshot reads the window and
-/// everything its rows show, the builder makes the rows and the diff by identity.
+/// everything its rows show, the builder makes the rows.
 ///
 /// It listens to what a row is made of: the timeline, relations, redactions, decryption results, own receipts (the
 /// read marker), membership (sender names) and summaries, inside its room only, so another room's traffic never
@@ -78,27 +78,23 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         try TimelineSnapshot(own: own, purpose: .gallery(includingLinks: includingLinks)).read(parameters, in: snapshot)
     }
 
-    /// The rows of `page` and the diff from what the table shows.
+    /// Build the rows before the view applies visibility and local echoes.
     package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
         let builder = TimelineBuilder(
             classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter, documents: documents),
             formatter: parameters.formatter, visibility: parameters.visibility)
         let built = builder.rows(of: page)
         let items = built.items
-        let diff: ListDiff =
-            switch prior {
-            case .nothingShown: .inserting(count: items.count)
-            case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
-            }
         let ownLabel: SenderLabel =
             switch page.ownName {
             case .named(let name): .named(name)
             case .notNamed: .userId(account)
             }
         var output = TimelineOutput(
-            items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows, thread: parameters.thread),
+            items: items, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows, thread: parameters.thread),
             cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel, avatar: page.ownAvatar),
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
+        output.prewarm = Self.rowsToPrepare(items, after: prior)
         output.hiddenRemovals = built.hiddenRemovals
         output.storedThreadReplies = page.storedThreadReplies.compactMap(builder.item(of:))
         output.countedSend = page.countedSend.flatMap(builder.item(of:))
@@ -120,6 +116,25 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             if case .event(let event) = row.content { builder.item(of: event) } else { nil }
         }
         return output
+    }
+
+    /// Typeset small arrivals and edits before the first display frame. A large catch-up
+    /// uses viewport layout, so stop as soon as a ninth row needs work.
+    private static func rowsToPrepare(_ items: [TimelineItem], after prior: Prior<TimelineOutput>) -> [Int] {
+        guard case .shown(let last) = prior else {
+            return items.count <= 8 ? Array(items.indices) : []
+        }
+        guard items.count <= last.items.count + 8 else { return [] }
+        var positions: [TimelineRowID: Int] = [:]
+        positions.reserveCapacity(last.items.count)
+        for i in last.items.indices.reversed() { positions[last.items[i].id] = i }
+        var changed: [Int] = []
+        for (index, item) in items.enumerated() {
+            if let old = positions.removeValue(forKey: item.id), last.items[old] == item { continue }
+            guard changed.count < 8 else { return [] }
+            changed.append(index)
+        }
+        return changed
     }
 
     /// The position among `rows` of the first stored row of each row of `items` that shows stored rows (an event, a
@@ -292,8 +307,8 @@ nonisolated package struct TimelineOutput: Sendable {
     var hiddenRemovals: Set<EventId> = []
     /// The rows, oldest first.
     package let items: [TimelineItem]
-    /// The change from the rows shown before.
-    package internal(set) var diff: ListDiff
+    /// Positions to typeset ahead of display for a small live update.
+    package internal(set) var prewarm: [Int] = []
     /// Whether the newest row is the live end.
     package let liveEdge: LiveEdgeState
     /// What lies before the first row.

@@ -77,8 +77,9 @@ extension TimelineViewController {
         let renamed = renamedPending
         renamedPending = []
         applyingUpdate = true
-        let diff = ListDiffer.diff(from: displayed, to: target)
-        let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
+        let plan = TableUpdatePlan(from: displayed, to: target) { before, after in
+            TimelineRowMetrics.kind(of: before).reuseIdentifier != TimelineRowMetrics.kind(of: after).reuseIdentifier
+        }
         let notices = Self.newNotices(from: displayed, to: target)
         shownReachLiveEnd = model.reachesLiveEnd
         // Until the model shows rows of its window (a thread card shows its root alone while they are read), the view
@@ -206,10 +207,15 @@ extension TimelineViewController {
     /// the moment the user cancelled too late to stop the upload, which VoiceOver reads at once (owner 2026-11-13). A
     /// notice already shown, or one found when the room opens, is not read again.
     package static func newNotices(from shown: [TimelineItem], to target: [TimelineItem]) -> [String] {
-        let before = Dictionary(shown.map { ($0.id, $0) }) { first, _ in first }
-        return target.compactMap { item in
-            guard case .outgoing(let echo) = item.content, case .notice = SendingState(echo),
-                let earlier = before[item.id], case .outgoing(let was) = earlier.content
+        // Avoid copying every message into a second dictionary on each update.
+        let notices = target.filter { item in
+            if case .outgoing(let echo) = item.content, case .notice = SendingState(echo) { return true }
+            return false
+        }
+        guard !notices.isEmpty else { return [] }
+        let before = Dictionary(shown.indices.map { (shown[$0].id, $0) }) { first, _ in first }
+        return notices.compactMap { item in
+            guard let index = before[item.id], case .outgoing(let was) = shown[index].content
             else {
                 return nil
             }
@@ -218,20 +224,6 @@ extension TimelineViewController {
             }
             return TimelineRowDescription.failureLineLabel(of: item)
         }
-    }
-
-    /// The positions among `updated` (new positions of kept rows whose content changed) whose cell kind changed: an
-    /// undecryptable message that decrypted, a message that was redacted. Cells are reused by kind (ES 1.8.5), so these
-    /// rows get a new view of their new kind rather than a reconfigured view of the old one.
-    private func kindChanges(_ updated: [Int], in target: [TimelineItem]) -> IndexSet {
-        let shown = Dictionary(displayed.map { ($0.id, TimelineRowMetrics.kind(of: $0).reuseIdentifier) }) { first, _ in first }
-        return IndexSet(
-            updated.filter { index in
-                guard target.indices.contains(index), let before = shown[target[index].id] else {
-                    return false
-                }
-                return before != TimelineRowMetrics.kind(of: target[index]).reuseIdentifier
-            })
     }
 
     /// Applies a changed history state or freshness to the gap rows only, and changed capabilities (the account's or the

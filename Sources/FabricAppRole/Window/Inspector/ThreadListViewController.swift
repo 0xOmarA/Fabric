@@ -26,7 +26,7 @@ nonisolated package struct ThreadsPagePlace: Hashable, Sendable {
 /// `ThreadListModel`'s read with `cardReplies` (`ThreadsTabCard`) and are applied once per frame as one table of rows, each
 /// card flattened into its top, its rows, its "more" line and its bottom (`ThreadsTabRow`).
 ///
-/// Updates go through a diff of those rows (`ListDiffer`, `TableUpdatePlan`), never `reloadData()`: a reply arriving in a
+/// Updates go through `TableUpdatePlan`, never `reloadData()`: a reply arriving in a
 /// thread replaces that card's rows and moves the card to the top while every row on screen keeps its place, the first
 /// row in view held where it was (`keepingReadingPlace`). Selecting a row opens nothing and marks nothing read: the arrow
 /// keys move over the rows only, and nothing here reaches the window's attention publisher.
@@ -589,8 +589,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
 
     /// Applies `target` in one table update, the first row in view kept at its place.
     private func apply(_ target: [ThreadsTabRow]) {
-        let diff = ListDiffer.diff(from: rows, to: target)
-        let plan = TableUpdatePlan(from: rows.map(\.id), to: target.map(\.id), diff: diff)
+        let plan = TableUpdatePlan(from: rows, to: target)
         keepingReadingPlace(target) {
             let wasEmpty = rows.isEmpty
             rows = target
@@ -1749,7 +1748,6 @@ final class ThreadsTabChromeRow: NSTableRowView {
         }
         face?.showHeading(head.map { ($0.title, $0.people) }, glyph: head?.mark.flatMap(ThreadListViewController.headGlyph(of:)), more: caption)
     }
-
 
     /// The table paints the card behind this row.
     override func drawBackground(in dirtyRect: NSRect) {}

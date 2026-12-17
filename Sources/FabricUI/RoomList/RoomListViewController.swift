@@ -1800,9 +1800,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         let sectionBefore = selectedSection
         let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { visibleRows.contains($0) } ?? false
         let next = layoutRows()
-        let diff = ListDiffer.diff(from: rows, to: next)
-        let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
-        let anchor = keepingScrollPosition && !plan.operations.isEmpty ? scrollAnchor(in: next) : nil
+        let plan = TableUpdatePlan(from: rows, to: next)
+        let anchor = keepingScrollPosition && !plan.batches.isEmpty ? scrollAnchor(in: next) : nil
         let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
         let linesBefore = previewLines
         previewLines = measurePreviews(next, earlier: linesBefore)

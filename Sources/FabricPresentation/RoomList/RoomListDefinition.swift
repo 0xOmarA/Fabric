@@ -9,7 +9,7 @@ package import Foundation
 internal import Synchronization
 
 /// The room list's live query (ES 1.8.4; DC 10.6): one snapshot reads the page of list rows in `RoomListOrder`
-/// order, filtered, with each row's summary; the builder makes the cells' items and the diff by room ID.
+/// order, filtered, with each row's summary; the builder makes the cells' items.
 ///
 /// It listens to the projections the rows are made of (summaries, counts, list order, the space graph, outgoing
 /// items, room health), never to timelines, so a busy room costs the list one read per frame at most; and to trust,
@@ -367,14 +367,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         return SpaceSectionsRead(children: Set(children), subspaces: subspaces, unjoined: unjoined)
     }
 
-    /// The items of `page` and the diff from what the list shows.
+    /// The items of `page`.
     package func build(_ page: RoomListPage, parameters: RoomListParameters, prior: Prior<RoomListOutput>) -> RoomListOutput {
         let items = page.entries.compactMap { Self.item($0, locale: parameters.locale) }
-        let diff: ListDiff =
-            switch prior {
-            case .nothingShown: .inserting(count: items.count)
-            case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
-            }
         let scope: ListScopeTitle
         var sections = SpaceSections.none
         switch page.scope {
@@ -387,7 +382,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 subspaces: read.subspaces.map { SubspaceSection(space: $0.space, name: $0.name.map { RoomTitle($0, locale: parameters.locale) }, rooms: $0.rooms) },
                 unjoined: read.unjoined)
         }
-        return RoomListOutput(items: items, diff: diff, more: page.more, scope: scope, sections: sections, accountTags: page.accountTags)
+        return RoomListOutput(items: items, more: page.more, scope: scope, sections: sections, accountTags: page.accountTags)
     }
 
     /// The item of one entry; a row whose stored name does not decode is left out of this build (it is `corruptRow`
@@ -704,8 +699,6 @@ nonisolated struct DirectPeople: Sendable, Equatable {
 nonisolated package struct RoomListOutput: Sendable {
     /// The items, in list order.
     package let items: [RoomListItem]
-    /// The change from the items shown before.
-    package let diff: ListDiff
     /// Whether more rows exist beyond the limit.
     package let more: PageMore
     /// The scope the list header names.

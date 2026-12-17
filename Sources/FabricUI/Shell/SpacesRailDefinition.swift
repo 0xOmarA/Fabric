@@ -65,17 +65,12 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
         return bySpace.mapValues { shown in SpaceTileMark(mentionedRooms: shown.count { $0.highlight > 0 }, unreadRooms: shown.count) }
     }
 
-    /// The rail's items and their diff from what the rail shows.
+    /// The rail's items.
     package func build(_ page: [SpaceRailEntry], parameters: SpacesRailParameters, prior: Prior<SpacesRailOutput>) -> SpacesRailOutput {
         let items = page.map { entry in
             SpaceRailItem(id: entry.space, title: RoomTitle(entry.name, locale: parameters.locale), avatar: entry.avatar, mark: entry.mark)
         }
-        let diff: ListDiff =
-            switch prior {
-            case .nothingShown: .inserting(count: items.count)
-            case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
-            }
-        return SpacesRailOutput(items: items, diff: diff)
+        return SpacesRailOutput(items: items)
     }
 }
 
@@ -155,8 +150,6 @@ nonisolated package struct SpaceRailItem: Sendable, Identifiable, Equatable {
 nonisolated package struct SpacesRailOutput: Sendable {
     /// The spaces, in list order.
     package let items: [SpaceRailItem]
-    /// The change from the spaces shown before.
-    package let diff: ListDiff
 }
 
 /// One unread room inside a space: the space's room integer, the room's ID and its highlight count.

@@ -853,10 +853,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// discovering missing lines. Typeset just its changed rows in one pass before that first
     /// frame. Backfills, jumps and large catch-ups use the normal viewport-based layout.
     private func prepareIncomingText(_ output: TimelineOutput, in model: TimelineModel) async {
-        let diff = output.diff
-        guard (1...8).contains(diff.insertions.count + diff.updates.count),
-            isViewLoaded, !showsNoWindowRow, followsLiveEdge, let width = layoutWidth else { return }
-        let changes = (diff.insertions + diff.updates).map { output.items[$0] }
+        guard !output.prewarm.isEmpty, isViewLoaded, !showsNoWindowRow, followsLiveEdge, let width = layoutWidth else { return }
+        let changes = output.prewarm.map { output.items[$0] }
         let items = UnverifiedDeviceHold.collapsed(changes, shown: model.shownFromUnverifiedDevices)
         let layout = environment.textLayout
         await layout.prepare(layout.unprepared(items, in: model.key, width: width), in: model.key)

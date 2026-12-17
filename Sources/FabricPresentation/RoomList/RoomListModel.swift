@@ -18,7 +18,7 @@ internal import Observation
 /// ```swift
 /// let list = RoomListModel(own: device, reader: pool, feed: feed, scheduler: scheduler, freshness: board)
 /// list.setFilter(.unread)
-/// table.apply(list.diff)
+/// table.apply(list.items)
 /// ```
 package final class RoomListModel: Observable {
     /// The rows a page grows by.

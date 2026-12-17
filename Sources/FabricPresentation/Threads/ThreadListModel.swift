@@ -427,7 +427,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         return try snapshot.query(eventTimeQuery, reference.nid.value).first
     }
 
-    /// The items and their diff.
+    /// The items.
     package func build(_ page: ThreadListPage, parameters: ThreadListParameters, prior: Prior<ThreadListOutput>) -> ThreadListOutput {
         let items = page.roots.map { root -> ThreadListItem in
             let classifier = EventClassifier(account: account, thread: .main, serverNotices: root.serverNotices, formatter: parameters.formatter)
@@ -435,13 +435,8 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 id: root.id, room: root.room, root: classifier.referenced(root.root), replies: root.summary.replies,
                 participation: root.summary.participation, latest: root.summary.latest, unread: root.unread, conversation: root.conversation)
         }
-        let diff: ListDiff =
-            switch prior {
-            case .nothingShown: .inserting(count: items.count)
-            case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
-            }
         guard parameters.cardReplies > 0 else {
-            return ThreadListOutput(items: items, diff: diff)
+            return ThreadListOutput(items: items)
         }
         let timelines = TimelineDefinition(own: own)
         let cards = items.map { item -> ThreadsTabCard in
@@ -461,7 +456,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 withYou: people.contains { $0.user == account }, ordered: ordered,
                 unreadReplies: page.unreadReplies[item.id] ?? 0)
         }
-        var output = ThreadListOutput(items: items, diff: diff, cards: cards)
+        var output = ThreadListOutput(items: items, cards: cards)
         output.mentionedNames = page.mentionedNames
         output.unknownMentioned = page.unknownMentioned
         return output
@@ -581,8 +576,6 @@ nonisolated package struct ThreadListItem: Sendable, Identifiable, Equatable {
 /// What the thread list's builder produces.
 nonisolated package struct ThreadListOutput: Sendable {
     package let items: [ThreadListItem]
-    /// The change from the threads shown before.
-    package let diff: ListDiff
     /// The Threads tab's cards, one per thread in the order of `items`, when the parameters asked for cards.
     package var cards: [ThreadsTabCard] = []
     /// The names of the people the cards' messages mention (`ThreadListPage.mentionedNames`).

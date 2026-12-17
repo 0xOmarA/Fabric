@@ -10,7 +10,7 @@ internal import FabricRichText
 package import Foundation
 internal import Observation
 
-/// One room's (or thread's) timeline as the table shows it (ES 1.8.5): a bounded window of rows with their diff,
+/// One room's (or thread's) timeline as the table shows it (ES 1.8.5): a bounded window of rows,
 /// the outgoing echoes after the live end, the stream freshness, and the history demands the view expresses.
 ///
 /// The window holds at most 400 rows, read in pages of 100 (DC 7.8): scrolling up first grows the window at the
@@ -246,10 +246,10 @@ package final class TimelineModel: Observable {
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         // This exact opening is already on screen. Validate its store version once after
-        // subscribing. A different version takes the ordinary read and diffs against it.
+        // subscribing. A different version takes the ordinary read and prepares changed text.
         let verifying = opening.map { page in
             var confirmed = page.window.output
-            confirmed.diff = ListDiff(removals: [], insertions: [], moves: [], updates: [])
+            confirmed.prewarm = []
             return Versioned(value: confirmed, version: page.window.version)
         }
         query.start(readImmediately: startImmediately, readOnWake: true, verifying: verifying) { [weak self] application in
@@ -2570,7 +2570,7 @@ package struct PreparedTimelineOpening {
 
 /// A window with the store version it reflects.
 nonisolated package struct LoadedTimeline: Sendable {
-    /// The rows, their diff, the live end and what lies before.
+    /// The rows, the live end and what lies before.
     package let output: TimelineOutput
     /// The store version the window was read at.
     package let version: StoreVersion
