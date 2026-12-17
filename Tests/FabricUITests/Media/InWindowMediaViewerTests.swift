@@ -52,12 +52,12 @@ struct InWindowMediaViewerTests {
 
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         let opened = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.phase, viewer.view.progressBar.isHidden)
         source.progress(.downloading(0.5))
         let half = viewer.view.progressBar.progress
         source.answer(.success(try Self.file(png: 400)))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let arrived = (viewer.view.phase, viewer.view.progressBar.isHidden)
         viewer.close()
 
@@ -89,9 +89,9 @@ struct InWindowMediaViewerTests {
 
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         source.answer(.failure(failure))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let shown = (viewer.view.phase, viewer.view.failureReason.stringValue, viewer.view.retry.isHidden)
         viewer.close()
 
@@ -109,15 +109,15 @@ struct InWindowMediaViewerTests {
 
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         let savableWhileLoading = viewer.view.saveButton.isEnabled
         source.answer(.failure(failure))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let failed = (viewer.view.phase, viewer.view.failureReason.stringValue, viewer.view.retry.isHidden, viewer.view.failureTitle.stringValue)
         viewer.view.retryButton.performClick(nil)
-        await source.asked.until(2)
+        await source.asked.wait(atLeast: 2)
         source.answer(.success(try Self.file(png: 400)))
-        await arrivals.until(2)
+        await arrivals.wait(atLeast: 2)
         let savableAfter = viewer.view.saveButton.isEnabled
         viewer.close()
 
@@ -136,9 +136,9 @@ struct InWindowMediaViewerTests {
 
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         source.answer(.failure(.unavailable(.hashMismatch)))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let retryHidden = viewer.view.retry.isHidden
         viewer.close()
 
@@ -156,9 +156,9 @@ struct InWindowMediaViewerTests {
 
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         source.answer(.success(OpenedFile(kind: .image, title: "original.png", plaintext: .cacheFile(url))))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let refused = (viewer.view.phase, viewer.view.showsOriginal)
         let controls = (viewer.view.saveButton.isEnabled, viewer.view.copyButton.isEnabled, viewer.view.saveButton.toolTip)
         let menuSave = viewer.moreMenu().items.first { $0.title == L10n.mediaViewerSave() }?.isEnabled
@@ -182,14 +182,14 @@ struct InWindowMediaViewerTests {
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 0), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         let atFirst = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
 
         #expect(viewer.key(try Self.key(NSRightArrowFunctionKey)))
-        await source.asked.until(2)
+        await source.asked.wait(atLeast: 2)
         let late = try Self.temporaryFile(try Self.png(side: 40), kind: .image)
         source.answer(.success(late.file), at: 0)
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let lateKept = FileManager.default.fileExists(atPath: late.url.path(percentEncoded: false))
         let lateShown = (viewer.view.showsOriginal, viewer.view.phase)
         viewer.perform(.next)
@@ -334,11 +334,11 @@ struct InWindowMediaViewerTests {
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         let file = try Self.temporaryFile()
 
         source.answer(.success(file.file))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let playing = (viewer.videoPlays, viewer.videoSoundOn)
         let player = try #require(source.players.last)
         viewer.close()
@@ -356,10 +356,10 @@ struct InWindowMediaViewerTests {
         source.callConnected = true
         let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
 
         source.answer(.success(try Self.temporaryFile().file))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let playing = viewer.videoPlays
         viewer.close()
 
@@ -373,15 +373,15 @@ struct InWindowMediaViewerTests {
         source.holdsVideoReadiness = true
         let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         let file = try Self.temporaryFile()
 
         source.answer(.success(file.file))
-        await source.playerRequests.until(1)
+        await source.playerRequests.wait(atLeast: 1)
         let loading = (viewer.view.showsPicture, viewer.view.spinner.isHidden, viewer.view.progressBar.isHidden, viewer.videoPlays == nil)
         let player = try #require(source.players.last)
         player.resolveReadiness(false)
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let failed = (viewer.view.phase, viewer.view.failureTitle.stringValue, viewer.view.retry.isHidden)
         viewer.close()
 
@@ -543,9 +543,9 @@ struct InWindowMediaViewerTests {
         source.animationTime = time.timeSource
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         source.answer(.success(try Self.gif()))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         stage.window.contentView?.layoutSubtreeIfNeeded()
         let button = viewer.view.playButton
         let originalFrame = button.frame
@@ -658,9 +658,9 @@ struct InWindowMediaViewerTests {
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
         source.answer(.success(try Self.file(png: 40)))
-        await arrivals.until(1)
+        await arrivals.wait(atLeast: 1)
         let original = viewer.sequence.current.id
         let menu = viewer.moreMenu()
         let save = try #require(menu.items.first { $0.title == L10n.mediaViewerSave() && $0.isEnabled })
@@ -669,9 +669,9 @@ struct InWindowMediaViewerTests {
 
         NSApp.sendAction(selector, to: target, from: save)
         viewer.remove(original)
-        await source.asked.until(2)
+        await source.asked.wait(atLeast: 2)
         source.answer(.success(try Self.file(png: 40)))
-        await arrivals.until(2)
+        await arrivals.wait(atLeast: 2)
         NSApp.sendAction(selector, to: target, from: save)
         let neighbour = viewer.sequence.current.id
         let actions = source.actions
@@ -688,7 +688,7 @@ struct InWindowMediaViewerTests {
         let sequence = try Self.sequence([.image, .image], index: 1)
         let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
         let other = try #require(sequence.items.first)
-        await source.asked.until(1)
+        await source.asked.wait(atLeast: 1)
 
         viewer.remove(other.id)
         let hidden = viewer.view.previousButton.isHidden
@@ -722,9 +722,9 @@ struct InWindowMediaViewerTests {
                 ObjectIdentifier(content): "content", ObjectIdentifier(viewer.view): "viewer", ObjectIdentifier(viewer.view.picture.imageView): "picture",
             ]
             let arrivals = Self.arrivals(of: viewer)
-            await source.asked.until(1)
+            await source.asked.wait(atLeast: 1)
             source.answer(.success(try Self.file(png: 40)))
-            await arrivals.until(1)
+            await arrivals.wait(atLeast: 1)
             viewer.perform(.next)
             viewer.perform(.next)
             viewer.close()
@@ -902,7 +902,6 @@ struct InWindowMediaViewerTests {
             let responder = window.firstResponder
             return responder === field || (responder as? NSTextView)?.delegate === field
         }
-
     }
 
     /// A sequence of pictures of `kinds`, Alice's, named `picture-n.png`, showing the one at `index`.
@@ -923,9 +922,9 @@ struct InWindowMediaViewerTests {
     }
 
     /// Counts the originals the viewer took in, or let go.
-    static func arrivals(of viewer: MediaViewer) -> Arrivals {
-        let arrivals = Arrivals()
-        viewer.onArrival = { arrivals.record() }
+    static func arrivals(of viewer: MediaViewer) -> CountWaiters {
+        let arrivals = CountWaiters()
+        viewer.onArrival = { _ = arrivals.increment() }
         return arrivals
     }
 
@@ -1022,7 +1021,7 @@ final class ScriptedViewerSource: MediaViewerSource {
     /// What each row draws.
     let preview: CGImage?
     /// Each request for an original.
-    let asked = Arrivals()
+    let asked = CountWaiters()
     /// The waiting requests, oldest first.
     private var waiting: [(progress: @MainActor (MediaViewerProgress) -> Void, answer: CheckedContinuation<Result<OpenedFile, MediaOpenFailure>, Never>)] = []
     /// The setting and clock used by tests of picture playback.
@@ -1033,7 +1032,7 @@ final class ScriptedViewerSource: MediaViewerSource {
     /// Controls whether players report readiness when asked or wait for the test.
     var holdsVideoReadiness = false
     /// Each player request, observed after the viewer installs its readiness watcher.
-    let playerRequests = Arrivals()
+    let playerRequests = CountWaiters()
     /// The players handed out.
     private(set) var players: [RecordingPlayer] = []
     /// The actions performed.
@@ -1053,7 +1052,7 @@ final class ScriptedViewerSource: MediaViewerSource {
     func original(of item: MediaViewerItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void) async -> Result<OpenedFile, MediaOpenFailure> {
         await withCheckedContinuation { continuation in
             waiting.append((progress, continuation))
-            asked.record()
+            asked.increment()
         }
     }
 
@@ -1086,7 +1085,7 @@ final class ScriptedViewerSource: MediaViewerSource {
         let player = RecordingPlayer()
         player.holdsReadiness = holdsVideoReadiness
         players.append(player)
-        playerRequests.record()
+        playerRequests.increment()
         return player
     }
 

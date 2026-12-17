@@ -1,3 +1,5 @@
+import FabricCore
+import FabricTestTime
 import FabricPresentation
 import Observation
 import Synchronization
@@ -5,108 +7,11 @@ import Testing
 
 @testable import FabricUI
 
-/// A count of events that a test can wait for on the event itself: a scripted double counts the calls that reached it
-/// (or the answers it gave), and `until(_:)` returns when the count reaches a number, with no polling and no clock.
-///
-/// The wait ends early only when the waiting task is cancelled, which happens when it lost a race against the model's
-/// own settling (`StateModel.awaitArrival(_:_:sourceLocation:)`), so a call that never comes fails the test at once.
-///
-/// ```swift
-/// let answers = Arrivals()
-/// answers.record()
-/// await answers.until(1)
-/// ```
-final class Arrivals: Sendable {
-    /// The count and the parked waits.
-    private let state = Mutex(ArrivalsState())
-
-    /// No event yet.
-    init() {}
-
-    /// The number of events so far.
-    var count: Int {
-        state.withLock { $0.count }
-    }
-
-    /// Counts one event and resumes every wait it satisfies.
-    func record() {
-        let ready = state.withLock { state -> [CheckedContinuation<Void, Never>] in
-            state.count += 1
-            let count = state.count
-            let ready = state.waits.filter { $0.value.count <= count }
-            for ticket in ready.keys {
-                state.waits[ticket] = nil
-            }
-            return ready.values.map(\.continuation)
-        }
-        ready.forEach { $0.resume() }
-    }
-
-    /// Returns once `count` events were recorded (at once when they were), or when the calling task is cancelled.
-    func until(_ count: Int) async {
-        let ticket = state.withLock { state -> UInt64 in
-            state.lastTicket &+= 1
-            return state.lastTicket
-        }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let ready = state.withLock { state -> Bool in
-                    if state.count >= count || state.cancelled.remove(ticket) != nil {
-                        return true
-                    }
-                    state.waits[ticket] = ArrivalWait(count: count, continuation: continuation)
-                    return false
-                }
-                if ready {
-                    continuation.resume()
-                }
-            }
-        } onCancel: {
-            let cancelled = state.withLock { state -> CheckedContinuation<Void, Never>? in
-                guard let wait = state.waits.removeValue(forKey: ticket) else {
-                    state.cancelled.insert(ticket)
-                    return nil
-                }
-                return wait.continuation
-            }
-            cancelled?.resume()
-        }
-        state.withLock { _ = $0.cancelled.remove(ticket) }
-    }
-}
-
-private struct ArrivalsState {
-    /// The events so far.
-    var count = 0
-    /// The parked waits, by ticket.
-    var waits: [UInt64: ArrivalWait] = [:]
-    /// Tickets whose wait was cancelled before it parked.
-    var cancelled: Set<UInt64> = []
-    /// The last ticket handed out.
-    var lastTicket: UInt64 = 0
-}
-
-/// One parked wait of an `Arrivals`.
-private struct ArrivalWait {
-    let count: Int
-    /// Resumed once the count is reached or the wait is cancelled.
-    let continuation: CheckedContinuation<Void, Never>
-}
-
-/// A gate a scripted call waits at until the test opens it, so a test controls when a request ends; it counts the
-/// calls that reached it, so the test waits for a held call on that event (`StateModel.awaitHeld(at:count:)`).
-///
-/// ```swift
-/// let release = Gate()
-/// script.search = { _, _ in await release.wait(); return .page(page) }
-/// model.search(text: "old", server: nil)
-/// await model.awaitHeld(at: release)
-/// release.open()
-/// await model.settled()
-/// ```
+/// The gateway can deliberately deliver a late response after cancellation. A held call must
+/// count as idle so a manual clock can reach the deadline while the call is suspended.
 final class Gate: Sendable {
     /// The calls that reached the gate.
-    let arrivals = Arrivals()
+    let arrivals = CountWaiters()
     /// Whether the gate is open, and the callers waiting at it.
     private let state = Mutex(GateState())
 
@@ -115,7 +20,7 @@ final class Gate: Sendable {
 
     /// Counts the caller and returns once the gate is open (at once when it is).
     func wait() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        await TrackedContinuation.wait { (continuation: TrackedResumer<Void, Never>) in
             let open = state.withLock { state -> Bool in
                 if state.isOpen {
                     return true
@@ -123,21 +28,21 @@ final class Gate: Sendable {
                 state.waiting.append(continuation)
                 return false
             }
-            arrivals.record()
+            arrivals.increment()
             if open {
-                continuation.resume()
+                continuation.resume(returning: ())
             }
         }
     }
 
     /// Opens the gate and releases every caller waiting at it.
     func open() {
-        let released = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+        let released = state.withLock { state -> [TrackedResumer<Void, Never>] in
             state.isOpen = true
             defer { state.waiting.removeAll() }
             return state.waiting
         }
-        released.forEach { $0.resume() }
+        released.forEach { $0.resume(returning: ()) }
     }
 }
 
@@ -145,7 +50,7 @@ private struct GateState {
     /// Whether the gate was opened.
     var isOpen = false
     /// The callers waiting for it.
-    var waiting: [CheckedContinuation<Void, Never>] = []
+    var waiting: [TrackedResumer<Void, Never>] = []
 }
 
 /// How a wait for a scripted event ended.
@@ -259,7 +164,7 @@ extension StateModel {
     /// Returns once `count` calls reached `gate`, or records a failure once this model settled without them.
     @MainActor
     func awaitHeld(at gate: Gate, count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await awaitArrival({ await gate.arrivals.until(count) }, "\(count) call(s) reached the gate", sourceLocation: sourceLocation)
+        await awaitArrival({ await gate.arrivals.wait(atLeast: count) }, "\(count) call(s) reached the gate", sourceLocation: sourceLocation)
     }
 
     /// Returns once `stages` asks the user for a stage, or records a failure once this model settled without asking.

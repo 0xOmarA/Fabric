@@ -121,7 +121,7 @@ struct DirectoryAndSpaceTests {
         await model.awaitHeld(at: release)
 
         model.search(text: "new", server: nil)
-        await model.awaitArrival({ await gateways.answers.until(1) }, "the newer search's answer")
+        await model.awaitArrival({ await gateways.answers.wait(atLeast: 1) }, "the newer search's answer")
         let newer = model.state
         release.open()
         await model.settled()
@@ -219,7 +219,7 @@ struct DirectoryAndSpaceTests {
         await model.awaitHeld(at: join)
 
         model.search(text: "r", server: nil)
-        await model.awaitArrival({ await gateways.answers.until(1) }, "the new listing")
+        await model.awaitArrival({ await gateways.answers.wait(atLeast: 1) }, "the new listing")
         model.join(room)
         join.open()
         await model.settled()
@@ -485,7 +485,6 @@ struct DirectoryAndSpaceTests {
         #expect(guestRefused.notice == .joinRefused(Self.forbidden))
         #expect(guest.offer(for: room) == .needsFullAccount(.knock))
     }
-
 
     /// The space explorer lists children page by page and joins one at a time; an already joined child is not joined
     /// again, and every answer cancels its deadline.

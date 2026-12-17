@@ -11,18 +11,20 @@ import Testing
 /// A login-token issuer whose availability the test reports and whose request answers as scripted.
 final class ScriptedLoginTokenIssuer: LoginTokenIssuing, Sendable {
     /// The availabilities `followAvailability` reports, in order.
-    private let reports: AsyncStream<LoginTokenAvailability>
+    private let reports: TrackedStream<LoginTokenAvailability>
     /// Adds a report.
-    private let reporter: AsyncStream<LoginTokenAvailability>.Continuation
+    private let reporter: TrackedStream<LoginTokenAvailability>.Continuation
     /// What a request answers; it may ask the responder first.
     private let answer: @Sendable (any UIAResponder) async -> LoginTokenIssue
     private let requests = Mutex(0)
     /// The availabilities the follower handed to the model.
-    private let delivered = Arrivals()
+    private let delivered = CountWaiters()
 
     /// An issuer reporting `initial` first, answering requests with `answer`.
     init(initial: LoginTokenAvailability, answer: @escaping @Sendable (any UIAResponder) async -> LoginTokenIssue = { _ in .cancelled }) {
-        (reports, reporter) = AsyncStream.makeStream(of: LoginTokenAvailability.self)
+        let pair = TrackedStream<LoginTokenAvailability>.makeStream()
+        reports = pair.stream
+        reporter = pair.continuation
         self.answer = answer
         reporter.yield(initial)
     }
@@ -46,14 +48,14 @@ final class ScriptedLoginTokenIssuer: LoginTokenIssuing, Sendable {
     func followAvailability(_ report: @escaping @MainActor @Sendable (LoginTokenAvailability) -> Void) async {
         for await availability in reports {
             await report(availability)
-            delivered.record()
+            delivered.increment()
         }
     }
 
     /// Returns once the model received `count` availabilities, an event of the follower (which runs for the model's
     /// life, so no settle hook covers it), or when the calling task is cancelled.
     func untilDelivered(_ count: Int) async {
-        await delivered.until(count)
+        await delivered.wait(atLeast: count)
     }
 
     /// Counts the request and answers it.

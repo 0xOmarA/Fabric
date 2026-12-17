@@ -1,3 +1,4 @@
+import FabricTestTime
 import FabricAPI
 import FabricAccount
 import FabricCore
@@ -98,7 +99,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     /// server and issuer a phone stage's code could go to.
     private let registrationLog = Mutex<[ValidationHosts]>([])
     /// The count of the calls, which a test waits on (`untilCalls(_:)`).
-    private let arrivals = Arrivals()
+    private let arrivals = CountWaiters()
 
     /// A backend answering by `script`.
     init(_ script: Script) {
@@ -128,13 +129,13 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     /// Returns once the backend received at least `count` calls (an event, never a poll), or when the calling task is
     /// cancelled, so a test races it against the model settling (`StateModel.awaitArrival(_:_:sourceLocation:)`).
     func untilCalls(_ count: Int) async {
-        await arrivals.until(count)
+        await arrivals.wait(atLeast: count)
     }
 
     /// Records `call` and counts it.
     private func record(_ call: BackendCall) {
         log.withLock { $0.append(call) }
-        arrivals.record()
+        arrivals.increment()
     }
 
     /// Records and answers discovery.

@@ -139,7 +139,7 @@ struct PeopleSuggestionsTests {
         await model.awaitHeld(at: release)
 
         model.suggestions.search("ali")
-        await model.awaitArrival({ await gateways.answers.until(1) }, "the newer search's answer")
+        await model.awaitArrival({ await gateways.answers.wait(atLeast: 1) }, "the newer search's answer")
         let newer = model.suggestions.state
         release.open()
         await model.settled()

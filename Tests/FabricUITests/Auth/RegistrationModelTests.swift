@@ -323,13 +323,13 @@ struct RegistrationModelTests {
         let session = try AuthFixtures.session()
         let firstCheck = Gate()
         let secondRegistration = Gate()
-        let lateResults = Arrivals()
+        let lateResults = CountWaiters()
         let checks = Mutex(0)
         var script = ScriptedSignInBackend.Script()
         script.availability = { () async throws(NetworkFailure) -> Bool in
             if checks.withLock({ $0 += 1; return $0 }) == 1 {
                 await firstCheck.wait()
-                lateResults.record()
+                lateResults.increment()
                 throw .cancelled
             }
             return true
@@ -346,7 +346,7 @@ struct RegistrationModelTests {
         await harness.model.awaitHeld(at: secondRegistration)
 
         firstCheck.open()
-        await harness.model.awaitArrival({ await lateResults.until(1) }, "the first check's late result")
+        await harness.model.awaitArrival({ await lateResults.wait(atLeast: 1) }, "the first check's late result")
         let afterLateResult = harness.model.state
         let discardedLate = harness.model.discardedResults
         secondRegistration.open()

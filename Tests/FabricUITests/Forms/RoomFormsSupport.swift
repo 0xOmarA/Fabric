@@ -1,3 +1,4 @@
+import FabricTestTime
 import FabricCore
 import FabricPresentation
 import FabricSearch
@@ -48,7 +49,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     private let reports = Mutex<[ReportTicket: ScriptedReport]>([:])
     /// The answers given so far, counted as each scripted answer returns to the form: the form handles an answer in the
     /// same main-actor job, so when a wait for the n-th answer returns the form shows it.
-    let answers = Arrivals()
+    let answers = CountWaiters()
 
     /// The source used by the room photo editor's shared avatar in a gallery.
     @MainActor var avatarSource: (any RoomAvatarImages)?
@@ -73,14 +74,14 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func create(_ spec: CreateRoomSpec) async -> RoomCreationOutcome {
         record("create \(spec.name)")
         let answer = await script.create(spec)
-        answers.record()
+        answers.increment()
         return answer
     }
 
     func invite(_ user: UserId, to room: RoomId) async -> InviteOutcome {
         record("invite \(user.rawValue)")
         let answer = await script.invite(user)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -89,7 +90,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         let typed = text.revealForDisplay()
         record("people \(typed)")
         let result = await script.people(typed)
-        answers.record()
+        answers.increment()
         guard let result else {
             throw .corruptProjection(.searchIndex)
         }
@@ -99,7 +100,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
         record("apply \(change)")
         let answer = await script.setting(change)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -107,7 +108,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
         record("search \(query.text) since \(since ?? "-")")
         let answer = await script.search(query, since)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -115,7 +116,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
         record("\(Self.word(action)) \(room.id.rawValue)\(Self.suffix(reason))")
         let answer = await script.enter(room.id, action)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -123,7 +124,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func cancelRequest(_ room: PublicRoomSummary) async -> DirectoryJoinAnswer {
         record("cancel \(room.id.rawValue)")
         let answer = await script.cancel(room.id)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -153,7 +154,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func children(of space: RoomId, after: String?) async -> SpaceChildrenAnswer {
         record("children after \(after ?? "-")")
         let answer = await script.children(after)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -161,7 +162,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func join(_ child: SpaceChild) async -> JoinAnswer {
         record("join \(child.id.rawValue)")
         let answer = await script.join(child.id)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -169,7 +170,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     func knock(_ child: SpaceChild, reason: StatedReason) async -> JoinAnswer {
         record("knock \(child.id.rawValue)\(Self.suffix(reason))")
         let answer = await script.join(child.id)
-        answers.record()
+        answers.increment()
         return answer
     }
 
@@ -190,7 +191,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
             return .failed(.connection(.internalFault))
         }
         let answer = await script.report(report.target, report.reason)
-        answers.record()
+        answers.increment()
         return answer
     }
 
